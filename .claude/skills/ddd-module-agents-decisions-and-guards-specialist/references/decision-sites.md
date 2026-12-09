@@ -136,6 +136,11 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   English"), the directive logic stays as it is, else the configured language applies. The record keeps the model's
   written answer, its outcome carries `writtenEvidenceUndetermined`. Override points (same-path subclass of the
   service): `isWrittenEvidenceUndetermined()`, `findNamesWithoutLanguageEvidence()`, `getLanguageNeutralTokens()`.
+- **An answer to the agent's own question:** undetermined words that answer the agent's previous turn keep the anchor
+  (`isAnswerToAgentQuestion()`, override point): the agent asked with `askOwner` after the owner's previous message, or
+  a word of the owner of at least `MINIMUM_ECHOED_WORD_LENGTH` (4) letters stands in the agent's newest text ("Kandidat
+  1." after a list of "Kandidaten"). Only the anchor speaks then (the written answer still abstains); the outcome and
+  the trace carry `answerToAgentQuestion`. A greeting is no answer: "hey sam" still goes to the configured language.
 - **Without an answer:** the configured chain decides; if it resolves to the conversation's own earlier applied
   decision (the anchor), that is applied under `on` with `decidedBy` `anchor`, so an outage never flips the owner back.
   Undetermined words skip the anchor here too.

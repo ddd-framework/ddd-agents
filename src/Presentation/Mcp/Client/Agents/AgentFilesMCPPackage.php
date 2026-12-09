@@ -1076,9 +1076,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             }
             $shownPictures[] = $toolResultImage;
             $nameText = '"' . $fileFacts->name . '"';
+            $shownBackgroundText = $agentFilePicturesService->describeShownBackground($toolResultImage);
             $lines[] = 'Picture ' . count($shownPictures) . ' = ' . $fileReference->toString() . ' '
                 . ($fileFacts->isContentUntrusted ? ToolResultUntrustedSegments::wrapSingleLine('file name written by a third party', $nameText) : $nameText)
                 . ' · ' . $toolResultImage->width . '×' . $toolResultImage->height . ' shown'
+                . ($shownBackgroundText !== null ? ' · ' . $shownBackgroundText : '')
                 . ($fileFacts->sizeBytes !== null ? ' · ' . number_format($fileFacts->sizeBytes / 1024, 1, '.', '') . ' KB' : '')
                 . ($fileFacts->containerLabel !== null && $fileFacts->containerLabel !== '' ? ' · ' . $fileFacts->containerLabel : '');
         }

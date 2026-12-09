@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecisionQuestion;
@@ -193,11 +194,14 @@ class AgentReplyLanguageDecisionsService extends Service
         // Words without a language of their own ("hey sam", "ok", "👍", a URL): the record keeps the model's written
         // answer, the chain acts neither on it nor on the previous turn's anchor.
         $writtenEvidenceUndetermined = $this->isWrittenEvidenceUndetermined($conversation, $replyLanguageQuestion);
+        // An answer to the agent's own question ("Kandidat 1", "ja", an option label) carries the conversation's
+        // language: the written answer still abstains, the anchor of the previous turn decides again.
+        $isAnswerToAgentQuestion = $writtenEvidenceUndetermined && $anchorLanguageCode !== null && $this->isAnswerToAgentQuestion($conversation);
         $replyLanguageResolution = AgentReplyLanguageDecision::resolveByRecency(
             $replyLanguageDecision->requestedLanguageCode,
             $replyLanguageDecision->requestedConfidence ?? 0.0,
-            $replyLanguageDecision->writtenLanguageCode,
-            $replyLanguageDecision->writtenConfidence ?? 0.0,
+            $isAnswerToAgentQuestion ? null : $replyLanguageDecision->writtenLanguageCode,
+            $isAnswerToAgentQuestion ? 0.0 : ($replyLanguageDecision->writtenConfidence ?? 0.0),
             $anchorLanguageCode,
             $anchorInstant,
             $replyLanguageDecision->directiveLanguageCode,
@@ -206,7 +210,7 @@ class AgentReplyLanguageDecisionsService extends Service
             $configuredLanguageCode,
             $supportedLanguageCodes,
             AgentReplyLanguageDecision::MINIMUM_CONFIDENCE,
-            $writtenEvidenceUndetermined
+            $writtenEvidenceUndetermined && !$isAnswerToAgentQuestion
         );
         $replyLanguageDecision->languageCode = $replyLanguageResolution->languageCode;
         $replyLanguageDecision->source = $replyLanguageResolution->source;
@@ -243,6 +247,7 @@ class AgentReplyLanguageDecisionsService extends Service
                 'anchorLanguageCode' => $anchorLanguageCode,
                 'directiveValidFrom' => $replyLanguageDecision->directiveValidFrom,
                 'writtenEvidenceUndetermined' => $writtenEvidenceUndetermined,
+                'answerToAgentQuestion' => $isAnswerToAgentQuestion,
             ],
             $argusReplyLanguageDecision?->questionsForSite(AgentDecisionModelSettings::SITE_REPLY_LANGUAGE)
         ));
@@ -257,6 +262,7 @@ class AgentReplyLanguageDecisionsService extends Service
             'requested' => $replyLanguageDecision->requestedLanguageCode,
             'directive' => $replyLanguageDecision->directiveLanguageCode,
             'writtenEvidenceUndetermined' => $writtenEvidenceUndetermined,
+            'answerToAgentQuestion' => $isAnswerToAgentQuestion,
             'modelVersion' => $replyLanguageDecision->modelVersion,
             'transportFailureReason' => $transportFailureReason,
             'rawResponseExcerpt' => $rawResponseExcerpt,
@@ -282,6 +288,63 @@ class AgentReplyLanguageDecisionsService extends Service
             $this->getLanguageNeutralTokens(),
             AgentReplyLanguageDecision::MINIMUM_RUNNING_WORDS
         );
+    }
+
+    /** @var int The shortest word of the owner that counts as taken from the agent's own words */
+    public const int MINIMUM_ECHOED_WORD_LENGTH = 4;
+
+    /**
+     * Whether the newest owner message answers the agent's previous turn in its words: the agent asked with `askOwner`
+     * after the owner's previous message, or a word of the owner (at least {@see MINIMUM_ECHOED_WORD_LENGTH} letters,
+     * e.g. "Kandidat" of "Kandidat 1.") stands in the agent's newest text before it. Such words are a choice in the
+     * conversation's language, not a new language. Override point.
+     */
+    protected function isAnswerToAgentQuestion(AIConversation $conversation): bool
+    {
+        // isset: messages that were never loaded are not loaded for this (the turn start has them loaded)
+        if (!isset($conversation->messages)) {
+            return false;
+        }
+        $newestOwnerMessage = $conversation->getNewestUserMessage();
+        $newestOwnerMessageIndex = $newestOwnerMessage?->indexInConversation ?? null;
+        if ($newestOwnerMessageIndex === null) {
+            return false;
+        }
+        $echoWords = [];
+        foreach (AgentReplyLanguageDecision::findWordsCarryingLanguage((string)($newestOwnerMessage->message ?? ''), $this->findNamesWithoutLanguageEvidence($conversation), $this->getLanguageNeutralTokens()) as $ownerWord) {
+            if (mb_strlen($ownerWord) >= static::MINIMUM_ECHOED_WORD_LENGTH) {
+                $echoWords[] = $ownerWord;
+            }
+        }
+        $sortedMessages = $conversation->messages->getRowsSortedByIndex();
+        $hasSeenAgentText = false;
+        // walk back from the newest owner message until the owner's previous message
+        for ($position = count($sortedMessages) - 1; $position >= 0; $position--) {
+            $conversationMessage = $sortedMessages[$position];
+            $messageIndex = $conversationMessage->indexInConversation ?? null;
+            if ($messageIndex === null || $messageIndex >= $newestOwnerMessageIndex) {
+                continue;
+            }
+            if (($conversationMessage->authorType ?? null) === AIConversationMessage::AUTHOR_USER || $conversationMessage->isOrchestratorTaskText()) {
+                return false;
+            }
+            $toolCall = $conversationMessage->toolCall ?? null;
+            if ($toolCall !== null && ($toolCall->name ?? null) === AskOwnerTool::NAME && $toolCall->isResolved() && !$toolCall->isError()) {
+                return true;
+            }
+            if (!$hasSeenAgentText && ($conversationMessage->authorType ?? null) === AIConversationMessage::AUTHOR_ASSISTANT
+                && ($conversationMessage->messageType ?? null) === AIConversationMessage::MESSAGE_TEXT
+            ) {
+                $hasSeenAgentText = true;
+                $agentText = (string)($conversationMessage->message ?? '');
+                foreach ($echoWords as $echoWord) {
+                    if (mb_stripos($agentText, $echoWord) !== false) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**

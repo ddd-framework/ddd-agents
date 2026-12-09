@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- fix(files): a transparent PNG reaches the model on a background it can see (a light drawing on dark, anything else on
+  white); the `viewImages` line says the file itself has no background. A white logo on transparency no longer reads
+  as empty or broken. The file is unchanged.
+- fix(reply-language): words that answer the agent's previous turn ("Kandidat 1." after an `askOwner` question or a
+  list of candidates) keep the conversation's language instead of falling to the configured language
+  (`AgentReplyLanguageDecisionsService::isAnswerToAgentQuestion()`, override point).
+
 ## 0.45.1
 
 - feat(storage): own intermediate material. `Agent.Storage` and `BULK_WORK_RULES`: the

@@ -30,6 +30,8 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Untrusted\RasterImageDecoder;
 use DDD\Infrastructure\Untrusted\SvgRasterizer;
+use Imagick;
+use ImagickPixel;
 use InvalidArgumentException;
 use Throwable;
 
@@ -65,6 +67,24 @@ use Throwable;
  */
 class AgentFilePicturesService extends Service
 {
+    /** @var string The background a transparent light drawing is shown to the model on */
+    public const string LIGHT_DRAWING_BACKGROUND = '#202124';
+
+    /** @var string The background any other transparent picture is shown to the model on */
+    public const string DARK_DRAWING_BACKGROUND = '#ffffff';
+
+    /** @var float From this mean luminance (0–1) of its visible pixels a transparent picture is a light drawing */
+    public const float LIGHT_DRAWING_MINIMUM_LUMINANCE = 0.7;
+
+    /** @var float Below this share of visible (or of transparent) pixels a picture is shown as it is */
+    public const float MINIMUM_VISIBLE_ALPHA_SHARE = 0.005;
+
+    /** @var int The composed pictures whose background is remembered for their result line */
+    public const int MAX_REMEMBERED_SHOWN_BACKGROUNDS = 64;
+
+    /** @var array<string, string> The background each composed picture was laid on, by its picture id (the wire profile may re-encode the bytes) */
+    protected array $shownBackgroundsByPictureId = [];
+
     /** @var string The store name of the pictures this service serves */
     public const string STORE_NAME = 'files';
 
@@ -262,12 +282,13 @@ class AgentFilePicturesService extends Service
             return $this->rasterizeSvgPictureForModel($fileContent, $maxEdgePixels, $settings);
         }
         $fileImagePreview = $this->getFileSourcesService()->renderImagePreviewOfContent($fileContent, $maxEdgePixels, $settings->maxViewedImageSourcePixels);
+        $pictureId = $this->buildPictureId($fileContent->fileFacts->fileReference, $maxEdgePixels, $this->buildFingerprint($fileContent));
         $toolResultImage = ToolResultImage::fromMcpImageContentPart([
             'type' => 'image',
-            'data' => base64_encode($fileImagePreview->getContent()),
+            'data' => base64_encode($this->composeTransparentPictureForModel($fileImagePreview->getContent(), $fileImagePreview->contentType, $pictureId)),
             'mimeType' => $fileImagePreview->contentType,
             'sourceStore' => self::STORE_NAME,
-            'sourceImageId' => $this->buildPictureId($fileContent->fileFacts->fileReference, $maxEdgePixels, $this->buildFingerprint($fileContent)),
+            'sourceImageId' => $pictureId,
         ]);
         if ($toolResultImage === null) {
             throw new BadRequestException(sprintf('%s could not be prepared as a picture for the model.', $fileContent->fileFacts->fileReference->toString()));
@@ -413,13 +434,14 @@ class AgentFilePicturesService extends Service
             throw new BadRequestException(static::buildSvgNotRasterisedText($fileReference->toString(), $unavailabilityReason));
         }
         $pngBytes = $this->rasterizeSvgToPng($fileContent->getContent(), max(1, min($maxEdgePixels, $settings->svgMaxEdgePixels)));
+        $pictureId = $this->buildPictureId($fileReference, $maxEdgePixels, $this->buildFingerprint($fileContent));
         $toolResultImage = $pngBytes !== null && $pngBytes !== ''
             ? ToolResultImage::fromMcpImageContentPart([
                 'type' => 'image',
-                'data' => base64_encode($pngBytes),
+                'data' => base64_encode($this->composeTransparentPictureForModel($pngBytes, 'image/png', $pictureId)),
                 'mimeType' => 'image/png',
                 'sourceStore' => self::STORE_NAME,
-                'sourceImageId' => $this->buildPictureId($fileReference, $maxEdgePixels, $this->buildFingerprint($fileContent)),
+                'sourceImageId' => $pictureId,
             ])
             : null;
         if ($toolResultImage === null) {
@@ -505,18 +527,95 @@ class AgentFilePicturesService extends Service
             return $toolResultImage;
         }
         $fileImagePreview = $this->getFileSourcesService()->renderImagePreviewOfContent($fileContent, $maxEdgePixels, $settings->maxViewedImageSourcePixels);
+        $pictureId = $this->buildPictureId($fileReference, $maxEdgePixels, $this->buildFingerprint($fileContent));
         $toolResultImage = ToolResultImage::fromMcpImageContentPart([
             'type' => 'image',
-            'data' => base64_encode($fileImagePreview->getContent()),
+            'data' => base64_encode($this->composeTransparentPictureForModel($fileImagePreview->getContent(), $fileImagePreview->contentType, $pictureId)),
             'mimeType' => $fileImagePreview->contentType,
             'sourceStore' => self::STORE_NAME,
-            'sourceImageId' => $this->buildPictureId($fileReference, $maxEdgePixels, $this->buildFingerprint($fileContent)),
+            'sourceImageId' => $pictureId,
         ]);
         if ($toolResultImage === null) {
             throw new BadRequestException(sprintf('%s could not be prepared as a picture for the model.', $fileReference->toString()));
         }
         $this->getAgentToolCallImageStoreService()->writeSourcePicture($toolResultImage, $fileFlowDecision->isDurableCopyAllowed);
         return $toolResultImage;
+    }
+
+    /**
+     * A transparent PNG laid on a background the model can see it on: a light drawing (the mean luminance of its
+     * visible pixels at least {@see LIGHT_DRAWING_MINIMUM_LUMINANCE}, e.g. a white logo made for a dark page header) on
+     * {@see LIGHT_DRAWING_BACKGROUND}, anything else on {@see DARK_DRAWING_BACKGROUND}. A model shows transparent pixels
+     * in a colour of its own, so a white logo on transparency reads as empty or as scattered blocks. Only the picture
+     * for the model changes; the file stays as it is. Other types, pictures without visible pixels and a picture the
+     * decoder refuses pass unchanged.
+     */
+    protected function composeTransparentPictureForModel(string $pictureBytes, ?string $contentType, string $pictureId): string
+    {
+        if ($contentType !== 'image/png' || $pictureBytes === '' || !class_exists(Imagick::class)) {
+            return $pictureBytes;
+        }
+        $picture = RasterImageDecoder::readBlob($pictureBytes);
+        try {
+            if (!$picture->getImageAlphaChannel()) {
+                return $pictureBytes;
+            }
+            $meanOnBlack = $this->measureMeanLuminanceOnBackground($picture, 'black');
+            $meanOnWhite = $this->measureMeanLuminanceOnBackground($picture, 'white');
+            // on black a pixel shows luminance × alpha, on white luminance × alpha + (1 − alpha): the difference is 1 − alpha
+            $meanAlpha = 1.0 - ($meanOnWhite - $meanOnBlack);
+            if ($meanAlpha < static::MINIMUM_VISIBLE_ALPHA_SHARE || $meanAlpha > 1.0 - static::MINIMUM_VISIBLE_ALPHA_SHARE) {
+                return $pictureBytes;
+            }
+            $visibleLuminance = $meanOnBlack / $meanAlpha;
+            $background = $visibleLuminance >= static::LIGHT_DRAWING_MINIMUM_LUMINANCE ? static::LIGHT_DRAWING_BACKGROUND : static::DARK_DRAWING_BACKGROUND;
+            $composed = clone $picture;
+            $composed->setImageBackgroundColor(new ImagickPixel($background));
+            $flattened = $composed->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+            $flattened->setImageFormat('png');
+            $composedBytes = $flattened->getImageBlob();
+            $flattened->clear();
+            $composed->clear();
+            if ($composedBytes === '') {
+                return $pictureBytes;
+            }
+            if (count($this->shownBackgroundsByPictureId) >= static::MAX_REMEMBERED_SHOWN_BACKGROUNDS) {
+                // a long-lived worker: only the pictures of the current call are asked for
+                $this->shownBackgroundsByPictureId = [];
+            }
+            $this->shownBackgroundsByPictureId[$pictureId] = $background;
+            return $composedBytes;
+        } finally {
+            $picture->clear();
+        }
+    }
+
+    /**
+     * The line part that says a transparent picture was laid on a background for the model (so the model does not take
+     * the background for the picture's own); null for a picture shown as it is.
+     */
+    public function describeShownBackground(ToolResultImage $toolResultImage): ?string
+    {
+        $background = $this->shownBackgroundsByPictureId[$toolResultImage->sourceImageId] ?? null;
+        if ($background === null) {
+            return null;
+        }
+        return $background === static::LIGHT_DRAWING_BACKGROUND
+            ? 'transparent, shown on a dark background (a light drawing; the file has no background)'
+            : 'transparent, shown on white (the file has no background)';
+    }
+
+    /** The mean luminance (0–1) of the picture flattened onto a background colour */
+    protected function measureMeanLuminanceOnBackground(Imagick $picture, string $background): float
+    {
+        $composed = clone $picture;
+        $composed->setImageBackgroundColor(new ImagickPixel($background));
+        $flattened = $composed->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+        $flattened->transformImageColorspace(Imagick::COLORSPACE_GRAY);
+        $mean = $flattened->getImageChannelMean(Imagick::CHANNEL_GRAY)['mean'] / Imagick::getQuantum();
+        $flattened->clear();
+        $composed->clear();
+        return (float)$mean;
     }
 
     protected function buildFingerprint(FileContent $fileContent): string
