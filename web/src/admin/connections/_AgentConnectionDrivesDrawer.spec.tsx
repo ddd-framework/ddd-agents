@@ -223,6 +223,26 @@ describe("released to", () => {
     expect(within(released).queryByTestId("agent-connection-drive-release-not-in-effect")).toBeNull();
   });
 
+  it("shows whether a files-only share follows the connection or is fixed", () => {
+    const answer = driveAnswer({ driveRootsOnlyAgentSpaceIds: [9, 5] });
+    const releases = answer.driveRootReleases.elements;
+    releases[0] = { ...releases[0], teamFilesLevel: "READ", effectiveTeamFilesLevel: "READ" };
+    releases[1] = { ...releases[1], teamFilesLevel: null, effectiveTeamFilesLevel: "WRITE_WITH_APPROVAL" };
+    renderDrawer({ data: { driveRoots: () => answer } });
+    const released = spacesOf(32);
+    expect(released.querySelector('[data-drive-root-release="62"] [data-team-files-level="as-connection"]')?.textContent).toBe("· as the connection");
+    expect(released.querySelector('[data-drive-root-release="61"] [data-team-files-level="READ"]')?.textContent).toContain("Read only");
+  });
+
+  it("offers a team share as the connection and sends no level for it", async () => {
+    const releaseDriveRootToAgentSpace = vi.fn(() => driveAnswer());
+    renderDrawer({ data: { driveRoots: () => driveAnswer({ releasableAgentSpaceIds: [6], connectionFilesLevel: "READ" }), releaseDriveRootToAgentSpace } });
+    fireEvent.click(within(spacesOf(31)).getByRole("button", { name: "Release to a space" }));
+    expect(screen.getByTestId("agent-connection-drive-release-files-level").textContent).toContain("As the connection");
+    fireEvent.click(screen.getByRole("button", { name: "Release" }));
+    await waitFor(() => expect(releaseDriveRootToAgentSpace).toHaveBeenCalledWith({ driveRootId: 31, agentSpaceId: 6, filesLevel: null }));
+  });
+
   it("releases a root to a space the connection is not shared with at the chosen files level", async () => {
     const releaseDriveRootToAgentSpace = vi.fn(() => driveAnswer());
     renderDrawer({ data: { driveRoots: () => driveAnswer({ releasableAgentSpaceIds: [6] }), releaseDriveRootToAgentSpace } });

@@ -599,6 +599,7 @@ export const AgentConnectionDrivesDrawer = ({
       connectionAgentSpaceIds: query.currentData?.connectionAgentSpaceIds ?? [],
       driveRootsOnlyAgentSpaceIds: query.currentData?.driveRootsOnlyAgentSpaceIds ?? [],
       agentSpaceLabels: wireElementsOf(query.currentData?.agentSpaceLabels),
+      connectionFilesLevel: query.currentData?.connectionFilesLevel ?? null,
     }),
     [query.currentData],
   );

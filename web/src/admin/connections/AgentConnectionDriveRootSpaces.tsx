@@ -5,13 +5,16 @@ import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue }
 import { Lock, Share2, Undo2, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION,
   type AgentConnectionDriveRootActions,
   activeAgentConnectionDriveRootReleasesOf,
+  agentConnectionDriveTeamShareFilesLevelChoicesUnder,
   agentConnectionDriveLabelOf,
   agentConnectionDriveRootIdOf,
   agentConnectionDriveRootReleaseIdOf,
   agentConnectionDriveRootSpaceStateOf,
   canRevokeAgentConnectionDriveRootRelease,
+  isAgentConnectionDriveTeamShareAsConnection,
   releasableAgentSpaceIdsOfDriveRoot,
 } from "./agent-connection-drives";
 import { useAgentConnectionsContext } from "./agent-connections-context";
@@ -25,10 +28,17 @@ export interface AgentConnectionDriveSpaces {
   /** The spaces that use the connection only for the roots released to them (FILES alone). */
   driveRootsOnlyAgentSpaceIds?: readonly number[];
   agentSpaceLabels: readonly AgentConnectionDriveLabel[];
+  /** The connection's own FILES level (a team share is never above it; absent from an older server). */
+  connectionFilesLevel?: string | null;
 }
 
-/** The FILES levels a released root can carry into a space the whole connection is not shared with; READ first (the default). */
-const ROOT_RELEASE_FILES_LEVELS = ["READ", "WRITE_WITH_APPROVAL", "DELETE_WITH_APPROVAL"] as const;
+/** The name of a team share's FILES level (a fixed level, or "as the connection") in the drive context. */
+const teamShareFilesLevelLabelOf = (t: ReturnType<typeof useTranslate>["t"], level: string): string => {
+  if (level === AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION) return t("As the connection", { context: "agent-connection-drive" });
+  if (level === "WRITE_WITH_APPROVAL") return t("Read and write with approval", { context: "agent-connection-drive" });
+  if (level === "DELETE_WITH_APPROVAL") return t("Also delete with approval", { context: "agent-connection-drive" });
+  return t("Read only", { context: "agent-connection-drive" });
+};
 
 interface ReleaseToSpaceDialogProps {
   root: AgentConnectionDriveRoot;
@@ -39,6 +49,8 @@ interface ReleaseToSpaceDialogProps {
   /** The spaces the root can still be released to. */
   agentSpaceIds: readonly number[];
   connectionAgentSpaceIds: readonly number[];
+  /** The connection's own FILES level: the dialog offers the fixed levels below it and "as the connection". */
+  connectionFilesLevel?: string | null;
   spaceNameOf: (agentSpaceId: number) => string;
   onClose: () => void;
 }
@@ -48,27 +60,26 @@ interface ReleaseToSpaceDialogProps {
  * names the effect (the first release takes the root from the connection's other spaces); its submit is the
  * confirmation.
  */
-const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpaceIds, connectionAgentSpaceIds, spaceNameOf, onClose }: ReleaseToSpaceDialogProps) => {
+const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpaceIds, connectionAgentSpaceIds, connectionFilesLevel, spaceNameOf, onClose }: ReleaseToSpaceDialogProps) => {
   const { t } = useTranslate();
   const { api, writesAllowed } = useAgentConnectionsContext();
   const [release, releaseState] = api.useReleaseAgentConnectionDriveRootToAgentSpaceMutation();
   const firstAgentSpaceId = agentSpaceIds[0] ?? null;
+  // fixed levels below the connection's, then "as the connection"; the first is the default (READ where it is below)
+  const filesLevelChoices = agentConnectionDriveTeamShareFilesLevelChoicesUnder(connectionFilesLevel);
+  const defaultFilesLevelChoice = filesLevelChoices[0] ?? AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION;
   const [agentSpaceId, setAgentSpaceId] = useState<number | null>(firstAgentSpaceId);
-  const [filesLevel, setFilesLevel] = useState<string>(ROOT_RELEASE_FILES_LEVELS[0]);
+  const [filesLevel, setFilesLevel] = useState<string>(defaultFilesLevelChoice);
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setAgentSpaceId(firstAgentSpaceId);
-    setFilesLevel(ROOT_RELEASE_FILES_LEVELS[0]);
+    setFilesLevel(defaultFilesLevelChoice);
     setSubmitError(null);
-  }, [isOpen, firstAgentSpaceId]);
+  }, [isOpen, firstAgentSpaceId, defaultFilesLevelChoice]);
 
-  const filesLevelLabelOf = (level: string): string => {
-    if (level === "WRITE_WITH_APPROVAL") return t("Read and write with approval", { context: "agent-connection-drive" });
-    if (level === "DELETE_WITH_APPROVAL") return t("Also delete with approval", { context: "agent-connection-drive" });
-    return t("Read only", { context: "agent-connection-drive" });
-  };
+  const filesLevelLabelOf = (level: string): string => teamShareFilesLevelLabelOf(t, level);
 
   const driveRootId = agentConnectionDriveRootIdOf(root);
   const isSharedWithSpace = agentSpaceId === null || connectionAgentSpaceIds.includes(agentSpaceId);
@@ -77,7 +88,7 @@ const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpa
     if (driveRootId === null || agentSpaceId === null || !writesAllowed) return;
     setSubmitError(null);
     try {
-      await release({ driveRootId, agentSpaceId, filesLevel: isSharedWithSpace ? null : filesLevel }).unwrap();
+      await release({ driveRootId, agentSpaceId, filesLevel: isSharedWithSpace || filesLevel === AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION ? null : filesLevel }).unwrap();
       notify.success(t("“%name%” released to %spaceName%", { replacements: { name: rootName, spaceName: spaceNameOf(agentSpaceId) } }));
       onClose();
     } catch (error) {
@@ -139,7 +150,7 @@ const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpa
         {!isSharedWithSpace && (
           <FormFieldFrame
             label={t("Files in this space", { context: "agent-connection-drive" })}
-            description={t("Holds for every folder released to this space; never more than the connection itself allows.")}
+            description={t("Holds for every folder released to this space; never more than the connection itself allows. “As the connection” follows every later change of the connection’s level.")}
           >
             {(control) => (
               <Select value={filesLevel} onValueChange={setFilesLevel}>
@@ -147,7 +158,7 @@ const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpa
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROOT_RELEASE_FILES_LEVELS.map((level) => (
+                  {filesLevelChoices.map((level) => (
                     <SelectItem key={level} value={level}>
                       {filesLevelLabelOf(level)}
                     </SelectItem>
@@ -301,6 +312,8 @@ export const AgentConnectionDriveRootSpaces = ({ root, connection, actions, spac
             const spaceName = release.agentSpaceId == null ? "" : spaceNameOf(release.agentSpaceId);
             const isNotInEffect = unsharedReleases.includes(release);
             const isFilesOnly = release.agentSpaceId != null && driveRootsOnlyAgentSpaceIds.includes(release.agentSpaceId);
+            const isAsConnection = isFilesOnly && isAgentConnectionDriveTeamShareAsConnection(release);
+            const fixedTeamFilesLevel = isFilesOnly && !isAsConnection ? (release.teamFilesLevel ?? null) : null;
             return (
               <span
                 key={driveRootReleaseId ?? spaceName}
@@ -312,6 +325,17 @@ export const AgentConnectionDriveRootSpaces = ({ root, connection, actions, spac
                 <span className="truncate">{spaceName}</span>
                 {isNotInEffect && <span className="shrink-0 font-normal">{t("· not in effect yet", { context: "agent-connection-drive" })}</span>}
                 {isFilesOnly && <span className="shrink-0 font-normal text-muted-foreground">{t("· files only", { context: "agent-connection-drive" })}</span>}
+                {isAsConnection && (
+                  <span className="shrink-0 font-normal text-muted-foreground" data-team-files-level="as-connection">
+                    {t("· as the connection", { context: "agent-connection-drive" })}
+                  </span>
+                )}
+                {fixedTeamFilesLevel !== null && (
+                  <span className="shrink-0 font-normal text-muted-foreground" data-team-files-level={fixedTeamFilesLevel}>
+                    {" · "}
+                    {teamShareFilesLevelLabelOf(t, fixedTeamFilesLevel)}
+                  </span>
+                )}
                 {canRevokeAgentConnectionDriveRootRelease(release, viewer) && (
                   <button
                     type="button"
@@ -379,6 +403,7 @@ export const AgentConnectionDriveRootSpaces = ({ root, connection, actions, spac
           isFirstRelease={state === "connection"}
           agentSpaceIds={releasableAgentSpaceIds}
           connectionAgentSpaceIds={spaces.connectionAgentSpaceIds}
+          connectionFilesLevel={spaces.connectionFilesLevel}
           spaceNameOf={spaceNameOf}
           onClose={() => setIsReleasing(false)}
         />

@@ -3919,6 +3919,7 @@
         "agent-connection-drive"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx",
         "src/admin/connections/agent-connection-drives.ts"
       ]
     },
@@ -9413,8 +9414,8 @@
       ]
     },
     {
-      "key": "Holds for every folder released to this space; never more than the connection itself allows.",
-      "defaultText": "Holds for every folder released to this space; never more than the connection itself allows.",
+      "key": "Holds for every folder released to this space; never more than the connection itself allows. “As the connection” follows every later change of the connection’s level.",
+      "defaultText": "Holds for every folder released to this space; never more than the connection itself allows. “As the connection” follows every later change of the connection’s level.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
@@ -28686,6 +28687,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/SkillTreeRowView.tsx"
+      ]
+    },
+    {
+      "key": "· as the connection",
+      "defaultText": "· as the connection",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
       ]
     },
     {

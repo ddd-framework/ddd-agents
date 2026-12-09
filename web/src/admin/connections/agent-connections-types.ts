@@ -436,6 +436,18 @@ export interface AgentConnectionDriveRootRelease {
   revokedByAccountId?: number | null;
   /** Its creation is when the root was released. */
   changeHistory?: AdminWireChangeHistory | null;
+  /**
+   * The FILES level of the space's share as stored: null or absent = as the connection (it follows every change of the
+   * connection's FILES level, up and down); else the fixed cap chosen below it. Null on a release taken back and while
+   * no release of the connection stands in the space. Absent from an older server.
+   */
+  teamFilesLevel?: string | null;
+  /**
+   * What the agent works with in that space on that root: the lowest of the connection's FILES level of now,
+   * `teamFilesLevel` and the root's `filesLevel`; `OFF` while no release of the connection stands in the space; null on
+   * a release taken back. Absent from an older server.
+   */
+  effectiveTeamFilesLevel?: string | null;
 }
 
 /** The host's label of an agent space or an account named in a drive answer (`AgentInspectLabel`). */
@@ -553,8 +565,9 @@ export interface AgentConnectionDriveRootReleaseArg {
   agentSpaceId: number;
   /**
    * The FILES level the space gets for its released roots while the whole connection is not shared with it
-   * (`READ`, `DRAFT`, `WRITE_WITH_APPROVAL`, …; never above the connection's own); left out keeps the stored level,
-   * READ for the space's first root.
+   * (`READ`, `DRAFT`, `WRITE_WITH_APPROVAL`, …). The connection's own FILES level is stored "as the connection" (the
+   * share follows it); a lower level is a fixed cap; a higher one is refused (400). Left out keeps the stored level, "as
+   * the connection" for the space's first root.
    */
   filesLevel?: string | null;
 }

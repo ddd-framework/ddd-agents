@@ -13,6 +13,8 @@ import {
   agentConnectionDriveSearchQueryOf,
   agentConnectionDrivePlaceFilesLevelChoiceOf,
   agentConnectionDrivePlaceFilesLevelsUnder,
+  agentConnectionDriveTeamShareFilesLevelChoicesUnder,
+  isAgentConnectionDriveTeamShareAsConnection,
   canSetAgentConnectionDrivePlaceFilesLevel,
   attachableAgentConnectionDriveItemsOf,
   canReleaseAgentConnectionDriveItemToAgent,
@@ -243,6 +245,24 @@ describe("groups of roots", () => {
   it("leaves a group without roots out", () => {
     expect(agentConnectionDriveRootGroupsOf([root({ rootKind: "FOLDER" })]).map((group) => group.kind)).toEqual(["FOLDER"]);
     expect(agentConnectionDriveRootGroupsOf([])).toEqual([]);
+  });
+});
+
+describe("team share levels", () => {
+  it("offers the fixed levels below the connection's and as the connection", () => {
+    expect(agentConnectionDriveTeamShareFilesLevelChoicesUnder("OFF")).toEqual(["AS_CONNECTION"]);
+    expect(agentConnectionDriveTeamShareFilesLevelChoicesUnder("READ")).toEqual(["AS_CONNECTION"]);
+    expect(agentConnectionDriveTeamShareFilesLevelChoicesUnder("WRITE_WITH_APPROVAL")).toEqual(["READ", "AS_CONNECTION"]);
+    expect(agentConnectionDriveTeamShareFilesLevelChoicesUnder("SEND_BY_RULE")).toEqual(["READ", "WRITE_WITH_APPROVAL", "DELETE_WITH_APPROVAL", "AS_CONNECTION"]);
+    expect(agentConnectionDriveTeamShareFilesLevelChoicesUnder(null)).toEqual(["READ", "WRITE_WITH_APPROVAL", "DELETE_WITH_APPROVAL", "AS_CONNECTION"]);
+  });
+
+  it("reads a share as the connection only when the server says so", () => {
+    expect(isAgentConnectionDriveTeamShareAsConnection({ teamFilesLevel: null, effectiveTeamFilesLevel: "WRITE_WITH_APPROVAL", revokedAt: null })).toBe(true);
+    expect(isAgentConnectionDriveTeamShareAsConnection({ teamFilesLevel: "READ", effectiveTeamFilesLevel: "READ", revokedAt: null })).toBe(false);
+    expect(isAgentConnectionDriveTeamShareAsConnection({ teamFilesLevel: null, effectiveTeamFilesLevel: "OFF", revokedAt: null })).toBe(false);
+    expect(isAgentConnectionDriveTeamShareAsConnection({ revokedAt: null })).toBe(false);
+    expect(isAgentConnectionDriveTeamShareAsConnection({ teamFilesLevel: null, effectiveTeamFilesLevel: "READ", revokedAt: "2026-11-22 10:00:00" })).toBe(false);
   });
 });
 
