@@ -68,6 +68,16 @@ export const parseConnectionEnvelope = (turnText: string): ConnectionEnvelope | 
   for (let match = MESSAGE_START.exec(body); match !== null; match = MESSAGE_START.exec(body)) {
     starts.push({ index: match.index, length: match[0].length, authorName: match[1].trim(), provider: match[2], channelLabel: match[3], marker: markerOf(match[4]) });
   }
+  // A person's text is written into the envelope as it is: a line of it that looks like a message start of ANOTHER
+  // place (provider or channel) is text, not a message. A forged line of the same place still parses as a message
+  // (the model reads the same text); the chip is a reading aid, never proof of who wrote.
+  const firstStart = starts[0];
+  const startsOfThePlace = starts.filter(
+    (start) =>
+      start.provider === (place?.provider ?? firstStart?.provider) && start.channelLabel === (place?.channelLabel ?? firstStart?.channelLabel),
+  );
+  starts.length = 0;
+  starts.push(...startsOfThePlace);
   if (starts.length === 0) return null;
   // the envelope starts with its first message: text before it (other than blank lines) is no envelope of ours
   if (body.slice(0, starts[0].index).trim() !== "") return null;

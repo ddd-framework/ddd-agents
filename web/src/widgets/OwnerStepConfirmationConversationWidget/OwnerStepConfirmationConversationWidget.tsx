@@ -272,7 +272,7 @@ const StoredAnswerLine = ({ stepConfirmation, shownStatus }: { stepConfirmation:
   return (
     <div className={styles.storedAnswer} data-testid={`${TEST_ID}-stored-answer`}>
       {answerTexts !== undefined && time !== null ? (
-        <Text role="caption" color="var(--agents-fg-light)" replacements={{ name: answeredByName ?? "", time }}>
+        <Text role="caption" color="var(--agents-fg-light)" replacements={{ name: escapePlainTextForText(answeredByName ?? ""), time }}>
           {answeredByName !== null ? answerTexts.withName : answerTexts.withoutName}
         </Text>
       ) : null}

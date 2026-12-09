@@ -49,10 +49,9 @@ const BackgroundJobLine = ({ backgroundJob, now }: { backgroundJob: Conversation
     <li className="flex min-w-0 items-start gap-2" data-testid="agent-read-only-activity-job">
       <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" aria-hidden />
       <span className="min-w-0 flex-1 break-words">
+        {/* the job by its label, never by its number (as the owner's running-job line) */}
         <span className="font-semibold">{backgroundJob.label || t("Background job", { context: "agent-background-jobs" })}</span>
         <span className="text-muted-foreground">
-          {" · "}
-          {t("Background job", { context: "agent-background-jobs" })}
           {time !== null ? ` · ${time}` : ""}
           {backgroundJob.liveStatus === "WAITING_FOR_HOST" ? ` · ${t("waits for the host", { context: "agent-read-only-activity" })}` : ""}
         </span>
