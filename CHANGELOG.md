@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.45.2
 
 - fix(files): a transparent PNG reaches the model on a background it can see (a light drawing on dark, anything else on
   white); the `viewImages` line says the file itself has no background. A white logo on transparency no longer reads
