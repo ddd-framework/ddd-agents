@@ -91,7 +91,12 @@ the agent or a direct message; `AgentConnectionInbound::findExternalThreadKey()`
 - **Read along:** the message reaches every running conversation of the thread as a signal
   `ChatConnectionConversationSignalSource::CHAT_MESSAGE_READ` that starts no turn
   (`AgentConnectionInboundService::buildSilentSignalText()`, `AgentConnectionInboundService::injectReadAlongSignal()`);
-  the agent's own post reaches the other people's conversations of the thread the same way.
+  the agent's own post reaches the other people's conversations of the thread the same way. The signal row is written
+  past the entity rights of whoever's turn posted it (the target is another person's conversation): only the
+  `injectSignal()` write, restored in `finally`; the screening of the text still runs under the caller's rights. The
+  targets are the running conversations of the same connection, channel, external thread and scope
+  (`AgentConnectionInboundService::findRunningThreadsOfExternalThread()`), so the signal carries only what that thread
+  already shows its readers.
 - **The turn.** `AgentConnectionThreadTurnMessage` waits `AgentConnectionInboundService::getTurnDebounceSeconds()`
   (`chatTurnDebounceSeconds`, default `AgentConnectionInboundService::DEFAULT_TURN_DEBOUNCE_SECONDS`) so a burst of one
   author becomes one turn; `AgentConnectionThreadTurnHandler` calls `AgentConnectionInboundService::runDueTurn()`,
