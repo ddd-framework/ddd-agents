@@ -588,7 +588,9 @@ connection**: its FILES level is not a snapshot of the connection's level of the
 - **The screen:** a files-only release shows "· as the connection" or its fixed level; the release dialog offers the
   fixed levels below the connection's (`AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS`) and "As the connection"
   (`AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION`, which sends no `filesLevel`; choices from
-  `agentConnectionDriveTeamShareFilesLevelChoicesUnder()`, the chip from `isAgentConnectionDriveTeamShareAsConnection()`).
+  `agentConnectionDriveTeamShareFilesLevelChoicesUnder()`, the chip from `isAgentConnectionDriveTeamShareAsConnection()`). The four are pure (source
+  `agent-connection-team-share.ts`): `./connections/pure` and `./admin/connections-api` export them beside `./admin`,
+  for a host with its own release screen.
 - **Shares stored before** (a fixed snapshot of the connection's level of that day) are read as fixed caps and never
   changed by themselves: a stored level equal to the connection's level of now may be a snapshot or an explicit
   choice. `app:agent:connections:team-shares-follow-connection` lists them (a dry run, the default; `--connectionId`

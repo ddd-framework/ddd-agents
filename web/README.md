@@ -1101,7 +1101,9 @@ the outcome (`AgentInspectBackgroundJobOutcome`). It reads `useBackgroundJobsQue
 `/admin/connections-api` holds the connections without screens, icons or texts: `createAgentConnectionsApi` (with its
 static twin, route table and tag), the wire types, the values and pure rules and the OAuth return helpers; it loads
 `@mgamadeus/ddd-admin-ui/logic/pure` alone (the endpoint injection). `/connections/pure` holds the same request
-builders, wire types, values and OAuth helpers and imports no package at all, type-only imports included: for a host
+builders, wire types, values (the team-share rules of released drive roots included:
+`agentConnectionDriveTeamShareFilesLevelChoicesUnder`, `isAgentConnectionDriveTeamShareAsConnection`) and OAuth helpers
+and imports no package at all, type-only imports included: for a host
 that installs no admin-ui and sends the requests itself (its own client, a worker, server code, a test).
 
 ```ts

@@ -42,6 +42,10 @@
 - **Added (web): the package's canvas bodies stay reachable.** `/renderer` exports `ImageGalleryCanvasBody`, the frozen
   map `packageCanvasBodies` and `getPackageCanvasBody(canvasId)`: a host that replaces a package body with
   `registerCanvasBodies` can still wrap the original.
+- **Added (web): the team-share rules of released drive roots are pure.** `agentConnectionDriveTeamShareFilesLevelChoicesUnder`,
+  `isAgentConnectionDriveTeamShareAsConnection`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS` and
+  `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION` are exported by `./connections/pure` and `./admin/connections-api`
+  too (the same bindings as `./admin`).
 - **Removed:** `FilesAgentConnectionAdapter::readFile()` and its Google implementation (no caller; reading a connected
   drive's file goes through `readDocument` / the drive content reader). A host adapter that implements it keeps an
   unused method.

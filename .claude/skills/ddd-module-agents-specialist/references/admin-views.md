@@ -81,7 +81,10 @@ with its own connection UI, a worker or a test imports it instead of `./admin`.
 
 `@mgamadeus/ddd-agents/connections/pure` (subpath `./connections/pure`) holds the request builders
 (`buildAgentConnectionsRequests()`, source `agent-connections-requests.ts`, each request an `AgentConnectionsRequest`:
-url with query string, method, body), the wire types, the values and the OAuth return helpers, and imports no package
+url with query string, method, body), the wire types, the values, the team-share rules of released drive roots
+(`agentConnectionDriveTeamShareFilesLevelChoicesUnder()`, `isAgentConnectionDriveTeamShareAsConnection()`,
+`AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION`; source
+`agent-connection-team-share.ts`) and the OAuth return helpers, and imports no package
 at all, type-only imports included (`_connections-pure-entry.spec.ts` walks its import graph). A host that installs no
 admin-ui sends the requests with its own client. The three entries hand out the same bindings.
 

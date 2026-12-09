@@ -81,6 +81,10 @@ describe("./connections/pure", () => {
     expect(connectionsPureEntry.filterAgentConnections).toBe(connectionsApiEntry.filterAgentConnections);
     expect(connectionsPureEntry.resolveAgentConnectReturn).toBe(connectionsApiEntry.resolveAgentConnectReturn);
     expect(connectionsPureEntry.parsePendingAgentConnect).toBe(adminEntry.parsePendingAgentConnect);
+    expect(connectionsPureEntry.isAgentConnectionDriveTeamShareAsConnection).toBe(adminEntry.isAgentConnectionDriveTeamShareAsConnection);
+    expect(connectionsPureEntry.agentConnectionDriveTeamShareFilesLevelChoicesUnder).toBe(adminEntry.agentConnectionDriveTeamShareFilesLevelChoicesUnder);
+    expect(connectionsPureEntry.AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION).toBe(connectionsApiEntry.AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION);
+    expect(connectionsPureEntry.AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS).toBe(adminEntry.AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS);
   });
 
   it("builds the requests without admin-ui's helpers, the same way", () => {
