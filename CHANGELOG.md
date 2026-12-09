@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.45.1
 
 - feat(storage): own intermediate material. `Agent.Storage` and `BULK_WORK_RULES`: the
   agent deletes its own intermediate files of the conversation (contact sheets, snapshots, scratch under `.agent/` or
