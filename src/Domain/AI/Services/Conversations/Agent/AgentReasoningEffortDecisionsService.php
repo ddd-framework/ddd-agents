@@ -27,6 +27,7 @@ use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Domain\AI\Services\Decisions\AgentDecisionCallsService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
+use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\Service;
@@ -353,8 +354,44 @@ class AgentReasoningEffortDecisionsService extends Service
         }
         // where this layer sends nothing (the catalog value) a stamped default effort or a stamped ceiling below the
         // catalog's effort is sent instead; null without a stamp, as before
-        return $agentReasoningEffortLimits->resolveEffortToSend($reasoningEffortDecision, $currentInitiatorIndex)
+        $effortToSend = $agentReasoningEffortLimits->resolveEffortToSend($reasoningEffortDecision, $currentInitiatorIndex)
             ?? AgentRuntimeSettingsValues::resolveEffortSentInPlaceOfTheCatalogEffort($conversation, $agentReasoningEffortLimits);
+        // the floor of the skills loaded now (`minReasoningEffort`): raises the effort to send, never lowers it, and
+        // leaves a fixed effort alone; whether the model and its wire API take an effort at all is the egress's question
+        $skillMinimum = $this->resolveMinReasoningEffortOfLoadedSkills($conversation);
+        $effortRaisedBySkills = $agentReasoningEffortLimits->raiseEffortToSendToSkillMinimum($effortToSend, $skillMinimum);
+        if ($effortRaisedBySkills !== $effortToSend) {
+            $this->aiTrace('turn.reasoningEffort.skillMinimum', [
+                'conversationId' => $conversation->id ?? null,
+                'from' => $effortToSend ?? $agentReasoningEffortLimits->configuredEffort,
+                'to' => $effortRaisedBySkills,
+                'skillMinimum' => $skillMinimum,
+            ]);
+        }
+        return $effortRaisedBySkills;
+    }
+
+    /**
+     * The highest `minReasoningEffort` of the skills loaded now (the newest loaded capability set of the conversation,
+     * {@see \DDD\Domain\AI\Entities\Skills\AISkill::$minReasoningEffort}), or null: none loaded, none declares
+     * one, or the skills cannot be read (a skill read never fails a model call).
+     */
+    protected function resolveMinReasoningEffortOfLoadedSkills(AIConversation $conversation): ?string
+    {
+        if (!isset($conversation->messages)) {
+            return null;
+        }
+        $loadedCapabilities = $conversation->messages->getNewestLoadedCapabilities();
+        if ($loadedCapabilities === null || $loadedCapabilities->getLoadedSkillNames() === []) {
+            return null;
+        }
+        try {
+            /** @var AISkillsService $aISkillsService */
+            $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
+            return $aISkillsService->findLoadedSkillsOf($loadedCapabilities)->findHighestMinReasoningEffort();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -291,6 +291,26 @@ class AgentReasoningEffortLimits extends ValueObject
         return self::clampTo($effort, $ceilingEffort);
     }
 
+    /**
+     * The effort a model call is sent with once the loaded skills' floor applies (`minReasoningEffort` of a loaded
+     * skill, {@see \DDD\Domain\AI\Entities\Skills\AISkill::$minReasoningEffort}): `$effortToSend` (null = the
+     * catalog's configured effort, else `low`) raised to `$skillMinimum` and clamped to the ceiling. It raises, never
+     * lowers: the same `$effortToSend` when the floor is not above it, when there is no floor, and always for a fixed
+     * effort (a measurement is sent as it is). Pure.
+     */
+    public function raiseEffortToSendToSkillMinimum(?string $effortToSend, ?string $skillMinimum): ?string
+    {
+        $skillMinimum = AgentDecisionModelSettings::canonicalReasoningEffort($skillMinimum);
+        if ($skillMinimum === null || $this->fixedEffort !== null) {
+            return $effortToSend;
+        }
+        $effortBeforeTheFloor = $effortToSend ?? $this->configuredEffort ?? AgentDecisionModelSettings::REASONING_EFFORT_LOW;
+        $raisedEffort = self::clampTo(self::raiseTo($effortBeforeTheFloor, $skillMinimum), $this->ceilingEffort);
+        return AgentDecisionModelSettings::reasoningEffortRank($raisedEffort) > AgentDecisionModelSettings::reasoningEffortRank($effortBeforeTheFloor)
+            ? $raisedEffort
+            : $effortToSend;
+    }
+
     /** The higher of two efforts. */
     public static function raiseTo(string $effort, string $atLeast): string
     {

@@ -41,6 +41,9 @@ use DDD\Infrastructure\Services\DDDService;
  */
 class AISkill extends Entity
 {
+    /** @var string[] The values of the frontmatter key `minReasoningEffort`, lowest first */
+    public const array MIN_REASONING_EFFORTS = ['low', 'medium', 'high'];
+
     // The skill names the package knows. Naming: `<Topic>.<Feature>`, three parts at most; `Agent.*` holds the agent's
     // own tools and organs, every other topic is the world it works on. The package id of a skill's MCP package is the
     // skill name in lower case (`agent.web.search`); bound by class in `skillPackages.php`. An application's own skill
@@ -516,6 +519,17 @@ class AISkill extends Entity
      * `runSettings.maxStepsPerTurn` wins over every floor.
      */
     public ?int $turnMinimumSteps = null;
+
+    /**
+     * The reasoning-effort floor of a model call while this skill is loaded (frontmatter `minReasoningEffort`: `low`,
+     * `medium` or `high`; null = none): a skill whose work needs careful thought (a judgement over several pictures, a
+     * plan of many steps) raises the effort of every model call of a turn in which it is loaded to at least this. It
+     * raises, never lowers: an effort already higher (decided for the turn, pinned, a purpose's) stays, a fixed effort
+     * of a measurement is never changed, and the model's ceiling still clamps. Sent only where the model and its wire
+     * API take an effort; elsewhere ignored
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentReasoningEffortDecisionsService::resolveMinReasoningEffortOfLoadedSkills()}).
+     */
+    public ?string $minReasoningEffort = null;
 
     /**
      * @var string[] Product FeatureFlags this skill requires (frontmatter `requiredFeatureFlags`). The skill is
@@ -1017,6 +1031,19 @@ class AISkill extends Entity
             }
         }
         return array_values(array_unique($rootSkillNames));
+    }
+
+    /**
+     * The `minReasoningEffort` of a skill's frontmatter: `low`, `medium` or `high` (any case, surrounding blanks
+     * ignored); null for a missing key and for any other value (the lint names that).
+     */
+    public static function readMinReasoningEffortOfFrontmatter(mixed $frontmatterValue): ?string
+    {
+        if (!is_string($frontmatterValue)) {
+            return null;
+        }
+        $minReasoningEffort = strtolower(trim($frontmatterValue));
+        return in_array($minReasoningEffort, self::MIN_REASONING_EFFORTS, true) ? $minReasoningEffort : null;
     }
 
     /** The step floor of a skill's frontmatter value: a positive whole number (also as a digit string), else null. */

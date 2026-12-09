@@ -328,6 +328,11 @@ class AISkillFilesLintService extends Service
                 ) {
                     $problems[] = "$skillFile: 'turnMinimumSteps' is not a positive whole number (the loader ignores it)";
                 }
+                if (array_key_exists('minReasoningEffort', $frontmatter)
+                    && AISkill::readMinReasoningEffortOfFrontmatter($frontmatter['minReasoningEffort']) === null
+                ) {
+                    $problems[] = "$skillFile: 'minReasoningEffort' is not one of " . implode(', ', AISkill::MIN_REASONING_EFFORTS) . ' (the loader ignores it)';
+                }
                 if (array_key_exists('subSkillOf', $frontmatter)) {
                     array_push($problems, ...$this->findSubSkillOfProblems($skillFile, $skillName, $frontmatter, $aISkillsService));
                 }

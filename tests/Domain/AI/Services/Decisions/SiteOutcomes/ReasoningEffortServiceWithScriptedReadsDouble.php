@@ -37,6 +37,9 @@ class ReasoningEffortServiceWithScriptedReadsDouble extends AgentReasoningEffort
     /** The purpose's declared minimum, null = none. */
     public ?string $purposeMinimumEffort = null;
 
+    /** The highest `minReasoningEffort` of the loaded skills; null = the package's read of the conversation's loaded skills. */
+    public ?string $loadedSkillsMinimumEffort = null;
+
     /** The purpose questions of the wrapper (null = the container's service). */
     public ?PurposeRunsServiceWithScriptedAnswersDouble $purposeRunsServiceDouble = null;
 
@@ -91,5 +94,10 @@ class ReasoningEffortServiceWithScriptedReadsDouble extends AgentReasoningEffort
     protected function resolvePurposeMinReasoningEffort(AIConversation $conversation): ?string
     {
         return $this->purposeMinimumEffort;
+    }
+
+    protected function resolveMinReasoningEffortOfLoadedSkills(AIConversation $conversation): ?string
+    {
+        return $this->loadedSkillsMinimumEffort ?? parent::resolveMinReasoningEffortOfLoadedSkills($conversation);
     }
 }

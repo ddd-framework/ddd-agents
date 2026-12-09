@@ -133,7 +133,7 @@ same-path subclass of `AISkill` if it wants constants; the binding keys are the 
 
 | Method | Checks |
 |---|---|
-| `findSkillFileProblems()` | frontmatter present and valid YAML (after the persona step), a description, only known keys, lists of strings, sub-skills that resolve, no case-insensitive collision |
+| `findSkillFileProblems()` | frontmatter present and valid YAML (after the persona step), a description, only known keys, lists of strings, `turnMinimumSteps` a positive whole number, `minReasoningEffort` one of `low`, `medium`, `high`, sub-skills that resolve, no case-insensitive collision |
 | `findPurposeFileProblems()` | frontmatter valid, a `purposeClass` that names an existing subclass of `AIConversationPurpose`, no collision |
 | `findBindingProblems()` | the binding resolves, every key has a file, every bound class is an MCP package, no tool name is provided by two packages |
 | `findSkillNamingProblems()` | the names of the table above: parts, case, repeated topic, `And`; no skill file beside a folder of the same name in any root |

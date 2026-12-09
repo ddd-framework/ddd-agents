@@ -211,6 +211,11 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   host that wants them sets the site `shadow` (declarations and pin sent, no model asked) or `on`. The floor and the
   panel's baseline report what is sent (`AgentReasoningEffortLimits::buildFloor()`, `buildBaseline()`), so under `off`
   both read the catalog effort (`configured`, else `low` as `default`); a fixed effort reads as `fixed`.
+- **A loaded skill's floor** (`minReasoningEffort` in the skill file, `AISkill::$minReasoningEffort`) comes after all
+  of this and is no part of the site: the effort resolved above (the catalog's when it sends nothing) is raised to the
+  highest floor of the skills loaded now, clamped to the ceiling, also under `off`; never lowered, a fixed effort stays
+  (`AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()`, trace `turn.reasoningEffort.skillMinimum`). The
+  egress sends an effort only to a model and wire API that take one. The floor and the baseline do not show it.
 - **Service:** `AgentReasoningEffortDecisionsService`.
 
 ### `planDynamics` (`SITE_PLAN_DYNAMICS`)

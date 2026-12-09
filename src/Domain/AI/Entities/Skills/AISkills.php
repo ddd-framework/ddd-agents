@@ -125,6 +125,26 @@ class AISkills extends EntitySet
         return $ids;
     }
 
+    /**
+     * The highest `minReasoningEffort` of the skills in this set ({@see AISkill::$minReasoningEffort}), or null when
+     * none declares one.
+     */
+    public function findHighestMinReasoningEffort(): ?string
+    {
+        $highestMinReasoningEffort = null;
+        foreach ($this->getElements() as $aISkill) {
+            if ($aISkill->minReasoningEffort === null) {
+                continue;
+            }
+            $rank = array_search($aISkill->minReasoningEffort, AISkill::MIN_REASONING_EFFORTS, true);
+            $highestRank = $highestMinReasoningEffort !== null ? array_search($highestMinReasoningEffort, AISkill::MIN_REASONING_EFFORTS, true) : -1;
+            if ($rank !== false && $rank > $highestRank) {
+                $highestMinReasoningEffort = $aISkill->minReasoningEffort;
+            }
+        }
+        return $highestMinReasoningEffort;
+    }
+
     /** The highest step floor (`turnMinimumSteps`) of these skills, or null when none declares one. */
     public function findHighestTurnMinimumSteps(): ?int
     {

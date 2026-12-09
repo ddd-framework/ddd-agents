@@ -23,7 +23,7 @@ class AISkillFilesLintServiceTest extends TestCase
         mkdir($this->temporaryDirectory . '/Skills/Broken', 0777, true);
         mkdir($this->temporaryDirectory . '/Purposes/Broken', 0777, true);
         file_put_contents($this->temporaryDirectory . '/Skills/Broken/Yaml.md', "---\ndescription: \"a \"quoted\" word\"\n---\nbody");
-        file_put_contents($this->temporaryDirectory . '/Skills/Broken/Keys.md', "---\ndescription: d\nrequiredFeatureFlag: [X]\nrequiredFeatureFlags: X\nturnMinimumSteps: many\nsubSkillNames: [No.Such.Skill]\n---\nbody");
+        file_put_contents($this->temporaryDirectory . '/Skills/Broken/Keys.md', "---\ndescription: d\nrequiredFeatureFlag: [X]\nrequiredFeatureFlags: X\nturnMinimumSteps: many\nminReasoningEffort: maximal\nsubSkillNames: [No.Such.Skill]\n---\nbody");
         file_put_contents($this->temporaryDirectory . '/Skills/Broken/Variants.md', "---\ndescription: d\nwhenToolsNotOffered:\n  - tools: [sendMail]\n    decisionCriteria: \"" . str_repeat('a', 201) . "\"\n  - tools: []\n    tagline: x\n---\nbody");
         file_put_contents($this->temporaryDirectory . '/Purposes/Broken/Purpose.md', "---\ndescription: d\n---\nbody");
     }
@@ -110,12 +110,13 @@ class AISkillFilesLintServiceTest extends TestCase
         self::assertStringContainsString("Keys.md: unknown frontmatter key 'requiredFeatureFlag'", $problemsText);
         self::assertStringContainsString("Keys.md: 'requiredFeatureFlags' is not a list of strings", $problemsText);
         self::assertStringContainsString("Keys.md: 'turnMinimumSteps' is not a positive whole number", $problemsText);
+        self::assertStringContainsString("Keys.md: 'minReasoningEffort' is not one of low, medium, high", $problemsText);
         self::assertStringContainsString("Keys.md: sub-skill 'No.Such.Skill' resolves to no skill file", $problemsText);
         self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 1: 'decisionCriteria' has 201 characters", $problemsText);
         self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 2: 'tools' is not a non-empty list of tool names", $problemsText);
         self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 2: unknown key 'tagline'", $problemsText);
         self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 2 replaces nothing", $problemsText);
-        self::assertCount(9, $problems);
+        self::assertCount(10, $problems);
     }
 
     public function testAPurposeFileWithoutAPurposeClassIsReported(): void

@@ -72,7 +72,7 @@ class AISkillsService extends Service
         'description', 'shortDescription', 'decisionCriteria', 'salesTriggers', 'nonEvictable', 'preloadedOnImagePlaceholder', 'requiredFeatureFlags',
         'anyOfRequiredFeatureFlags', 'requiresVisionCapabilities', 'requiredAccountRights', 'requiresAccountBillingAccess',
         'isSubSkill', 'subSkillNames', 'onlyUnderPurposeNames', 'notUnderPurposeNames', 'preloadOnWidgetTypes',
-        'providesWidgetTypes', 'onlyOnInitiatorTypes', 'turnMinimumSteps', 'subSkillOf', 'baseSubSkillCandidateNames',
+        'providesWidgetTypes', 'onlyOnInitiatorTypes', 'turnMinimumSteps', 'minReasoningEffort', 'subSkillOf', 'baseSubSkillCandidateNames',
         AISkillToolsNotOfferedVariants::FRONTMATTER_KEY,
     ];
 
@@ -225,6 +225,8 @@ class AISkillsService extends Service
         // Step floor of a turn while the skill is loaded (`turnMinimumSteps: 30`): long jobs (build, render, check,
         // hand over) need more steps than one plain turn; capped by the planned-turn ceiling (AIConversationTurnBudget).
         $skill->turnMinimumSteps = AISkill::readTurnMinimumStepsOfFrontmatter($frontmatter['turnMinimumSteps'] ?? null);
+        // Effort floor of every model call while the skill is loaded (`minReasoningEffort: medium`): raises, never lowers
+        $skill->minReasoningEffort = AISkill::readMinReasoningEffortOfFrontmatter($frontmatter['minReasoningEffort'] ?? null);
         // Product-flag gate: the skill is offered only if the agent space has ALL these flags available. Empty =
         // ungated. Frontmatter list of FeatureFlag constant VALUES, e.g. `requiredFeatureFlags: ['WORKSHOP.BOOKINGS']`.
         $skill->requiredFeatureFlags = array_values(array_map('strval', (array)($frontmatter['requiredFeatureFlags'] ?? [])));
