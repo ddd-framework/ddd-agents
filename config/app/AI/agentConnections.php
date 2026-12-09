@@ -113,8 +113,9 @@ return [
         'slackMaxFilesPerMessage' => 10,
         // top-level messages readChatThread reads of a channel's history when no threadId is given (at most 100)
         'chatChannelHistoryMaxMessages' => 30,
-        // channel messages before its first message a new top-level chat conversation reads as context, as untrusted
-        // read-along text (at most 30; 0 = none), their characters together (500 … 20,000) and how far back, in minutes
+        // channel messages before its first message a new top-level chat conversation reads as context (linked people
+        // and the agent's own posts as trusted text, the others as untrusted read-along text; at most 30, 0 = none),
+        // their characters together (500 … 20,000) and how far back, in minutes
         'chatChannelContextMessages' => 8,
         'chatChannelContextMaxCharacters' => 4000,
         'chatChannelContextMaxAgeMinutes' => 1440,

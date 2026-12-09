@@ -29,7 +29,7 @@ description: >-
 - **Levels per capability:** OFF, READ (search, read, list, free/busy), DRAFT (also drafts that reach nobody),
   WRITE_WITH_APPROVAL (create, change, merge, link: each after a yes), DELETE_WITH_APPROVAL (also removals, after a
   yes), SEND_WITH_APPROVAL (also what reaches people: mails, invitations, posts, after a yes to the exact content),
-  SEND_BY_RULE (also without a yes, for internal targets; never a removal). A refusal names the level that is missing; the owner raises it in the connection settings.
+  SEND_BY_RULE (also without a yes, for internal targets; never a removal). A refusal names what is missing: the connection's level (the owner raises it in the connection settings), or the reach of this conversation (not shared with this space, shared without the capability, or capped there; raising the connection's level alone does not help). Tell the owner the reason the refusal names.
 - **An expired, paused or failing connection** refuses the step and shows the owner its state with a reconnect
   button; say so in one short line and wait: once reconnected the owner's click says so and you repeat the step.
 - **Offer only what the level allows.** Never offer a choice (send, invite, post, change) the connection's level does

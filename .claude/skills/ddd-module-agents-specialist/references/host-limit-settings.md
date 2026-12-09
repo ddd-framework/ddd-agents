@@ -92,6 +92,15 @@ screen picture follows its byte cap (`AgentClientToolRequestsService::getMaxPict
   Gmail refuses a raw mail above 35 MB (`GoogleMailAgentConnectionAdapterTrait::GMAIL_MAXIMUM_MESSAGE_BYTES`).
   `mailSignatureDerivationMailCount` is the number of sent mails `deriveMailSignature` reads by default; the tool's own
   argument stays within 5 … 100.
+- **Chat channel history and context (0.44.0):** the keys are `AgentLimitSettings::CHAT_CHANNEL_HISTORY_MAX_MESSAGES`,
+  `AgentLimitSettings::CHAT_CHANNEL_CONTEXT_MESSAGES`, `AgentLimitSettings::CHAT_CHANNEL_CONTEXT_MAX_CHARACTERS` and
+  `AgentLimitSettings::CHAT_CHANNEL_CONTEXT_MAX_AGE_MINUTES`; the defaults and ceilings are
+  `AgentConnectionsChatMCPPackage::CHANNEL_HISTORY_MAXIMUM_MESSAGES` (30), `AgentConnectionsChatMCPPackage::CHANNEL_HISTORY_MAXIMUM_MESSAGES_CEILING`
+  (100), `AgentConnectionInboundService::DEFAULT_CHANNEL_CONTEXT_MESSAGES` (8), `AgentConnectionInboundService::CHANNEL_CONTEXT_MESSAGES_CEILING`
+  (30), `AgentConnectionInboundService::DEFAULT_CHANNEL_CONTEXT_MAX_CHARACTERS` (4,000) and
+  `AgentConnectionInboundService::DEFAULT_CHANNEL_CONTEXT_MAX_AGE_MINUTES` (1,440). One message of the context is cut
+  to `AgentConnectionInboundService::CHANNEL_CONTEXT_MESSAGE_MAX_CHARACTERS` (1,000, no setting). `chatChannelContextMessages`
+  0 switches the context of a new top-level conversation off; the history read of `readChatThread` stays.
 - **IMAP:** the answer of a message fetch may be the message plus its frame (`ImapClient::MESSAGE_FETCH_OVERHEAD_BYTES`);
   every other command keeps `MAXIMUM_RESPONSE_BYTES`.
 - **Share roles:** a host narrows the roles a release may grant (`['reader']` = read-only releases); `organizer` and

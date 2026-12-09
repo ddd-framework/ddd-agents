@@ -105,21 +105,30 @@ the agent or a direct message; `AgentConnectionInbound::findExternalThreadKey()`
   `ChatChannelHistoryAgentConnectionAdapter::readChatChannelHistory()`; Slack `conversations.history` with `latest` =
   that message, exclusive). Each message is trusted or not (`AgentConnectionInboundService::isTrustedChannelContextAuthor()`,
   a protected host hook; default: the agent's own earlier posts (its own chat user; another bot, also another agent, is
-  not the agent) and a person with a STORED account link, `findStoredLinkedAccountId()`, never a pure bot or integration
-  post (`AgentConnectionChatMessage::$isFromPureBot`; a person's post through an app with their user token is theirs)). `AgentConnectionInboundService::buildChatChannelContext()` builds two
-  parts in one budget (`AgentConnectionChatChannelContext`: `trustedText`, `untrustedText`, null when empty), each a header (channel and id, a pointer to the other part) and one line per message, oldest
-  first, with its time: the trusted messages as plain text in a signal
+  not the agent, its line reads `AgentConnectionInboundService::CHANNEL_CONTEXT_OWN_POST_LABEL`) and a person with a
+  STORED account link (`AgentConnectionInboundService::findStoredLinkedAccountId()`: no e-mail lookup, no new link),
+  never a pure bot or integration post (`AgentConnectionChatMessage::$isFromPureBot`; a person's post through an app
+  with their user token is theirs). The public static `AgentConnectionInboundService::buildChatChannelContext()`
+  builds two parts in one budget and returns the value object `AgentConnectionChatChannelContext`
+  (`AgentConnectionChatChannelContext::$trustedText`, `AgentConnectionChatChannelContext::$untrustedText`, each null
+  without a message; `AgentConnectionChatChannelContext::isEmpty()`, `AgentConnectionChatChannelContext::fromTexts()`).
+  Each part has a header (channel and id, a pointer to the other part) and one line per message, oldest first, with
+  its time: the trusted messages as plain text in a signal
   `ChatConnectionConversationSignalSource::CHAT_CONTEXT_READ_TRUSTED` (not screened, no untrusted read), the others
   (unlinked people, other bots, foreign apps) marked untrusted in one read-along signal
   `CHAT_MESSAGE_READ` (screened, taints the first turn). A context of linked people and the agent's own posts only leaves the first turn as
-  trusted as the owner's message. A message with replies names its `threadId`, so a short follow-up after an ended
+  trusted as the owner's message. A message with replies names its `threadId` and `AgentConnectionChatMessage::$replyCount`, so a short follow-up after an ended
   conversation of the channel ("try again") has its context. Limits: `operationLimits.chatChannelContextMessages`
   (default 8, 0 = off), `chatChannelContextMaxCharacters` (4,000; the oldest leave first),
   `chatChannelContextMaxAgeMinutes` (1,440). A thread or a direct message gets none (the turn names the `threadId`;
   the agent reads it with `readChatThread`). A failed read is recorded like a failed name lookup
   (`recordLookupFailure()`) and the conversation opens without it.
-  More of the channel: `readChatThread` without `threadId` (the newest top-level messages,
-  `operationLimits.chatChannelHistoryMaxMessages`, default 30).
+  More of the channel: `readChatThread` without `threadId` (the newest top-level messages, oldest first,
+  `operationLimits.chatChannelHistoryMaxMessages`, default 30, at most 100; same connection, channel and level gates as a
+  thread read). Slack keeps a plain message and the subtypes of `SlackAgentConnectionAdapter::HISTORY_MESSAGE_SUBTYPES`
+  (a person's broadcast or file post, an app's post, a `/me` line), never joins or topic changes. A chat adapter
+  without `ChatChannelHistoryAgentConnectionAdapter` reads threads only and refuses a read without `threadId`; the
+  context of a new conversation is then left out.
 - **Messages.** Every message a conversation handles is an `AgentConnectionThreadMessage` (set
   `AgentConnectionThreadMessages`; `AgentConnectionThreadMessagesService`) with a marker
   (`AgentConnectionThreadMessage::MARKER_MENTION`, `MARKER_ADDRESSED_SURE`, `MARKER_ADDRESSED_UNSURE`,
