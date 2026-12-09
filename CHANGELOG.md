@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.40.2
 
 - **Changed (behaviour): a person's post through another app is read as that person's message.** In the channels
   the agent is in, a Slack message whose `user` is a person and that another app posted with the person's user token
