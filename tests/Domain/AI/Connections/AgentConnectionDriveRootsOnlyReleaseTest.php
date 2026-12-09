@@ -24,8 +24,8 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * A root released to a space works there without sharing the whole connection: the space gets FILES alone, on its
- * released roots only, at the chosen level (default READ, never above the connection's own); the release follows the
- * roots, a share of the whole connection replaces it, and sharing names the capabilities that go along.
+ * released roots only, at the chosen level (none: as the connection; never above the connection's own); the release
+ * follows the roots, a share of the whole connection replaces it, and sharing names the capabilities that go along.
  */
 class AgentConnectionDriveRootsOnlyReleaseTest extends UnitTestCase
 {
@@ -61,7 +61,7 @@ class AgentConnectionDriveRootsOnlyReleaseTest extends UnitTestCase
         $this->addPermission(AgentConnectionPermission::CAPABILITY_MAIL, AgentConnectionPermission::LEVEL_DRAFT);
     }
 
-    public function testARootReleasedToASpaceTheConnectionIsNotSharedWithWorksThereWithFilesReadAloneOnThatRoot(): void
+    public function testARootReleasedToASpaceTheConnectionIsNotSharedWithWorksThereWithFilesAloneAsTheConnectionOnThatRoot(): void
     {
         $rootA = $this->attachRoot('root-a');
         $this->attachRoot('root-b');
@@ -70,12 +70,13 @@ class AgentConnectionDriveRootsOnlyReleaseTest extends UnitTestCase
         $driveRootsOnlyRelease = $this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_A);
         self::assertNotNull($driveRootsOnlyRelease, 'the space gets a release for its released roots');
         self::assertTrue($driveRootsOnlyRelease->isDriveRootsOnly());
-        self::assertSame('FILES:READ', $driveRootsOnlyRelease->capabilityCeilings->fingerprintText(), 'FILES alone, READ by default');
+        self::assertSame('FILES:SEND_BY_RULE', $driveRootsOnlyRelease->capabilityCeilings->fingerprintText(), 'FILES alone, as the connection without a level');
+        self::assertNull($driveRootsOnlyRelease->findExplicitCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES), 'no fixed cap');
         self::assertSame("DRIVE_ROOTS_ONLY:FILES\nFOLDER:root-a", $driveRootsOnlyRelease->scopeBoundaries->fingerprintText());
         self::assertFalse($driveRootsOnlyRelease->scopeBoundaries->hasUnreadableBoundary(), 'the marker is a known kind');
         self::assertSame(['root-a'], $this->allowedRootIdsOfMemberOfA(), 'root-b follows the connection, which is not shared with A');
         self::assertSame(AgentConnectionPermission::LEVEL_OFF, $this->effectiveLevelOfMemberOfA(AgentConnectionPermission::CAPABILITY_MAIL), 'no mail goes along');
-        self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->effectiveLevelOfMemberOfA(AgentConnectionPermission::CAPABILITY_FILES));
+        self::assertSame(AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, $this->effectiveLevelOfMemberOfA(AgentConnectionPermission::CAPABILITY_FILES), 'the connection\'s level');
         self::assertSame(AgentConnectionsService::VISIBILITY_OWNER_ONLY, $this->connectionsService()->getVisibility($this->agentConnection), 'released roots do not share the connection');
         self::assertNull($this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_B), 'no other space gets anything');
     }
@@ -92,8 +93,13 @@ class AgentConnectionDriveRootsOnlyReleaseTest extends UnitTestCase
         self::assertSame("DRIVE_ROOTS_ONLY:FILES\nFOLDER:root-a\nFOLDER:root-b", $driveRootsOnlyRelease->scopeBoundaries->fingerprintText(), 'one release per space, one folder line per root');
         self::assertCount(1, $this->connectionsService()->findActiveReleasesOfConnection($this->agentConnection)->getElements(), 'the release is changed in place');
 
-        $this->driveReleasesService->releaseRootToAgentSpace($this->agentConnection, $rootB, self::SPACE_A, self::OWNER_ACCOUNT_ID, AgentConnectionPermission::LEVEL_SEND_BY_RULE);
-        self::assertSame('FILES:WRITE_WITH_APPROVAL', $driveRootsOnlyRelease->capabilityCeilings->fingerprintText(), 'capped by the connection’s FILES level');
+        try {
+            $this->driveReleasesService->releaseRootToAgentSpace($this->agentConnection, $rootB, self::SPACE_A, self::OWNER_ACCOUNT_ID, AgentConnectionPermission::LEVEL_SEND_BY_RULE);
+            self::fail('a level above the connection’s FILES level is refused, as for a place');
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertStringContainsString('above the FILES level of the connection', $refused->getMessage());
+        }
+        self::assertSame('FILES:DRAFT', $driveRootsOnlyRelease->capabilityCeilings->fingerprintText(), 'a refused level changes nothing');
 
         try {
             $this->driveReleasesService->releaseRootToAgentSpace($this->agentConnection, $rootB, self::SPACE_A, self::OWNER_ACCOUNT_ID, AgentConnectionPermission::LEVEL_OFF);

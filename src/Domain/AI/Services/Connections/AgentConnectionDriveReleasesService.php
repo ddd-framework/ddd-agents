@@ -504,23 +504,40 @@ class AgentConnectionDriveReleasesService
      * Releases an ACTIVE root to one agent space (the caller checked that `$accountId` manages the connection). From
      * the first release on the root is restricted to agent spaces: only the spaces it is released to use it. The root
      * works there at once: while the whole connection is not shared with the space, a release of the connection for
-     * its released roots only stands there ({@see syncDriveRootsOnlyRelease()}): FILES at `$filesLevel` (default
-     * READ, never above the connection's own FILES level), no mail, calendar or contacts, no other root. A share of
-     * the whole connection to the space keeps its own ceilings; the root works inside them.
+     * its released roots only stands there ({@see syncDriveRootsOnlyRelease()}, the space's team share of its roots):
+     * FILES alone, no mail, calendar or contacts, no other root. A share of the whole connection to the space keeps
+     * its own ceilings; the root works inside them.
+     *
+     * The team share follows the connection: `$filesLevel` equal to the connection's own FILES level, or null on a
+     * new share, is stored "as the connection" (the agent works there with the connection's level of the moment); a
+     * level below it is a fixed cap; a level above it is refused (400), as a place's own level is
+     * ({@see AgentConnectionsService::buildTeamShareFilesCeiling()}).
      * Refused when the host does not let the account publish the connection into that space. A space the root is
      * already released to answers that release (with `$filesLevel`, the level of the space's roots-only release changes).
      *
      * @param string|null $filesLevel AgentConnectionPermission::LEVEL_*: the FILES level of the space's roots-only
-     *                                release; null keeps the stored one (READ for a new one)
+     *                                release; null keeps the stored one ("as the connection" for a new one)
      * @throws AgentConnectionRefusedException
      */
     public function releaseRootToAgentSpace(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $agentSpaceId, int $accountId, ?string $filesLevel = null): AgentConnectionDriveRootRelease
     {
+        $filesLevel = $filesLevel !== null && trim($filesLevel) !== '' ? strtoupper(trim($filesLevel)) : null;
         if ($filesLevel !== null && (!in_array($filesLevel, AgentConnectionPermission::LEVELS, true) || $filesLevel === AgentConnectionPermission::LEVEL_OFF)) {
-            throw new AgentConnectionRefusedException('filesLevel: one of ' . implode(', ', array_diff(AgentConnectionPermission::LEVELS, [AgentConnectionPermission::LEVEL_OFF])) . '.');
+            throw new AgentConnectionRefusedException('filesLevel: one of ' . implode(', ', array_diff(AgentConnectionPermission::LEVELS, [AgentConnectionPermission::LEVEL_OFF])) . ', or null for the level of the connection.');
         }
         $this->requireActiveRootOfConnection($agentConnection, $agentConnectionDriveRoot);
         $agentConnectionsService = $this->getAgentConnectionsService();
+        if ($filesLevel !== null) {
+            $connectionFilesLevel = $agentConnectionsService->findOwnLevelOfCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES);
+            if (AgentConnectionPermission::rankOfLevel($filesLevel) > AgentConnectionPermission::rankOfLevel($connectionFilesLevel)) {
+                throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf(
+                    'filesLevel %s is above the FILES level of the connection "%s" (%s): a team share is never above its connection. Leave filesLevel out to share at the connection\'s level (it then follows the connection), or choose a lower level.',
+                    $filesLevel,
+                    $agentConnection->getLabel(),
+                    $connectionFilesLevel
+                )));
+            }
+        }
         if ($agentSpaceId <= 0 || !in_array($agentSpaceId, $agentConnectionsService->findShareableAgentSpaceIdsOfAccount($agentConnection, $accountId), true)
             || !$agentConnectionsService->mayShareToAgentSpace($agentConnection, $accountId, $agentSpaceId)) {
             throw new AgentConnectionRefusedException('Publishing into this space is not allowed for this account.');
@@ -545,6 +562,47 @@ class AgentConnectionDriveReleasesService
         $this->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $accountId, $filesLevel);
         $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root %s released to agent space #%d (restricted to its released spaces)', (string)$agentConnectionDriveRoot->itemId, $agentSpaceId));
         return $storedRelease;
+    }
+
+    /**
+     * Fills {@see AgentConnectionDriveRootRelease::$teamFilesLevel} and
+     * {@see AgentConnectionDriveRootRelease::$effectiveTeamFilesLevel} of the releases of a drive answer: the FILES level
+     * of the space's share as stored (null = as the connection) and what the agent works with there on the root, the
+     * lowest of the connection's own FILES level of now, that explicit level and the root's place level. Read only;
+     * nothing is stored or asked at the provider.
+     */
+    public function fillTeamFilesLevels(AgentConnection $agentConnection, AgentConnectionDriveRootReleases $agentConnectionDriveRootReleases, AgentConnectionDriveRoots $agentConnectionDriveRoots): void
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $connectionFilesLevel = $agentConnectionsService->findOwnLevelOfCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES);
+        $activeReleasesBySpaceId = [];
+        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->agentSpaceId !== null) {
+                $activeReleasesBySpaceId[(int)$agentConnectionRelease->agentSpaceId] = $agentConnectionRelease;
+            }
+        }
+        $rootsById = [];
+        foreach ($agentConnectionDriveRoots->getElements() as $agentConnectionDriveRoot) {
+            if (isset($agentConnectionDriveRoot->id)) {
+                $rootsById[(int)$agentConnectionDriveRoot->id] = $agentConnectionDriveRoot;
+            }
+        }
+        foreach ($agentConnectionDriveRootReleases->getElements() as $agentConnectionDriveRootRelease) {
+            $agentConnectionDriveRootRelease->teamFilesLevel = null;
+            $agentConnectionDriveRootRelease->effectiveTeamFilesLevel = null;
+            if (!$agentConnectionDriveRootRelease->isActive()) {
+                continue;
+            }
+            $spaceRelease = $activeReleasesBySpaceId[(int)$agentConnectionDriveRootRelease->agentSpaceId] ?? null;
+            if ($spaceRelease === null) {
+                $agentConnectionDriveRootRelease->effectiveTeamFilesLevel = AgentConnectionPermission::LEVEL_OFF;
+                continue;
+            }
+            $agentConnectionDriveRootRelease->teamFilesLevel = $spaceRelease->findExplicitCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES);
+            $effectiveLevel = AgentConnectionPermission::lowerLevel($connectionFilesLevel, $spaceRelease->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES));
+            $releasedRoot = $rootsById[(int)$agentConnectionDriveRootRelease->agentConnectionDriveRootId] ?? null;
+            $agentConnectionDriveRootRelease->effectiveTeamFilesLevel = $releasedRoot !== null ? $releasedRoot->findEffectiveFilesLevelUnder($effectiveLevel) : $effectiveLevel;
+        }
     }
 
     /**

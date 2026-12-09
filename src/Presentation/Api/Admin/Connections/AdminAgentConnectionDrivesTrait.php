@@ -574,6 +574,8 @@ trait AdminAgentConnectionDrivesTrait
         $responseDto->placeFilesLevelsAvailable = $drivePlaceLevelsService->arePlaceFilesLevelsAvailable();
         $responseDto->connectionFilesLevel = $drivePlaceLevelsService->findConnectionFilesLevel($agentConnection);
         $drivePlaceLevelsService->fillEffectiveFilesLevels($agentConnection, $responseDto->driveRoots);
+        // the FILES level of each space's share: as the connection (null) or fixed, and what the agent works with there
+        $driveReleasesService->fillTeamFilesLevels($agentConnection, $responseDto->driveRootReleases, $responseDto->driveRoots);
         $responseDto->note = $note;
         return $responseDto;
     }

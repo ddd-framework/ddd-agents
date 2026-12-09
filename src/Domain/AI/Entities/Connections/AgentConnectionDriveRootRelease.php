@@ -12,6 +12,7 @@ use DDD\Domain\Base\Entities\LazyLoad\LazyLoad;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptions;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsTrait;
+use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseForeignKey;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseIndex;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -54,6 +55,26 @@ class AgentConnectionDriveRootRelease extends Entity
     public ?DateTime $revokedAt = null;
 
     public ?int $revokedByAccountId = null;
+
+    /**
+     * @var string|null The FILES level of the space's share as stored, the way `filesLevel` of a root reads: null = as
+     * the connection (the share follows every change of the connection's FILES level, up and down), else the fixed cap
+     * a person chose below the connection's level (READ, DRAFT, WRITE_WITH_APPROVAL, …). Read from the connection's
+     * active release to the space: the team share of its released roots, or the share of the whole connection; null
+     * when none stands there (the release is "not in effect yet") or this release was taken back. Filled on the drive
+     * answers only, never stored.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $teamFilesLevel = null;
+
+    /**
+     * @var string|null The FILES level the agent works with in this space on this root: the lowest of the connection's
+     * own FILES level of now (lowered to what the application allows), the explicit `teamFilesLevel` and the root's
+     * own place level (`filesLevel` of the root); OFF when no release of the connection stands in the space; null for a
+     * release taken back. Filled on the drive answers only, never stored.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $effectiveTeamFilesLevel = null;
 
     public function isActive(): bool
     {

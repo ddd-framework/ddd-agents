@@ -31,7 +31,11 @@ class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
      * @var AgentConnectionDriveRootReleases The releases of these roots to agent spaces (of one root when the route
      * names one): the active ones and, unless `includeRevoked` is false, the ones taken back. A root with
      * `restrictedToAgentSpaces` is used only in the spaces of its active releases; any other root in every space the
-     * connection is released to.
+     * connection is released to. Each active release with `teamFilesLevel` (the FILES level of the space's share as
+     * stored: null = as the connection, it follows every change of the connection's FILES level; else the fixed cap
+     * chosen below it) and `effectiveTeamFilesLevel` (what the agent works with in that space on that root: the lowest of
+     * the connection's FILES level of now, `teamFilesLevel` and the root's `filesLevel`; OFF while no release of the
+     * connection stands in the space); both null on a release taken back.
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionDriveRootReleases $driveRootReleases;

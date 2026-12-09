@@ -82,6 +82,27 @@ class AgentConnectionRelease extends Entity
         return ($this->capabilityCeilings ?? null)?->getLevelOf($capability) ?? AgentConnectionPermission::LEVEL_OFF;
     }
 
+    /**
+     * @var string The ceiling that caps nothing: the capability works in the space at the connection's own level, now
+     * and after every later change of that level ("as the connection"). The read time cap is the lower of the
+     * connection's level and the ceiling, so the highest level of the enum follows the connection up and down; the
+     * release of a system connection to its own space has always been stored this way, and a team share of drive roots
+     * ({@see isDriveRootsOnly()}) written at the connection's level, or without a level, stores it.
+     */
+    public const string CEILING_AS_CONNECTION = AgentConnectionPermission::LEVEL_SEND_BY_RULE;
+
+    /**
+     * The ceiling of one capability as an explicit cap: null when the release caps nothing there ("as the connection",
+     * {@see CEILING_AS_CONNECTION}), else the stored level (OFF when the capability is not released). A team share
+     * stored before team shares followed their connection, at the connection's level of that day, reads as an explicit cap: only
+     * `app:agent:connections:team-shares-follow-connection --apply` turns it into "as the connection".
+     */
+    public function findExplicitCeilingOfCapability(string $capability): ?string
+    {
+        $ceiling = $this->getCeilingOfCapability($capability);
+        return $ceiling === self::CEILING_AS_CONNECTION ? null : $ceiling;
+    }
+
     /** @return string[] values of one boundary kind for this target */
     public function getScopeBoundaryValues(string $kind): array
     {

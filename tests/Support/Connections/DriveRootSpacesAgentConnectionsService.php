@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService;
 
 /**
@@ -38,7 +39,7 @@ class DriveRootSpacesAgentConnectionsService extends InMemoryAgentConnectionsSer
     protected function restoreDriveRootsOnlyReleases(AgentConnection $agentConnection, array $agentSpaceIds, int $changedByAccountId): void
     {
         foreach ($agentSpaceIds as $agentSpaceId) {
-            $this->driveReleasesService?->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $changedByAccountId);
+            $this->driveReleasesService?->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $changedByAccountId, AgentConnectionPermission::LEVEL_READ);
         }
     }
 

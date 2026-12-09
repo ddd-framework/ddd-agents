@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Kernel;
 
 use DDD\Symfony\Commands\Agents\AgentConnectionsInboundDropsCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsSeedFakeCommand;
+use DDD\Symfony\Commands\Agents\AgentConnectionsTeamSharesFollowConnectionCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsSlackSocketModeCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsSweepCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsAnswerApprovalCommand;
@@ -130,6 +131,7 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
         'app:agent:connections:slack-socket-mode' => AgentConnectionsSlackSocketModeCommand::class,
         'app:agent:connections:inbound-drops' => AgentConnectionsInboundDropsCommand::class,
         'app:agent:connections:seed-fake' => AgentConnectionsSeedFakeCommand::class,
+        'app:agent:connections:team-shares-follow-connection' => AgentConnectionsTeamSharesFollowConnectionCommand::class,
     ];
 
     /** @var string The tool-call child: run by name, never listed */
