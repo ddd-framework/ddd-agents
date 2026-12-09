@@ -33,7 +33,7 @@ export { CanvasTitleSlotContext, useCanvasTitleSlot } from "../renderer/canvas/c
 // The open canvas's short name (a file's name): a body reports it, a host that frames the canvas reads it as `sideLabel`.
 export { CanvasLabelContext, useCanvasLabel } from "../renderer/canvas/canvas-label-context";
 // The head and the action bar of the whole-screen canvas on a phone (`AgentsEnvironment.phoneLayout`): a body reports
-// the line under its title and its actions (two buttons, the rest under "…").
+// the line under its title, its actions (two buttons, the rest under "…") and one icon button beside "…".
 export {
   CANVAS_PHONE_SHOWN_ACTION_COUNT,
   CanvasHeadContext,
@@ -41,7 +41,9 @@ export {
   useCanvasActions,
   useCanvasCaption,
   type CanvasAction,
+  type CanvasActionsOptions,
   type CanvasHeadReport,
+  type CanvasPrimaryIconAction,
 } from "../renderer/canvas/canvas-head-context";
 // A media-library file a canvas puts into the composer (`attachLibraryFilesToComposer`).
 export type { ComposerLibraryFile } from "../renderer/composer-library-file";

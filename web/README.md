@@ -623,7 +623,7 @@ than `AGENTS_KEYBOARD_UP_THRESHOLD_PX`, 120 px, shorter than the layout window, 
 | Attach menu (`ComposerAttachButton` with `items`) | a sheet "Attach" with 46 px rows: `agent-attach-sheet-device`, then `agent-attach-sheet-<item id>` |
 | History and search (`AgentWindowSidePanel`) | a sheet of the whole height (`kind`: `history` puts the focus on the title, `search` on the field), the 48 px field, `foot` for the host's "New chat"; "Return" leaves the field |
 | Side pane (`AgentSidePaneSheet`) | the tabs as a sheet of the whole height: the tab rail first (it scrolls sideways), the body, the round X; the host opens it from its own control (e.g. the "Details" row of its "…" sheet). A host tab with `onClose` shows its own X (a view tab) |
-| Canvas | the whole screen with its own top row: back (`agent-canvas-back`, "Back to the chat"), the title on one line cut in the middle (`useCanvasLabel`) with the caption under it (`useCanvasCaption`), "…" (`agent-canvas-more`) for the actions past two; the body in a 16 px gutter; up to two 48 px actions at the thumb (`agent-canvas-actions`, `useCanvasActions`). No composer on the canvas; Escape and back return to the chat at the place it was left |
+| Canvas | the whole screen with its own top row: back (`agent-canvas-back`, "Back to the chat"), the title on one line cut in the middle (`useCanvasLabel`) with the caption under it (`useCanvasCaption`), one icon button of the body beside "…" (`primaryIconAction`, below), "…" (`agent-canvas-more`) for the actions past two; the body in a 16 px gutter; up to two 48 px actions at the thumb (`agent-canvas-actions`, `useCanvasActions`). No composer on the canvas; Escape and back return to the chat at the place it was left |
 
 The sheet is `AgentSheet` (with `AgentSheetRow`), exported for the host's own sheets (a "…" sheet of its top row):
 `role="dialog"`, `aria-modal`, named by its title; radius 28 at the top, the 36 × 4 grabber in a 24 px band, 16 px
@@ -640,9 +640,28 @@ the canvas closes an open sheet. Its foot hides while the keyboard is up. Roles:
 
 `MiddleEllipsisText` (`middleEllipsisPartsOf`) is the one-line name cut in the middle the rows and the canvas use; whitespace at the cut stays as one non-breaking space ("Events & flyers" never reads "Events& flyers").
 
+The canvas's top row has room for one icon button of the body beside "…" (a magnifier for "Search"):
+`useCanvasActions(actions, { primaryIconAction })` with a `CanvasPrimaryIconAction` (`icon`, `label`, `onClick`,
+`testId`, `isDisabled?`; `CanvasActionsOptions`, both from `/renderer`). It is the same 40 px round control as "…" and
+back, in a 44 px target, between the title and "…" (at the row's end when there is no "…"); `label` is its accessible
+name and tooltip (pass translated text), the icon is hidden from assistive technology, `testId` is its `data-testid`,
+and it carries `data-canvas-primary-icon-action`. It is no action of the thumb's bar and no row of the "…" sheet. Pass
+a stable object (`useMemo`); null shows none, and it is taken back when the body unmounts. Wider windows show nothing
+new: the side canvas has no head of actions, the body draws its own tools there. `CanvasHeadReport.setPrimaryIconAction`
+is optional, so a host's own `CanvasHeadContext` provider (a spec's) keeps compiling and ignores the button.
+
+```tsx
+const searchAction = useMemo<CanvasPrimaryIconAction>(
+  () => ({ icon: <SearchGlyph />, label: t("Search"), onClick: openSearch, testId: "my-canvas-search" }),
+  [openSearch],
+);
+useCanvasActions(actions, { primaryIconAction: isSelecting ? null : searchAction });
+```
+
 Adoption: set `phoneLayout: {}` in the environment; render the history and the search with `AgentWindowSidePanel`
 (`kind`, `foot`), the details with `AgentSidePaneSheet`, and the host's own "…" sheet with `AgentSheet`; a canvas body
-reports its caption and actions with `useCanvasCaption` and `useCanvasActions`; pass `onRetryAttachment` to the strip.
+reports its caption and actions with `useCanvasCaption` and `useCanvasActions` (its icon button beside "…" through
+`primaryIconAction`); pass `onRetryAttachment` to the strip.
 A host `Markdown` or `Text` with its own font size keeps it: the phone type applies to the package's defaults.
 
 ## The trace of a turn in the chat (`TurnTrace`)

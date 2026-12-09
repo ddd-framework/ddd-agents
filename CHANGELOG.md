@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Added (web): one icon button of the canvas body beside "…" on the phone canvas's top row.**
+  `useCanvasActions(actions, { primaryIconAction })` takes an optional `CanvasPrimaryIconAction` (`icon`, `label`,
+  `onClick`, `testId`, `isDisabled?`; new types `CanvasPrimaryIconAction` and `CanvasActionsOptions` in `/renderer`).
+  It is drawn as the same 40 px round control as "…" (44 px target), named and titled by `label`, with
+  `data-testid` = `testId` and `data-canvas-primary-icon-action`. Wider windows draw nothing new. The new member
+  `CanvasHeadReport.setPrimaryIconAction` is optional, so a host's own `CanvasHeadContext` provider keeps compiling;
+  callers of `useCanvasActions(actions)` are unchanged.
+
 ## 0.41.1
 
 - **Added (web): the role `--agents-gallery-tile-edge` and `data-slot="image-gallery-tile"` on every `ImageGallery`

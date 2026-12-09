@@ -15,7 +15,13 @@ import type { ChatMessage } from "../chat-message";
 import { useAgentsEnvironment } from "../../provider/AgentsProvider";
 import { useCanvasLayout } from "../canvas-layout";
 import { translateText } from "../../provider/environment";
-import { type CanvasAction, CanvasHeadContext, type CanvasHeadReport, splitCanvasPhoneActions } from "../../renderer/canvas/canvas-head-context";
+import {
+  type CanvasAction,
+  CanvasHeadContext,
+  type CanvasHeadReport,
+  type CanvasPrimaryIconAction,
+  splitCanvasPhoneActions,
+} from "../../renderer/canvas/canvas-head-context";
 import { AgentSheet, AgentSheetRow } from "../phone/AgentSheet";
 import { MiddleEllipsisText } from "../phone/middle-ellipsis";
 import { closeAgentPhoneLayers } from "../phone/phone-layers";
@@ -65,13 +71,14 @@ export const CanvasPane = ({ messages, boxed = false, label = null }: CanvasPane
   const [contentReady, setContentReady] = useState(false);
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   // The phone layout (`AgentsEnvironment.phoneLayout`): the canvas is the whole screen with a top row of its own (back,
-  // the title cut in the middle with the caption under it, "…"), the body in a 16 px gutter and up to two actions at the
-  // thumb; the chat's composer is not on it.
+  // the title cut in the middle with the caption under it, the body's icon button, "…"), the body in a 16 px gutter and
+  // up to two actions at the thumb; the chat's composer is not on it.
   const isPhoneLayout = useAgentsPhoneLayout();
   const [caption, setCaption] = useState<string | null>(null);
   const [actions, setActions] = useState<readonly CanvasAction[]>([]);
+  const [primaryIconAction, setPrimaryIconAction] = useState<CanvasPrimaryIconAction | null>(null);
   const [isMoreOpen, setMoreOpen] = useState(false);
-  const headReport = useMemo<CanvasHeadReport>(() => ({ setCaption, setActions }), []);
+  const headReport = useMemo<CanvasHeadReport>(() => ({ setCaption, setActions, setPrimaryIconAction }), []);
   const phoneRootRef = useRef<HTMLDivElement>(null);
   const phoneTitleRef = useRef<HTMLHeadingElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -194,6 +201,22 @@ export const CanvasPane = ({ messages, boxed = false, label = null }: CanvasPane
             </h2>
             {caption !== null ? <span className={classes.phoneCaption}>{caption}</span> : null}
           </div>
+          {primaryIconAction !== null ? (
+            <button
+              type="button"
+              className={classes.phoneRoundControl}
+              aria-label={primaryIconAction.label}
+              title={primaryIconAction.label}
+              disabled={primaryIconAction.isDisabled}
+              onClick={primaryIconAction.onClick}
+              data-testid={primaryIconAction.testId}
+              data-canvas-primary-icon-action=""
+            >
+              <span aria-hidden className={classes.phoneRoundControlIcon}>
+                {primaryIconAction.icon}
+              </span>
+            </button>
+          ) : null}
           {moreActions.length > 0 ? (
             <button
               type="button"

@@ -214,6 +214,19 @@
     outline-offset: 2px;
     box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, none));
   }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+// The glyph of the body's icon button (`useCanvasActions` › `primaryIconAction`), centred in the round control.
+.phoneRoundControlIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
 }
 
 .phoneMoreGlyph {
