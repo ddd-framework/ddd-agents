@@ -218,6 +218,7 @@ src/Domain/AI/Entities/Conversations/Agent/*SubSkillTool*	skills-and-purposes
 src/Domain/AI/Entities/Conversations/Agent/TaskPlanDoneCriterionVerdict.php	skills-and-purposes
 src/Domain/AI/Entities/Conversations/Agent/Tools/Load*Tool.php	skills-and-purposes
 src/Domain/AI/Entities/Conversations/Agent/Tools/AgentSkillLoadOutcome.php	skills-and-purposes
+src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsSubSkillTools.php	skills-and-purposes
 src/Domain/AI/Services/Conversations/Agent/AIConversationPurposeRunsService.php	skills-and-purposes
 src/Domain/AI/Services/Conversations/Agent/AIConversationTaskPlanRecordService.php	skills-and-purposes
 config/app/AI/skill*.php	skills-and-purposes
