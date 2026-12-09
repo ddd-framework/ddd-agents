@@ -2,57 +2,202 @@
 
 ## Unreleased
 
-- **Added: mail signature widgets and the admin "Signature" drawer.** New widgets `MailSignatureProposal`
-  (`deriveMailSignature`), `MailSignatureDesign` (`proposeMailSignatureDesign`; light, dark in sandboxed frames, text)
-  and `MailSignatureChange` (step proposal of `setMailSignature`, kinds SET/REVERT). `MailThread` marks inline
-  pictures and forwarded mails; `MailDraftPreview` shows the send-as address, the signature, the forwarded mail and the
-  attachments with their origin. Admin: "Signature" in the connection menu (mail connections) with previews, source,
-  auto-append, versions (view, compare, restore), test mail and the Gmail permission hint; hooks on
-  `AgentConnectionsApi` (`useAgentConnectionMailSignaturesQuery` …), `hasAgentConnectionMailAccess`.
-  `AgentConnectionsPanel` / `AgentConnectionsScreen` take `onDraftSignatureWithAgent(connectionId, address)`: the host
-  opens its chat with a prefilled request; without it the drawer offers no "Let the agent design it".
-- **Fixed: untranslated mail widget texts.** "Sender not verified" (mail list, thread) and the origin of a draft's
-  file ("Mail attachment, …", "Chat file, …") are text keys now.
-- **Added: files on outgoing mails.** `draftMail` and `sendMail` take `files` (up to 10 references or drive paths: a
-  drive file, a mail attachment `mail/…`, a chat file; sum at most `AI.agentConnections.mailFilesMaxBytes`, default
-  25 MB). Each file is resolved and asked to the file flow rule (`FileFlowPolicyService`, target store `mail`,
-  audience INTERNAL when every recipient is internal, else SHARED) before its bytes are read; the draft keeps name,
-  type, size and sha256 (`AgentConnectionMailDraft::$attachments`, part of the step content hash), the send reads the
-  bytes again and refuses a file that changed since the owner's yes (`AgentConnectionMailFilesService::attachUploads()`).
-  Shared resolver with the Slack post files: `AgentConnectionOutgoingFilesService` (`AgentConnectionChatPostFilesService`
-  delegates; its texts are unchanged).
-- **Added: forward.** `forwardOfMessageId` / `forwardOfThreadId` quote a read mail below the text ("Fwd:" subject) and
-  attach its files (`withoutOriginalAttachments`; pictures in its text are left out). `fromAddress` sends as a listed
-  send-as address.
+- **Added: files on outgoing mails.** `draftMail` and `sendMail` take `files` (references or drive paths: a drive
+  file, a mail attachment `mail/…`, a chat file; at most `AI.agentConnections.operationLimits.mailMaxFiles`, default
+  10, together at most `operationLimits.mailFilesMaxBytes`, default 25 MB; `AgentLimitSettings::MAIL_MAX_FILES`,
+  `MAIL_FILES_MAX_BYTES`). Each file is resolved and checked by the file flow rule (`FileFlowPolicyService`, target store
+  `mail`, audience INTERNAL when every recipient is internal, else SHARED) before its bytes are read. The draft keeps
+  name, type, size and the sha256 of the bytes as read (`AgentConnectionMailDraft::$attachments`, part of the step
+  content hash). The send reads the bytes again and refuses a file whose content is no longer what the owner said
+  yes to (the hash, or the size where the source states no hash; `AgentConnectionMailFilesService::attachUploads()`,
+  `isContentAsDrafted()`). The Slack post files share the resolver (`AgentConnectionOutgoingFilesService`;
+  `AgentConnectionChatPostFilesService` delegates to it, and its texts and limits are unchanged).
+- **Added: forward and sender.** `forwardOfMessageId` / `forwardOfThreadId` quote a read mail below the text ("Fwd:"
+  subject) and attach its files (`withoutOriginalAttachments` leaves them out; pictures in its text are left out).
+  `fromAddress` sends as a listed send-as address.
 - **Added: MIME with files for Gmail, SMTP and FAKE.** `AgentConnectionMimeMessageBuilder::build()` nests
   `multipart/mixed` › `multipart/related` (pictures by `cid:`) › `multipart/alternative` only where parts exist (a mail
-  without files is unchanged), names files in ASCII and RFC 2231 form, marks every mail `X-Agent-Composed: yes`, and
-  refuses a draft whose files were not read. Gmail uploads a message above 4 MB as `uploadType=multipart`; above 35 MB
-  it is refused.
-- **Added: reading the parts of a mail.** Attachments carry `isInline`, `contentId` and `isMessage`; a part without a
-  name gets one (`image-<part>.<ext>`, `<subject>.eml`); a forwarded mail (`message/rfc822`) is one attachment whose
-  text `readDocument` reads (`MimeTextExtractor::describeMessage()`). Gmail, IMAP and FAKE. `MailThread` rows carry
-  `fileReference`, `isInline`, `isMessage`; `MailDraftPreview` carries `fromAddress`, `attachments`, `signatureText`,
-  `quotedText`.
-- **Added: mail signatures.** Tables `AgentConnectionMailSignatures` (one row per connection and send-as address:
-  source GMAIL or MANAGED, auto-append, current version) and `AgentConnectionMailSignatureVersions` (append-only
-  versions with origin, evidence, layout, logo). Tools `deriveMailSignature` (READ: the closing blocks of the last
-  `AI.agentConnections.mailSignatureDerivationMailCount` sent mails, default 40, as variants with the proposed one),
-  `proposeMailSignatureDesign` (READ: PLAIN, LOGO_LEFT, COLOR_BAR; accent contrast checked on light and dark) and
-  `setMailSignature` (MAIL:UPDATE, consent with before/after; GMAIL writes Gmail's `sendAs` signature and needs
-  `gmail.settings.basic`, asked only by a reconsent with `withMailSignaturePermission`, never part of a level). Once an
-  address has a signature, `draftMail`/`sendMail` append it once (text `-- ` block and HTML; not when the body already
-  ends with it; `withoutSignature`). Gmail changes made elsewhere become a version `READ_FROM_PROVIDER`. New adapter
-  ports `SentMailsAgentConnectionAdapter` (`readSentMails`) and `MailSignaturesAgentConnectionAdapter`
-  (`listSendAsAddresses`, `updateSendAsSignature`); IMAP reads sent mails (`sentFolder`, default `Sent`) and keeps
+  without files is unchanged). It names files in ASCII and RFC 2231 form (`buildAsciiFileName()`,
+  `buildRfc2231FileName()`), removes every control character from a header value, marks every mail
+  `X-Agent-Composed: yes`, and refuses a draft whose files were not read. Gmail uploads a mail above 4 MB as a
+  multipart upload and refuses one above 35 MB.
+- **Added: reading the parts of a mail.** Attachments carry `isInline`, `contentId` and `isMessage`. A part without a
+  name gets one (`image-<part>.<ext>`, `<subject>.eml`, cleaned like every attachment name). A forwarded mail
+  (`message/rfc822`) is one attachment whose text `readDocument` reads (`MimeTextExtractor::describeMessage()`). This
+  works for Gmail, IMAP and FAKE. `MailThread` rows carry `fileReference`, `isInline` and `isMessage`;
+  `MailDraftPreview` carries `fromAddress`, `attachments`, `signatureText` and `quotedText`.
+- **Added: mail signatures.** New tables:
+  - `AgentConnectionMailSignatures`: one row per connection and send-as address, with source GMAIL or MANAGED,
+    auto-append and the current version.
+  - `AgentConnectionMailSignatureVersions`: append-only versions with origin, evidence, layout and logo.
+
+  Both are readable only by the connection's owner; writes go through `AgentConnectionMailSignatureService`. New tools:
+  - `deriveMailSignature` (READ): the closing blocks of the last `operationLimits.mailSignatureDerivationMailCount`
+    sent mails (default 40, 5 … 100) as `AgentConnectionMailSignatureVariants`, with the proposed variant marked.
+  - `proposeMailSignatureDesign` (READ): layouts PLAIN, LOGO_LEFT and COLOR_BAR (`AgentConnectionMailSignatureDesigns`).
+    Every value is escaped, and the accent contrast is checked on light and dark.
+  - `setMailSignature` (MAIL:UPDATE): the owner says yes to the exact before and after. With source GMAIL it also
+    writes Gmail's `sendAs` signature.
+
+  Once an address has a signature, `draftMail`/`sendMail` append it once: a `-- ` text block and the HTML. It is not
+  appended when the body already ends with it, or with `withoutSignature`. Foreign signature HTML (a person's, Gmail's)
+  is sanitised with Core's `Datafilter::sanitizeHtml()` and loses tracking pixels (pictures of at most 2 px or hidden);
+  HTML over 64 KB is refused. A change made in Gmail becomes a version `READ_FROM_PROVIDER`. New adapter ports:
+  `SentMailsAgentConnectionAdapter` (`readSentMails`) and `MailSignaturesAgentConnectionAdapter`
+  (`listSendAsAddresses`, `updateSendAsSignature`). IMAP reads sent mails (`sentFolder`, default `Sent`) and keeps
   MANAGED signatures only.
-- **Added: admin routes of the section "Signature"** (`AdminAgentConnectionMailSignaturesTrait`, mount beside
-  `AdminAgentConnectionsTrait`): `GET connections/{id}/mailSignatures`, `POST …/mailSignatures/set`, `…/revert`,
-  `…/settings`, `…/loadFromProvider`, `…/testMail` (to the own address only). The OAuth reconsent takes
-  `withMailSignaturePermission`.
-- **Host steps:** DDL for the two tables (additive), generate the Doctrine models, mount the trait, regenerate the web
-  SDK. The two tables are feature tables of AgentConnections; `AgentConnectionMailSignatureVersions.aIConversationId`
-  is kept by the eval purge (a reference only).
+- **Added: mail signature widgets and the admin section "Signature".** New widgets:
+  - `MailSignatureProposal` (`deriveMailSignature`);
+  - `MailSignatureDesign` (`proposeMailSignatureDesign`: light and dark in sandboxed frames, and text);
+  - `MailSignatureChange` (the step proposal of `setMailSignature`, kinds SET and REVERT).
+
+  `MailThread` marks inline pictures and forwarded mails; `MailDraftPreview` shows the send-as address, the signature,
+  the forwarded mail and the attachments with their origin.
+
+  Admin routes (`AdminAgentConnectionMailSignaturesTrait`, mounted beside `AdminAgentConnectionsTrait`):
+  `GET connections/{id}/mailSignatures`, and `POST …/mailSignatures/set`, `…/revert`, `…/settings`,
+  `…/loadFromProvider` and `…/testMail`. The test mail goes to the mailbox's own address only. The list compares with
+  Gmail only for an account that may change the connection.
+
+  Web: a connection menu entry `hasAgentConnectionMailAccess()` and optional hooks on `AgentConnectionsApi`
+  (`useAgentConnectionMailSignaturesQuery` …). `AgentConnectionsPanel` / `AgentConnectionsScreen` take
+  `onDraftSignatureWithAgent(connectionId, address)`; without it the drawer offers no "Let the agent design it".
+- **Fixed: untranslated mail widget texts.** "Sender not verified" (mail list, thread) and the origin of a draft's
+  file ("Mail attachment, …", "Chat file, …") are text keys now.
+- **Fixed: a set element passed by reference in the Slack post files.** `AgentConnectionChatPostFilesService` passed a
+  call result to `ObjectSet::add()`. In a debug kernel this threw, so a post with files failed in development only.
+  A contract test now refuses this shape in the whole package (`ObjectSetElementsArePassedAsVariablesTest`).
+- **Host steps:**
+  - **DDL** (additive, two new tables; with the host's table prefix). The code runs before it: no signature is read
+    or appended, every signature write answers that the tables are missing
+    (`AgentConnectionMailSignatureSchemaService`), mails with files, forwards and send-as work, and
+    `app:agent:check-installation` warns.
+
+    ```sql
+    -- PostgreSQL
+    CREATE TABLE "AgentConnectionMailSignatures" (
+        "agentConnectionId" bigint,
+        "address" varchar(255) COLLATE "ddd_ci_ai",
+        "source" varchar(16) COLLATE "ddd_ci_ai" DEFAULT 'MANAGED',
+        "isAutoAppendEnabled" boolean DEFAULT TRUE,
+        "currentVersionId" integer,
+        "providerSyncedAt" timestamp(0) without time zone,
+        "providerContentHash" varchar(64) COLLATE "ddd_ci_ai",
+        "id" bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+        "created" timestamp(0) without time zone,
+        "updated" timestamp(0) without time zone,
+        PRIMARY KEY ("id")
+    );
+    CREATE INDEX "AgentConnectionMailSignatures_idx_agentConnectionId" ON "AgentConnectionMailSignatures" ("agentConnectionId");
+    CREATE INDEX "AgentConnectionMailSignatures_idx_address" ON "AgentConnectionMailSignatures" ("address");
+    CREATE INDEX "AgentConnectionMailSignatures_idx_source" ON "AgentConnectionMailSignatures" ("source");
+    CREATE INDEX "AgentConnectionMailSignatures_idx_isAutoAppendEnabled" ON "AgentConnectionMailSignatures" ("isAutoAppendEnabled");
+    CREATE INDEX "AgentConnectionMailSignatures_idx_currentVersionId" ON "AgentConnectionMailSignatures" ("currentVersionId");
+    CREATE INDEX "AgentConnectionMailSignatures_idx_created" ON "AgentConnectionMailSignatures" ("created");
+    CREATE INDEX "AgentConnectionMailSignatures_idx_updated" ON "AgentConnectionMailSignatures" ("updated");
+    CREATE UNIQUE INDEX "AgentConnectionMailSignatures_uniq_age_add" ON "AgentConnectionMailSignatures" ("agentConnectionId", "address");
+    ALTER TABLE "AgentConnectionMailSignatures" ADD CONSTRAINT "AgentConnectionMailSignatures_fk_agentConnectionId" FOREIGN KEY ("agentConnectionId") REFERENCES "AgentConnections" ("id") ON UPDATE CASCADE ON DELETE CASCADE;
+
+    CREATE TABLE "AgentConnectionMailSignatureVersions" (
+        "agentConnectionMailSignatureId" bigint,
+        "versionNumber" integer,
+        "html" text COLLATE "ddd_ci_ai",
+        "text" text COLLATE "ddd_ci_ai",
+        "contentHash" varchar(64) COLLATE "ddd_ci_ai",
+        "origin" varchar(32) COLLATE "ddd_ci_ai",
+        "revertedToVersionId" integer,
+        "evidence" json,
+        "layout" varchar(32) COLLATE "ddd_ci_ai",
+        "logoFileReference" varchar(255) COLLATE "ddd_ci_ai",
+        "logoPublicUrl" varchar(500) COLLATE "ddd_ci_ai",
+        "setByAccountId" integer,
+        "aIConversationId" integer,
+        "id" bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+        "created" timestamp(0) without time zone,
+        "updated" timestamp(0) without time zone,
+        PRIMARY KEY ("id")
+    );
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_agentConnecti_a76a6252" ON "AgentConnectionMailSignatureVersions" ("agentConnectionMailSignatureId");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_versionNumber" ON "AgentConnectionMailSignatureVersions" ("versionNumber");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_contentHash" ON "AgentConnectionMailSignatureVersions" ("contentHash");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_origin" ON "AgentConnectionMailSignatureVersions" ("origin");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_revertedToVersionId" ON "AgentConnectionMailSignatureVersions" ("revertedToVersionId");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_layout" ON "AgentConnectionMailSignatureVersions" ("layout");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_setByAccountId" ON "AgentConnectionMailSignatureVersions" ("setByAccountId");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_aIConversationId" ON "AgentConnectionMailSignatureVersions" ("aIConversationId");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_created" ON "AgentConnectionMailSignatureVersions" ("created");
+    CREATE INDEX "AgentConnectionMailSignatureVersions_idx_updated" ON "AgentConnectionMailSignatureVersions" ("updated");
+    CREATE UNIQUE INDEX "AgentConnectionMailSignatureVersions_uniq_age_ver" ON "AgentConnectionMailSignatureVersions" ("agentConnectionMailSignatureId", "versionNumber");
+    ALTER TABLE "AgentConnectionMailSignatureVersions" ADD CONSTRAINT "AgentConnectionMailSignatureVersions_fk_agentConnectio_15fe013d" FOREIGN KEY ("agentConnectionMailSignatureId") REFERENCES "AgentConnectionMailSignatures" ("id") ON UPDATE CASCADE ON DELETE CASCADE;
+
+    -- MariaDB
+    CREATE TABLE IF NOT EXISTS `AgentConnectionMailSignatures`(
+    	`agentConnectionId` INT UNSIGNED DEFAULT NULL,
+    	`address` VARCHAR(255) DEFAULT NULL,
+    	`source` VARCHAR(16) DEFAULT 'MANAGED',
+    	`isAutoAppendEnabled` BOOLEAN DEFAULT 1,
+    	`currentVersionId` INT DEFAULT NULL,
+    	`providerSyncedAt` DATETIME DEFAULT NULL,
+    	`providerContentHash` VARCHAR(64) DEFAULT NULL,
+    	`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    	`created` DATETIME DEFAULT NULL,
+    	`updated` DATETIME DEFAULT NULL,
+    	PRIMARY KEY (`id`))
+    ENGINE=InnoDB
+    COLLATE=utf8mb4_unicode_ci;
+    CREATE INDEX IF NOT EXISTS `idx_agentConnectionId` ON `AgentConnectionMailSignatures` (`agentConnectionId`);
+    CREATE INDEX IF NOT EXISTS `idx_address` ON `AgentConnectionMailSignatures` (`address`);
+    CREATE INDEX IF NOT EXISTS `idx_source` ON `AgentConnectionMailSignatures` (`source`);
+    CREATE INDEX IF NOT EXISTS `idx_isAutoAppendEnabled` ON `AgentConnectionMailSignatures` (`isAutoAppendEnabled`);
+    CREATE INDEX IF NOT EXISTS `idx_currentVersionId` ON `AgentConnectionMailSignatures` (`currentVersionId`);
+    CREATE INDEX IF NOT EXISTS `idx_created` ON `AgentConnectionMailSignatures` (`created`);
+    CREATE INDEX IF NOT EXISTS `idx_updated` ON `AgentConnectionMailSignatures` (`updated`);
+    CREATE UNIQUE INDEX IF NOT EXISTS `uniq_age_add` ON `AgentConnectionMailSignatures` (`agentConnectionId`,`address`);
+    ALTER TABLE `AgentConnectionMailSignatures` ADD CONSTRAINT `fk_AgentConnectionMailSignatures_agentConnectionId` FOREIGN KEY IF NOT EXISTS (`agentConnectionId`) REFERENCES `AgentConnections` (`id`) ON UPDATE CASCADE ON DELETE CASCADE;
+    CREATE TABLE IF NOT EXISTS `AgentConnectionMailSignatureVersions`(
+    	`agentConnectionMailSignatureId` INT UNSIGNED DEFAULT NULL,
+    	`versionNumber` INT DEFAULT NULL,
+    	`html` TEXT DEFAULT NULL,
+    	`text` TEXT DEFAULT NULL,
+    	`contentHash` VARCHAR(64) DEFAULT NULL,
+    	`origin` VARCHAR(32) DEFAULT NULL,
+    	`revertedToVersionId` INT DEFAULT NULL,
+    	`evidence` JSON DEFAULT NULL,
+    	`layout` VARCHAR(32) DEFAULT NULL,
+    	`logoFileReference` VARCHAR(255) DEFAULT NULL,
+    	`logoPublicUrl` VARCHAR(500) DEFAULT NULL,
+    	`setByAccountId` INT DEFAULT NULL,
+    	`aIConversationId` INT DEFAULT NULL,
+    	`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    	`created` DATETIME DEFAULT NULL,
+    	`updated` DATETIME DEFAULT NULL,
+    	PRIMARY KEY (`id`))
+    ENGINE=InnoDB
+    COLLATE=utf8mb4_unicode_ci;
+    CREATE INDEX IF NOT EXISTS `idx_agentConnectionMailSignatureId` ON `AgentConnectionMailSignatureVersions` (`agentConnectionMailSignatureId`);
+    CREATE INDEX IF NOT EXISTS `idx_versionNumber` ON `AgentConnectionMailSignatureVersions` (`versionNumber`);
+    CREATE INDEX IF NOT EXISTS `idx_contentHash` ON `AgentConnectionMailSignatureVersions` (`contentHash`);
+    CREATE INDEX IF NOT EXISTS `idx_origin` ON `AgentConnectionMailSignatureVersions` (`origin`);
+    CREATE INDEX IF NOT EXISTS `idx_revertedToVersionId` ON `AgentConnectionMailSignatureVersions` (`revertedToVersionId`);
+    CREATE INDEX IF NOT EXISTS `idx_layout` ON `AgentConnectionMailSignatureVersions` (`layout`);
+    CREATE INDEX IF NOT EXISTS `idx_setByAccountId` ON `AgentConnectionMailSignatureVersions` (`setByAccountId`);
+    CREATE INDEX IF NOT EXISTS `idx_aIConversationId` ON `AgentConnectionMailSignatureVersions` (`aIConversationId`);
+    CREATE INDEX IF NOT EXISTS `idx_created` ON `AgentConnectionMailSignatureVersions` (`created`);
+    CREATE INDEX IF NOT EXISTS `idx_updated` ON `AgentConnectionMailSignatureVersions` (`updated`);
+    CREATE UNIQUE INDEX IF NOT EXISTS `uniq_age_ver` ON `AgentConnectionMailSignatureVersions` (`agentConnectionMailSignatureId`,`versionNumber`);
+    ALTER TABLE `AgentConnectionMailSignatureVersions` ADD CONSTRAINT `fk_AgentConnectionMailSignatureVersions_agentConnectionMa_4f3209` FOREIGN KEY IF NOT EXISTS (`agentConnectionMailSignatureId`) REFERENCES `AgentConnectionMailSignatures` (`id`) ON UPDATE CASCADE ON DELETE CASCADE;
+    ```
+  - Generate the Doctrine models (a host with a table prefix or `tableNames`), mount
+    `AdminAgentConnectionMailSignaturesTrait`, regenerate the web SDK.
+  - **Gmail:** storing a signature in Gmail needs the scope `https://www.googleapis.com/auth/gmail.settings.basic`.
+    Add it to the OAuth consent screen of the Google Cloud project (a sensitive scope, so verification applies to
+    published apps). No level requests it. It is asked only when the owner consents again with
+    `withMailSignaturePermission` (the admin drawer offers this), with `include_granted_scopes`, so existing grants keep
+    working unchanged. Without the scope, MANAGED signatures and reading Gmail's own signature still work.
+  - **IMAP:** a mailbox whose sent folder is not `Sent` sets `sentFolder` in its credentials.
+  - **Text keys:** new keys in `web/src/i18n-keys.json` (contexts `mail-signature-*`,
+    `agent-connection-mail-signature-*`, the mail widgets); a host that translates the admin adds them.
+  - The eval purge keeps `AgentConnectionMailSignatureVersions.aIConversationId` (a reference only).
 
 ## 0.42.0
 

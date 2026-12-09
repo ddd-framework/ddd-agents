@@ -1223,6 +1223,37 @@ texts `AGENT_CONNECTION_CHAT_SCOPE_LABEL`, `AGENT_CONNECTION_CHAT_SCOPE_HEAD_LAB
 the guards `isAgentConnectionChatScope()`, `isAgentConnectionChatState()`, `isAgentConnectionChatRange()`. The text of a
 direct conversation is shown to its own person only (the backend sends none to others).
 
+### Mail signatures (`/admin`, widgets, since 0.43.0)
+
+The menu of a mail connection (`hasAgentConnectionMailAccess()`, in `./admin`, `./admin/connections-api` and
+`./connections/pure`) opens the drawer "Signature": per send-as address the signature as a recipient sees it (light and
+dark in a sandboxed frame, and as text), its source (GMAIL or MANAGED), auto-append, the versions (view, compare,
+restore), a test mail to the mailbox's own address and, without Gmail's signature permission, the hint to consent once
+more. It needs the backend routes of `AdminAgentConnectionMailSignaturesTrait` (`GET connections/{id}/mailSignatures`,
+`POST …/mailSignatures/set`, `…/revert`, `…/settings`, `…/loadFromProvider`, `…/testMail`); `createAgentConnectionsApi`
+injects them as optional hooks (`useAgentConnectionMailSignaturesQuery`, `useSetAgentConnectionMailSignatureMutation`,
+`useRevertAgentConnectionMailSignatureMutation`, `useUpdateAgentConnectionMailSignatureSettingsMutation`,
+`useLoadAgentConnectionMailSignatureFromProviderMutation`, `useSendAgentConnectionMailSignatureTestMailMutation`;
+without them the menu shows no "Signature"). A host lets the agent design a signature by opening its chat with a
+prefilled request:
+
+```tsx
+<AgentConnectionsPanel
+  api={agentConnectionsApi}
+  accountId={accountId}
+  onDraftSignatureWithAgent={(connectionId, address) =>
+    openAgentChat({ prompt: `Design a mail signature for ${address} (connection ${connectionId}).` })}
+/>
+```
+
+Without `onDraftSignatureWithAgent` the drawer offers no "Let the agent design it". The texts are English keys in the
+contexts `agent-connection-mail-signature-*`.
+
+The chat draws three new widgets: `MailSignatureProposal` (the signature found in the sent mails, its evidence and
+variants), `MailSignatureDesign` (the layouts light, dark and as text) and `MailSignatureChange` (the step of
+`setMailSignature`, Run and Discard). `MailThread` marks inline pictures and forwarded mails among the attachments;
+`MailDraftPreview` shows the send-as address, the files with their origin, the forwarded mail and the signature.
+
 ### Read-only transcripts and the live view (`/admin`, `/chat`, since 0.42.0)
 
 The inspection's tab "Conversation" and one Slack conversation render their messages with the chat's own renderer,

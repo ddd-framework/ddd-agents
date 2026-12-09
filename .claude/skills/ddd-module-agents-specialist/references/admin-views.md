@@ -53,6 +53,7 @@ mounted trait without the override answers 403 on every route. The hook compleme
 | `AdminAgentMandatesTrait` | `GET /list` (`scope=all`, QueryOptions `filters`/`orderBy`), `POST /{mandateId}/revoke` | `throwForbiddenUnlessAgentMandatesAllowed()` (refuses); fleet view `isAgentMandatesFleetViewAllowed()` (false) |
 | `AdminAgentSkillCatalogTrait` | `GET /skills`, `GET /tools/{toolName}`, `GET /sharedBlocks`, `GET /purposes`, `GET /skillLoadCounts`, `GET /skillLoadSources` | `throwForbiddenUnlessAgentSkillCatalogAllowed()` (refuses) |
 | `AdminAgentConnectionsTrait`, `AdminAgentConnectionDrivesTrait` | the connections, connect flows, approvals; drive roots, their releases and the FILES level of each root (`POST /driveRoots/{driveRootId}/filesLevel`) | `throwForbiddenUnlessConnectionsAccessAllowed()`; details: `ddd-module-agents-tools-specialist`, agent-connections reference |
+| `AdminAgentConnectionMailSignaturesTrait` (0.43.0) | the section "Signature" of a mail connection: `GET connections/{connectionId}/mailSignatures`, `POST …/mailSignatures/set`, `…/revert`, `…/settings`, `…/loadFromProvider`, `…/testMail` (section "Connections and the reconnect deep link") | `throwForbiddenUnlessConnectionsAccessAllowed()` (through `requireConnectionsAccount()`) |
 | `AdminAgentConnectionChatConversationsTrait` | the chat conversations of a connection, one conversation with its renderings; for the read-only transcript a stored step, the running turn's activity and the realtime grant (section "Read-only conversation views and the live view") | `throwForbiddenUnlessConnectionsAccessAllowed()` (through `requireConnectionsAccount()`); the realtime grant `buildChatConversationRealtimeTokenResponse()` (404); the answerer's name `findChatConversationAccountLabels()` (none) |
 | `AdminAgentVoiceCallsTrait`, `AdminAgentVoiceSamplesTrait` | the calls and the voice samples | `ddd-module-agents-voice-specialist` |
 
@@ -287,6 +288,20 @@ Save and Cancel wrap below it and the menu stays at the top right; the whole nam
 cancels, and only `displayName` is sent (`POST connections/{id}/settings`). The connection routes, levels, releases and drive roots:
 `ddd-module-agents-tools-specialist`, agent-connections reference.
 
+**Signature (0.43.0).** A mail connection's menu opens the drawer "Signature" (`hasAgentConnectionMailAccess()`): per
+send-as address the current signature as a recipient sees it (light, dark, text), where it lives (GMAIL, MANAGED),
+auto-append, the versions (view, compare, restore) and a test mail. The hooks are part of `AgentConnectionsApi`
+(`useAgentConnectionMailSignaturesQuery`, `useSetAgentConnectionMailSignatureMutation`, `…Revert…`, `…Settings…`,
+`…LoadFromProvider…`, `…SendAgentConnectionMailSignatureTestMailMutation`), the routes come from
+`AdminAgentConnectionMailSignaturesTrait`, mounted beside `AdminAgentConnectionsTrait` on the same controller. Every
+route calls `requireConnectionsAccount()` (the access hook) first. Reading needs a connection the account may read;
+the comparison with the provider (which can write a version `READ_FROM_PROVIDER`) and every write need one it may
+change. The test mail goes only to a send-as address of the mailbox. Before the tables exist, the list answers without
+versions and writes answer 400 with the missing tables named. `AgentConnectionsPanel` / `AgentConnectionsScreen` take
+`onDraftSignatureWithAgent(connectionId, address)`: the host opens its chat with a prefilled request ("Let the agent
+design it"); without it the drawer does not offer that. Storing in Gmail needs the signature permission, which the
+drawer asks for with a reconsent (`withMailSignaturePermission`).
+
 ## The Slack bot's channels and people (0.32.0)
 
 The tile and the table row of the agent's Slack bot name its channels ("4 channels · #support gets reports",
@@ -404,6 +419,7 @@ is never invalidated, it expires. Fail-open: an unreachable cache is logged once
 `DDD\Presentation\Api\Admin\SkillCatalog\AdminAgentSkillCatalogTrait` ·
 `DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionsTrait` ·
 `DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionDrivesTrait` ·
+`DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionMailSignaturesTrait` ·
 `DDD\Domain\AI\Services\Conversations\RuntimeSettings\AgentRuntimeSettingsService` ·
 `DDD\Domain\AI\Services\Conversations\RuntimeSettings\AgentRuntimeSettingChangesService` ·
 `DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues` ·

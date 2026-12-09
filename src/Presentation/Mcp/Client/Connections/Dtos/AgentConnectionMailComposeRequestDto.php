@@ -33,7 +33,7 @@ class AgentConnectionMailComposeRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $inReplyToInternetMessageId = null;
     /**
-     * @var string[] Files to attach (at most 10, 25 MB together): a drive path, `drivespaces/<name>/…`, `drive/<id>`, a
+     * @var string[] Files to attach (by default at most 10, 25 MB together): a drive path, `drivespaces/<name>/…`, `drive/<id>`, a
      *     `chatfile/…`, an attachment's `fileReference` (`mail/…`) or any file reference the file tools print
      */
     #[Parameter(in: Parameter::BODY, required: false)]

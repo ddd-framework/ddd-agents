@@ -64,8 +64,8 @@ whenToolsNotOffered:
   them into separate mails or separate questions. A recipient the connection's `recipients` do not cover is named and left out in the same
   message, not asked about. A changed text, subject or recipient list is a new mail: call `sendMail` with it; the tool shows it again.
 - **Reply:** pass `threadId` and `inReplyToInternetMessageId` from `readMailThread`, keep the subject (with "Re:").
-- **Files:** `files` of `draftMail`/`sendMail` takes up to 10 references or drive paths a result gave you (a drive
-  file, a mail attachment `mail/…`, a chat file). The preview lists them with name and size; a file refused (size,
+- **Files:** `files` of `draftMail`/`sendMail` takes references or drive paths a result gave you (a drive file, a mail
+  attachment `mail/…`, a chat file; the tool names its limit). The preview lists them with name and size; a file refused (size,
   who may see it) is named with its reason: offer a drive link in the text instead. Never paste a file's content into
   the body instead of attaching it.
 - **Forward:** `forwardOfMessageId` (from `readMailThread`) sends that mail below the text with its files
@@ -87,7 +87,7 @@ whenToolsNotOffered:
 - **Drafts only:** `draftMail` saves a draft that reaches nobody; this application never sends mail. Recipients only
   from the owner, the thread or the Contacts skill; a reply carries `threadId` and `inReplyToInternetMessageId` from
   `readMailThread`. The owner sends the draft on their own.
-- **Files, forward, signature in a draft:** `files` attaches up to 10 references a result gave you,
+- **Files, forward, signature in a draft:** `files` attaches references a result gave you,
   `forwardOfMessageId` forwards a read mail with its files, the mailbox's signature is appended by the tool (never
   type one into the body).
 <!-- else -->

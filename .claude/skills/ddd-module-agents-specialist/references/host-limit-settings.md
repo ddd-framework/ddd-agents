@@ -35,6 +35,9 @@ Defaults changed in 0.41.0 are marked with the old value.
 | `AI.agentConnections.operationLimits.chatPostMaxFiles` | **20** (was 10) | ≥ 1 | `AgentConnectionChatPostFilesService::getMaximumFiles()` |
 | `AI.agentConnections.operationLimits.chatPostMaxTotalBytes` | 104,857,600 (100 MB) | ≥ 1 | `AgentConnectionChatPostFilesService::getMaximumTotalBytes()` |
 | `AI.agentConnections.operationLimits.imapMessageMaxBytes` | **10,485,760** (was 2,000,000) | 64 KB … 50 MB (`ImapClient::MAXIMUM_MESSAGE_BYTES_CEILING`) | `ImapClient::getMaximumMessageBytes()` |
+| `AI.agentConnections.operationLimits.mailMaxFiles` | 10 (new) | ≥ 1 | `AgentConnectionMailFilesService::getMaximumFiles()` |
+| `AI.agentConnections.operationLimits.mailFilesMaxBytes` | 26,214,400 (25 MB, new) | ≥ 1 | `AgentConnectionMailFilesService::getMaxTotalBytes()` |
+| `AI.agentConnections.operationLimits.mailSignatureDerivationMailCount` | 40 (new) | 5 … 100 | `AgentConnectionsMailMCPPackage::deriveMailSignature()` |
 | `AI.agentConnections.operationLimits.slackMaxFilesPerMessage` | 10 | ≥ 1 | `SlackAgentConnectionAdapter::getMaximumFilesPerMessage()` |
 | `AI.agentConnections.operationLimits.driveCopyMaxParts` | 50 | ≥ 1 | `AgentConnectionDriveStepsService::getMaximumCopyParts()` |
 | `AI.agentConnections.operationLimits.driveCopyMaxPartBytes` | 104,857,600 (100 MB) | ≥ 1 | `AgentConnectionDriveStepsService::getMaximumDownloadBytes()` |
@@ -80,6 +83,11 @@ screen picture follows its byte cap (`AgentClientToolRequestsService::getMaxPict
 - **Slack files per message:** files of an inbound message beyond `slackMaxFilesPerMessage` are not taken; each such
   message is a WARNING of the issues log (`SlackAgentConnectionAdapter::reportDroppedFilesOfEvent()`, error group
   `agentConnectionChatFilesDropped`, carrier `AgentConnectionChatFilesDroppedException`), never silent.
+- **Mail files (0.43.0):** `mailFilesMaxBytes` counts the files of one mail together (forwarded files included); Gmail
+  takes 25 MB, so a higher value only helps an SMTP host that accepts more. Above the protocol caps nothing is sent:
+  Gmail refuses a raw mail above 35 MB (`GoogleMailAgentConnectionAdapterTrait::GMAIL_MAXIMUM_MESSAGE_BYTES`).
+  `mailSignatureDerivationMailCount` is the number of sent mails `deriveMailSignature` reads by default; the tool's own
+  argument stays within 5 … 100.
 - **IMAP:** the answer of a message fetch may be the message plus its frame (`ImapClient::MESSAGE_FETCH_OVERHEAD_BYTES`);
   every other command keeps `MAXIMUM_RESPONSE_BYTES`.
 - **Share roles:** a host narrows the roles a release may grant (`['reader']` = read-only releases); `organizer` and

@@ -36,7 +36,7 @@ use DDD\Infrastructure\Services\Service;
  *   the internal domains (`AI.agentConnections.internalEmailDomains`) and the connection's own address, else INTERNAL
  *   (FileAudience has no EXTERNAL: SHARED is "people outside the operating team").
  * - Right before the provider call ({@see attachUploads()}) the bytes are read again under the caller's rights, the
- *   rule asked again; a file whose content changed since the draft was built (its sha256) is refused: the owner said
+ *   rule asked again; a file whose content changed since the draft was built (its sha256, else its size) is refused: the owner said
  *   yes to the other content.
  */
 class AgentConnectionMailFilesService extends Service

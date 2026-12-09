@@ -11,6 +11,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 2. [Rules the code keeps](#rules-the-code-keeps)
 3. [Drives of a connection](#drives-of-a-connection)
 4. [Mail attachments as files](#mail-attachments-as-files-0270)
+   and [files, forwards and signatures of outgoing mails](#files-forwards-and-signatures-of-outgoing-mails-0430)
 5. [Locks and counters of the connections](#locks-and-counters-of-the-connections-0241)
    and [provider errors and the auto-pause](#provider-errors-and-the-auto-pause-0270)
 6. [Host hooks](#host-hooks)
@@ -402,6 +403,117 @@ return null for a missing mail or part. An application with a file source of its
 The guidance lines of the mail reads ("the owner sees this thread", the attachment references) and of the agenda
 reads go into the platform note (`AgentConnectionResultMcpResponseDto::addPlatformNoteLine()`), never into the result
 the injection screen reads; `note` keeps what happened.
+
+## Files, forwards and signatures of outgoing mails (0.43.0)
+
+**Files on a mail.** `draftMail` and `sendMail` take `files`: references or drive paths a result gave (a drive file, a
+mail attachment `mail/…`, a chat file), at most `operationLimits.mailMaxFiles` (10) and `mailFilesMaxBytes` (25 MB)
+together (skill `ddd-module-agents-specialist`, host limit settings reference).
+`AgentConnectionMailFilesService::addFilesToDraft()` resolves each through the resolver shared with the Slack post
+files (`AgentConnectionOutgoingFilesService`: `resolveFile()`, `readFile()`, `requireFileFlowAllowed()`; its
+`AgentConnectionOutgoingFile` / `AgentConnectionOutgoingFiles` carry the facts) and asks the flow rule before a byte is
+read: target store `mail` (`buildFileFlowTargetOfMail()`), audience INTERNAL when every recipient is internal
+(`areAllRecipientsInternal()`, `AI.agentConnections.internalEmailDomains`), else SHARED. The draft keeps name, type, size
+and the sha256 of the bytes as read from the source (`AgentConnectionMailDraft::$attachments`,
+`AgentConnectionMailDraftAttachments` of `AgentConnectionMailDraftAttachment`), and these are part of the step content
+hash the owner says yes to. At send, `attachUploads()` reads the bytes again into `AgentConnectionMailUploads`
+(`AgentConnectionMailUpload`; `AgentConnectionMailDraft::setUploads()` / `getUploads()` / `hasAttachments()`). It
+refuses a file whose bytes are no longer the ones the owner said yes to (`isContentAsDrafted()`: the same sha256, or
+the same size when the draft has no hash; `FILE_CHANGED_SINCE_DRAFT`). A file refused by size or audience is named with
+its reason, and the agent offers a drive link instead (`SHARE_INSTEAD_HINT`).
+
+**Forward and sender.** `forwardOfMessageId` / `forwardOfThreadId` put a read mail below the text
+(`AgentConnectionsMailMCPPackage::buildForwardedText()`, `AgentConnectionMailDraft::$forwardOfMessageId`,
+`$quotedText`), add "Fwd:" to the subject and attach the mail's files (origin "Mail attachment"; pictures of its text
+are left out; `withoutOriginalAttachments` leaves out all files). `fromAddress` (`AgentConnectionMailDraft::$fromAddress`) sends as an address the
+mailbox lists (`AgentConnectionMailSendAsAddresses` of `AgentConnectionMailSendAsAddress`); an address it does not list
+is refused. `describeDraftExtras()` writes the line of the result that names the files, the forwarded mail and the
+signature.
+
+**MIME.** `AgentConnectionMimeMessageBuilder::build()` writes the raw mail for Gmail, SMTP and the fake mailbox. It
+nests multipart/mixed › multipart/related (pictures referenced by content id) › multipart/alternative only where such
+parts exist, so a mail without files keeps its earlier form. The text part is `buildTextBody()` (the signature as a `-- ` block), the HTML part
+`buildHtmlDocument()`. File names come in both forms (`buildAsciiFileName()`, `buildRfc2231FileName()`), header values
+lose every control character (`cleanHeaderValue()`), base64 lines are `BASE64_LINE_LENGTH` long, and every mail carries
+`COMPOSED_BY_AGENT_HEADER` (`X-Agent-Composed: yes`; a read mail with it is `AgentConnectionMailMessage::$isComposedByAgent`
+and never counts as the owner's own text). A draft whose files were not read is refused. Gmail uploads a mail above
+`GoogleMailAgentConnectionAdapterTrait::GMAIL_RAW_UPLOAD_THRESHOLD_BYTES` (4 MB) as a multipart upload and refuses one above
+`GMAIL_MAXIMUM_MESSAGE_BYTES` (35 MB).
+
+**Reading the parts of a mail.** An attachment carries `$isInline`, `$contentId` and `$isMessage`
+(`AgentConnectionMailAttachment::withPlacement()`, `isInlinePart()`). A part without a name gets one
+(`buildGeneratedFileName()`: `image-<part>.<ext>`, `<subject>.eml`, cleaned like every attachment name). A forwarded mail
+(`message/rfc822`) is one attachment whose text `readDocument` reads (`MimeTextExtractor::describeMessage()`,
+`findDecodedPart()`, `findAttachmentNames()`; a string parser, HTML through `SafeXml`).
+
+**Signatures.** One `AgentConnectionMailSignature` per connection and send-as address (`AgentConnectionMailSignatures`;
+`source` GMAIL or MANAGED, `isAutoAppendEnabled`, the current version) and append-only versions
+(`AgentConnectionMailSignatureVersion` / `AgentConnectionMailSignatureVersions`: html, text, origin, evidence
+`AgentConnectionMailSignatureEvidence`, layout, logo). The entity services are `AgentConnectionMailSignaturesService` and
+`AgentConnectionMailSignatureVersionsService`; the logic is `AgentConnectionMailSignatureService`. Both repositories
+let only the connection's owner read, and creates and writes go through the service with rights off, after the
+connection gate or the admin manage check.
+
+| Tool | Effect | What it does |
+|---|---|---|
+| `deriveMailSignature` | READ | reads the last `operationLimits.mailSignatureDerivationMailCount` (40, 5 … 100: `SIGNATURE_DERIVATION_DEFAULT_MAILS`, `…_MINIMUM_MAILS`, `…_MAXIMUM_MAILS`) sent mails of the owner (`SentMailsAgentConnectionAdapter::readSentMails()`) and returns their closing blocks as `AgentConnectionMailSignatureVariants` of `AgentConnectionMailSignatureVariant` (`deriveVariants()`, `findProposed()`), with what is missing; widget `MailSignatureProposal` |
+| `proposeMailSignatureDesign` | READ | lays out lines the mails, the provider or the owner gave (`SIGNATURE_LINES_UNKNOWN` refuses others) as PLAIN, LOGO_LEFT, COLOR_BAR (`buildDesign()`; every value escaped, accent contrast checked against light and `DARK_BACKGROUND`) into `AgentConnectionMailSignatureDesigns` of `AgentConnectionMailSignatureDesign`; widget `MailSignatureDesign` |
+| `setMailSignature` | MAIL:UPDATE | the owner's yes to the exact before and after (`AgentConnectionStepArguments::$mailSignatureChange`, `AgentConnectionMailSignatureChange`, widget `MailSignatureChange`, kinds SET and REVERT); `executeChange()` runs it after the yes; with GMAIL also Gmail's `sendAs` signature (`MailSignaturesAgentConnectionAdapter::updateSendAsSignature()`) |
+
+The notes `SIGNATURE_DERIVED_NOTE`, `SIGNATURE_PROPOSAL_SHOWN` and `SIGNATURE_DESIGNS_SHOWN` go to the model with the results.
+
+- **Auto-append:** once an address has a current version, `draftMail` and `sendMail` append it once
+  (`applyToDraft()`: the text as a `-- ` block, the HTML below the body; `AgentConnectionMailDraft::$signatureText`,
+  `$signatureHtml`, `$signatureVersionId`). It is not appended when the body already ends with it, when auto-append is off, or with
+  `withoutSignature`. The model never writes a signature itself (Mail skill).
+- **HTML:** the package's layouts escape every value and take a logo only as the part `LOGO_CONTENT_ID` of the mail or an https address.
+  Foreign HTML (a person's, the provider's) goes through `sanitizeForeignHtml()`: Core's `Datafilter::sanitizeHtml()`,
+  with tracking pixels removed before and after it (`removeTrackingPixels()`, `isTrackingPixel()`: an img of at most
+  `TRACKING_PIXEL_MAXIMUM_EDGE` px, or hidden by its style). Over `MAXIMUM_SIGNATURE_HTML_BYTES` it is refused. It is
+  sanitised again right before a version is kept.
+- **Gmail:** `GoogleMailAgentConnectionAdapterTrait::listSendAsAddresses()` / `updateSendAsSignature()` (only for an
+  address of `sendAs`) need `gmail.settings.basic` (`GoogleAgentConnectionAdapter::MAIL_SIGNATURE_SCOPES`,
+  `isMailSignatureScopeGranted()`). No level includes this scope. It is asked only by a reconsent with
+  `withMailSignaturePermission` (with `include_granted_scopes`), so existing grants keep working without it, read their
+  signature and keep MANAGED ones. A change made in Gmail becomes a version `READ_FROM_PROVIDER` (`syncFromProvider()`).
+- **IMAP** reads sent mails from the credentials' `sentFolder` (default `Sent`) and keeps MANAGED signatures only;
+  the fake mailbox implements both ports (`FakeMailAgentConnectionAdapterTrait::readSentMails()`,
+  `listSendAsAddresses()`, `updateSendAsSignature()`).
+- **Before the DDL** of the two tables (`AgentConnectionMailSignatureSchemaService::hasMailSignatureTables()`): no
+  signature is read or appended, every write (`setMailSignature`, revert, auto-append, loading from the provider) is
+  refused with the missing tables named (`requireSignatureTables()`), mails go out as before; the installation check
+  warns.
+- **Admin:** `AdminAgentConnectionMailSignaturesTrait` (routes: skill `ddd-module-agents-specialist`, admin views
+  reference); the list
+  (`AgentConnectionMailSignatureOverviews` of `AgentConnectionMailSignatureOverview`) compares with the provider only
+  for an account that may change the connection; the test mail goes only to a send-as address of the mailbox.
+
+**Members by full name** (0.43.0): the draft `AgentConnectionMailDraft::$quotedText`, `AgentConnectionMailDraft::$signatureHtml`,
+`AgentConnectionMailDraft::$signatureVersionId`, `AgentConnectionMailDraft::buildTextBody()`,
+`AgentConnectionMailDraft::getUploads()`, `AgentConnectionMailDraft::hasAttachments()`; the parts
+`AgentConnectionMailAttachment::$isInline`, `AgentConnectionMailAttachment::$contentId`,
+`AgentConnectionMailAttachment::$isMessage`, `AgentConnectionMailAttachment::isInlinePart()`,
+`AgentConnectionMailAttachment::buildGeneratedFileName()`, `MimeTextExtractor::findAttachmentNames()`,
+`MimeTextExtractor::findDecodedPart()`; the MIME builder
+`AgentConnectionMimeMessageBuilder::buildAsciiFileName()`, `AgentConnectionMimeMessageBuilder::buildRfc2231FileName()`,
+`AgentConnectionMimeMessageBuilder::buildHtmlDocument()`, `AgentConnectionMimeMessageBuilder::BASE64_LINE_LENGTH`,
+`AgentConnectionMimeMessageBuilder::COMPOSED_BY_AGENT_HEADER`; the tools
+`AgentConnectionsMailMCPPackage::proposeMailSignatureDesign()`, `AgentConnectionsMailMCPPackage::setMailSignature()`,
+`AgentConnectionsMailMCPPackage::describeDraftExtras()`, `AgentConnectionsMailMCPPackage::SIGNATURE_DERIVATION_DEFAULT_MAILS`,
+`AgentConnectionsMailMCPPackage::SIGNATURE_DERIVATION_MINIMUM_MAILS`, `AgentConnectionsMailMCPPackage::SIGNATURE_DERIVATION_MAXIMUM_MAILS`,
+`AgentConnectionsMailMCPPackage::SIGNATURE_DERIVED_NOTE`, `AgentConnectionsMailMCPPackage::SIGNATURE_PROPOSAL_SHOWN`,
+`AgentConnectionsMailMCPPackage::SIGNATURE_DESIGNS_SHOWN`, `AgentConnectionsMailMCPPackage::SIGNATURE_LINES_UNKNOWN`; the
+limits `AgentLimitSettings::MAIL_MAX_FILES`, `AgentLimitSettings::MAIL_FILES_MAX_BYTES`,
+`AgentLimitSettings::MAIL_SIGNATURE_DERIVATION_MAIL_COUNT`; the adapters
+`GoogleMailAgentConnectionAdapterTrait::readSentMails()`, `GoogleMailAgentConnectionAdapterTrait::updateSendAsSignature()`,
+`FakeMailAgentConnectionAdapterTrait::listSendAsAddresses()`, `FakeMailAgentConnectionAdapterTrait::updateSendAsSignature()`,
+`GoogleAgentConnectionAdapter::isMailSignatureScopeGranted()`; the preview
+`MailDraftPreviewConversationWidget::$fromAddress`, `MailDraftPreviewConversationWidget::$quotedText`,
+`MailDraftPreviewConversationWidget::$signatureText`, `MailDraftPreviewConversationWidget::isFilledField()`.
+
+**Host step:** an application's own mail adapter implements `SentMailsAgentConnectionAdapter` to offer
+`deriveMailSignature`, and `MailSignaturesAgentConnectionAdapter` for provider signatures; without them the tools say
+so, and MANAGED signatures still work.
 
 ## Provider errors and the auto-pause (0.27.0)
 

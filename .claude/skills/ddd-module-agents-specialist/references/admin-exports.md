@@ -691,6 +691,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `filterAgentConnections` | function | The connections a filter keeps (client side: an account has a handful of connections). |
 | `GOOGLE_CONNECT_CAPABILITIES` | constant | The capabilities a Google connect can ask for, in the order of the consent screen. |
 | `hasAgentConnectionDriveAccess` | function | Whether a connection lists the capability FILES at a level above OFF: it can carry drive roots. |
+| `hasAgentConnectionMailAccess` | function | Whether a connection lists the capability MAIL at a level above OFF: its menu offers the section "Signature" (since 0.43.0). |
 | `isAgentConnectionCapability` | function | Whether a string is a connection capability. |
 | `isAgentConnectionConsentRequiredMessage` | function | The server refused a level whose scopes the provider has not granted (409, `consent_required: CAP at LEVEL`). |
 | `isAgentConnectionLevel` | function | Whether a string is a connection level. |
