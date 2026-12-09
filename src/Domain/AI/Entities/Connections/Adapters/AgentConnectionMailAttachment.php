@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Connections\Adapters;
 
+use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -102,7 +103,8 @@ class AgentConnectionMailAttachment extends ValueObject
         $mimeType = mb_strtolower(trim((string)$mimeType));
         $partLabel = trim((string)preg_replace('/[^0-9.]/', '', $partId), '.');
         if ($mimeType === 'message/rfc822') {
-            $subjectName = trim((string)preg_replace('/[\\\\\/:*?"<>|\x00-\x1F]+/u', ' ', (string)$messageSubject));
+            // the subject is the sender's: no path, no control, text-direction or invisible character in the name
+            $subjectName = AgentConnectionMailAttachmentFileName::cleanFileName((string)preg_replace('/[\\\\\/:*?"<>|\x00-\x1F]+/u', ' ', (string)$messageSubject));
             return ($subjectName !== '' ? mb_substr($subjectName, 0, 120) : 'message' . ($partLabel !== '' ? '-' . $partLabel : '')) . '.eml';
         }
         if (str_starts_with($mimeType, 'image/')) {

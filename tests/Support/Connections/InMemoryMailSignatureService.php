@@ -30,6 +30,11 @@ class InMemoryMailSignatureService extends AgentConnectionMailSignatureService
     {
     }
 
+    protected function findMissingSignatureTablesReason(): ?string
+    {
+        return null;
+    }
+
     public function findProviderSignatures(AgentConnection $agentConnection): ?MailSignaturesAgentConnectionAdapter
     {
         return $this->providerSignatures;

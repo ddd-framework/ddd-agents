@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Domain\AI\Connections;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachment;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraftAttachment;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailUpload;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailUploads;
@@ -20,8 +21,10 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersion;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Imap\MimeTextExtractor;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
+use DDD\Domain\AI\Services\Connections\AgentConnectionMailFilesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionMailSignatureService;
 use DDD\Tests\Agents\Support\Connections\InMemoryMailSignatureService;
+use DDD\Tests\Agents\Support\Connections\MailSignatureServiceWithoutTables;
 use DDD\Tests\Agents\Support\Connections\MailWidgetTestMessages;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -180,6 +183,75 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         self::assertStringNotContainsString('onclick', $html);
         self::assertStringNotContainsString('javascript:', $html);
         self::assertStringContainsString('Anna', $html);
+    }
+
+    public function testForeignSignatureHtmlLosesTrackingPixelsAndKeepsItsLogo(): void
+    {
+        $html = AgentConnectionMailSignatureService::sanitizeForeignHtml(
+            '<p>Anna</p><img src="https://example.org/logo.png" width="64" alt="Logo">'
+            . '<img src="https://tracker.example/open.gif" width="1" height="1">'
+            . '<img src="https://tracker.example/hidden.gif" style="display:none">'
+            . '<img src="https://tracker.example/styled.gif" style="width: 0px">'
+        );
+
+        self::assertStringContainsString('https://example.org/logo.png', $html);
+        self::assertStringNotContainsString('tracker.example', $html);
+        self::assertStringContainsString('Anna', $html);
+        self::assertSame('<p>Anna</p>', AgentConnectionMailSignatureService::sanitizeForeignHtml('<p>Anna</p>'), 'HTML without a picture comes back as the sanitiser gives it');
+    }
+
+    public function testForeignSignatureHtmlOverTheCapIsRefused(): void
+    {
+        $this->expectException(AgentConnectionRefusedException::class);
+        AgentConnectionMailSignatureService::sanitizeForeignHtml(str_repeat('a', AgentConnectionMailSignatureService::MAXIMUM_SIGNATURE_HTML_BYTES + 1));
+    }
+
+    public function testBeforeTheTablesExistNoSignatureIsReadAndEveryWriteIsRefused(): void
+    {
+        $agentConnection = self::buildMailConnection();
+        $signatureService = new MailSignatureServiceWithoutTables();
+
+        self::assertFalse($signatureService->hasSignatureTables());
+        self::assertNull($signatureService->applyToDraft($agentConnection, $this->buildDraft()), 'a mail goes out without a signature');
+        self::assertSame(0, $signatureService->findSignaturesOfConnection($agentConnection)->count());
+        self::assertNull($signatureService->findVersion(1));
+        self::assertNull($signatureService->syncFromProvider($agentConnection, 'anna@example.org'), 'nothing kept of the provider\'s signature');
+        try {
+            $signatureService->setAutoAppend($agentConnection, 'anna@example.org', false);
+            self::fail('a write before the tables exist is refused');
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertStringContainsString('AgentConnectionMailSignatures is missing', $refused->getMessage());
+        }
+    }
+
+    public function testTheSendReadsTheContentTheOwnerSaidYesTo(): void
+    {
+        $draftAttachment = new AgentConnectionMailDraftAttachment();
+        $draftAttachment->fileName = 'offer.pdf';
+        $draftAttachment->sizeBytes = 3;
+        $draftAttachment->contentHash = hash('sha256', 'abc');
+
+        self::assertTrue(AgentConnectionMailFilesService::isContentAsDrafted($draftAttachment, hash('sha256', 'abc'), 3));
+        self::assertFalse(AgentConnectionMailFilesService::isContentAsDrafted($draftAttachment, hash('sha256', 'abd'), 3), 'other bytes');
+        self::assertFalse(AgentConnectionMailFilesService::isContentAsDrafted($draftAttachment, null, 3), 'a hash the draft knew must be read again');
+
+        $draftAttachment->contentHash = null;
+        self::assertTrue(AgentConnectionMailFilesService::isContentAsDrafted($draftAttachment, hash('sha256', 'abc'), 3), 'no hash at the draft: the size');
+        self::assertFalse(AgentConnectionMailFilesService::isContentAsDrafted($draftAttachment, hash('sha256', 'abcd'), 4));
+    }
+
+    public function testTheNameOfAMailInTheMailCarriesNoPathAndNoTextDirectionCharacter(): void
+    {
+        self::assertSame('Re Invoice 2 3 fdp.exe.eml', AgentConnectionMailAttachment::buildGeneratedFileName('2', 'message/rfc822', "Re: Invoice 2/3 \u{202E}fdp.exe"));
+        self::assertSame('message-2.eml', AgentConnectionMailAttachment::buildGeneratedFileName('2', 'message/rfc822', "\u{202E}"));
+    }
+
+    public function testAFileNameOfAPartIsOneHeaderLineInBothForms(): void
+    {
+        self::assertSame('Angebot _Mai_ _.pdf', AgentConnectionMimeMessageBuilder::buildAsciiFileName("Angebot \"Mai\" \u{00FC}.pdf"));
+        self::assertStringNotContainsString("\n", AgentConnectionMimeMessageBuilder::buildAsciiFileName("a\r\nBcc: x@example.org.pdf"));
+        self::assertSame("UTF-8''a%20b%C3%BC.pdf", AgentConnectionMimeMessageBuilder::buildRfc2231FileName("a b\u{00FC}.pdf"));
+        self::assertSame('attachment', AgentConnectionMimeMessageBuilder::buildAsciiFileName("\r\n"));
     }
 
     public function testTheSignatureIsAppendedOnceAndOnlyWhileOneIsSet(): void

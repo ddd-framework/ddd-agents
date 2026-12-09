@@ -95,6 +95,9 @@ class AgentConnectionOutgoingFilesService extends Service
         } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
             throw new AgentConnectionRefusedException(sprintf('%s could not be read for %s: %s', $reference, $stepNoun, $refusal->getMessage()), previous: $refusal);
         }
+        // the facts name the bytes as read from the source (a step compares them with what it was built on)
+        $fileContent->fileFacts->sha256 ??= hash('sha256', $fileContent->getContent());
+        $fileContent->fileFacts->sizeBytes ??= strlen($fileContent->getContent());
         if ($fileFlowDecision->stripsMetadata && $fileContent->fileFacts->isImage()) {
             return FileContent::fromFactsAndContent($fileContent->fileFacts, $this->getFileSourcesService()->removeImageMetadata($fileContent->getContent()));
         }

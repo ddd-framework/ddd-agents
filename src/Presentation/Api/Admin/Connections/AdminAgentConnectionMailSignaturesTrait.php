@@ -21,6 +21,8 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionMailSignaturePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionMailSignaturesGetRequestDto;
@@ -49,7 +51,8 @@ trait AdminAgentConnectionMailSignaturesTrait
     {
         $account = $this->requireConnectionsAccount();
         $agentConnection = $this->requireReadableConnection($account, $requestDto->connectionId);
-        return $this->buildMailSignaturesResponse($agentConnection, $requestDto->syncWithProvider);
+        // the comparison with the provider writes a version: only for an account that may change the connection
+        return $this->buildMailSignaturesResponse($agentConnection, $requestDto->syncWithProvider && $this->mayChangeMailSignaturesOf($account, $agentConnection));
     }
 
     /**
@@ -188,6 +191,17 @@ trait AdminAgentConnectionMailSignaturesTrait
         $responseDto = $this->buildMailSignaturesResponse($agentConnection, false);
         $responseDto->note = 'Test mail sent to ' . $address . '.';
         return $responseDto;
+    }
+
+    /** Whether the account may change the connection's signatures (the manage check of the connection routes) */
+    protected function mayChangeMailSignaturesOf(Account $account, AgentConnection $agentConnection): bool
+    {
+        try {
+            $this->requireManageableConnection($account, (int)$agentConnection->id);
+            return true;
+        } catch (ForbiddenException|NotFoundException) {
+            return false;
+        }
     }
 
     /** The section's state: per send-as address its signature row, versions and the provider's signature */

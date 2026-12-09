@@ -26,6 +26,10 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Libs\Datafilter;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Infrastructure\Untrusted\SafeXml;
+use DDD\Infrastructure\Untrusted\UntrustedContentException;
+use DOMElement;
+use DOMXPath;
 
 /**
  * Mail signatures of the agent connections ({@see AgentConnectionMailSignature}, versions
@@ -46,6 +50,10 @@ use DDD\Infrastructure\Services\Service;
  *
  * Reads and writes run with the entity rights switched off: the callers (the mail tools behind the connection gate,
  * the admin routes behind the connection's manage check) decide who may.
+ *
+ * Before the DDL of the two tables ({@see AgentConnectionMailSignatureSchemaService}) nothing is read (no signature is
+ * appended, no version listed) and every write is refused with the missing tables named; mails are drafted and sent as
+ * before.
  */
 class AgentConnectionMailSignatureService extends Service
 {
@@ -57,6 +65,15 @@ class AgentConnectionMailSignatureService extends Service
 
     /** @var float The least contrast of the accent colour used as text (WCAG large text) */
     public const float MINIMUM_ACCENT_CONTRAST = 3.0;
+
+    /** @var int The most bytes of a signature's HTML a person or the provider gives (Gmail keeps far less) */
+    public const int MAXIMUM_SIGNATURE_HTML_BYTES = 65536;
+
+    /** @var int A picture this small in width or height (pixels) is a tracking pixel ({@see removeTrackingPixels()}) */
+    public const int TRACKING_PIXEL_MAXIMUM_EDGE = 2;
+
+    /** @var string The id of the element a fragment is parsed in */
+    public const string HTML_ROOT_ID = 'mail-signature-root';
 
     /** @var int The most lines of a signature */
     public const int MAXIMUM_LINES = 12;
@@ -422,10 +439,72 @@ class AgentConnectionMailSignatureService extends Service
         return hash('sha256', static::normalizeForCompare(static::buildTextOfHtml($html)));
     }
 
-    /** A person's or the provider's HTML: sanitised (no script, no remote form, links and https pictures kept) */
+    /**
+     * A person's or the provider's HTML: sanitised with Core's standard ({@see Datafilter::sanitizeHtml()}: no script,
+     * no handler, no form, no `javascript:` / `data:` address; links and https pictures kept), without tracking pixels
+     * ({@see removeTrackingPixels()}, before and after the sanitiser) and sanitised once more as the last step. Over
+     * {@see MAXIMUM_SIGNATURE_HTML_BYTES} refused.
+     *
+     * @throws AgentConnectionRefusedException too large
+     */
     public static function sanitizeForeignHtml(string $html): string
     {
-        return trim(Datafilter::sanitizeHtml($html));
+        if (strlen($html) > static::MAXIMUM_SIGNATURE_HTML_BYTES) {
+            throw new AgentConnectionRefusedException(sprintf('A signature has at most %d KB of HTML.', intdiv(static::MAXIMUM_SIGNATURE_HTML_BYTES, 1024)));
+        }
+        // pixels hidden by a style go before the sanitiser drops the style (and the picture would show); tiny ones after
+        $sanitizedHtml = trim(Datafilter::sanitizeHtml(static::removeTrackingPixels($html)));
+        $htmlWithoutPixels = static::removeTrackingPixels($sanitizedHtml);
+        return $htmlWithoutPixels === $sanitizedHtml ? $sanitizedHtml : trim(Datafilter::sanitizeHtml($htmlWithoutPixels));
+    }
+
+    /**
+     * The HTML without pictures nobody sees: an `img` of at most {@see TRACKING_PIXEL_MAXIMUM_EDGE} pixels in width or
+     * height (attribute or style) or hidden by its style. A signature is in every mail: such a picture would tell its
+     * sender each time a recipient opens one. Parsed through {@see SafeXml}; unchanged when it holds no such picture.
+     */
+    public static function removeTrackingPixels(string $html): string
+    {
+        if (stripos($html, '<img') === false) {
+            return $html;
+        }
+        try {
+            $domDocument = SafeXml::loadHtml('<div id="' . static::HTML_ROOT_ID . '">' . $html . '</div>', static::MAXIMUM_SIGNATURE_HTML_BYTES * 2);
+        } catch (UntrustedContentException) {
+            return '';
+        }
+        $removedPixel = false;
+        foreach (iterator_to_array($domDocument->getElementsByTagName('img')) as $imageElement) {
+            if ($imageElement instanceof DOMElement && static::isTrackingPixel($imageElement)) {
+                $imageElement->parentNode?->removeChild($imageElement);
+                $removedPixel = true;
+            }
+        }
+        $rootElement = (new DOMXPath($domDocument))->query('//div[@id="' . static::HTML_ROOT_ID . '"]')?->item(0);
+        if (!$removedPixel || !$rootElement instanceof DOMElement) {
+            return $html;
+        }
+        $remainingHtml = '';
+        foreach ($rootElement->childNodes as $childNode) {
+            $remainingHtml .= (string)$domDocument->saveHTML($childNode);
+        }
+        return $remainingHtml;
+    }
+
+    /** Whether a picture is one nobody sees (tiny or hidden). Pure. */
+    public static function isTrackingPixel(DOMElement $imageElement): bool
+    {
+        foreach (['width', 'height'] as $edgeName) {
+            $edgeValue = trim($imageElement->getAttribute($edgeName));
+            if ($edgeValue !== '' && preg_match('/^\d+(\.\d+)?(px)?$/i', $edgeValue) === 1 && (float)$edgeValue <= static::TRACKING_PIXEL_MAXIMUM_EDGE) {
+                return true;
+            }
+        }
+        $style = mb_strtolower((string)preg_replace('/\s+/', '', $imageElement->getAttribute('style')));
+        if (preg_match('/(^|;)(max-)?(width|height):(\d+(\.\d+)?)px/', $style, $edgeMatch) === 1 && (float)$edgeMatch[4] <= static::TRACKING_PIXEL_MAXIMUM_EDGE) {
+            return true;
+        }
+        return preg_match('/(^|;)(display:none|visibility:hidden|opacity:0(\.0+)?(;|$))/', $style) === 1;
     }
 
     /** The text form of an HTML signature (its visible text, blank lines collapsed). Pure. */
@@ -449,6 +528,7 @@ class AgentConnectionMailSignatureService extends Service
      */
     public function executeChange(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
     {
+        $this->requireSignatureTables();
         $signatureChange = $agentConnectionOperation->stepArguments->mailSignatureChange;
         if ($signatureChange === null) {
             throw new AgentConnectionRefusedException('The step carries no signature.');
@@ -470,6 +550,10 @@ class AgentConnectionMailSignatureService extends Service
             $layout = $revertedVersion->layout;
             $logoFileReference = $revertedVersion->logoFileReference;
             $logoPublicUrl = $revertedVersion->logoPublicUrl;
+        }
+        // HTML no layout of the package built (a person's, the provider's) is sanitised again right before it is kept
+        if ($layout === null) {
+            $html = static::sanitizeForeignHtml($html);
         }
         if ($signatureChange->source === AgentConnectionMailSignature::SOURCE_GMAIL) {
             $this->requireProviderSignatures($agentConnection)->updateSendAsSignature($signatureChange->address, static::buildProviderHtml($html, $logoPublicUrl));
@@ -503,6 +587,9 @@ class AgentConnectionMailSignatureService extends Service
     public function syncFromProvider(AgentConnection $agentConnection, string $address, ?AgentConnectionMailSendAsAddresses $sendAsAddresses = null): ?AgentConnectionMailSignature
     {
         $address = AgentConnectionMailSignature::normalizeAddress($address);
+        if (!$this->hasSignatureTables()) {
+            return null;
+        }
         $adapter = $this->findProviderSignatures($agentConnection);
         if ($adapter === null) {
             return $this->findSignature($agentConnection, $address);
@@ -541,6 +628,7 @@ class AgentConnectionMailSignatureService extends Service
     /** Switches auto-append of an address on or off (a row is created when none exists, source MANAGED) */
     public function setAutoAppend(AgentConnection $agentConnection, string $address, bool $isAutoAppendEnabled): AgentConnectionMailSignature
     {
+        $this->requireSignatureTables();
         $agentConnectionMailSignature = $this->findSignature($agentConnection, $address) ?? $this->createSignature($agentConnection, $address, AgentConnectionMailSignature::SOURCE_MANAGED);
         $agentConnectionMailSignature->isAutoAppendEnabled = $isAutoAppendEnabled;
         $this->persist($agentConnectionMailSignature);
@@ -553,6 +641,7 @@ class AgentConnectionMailSignatureService extends Service
         if (!in_array($source, AgentConnectionMailSignature::SOURCES, true)) {
             throw new AgentConnectionRefusedException('The source is GMAIL or MANAGED.');
         }
+        $this->requireSignatureTables();
         $agentConnectionMailSignature = $this->findSignature($agentConnection, $address) ?? $this->createSignature($agentConnection, $address, $source);
         $agentConnectionMailSignature->source = $source;
         $this->persist($agentConnectionMailSignature);
@@ -603,6 +692,9 @@ class AgentConnectionMailSignatureService extends Service
 
     public function findSignaturesOfConnection(AgentConnection $agentConnection): AgentConnectionMailSignatures
     {
+        if (!$this->hasSignatureTables()) {
+            return AgentConnectionMailSignatures::newInstance();
+        }
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $repository = AgentConnectionMailSignatures::getRepoClassInstance();
@@ -619,6 +711,9 @@ class AgentConnectionMailSignatureService extends Service
     /** The versions of a signature, newest first */
     public function findVersionsOfSignature(AgentConnectionMailSignature $agentConnectionMailSignature): AgentConnectionMailSignatureVersions
     {
+        if (!$this->hasSignatureTables()) {
+            return AgentConnectionMailSignatureVersions::newInstance();
+        }
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $repository = AgentConnectionMailSignatureVersions::getRepoClassInstance();
@@ -634,6 +729,9 @@ class AgentConnectionMailSignatureService extends Service
 
     public function findVersion(int $versionId): ?AgentConnectionMailSignatureVersion
     {
+        if (!$this->hasSignatureTables()) {
+            return null;
+        }
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $agentConnectionMailSignatureVersion = AgentConnectionMailSignatureVersion::getService()->find($versionId, false);
@@ -648,6 +746,31 @@ class AgentConnectionMailSignatureService extends Service
     {
         $agentConnectionMailSignature = $this->findSignature($agentConnection, $address);
         return $agentConnectionMailSignature?->currentVersionId !== null ? $this->findVersion((int)$agentConnectionMailSignature->currentVersionId) : null;
+    }
+
+    /** Whether the two tables exist ({@see AgentConnectionMailSignatureSchemaService}); false before their DDL */
+    public function hasSignatureTables(): bool
+    {
+        return $this->findMissingSignatureTablesReason() === null;
+    }
+
+    /**
+     * @throws AgentConnectionRefusedException before the DDL of the two tables
+     */
+    public function requireSignatureTables(): void
+    {
+        $missingTablesReason = $this->findMissingSignatureTablesReason();
+        if ($missingTablesReason !== null) {
+            throw new AgentConnectionRefusedException('Mail signatures cannot be stored yet: ' . $missingTablesReason . ' (the application has not created their tables). Mails are drafted and sent without a signature.');
+        }
+    }
+
+    /** Null when both tables exist; else what is missing */
+    protected function findMissingSignatureTablesReason(): ?string
+    {
+        /** @var AgentConnectionMailSignatureSchemaService $agentConnectionMailSignatureSchemaService */
+        $agentConnectionMailSignatureSchemaService = DDDService::instance()->getService(AgentConnectionMailSignatureSchemaService::class);
+        return $agentConnectionMailSignatureSchemaService->findMissingSchemaReason();
     }
 
     protected function createSignature(AgentConnection $agentConnection, string $address, string $source): AgentConnectionMailSignature

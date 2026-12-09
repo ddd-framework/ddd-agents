@@ -462,8 +462,10 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     public function setMailSignature(AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionMailSignatureMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
-        $responseDto = $this->newSignatureResponse($agentConnection, $requestDto->address, $callProvenance, 'setMailSignature');
         $signatureService = $this->getMailSignatureService();
+        // before the tables exist nothing can be stored: refused before the owner is asked
+        $signatureService->requireSignatureTables();
+        $responseDto = $this->newSignatureResponse($agentConnection, $requestDto->address, $callProvenance, 'setMailSignature');
         $signatureChange = new AgentConnectionMailSignatureChange();
         $signatureChange->address = $responseDto->address;
         $signatureChange->source = $this->chooseSignatureSource($agentConnection, $requestDto->source);

@@ -131,9 +131,9 @@ class AgentConnectionMailFilesService extends Service
                 'the mail'
             );
             $content = $fileContent->getContent();
-            $readHash = $fileContent->fileFacts->sha256 ?? hash('sha256', $content);
-            // the consent covered the stated content: a source that states its hash must still hold the same bytes
-            if ($draftAttachment->contentHash !== null && $fileContent->fileFacts->sha256 !== null && !hash_equals($draftAttachment->contentHash, $readHash)) {
+            // the consent covered the content the draft named: the bytes read now must be those (their hash as read
+            // from the source, before any metadata was removed; the size where the draft knew no hash)
+            if (!static::isContentAsDrafted($draftAttachment, $fileContent->fileFacts->sha256, $fileContent->fileFacts->sizeBytes)) {
                 throw new AgentConnectionRefusedException(sprintf(static::FILE_CHANGED_SINCE_DRAFT, $draftAttachment->fileName));
             }
             $mailUpload = AgentConnectionMailUpload::fromNameContentAndType(
@@ -148,6 +148,18 @@ class AgentConnectionMailFilesService extends Service
             throw new AgentConnectionRefusedException(sprintf('The files are too large together for one mail (at most %d MB); nothing was sent. %s', intdiv($this->getMaxTotalBytes(), 1048576), static::SHARE_INSTEAD_HINT));
         }
         return $mailDraft->setUploads($mailUploads);
+    }
+
+    /**
+     * Whether the bytes read now are the ones the draft named: the same sha256 where the draft knew one, else the same
+     * size where both are known. A source that stated a hash at the draft and states none now is refused. Pure.
+     */
+    public static function isContentAsDrafted(AgentConnectionMailDraftAttachment $draftAttachment, ?string $readSha256, ?int $readSizeBytes): bool
+    {
+        if ($draftAttachment->contentHash !== null && $draftAttachment->contentHash !== '') {
+            return $readSha256 !== null && hash_equals($draftAttachment->contentHash, $readSha256);
+        }
+        return $draftAttachment->sizeBytes === null || $readSizeBytes === null || $draftAttachment->sizeBytes === $readSizeBytes;
     }
 
     /**
