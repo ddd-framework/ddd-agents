@@ -78,11 +78,18 @@ class AgentConnectionsConfiguration extends ValueObject
         return $enabledProviders;
     }
 
-    /** The stage this process runs in: the process environment first, then the env files */
+    /**
+     * The stage this process runs in: the process environment first, then the env files, then the server variables
+     * (`$_SERVER`, where PHP-FPM and Symfony's runtime may put the variable without `getenv()` or `$_ENV` seeing it;
+     * Core's `Config::getStage()` reads them too, so the stage files and the connections agree)
+     */
     public function getCurrentStage(): string
     {
         $variableName = (string)($this->configuration['stageEnvironmentVariable'] ?? 'APP_STAGE');
         $stage = static::readEnvironmentValue($variableName);
+        if (($stage === null || $stage === '') && $variableName !== '' && is_scalar($_SERVER[$variableName] ?? null)) {
+            $stage = trim((string)$_SERVER[$variableName]);
+        }
         return $stage !== null && $stage !== '' ? $stage : self::DEFAULT_STAGE;
     }
 
