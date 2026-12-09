@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.46.1
 
 - **Added: the retention purge of the file changes** (`app:agent:file-changes-purge`, `AgentFileChangesPurgeCommand`,
   options `--days`, `--batch`, `--dryRun`). `AIConversationFileChangesService::purgeOlderThanDays()` deletes the rows of
