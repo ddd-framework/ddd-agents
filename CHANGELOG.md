@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.40.1
 
 - **Changed: every dropped inbound event reaches the list of recent drops** (`app:agent:connections:inbound-drops`),
   each with a level (`AgentConnectionDroppedInbound::$level`: `warning` or `debug`). Before, only drops that may have
