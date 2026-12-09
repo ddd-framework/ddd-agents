@@ -1,100 +1,146 @@
-# Knowledge check 0.39.0
+# Knowledge check 0.40.0
 
-Version: 0.39.0
-Since: v0.38.4
+Version: 0.40.0
+Since: v0.39.0
 
-A minor release with a breaking change (package below 1.0): a team share of a connected-drive place (the release of a
-connection to a space for its released drive roots) follows the connection's FILES level instead of keeping a snapshot;
-a team share level above the connection's is refused with 400; a first release without a level gets the connection's
-level instead of READ. No DDL; a conversion command for shares stored before; the drives drawer shows the share kind.
+A minor release without a breaking change: `showImages` shows pictures to the owner as an `ImageGallery` (large
+layout, captions, a pick), `viewImages` says that only the model sees its pictures and why it refuses an SVG,
+`load_skills` answers name sub-skill tools and a guard stops unproductive loads, a skill may declare a
+`minReasoningEffort` floor, and the drive file states are constants. No DDL.
 
 ## Changelog entries
 
-- **Changed (behaviour): a team share of a connected-drive place follows the connection.** The release of a connection to a space for the drive roots released there (`POST driveRoots/{id}/releases`, the "files only" share) stored its FILES level as a snapshot capped at write time, so a later change of the connection's FILES level was not followed. Now (`AgentConnectionsService::buildTeamShareFilesCeiling()`): - a `filesLevel` equal to the connection's own FILES level, or none for the space's first root, is stored "as the connection": the agent works in the space with the connection's FILES level of the moment, up and down (lowered by a place's own level as before); - a `filesLevel` below the connection's level is a fixed cap that stays (capped at read time while the connection is lower); - a `filesLevel` above the connection's level is **refused with 400** (`AgentConnectionRefusedException`), as a place's own level is; it was clamped before; - **a release without `filesLevel` for a space's first root gets the connection's level, no longer READ.** A release without it for a space that has a share keeps the stored level; the share restored when "only for me" ends a whole share stays a fixed READ (also while the connection is at READ: a later raise does not reach it). Stored in the existing JSON column `capabilityCeilings` of the releases: "as the connection" is the ceiling that caps nothing (`AgentConnectionRelease::CEILING_AS_CONNECTION`, `SEND_BY_RULE`, as a system connection's release to its own space has always been stored). **No DDL.** An older version reads such a row the same way. → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, section "The level of a team share" (the write rule as a table, the effective level at read time, storage, OFF, the restored share); the roots-only release paragraph and "The level of a place" link to it; the tools skill's routing row for connected drives names `teamFilesLevel`
-- **Added: `teamFilesLevel` and `effectiveTeamFilesLevel`** on every root release of the drives answer (`AgentConnectionDriveRootRelease`, not stored, `AgentConnectionDriveReleasesService::fillTeamFilesLevels()`): the share as stored (null = as the connection, else the fixed level) and what the agent works with in that space on that root (the lowest of the connection's FILES level, `teamFilesLevel` and the root's `filesLevel`; `OFF` while no release of the connection stands there). New: `AgentConnectionRelease::findExplicitCeilingOfCapability()`, `AgentConnectionsService::findOwnLevelOfCapability()`, `findActiveReleasesOfEveryConnection()`. → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a team share" (bullet "The drives answer" names both fields; every new method named in the section)
-- **Added: `app:agent:connections:team-shares-follow-connection`** (`AgentConnectionsTeamSharesFollowConnectionCommand`). A share stored before reads as a fixed cap and never changes by itself: a stored level equal to the connection's level of now may be a snapshot or an explicit choice. The command lists those shares (a dry run, the default; `--connectionId=<id>` for one connection; `findTeamSharesAtTheirConnectionsLevel()`), and with `--apply` lets each follow its connection (`makeTeamShareFollowConnection()`, audited on the connection, main mark kept). Idempotent. → `ddd-module-agents-observability-specialist` › references/console-commands.md (connections table: options, defaults, exit codes); `ddd-module-agents-specialist` SKILL.md command table ("once, after the update"); agent-files-and-connected-drives.md bullet "Shares stored before"
-- **Changed (web): the drives drawer shows a files-only share "· as the connection" or its fixed level**, and the release dialog offers the fixed levels below the connection's FILES level and "As the connection" (which sends no `filesLevel`). New from `/admin`: `agentConnectionDriveTeamShareFilesLevelChoicesUnder`, `isAgentConnectionDriveTeamShareAsConnection`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION`; `AgentConnectionDriveRootRelease.teamFilesLevel` / `effectiveTeamFilesLevel`, `AgentConnectionDriveSpaces.connectionFilesLevel`. A fixed level the dialog does not offer (DRAFT, SEND_WITH_APPROVAL, written by an API client) shows its level name. → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a team share" bullet "The screen" (every new export named)
-- **Hosts:** no DDL. After the update, run `app:agent:connections:team-shares-follow-connection` (dry run) and look at the listed shares; run it with `--apply` when they should follow their connection (once; a second run changes nothing). A client that sends a team share `filesLevel` above the connection's level gets 400 now; one that relied on a release without `filesLevel` giving READ sends `READ`. → the CHANGELOG entry itself (host steps); console-commands.md and the entry skill's command table (the command); the docblock of `AdminAgentConnectionDriveRootReleasePostRequestDto::$filesLevel` (generated API docs: 400 above the connection, none = as the connection)
+- **Added: `showImages` (skill `Agent.Files`, `AgentFilesMCPPackage::showImages()`, `AgentDriveImagesShowRequestDto`) shows pictures to the OWNER.** It writes the package widget `ImageGallery` with drive or file source references (`files`, at most 12, `captions` by position, `title`; `selection` `none` / `one` / `many` with a `name` for a pick, e.g. among logo candidates: the pick arrives as `ImageGallery <name>: the operator picked A (drive/812)`). Each file is read as `showFiles` reads it, under the caller's rights; a folder, a file that is no picture, a picture without a preview in the gallery (SVG, TIFF, camera raw: `hasGalleryPreview()`, protected; the result says to use `showFiles`) and a picture of a connected drive (`external/<id>`: copy it into the own drive first) are left out with the reason. The skill `Agent.Files` teaches it. Chosen as a tool of its own rather than a mode of `showFiles`: the confusion was between seeing and showing, which two tool names (`viewImages` / `showImages`) carry in the catalog, and the picture gallery has arguments a file card has not (captions, a pick, a name). → `ddd-module-agents-tools-specialist` › references/file-sources-in-the-drive-tools.md (find/view/show split table, section on `showImages`: arguments, rights as `showFiles`, refusals incl. connected drives and pictures without a gallery preview, the pick); SKILL.md "Drive mounts" names the tool; the package skill `config/app/AI/Skills/Agent/Files.md` teaches when to show and when to view
+- **Added: the optional `ImageGallery` field `layout: "large"`** (`ImageGalleryConversationWidget::LAYOUT_LARGE`, `LARGE_VISIBLE_FILES` 4; web `ImageGalleryLayout`, `IMAGE_GALLERY_LARGE_VISIBLE_FILES`): in the message the first four pictures large (read as PREVIEW), a "+N more" tile that shows the rest, kept inline; on the canvas every picture as a tile. A renderer without the field shows the tiles as before. Example 3 of `image-gallery-widget-contract.json`. → `ddd-module-agents-widgets-specialist` › references/widget-classes-and-wire-names.md (row `ImageGallery`: `layout`, `LAYOUT_LARGE`); `ddd-module-agents-tools-specialist` › file-sources-in-the-drive-tools.md (`LARGE_VISIBLE_FILES`); the web contract example 3 of `image-gallery-widget-contract.json`
+- **Changed: `viewImages` says that only the model sees its pictures.** Its description, summary, the first line of its result (`VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE`) and its reading line (`VIEW_IMAGES_READING_LINE`): "only you see these pictures; the owner sees nothing. To show pictures to the owner use showImages." → `ddd-module-agents-tools-specialist` › SKILL.md ("Drive mounts": the model only, the owner sees nothing) and references/file-sources-in-the-drive-tools.md (`VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE`, `VIEW_IMAGES_READING_LINE`)
+- **Changed: `load_skills` answers.** "Already loaded" names the tools of the loaded sub-skills of the named skill and each sub-skill not loaded yet with its tools (`LoadSkillsSubSkillTools`). A `load_skills` call on a step that holds it back is answered with the loaded skills and their tools (`LoadSkillsTool::buildResultOfHeldBackCall()`), never "available again on a later step". → `ddd-module-agents-context-specialist` › references/tool-call-efficiency.md (sections 2 and 3: `LoadSkillsSubSkillTools`, `buildResultOfHeldBackCall()`, `RESULT_OF_HELD_BACK_CALL_HEAD`); `ddd-module-agents-skills-and-purposes-specialist` › references/hierarchy-and-loading.md (the "Already loaded" answer)
+- **Added: the repeat guard counts unproductive skill loads.** A `load_skills` call that ran and loaded nothing, or whose name a load gate refused (`ToolCall::$loadSkillsCallRefusedASkill`, `ToolCall::isUnproductiveSkillLoad()`), counts per turn whatever its names (`AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN` 3, `countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`): from the third, its answer lists what is loaded with its tools and the skills still loadable here (`LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`). The next step answers without tools only after more than three loads in a row that loaded nothing with no progress between them (`AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()`; a completed tool call or a load that loaded something starts the count anew), so a long turn whose few repeated loads lie between real work keeps its tools. The flag rides the stored tool call JSON; a row stored before reads false. → `ddd-module-agents-context-specialist` › references/tool-call-efficiency.md, section 3 "Unproductive loads" (the per-turn count for the corrective, the count since the last progress for the step without tools); `ddd-module-agents-skills-and-purposes-specialist` › references/hierarchy-and-loading.md (same rule, short)
+- **Added: the skill frontmatter key `minReasoningEffort`** (`low`, `medium`, `high`; `AISkill::$minReasoningEffort`, `AISkills::findHighestMinReasoningEffort()`): while such a skill is loaded, every model call of the turn is sent with at least that effort (`AgentReasoningEffortDecisionsService::resolveMinReasoningEffortOfLoadedSkills()`, `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()`, trace `turn.reasoningEffort.skillMinimum`). It raises, never lowers, is clamped to the model's ceiling, leaves a fixed effort alone and also applies with the decision site `reasoningEffort` off; an effort reaches only a model and wire API that take one. The skill-file lint reports any other value. → `ddd-module-agents-skills-and-purposes-specialist` › references/skill-file-format.md (frontmatter row: values, raise only, ceiling, fixed effort, site off, egress check, read per call and the cache cost on the Messages wire) and references/catalog-binding-overrides-and-lint.md (the lint); `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md (where the floor sits after the site); `ddd-module-agents-context-specialist` › references/prompt-cache-and-stable-prefix.md (an effort change invalidates the cached messages once)
+- **Changed: `viewImages` says why it cannot show an SVG.** An SVG was refused as "no picture that can be rendered"; now `<reference>: cannot rasterise SVG here: no safe SVG rasteriser is available on this server. Show it to the owner with showFiles.` (`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`, `SVG_RASTERISER_UNAVAILABLE_REASON`, `isSvgPicture()`, `buildSvgNotRasterisedText()`). The SVG is recognised by its type or extension before a byte is read (a connected drive's file is not downloaded), else by the type measured on the bytes before the decoder; its markup is never parsed, fetched from or decoded. The untrusted-input standard of `mgamadeus/ddd` has no SVG rasteriser yet; the package builds none of its own. → `ddd-module-agents-tools-specialist` › references/file-sources-in-the-drive-tools.md, section "SVG (0.40.0)" (recognition before a byte is read, the text, no own rasteriser); the package skill `Agent.Files` sends an SVG to `showFiles`
+- **Added: the states of a drive file as constants** (`AgentDriveFile::STATE_PENDING_SCAN`, `STATE_BLOCKED`, `STATE_QUARANTINED`, `STATE_WRITTEN_BY_THIRD_PARTY`, `STATE_UNCOMMITTED`; `STATES_REFUSED_BY_SCAN`, `isRefusedByScan()`, `buildStateText()`), so a store reports a file the scan refused apart from one still being checked. The file lines of `listFiles` and `findFiles` read a blocked or quarantined file as `blocked by the scan, will not be available` (`REFUSED_BY_SCAN_STATE_TEXT`) and a pending scan as `pending scan, still being checked` (`PENDING_SCAN_STATE_TEXT`); any other state as the store wrote it. `FileSourcesAgentDriveStoreService::STATE_THIRD_PARTY` is deprecated (same value). → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md (table of the states and their line texts, what a store reports, `STATE_THIRD_PARTY` deprecated)
+- **Docs: the skill `ddd-module-agents-tools-specialist` names `showImages`** in its description ("showing pictures to the owner"), which is now 1,022 characters, within the limit of 1,024. → `ddd-module-agents-tools-specialist` › SKILL.md frontmatter (description 1,022 characters, names "showing pictures to the owner")
+- **Hosts:** no DDL. A host that registers its chat widgets explicitly (instead of the package's widget registry) registers `ImageGallery` so the gallery `showImages` writes renders, and binds a `FilePreviewSource`. A host with its own `Agent.Files` skill file names `showImages` there. A skill whose work needs careful thought may declare `minReasoningEffort` in its frontmatter. The gallery previews raster pictures only (JPEG, PNG, GIF as its first frame, WebP, HEIC): an SVG is sent to `showFiles` until the file route previews it. → the CHANGELOG entry itself (host steps); `web/README.md` (`registerFilePreviewSource`, the `FilePreviewSource` the gallery reads); widget-classes-and-wire-names.md (`ImageGallery` registration); skill-file-format.md (`minReasoningEffort`)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveReleasesService::fillTeamFilesLevels()` | src/Domain/AI/Services/Connections/AgentConnectionDriveReleasesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveRootRelease::$effectiveTeamFilesLevel` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRootRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveRootRelease::$teamFilesLevel` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRootRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionRelease::CEILING_AS_CONNECTION` | src/Domain/AI/Entities/Connections/AgentConnectionRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionRelease::findExplicitCeilingOfCapability()` | src/Domain/AI/Entities/Connections/AgentConnectionRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionsService::buildTeamShareFilesCeiling()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionsService::findActiveReleasesOfEveryConnection()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionsService::findOwnLevelOfCapability()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionsService::findTeamSharesAtTheirConnectionsLevel()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
-| `AgentConnectionsService::makeTeamShareFollowConnection()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `agentConnectionDriveTeamShareFilesLevelChoicesUnder` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `app:agent:connections:team-shares-follow-connection` | src/Symfony/Commands/Agents/AgentConnectionsTeamSharesFollowConnectionCommand.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
-| `isAgentConnectionDriveTeamShareAsConnection` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationTurnMessages.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationTurnMessages.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `AISkill::$minReasoningEffort` | src/Domain/AI/Entities/Skills/AISkill.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
+| `AISkill::MIN_REASONING_EFFORTS` | src/Domain/AI/Entities/Skills/AISkill.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md |
+| `AISkill::readMinReasoningEffortOfFrontmatter()` | src/Domain/AI/Entities/Skills/AISkill.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md |
+| `AISkills::findHighestMinReasoningEffort()` | src/Domain/AI/Entities/Skills/AISkills.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md |
+| `AgentDriveFile::PENDING_SCAN_STATE_TEXT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::REFUSED_BY_SCAN_STATE_TEXT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATES_REFUSED_BY_SCAN` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATE_BLOCKED` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATE_PENDING_SCAN` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATE_QUARANTINED` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATE_UNCOMMITTED` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::buildStateText()` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::isRefusedByScan()` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveImagesShowRequestDto` | src/Presentation/Mcp/Client/Agents/Dtos/AgentDriveImagesShowRequestDto.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::SVG_CONTENT_TYPE` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::SVG_FILE_EXTENSIONS` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::SVG_RASTERISER_UNAVAILABLE_REASON` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::buildSvgNotRasterisedText()` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::isSvgPicture()` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::GALLERY_NAME_PATTERN` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::GALLERY_PREVIEW_CONTENT_TYPES` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::GALLERY_PREVIEW_EXTENSIONS` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::SHOW_IMAGES_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::SHOW_IMAGES_NO_PREVIEW_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::SHOW_IMAGES_PICK_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::SHOW_IMAGES_SHOWN_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilesMCPPackage::showImages()` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReasoningEffortLimits.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
+| `AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsInTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `ImageGalleryConversationWidget::$layout` | src/Domain/AI/Entities/Conversations/Widgets/ImageGalleryConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ImageGalleryConversationWidget::LARGE_VISIBLE_FILES` | src/Domain/AI/Entities/Conversations/Widgets/ImageGalleryConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `ImageGalleryConversationWidget::LAYOUT_LARGE` | src/Domain/AI/Entities/Conversations/Widgets/ImageGalleryConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `LoadSkillsSubSkillTools` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsSubSkillTools.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `LoadSkillsTool::MAX_LOADABLE_SKILL_NAMES_LISTED` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `LoadSkillsTool::RESULT_OF_HELD_BACK_CALL_HEAD` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `LoadSkillsTool::buildResultOfHeldBackCall()` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `ToolCall::$loadSkillsCallRefusedASkill` | src/Domain/AI/Entities/Conversations/Messages/ToolCall.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `ToolCall::isUnproductiveSkillLoad()` | src/Domain/AI/Entities/Conversations/Messages/ToolCall.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.4..HEAD`).
-`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.38.4` section is as tagged.
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.39.0..HEAD`).
+`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.39.0` section is as tagged.
 
 - Review of the change:
-  - The read-time rule min(connection, share, place) holds on every enforcement path: each reads
-    `AgentConnectionsService::getEffectiveLevel()` (the connection's level, lowered to the application's limit and to
-    the release's ceiling through `AgentConnectionAccess::getCeiling()`; "as the connection" = `SEND_BY_RULE` caps
-    nothing): the agent's outward gate (`requireLevel()`, the place's consent rule under that level), `runPersonStep()`,
-    the drive package's person helpers (`findLevel()` / `requireLevelFor()` call `getEffectiveLevel()`, the place
-    through `findPersonFilesLevelOfItem()`), approvals, `buildCapabilityLevels()`, `explainLowerLevel()` and teammates
-    (`getAccessOfAccount()` picks the release with the highest ceiling; with the min that is still the highest
-    effective level). The drive answer's root facts `writesNeedConsent` / `deletesNeedConsent` stay under the
-    connection's own level, as documented before; in a space the gate decides with the lower level. Noted in the
-    reference, not changed.
-  - A share stored before keeps working as an explicit cap: `findExplicitCeilingOfCapability()` returns its stored
-    level, a release without `filesLevel` keeps it, only the command converts it. A stored `SEND_BY_RULE` is
-    indistinguishable from "as the connection" and reads so: the same levels (that cap never capped), not listed by the
-    command. Noted in the reference.
-  - Rollback: an older version reads `SEND_BY_RULE` through `lowerLevel(connection, ceiling)` = the connection's level,
-    as for a system connection's own release; its rewrite of a share (a root release without a level) stores the capped
-    snapshot again. No escalation.
-  - The command: dry run by default, `--apply` converts through `makeTeamShareFollowConnection()` (idempotent: false and
-    nothing written for a converted, whole, revoked or foreign release), one audit line per change
-    (`recordSettingChange`, VISIBILITY, the previous level named), main mark kept; console account, rights lifted, exit
-    2 for a bad `--connectionId`. Covered on MariaDB and PostgreSQL (`AgentConnectionTeamSharesFollowConnectionDatabaseTest`).
-  - Found and fixed in this pass:
-    - `fix(connections)`: the share restored when "only for me" ends a whole share was stored "as the connection" while
-      the connection itself was at READ, so a later raise reached it. Now a fixed READ (`isFixedFilesLevel` on
-      `syncDriveRootsOnlyRelease()`, `writeDriveRootsOnlyRelease()`, `buildTeamShareFilesCeiling()`), with a test.
-    - `fix(web)`: a team share fixed at DRAFT or SEND_WITH_APPROVAL read "Read only" in the drawer; it shows the level
-      name now (spec added).
-    - `test`: the console listing test still counted 54 visible package commands (55 with the new one).
-  - The CHANGELOG names the breaking changes (follows the connection, 400 above, first release at the connection's
-    level) and the host steps (no DDL, the command dry run then `--apply`, clients send `READ` explicitly).
-- Skills new or updated, their `description` triggers: no new skill, no description changed.
-  `ddd-module-agents-tools-specialist` (description at the limit) routes "wiring a file store or connected drive"; its
-  routing row for connected drives names `teamFilesLevel`, `effectiveTeamFilesLevel` and the command.
-  `ddd-module-agents-specialist` (command table) and `ddd-module-agents-observability-specialist` (console-commands.md)
-  name the command.
-- References and READMEs updated: agent-files-and-connected-drives.md (new section "The level of a team share", the
-  roots-only release paragraph, "The level of a place"; in this pass: a stored `SEND_BY_RULE`, the restored fixed READ,
-  the consent facts of a root), console-commands.md (command row).
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched the skills,
-  references, `web/README.md` and the drive package's skill for "default READ", "FILES READ", "clamped" and the root
-  release route; the old statements (default READ, capped at write time) were replaced in the feature commit. The
-  drive package's skill speaks of a person's level following the connection's level, still true. No symbol renamed or
-  removed.
-- Standards (`ddd-standards`): no token, signed link, secret or new setting; the refusal escapes the connection's label
-  (`UnsafeNameCharacters`). Nothing to send back.
+  - `load_skills` guard: a first load refused by a gate (counted) followed by a different, valid load (not counted)
+    keeps working; the corrective is text only and the valid name still loads. The step without tools, however, read
+    the turn's TOTAL of unproductive loads, so a long turn (a schedule run, a planned turn of many steps) with a few
+    repeated loads between real work could be forced to answer after the fourth. Found and fixed in this pass:
+    - `fix(loop)`: the step without tools now needs more than three loads in a row that loaded nothing, with no
+      completed tool call or productive load between them
+      (`AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()`,
+      `AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()`); a call the guard answered
+      or the step held back neither counts nor resets, a later call of the same step not run yet is no progress. The
+      corrective keeps the per-turn count. Test in `UnproductiveSkillLoadsTest`. The same commit moves the docblock of
+      `ToolCall::onlyRepeatedASkillLoad()`, which the new method had separated from it.
+  - `minReasoningEffort`: `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()` raises only (returns the
+    input unless the floor ranks higher), clamps to the ceiling, leaves a fixed effort alone. A model without an
+    effort: the raised value reaches `ArgusAIAgentConversation`, whose egress sends an effort only when
+    `$aiModel->isReasoningModel` — ignored there. The floor is read per model call from the newest loaded
+    capability set, so the effort changes on the first call after the load and again after an eviction. The loaded
+    skill itself already appends to the context (append-only), so that call's prefix is cached up to the load; on the
+    Messages wire (`output_config.effort` top-level) the effort change invalidates the cached messages once (tools
+    and system stay cached), as the existing purpose and plan-item minimums already do mid-turn. Acceptable; documented
+    (skill-file-format.md row, prompt-cache-and-stable-prefix.md "Request shape"): put the floor on a skill loaded at
+    the start of its work.
+  - `showImages` rights: each argument is resolved and read like `showFiles` (`resolveDrivePath()`, the store's
+    `findDriveFiles()` under the call provenance); a folder, a non-picture, a picture without a gallery preview and a
+    file without a file-source reference (a connected drive's `external/<id>`) are refused per file with advice
+    (`copyFiles` into the own drive, or `showFiles`). `MCPToolEffect::READ` like `showFiles` (the widget it writes into
+    its own conversation does not make it a write).
+  - SVG: recognised by type or extension before bytes are read, else by the measured type before the decoder; markup
+    never parsed. No own rasteriser: consistent with `ddd-standards` (the untrusted-input standard has none yet).
+  - CHANGELOG host notes name `ImageGallery` registration, the `FilePreviewSource`, the frontmatter key and "no DDL".
+    A minor release.
+- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-tools-specialist`
+  description names `showImages` ("showing pictures to the owner"), 1,022 characters (limit 1,024). The other
+  descriptions unchanged; their routing rows reach the new sections.
+- References and READMEs updated: file-sources-in-the-drive-tools.md (showImages, SVG), agent-files-and-connected-drives.md
+  (states), widget-classes-and-wire-names.md (`layout`), tool-call-efficiency.md (load answers, guard; in this pass:
+  the escalation rule), hierarchy-and-loading.md (in this pass: the escalation rule), skill-file-format.md and
+  prompt-cache-and-stable-prefix.md (in this pass: the effort change and the cache), decision-sites.md,
+  catalog-binding-overrides-and-lint.md, the package skill `Agent.Files`.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched skills,
+  `src`, `config` and `web/src` for "available again" (now only in the refusal of other held-back tools, still true),
+  "one more that loaded nothing" / "the fourth that loaded nothing" (replaced in this pass), "no picture that can be
+  rendered" (gone). `FileSourcesAgentDriveStoreService::STATE_THIRD_PARTY` is deprecated, not removed. No symbol
+  renamed or removed.
+- Standards (`ddd-standards`): no token, signed link, secret or new setting; foreign picture bytes go through the
+  existing renderer, an SVG is refused rather than rasterised by an own tool. Nothing to send back.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "We raised the FILES level of a connected Google Drive, but the agent in the team space still only reads the
-    released folder. Why?" → `ddd-module-agents-tools-specialist` (connected drives) → agent-files-and-connected-drives.md
-    "The level of a team share": a share stored before is a fixed cap; `app:agent:connections:team-shares-follow-connection`.
-  - "Releasing a drive folder to a space with filesLevel SEND_BY_RULE answers 400 now." → same skill and section: a
-    team share above the connection's level is refused; leave `filesLevel` out to follow the connection.
-  - "What do `teamFilesLevel` and `effectiveTeamFilesLevel` in the drives answer mean, and how does the drawer show
-    them?" → same skill and section (bullets "The drives answer", "The screen").
-  - "Which command converts the old drive team shares after the update, and is it safe to run twice?" →
-    `ddd-module-agents-observability-specialist` (console command reference) or `ddd-module-agents-specialist`
-    (command table): dry run by default, `--apply`, idempotent.
+  - "Show me the logo here." / "The agent says it showed me the pictures, but I see nothing." →
+    `ddd-module-agents-tools-specialist` (Agent.Files tools) → file-sources-in-the-drive-tools.md: `viewImages` shows
+    the model only, `showImages` writes the `ImageGallery` for the owner.
+  - "The owner should pick one of three logo candidates in the chat; how does the agent read the pick?" → same skill and
+    section (`selection`, `name`, the stored pick sentence); `ddd-module-agents-widgets-specialist` for the widget.
+  - "The gallery stays empty in our host." → `ddd-module-agents-widgets-specialist` (register `ImageGallery`) and
+    `web/README.md` (`registerFilePreviewSource`).
+  - "viewImages refuses our SVG logo." → tools skill, section "SVG (0.40.0)": no safe rasteriser; show it with
+    `showFiles`.
+  - "A file in the drive listing says 'blocked by the scan'; how does a store report it?" → tools skill ›
+    agent-files-and-connected-drives.md (states table).
+  - "The agent keeps loading skills and never calls a tool." → `ddd-module-agents-context-specialist` ›
+    tool-call-efficiency.md section 3 (unproductive loads, the corrective, the step without tools); the
+    skills-and-purposes skill › hierarchy-and-loading.md for the load answers.
+  - "A long schedule run ended early with 'Your next step has no tools'." → same section: only loads in a row without
+    progress end in a step without tools.
+  - "The web skill runs at low effort; how do we make it think harder?" → `ddd-module-agents-skills-and-purposes-specialist`
+    › skill-file-format.md (`minReasoningEffort`); decision-sites.md for how it combines with the effort site.
+  - "Cached tokens drop once after the web skill loads." → `ddd-module-agents-context-specialist` ›
+    prompt-cache-and-stable-prefix.md (an effort change invalidates the cached messages once).
