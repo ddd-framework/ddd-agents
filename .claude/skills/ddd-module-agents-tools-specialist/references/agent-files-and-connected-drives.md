@@ -577,7 +577,14 @@ connection**: its FILES level is not a snapshot of the connection's level of the
   narrows to one connection; `AgentConnectionsService::findTeamSharesAtTheirConnectionsLevel()` over
   `AgentConnectionsService::findActiveReleasesOfEveryConnection()`) and with `--apply` lets each follow
   (`AgentConnectionsService::makeTeamShareFollowConnection()`, audited on the connection, main mark kept). Idempotent; a share
-  below its connection's level and a share of the whole connection are never listed.
+  below its connection's level and a share of the whole connection are never listed. A share stored before at
+  `SEND_BY_RULE` is indistinguishable from "as the connection" and reads so (the same levels: that cap never capped).
+- **The share restored when "only for me" ends a whole share** is a fixed READ, also while the connection itself is at
+  READ (`isFixedFilesLevel` of `syncDriveRootsOnlyRelease()` / `writeDriveRootsOnlyRelease()`): a later raise of the
+  connection does not reach it.
+- **The consent facts of a root** (`writesNeedConsent`, `deletesNeedConsent`) are computed under the connection's own
+  FILES level; in a space with a fixed team share below it the agent's gate uses the lower level
+  (`getEffectiveLevel()`), so the agent may ask where the root's facts say it would not.
 
 ## The level of a place
 

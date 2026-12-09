@@ -1,123 +1,100 @@
-# Knowledge check 0.38.4
+# Knowledge check 0.39.0
 
-Version: 0.38.4
-Since: v0.38.3
+Version: 0.39.0
+Since: v0.38.4
 
-A patch release: Slack inbound events the dispatch drops that may have cost a person's message become an issues-log
-WARNING and an entry of a list of recent drops (new command `app:agent:connections:inbound-drops`); the stage of the
-connections is also read from `$_SERVER`; a signed body that is no JSON object is a drop of its own; one docs fix in
-chat-window-parts.md. Additive only (`dispatchInbounds()` gains an optional third argument), so a patch.
+A minor release with a breaking change (package below 1.0): a team share of a connected-drive place (the release of a
+connection to a space for its released drive roots) follows the connection's FILES level instead of keeping a snapshot;
+a team share level above the connection's is refused with 400; a first release without a level gets the connection's
+level instead of READ. No DDL; a conversion command for shares stored before; the drives drawer shows the share kind.
 
 ## Changelog entries
 
-- **Added: a dropped inbound event that may have cost a person's message is visible in production.** Before, every event the inbound dispatch dropped was one debug line, so on a stage that logs from `error` a Slack mention that Slack delivered with 200 vanished without a trace. Now every NO_SYSTEM_CONNECTION, the adapter's reasons SUBTYPE, NO_USER and PAYLOAD_TYPE_NOT_HANDLED, and any other drop of a `message` or `app_mention` event (`AgentConnectionDroppedInbound::isReportedAsWarning()`) is reported by the new `AgentConnectionDroppedInboundsService`: a WARNING of the issues log (`AgentConnectionInboundDroppedException`, one error group per reason and workspace, at most one line per group every 10 minutes) and an entry of the list of recent drops (the newest 100 for a week, in the connections' lock cache). A bot's or the agent's own message, also an edit of one, stays a debug line (`AgentConnectionInbound::$isAuthoredByBotOrAgent`), and so does a SUBTYPE drop of housekeeping that carries no new message of a person (`message_changed` — edits and link unfurls —, `message_deleted`, joins and leaves, topic, purpose, name, archive, pins, `ekm_access_denied`, `reminder_add`, …: `AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES`); any other subtype the adapter does not read, e.g. `me_message`, still warns. A drop now names the app (`api_app_id`, `AgentConnectionInbound::$providerAppId`), how it arrived and the configured inbound mode, the stage the connections are matched against beside Core's stage, and for NO_SYSTEM_CONNECTION the lookup keys and the workspaces of the stage's system connections; never text, author or channel. `dispatchInbounds()` takes the inbound mode as an optional third argument. → `ddd-module-agents-tools-specialist` › references/slack-colleague-mode.md, section "Why the agent does not answer in a channel" (what is reported, the warning, the list, every field, the reading table); references/agent-connections.md (dropped events, how the system connection of an event is found); the tools skill's routing row for Slack colleague mode names the symptom
-- **Added: `app:agent:connections:inbound-drops`** (`--limit`, default 20; `--format=json`): the recent drops for a person without access to the logs. It names the cache it reads and says so when that cache (APCu) does not reach the web processes. → `ddd-module-agents-observability-specialist` › references/console-commands.md (connections table: options, defaults, exit codes); `ddd-module-agents-specialist` SKILL.md command table ("on demand: the agent does not answer in a channel"); slack-colleague-mode.md (the list)
-- **Fixed: the stage of the connections is also read from the server variables.** `AgentConnectionsConfiguration::getCurrentStage()` read the process environment and the env files only, Core's `Config::getStage()` also `$_SERVER`: a web process with the stage variable only there matched its events against the stage `local` and dropped every one as NO_SYSTEM_CONNECTION. → references/agent-connections.md ("The system connection of an event": process environment, env files, then `$_SERVER`); slack-colleague-mode.md reading table (row `stage` other than the connection's `environment`)
-- **Fixed: a signed Slack delivery whose body is no JSON object is a drop** (event type `unparseable`, PAYLOAD_TYPE_NOT_HANDLED) instead of nothing at all. → slack-colleague-mode.md (`SlackAgentConnectionAdapter::UNPARSEABLE_PAYLOAD_TYPE`, reading table row PAYLOAD_TYPE_NOT_HANDLED)
-- **Hosts:** nothing to change. To read the drops from the console while the web server receives the events, the connections' lock cache must be shared (`AI.agentConnections.lockCacheGroup`, or a configured `redis` group). → slack-colleague-mode.md (the list lives in the lock cache; APCu note); console-commands.md (the command's note); no host action required
+- **Changed (behaviour): a team share of a connected-drive place follows the connection.** The release of a connection to a space for the drive roots released there (`POST driveRoots/{id}/releases`, the "files only" share) stored its FILES level as a snapshot capped at write time, so a later change of the connection's FILES level was not followed. Now (`AgentConnectionsService::buildTeamShareFilesCeiling()`): - a `filesLevel` equal to the connection's own FILES level, or none for the space's first root, is stored "as the connection": the agent works in the space with the connection's FILES level of the moment, up and down (lowered by a place's own level as before); - a `filesLevel` below the connection's level is a fixed cap that stays (capped at read time while the connection is lower); - a `filesLevel` above the connection's level is **refused with 400** (`AgentConnectionRefusedException`), as a place's own level is; it was clamped before; - **a release without `filesLevel` for a space's first root gets the connection's level, no longer READ.** A release without it for a space that has a share keeps the stored level; the share restored when "only for me" ends a whole share stays a fixed READ (also while the connection is at READ: a later raise does not reach it). Stored in the existing JSON column `capabilityCeilings` of the releases: "as the connection" is the ceiling that caps nothing (`AgentConnectionRelease::CEILING_AS_CONNECTION`, `SEND_BY_RULE`, as a system connection's release to its own space has always been stored). **No DDL.** An older version reads such a row the same way. → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, section "The level of a team share" (the write rule as a table, the effective level at read time, storage, OFF, the restored share); the roots-only release paragraph and "The level of a place" link to it; the tools skill's routing row for connected drives names `teamFilesLevel`
+- **Added: `teamFilesLevel` and `effectiveTeamFilesLevel`** on every root release of the drives answer (`AgentConnectionDriveRootRelease`, not stored, `AgentConnectionDriveReleasesService::fillTeamFilesLevels()`): the share as stored (null = as the connection, else the fixed level) and what the agent works with in that space on that root (the lowest of the connection's FILES level, `teamFilesLevel` and the root's `filesLevel`; `OFF` while no release of the connection stands there). New: `AgentConnectionRelease::findExplicitCeilingOfCapability()`, `AgentConnectionsService::findOwnLevelOfCapability()`, `findActiveReleasesOfEveryConnection()`. → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a team share" (bullet "The drives answer" names both fields; every new method named in the section)
+- **Added: `app:agent:connections:team-shares-follow-connection`** (`AgentConnectionsTeamSharesFollowConnectionCommand`). A share stored before reads as a fixed cap and never changes by itself: a stored level equal to the connection's level of now may be a snapshot or an explicit choice. The command lists those shares (a dry run, the default; `--connectionId=<id>` for one connection; `findTeamSharesAtTheirConnectionsLevel()`), and with `--apply` lets each follow its connection (`makeTeamShareFollowConnection()`, audited on the connection, main mark kept). Idempotent. → `ddd-module-agents-observability-specialist` › references/console-commands.md (connections table: options, defaults, exit codes); `ddd-module-agents-specialist` SKILL.md command table ("once, after the update"); agent-files-and-connected-drives.md bullet "Shares stored before"
+- **Changed (web): the drives drawer shows a files-only share "· as the connection" or its fixed level**, and the release dialog offers the fixed levels below the connection's FILES level and "As the connection" (which sends no `filesLevel`). New from `/admin`: `agentConnectionDriveTeamShareFilesLevelChoicesUnder`, `isAgentConnectionDriveTeamShareAsConnection`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION`; `AgentConnectionDriveRootRelease.teamFilesLevel` / `effectiveTeamFilesLevel`, `AgentConnectionDriveSpaces.connectionFilesLevel`. A fixed level the dialog does not offer (DRAFT, SEND_WITH_APPROVAL, written by an API client) shows its level name. → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a team share" bullet "The screen" (every new export named)
+- **Hosts:** no DDL. After the update, run `app:agent:connections:team-shares-follow-connection` (dry run) and look at the listed shares; run it with `--apply` when they should follow their connection (once; a second run changes nothing). A client that sends a team share `filesLevel` above the connection's level gets 400 now; one that relied on a release without `filesLevel` giving READ sends `READ`. → the CHANGELOG entry itself (host steps); console-commands.md and the entry skill's command table (the command); the docblock of `AdminAgentConnectionDriveRootReleasePostRequestDto::$filesLevel` (generated API docs: 400 above the connection, none = as the connection)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionDroppedInbound::$candidateExternalAccountIds` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$configStage` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$configuredInboundMode` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$droppedAt` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$inboundMode` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$isAuthoredByBotOrAgent` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$lookupKeys` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$providerAppId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$stage` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::REPORTED_EVENT_TYPES` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::buildIssuesGroupKey()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::fromStoredArray()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::getBaseEventType()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::getEventSubtype()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::isUnreportedMessageSubtype()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::isReportedAsWarning()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::toStoredArray()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInboundsService` | src/Domain/AI/Services/Connections/AgentConnectionDroppedInboundsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
-| `AgentConnectionInbound::$isAuthoredByBotOrAgent` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionInbound::$providerAppId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionInboundDroppedException` | src/Domain/AI/Exceptions/Connections/AgentConnectionInboundDroppedException.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `SlackAgentConnectionAdapter::UNPARSEABLE_PAYLOAD_TYPE` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `SlackAgentConnectionAdapter::findAppIdOfPayload()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `app:agent:connections:inbound-drops` | src/Symfony/Commands/Agents/AgentConnectionsInboundDropsCommand.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionDriveReleasesService::fillTeamFilesLevels()` | src/Domain/AI/Services/Connections/AgentConnectionDriveReleasesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionDriveRootRelease::$effectiveTeamFilesLevel` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRootRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionDriveRootRelease::$teamFilesLevel` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRootRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionRelease::CEILING_AS_CONNECTION` | src/Domain/AI/Entities/Connections/AgentConnectionRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionRelease::findExplicitCeilingOfCapability()` | src/Domain/AI/Entities/Connections/AgentConnectionRelease.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionsService::buildTeamShareFilesCeiling()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionsService::findActiveReleasesOfEveryConnection()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionsService::findOwnLevelOfCapability()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionsService::findTeamSharesAtTheirConnectionsLevel()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `AgentConnectionsService::makeTeamShareFollowConnection()` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `agentConnectionDriveTeamShareFilesLevelChoicesUnder` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `app:agent:connections:team-shares-follow-connection` | src/Symfony/Commands/Agents/AgentConnectionsTeamSharesFollowConnectionCommand.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `isAgentConnectionDriveTeamShareAsConnection` | web/public-api.json | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.3..HEAD`).
-`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.38.3` section is as tagged.
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.4..HEAD`).
+`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.38.4` section is as tagged.
 
 - Review of the change:
-  - No message text, author or channel reaches the log or the list: `toStoredArray()` (the list document, the JSON
-    and the warning's context) carries names and keys only, each provider value filtered to `[A-Za-z0-9_.:-]` and cut;
-    the warning's message is `describe()` (event type, reason, workspace). `AgentConnectionDroppedInboundWarningsTest`
-    asserts it with a text and a user id in the delivery.
-  - No cache configured: Core falls back to the Apc group; with APCu missing every cache call throws and is caught —
-    the list stays empty, the throttle lets every drop warn (less dedup, no lost warning), the command says
-    "unavailable" and "not shared". Added in this pass: `testWithoutAUsableCacheEveryDropIsWarnedAndNothingThrows`
-    (`test(connections)` commit, `UnavailableCacheAgentConnectionDroppedInboundsService`). The throttle is
-    check-then-set, not atomic: two processes may both write the first line of a group; acceptable for a diagnosis aid.
-  - Stage precedence: kept as built, `getenv()` > env files / `$_ENV` (`Config::getEnv()`) > `$_SERVER` > `local`.
-    Core's `Config::getStage()` reads env files / `$_ENV` > `$_SERVER` > `getenv()`. The orders differ only when the
-    real process environment and an env file disagree; then the real environment should win (Symfony's Dotenv never
-    overrides a variable the process already has), so the package's order is the more correct one, and the drop
-    records both (`stage` beside `configStage`), which makes such a disagreement visible. The fix's actual case (the
-    variable only in `$_SERVER`) now agrees with Core. Not changed.
-  - The command follows the CLI rules: `app:agent:<area>:<action>` name, `#[AsCommand]` with a description, options as
-    constants, base `AgentConsoleCommand`, read-only, `Command::INVALID` (2) for a bad `--format` or `--limit`, JSON
-    mode prints only the JSON document on stdout.
-  - A bot's or the agent's own message never warns: `isReportedAsWarning()` returns false for `isAuthoredByBotOrAgent`
-    (a `bot_id`, `bot_message`, the agent's user id, also on the `message` / `previous_message` an edit or deletion
-    names) and for `IGNORED_BOT_MESSAGE`; tested.
-  - Issues log per the standard (`ddd-standards` › errors → `IssuesLogService`): `logThrowable()` at WARNING (an
-    expected degradation), never-thrown carrier implementing `IssuesGroupDiscriminatorInterface` like Core's
-    `CronFailedException`, discriminator free of volatile parts (reason, adapter reason, workspace), context ids only,
-    section HTTP or CLI by the way the event arrived; a failing log falls back to `error_log` and never stops the
-    dispatch.
-  - Noise of housekeeping subtypes (found in this pass, fixed in a `fix(connections)` commit with tests): every edit
-    or link unfurl (`message_changed`), deletion and join note of a person was a SUBTYPE warning, so an active
-    workspace kept that group warm every 10 minutes. Now a SUBTYPE drop warns only when the subtype can carry a new
-    message of a person the agent would miss. Checked against Slack's message subtype list and
-    `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES` (`thread_broadcast`, `file_share`: read, never a drop):
-    `AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES` holds the housekeeping the coordinator named
-    (`message_changed`, `message_deleted`, `channel_join` / `_leave`, `group_join` / `_leave`, `channel_topic` /
-    `_purpose` / `_name` / `_archive` / `_unarchive`, `pinned_item`, `unpinned_item`, `ekm_access_denied`,
-    `reminder_add`) plus, by the same rule, `message_replied` (the note on a parent; the reply is its own event), the
-    `group_*` twins of topic, purpose, name, archive and unarchive, and `channel_posting_permissions`. Still warning:
-    `me_message`, `file_comment`, `huddle_thread`, `assistant_app_thread`, any subtype Slack adds later, and
-    `file_share` / `thread_broadcast` should the adapter stop reading them. Public constant read through `static::`
-    (`isUnreportedMessageSubtype()`); a host reports another set through the protected
-    `AgentConnectionInboundDispatchService::isDroppedInboundReportedAsWarning()` (tested with a host subclass).
+  - The read-time rule min(connection, share, place) holds on every enforcement path: each reads
+    `AgentConnectionsService::getEffectiveLevel()` (the connection's level, lowered to the application's limit and to
+    the release's ceiling through `AgentConnectionAccess::getCeiling()`; "as the connection" = `SEND_BY_RULE` caps
+    nothing): the agent's outward gate (`requireLevel()`, the place's consent rule under that level), `runPersonStep()`,
+    the drive package's person helpers (`findLevel()` / `requireLevelFor()` call `getEffectiveLevel()`, the place
+    through `findPersonFilesLevelOfItem()`), approvals, `buildCapabilityLevels()`, `explainLowerLevel()` and teammates
+    (`getAccessOfAccount()` picks the release with the highest ceiling; with the min that is still the highest
+    effective level). The drive answer's root facts `writesNeedConsent` / `deletesNeedConsent` stay under the
+    connection's own level, as documented before; in a space the gate decides with the lower level. Noted in the
+    reference, not changed.
+  - A share stored before keeps working as an explicit cap: `findExplicitCeilingOfCapability()` returns its stored
+    level, a release without `filesLevel` keeps it, only the command converts it. A stored `SEND_BY_RULE` is
+    indistinguishable from "as the connection" and reads so: the same levels (that cap never capped), not listed by the
+    command. Noted in the reference.
+  - Rollback: an older version reads `SEND_BY_RULE` through `lowerLevel(connection, ceiling)` = the connection's level,
+    as for a system connection's own release; its rewrite of a share (a root release without a level) stores the capped
+    snapshot again. No escalation.
+  - The command: dry run by default, `--apply` converts through `makeTeamShareFollowConnection()` (idempotent: false and
+    nothing written for a converted, whole, revoked or foreign release), one audit line per change
+    (`recordSettingChange`, VISIBILITY, the previous level named), main mark kept; console account, rights lifted, exit
+    2 for a bad `--connectionId`. Covered on MariaDB and PostgreSQL (`AgentConnectionTeamSharesFollowConnectionDatabaseTest`).
+  - Found and fixed in this pass:
+    - `fix(connections)`: the share restored when "only for me" ends a whole share was stored "as the connection" while
+      the connection itself was at READ, so a later raise reached it. Now a fixed READ (`isFixedFilesLevel` on
+      `syncDriveRootsOnlyRelease()`, `writeDriveRootsOnlyRelease()`, `buildTeamShareFilesCeiling()`), with a test.
+    - `fix(web)`: a team share fixed at DRAFT or SEND_WITH_APPROVAL read "Read only" in the drawer; it shows the level
+      name now (spec added).
+    - `test`: the console listing test still counted 54 visible package commands (55 with the new one).
+  - The CHANGELOG names the breaking changes (follows the connection, 400 above, first release at the connection's
+    level) and the host steps (no DDL, the command dry run then `--apply`, clients send `READ` explicitly).
 - Skills new or updated, their `description` triggers: no new skill, no description changed.
-  `ddd-module-agents-tools-specialist` (description at the limit) already routes "the agent in a Slack channel"; its
-  routing row now names "the agent does not answer in a channel although Slack got 200".
-  `ddd-module-agents-specialist`'s command table names the command with that symptom. `ddd-module-agents-observability-specialist`
-  documents every package console command ("a console command is looked up").
-- References and READMEs updated: slack-colleague-mode.md (new section, tests list, the SUBTYPE row naming the housekeeping subtypes and the host hook), agent-connections.md
-  (dropped events, the system connection lookup and stage order), console-commands.md (the command row),
-  chat-window-parts.md (`data-slot` named by its attribute selector).
-- Stale knowledge removed: searched skills and references for "debug level" drops, `getCurrentStage`, "env files
-  only" and the drop line; agent-connections.md still says the Events API path writes a debug line, which stays true
-  (the warning is in addition). No symbol renamed or removed.
-- Standards (`ddd-standards`): no token, signed link, secret or new setting; errors through `IssuesLogService`;
-  the Slack body is foreign input only parsed as JSON, values filtered before log and cache. Nothing to send back.
-- Trigger questions (a fresh session picks the right skill):
-  - "The agent does not answer in a Slack channel, although Slack shows the delivery with 200." →
-    `ddd-module-agents-tools-specialist` ("the agent in a Slack channel") or `ddd-module-agents-specialist`
-    ("adding the agent to … a Slack channel", routes on) → slack-colleague-mode.md "Why the agent does not answer in a
-    channel": `app:agent:connections:inbound-drops`, the reading table.
-  - "Every Slack event is dropped as NO_SYSTEM_CONNECTION in the web process but works in Socket Mode." → same skill →
-    the reading table row `stage` other than the connection's `environment`; agent-connections.md "The system
-    connection of an event".
-  - "Which console command shows the dropped Slack events, and why does it see none from the web server?" →
-    `ddd-module-agents-observability-specialist` (console command reference) → console-commands.md: APCu is per
-    process family, set `AI.agentConnections.lockCacheGroup` or a `redis` group.
-  - "The issues log warns about a dropped Slack SUBTYPE event; is a person's message lost, and how do I silence edits?"
-    → `ddd-module-agents-tools-specialist` → slack-colleague-mode.md reading table, row IGNORED (SUBTYPE): only
-    subtypes that can carry a new message warn; another set through `isDroppedInboundReportedAsWarning()`.
+  `ddd-module-agents-tools-specialist` (description at the limit) routes "wiring a file store or connected drive"; its
+  routing row for connected drives names `teamFilesLevel`, `effectiveTeamFilesLevel` and the command.
+  `ddd-module-agents-specialist` (command table) and `ddd-module-agents-observability-specialist` (console-commands.md)
+  name the command.
+- References and READMEs updated: agent-files-and-connected-drives.md (new section "The level of a team share", the
+  roots-only release paragraph, "The level of a place"; in this pass: a stored `SEND_BY_RULE`, the restored fixed READ,
+  the consent facts of a root), console-commands.md (command row).
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched the skills,
+  references, `web/README.md` and the drive package's skill for "default READ", "FILES READ", "clamped" and the root
+  release route; the old statements (default READ, capped at write time) were replaced in the feature commit. The
+  drive package's skill speaks of a person's level following the connection's level, still true. No symbol renamed or
+  removed.
+- Standards (`ddd-standards`): no token, signed link, secret or new setting; the refusal escapes the connection's label
+  (`UnsafeNameCharacters`). Nothing to send back.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill):
+  - "We raised the FILES level of a connected Google Drive, but the agent in the team space still only reads the
+    released folder. Why?" → `ddd-module-agents-tools-specialist` (connected drives) → agent-files-and-connected-drives.md
+    "The level of a team share": a share stored before is a fixed cap; `app:agent:connections:team-shares-follow-connection`.
+  - "Releasing a drive folder to a space with filesLevel SEND_BY_RULE answers 400 now." → same skill and section: a
+    team share above the connection's level is refused; leave `filesLevel` out to follow the connection.
+  - "What do `teamFilesLevel` and `effectiveTeamFilesLevel` in the drives answer mean, and how does the drawer show
+    them?" → same skill and section (bullets "The drives answer", "The screen").
+  - "Which command converts the old drive team shares after the update, and is it safe to run twice?" →
+    `ddd-module-agents-observability-specialist` (console command reference) or `ddd-module-agents-specialist`
+    (command table): dry run by default, `--apply`, idempotent.
