@@ -158,3 +158,7 @@ Details: [Agent.Files and connected drives](agent-files-and-connected-drives.md)
 - `AgentToolCallDispatchService::dispatchToolCall()` never lets a tool exception abort the loop; only a lost run claim
   and a message-index lock failure propagate. A new branch keeps that.
 - The alarm handler and async signals are restored in `finally`; a new execution path that bounds a call does the same.
+- `ObjectSet::add()` takes its elements by reference: pass variables, never a call's result
+  (`$set->add($factory->build())`). PHP lets it pass in production and throws in a debug kernel, so the failure shows
+  in development only (the Slack post files of 0.42 failed that way). `ObjectSetElementsArePassedAsVariablesTest`
+  (tests/Contract) refuses the shape anywhere in the package.

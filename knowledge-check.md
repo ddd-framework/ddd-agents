@@ -1,175 +1,214 @@
-# Knowledge check 0.42.0
+# Knowledge check 0.43.0
 
-Version: 0.42.0
-Since: v0.41.2
-
-A minor release (host handoff): the inspection's tab "Conversation" and one Slack conversation render with the chat's
-own renderer, read-only, and follow a running turn live (new GET routes `…/stepConfirmations/{id}`, `…/activity`,
-`…/realtimeToken` on both views, realtime grant hooks that refuse by default). Additive DDL: the nullable column
-`AgentConnectionThreadMessages.stepConfirmationId` (the code runs before it). New hook
-`findChatConversationAccountLabels()`. Web: new exports in `./chat` and `./admin`, new text keys, one new role.
+Version: 0.43.0
+Since: v0.42.0
 
 ## Changelog entries
 
-- **Added: the admin conversation views render with the chat's own renderer, read-only, and follow a running turn live.** The inspection's tab "Conversation" (`AgentConversationDetailScreen`) and one Slack conversation (`AgentConnectionChatConversationView`) show markdown, every widget of the registry (no window of older widgets), the person's files as `AttachedFiles` tiles through the host's `FilePreviewSource` (under the reader's drive rights) and an `OwnerStepConfirmation` with its stored outcome ("Run by %name% · %time%", "View only" in place of Run and Discard). The Slack envelope of a chat turn shows as a chip of its origin; the raw envelope only with debug. A running turn shows "%agentName% is working", its step lines (the owner's narrated line, else "Tool: %name%"; never a narrator call, so looking costs no model call) and the open background jobs. No write is reachable: the widgets read through a read-only conversation client that refuses every write (`READ_ONLY_TRANSCRIPT`). — `ddd-module-agents-specialist` › admin-views.md (section "Read-only conversation views and the live view"), routing row in SKILL.md; `ddd-module-agents-widgets-specialist` › interaction-contracts.md ("Widgets in a read-only transcript"), realtime-and-push.md ("Lines for a reader who only looks"), routing row in SKILL.md; web/README.md ("Read-only transcripts and the live view")
-- **Added: read routes, all GET, behind the view's access hook (called first).** `AdminAgentConversationsInspectTrait`: `/{aiConversationId}/stepConfirmations/{stepConfirmationId}`, `/{aiConversationId}/activity` (lines and background jobs empty at the trace level RESULT), `/{aiConversationId}/realtimeToken`. `AdminAgentConnectionChatConversationsTrait`: `connections/{connectionId}/chatConversations/{conversationId}/stepConfirmations/{stepConfirmationId}`, `…/activity`, `…/realtimeToken`; a DIRECT conversation of another person answers 404. One Slack conversation also answers `renderings` (`AgentConnectionChatMessageRenderings`), `aiConversationId` and `isRunning`; `AIConversationStepConfirmationGetResponseDto` gains `answeredByName` and `answeredVia` (null in the owner's read). New: `AgentConversationInspectService::findReaderActivity()` (`AgentReaderActivity`), `AgentActivityLinesService::findLinesForTurnWithoutNarrating()`, `AgentActivityLine::$stepName` (null on the owner's wire), `AgentStepConfirmationsService::findStepOfConversation()`, `findStepOfChatCard()`, `findNewestStepsOfConversationIgnoringRights()`, `AgentConnectionChatConversationsService::buildMessageRenderings()`, `findAnswerWayOfStep()`. — `ddd-module-agents-specialist` › admin-views.md (routes table, trait table); `ddd-module-agents-observability-specialist` › turn-trace-and-inspect.md (the inspect routes, `findReaderActivity()`, the RESULT level); `ddd-module-agents-tools-specialist` › slack-colleague-mode.md (the Slack routes, DIRECT 404, card steps read once)
-- **Added: hooks** (all refuse or supply nothing by default): `buildInspectRealtimeTokenResponse()` and `buildChatConversationRealtimeTokenResponse()` (404: the views read at an interval), `findChatConversationAccountLabels()` (no name on a Slack card's outcome line). — `ddd-module-agents-specialist` › admin-views.md ("What the host provides", "The realtime grant is the change signal only", troubleshooting rows); slack-colleague-mode.md (`findChatConversationAccountLabels()`)
-- **Added: `AgentConnectionThreadMessage::$stepConfirmationId` (DDL, additive, nullable).** A chat answer row (`STEP_APPROVED` / `STEP_CANCELLED`, click or text) names the step it answered; the admin's view takes it first and falls back to the step's stored answer (author and time within 120 s) only for rows without it. The code runs before the DDL (`AgentConnectionThreadMessageStepSchemaService`, `AgentConnectionThreadMessageStepSchemaRepoTrait`): the repositories leave the column out while it is missing. An agent post now also stores `conversationMessageIndex` (column of 0.33). DDL, with the host's table prefix: — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md ("The answered step": DDL, schema service, repo traits, 120 s fallback, `conversationMessageIndex` of a post)
-- **Added (web):** from `./chat` `ConversationTranscriptScope`, `ConversationTranscriptMessage`, `createReadOnlyConversationClient`, `parseConnectionEnvelope`, `useIsReadOnlyTranscript`; from `./admin` `createAgentInspectReadClient`, `createAgentConnectionChatReadClient`, `readAgentInspectRealtimeToken`, `readAgentConnectionChatRealtimeToken`, `readAgentInspectRunState`, `readInjectedQuery`, `useInspectLiveSignal`, `ReadOnlyTurnActivity`, `ReadOnlyViewNote`, `ConnectionOriginChip`, `InspectOwnerMessage`, `isAgentConnectionChatAnswerFoldedIntoCard`, and their types. New props: `transcriptClient` of `AgentConversationDetailScreen`, `buildTranscriptClient` and `transcriptFrameAttributes` of `AgentConnectionsPanel`. New role `--agents-read-only-note-bottom`. New text keys (`i18n-keys.json`). — web/README.md ("Read-only transcripts and the live view"); widgets › interaction-contracts.md (`createReadOnlyConversationClient`, `ReadOnlyConversationReads`, `useIsReadOnlyTranscript`, `ConversationTranscriptScope`); admin-views.md (read clients, realtime token reads)
-- **Host, to adopt:** run the DDL above (the code works before it); override the two realtime grants with a read-only grant of the conversation's change-signal node alone (never the typed channel's listener credential or a mailbox) and pass `subscribeToConversationChanges` to the read-only clients; bind `findChatConversationAccountLabels()` to the labels of `findInspectAccountLabels()`; pass `transcriptClient` / `buildTranscriptClient`; translate the new keys; set `--agents-read-only-note-bottom` above a floating composer of its own. — `ddd-module-agents-specialist` › admin-views.md ("What the host provides", the grant's limits); slack-colleague-mode.md (the DDL); web/README.md (the adoption list)
-- **Open (not built):** the English pause footer at the step limit (`AgentRunReport::toPauseFooterText()`) cannot be translated by a host while `AgentEvalAnalyzeCase::STEP_BUDGET_STOP_TEXT` recognises the stop by its English text; the evaluation should read the stored stop reason first. Tool names in the step lines stay English ("Tool: find worlds"): the package has no localized label per tool. A person's Slack text goes into the envelope as written, so a line of it shaped like a message start of the same channel parses as a message of its own in the admin's chip (the model reads the same text). — admin-views.md ("Names": the same-channel envelope spoof); observability › turn-trace-and-inspect.md and widgets › realtime-and-push.md (step names stay English: "Tool: find worlds"); the pause footer stays a changelog note until the evaluation reads the stored stop reason
+- **Added: files on outgoing mails.** `draftMail` and `sendMail` take `files` (references or drive paths: a drive file, a mail attachment `mail/…`, a chat file; at most `AI.agentConnections.operationLimits.mailMaxFiles`, default 10, together at most `operationLimits.mailFilesMaxBytes`, default 25 MB; `AgentLimitSettings::MAIL_MAX_FILES`, `MAIL_FILES_MAX_BYTES`). Each file is resolved and checked by the file flow rule (`FileFlowPolicyService`, target store `mail`, audience INTERNAL when every recipient is internal, else SHARED) before its bytes are read. The draft keeps name, type, size and the sha256 of the bytes as read (`AgentConnectionMailDraft::$attachments`, part of the step content hash). The send reads the bytes again and refuses a file whose content is no longer what the owner said yes to (the hash, or the size where the source states no hash; `AgentConnectionMailFilesService::attachUploads()`, `isContentAsDrafted()`). The Slack post files share the resolver (`AgentConnectionOutgoingFilesService`; `AgentConnectionChatPostFilesService` delegates to it, and its texts and limits are unchanged). — `ddd-module-agents-tools-specialist` › agent-connections.md ("Files, forwards and signatures of outgoing mails": resolver, flow rule target `mail`, content check at send), routing row in SKILL.md; `ddd-module-agents-specialist` › host-limit-settings.md (`mailMaxFiles`, `mailFilesMaxBytes`); agent skill `config/app/AI/Skills/Agent/Connections/Mail.md` ("Files")
+- **Added: forward and sender.** `forwardOfMessageId` / `forwardOfThreadId` quote a read mail below the text ("Fwd:" subject) and attach its files (`withoutOriginalAttachments` leaves them out; pictures in its text are left out). `fromAddress` sends as a listed send-as address. — agent-connections.md ("Forward and sender"); agent skill Mail.md ("Forward", "Sender")
+- **Added: MIME with files for Gmail, SMTP and FAKE.** `AgentConnectionMimeMessageBuilder::build()` nests `multipart/mixed` › `multipart/related` (pictures by `cid:`) › `multipart/alternative` only where parts exist (a mail without files is unchanged). It names files in ASCII and RFC 2231 form (`buildAsciiFileName()`, `buildRfc2231FileName()`), removes every control character from a header value, marks every mail `X-Agent-Composed: yes`, and refuses a draft whose files were not read. Gmail uploads a mail above 4 MB as a multipart upload and refuses one above 35 MB. — agent-connections.md ("MIME": nesting, both file name forms, folding, `X-Agent-Composed`, Gmail upload thresholds)
+- **Added: reading the parts of a mail.** Attachments carry `isInline`, `contentId` and `isMessage`. A part without a name gets one (`image-<part>.<ext>`, `<subject>.eml`, cleaned like every attachment name). A forwarded mail (`message/rfc822`) is one attachment whose text `readDocument` reads (`MimeTextExtractor::describeMessage()`). This works for Gmail, IMAP and FAKE. `MailThread` rows carry `fileReference`, `isInline` and `isMessage`; `MailDraftPreview` carries `fromAddress`, `attachments`, `signatureText` and `quotedText`. — agent-connections.md ("Reading the parts of a mail"); `ddd-module-agents-widgets-specialist` › widget-classes-and-wire-names.md (`MailThread`, `MailDraftPreview` fields)
+- **Added: mail signatures.** New tables: - `AgentConnectionMailSignatures`: one row per connection and send-as address, with source GMAIL or MANAGED, auto-append and the current version. - `AgentConnectionMailSignatureVersions`: append-only versions with origin, evidence, layout and logo. — agent-connections.md ("Signatures": tables, tools table, auto-append, HTML sanitising and pixels, Gmail scope, IMAP, before the DDL); agent skill Mail.md ("Set up a signature", "Signature"); `ddd-module-agents-specialist` › host-limit-settings.md (`mailSignatureDerivationMailCount`)
+- **Added: mail signature widgets and the admin section "Signature".** New widgets: - `MailSignatureProposal` (`deriveMailSignature`); - `MailSignatureDesign` (`proposeMailSignatureDesign`: light and dark in sandboxed frames, and text); - `MailSignatureChange` (the step proposal of `setMailSignature`, kinds SET and REVERT). — `ddd-module-agents-widgets-specialist` › widget-classes-and-wire-names.md (three rows); `ddd-module-agents-specialist` › admin-views.md (trait row, section "Signature", `onDraftSignatureWithAgent`), admin-exports.md (`hasAgentConnectionMailAccess`); web/README.md
+- **Fixed: a list of addresses in one recipient value counted as internal.** A recipient is internal only as the connection's own address or one well-formed address of `internalEmailDomains` (`AgentConnectionOperationsService::isInternalRecipientAddress()`). Before, `a@outside.example, b@team.example` in one value was judged by its last domain: a SEND_BY_RULE step ran without a yes, and the files of such a mail were checked for the audience INTERNAL. — agent-connections.md (files section and the SEND_BY_RULE line: one well-formed address each)
+- **Fixed: a long file name made a header line longer than RFC 5322 allows.** Its `Content-Disposition` is folded and the RFC 2231 form split into sections (`AgentConnectionMimeMessageBuilder::buildRfc2231FileNameSections()`). — agent-connections.md ("MIME", members by full name)
+- **Fixed: untranslated mail widget texts.** "Sender not verified" (mail list, thread) and the origin of a draft's file ("Mail attachment, …", "Chat file, …") are text keys now. — web/src/i18n-keys.json (the text keys); no skill text: translating keys is the existing web/README.md section
+- **Fixed: a set element passed by reference in the Slack post files.** `AgentConnectionChatPostFilesService` passed a call result to `ObjectSet::add()`. In a debug kernel this threw, so a post with files failed in development only. A contract test now refuses this shape in the whole package (`ObjectSetElementsArePassedAsVariablesTest`). — `ddd-module-agents-tools-specialist` › traps.md ("Package maintainer traps": `ObjectSet::add()` by reference, the contract test)
+- **Host steps:** - **DDL** (additive, two new tables; with the host's table prefix). The code runs before it: no signature is read or appended, every signature write answers that the tables are missing (`AgentConnectionMailSignatureSchemaService`), mails with files, forwards and send-as work, and `app:agent:check-installation` warns. — agent-connections.md ("Before the DDL"), `ddd-module-agents-specialist` › admin-views.md (mount the trait, reconsent `withMailSignaturePermission`); the DDL itself stays in the changelog
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AIConversationStepConfirmationGetResponseDto::$answeredByName` | src/Presentation/Api/Agents/Conversations/Dtos/AIConversationStepConfirmationGetResponseDto.php | left out: *ResponseDto |
-| `AIConversationStepConfirmationGetResponseDto::$answeredVia` | src/Presentation/Api/Agents/Conversations/Dtos/AIConversationStepConfirmationGetResponseDto.php | left out: *ResponseDto |
-| `AdminAgentConnectionChatActivityGetRequestDto` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionChatActivityGetRequestDto.php | left out: *RequestDto |
-| `AdminAgentConnectionChatConversationGetResponseDto::$aiConversationId` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionChatConversationGetResponseDto.php | left out: *ResponseDto |
-| `AdminAgentConnectionChatConversationGetResponseDto::$isRunning` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionChatConversationGetResponseDto.php | left out: *ResponseDto |
-| `AdminAgentConnectionChatConversationGetResponseDto::$renderings` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionChatConversationGetResponseDto.php | left out: *ResponseDto |
-| `AdminAgentConnectionChatConversationsTrait::getAgentConnectionChatConversationActivity()` | src/Presentation/Api/Admin/Connections/AdminAgentConnectionChatConversationsTrait.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AdminAgentConnectionChatConversationsTrait::getAgentConnectionChatConversationRealtimeToken()` | src/Presentation/Api/Admin/Connections/AdminAgentConnectionChatConversationsTrait.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AdminAgentConnectionChatConversationsTrait::getAgentConnectionChatConversationStepConfirmation()` | src/Presentation/Api/Admin/Connections/AdminAgentConnectionChatConversationsTrait.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AdminAgentConnectionChatStepConfirmationGetRequestDto` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionChatStepConfirmationGetRequestDto.php | left out: *RequestDto |
-| `AdminAgentConversationActivityGetRequestDto` | src/Presentation/Api/Admin/Conversations/Dtos/AdminAgentConversationActivityGetRequestDto.php | left out: *RequestDto |
-| `AdminAgentConversationRealtimeTokenGetResponseDto` | src/Presentation/Api/Admin/Conversations/Dtos/AdminAgentConversationRealtimeTokenGetResponseDto.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AdminAgentConversationStepConfirmationGetRequestDto` | src/Presentation/Api/Admin/Conversations/Dtos/AdminAgentConversationStepConfirmationGetRequestDto.php | left out: *RequestDto |
-| `AdminAgentConversationsInspectTrait::getInspectedAgentConversationActivity()` | src/Presentation/Api/Admin/Conversations/AdminAgentConversationsInspectTrait.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AdminAgentConversationsInspectTrait::getInspectedAgentConversationRealtimeToken()` | src/Presentation/Api/Admin/Conversations/AdminAgentConversationsInspectTrait.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AdminAgentConversationsInspectTrait::getInspectedAgentConversationStepConfirmation()` | src/Presentation/Api/Admin/Conversations/AdminAgentConversationsInspectTrait.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AgentActivityLine::$stepName` | src/Domain/AI/Entities/Conversations/Agent/Activity/AgentActivityLine.php | .claude/skills/ddd-module-agents-observability-specialist/references/turn-trace-and-inspect.md |
-| `AgentActivityLinesService::findLinesForTurnWithoutNarrating()` | src/Domain/AI/Services/Conversations/AgentActivityLinesService.php | .claude/skills/ddd-module-agents-observability-specialist/references/turn-trace-and-inspect.md |
-| `AgentConnectionChatConversationsService::ANSWER_MATCH_SECONDS` | src/Domain/AI/Services/Connections/AgentConnectionChatConversationsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionChatConversationsService::buildMessageRenderings()` | src/Domain/AI/Services/Connections/AgentConnectionChatConversationsService.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AgentConnectionChatConversationsService::findAnswerWayOfStep()` | src/Domain/AI/Services/Connections/AgentConnectionChatConversationsService.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AgentConnectionChatMessageRendering` | src/Domain/AI/Entities/Connections/Chat/AgentConnectionChatMessageRendering.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionChatMessageRenderings` | src/Domain/AI/Entities/Connections/Chat/AgentConnectionChatMessageRenderings.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AgentConnectionChatStepConfirmationArg` | web/public-api.json | left out: Agent*Arg |
-| `AgentConnectionThreadMessage::$stepConfirmationId` | src/Domain/AI/Entities/Connections/AgentConnectionThreadMessage.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionThreadMessageStepSchemaRepoTrait` | src/Domain/AI/Repo/DB/Connections/AgentConnectionThreadMessageStepSchemaRepoTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionThreadMessageStepSchemaService` | src/Domain/AI/Services/Connections/AgentConnectionThreadMessageStepSchemaService.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConversationInspectService::findReaderActivity()` | src/Domain/AI/Services/Conversations/Trace/AgentConversationInspectService.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `AgentInspectRealtimeTokenResponse` | web/public-api.json | web/README.md |
-| `AgentInspectStepConfirmationArg` | web/public-api.json | left out: Agent*Arg |
-| `AgentInspectStepConfirmationResponse` | web/public-api.json | web/README.md |
-| `AgentReaderActivity` | src/Domain/AI/Entities/Conversations/Agent/Activity/AgentReaderActivity.php | .claude/skills/ddd-module-agents-observability-specialist/references/turn-trace-and-inspect.md |
-| `AgentStepConfirmationsService::MAXIMUM_CHAT_CARD_STEPS` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentStepConfirmationsService::findNewestStepsOfConversationIgnoringRights()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentStepConfirmationsService::findStepOfChatCard()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentStepConfirmationsService::findStepOfConversation()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/turn-trace-and-inspect.md |
-| `ConnectionEnvelope` | web/public-api.json | web/README.md |
-| `ConnectionEnvelopeMarker` | web/public-api.json | web/README.md |
-| `ConnectionEnvelopeMessage` | web/public-api.json | web/README.md |
-| `ConnectionEnvelopePlace` | web/public-api.json | web/README.md |
-| `ConnectionOriginChip` | web/public-api.json | web/README.md |
-| `ConnectionOriginChipProps` | web/public-api.json | left out: *Props |
-| `ConversationTranscriptMessage` | web/public-api.json | web/README.md |
-| `ConversationTranscriptMessageProps` | web/public-api.json | left out: *Props |
-| `ConversationTranscriptMessageRole` | web/public-api.json | web/README.md |
-| `ConversationTranscriptScope` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
-| `ConversationTranscriptScopeProps` | web/public-api.json | left out: *Props |
-| `CreateAgentConnectionChatReadClientOptions` | web/public-api.json | web/README.md |
-| `CreateAgentInspectReadClientOptions` | web/public-api.json | web/README.md |
-| `DBAgentConnectionThreadMessageModel::$stepConfirmationId` | src/Domain/AI/Repo/DB/Connections/DBAgentConnectionThreadMessageModel.php | left out: DB* |
-| `InjectedQueryDispatch` | web/public-api.json | web/README.md |
-| `InspectLiveState` | web/public-api.json | web/README.md |
-| `InspectOwnerMessage` | web/public-api.json | web/README.md |
-| `InspectOwnerMessageProps` | web/public-api.json | left out: *Props |
-| `ReadOnlyConversationReads` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/interaction-contracts.md |
-| `ReadOnlyTurnActivity` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/realtime-and-push.md |
-| `ReadOnlyTurnActivityProps` | web/public-api.json | web/README.md |
-| `ReadOnlyViewNote` | web/public-api.json | web/README.md |
-| `ReadOnlyViewNoteProps` | web/public-api.json | web/README.md |
-| `createAgentConnectionChatReadClient` | web/public-api.json | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `createAgentInspectReadClient` | web/public-api.json | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `createReadOnlyConversationClient` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/interaction-contracts.md |
-| `isAgentConnectionChatAnswerFoldedIntoCard` | web/public-api.json | web/README.md |
-| `parseConnectionEnvelope` | web/public-api.json | web/README.md |
-| `readAgentConnectionChatRealtimeToken` | web/public-api.json | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `readAgentInspectRealtimeToken` | web/public-api.json | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
-| `readAgentInspectRunState` | web/public-api.json | web/README.md |
-| `readInjectedQuery` | web/public-api.json | web/README.md |
-| `useInspectLiveSignal` | web/public-api.json | web/README.md |
-| `useIsReadOnlyTranscript` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
+| `AdminAgentConnectionMailSignaturePostRequestDto` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionMailSignaturePostRequestDto.php | left out: *RequestDto |
+| `AdminAgentConnectionMailSignaturesGetRequestDto` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionMailSignaturesGetRequestDto.php | left out: *RequestDto |
+| `AdminAgentConnectionMailSignaturesGetResponseDto` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionMailSignaturesGetResponseDto.php | left out: *ResponseDto |
+| `AdminAgentConnectionMailSignaturesTrait` | src/Presentation/Api/Admin/Connections/AdminAgentConnectionMailSignaturesTrait.php | .claude/skills/ddd-module-agents-specialist/references/admin-views.md |
+| `AdminAgentConnectionOAuthStartPostRequestDto::$withMailSignaturePermission` | src/Presentation/Api/Admin/Connections/Dtos/AdminAgentConnectionOAuthStartPostRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailAttachment::$contentId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailAttachment::$isInline` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailAttachment::$isMessage` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailAttachment::buildGeneratedFileName()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailAttachment::isInlinePart()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailAttachment::withPlacement()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailComposeRequestDto::$files` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailComposeRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailComposeRequestDto::$forwardOfMessageId` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailComposeRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailComposeRequestDto::$forwardOfThreadId` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailComposeRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailComposeRequestDto::$fromAddress` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailComposeRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailComposeRequestDto::$withoutOriginalAttachments` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailComposeRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailComposeRequestDto::$withoutSignature` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailComposeRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailDraft::$attachments` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::$forwardOfMessageId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::$fromAddress` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::$quotedText` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::$signatureHtml` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::$signatureText` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::$signatureVersionId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::buildTextBody()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::getUploads()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::hasAttachments()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraft::setUploads()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraft.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraftAttachment` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraftAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailDraftAttachments` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailDraftAttachments.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailFilesService` | src/Domain/AI/Services/Connections/AgentConnectionMailFilesService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionMailMessage::$isComposedByAgent` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailMessage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSendAsAddress` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailSendAsAddress.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSendAsAddresses` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailSendAsAddresses.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignature` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignature.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureChange` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureChange.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureDesign` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureDesign.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureDesigns` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureDesigns.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureEvidence` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureEvidence.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureMcpResponseDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailSignatureMcpResponseDto.php | left out: *ResponseDto |
+| `AgentConnectionMailSignatureOverview` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureOverview.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureOverviews` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureOverviews.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureRequestDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionMailSignatureRequestDto.php | left out: *RequestDto |
+| `AgentConnectionMailSignatureSchemaService` | src/Domain/AI/Services/Connections/AgentConnectionMailSignatureSchemaService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureService` | src/Domain/AI/Services/Connections/AgentConnectionMailSignatureService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureVariant` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureVariant.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureVariants` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureVariants.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureVersion` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureVersion.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureVersions` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatureVersions.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatureVersionsService` | src/Domain/AI/Services/Connections/AgentConnectionMailSignatureVersionsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignatures` | src/Domain/AI/Entities/Connections/AgentConnectionMailSignatures.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailSignaturesService` | src/Domain/AI/Services/Connections/AgentConnectionMailSignaturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailUpload` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailUpload.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailUploads` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailUploads.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::BASE64_LINE_LENGTH` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::COMPOSED_BY_AGENT_HEADER` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::MAXIMUM_HEADER_LINE_LENGTH` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::RFC2231_SECTION_LENGTH` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::buildAsciiFileName()` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::buildHtmlDocument()` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::buildRfc2231FileName()` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMimeMessageBuilder::buildRfc2231FileNameSections()` | src/Domain/AI/Services/Connections/Adapters/Mime/AgentConnectionMimeMessageBuilder.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionOperationsService::isInternalRecipientAddress()` | src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionOutgoingFile` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionOutgoingFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionOutgoingFiles` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionOutgoingFiles.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionOutgoingFilesService` | src/Domain/AI/Services/Connections/AgentConnectionOutgoingFilesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionStepArguments::$mailSignatureChange` | src/Domain/AI/Entities/Connections/AgentConnectionStepArguments.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::SIGNATURE_DERIVATION_DEFAULT_MAILS` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::SIGNATURE_DERIVATION_MAXIMUM_MAILS` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::SIGNATURE_DERIVATION_MINIMUM_MAILS` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::SIGNATURE_DERIVED_NOTE` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::SIGNATURE_DESIGNS_SHOWN` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::SIGNATURE_LINES_UNKNOWN` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::SIGNATURE_PROPOSAL_SHOWN` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::buildForwardedText()` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::deriveMailSignature()` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionsMailMCPPackage::describeDraftExtras()` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::proposeMailSignatureDesign()` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsMailMCPPackage::setMailSignature()` | src/Presentation/Mcp/Client/Connections/AgentConnectionsMailMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentLimitSettings::MAIL_FILES_MAX_BYTES` | src/Domain/AI/Libs/Settings/AgentLimitSettings.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentLimitSettings::MAIL_MAX_FILES` | src/Domain/AI/Libs/Settings/AgentLimitSettings.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentLimitSettings::MAIL_SIGNATURE_DERIVATION_MAIL_COUNT` | src/Domain/AI/Libs/Settings/AgentLimitSettings.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `DBAgentConnectionMailSignature` | src/Domain/AI/Repo/DB/Connections/DBAgentConnectionMailSignature.php | left out: DB* |
+| `DBAgentConnectionMailSignatureModel` | src/Domain/AI/Repo/DB/Connections/DBAgentConnectionMailSignatureModel.php | left out: DB*Model |
+| `DBAgentConnectionMailSignatureVersion` | src/Domain/AI/Repo/DB/Connections/DBAgentConnectionMailSignatureVersion.php | left out: DB* |
+| `DBAgentConnectionMailSignatureVersionModel` | src/Domain/AI/Repo/DB/Connections/DBAgentConnectionMailSignatureVersionModel.php | left out: DB*Model |
+| `DBAgentConnectionMailSignatureVersions` | src/Domain/AI/Repo/DB/Connections/DBAgentConnectionMailSignatureVersions.php | left out: DB* |
+| `DBAgentConnectionMailSignatures` | src/Domain/AI/Repo/DB/Connections/DBAgentConnectionMailSignatures.php | left out: DB* |
+| `FakeMailAgentConnectionAdapterTrait::listSendAsAddresses()` | src/Domain/AI/Traits/Connections/FakeMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `FakeMailAgentConnectionAdapterTrait::readSentMails()` | src/Domain/AI/Traits/Connections/FakeMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `FakeMailAgentConnectionAdapterTrait::updateSendAsSignature()` | src/Domain/AI/Traits/Connections/FakeMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleAgentConnectionAdapter::MAIL_SIGNATURE_SCOPES` | src/Domain/AI/Services/Connections/Adapters/Google/GoogleAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleAgentConnectionAdapter::isMailSignatureScopeGranted()` | src/Domain/AI/Services/Connections/Adapters/Google/GoogleAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleMailAgentConnectionAdapterTrait::GMAIL_MAXIMUM_MESSAGE_BYTES` | src/Domain/AI/Traits/Connections/GoogleMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `GoogleMailAgentConnectionAdapterTrait::GMAIL_RAW_UPLOAD_THRESHOLD_BYTES` | src/Domain/AI/Traits/Connections/GoogleMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleMailAgentConnectionAdapterTrait::listSendAsAddresses()` | src/Domain/AI/Traits/Connections/GoogleMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleMailAgentConnectionAdapterTrait::readSentMails()` | src/Domain/AI/Traits/Connections/GoogleMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleMailAgentConnectionAdapterTrait::updateSendAsSignature()` | src/Domain/AI/Traits/Connections/GoogleMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MailDraftPreviewConversationWidget::$attachments` | src/Domain/AI/Entities/Conversations/Widgets/MailDraftPreviewConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `MailDraftPreviewConversationWidget::$fromAddress` | src/Domain/AI/Entities/Conversations/Widgets/MailDraftPreviewConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MailDraftPreviewConversationWidget::$quotedText` | src/Domain/AI/Entities/Conversations/Widgets/MailDraftPreviewConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MailDraftPreviewConversationWidget::$signatureText` | src/Domain/AI/Entities/Conversations/Widgets/MailDraftPreviewConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MailDraftPreviewConversationWidget::isFilledField()` | src/Domain/AI/Entities/Conversations/Widgets/MailDraftPreviewConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MailSignatureChangeConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/MailSignatureChangeConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `MailSignatureDesignConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/MailSignatureDesignConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `MailSignatureProposalConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/MailSignatureProposalConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `MailSignaturesAgentConnectionAdapter` | src/Domain/AI/Services/Connections/Adapters/MailSignaturesAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MimeTextExtractor::describeMessage()` | src/Domain/AI/Services/Connections/Adapters/Imap/MimeTextExtractor.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MimeTextExtractor::findAttachmentNames()` | src/Domain/AI/Services/Connections/Adapters/Imap/MimeTextExtractor.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MimeTextExtractor::findDecodedPart()` | src/Domain/AI/Services/Connections/Adapters/Imap/MimeTextExtractor.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `SentMailsAgentConnectionAdapter` | src/Domain/AI/Services/Connections/Adapters/SentMailsAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `hasAgentConnectionMailAccess` | web/public-api.json | .claude/skills/ddd-module-agents-specialist/references/admin-exports.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a fresh session that neither built nor ingested the change, checked against the code (`git diff v0.41.2..HEAD`).
+Done by a fresh session that neither built nor ingested the change, checked against the code (`git diff v0.42.0..HEAD`).
 `CHANGELOG.md`: only `## Unreleased` changed.
 
 - Review of the change:
-  - Access: every new route calls the view's access hook first. The inspection's three routes call
-    `throwForbiddenUnlessAgentInspectAllowed()` before `findInspectableConversation()` (covered by
-    `AdminAgentConversationTranscriptReadsInspectTest`). The chat conversation's three routes go through
-    `requireConnectionsAccount()` (feature switch, then `throwForbiddenUnlessConnectionsAccessAllowed()`) before the
-    connection and the conversation are looked up; another person's DIRECT conversation and one without an agent
-    conversation answer 404 (`requireReadableChatConversationText()`). That had no test: added
-    `AdminAgentConnectionChatTranscriptReadsTest` (hook first, nothing looked up when it refuses; DIRECT 404 on step,
-    activity and grant; the grant 404 by default). Both realtime hooks refuse by default (404); the docs bind the
-    grant to the change-signal node alone, never the typed channel's listener credential or a mailbox.
-  - Trace level: the inspection's `…/activity` empties lines and background jobs at RESULT, as `backgroundJobs`. The
-    Slack `…/activity` has no trace level, by design: every reader of the conversation already gets each turn's tool
-    names in `AgentConnectionChatTurnTraces`. Said so in admin-views.md (the row said "as the inspection's activity").
-    A stored step (`…/stepConfirmations/{id}`) is served at every level: its card is part of the answer an inspector
-    at RESULT reads.
-  - Read-only: `createReadOnlyConversationClient()` rejects every required write (`READ_ONLY_TRANSCRIPT`) and leaves
-    every optional write out (`executeStepConfirmation`, `discardStepConfirmation`, `stopTurn`, `stopBackgroundJob`,
-    `answerClientToolRequest`, `changeConversationModel`, `startPurpose`); the admin read clients hand it GET reads only.
-    The server routes are GET and claim, expire or run nothing (`findStepOfConversation()` reads with rights lifted,
-    one conversation only).
-  - Escaping: `answeredByName` passes `UnsafeNameCharacters::escapeUnsafeNameCharacters()` on both routes and
-    `escapePlainTextForText` in the widget; the envelope's author name was escaped by the server already
-    (`AgentConnectionInboundService`); admin-ui `t()` replacements and chip names render as React text. A person's
-    text renders as plain text with composer-widget fences only, as in the owner's chat.
-  - Envelope chip: a message-start line naming another provider or channel stays text of the message (spec "a line of
-    a person's text that names another place stays text"); a forged line of the same channel parses as a message,
-    listed under "Open" in the changelog and under "Names" in admin-views.md.
-  - Schema and legacy rows: `AgentConnectionThreadMessageStepSchemaService` probes only `stepConfirmationId`, so the
-    0.33 chat schema verdict (and the eval purge that asks it) is unaffected; entity and set repositories narrow the
-    select and drop the column on write while it is missing (`AgentConnectionThreadMessageStepDatabaseTest`, both
-    engines' path via the integration suite). Rows without the column fall back to the 120 s stored-answer match;
-    older posts are matched by their text. `DBAgentConnectionThreadMessageModel.php` matches the generator
-    (`app:generate-doctrine-models-for-entities` of the test kernel left it unchanged).
-  - Queries: the transcript reads the conversation's assistant rows once and the newest steps once
-    (`findNewestStepsOfConversationIgnoringRights()`, at most 200) for every card; no per-row query. Each card's
-    step read is one request (as in the owner's chat); `findAnswerWayOfStep()` reads the thread's messages once per
-    step request.
-  - Conventions: no `private` / `final`, one class per file, typed VO and set (`AgentReaderActivity`,
-    `AgentConnectionChatMessageRendering(s)`); `array<int, …>` only on protected helpers of one method chain. Example
-    names in the docs are neutral.
-- Skills new or updated, their `description` triggers: no new skill, no description change. Routing rows updated in
-  `ddd-module-agents-specialist` (read-only transcripts, live view, realtime grant), `ddd-module-agents-observability-specialist`
-  (the reader's activity), `ddd-module-agents-tools-specialist` (answered step, renderings) and
-  `ddd-module-agents-widgets-specialist` (new row "A widget in an admin's read-only transcript"). The descriptions
-  already route "mounting an agent admin screen", "the agent in a Slack channel", "wiring realtime", "who sees which
-  trace level".
-- References and READMEs updated: agents-specialist › admin-views.md (new section, trait table, troubleshooting;
-  this pass: the Slack activity row names its missing trace level); observability › turn-trace-and-inspect.md;
-  tools › slack-colleague-mode.md; widgets › interaction-contracts.md, realtime-and-push.md, chat-window-parts.md;
-  web/README.md.
+  - MIME: every header value goes through `cleanHeaderValue()` (C0 controls and DEL, CR/LF included); the subject is
+    RFC 2047 encoded, file names come as an ASCII fallback (quotes, backslashes, non-ASCII as `_`) and RFC 2231
+    (percent-encoded), the content type is allow-listed by pattern, the Content-ID cleaned; boundaries carry 12 random
+    bytes. Found: a long non-ASCII name made the `Content-Disposition` line longer than 998 characters; fixed (folded,
+    RFC 2231 sections, test). The signature HTML is inserted after the body's own sanitising, but it is never model
+    text: it is either a package layout (every value escaped, logo only `cid:` or an https address) or passed
+    `sanitizeForeignHtml()` at every entry point (admin by hand, Gmail import and sync, provider list, and again in
+    `executeChange()` for any HTML without a layout; a revert copies a stored, already sanitised version).
+  - Files: the draft keeps the source's sha256 and the size; `attachUploads()` reads the bytes again under the
+    caller's rights, asks the flow rule again (a rule that now wants a yes the step did not ask is refused) and refuses
+    a changed hash. A source that states no sha256 is compared by size only (documented in `isContentAsDrafted()`;
+    the mail attachment source is immutable by message id). Found: the audience of the rule (INTERNAL vs SHARED) and
+    the SEND_BY_RULE check judged a recipient value by its last `@`, so `a@outside.example, b@team.example` in one
+    value counted as internal and went out under that audience and, at SEND_BY_RULE, without a yes. Fixed for both
+    (`AgentConnectionOperationsService::isInternalRecipientAddress()`: own address or one `FILTER_VALIDATE_EMAIL`
+    address of an internal domain), test added.
+  - Signature HTML: tracking pixels removed before and after Core's sanitiser (attribute, style, hidden), 64 KB cap,
+    a parse failure drops the HTML (fail closed). Remote pictures: an https logo the owner chose stays (as Core's
+    sanitiser keeps https images); the web preview renders in `sandbox=""` frames with a CSP of `img-src https: data:`
+    and no referrer, so the owner's browser may load that chosen logo, nothing else.
+  - Consent: `setMailSignature` is MAIL:UPDATE through `runOutwardStep()` (consent at the connection's level, step
+    proposal `MailSignatureChange`); Gmail's `sendAs.patch` runs only in `executeChange()` after the yes, or on a
+    person's own admin step behind `requireManageableConnection()`. The two READ tools write no provider state; they
+    mirror Gmail's current signature into a version (`syncFromProvider()`), which needs the tables.
+  - OAuth: `gmail.settings.basic` is in no level; it is added only by a reconsent with `withMailSignaturePermission`,
+    with `include_granted_scopes`, so existing grants keep every level, and `canSetAtProvider()` falls back to MANAGED.
+  - Rights: both repositories read only rows of a connection the signed-in account owns, return `true` where they add
+    conditions, refuse create with rights on, versions are append-only. The service reads and writes with rights off
+    after the tool's connection gate or the admin manage check. The admin list shows versions to any account that may
+    read the connection (a signature is what every recipient sees); syncing and every change need the manage check.
+    Every admin route goes through `requireConnectionsAccount()` (feature switch, then the access hook) before any
+    lookup.
+  - Before the DDL: reads answer empty, `applyToDraft()` appends nothing, every write calls `requireSignatureTables()`
+    first (`setMailSignature` before the owner is asked); covered by `MailSignaturesBeforeTheirTablesDatabaseTest`.
+  - Auto-append: `applyToDraft()` once per draft, skipped when the body already ends with it (normalised); the text part
+    is body, `-- ` block, then the quote; the HTML part body, signature, then the escaped quote. Gmail's API adds no
+    signature of its own to a raw message, so a GMAIL source is appended once by the package.
+  - `.eml`: `MimeTextExtractor` is a string parser (depth and part caps), HTML text through `SafeXml`
+    (`AgentConnectionHtmlTextExtractor`); readDocument reads `message/rfc822` or `.eml` as a described mail, never as
+    executable or raw MIME; a generated `.eml` name passes `AgentConnectionMailAttachmentFileName::cleanFileName()`.
+  - Conventions: no `private` / `final`; typed sets for uploads, attachments, send-as addresses, variants, designs;
+    `array{0: string, 1: string}` only on the protected MIME helper. Examples in docs and tests are neutral.
+- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-tools-specialist`: description
+  already names "a mail attachment, file or signature"; its AgentConnections routing row names files, forwards,
+  send-as, signatures, the scope and the tables before their DDL. Widgets and admin skills: new rows in their
+  references (descriptions already route "adding a widget type" and "mounting an agent admin screen").
+- References and READMEs updated: tools › agent-connections.md (this pass: the one-address rule, folding of long
+  names, the new members), traps.md (this pass: `ObjectSet::add()` by reference); widgets ›
+  widget-classes-and-wire-names.md; agents-specialist › admin-views.md, admin-exports.md, host-limit-settings.md;
+  web/README.md; agent skill `Agent/Connections/Mail.md`.
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no symbol renamed or
-  removed. Searched skills and READMEs for "older content is hidden" / `WindowedWidget`: only the new text, which names
-  the read-only scope as the place without the window (the chat keeps it). No other package links to these routes;
-  the admin screens are this package's.
-- Standards (`ddd-standards`): the realtime grant is a host-issued token of its transport, not a signed link of the
-  package; no own HMAC, no secret, no setting or env variable added. Foreign names go through `UnsafeNameCharacters`.
-  Nothing to send back.
+  removed; `AgentConnectionChatPostFilesService` keeps its texts and limits and delegates. Searched skills, the agent
+  skills and READMEs for statements that mail tools cannot attach, forward or sign: none.
+- Standards (`ddd-standards`): no own token or signed link, no secret, no env variable; the limits are settings
+  (`AgentLimitSettings`, config). Foreign input: HTML through Core's sanitiser and `SafeXml`, names through
+  `UnsafeNameCharacters` / the attachment name cleaner. Nothing to send back.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "The admin inspect view shows a raw widget fence instead of the gallery." → `ddd-module-agents-specialist`
-    (description: "mounting an agent admin screen"; routing row › admin-views.md, "Read-only conversation views and the
-    live view"): the tab renders through `ConversationTranscriptScope`; pass `transcriptClient`.
-  - "Watch live what the agent does from the admin." → `ddd-module-agents-specialist` › admin-views.md ("What the host
-    provides": override `buildInspectRealtimeTokenResponse()` / `buildChatConversationRealtimeTokenResponse()`, pass
-    `subscribeToConversationChanges`); the lines themselves: `ddd-module-agents-widgets-specialist` › realtime-and-push.md
-    ("Lines for a reader who only looks").
-  - "Who approved a step in Slack?" → `ddd-module-agents-tools-specialist` (description: "the agent in a Slack
-    channel") › slack-colleague-mode.md ("The answered step", `stepConfirmationId`, `answeredVia`) and the hook
-    `findChatConversationAccountLabels()` in admin-views.md.
-  - "A widget must render read-only." → `ddd-module-agents-widgets-specialist` (routing row "A widget in an admin's
-    read-only transcript") › interaction-contracts.md: `useIsReadOnlyTranscript()`, stored answer, "View only".
-  - "Inspectors with only the answers level see the tool steps of a running turn." → `ddd-module-agents-observability-specialist`
-    (description: "who sees which trace level") › turn-trace-and-inspect.md: `…/activity` is empty at RESULT.
-  - "The Slack transcript breaks before we ran the 0.42 DDL." → `ddd-module-agents-tools-specialist` ›
-    slack-colleague-mode.md: the code runs before the column (`AgentConnectionThreadMessageStepSchemaService`).
+  - "Attach a drive file to a mail." → `ddd-module-agents-tools-specialist` (description: "a mail attachment, file or
+    signature"; routing row › agent-connections.md, "Files, forwards and signatures of outgoing mails"): `files` on
+    `draftMail`/`sendMail`, limits, the flow rule target `mail`.
+  - "Forward a mail with its attachments." → same skill › agent-connections.md ("Forward and sender"):
+    `forwardOfMessageId`, `withoutOriginalAttachments`.
+  - "The agent should copy my signature from sent mails." → `ddd-module-agents-tools-specialist` › agent-connections.md
+    ("Signatures": `deriveMailSignature`, then `proposeMailSignatureDesign`, `setMailSignature`); the agent's own
+    wording: agent skill Mail.md ("Set up a signature").
+  - "Set the Gmail signature." → same reference ("Gmail": `gmail.settings.basic` via reconsent
+    `withMailSignaturePermission`, else MANAGED); the admin drawer: `ddd-module-agents-specialist` › admin-views.md
+    ("Signature").
+  - "A mail with files was refused although the recipients are internal." → agent-connections.md (one well-formed
+    address per recipient, `internalEmailDomains`).
+  - "A signature widget renders nothing." → `ddd-module-agents-widgets-specialist` › widget-classes-and-wire-names.md
+    (`MailSignatureProposal`, `MailSignatureDesign`, `MailSignatureChange`).
