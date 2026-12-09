@@ -83,4 +83,16 @@ describe("a name cut in the middle", () => {
     expect(shown.textContent).toBe("kursplan-winter-2026.pdf");
     expect(shown.lastElementChild?.textContent).toBe("2026.pdf");
   });
+
+  it("keeps the space at the cut", () => {
+    expect(middleEllipsisPartsOf("Events & flyers")).toEqual({ start: "Events ", end: "& flyers" });
+    render(<MiddleEllipsisText text="Events & flyers" />);
+    const shown = screen.getByTitle("Events & flyers");
+    expect(shown.firstElementChild?.textContent).toBe("Events\u00A0");
+    expect(shown.textContent?.replace(/\u00A0/gu, " ")).toBe("Events & flyers");
+    render(<MiddleEllipsisText text="Summer flyers." />);
+    const spaceAtTheEnd = screen.getByTitle("Summer flyers.");
+    expect(spaceAtTheEnd.lastElementChild?.textContent).toBe("\u00A0flyers.");
+    expect(spaceAtTheEnd.textContent?.replace(/\u00A0/gu, " ")).toBe("Summer flyers.");
+  });
 });

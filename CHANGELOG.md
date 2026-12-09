@@ -18,6 +18,9 @@
 - **Changed (web): the owner's line of a running background job** (`RunningBackgroundJobLines`) shows the job's label
   and its clock without "Background job #12"; the Stop button's accessible name is "Stop the background job %name%"
   (new text key, replaces "Stop background job #%number%"). The number stays in `data-background-job-id`.
+- **Fixed (web): `MiddleEllipsisText` keeps the space at its cut.** A name whose cut falls on a space ("Events &
+  flyers") read "Events& flyers": the start part dropped its trailing space as a flex item. The whitespace at the cut
+  is now one non-breaking space of the part, so the ellipsis is measured with it.
 
 ## 0.41.0
 
