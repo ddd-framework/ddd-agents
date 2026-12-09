@@ -1,0 +1,63 @@
+# Storage facts — the agent's knowledge of its own storage
+
+**Reader:** host developer and package maintainer
+
+Contents
+- The port and the place
+- A provider of a host or module
+- The binding and the storing tools
+
+## The port and the place
+
+The tool `describeStorage` (package `agent.storage`, `AgentStorageMCPPackage`; runtime skill `Agent.Storage`,
+`config/app/AI/Skills/Agent/Storage.md`) tells where the agent's tools keep files. Every module that keeps files
+states its places through `DDD\Domain\AI\Services\Storage\AgentStorageFactsProvider` (tag
+`ai.agent_storage_facts_provider`), read from its LIVE configuration, never written into a skill: an
+`AgentStoragePlace` names location, what it holds, lifetime (`lifetimeDays` null = kept until someone deletes it),
+scan, hidden, who cleans up and, for a folder of the own drive, `drivePathPrefix`. A place whose files live as a drive
+folder (a sandbox zone of a drive workspace, the browser's web root) sets `lifetimeFromDrivePath` instead of a lifetime:
+`AgentStoragePlaces::resolveLifetimesFromDrivePaths()` copies the drive place's facts. `AgentStorageFactsService`
+collects them (`buildStorageDescription()` for the tool, `describeStoredUnder($folderPath)` for a store's answer:
+`Stored under X/: lives …`). The package is available while one provider is registered; ddd-clouddrive (system
+folders, trash, versions), ddd-agent-sandbox (zones) and ddd-agent-browser (web root) ship providers.
+
+## A provider of a host or module
+
+A host or module that keeps files of its own implements the interface in a service (autoconfigured by the tag; keep it
+cheap: no write, at most one cached read; a setting it cannot read goes into `lifetime`, never left out):
+
+```php
+class DemoExportsStorageFactsProvider implements AgentStorageFactsProvider
+{
+    public function findStoragePlaces(?AgentToolCallProvenance $callProvenance): AgentStoragePlaces
+    {
+        $agentStoragePlaces = new AgentStoragePlaces();
+        $retentionDays = (int)Config::getSetting('Demo.Exports.retentionDays'); // the live setting, never a number in a skill
+        $agentStoragePlace = new AgentStoragePlace();
+        $agentStoragePlace->system = 'Exports';
+        $agentStoragePlace->location = 'exports/<date>/';
+        $agentStoragePlace->drivePathPrefix = null;          // no folder of the own drive
+        $agentStoragePlace->holds = 'the CSV exports the agent made';
+        $agentStoragePlace->lifetime = $retentionDays . ' days after creation';
+        $agentStoragePlace->lifetimeDays = $retentionDays;   // null = kept until someone deletes it
+        $agentStoragePlace->isScanned = false;
+        $agentStoragePlace->cleanedUpBy = 'the nightly exports cleanup';
+        $agentStoragePlaces->add($agentStoragePlace);
+        return $agentStoragePlaces;                          // empty while the feature is switched off
+    }
+}
+```
+
+## The binding and the storing tools
+
+The binding: the package's `skillPackages.php` binds `AISkill::AGENT_STORAGE => [AgentStorageMCPPackage::class]`; a host's
+own `skillPackages.php` replaces that file whole, so it re-lists the line to offer the skill, and may add
+`AgentStorageMCPPackage::class` beside its own file skills (e.g. a skill that fetches many files) so `describeStorage`
+is at hand there too. A tool that stores a file below a folder of the own drive appends
+`AgentStorageFactsService::describeStoredUnder($folderPath, $callProvenance)` (null: no place covers it) to its answer.
+The answer of `describeStorage` (`AgentStorageFactsService::buildStorageDescription()`) ends with
+`AgentStorageFactsService::BULK_WORK_RULES`; `AgentStorageFactsService::findPlaceOfDrivePath()` and
+`AgentStoragePlace::describeLine()`, `AgentStoragePlace::isKeptUntilDeleted()`, `AgentStoragePlace::takeLifetimeOf()`,
+`AgentStoragePlaces::findPlaceOfDrivePath()` (longest `drivePathPrefix`, a leading `workspace/` dropped) and
+`AgentStoragePlaces::describeLines()` are the parts; `AgentStorageFactsService::hasProviders()` decides
+`AgentStorageMCPPackage::isAvailable()`.

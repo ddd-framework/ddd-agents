@@ -95,7 +95,7 @@ The config reader takes the application's file instead of the module's, key by k
 
 | Config | Package default | What a host's file must do |
 |---|---|---|
-| `AI.skillPackages` | binds `Agent.Mandates` → `agent.mandates`, `Agent.Tasks` → `agent.tasks`, `Agent.TaskRunReports` → `agent.taskRunReports`, `Agent.Memory` → `agent.memory`, `Agent.Images` → `agent.images`, `Agent.Model` → `agent.model` + `agent.model.info` (an account that may not switch is offered the info package alone) | list EVERY skill the host offers, the package's four included (`Agent.Memory` only while the memory store is on: an unavailable package, `MCPPackage::isAvailable()`, is left out of the binding and a skill bound to it alone disappears, also from the `subSkillNames` of its roots). Without `Agent.TaskRunReports` the purpose `Schedule.Run` preloads a skill that has no tools |
+| `AI.skillPackages` | binds `Agent.Mandates` → `agent.mandates`, `Agent.Tasks` → `agent.tasks`, `Agent.TaskRunReports` → `agent.taskRunReports`, `Agent.Memory` → `agent.memory`, `Agent.Images` → `agent.images`, `Agent.Model` → `agent.model` + `agent.model.info` (an account that may not switch is offered the info package alone), `Agent.Storage` → `agent.storage` (offered only while a package registers an `AgentStorageFactsProvider`), and the other shipped skills listed under "Skill name constants" | list EVERY skill the host offers, the package's four included (`Agent.Memory` only while the memory store is on: an unavailable package, `MCPPackage::isAvailable()`, is left out of the binding and a skill bound to it alone disappears, also from the `subSkillNames` of its roots). Without `Agent.TaskRunReports` the purpose `Schedule.Run` preloads a skill that has no tools |
 | `AI.skillRequirements` | empty | the gates the host puts on any skill, its own or a module's (reference [gating-by-entitlements-and-rights.md](gating-by-entitlements-and-rights.md)) |
 | `AI.purposeRequirements` | empty | the flags a purpose needs before a customer may start it |
 | `AI.skillNamespaceGroups` | one group, `Agent` | the groups of the admin catalog view (below) |
@@ -121,7 +121,8 @@ test can pin the host's intended overrides.
 `AISkill` carries constants for the names the package knows. With a file and a package: `Agent.Mandates`,
 `Agent.Tasks`, `Agent.TaskRunReports`, `Agent.Memory`, `Agent.Images`, `Agent.Model`, `Agent.Web.Search`, `Agent.UI`, `Agent.Voice`
 (offered only while the voice channel can run), `System.Health`,
-`System.Issues`, `System.Workers`, `System.Crons`. Names a host fills with its own file and package:
+`System.Issues`, `System.Workers`, `System.Crons`. `Agent.Storage` (file and package `agent.storage`, `describeStorage`) has no
+constant: the binding names it as the string `'Agent.Storage'`. Names a host fills with its own file and package:
 `Agent.Settings`, `Agent.Budget`, `Agent.Web.Images`, `Agent.Communication.Messages`,
 `Agent.Communication.VoiceCalls`, `Money.CurrencyConversion`; package code reads only
 `AISkill::AGENT_BUDGET` (the offer drops it under a hide-usage budget policy). A host names its own skills in a

@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-tools-specialist
-description: "Writes ddd-agents MCP tools. Covers MCPPackage, MCPBundle, MCPController, binding, DTOs, schema, MCPToolExecutorService, results, failure texts, images, provenance, time limits, parallel calls, loop-control fields, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), worked records, web research (AI.webSearch), Agent.Files tools (findFiles, readDocuments, viewImages, copyFiles), drive store ports, connected drives (renameFile, moveItem, external/ID refs, roots, mounts), unknown-argument refusal, mail attachments, Slack colleague mode, capability ceilings, overlays. Use when adding or changing an MCP tool, a tool times out, a result or schema too big, a write must name its records, wiring a file store or connected drive, a read-only drive folder, renaming or moving a drive file, showing pictures to the owner, a mail attachment, file or signature, the agent in Slack, wiring Agent.UI or System tools, testing a tool."
+description: "Writes ddd-agents MCP tools. Covers MCPPackage, MCPBundle, binding, DTOs, MCPToolExecutorService, results, failure texts, provenance, time limits, parallel calls, loop-control fields, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), web research, Agent.Files tools (findFiles, readDocuments, viewImages, copyFiles), drive store ports, connected drives (renameFile, moveItem, external/ID refs, mounts), storage facts (describeStorage, AgentStorageFactsProvider), unknown-argument refusal, Slack colleague mode, capability ceilings, overlays. Use when adding or changing an MCP tool, a tool times out, a result or schema too big, a write must name its records, wiring a file store or connected drive, a read-only drive folder, renaming or moving a drive file, showing pictures to the owner, a mail attachment or signature, where the agent keeps files, the agent in Slack, wiring Agent.UI or System tools, testing a tool."
 metadata:
   author: mgamadeus
   version: "0.2.1"
@@ -24,6 +24,7 @@ host adds its first tool.
 | Dispatch and execution in the loop | `AgentToolCallDispatchService`, `AgentToolCallExecutionService`, `AgentToolCallProvenance`, `AgentRepeatedToolCallCheck`, `ToolCall`, `AIConversationToolCallHistory`, `AgentCompletedToolCallFollowUpsService`, `AgentToolResultFactsService` |
 | Parallel calls | `AgentToolCallForkJoinService`, `AgentToolCallFork`, `AIConversationToolCallBatch`, `agentToolCallChildProcess.php` |
 | The web research (search, page read, reading) | `AgentWebSearchMCPPackage`, `ToolBatchAdoptionNote`, `AIWebSearchService`, `WebSearchHostService`, everything in `Entities/WebSearch/` and `Repo/Argus/WebSearch/` |
+| The agent's knowledge of its own storage | `AgentStorageMCPPackage`, `AgentStorageFactsService`, `AgentStorageFactsProvider`, `AgentStoragePlace`, `AgentStoragePlaces` |
 | The meta-tool contract and the owner question | `AgentMetaTool`, `AgentMetaTools`, `AgentMetaToolCallAnswer`, `AgentAfterStepRequest`, `AskOwnerTool`, `AskOwnerQuestionCatalogue` |
 
 Not here, one sentence each: owner consent before an outward action is `ddd-module-agents-decisions-and-guards-specialist`
@@ -169,15 +170,10 @@ the flow rule; `AgentDriveSaveRefusals`) — those are refused lines and never p
 only the rest.
 
 **Storage facts (`describeStorage`, skill `Agent.Storage`, package `agent.storage`).** Every module that keeps files
-states its places through `DDD\Domain\AI\Services\Storage\AgentStorageFactsProvider` (tag
-`ai.agent_storage_facts_provider`), read from its LIVE configuration, never written into a skill: an
-`AgentStoragePlace` names location, what it holds, lifetime (`lifetimeDays` null = kept until someone deletes it),
-scan, hidden, who cleans up and, for a folder of the own drive, `drivePathPrefix`. A place whose files live as a drive
-folder (a sandbox zone of a drive workspace, the browser's web root) sets `lifetimeFromDrivePath` instead of a lifetime:
-`AgentStoragePlaces::resolveLifetimesFromDrivePaths()` copies the drive place's facts. `AgentStorageFactsService`
-collects them (`buildStorageDescription()` for the tool, `describeStoredUnder($folderPath)` for a store's answer:
-`Stored under X/: lives …`). The package is available while one provider is registered; ddd-clouddrive (system
-folders, trash, versions), ddd-agent-sandbox (zones) and ddd-agent-browser (web root) ship providers.
+states its places (`AgentStoragePlace`, `AgentStoragePlaces`) through `AgentStorageFactsProvider` (tag
+`ai.agent_storage_facts_provider`) from its LIVE configuration; `AgentStorageFactsService` collects them for
+`describeStorage` and for a storing tool's `Stored under X/: lives …`. Provider skeleton, the host's binding, the parts:
+[references/storage-facts.md](references/storage-facts.md).
 
 File sources: every `DDD\Domain\Common\Services\Files\FileSource` of the application (Core port, tag
 `ddd.file_source`: a media library, the attachments of a ticket) is reachable by its reference `<source>/<id>`
@@ -260,6 +256,7 @@ A host or purpose takes groups of them off the offer to save tokens (`offersDele
 | A file store module serves the file tools (findFiles, readDocuments, copyFiles): ports, copyFiles into several folders with one owner step (`copies`, at most 10 targets, one result per target), references `external/<id>`, a bare provider id "is in several connected drives", rename or move an item of a connected drive (renameFile, moveItem), a mirror keeps the old name, drive roots and rule roots (the whole My Drive as one root `MY_DRIVE`, only-for-me unless the host hook `mayShareWholeMyDriveRoot()` allows a share), a root released to a space without the connection (files only, "not in effect yet", `filesLevel`; the team share follows the connection's level: `teamFilesLevel` null = as the connection, `effectiveTeamFilesLevel`, `app:agent:connections:team-shares-follow-connection` for shares stored before), `addRoot` refuses a file, a connection in ERROR missing from a list, where a root lies on the board (`path`, `section`, `lastCheckedAt`, `AgentConnectionDriveRootPathsService`, its provider calls), sheet ranges; the owner's clear yes to a drive write is still refused (consent lines in the owner's terms), a spoofed name on the card shows `<U+202E>` or a new name is refused with NAME_UNSAFE_CHARACTERS (`AgentConnectionUnsafeNameException`), a shared drive is named `Drive`, `external/<provider id>` as `itemId`; how the agent reads files and whole folders the owner attached (`AttachedFiles`, `isFolder`: listFiles / findFiles `in`, never readDocument) | [Agent.Files and connected drives](references/agent-files-and-connected-drives.md) |
 | Switch on the package's web research (search, page read); its endpoints, payer, fee booking, country; a web tool is not offered | [web research](references/web-research.md) |
 | Bind the records a writing tool changes (`MCPToolWorksOnSubject`, `addWorkedSubject()`, `AIConversationOwnedSubjectInterface`); which tools never bind | [worked records](references/worked-records.md) |
+| The agent should know where its tools keep files and how long they stay (`describeStorage`); state the storage of a host's or module's own files (`AgentStorageFactsProvider`) | [storage facts](references/storage-facts.md) |
 | Grant a flow more steps; start sub-agents from a result; write a widget or a line into the chat | [loop-control fields and tool-written messages](references/loop-control-fields-and-tool-written-messages.md) |
 | Assert the schema, call the tool in a test, call it over HTTP, read a failure | [testing a tool in a host](references/testing-a-tool-in-a-host.md) |
 | Before building: what bites | [traps](references/traps.md) |
