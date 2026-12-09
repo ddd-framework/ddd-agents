@@ -239,6 +239,27 @@ class AgentActivityLinesService extends Service
     }
 
     /**
+     * The lines of a turn for a reader who only looks (an admin's inspection, the transcript of a chat connection): the
+     * elements as the owner's chat builds them, each with the line the owner's chat already narrated (the shared
+     * cache) and its step in words ({@see AgentActivityLine::$stepName}). Never a narrator call and no reader stamp:
+     * looking costs no model call and makes the turn narrate nothing.
+     */
+    public function findLinesForTurnWithoutNarrating(AIConversation $conversation, ?int $turnMessageId): AgentActivityLines
+    {
+        $turnIndex = $this->indexOfMessage($conversation, $turnMessageId);
+        $elements = $this->withHelperElements($conversation, $this->buildElementsForTurn($conversation, $turnIndex));
+        $elements = $this->withTurnStartElementFirst($conversation, $turnIndex, $elements);
+        if ($elements->count() === 0) {
+            return $elements;
+        }
+        $this->fillLinesFromCache($this->cache(), $elements, $conversation->resolveReplyLanguageCode());
+        foreach ($elements->getElements() as $element) {
+            $element->stepName = $element->narratorToolName !== '' ? $element->narratorToolName : null;
+        }
+        return $elements;
+    }
+
+    /**
      * A reader is attached to the root conversation: the web chat when it asks for the activity lines,
      * the voice worker while a call of the root runs. Refreshed by each read; it expires
      * {@see READER_STAMP_TTL_SECONDS} after the last one. Fail-soft: without a cache nobody is stamped.

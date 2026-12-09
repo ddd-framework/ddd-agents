@@ -1,6 +1,7 @@
 import { useMemo } from "react";
-import type { ConversationStepConfirmation, ConversationStepConfirmationLine } from "../../contract/conversation";
-import { useAgentsTexts } from "../../provider/AgentsProvider";
+import type { ConversationStepConfirmation, ConversationStepConfirmationLine, ConversationStepConfirmationStatus } from "../../contract/conversation";
+import { useAgentsOwnerSettings, useAgentsTexts } from "../../provider/AgentsProvider";
+import { useIsReadOnlyTranscript } from "../../renderer/ConversationTranscriptReadOnlyContext";
 import { Button, Text } from "../../provider/components";
 import { escapePlainTextForText } from "../../provider/environment";
 import { textKey } from "../../provider/text-key";
@@ -10,7 +11,7 @@ import { useIsEmailWidgetRender } from "../../renderer/ConversationWidgetRenderC
 import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { WidgetStatusChip, WidgetSurface, WidgetSurfaceSkeleton } from "../_shared/modern";
-import { readShownStepStatus, STEP_STATUS_CHIP_TONES, translateStepStatusLabel } from "../_shared/step-proposal/step-confirmation-state";
+import { readServerMoment, readShownStepStatus, STEP_STATUS_CHIP_TONES, translateStepStatusLabel } from "../_shared/step-proposal/step-confirmation-state";
 import { type StepConfirmationPort, useStepConfirmation, useStepConfirmationPort } from "../_shared/step-proposal/use-step-confirmation";
 import { parseOwnerStepConfirmationPayload } from "./owner-step-confirmation-payload";
 import { StepRunButton } from "../_shared/step-proposal/StepRunButton/StepRunButton";
@@ -85,6 +86,7 @@ interface OwnerStepConfirmationBodyProps {
 const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, widgetContentHash, interactive }: OwnerStepConfirmationBodyProps) => {
   const texts = useAgentsTexts();
   const isEmailRender = useIsEmailWidgetRender();
+  const isReadOnlyTranscript = useIsReadOnlyTranscript();
   const { stepConfirmation, isLoading, shownStatus, problem, isChanged, isBundleChanged, isOpen, canAct, busyAction, reload, act } = useStepConfirmation(
     port,
     conversationId,
@@ -209,6 +211,7 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
             </Text>
           </div>
         ) : null}
+        {isReadOnlyTranscript ? <StoredAnswerLine stepConfirmation={stepConfirmation} shownStatus={shownStatus} /> : null}
         {isOpen && interactive && !canAct && !isEmailRender ? (
           <Text role="help" color="var(--agents-fg-light)">
             This step cannot be confirmed here.
@@ -240,6 +243,50 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
         ) : null}
       </div>
     </WidgetSurface>
+  );
+};
+
+/** The words of a stored answer per state; a state without an answer (waiting, running, replaced) has none. */
+const STORED_ANSWER_TEXTS: Partial<Record<ConversationStepConfirmationStatus, { withName: string; withoutName: string }>> = {
+  EXECUTED: { withName: textKey("Run by %name% · %time%"), withoutName: textKey("Run · %time%") },
+  FAILED: { withName: textKey("Run by %name% · %time%"), withoutName: textKey("Run · %time%") },
+  DISCARDED: { withName: textKey("Discarded by %name% · %time%"), withoutName: textKey("Discarded · %time%") },
+};
+
+/**
+ * The stored answer of a step in a read-only transcript: who ran or discarded it, when and where (as the reader's
+ * route knows it), and the quiet "view only" mark in place of the buttons. A row without who and when shows the mark
+ * and its status chip only.
+ */
+const StoredAnswerLine = ({ stepConfirmation, shownStatus }: { stepConfirmation: ConversationStepConfirmation; shownStatus: ConversationStepConfirmationStatus | null }) => {
+  const { locale, dateLocale, timeZone } = useAgentsOwnerSettings();
+  // a server time without a zone is UTC (`Y-m-d H:i:s`)
+  const answeredMoment = readServerMoment(stepConfirmation.answeredAt);
+  const answeredAt = answeredMoment !== null ? new Date(answeredMoment) : null;
+  const answerTexts = shownStatus !== null ? STORED_ANSWER_TEXTS[shownStatus] : undefined;
+  const answeredByName = stepConfirmation.answeredByName ?? null;
+  const time =
+    answeredAt !== null && !Number.isNaN(answeredAt.getTime())
+      ? new Intl.DateTimeFormat(dateLocale ?? locale ?? undefined, { dateStyle: "short", timeStyle: "short", ...(timeZone ? { timeZone } : {}) }).format(answeredAt)
+      : null;
+  return (
+    <div className={styles.storedAnswer} data-testid={`${TEST_ID}-stored-answer`}>
+      {answerTexts !== undefined && time !== null ? (
+        <Text role="caption" color="var(--agents-fg-light)" replacements={{ name: answeredByName ?? "", time }}>
+          {answeredByName !== null ? answerTexts.withName : answerTexts.withoutName}
+        </Text>
+      ) : null}
+      {answerTexts !== undefined && time !== null && stepConfirmation.answeredVia ? (
+        <Text role="caption" color="var(--agents-fg-light)" translate={false}>
+          {escapePlainTextForText(`· ${stepConfirmation.answeredVia}`)}
+        </Text>
+      ) : null}
+      <span className={styles.viewOnly}>
+        <Text role="caption" color="var(--agents-fg-light)">
+          View only
+        </Text>
+      </span>
+    </div>
   );
 };
 

@@ -69,3 +69,20 @@
   justify-content: flex-end;
   gap: $x1;
 }
+
+// The stored answer in a read-only transcript: who and when on the left, the quiet "view only" mark on the right.
+.storedAnswer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1;
+  padding-top: $x1;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+}
+
+.viewOnly {
+  margin-left: auto;
+  padding: $x0_25 $x1;
+  border: $x0_125 solid var(--agents-divider-gl);
+  border-radius: 999px;
+}

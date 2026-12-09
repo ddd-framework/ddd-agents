@@ -2,6 +2,7 @@ import type { CodeHighlighterLoader } from "@mgamadeus/ddd-admin-ui/files";
 import type { PageLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
 import { createContext, type ReactNode, useContext } from "react";
 import type { TraceDescribeMount, TraceFileChange, TraceHostBindings } from "../../chat/trace/trace-types";
+import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
 import type { ConversationTraceLevel } from "../../contract/conversation-trace";
 import type { AgentInspectApi } from "./agent-inspect-api";
 import type { AgentInspectFileChange, AgentInspectStep } from "./agent-inspect-types";
@@ -65,6 +66,13 @@ export interface AgentInspectScope {
   loadFullDiff: (fileChange: TraceFileChange) => Promise<string>;
   renderMarkdown?: (source: string) => ReactNode;
   frameAttributes?: AgentTraceFrameAttributes;
+  /**
+   * The read-only client of the conversation tab's transcript (`createAgentInspectReadClient`): the widgets of the
+   * messages read through it (a stored step), never through the owner's routes.
+   */
+  transcriptClient: AgentsConversationClient;
+  /** The agent space of the conversation (widgets that hydrate from it). */
+  agentSpaceId?: number;
   /** How the agent is named beside its answers. */
   agentDisplayName: string;
   buildConversationHref?: (conversationId: number) => string | null;

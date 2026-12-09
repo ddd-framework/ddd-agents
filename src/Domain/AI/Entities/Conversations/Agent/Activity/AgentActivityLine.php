@@ -70,6 +70,12 @@ class AgentActivityLine extends ValueObject
     public ?string $line = null;
 
     /**
+     * @var string|null The step in words (`renderSlide` → "render slide"): set for a reader who only looks (an admin's
+     *     inspection, a chat connection's transcript), whose read never asks the narrator; null on the owner's wire
+     */
+    public ?string $stepName = null;
+
+    /**
      * What the narrator gets to see for this element and NOTHING else — set by the service, never serialized to the
      * customer wire (hidden below). The tool name and the cut arguments; the result head only for finished/failed.
      */

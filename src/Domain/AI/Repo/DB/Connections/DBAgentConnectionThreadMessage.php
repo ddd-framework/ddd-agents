@@ -19,6 +19,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionThreadMessage extends DBEntity
 {
+    use AgentConnectionThreadMessageStepSchemaRepoTrait;
+
     public const string BASE_ENTITY_CLASS = AgentConnectionThreadMessage::class;
     public const string BASE_ORM_MODEL = DBAgentConnectionThreadMessageModel::class;
 

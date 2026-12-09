@@ -12,6 +12,8 @@ import type {
   AgentConnectionChatChannelConversationsArg,
   AgentConnectionChatConversationArg,
   AgentConnectionChatConversationsArg,
+  AgentConnectionChatStepConfirmationArg,
+  AgentConnectionChatActivityArg,
   AgentConnectionDriveItemsArg,
   AgentConnectionDriveItemsSearchArg,
   AgentConnectionDriveRootAddArg,
@@ -91,6 +93,15 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
     }),
     chatConversation: ({ connectionId, conversationId }: AgentConnectionChatConversationArg): AgentConnectionsRequest => ({
       url: connectionUrl(connectionId, `chatConversations/${encodeURIComponent(String(conversationId))}`),
+    }),
+    chatStepConfirmation: ({ connectionId, conversationId, stepConfirmationId }: AgentConnectionChatStepConfirmationArg): AgentConnectionsRequest => ({
+      url: connectionUrl(connectionId, `chatConversations/${encodeURIComponent(String(conversationId))}/stepConfirmations/${encodeURIComponent(String(stepConfirmationId))}`),
+    }),
+    chatRealtimeToken: ({ connectionId, conversationId }: AgentConnectionChatConversationArg): AgentConnectionsRequest => ({
+      url: connectionUrl(connectionId, `chatConversations/${encodeURIComponent(String(conversationId))}/realtimeToken`),
+    }),
+    chatActivity: ({ connectionId, conversationId, turnMessageId }: AgentConnectionChatActivityArg): AgentConnectionsRequest => ({
+      url: `${connectionUrl(connectionId, `chatConversations/${encodeURIComponent(String(conversationId))}/activity`)}${agentConnectionsQueryStringOf({ turnMessageId })}`,
     }),
     approvals: (arg: AgentConnectionApprovalsArg | void): AgentConnectionsRequest => ({ url: `${prefix}/approvals${agentConnectionsQueryStringOf({ includeAnswered: arg?.includeAnswered === true ? 1 : undefined })}` }),
     answerApproval: ({ approvalRequestId, option }: AgentConnectionApprovalAnswerArg): AgentConnectionsRequest => post(`${prefix}/approvals/${encodeURIComponent(String(approvalRequestId))}/answer`, { option }),

@@ -3,7 +3,7 @@ import { formatUiNumber, m, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusBadge, Tag } from "@mgamadeus/ddd-admin-ui/list";
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Card, CardContent, cn, Skeleton } from "@mgamadeus/ddd-admin-ui/primitives";
-import { Archive, ChevronsUp, CircleStop, ClipboardCheck, Clock, Eye, FileJson, GitBranch, LayoutPanelTop, PanelRightOpen, Play, RotateCcw, ScrollText } from "lucide-react";
+import { Archive, ChevronsUp, CircleStop, ClipboardCheck, Clock, Eye, FileJson, GitBranch, LayoutPanelTop, ListTree, PanelRightOpen, Play, RotateCcw, ScrollText } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileChangesSummary } from "../../chat/trace/FileChangesSummary";
 import { LoadedSkillsDisclosure } from "../../chat/trace/LoadedSkillsDisclosure";
@@ -12,6 +12,9 @@ import { createTraceFormat, describeTraceEffort, describeTraceModelName, readTra
 import type { TraceHostBindings, TraceLoadedSkill, TraceStep, TraceViewMode } from "../../chat/trace/trace-types";
 import { TurnMetaLine } from "../../chat/trace/TurnMetaLine";
 import { CodeBlock } from "../blocks/CodeBlock";
+import { AdminConversationTranscriptMessage as ConversationTranscriptMessage, AdminConversationTranscriptScope as ConversationTranscriptScope } from "./lazy-transcript";
+import { InspectOwnerMessage } from "./inspect-transcript-parts";
+import { ReadOnlyTurnActivity } from "./ReadOnlyTurnActivity";
 import type { ConversationTraceMessage } from "../../contract/conversation-trace";
 import { Disclosure } from "../blocks/Disclosure";
 import { mapAgentInspectMessageText, mapAgentInspectTrace } from "./agent-inspect-mappers";
@@ -378,17 +381,17 @@ interface MessageTextProps {
  */
 const MessageText = ({ messageId, text, textChars, isCut, asMarkdown }: MessageTextProps) => {
   const { t } = useTranslate();
-  const { api, conversationId, renderMarkdown } = useAgentInspectScope();
+  const { api, conversationId } = useAgentInspectScope();
   const [showsWholeText, setShowsWholeText] = useState(false);
   const wholeTextQuery = api.useMessageTextQuery({ conversationId, messageId: messageId ?? 0 }, { skip: !showsWholeText || messageId === null });
   const wholeMessage = useMemo(() => (wholeTextQuery.data ? mapAgentInspectMessageText(wholeTextQuery.data) : null), [wholeTextQuery.data]);
-  // An answer shows its widgets by their titles below it, never as the JSON of their blocks.
-  const shownText = asMarkdown ? splitAgentInspectWidgetFences(wholeMessage?.text || text).text : wholeMessage?.text || text;
+  // An answer renders as the chat renders it: markdown and its widgets, read-only (the transcript's renderer).
+  const shownText = wholeMessage?.text || text;
   const isStillCut = isCut && (wholeMessage === null || wholeMessage.isTextCut);
   return (
     <div className="min-w-0" data-slot="agent-inspect-message-text" data-cut={isStillCut ? "true" : undefined}>
-      {asMarkdown && renderMarkdown ? (
-        <div className="min-w-0 [&_p]:my-0 [&_p+p]:mt-2">{renderMarkdown(shownText)}</div>
+      {asMarkdown ? (
+        <ConversationTranscriptMessage role="ASSISTANT" text={shownText} messageId={messageId} />
       ) : (
         <p className="whitespace-pre-wrap break-words">{shownText}</p>
       )}
@@ -413,6 +416,41 @@ const MessageText = ({ messageId, text, textChars, isCut, asMarkdown }: MessageT
   );
 };
 
+/**
+ * A row of the agent that shows a widget a tool wrote (a gallery, an approval card) and that is no answer of the turn:
+ * read whole through the message text route and rendered as the chat renders it, read-only.
+ */
+const WidgetRowMessage = ({ messageId }: { messageId: number }) => {
+  const { api, conversationId } = useAgentInspectScope();
+  const textQuery = api.useMessageTextQuery({ conversationId, messageId });
+  const message = useMemo(() => (textQuery.data ? mapAgentInspectMessageText(textQuery.data) : null), [textQuery.data]);
+  if (message === null || message.text === "") return textQuery.isLoading ? <Skeleton className="h-16 w-full" /> : null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-slot="agent-inspect-widget-row" data-message-id={messageId}>
+      <ConversationTranscriptMessage role="ASSISTANT" text={message.text} messageId={messageId} />
+    </div>
+  );
+};
+
+interface InspectAnswerProps {
+  messageId: number | null;
+  text: string;
+  textChars: number | null;
+  isCut: boolean;
+  /** Above the answer: who wrote it when it was the platform, an interim mark, the context of its model call. */
+  meta?: ReactNode;
+  children?: ReactNode;
+}
+
+/** An answer of the agent as the chat shows it (markdown and widgets, read-only), its marks above it. */
+const InspectAnswer = ({ messageId, text, textChars, isCut, meta, children }: InspectAnswerProps) => (
+  <div className="flex min-w-0 flex-col gap-1" data-slot="agent-inspect-answer" data-message-id={messageId ?? undefined}>
+    {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
+    <MessageText messageId={messageId} text={text} textChars={textChars} isCut={isCut} asMarkdown />
+    {children}
+  </div>
+);
+
 interface TurnCardProps {
   turn: AgentInspectTurn;
   viewMode: TraceViewMode;
@@ -425,6 +463,10 @@ interface TurnCardProps {
   isFocused: boolean;
   /** The step a link named: it stays whatever the switches say. */
   focusStepId: string | null;
+  /** The newest turn of the conversation: it shows what a running turn does and the open background jobs, live. */
+  isNewest?: boolean;
+  /** Grows with every refresh and change signal: the newest turn reads its step lines again. */
+  liveVersion?: number;
 }
 
 /** The step lines of a queued message: who wrote it and where it was taken up. */
@@ -537,9 +579,9 @@ const AnswerWidgets = ({ widgets }: { widgets: readonly AnswerWidget[] }) => {
   );
 };
 
-const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isFocused, focusStepId }: TurnCardProps) => {
+const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isFocused, focusStepId, isNewest = false, liveVersion = 0 }: TurnCardProps) => {
   const { t } = useTranslate();
-  const { isDebug, locale, formatCost, frameAttributes, agentDisplayName, actions, openModelContext, openStepDetail, openEvalCase, canReadModelContext, linkComponent } =
+  const { isDebug, locale, formatCost, frameAttributes, agentDisplayName, actions, openModelContext, openStepDetail, openEvalCase, canReadModelContext, linkComponent, transcriptClient, conversationId } =
     useAgentInspectScope();
   const stepHost = useStepHostBindings(true);
   const steps = useStepsWithLines(turn.steps);
@@ -569,6 +611,16 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
   );
   const answers = useMemo(() => readAgentInspectTurnAnswers(turn), [turn]);
   // An answer the trace names by id only (a read of a server that sends no texts) keeps its place as a note.
+  // the rows of the turn that show a tool's widget (written by the tool, no answer text of their own)
+  const widgetRowIds = useMemo(() => {
+    const answerIds = new Set(answers.map((answer) => answer.messageId));
+    const ids: number[] = [];
+    for (const step of turn.steps) {
+      const messageId = step.kind === "WIDGET" ? step.messageId : null;
+      if (messageId !== null && !answerIds.has(messageId) && !turn.answerMessageIds.includes(messageId) && !ids.includes(messageId)) ids.push(messageId);
+    }
+    return ids;
+  }, [answers, turn]);
   const answerIdsWithoutText = turn.answerMessageIds.filter((messageId) => !turn.answerMessages.some((message) => message.messageId === messageId));
 
   const author =
@@ -608,6 +660,53 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
       </button>
     ) : null;
 
+  // The admin's actions on the message that started the turn (debug): truncate, run again, save as evaluation case.
+  const hasInitiatorActions = isDebug && ((actions !== null && turn.initiatorMessageIndex !== null && !turn.isTruncated) || (openEvalCase !== undefined && turn.turnMessageId !== null));
+  const initiatorActions = hasInitiatorActions ? (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      {actions !== null && turn.initiatorMessageIndex !== null && !turn.isTruncated ? (
+        <InspectActionButton
+          icon={<GitBranch aria-hidden />}
+          onClick={() => actions.truncateFrom(turn.initiatorMessageIndex as number, t("turn %number%", { replacements: { number: turn.turnNumber } }))}
+          disabled={!actions.writesAllowed}
+          title={actions.writesAllowed ? undefined : t("Writes are locked in this environment.")}
+          testId="agent-inspect-truncate-turn"
+        >
+          {t("Truncate from this turn")}
+        </InspectActionButton>
+      ) : null}
+      {canRunAgain && actions !== null ? (
+        <InspectActionButton
+          icon={<RotateCcw aria-hidden />}
+          onClick={() =>
+            actions.openDrive({
+              truncateFromIndex: turn.initiatorMessageIndex as number,
+              truncateLabel: t("turn %number%", { replacements: { number: turn.turnNumber } }),
+              initialMessage: initiatorText ?? "",
+            })
+          }
+          disabled={!actions.writesAllowed}
+          title={
+            actions.writesAllowed
+              ? t("Truncates from this turn and sends its message again; the model and the run settings can be changed first.")
+              : t("Writes are locked in this environment.")
+          }
+          testId="agent-inspect-retry-turn"
+        >
+          {t("Run this turn again")}
+        </InspectActionButton>
+      ) : null}
+      {openEvalCase && turn.turnMessageId !== null ? (
+        <InspectActionButton icon={<ClipboardCheck aria-hidden />} onClick={() => openEvalCase(turn.turnMessageId as number)} testId="agent-inspect-save-eval-case">
+          {t("Save as evaluation case")}
+        </InspectActionButton>
+      ) : null}
+    </div>
+  ) : null;
+  // The owner's (or an admin's) message is the chat's bubble; a signal, a parent agent or the platform keep their row.
+  const isOwnerInitiator = turn.initiatorAuthor !== "SIGNAL" && turn.initiatorAuthor !== "ORCHESTRATOR" && turn.initiatorAuthor !== "PLATFORM";
+  const firstStepId = turn.steps[0]?.stepId ?? null;
+
   return (
     <Card
       ref={cardRef}
@@ -616,212 +715,240 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
       data-turn-number={turn.turnNumber}
       data-focused={isFocused ? "true" : undefined}
     >
-      <CardContent className="flex flex-col gap-3 px-5 py-4">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-          <span className="text-sm font-bold text-foreground">{t("Turn %number%", { replacements: { number: turn.turnNumber } })}</span>
-          {turn.isRunning ? <LiveDot label={t("A turn runs right now")} /> : null}
-          {startedAt !== null ? <span className="tabular-nums">{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(startedAt)}</span> : null}
-          {isDebug && modelLabel ? (
-            <span title={totals.modelName ?? undefined}>
-              {modelLabel}
-              {totals.effort ? ` · ${describeTraceEffort(totals.effort) ?? totals.effort}` : ""}
-            </span>
-          ) : null}
-          {counts.length > 0 ? <span>{counts.join(" · ")}</span> : null}
-          {isStoppedByOwner ? (
-            <span className="inline-flex items-center gap-1" data-testid="agent-inspect-turn-stopped">
-              <CircleStop className="size-3.5" aria-hidden />
-              {t("stopped by the owner")}
-            </span>
-          ) : null}
-          {outcome ? <StatusBadge tone={outcome.tone} label={t(outcome.label, { context: OUTCOME_CONTEXT })} /> : null}
-          {turn.isTruncated ? <Tag size="sm">{t("truncated branch")}</Tag> : null}
-          <span className="ml-auto flex items-center gap-2 font-semibold text-foreground tabular-nums">
-            {totals.durationMs !== null && !turn.isRunning ? <span>{format.duration(totals.durationMs)}</span> : null}
-            {isDebug && totals.costInUsd !== null ? <span>{formatCost(totals.costInUsd)}</span> : null}
-            {isDebug && tokens > 0 ? <span>{t("%count% tokens", { replacements: { count: formatAgentInspectCount(tokens, locale) } })}</span> : null}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-4 py-3 text-xs text-muted-foreground sm:px-5" data-slot="agent-inspect-turn-head">
+        <span className="text-sm font-bold text-foreground">{t("Turn %number%", { replacements: { number: turn.turnNumber } })}</span>
+        {turn.isRunning ? <LiveDot label={t("A turn runs right now")} /> : null}
+        {startedAt !== null ? <span className="tabular-nums">{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(startedAt)}</span> : null}
+        {isDebug && modelLabel ? (
+          <span title={totals.modelName ?? undefined}>
+            {modelLabel}
+            {totals.effort ? ` · ${describeTraceEffort(totals.effort) ?? totals.effort}` : ""}
           </span>
-        </div>
-
-        {timeline !== null && timeline.segments.length > 0 ? (
-          <div className="relative h-3 overflow-hidden rounded-md bg-muted" role="group" aria-label={t("Where the time of the turn went")} data-slot="agent-turn-timeline">
-            {timeline.segments.map((segment) => (
-              <button
-                key={segment.key}
-                type="button"
-                className={cn("absolute inset-y-0.5 rounded-sm hover:brightness-90 focus-visible:outline-2 focus-visible:outline-ring", TIMELINE_SEGMENT_CLASS_NAMES[segment.kind])}
-                style={{ left: `${segment.leftPercent}%`, width: `${segment.widthPercent}%` }}
-                title={`${segment.label} · ${format.duration(segment.durationMs)}`}
-                aria-label={`${segment.label} · ${format.duration(segment.durationMs)}`}
-                onClick={() => openStepDetail(segment.stepId)}
-              />
-            ))}
-          </div>
         ) : null}
-
-        {turn.turnMessageId !== null || initiatorMessage !== null || turn.initiatorTextExcerpt ? (
-          <MessageRow author={author} aside={turn.initiatorAuthor === "SIGNAL" && initiatorSignalSource ? <Tag size="sm">{initiatorSignalSource}</Tag> : undefined}>
-            {initiatorMessage !== null ? (
-              <MessageText
-                messageId={initiatorMessage.messageId ?? turn.turnMessageId}
-                text={initiatorMessage.text}
-                textChars={initiatorMessage.textChars}
-                isCut={initiatorMessage.isTextCut}
-                asMarkdown={false}
-              />
-            ) : (
-              // A server that sends no texts: the start of the message, as the trace always carried it.
-              <p className="whitespace-pre-wrap break-words">
-                {turn.initiatorTextExcerpt ?? ""}
-                {(turn.initiatorTextExcerpt ?? "").length >= 280 ? <span className="text-muted-foreground"> …</span> : null}
-              </p>
-            )}
-            {isDebug && ((actions !== null && turn.initiatorMessageIndex !== null && !turn.isTruncated) || (openEvalCase && turn.turnMessageId !== null)) ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {actions !== null && turn.initiatorMessageIndex !== null && !turn.isTruncated ? (
-                  <InspectActionButton
-                    icon={<GitBranch aria-hidden />}
-                    onClick={() => actions.truncateFrom(turn.initiatorMessageIndex as number, t("turn %number%", { replacements: { number: turn.turnNumber } }))}
-                    disabled={!actions.writesAllowed}
-                    title={actions.writesAllowed ? undefined : t("Writes are locked in this environment.")}
-                    testId="agent-inspect-truncate-turn"
-                  >
-                    {t("Truncate from this turn")}
-                  </InspectActionButton>
-                ) : null}
-                {canRunAgain ? (
-                  <InspectActionButton
-                    icon={<RotateCcw aria-hidden />}
-                    onClick={() =>
-                      actions.openDrive({
-                        truncateFromIndex: turn.initiatorMessageIndex as number,
-                        truncateLabel: t("turn %number%", { replacements: { number: turn.turnNumber } }),
-                        initialMessage: initiatorText ?? "",
-                      })
-                    }
-                    disabled={!actions.writesAllowed}
-                    title={
-                      actions.writesAllowed
-                        ? t("Truncates from this turn and sends its message again; the model and the run settings can be changed first.")
-                        : t("Writes are locked in this environment.")
-                    }
-                    testId="agent-inspect-retry-turn"
-                  >
-                    {t("Run this turn again")}
-                  </InspectActionButton>
-                ) : null}
-                {openEvalCase && turn.turnMessageId !== null ? (
-                  <InspectActionButton icon={<ClipboardCheck aria-hidden />} onClick={() => openEvalCase(turn.turnMessageId as number)} testId="agent-inspect-save-eval-case">
-                    {t("Save as evaluation case")}
-                  </InspectActionButton>
-                ) : null}
-              </div>
-            ) : null}
-          </MessageRow>
+        {counts.length > 0 ? <span>{counts.join(" · ")}</span> : null}
+        {isStoppedByOwner ? (
+          <span className="inline-flex items-center gap-1" data-testid="agent-inspect-turn-stopped">
+            <CircleStop className="size-3.5" aria-hidden />
+            {t("stopped by the owner")}
+          </span>
         ) : null}
+        {outcome ? <StatusBadge tone={outcome.tone} label={t(outcome.label, { context: OUTCOME_CONTEXT })} /> : null}
+        {turn.isTruncated ? <Tag size="sm">{t("truncated branch")}</Tag> : null}
+        <span className="ml-auto flex items-center gap-2 font-semibold text-foreground tabular-nums">
+          {totals.durationMs !== null && !turn.isRunning ? <span>{format.duration(totals.durationMs)}</span> : null}
+          {isDebug && totals.costInUsd !== null ? <span>{formatCost(totals.costInUsd)}</span> : null}
+          {isDebug && tokens > 0 ? <span>{t("%count% tokens", { replacements: { count: formatAgentInspectCount(tokens, locale) } })}</span> : null}
+        </span>
+      </div>
+      <CardContent className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(0,1fr)_13rem]">
+        <div className="flex min-w-0 flex-col gap-3" data-slot="agent-inspect-turn-body">
+          {timeline !== null && timeline.segments.length > 0 ? (
+            <div className="relative h-3 overflow-hidden rounded-md bg-muted" role="group" aria-label={t("Where the time of the turn went")} data-slot="agent-turn-timeline">
+              {timeline.segments.map((segment) => (
+                <button
+                  key={segment.key}
+                  type="button"
+                  className={cn("absolute inset-y-0.5 rounded-sm hover:brightness-90 focus-visible:outline-2 focus-visible:outline-ring", TIMELINE_SEGMENT_CLASS_NAMES[segment.kind])}
+                  style={{ left: `${segment.leftPercent}%`, width: `${segment.widthPercent}%` }}
+                  title={`${segment.label} · ${format.duration(segment.durationMs)}`}
+                  aria-label={`${segment.label} · ${format.duration(segment.durationMs)}`}
+                  onClick={() => openStepDetail(segment.stepId)}
+                />
+              ))}
+            </div>
+          ) : null}
 
-        {segments.map((segment, position) => {
-          const isLastSegment = position === segments.length - 1;
-          const interimStep = segment.interimStep;
-          return (
-            <div key={segment.key} className="flex flex-col gap-3" data-slot="agent-inspect-turn-segment">
-              {interimStep !== null ? (
-                <MessageRow
-                  author={agentDisplayName}
-                  isAgent
-                  aside={
-                    <>
-                      <span className="text-[11px] text-muted-foreground" title={t("The assistant wrote this text and went on with the steps below.")}>
-                        {t("before the next steps", { context: "agent-turn-interim" })}
-                      </span>
-                      {contextButtonOf(interimStep.messageId)}
-                    </>
-                  }
-                >
-                  <MessageText
+          {isOwnerInitiator && initiatorMessage !== null && !initiatorMessage.isTextCut ? (
+            <InspectOwnerMessage
+              text={initiatorMessage.text}
+              messageId={initiatorMessage.messageId ?? turn.turnMessageId}
+              agentDisplayName={agentDisplayName}
+              isDebug={isDebug}
+              footer={initiatorActions !== null ? <div className="flex justify-end">{initiatorActions}</div> : undefined}
+            />
+          ) : turn.turnMessageId !== null || initiatorMessage !== null || turn.initiatorTextExcerpt ? (
+            <MessageRow author={author} aside={turn.initiatorAuthor === "SIGNAL" && initiatorSignalSource ? <Tag size="sm">{initiatorSignalSource}</Tag> : undefined}>
+              {initiatorMessage !== null ? (
+                <MessageText
+                  messageId={initiatorMessage.messageId ?? turn.turnMessageId}
+                  text={initiatorMessage.text}
+                  textChars={initiatorMessage.textChars}
+                  isCut={initiatorMessage.isTextCut}
+                  asMarkdown={false}
+                />
+              ) : (
+                // A server that sends no texts: the start of the message, as the trace always carried it.
+                <p className="whitespace-pre-wrap break-words">
+                  {turn.initiatorTextExcerpt ?? ""}
+                  {(turn.initiatorTextExcerpt ?? "").length >= 280 ? <span className="text-muted-foreground"> …</span> : null}
+                </p>
+              )}
+              {initiatorActions}
+            </MessageRow>
+          ) : null}
+
+          {segments.map((segment, position) => {
+            const isLastSegment = position === segments.length - 1;
+            const interimStep = segment.interimStep;
+            return (
+              <div key={segment.key} className="flex flex-col gap-3" data-slot="agent-inspect-turn-segment">
+                {interimStep !== null ? (
+                  <InspectAnswer
                     messageId={interimStep.messageId}
                     text={interimStep.assistantText ?? ""}
                     textChars={interimStep.assistantTextChars}
                     isCut={interimStep.isAssistantTextCut}
-                    asMarkdown
+                    meta={
+                      <>
+                        <span className="text-[11px] text-muted-foreground" title={t("The assistant wrote this text and went on with the steps below.")}>
+                          {t("before the next steps", { context: "agent-turn-interim" })}
+                        </span>
+                        {contextButtonOf(interimStep.messageId)}
+                      </>
+                    }
                   />
-                </MessageRow>
-              ) : null}
-              <div className="sm:pl-[144px]">
-                {isLastSegment && compactionSteps.length > 0 && viewMode !== "verbose" ? (
-                  <div className="mb-2 flex flex-col gap-1.5">
-                    {compactionSteps.map((step) => (
-                      <CompactionNodeLine key={step.key} node={step.compactionNode as AgentInspectCompactionNode} />
-                    ))}
-                  </div>
                 ) : null}
-                <AgentTraceFrame frameAttributes={frameAttributes} data-testid="agent-inspect-turn-steps">
-                  <ToolStepGroup
-                    steps={segment.steps}
-                    viewMode={viewMode}
-                    durationMs={isLastSegment ? totals.durationMs : null}
-                    isRunning={isLastSegment && turn.isRunning}
-                    host={stepHost}
-                    summary={
-                      isLastSegment && (turn.totals.commandCount > 0 || turn.totals.fileCount > 0) ? (
-                        <FileChangesSummary
-                          commandCount={turn.totals.commandCount}
-                          fileCount={turn.totals.fileCount}
-                          linesAdded={turn.totals.linesAdded}
-                          linesRemoved={turn.totals.linesRemoved}
-                        />
-                      ) : undefined
-                    }
-                    metaLine={
-                      isLastSegment ? (
-                        <TurnMetaLine
-                          {...totals}
-                          modelLabel={modelLabel}
-                          onOpenContext={contextMessageId !== null && canReadModelContext ? () => openModelContext(contextMessageId, "composition") : undefined}
-                          formatCost={formatCost}
-                          linkComponent={linkComponent}
-                        />
-                      ) : undefined
-                    }
-                  />
-                  {isLastSegment && debugSwitches !== null && debugSwitches.skills && loadedSkills !== null && loadedSkills.length > 0 ? (
-                    <LoadedSkillsDisclosure skills={loadedSkills} className="mt-2" />
+                <div>
+                  {isLastSegment && compactionSteps.length > 0 && viewMode !== "verbose" ? (
+                    <div className="mb-2 flex flex-col gap-1.5">
+                      {compactionSteps.map((step) => (
+                        <CompactionNodeLine key={step.key} node={step.compactionNode as AgentInspectCompactionNode} />
+                      ))}
+                    </div>
                   ) : null}
-                </AgentTraceFrame>
+                  <AgentTraceFrame frameAttributes={frameAttributes} data-testid="agent-inspect-turn-steps">
+                    <ToolStepGroup
+                      steps={segment.steps}
+                      viewMode={viewMode}
+                      durationMs={isLastSegment ? totals.durationMs : null}
+                      isRunning={isLastSegment && turn.isRunning}
+                      host={stepHost}
+                      summary={
+                        isLastSegment && (turn.totals.commandCount > 0 || turn.totals.fileCount > 0) ? (
+                          <FileChangesSummary
+                            commandCount={turn.totals.commandCount}
+                            fileCount={turn.totals.fileCount}
+                            linesAdded={turn.totals.linesAdded}
+                            linesRemoved={turn.totals.linesRemoved}
+                          />
+                        ) : undefined
+                      }
+                      metaLine={
+                        isLastSegment ? (
+                          <TurnMetaLine
+                            {...totals}
+                            modelLabel={modelLabel}
+                            onOpenContext={contextMessageId !== null && canReadModelContext ? () => openModelContext(contextMessageId, "composition") : undefined}
+                            formatCost={formatCost}
+                            linkComponent={linkComponent}
+                          />
+                        ) : undefined
+                      }
+                    />
+                    {isLastSegment && debugSwitches !== null && debugSwitches.skills && loadedSkills !== null && loadedSkills.length > 0 ? (
+                      <LoadedSkillsDisclosure skills={loadedSkills} className="mt-2" />
+                    ) : null}
+                  </AgentTraceFrame>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
 
-        {queuedMessages.map((message, position) => (
-          <QueuedMessageRow key={message.messageId ?? `queued-${position}`} message={message} ownerLabel={ownerLabel} turnNumber={turn.turnNumber} />
-        ))}
-        {answers.map((answer, position) => (
-          <MessageRow
-            key={answer.messageId ?? `answer-${position}`}
-            author={agentDisplayName}
-            isAgent
-            aside={
+          {isNewest && !turn.isTruncated ? (
+            <ReadOnlyTurnActivity
+              client={transcriptClient}
+              conversationId={conversationId}
+              runStatus={turn.isRunning ? "running" : "idle"}
+              signalVersion={liveVersion}
+              agentName={agentDisplayName}
+              startedAt={turn.startedAt}
+            />
+          ) : null}
+          {queuedMessages.map((message, position) => (
+            <QueuedMessageRow key={message.messageId ?? `queued-${position}`} message={message} ownerLabel={ownerLabel} turnNumber={turn.turnNumber} />
+          ))}
+          {widgetRowIds.map((messageId) => (
+            <WidgetRowMessage key={`widget-${messageId}`} messageId={messageId} />
+          ))}
+          {answers.map((answer, position) => (
+            <InspectAnswer
+              key={answer.messageId ?? `answer-${position}`}
+              messageId={answer.messageId}
+              text={answer.text}
+              textChars={answer.textChars}
+              isCut={answer.isTextCut}
+              meta={
+                answer.signalSource || answer.isInterim || (canReadModelContext && answer.messageId !== null) ? (
+                  <>
+                    {answer.signalSource ? (
+                      <span className="text-[11px] text-muted-foreground" title={answer.signalSource}>
+                        {t("written by the platform", { context: "agent-turn-answer" })}
+                      </span>
+                    ) : null}
+                    {answer.isInterim ? <span className="text-[11px] text-muted-foreground">{t("before the next steps", { context: "agent-turn-interim" })}</span> : null}
+                    {contextButtonOf(answer.messageId)}
+                  </>
+                ) : undefined
+              }
+            >
+              {/* the widgets render in the message itself; with Debug on their raw fields follow (AA-27) */}
+              {isDebug && shows("widgets") ? <AnswerWidgets widgets={readAnswerWidgets(answer, isDebug)} /> : null}
+            </InspectAnswer>
+          ))}
+          {answerIdsWithoutText.map((messageId) => (
+            <MessageRow key={messageId} author={agentDisplayName} isAgent aside={contextButtonOf(messageId)}>
+              <p className="text-xs text-muted-foreground">{t("Message #%id%: its text is not part of the trace read.", { replacements: { id: messageId } })}</p>
+            </MessageRow>
+          ))}
+        </div>
+        <aside className="flex flex-col gap-3 border-t pt-3 text-xs xl:border-t-0 xl:border-l xl:pt-0 xl:pl-5" aria-label={t("Facts of the turn")} data-slot="agent-inspect-turn-facts">
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t("Turn", { context: "agent-inspect-turn-facts" })}</p>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+            {modelLabel ? (
               <>
-                {answer.signalSource ? (
-                  <span className="text-[11px] text-muted-foreground" title={answer.signalSource}>
-                    {t("written by the platform", { context: "agent-turn-answer" })}
-                  </span>
-                ) : null}
-                {answer.isInterim ? <span className="text-[11px] text-muted-foreground">{t("before the next steps", { context: "agent-turn-interim" })}</span> : null}
-                {contextButtonOf(answer.messageId)}
+                <dt className="text-muted-foreground">{t("Model", { context: "agent-conversation-fact" })}</dt>
+                <dd className="min-w-0 font-semibold break-words">
+                  {modelLabel}
+                  {totals.effort ? ` · ${describeTraceEffort(totals.effort) ?? totals.effort}` : ""}
+                </dd>
               </>
-            }
-          >
-            <MessageText messageId={answer.messageId} text={answer.text} textChars={answer.textChars} isCut={answer.isTextCut} asMarkdown />
-            {shows("widgets") ? <AnswerWidgets widgets={readAnswerWidgets(answer, isDebug)} /> : null}
-          </MessageRow>
-        ))}
-        {answerIdsWithoutText.map((messageId) => (
-          <MessageRow key={messageId} author={agentDisplayName} isAgent aside={contextButtonOf(messageId)}>
-            <p className="text-xs text-muted-foreground">{t("Message #%id%: its text is not part of the trace read.", { replacements: { id: messageId } })}</p>
-          </MessageRow>
-        ))}
+            ) : null}
+            {totals.durationMs !== null && !turn.isRunning ? (
+              <>
+                <dt className="text-muted-foreground">{t("Duration", { context: "agent-inspect-turn-facts" })}</dt>
+                <dd className="font-semibold tabular-nums">{format.duration(totals.durationMs)}</dd>
+              </>
+            ) : null}
+            {isDebug && totals.costInUsd !== null ? (
+              <>
+                <dt className="text-muted-foreground">{t("Cost", { context: "agent-inspect-turn-facts" })}</dt>
+                <dd className="font-semibold tabular-nums">{formatCost(totals.costInUsd)}</dd>
+              </>
+            ) : null}
+            {isDebug && tokens > 0 ? (
+              <>
+                <dt className="text-muted-foreground">{t("Tokens", { context: "agent-inspect-turn-facts" })}</dt>
+                <dd className="font-semibold tabular-nums">{formatAgentInspectCount(tokens, locale)}</dd>
+              </>
+            ) : null}
+            <dt className="text-muted-foreground">{t("Rights", { context: "agent-inspect-turn-facts" })}</dt>
+            <dd className="min-w-0 font-semibold break-words">{ownerLabel}</dd>
+          </dl>
+          <div className="flex flex-col items-start gap-1.5">
+            {firstStepId !== null ? (
+              <button type="button" className="inline-flex items-center gap-1.5 font-semibold text-brand-emphasis hover:underline" onClick={() => openStepDetail(firstStepId)} data-testid="agent-inspect-turn-open-steps">
+                <ListTree className="size-3.5" aria-hidden />
+                {t("Show the steps", { context: "agent-inspect-turn-facts" })}
+              </button>
+            ) : null}
+            {contextMessageId !== null && canReadModelContext ? (
+              <button type="button" className="inline-flex items-center gap-1.5 font-semibold text-brand-emphasis hover:underline" onClick={() => openModelContext(contextMessageId, "composition")}>
+                <Eye className="size-3.5" aria-hidden />
+                {t("Context of this turn", { context: "agent-inspect-turn-facts" })}
+              </button>
+            ) : null}
+          </div>
+        </aside>
       </CardContent>
     </Card>
   );
@@ -912,7 +1039,7 @@ export const ConversationTurns = ({
   onFocusSearchChange,
 }: ConversationTurnsProps) => {
   const { t } = useTranslate();
-  const { api, conversationId, level, isDebug, onlySubject } = useAgentInspectScope();
+  const { api, conversationId, level, isDebug, onlySubject, transcriptClient, agentSpaceId, frameAttributes } = useAgentInspectScope();
   const subjectFilterArg = useMemo(() => subjectFilterArgOf(onlySubject), [onlySubject]);
   const [olderWindows, setOlderWindows] = useState<AgentInspectTurnWindow[]>([]);
   // The pages of older turns by what was read (level, truncated rows, window): a page of another level never mixes in.
@@ -938,6 +1065,11 @@ export const ConversationTurns = ({
     { skip: afterMessageIndex === null || !(newestTrace?.isRunLive === true || isFollowing), pollingInterval: isFollowing ? livePollingIntervalMs : 0 },
   );
   const followUpTrace = useMemo(() => (followUpQuery.currentData ? mapAgentInspectTrace(followUpQuery.currentData) : null), [followUpQuery.currentData]);
+  // a refresh (or a live signal) reads the live tail again too, so a stale tail never lies over the newest turns
+  const { refetch: refetchFollowUp, isUninitialized: isFollowUpUninitialized } = followUpQuery as typeof followUpQuery & { isUninitialized?: boolean };
+  useEffect(() => {
+    if (refreshCount > 0 && isFollowUpUninitialized === false) void refetchFollowUp();
+  }, [refreshCount, refetchFollowUp, isFollowUpUninitialized]);
   const isRunLive = followUpTrace ? followUpTrace.isRunLive : newestTrace?.isRunLive === true;
   useEffect(() => setIsFollowing(isRunLive && livePollingIntervalMs > 0), [isRunLive, livePollingIntervalMs]);
 
@@ -1005,6 +1137,7 @@ export const ConversationTurns = ({
   if (trace.turns.length === 0) return <StatusCallout tone="info" title={t("No turn yet")} description={t("The conversation holds no message that started a turn.")} />;
 
   return (
+    <ConversationTranscriptScope client={transcriptClient} conversationId={conversationId} agentSpaceKey={agentSpaceId} frameAttributes={frameAttributes}>
     <div className="flex flex-col gap-3" data-testid="agent-inspect-turns" data-level={level} data-has-older-turns={trace.hasOlderTurns ? "true" : "false"}>
       {olderWindows.map((window) => (
         <OlderTurnsLoader key={pageKeyOf(window)} window={window} includeTruncated={includeTruncated} onLoaded={addOlderPage} />
@@ -1029,9 +1162,11 @@ export const ConversationTurns = ({
           </span>
         </div>
       ) : null}
-      {trace.turns.map((turn) => (
+      {trace.turns.map((turn, position) => (
         <TurnCard
           key={turn.turnNumber}
+          isNewest={position === trace.turns.length - 1}
+          liveVersion={refreshCount}
           turn={turn}
           viewMode={viewMode}
           debugSwitches={isDebug ? debugSwitches : null}
@@ -1048,5 +1183,6 @@ export const ConversationTurns = ({
         </p>
       ) : null}
     </div>
+    </ConversationTranscriptScope>
   );
 };

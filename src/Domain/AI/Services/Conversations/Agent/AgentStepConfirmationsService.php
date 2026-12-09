@@ -984,6 +984,50 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         return $openStepConfirmations instanceof AgentStepConfirmations ? $openStepConfirmations : AgentStepConfirmations::newInstance();
     }
 
+    /**
+     * One stored step of a conversation as it is stored, for a reader that only looks (an admin's inspection, the
+     * transcript of a chat connection): read with the rights lifted, nothing claimed, expired or failed on the way (the
+     * owner's read does that). Null when the step does not exist or belongs to another conversation.
+     */
+    public function findStepOfConversation(int $aiConversationId, int $stepConfirmationId): ?AgentStepConfirmation
+    {
+        $agentStepConfirmation = $this->findIgnoringRights($stepConfirmationId);
+        if (!$agentStepConfirmation instanceof AgentStepConfirmation || ($agentStepConfirmation->aiConversationId ?? null) !== $aiConversationId) {
+            return null;
+        }
+        return $agentStepConfirmation;
+    }
+
+    /**
+     * The steps of a conversation whose approval card was posted as `$cardMessageId` on the connection (the chat
+     * transcript joins a card row with its step); null when none.
+     */
+    public function findStepOfChatCard(int $aiConversationId, int $agentConnectionId, string $cardMessageId): ?AgentStepConfirmation
+    {
+        if ($cardMessageId === '') {
+            return null;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentStepConfirmations::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', $aiConversationId)
+                ->orderBy("$alias.id", 'DESC')
+                ->setMaxResults(200);
+            $agentStepConfirmations = $repository->find($queryBuilder, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        foreach ($agentStepConfirmations?->getElements() ?? [] as $agentStepConfirmation) {
+            $chatCard = $agentStepConfirmation->chatCard ?? null;
+            if ($chatCard !== null && $chatCard->agentConnectionId === $agentConnectionId && $chatCard->messageId === $cardMessageId) {
+                return $agentStepConfirmation;
+            }
+        }
+        return null;
+    }
+
     public function findIgnoringRights(int $stepConfirmationId): ?AgentStepConfirmation
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();

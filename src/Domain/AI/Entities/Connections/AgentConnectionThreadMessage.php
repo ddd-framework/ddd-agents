@@ -130,6 +130,13 @@ class AgentConnectionThreadMessage extends Entity
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?int $conversationMessageIndex = null;
 
+    /**
+     * @var int|null The stored step a chat answer (`STEP_APPROVED` / `STEP_CANCELLED`) answered; null for every other
+     *     row and for answers recorded before the column existed
+     */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?int $stepConfirmationId = null;
+
     /** @var string|null The text as written (untrusted), capped */
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]

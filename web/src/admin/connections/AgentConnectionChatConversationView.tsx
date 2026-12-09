@@ -2,8 +2,15 @@ import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusBadge } from "@mgamadeus/ddd-admin-ui/list";
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, cn, SegmentedControl, useLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
-import { Check, Clock, ExternalLink, FileText, Hash, History, Image as ImageIcon, Reply, Settings2, User } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { Check, Clock, ExternalLink, FileText, Hash, History, Image as ImageIcon, ListTree, Reply, Settings2, User } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AdminConversationTranscriptMessage as ConversationTranscriptMessage, AdminConversationTranscriptScope as ConversationTranscriptScope } from "../conversations/lazy-transcript";
+import { createReadOnlyConversationClient } from "../../chat/transcript/read-only-conversation-client";
+import { LiveDot } from "../conversations/inspect-parts";
+import { useInspectLiveSignal } from "../conversations/use-inspect-live-signal";
+import { isAgentConnectionChatAnswerFoldedIntoCard } from "./agent-connection-chat-read-client";
+import { ReadOnlyTurnActivity } from "../conversations/ReadOnlyTurnActivity";
+import { ReadOnlyViewNote } from "../conversations/ReadOnlyViewNote";
 import { wireElementsOf } from "../wire/admin-wire";
 import {
   AGENT_CONNECTION_CHAT_DECIDED_BY_LABEL,
@@ -34,12 +41,22 @@ import {
 import { agentConnectionWatchCooldownOf, findAgentConnectionAddressOf } from "./agent-connection-slack";
 import type { AgentConnectionsApi } from "./agent-connections-api";
 import { useAgentConnectionsContext } from "./agent-connections-context";
-import type { AgentConnectionChatConversationSummary, AgentConnectionChatFile, AgentConnectionChatMessage, AgentConnectionChatTurnTrace, AgentConnectionSummary } from "./agent-connections-types";
+import type {
+  AgentConnectionChatConversationSummary,
+  AgentConnectionChatFile,
+  AgentConnectionChatMessage,
+  AgentConnectionChatMessageRendering,
+  AgentConnectionChatTurnTrace,
+  AgentConnectionSummary,
+} from "./agent-connections-types";
 import { AGENT_CONNECTION_CHAT_LIST_LIMIT, AGENT_CONNECTION_CHAT_POLLING_MS } from "./AgentConnectionChatConversationsTab";
 import { AgentConnectionChatAgentAvatar, AgentConnectionChatChannelChip, AgentConnectionChatPeople, AgentConnectionChatPersonDisc, useAgentConnectionChatTimeFormat } from "./AgentConnectionChatParts";
 
 /** Stands in for the detail of an api object without it. */
 const NO_CONVERSATION_QUERY: NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationQuery"]> = () => ({ isLoading: false, isFetching: false, isSuccess: false, isError: false, refetch: () => undefined });
+
+/** How often the transcript is read while a turn runs and no change signal follows it. */
+export const AGENT_CONNECTION_CHAT_RUNNING_POLLING_MS = 4000;
 
 /** Stands in for the channel conversations of an api object without them. */
 const NO_CHANNEL_CONVERSATIONS_QUERY: NonNullable<AgentConnectionsApi["useAgentConnectionChatChannelConversationsQuery"]> = () => ({ isLoading: false, isFetching: false, isSuccess: false, isError: false, refetch: () => undefined });
@@ -220,8 +237,13 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
   const { time, moment } = useAgentConnectionChatTimeFormat();
   const connectionId = connection.connectionId;
   const useConversation = api.useAgentConnectionChatConversationQuery ?? NO_CONVERSATION_QUERY;
-  const query = useConversation({ connectionId, conversationId }, { pollingInterval: AGENT_CONNECTION_CHAT_POLLING_MS });
+  const [pollingInterval, setPollingInterval] = useState(AGENT_CONNECTION_CHAT_POLLING_MS);
+  const query = useConversation({ connectionId, conversationId }, { pollingInterval });
   const summary = query.data?.conversation ?? null;
+  const aiConversationId = query.data?.aiConversationId ?? summary?.aiConversationId ?? null;
+  const isRunning = query.data?.isRunning === true;
+  const renderings = useMemo(() => wireElementsOf(query.data?.renderings), [query.data]);
+  const renderingOfMessage = useMemo(() => new Map(renderings.map((rendering) => [rendering.threadMessageId, rendering])), [renderings]);
   const scope = summary !== null ? agentConnectionChatScopeOf(summary) : "CHANNEL";
   const useChannelConversations = api.useAgentConnectionChatChannelConversationsQuery ?? NO_CHANNEL_CONVERSATIONS_QUERY;
   const channelQuery = useChannelConversations({ connectionId, channelId: summary?.channelId ?? "", limit: AGENT_CONNECTION_CHAT_LIST_LIMIT }, { skip: summary === null || scope !== "CHANNEL" });
@@ -233,8 +255,33 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
   const traceId = `agent-connection-chat-trace-${conversationId}`;
 
   const messages = useMemo(() => wireElementsOf(query.data?.messages), [query.data]);
+  // The transcript's read-only client: the host's (its change signal); the cards read who, when and how from the stored step.
+  const describeAnswerVia = useCallback(
+    (answeredVia: string | null) => {
+      if (answeredVia === null) return null;
+      const viaLabel = AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL[answeredVia];
+      const via = viaLabel !== undefined ? t(viaLabel, { context: "agent-connection-chat-step-answer-via" }) : null;
+      return via !== null ? t("in Slack · %via%", { context: "agent-connection-chat-step-answer", replacements: { via } }) : t("in Slack", { context: "agent-connection-chat-step-answer" });
+    },
+    [t],
+  );
+  const transcriptClient = useMemo(
+    () => (aiConversationId !== null ? chat.buildTranscriptClient?.({ connectionId, conversationId, aiConversationId, describeAnswerVia }) : undefined) ?? createReadOnlyConversationClient({}),
+    [chat, connectionId, conversationId, aiConversationId, describeAnswerVia],
+  );
+  // Live: the agent conversation's change signal reads the transcript again; without it a running turn reads at a short interval.
+  const { liveState, signalCount } = useInspectLiveSignal(transcriptClient, aiConversationId ?? 0);
+  const isLive = liveState === "live" && aiConversationId !== null;
+  const { refetch } = query;
+  useEffect(() => {
+    if (signalCount > 0) void refetch();
+  }, [signalCount, refetch]);
+  useEffect(() => setPollingInterval(isRunning && !isLive ? AGENT_CONNECTION_CHAT_RUNNING_POLLING_MS : AGENT_CONNECTION_CHAT_POLLING_MS), [isRunning, isLive]);
   const turns = useMemo(() => wireElementsOf(query.data?.turns), [query.data]);
   const entries = useMemo(() => buildAgentConnectionChatTranscript(messages, turns), [messages, turns]);
+  // the end of the transcript ("To the newest") and when the running turn started (its trigger, the newest one)
+  const newestAnchorRef = useRef<HTMLDivElement>(null);
+  const runningSince = isRunning ? ([...messages].reverse().find((message) => message.triggersTurn === true)?.postedAt ?? null) : null;
   // the newest message that started a turn is selected until the reader picks another
   useEffect(() => {
     if (selectedPosition !== null && selectedPosition < entries.length) return;
@@ -263,7 +310,11 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
   const slackHref = safeAgentConnectionChatHref(firstMessage?.permalink) ?? (scope !== "DIRECT" ? agentConnectionSlackChannelHref(summary.channelId) : null);
   const title = summary.title ?? (scope === "DIRECT" ? t("Direct message", { context: "agent-connection-chat" }) : t("Conversation with %agentName%", { context: "agent-connection-chat", replacements: { agentName } }));
   const selected = entries.find((entry) => entry.position === selectedPosition) ?? null;
-  const shownEntries = entries.filter((entry) => isAgentConnectionChatMessageShown(entry.message, filter));
+  const shownEntries = entries.filter(
+    (entry) =>
+      isAgentConnectionChatMessageShown(entry.message, filter) &&
+      !isAgentConnectionChatAnswerFoldedIntoCard(entry.message, entry.message.id != null ? (renderingOfMessage.get(Number(entry.message.id)) ?? null) : null),
+  );
   const answers = summary.answersPosted ?? 0;
   const files = summary.filesTaken ?? 0;
   const channelChip = <AgentConnectionChatChannelChip label={summary.channelLabel} channelId={summary.channelId} className="text-foreground" />;
@@ -314,7 +365,16 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
         </TranscriptEvent>,
       );
     }
-    rows.push(<TranscriptMessage key={`message-${entry.position}`} entry={entry} entries={entries} isSelected={entry.position === selectedPosition} onSelect={() => selectMessage(entry.position)} />);
+    rows.push(
+      <TranscriptMessage
+        key={`message-${entry.position}`}
+        entry={entry}
+        entries={entries}
+        rendering={entry.message.id != null ? (renderingOfMessage.get(Number(entry.message.id)) ?? null) : null}
+        isSelected={entry.position === selectedPosition}
+        onSelect={() => selectMessage(entry.position)}
+      />,
+    );
   }
   if (filter === "all") {
     for (const thread of pendingThreads) if (opened !== null && (agentConnectionChatDateOf(thread.openedAt)?.getTime() ?? 0) >= opened.getTime()) rows.push(threadEvent(thread));
@@ -341,6 +401,16 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {isLive || isRunning ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs"
+              data-testid="agent-connection-chat-live"
+              title={t("New messages and steps appear here without a refresh.", { context: "agent-connection-chat" })}
+            >
+              <LiveDot label={t("Live", { context: "agent-connection-chat" })} />
+              <span className="font-semibold">{isRunning ? t("%agentName% is working", { context: "agent-connection-chat", replacements: { agentName } }) : t("Live", { context: "agent-connection-chat" })}</span>
+            </span>
+          ) : null}
           <span className="inline-flex items-center gap-1.5">
             <StatusBadge value={summary.state} map={AGENT_CONNECTION_CHAT_STATE} />
             {cooldownEnd !== null && <span className="text-xs text-muted-foreground">{t("ends %time%", { context: "agent-connection-chat", replacements: { time: time(cooldownEnd) } })}</span>}
@@ -387,9 +457,28 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1 rounded-xl border p-3 sm:p-4">
+          <ConversationTranscriptScope client={transcriptClient} conversationId={aiConversationId ?? 0} agentSpaceKey={summary.agentSpaceId ?? undefined} frameAttributes={chat.transcriptFrameAttributes}>
           <div className="flex flex-col gap-2.5">
             {filter === "all" && <TranscriptEvent icon={scope === "DIRECT" ? <User /> : <Hash />}>{startLine}</TranscriptEvent>}
             {rows.length === 0 ? <p className="p-2 text-sm text-muted-foreground">{t("Nothing to show with this filter.", { context: "agent-connection-chat" })}</p> : rows}
+            {filter === "all" && aiConversationId !== null ? (
+              <ReadOnlyTurnActivity
+                client={transcriptClient}
+                conversationId={aiConversationId}
+                runStatus={isRunning ? "running" : "idle"}
+                signalVersion={signalCount}
+                agentName={agentName}
+                startedAt={runningSince}
+              />
+            ) : null}
+            {isRunning ? (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite" data-testid="agent-connection-chat-live-tail">
+                <LiveDot label={t("Live", { context: "agent-connection-chat" })} />
+                {t("Live: new messages and steps appear by themselves. The answer of %agentName% stands in Slack once the turn is done.", { context: "agent-connection-chat", replacements: { agentName } })}
+              </p>
+            ) : null}
+            <div ref={newestAnchorRef} aria-hidden />
+
             {filter === "all" && cooldownEnd !== null && (
               <TranscriptEvent icon={<Clock />} tone="cooldown">
                 {t("Cooldown runs: ends at %time% unless %agentName% writes or is mentioned before", { context: "agent-connection-chat", replacements: { time: time(cooldownEnd), agentName } })}
@@ -399,9 +488,20 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
               <TranscriptEvent icon={<Clock />}>{t("Conversation ended %time%", { context: "agent-connection-chat", replacements: { time: moment(summary.endedAt ?? summary.lastAgentActivityAt) } })}</TranscriptEvent>
             )}
           </div>
+          </ConversationTranscriptScope>
         </div>
         {selected !== null && <Trace id={traceId} entry={selected} entries={entries} summary={summary} />}
       </div>
+      <ReadOnlyViewNote
+        ownerName={null}
+        isLive={isLive || isRunning}
+        newestAnchorRef={newestAnchorRef}
+        description={
+          isLive || isRunning
+            ? t("You are watching live, the conversation is written in Slack.", { context: "agent-connection-chat" })
+            : t("The conversation is written in Slack.", { context: "agent-connection-chat" })
+        }
+      />
     </div>
   );
 };
@@ -409,12 +509,18 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
 interface TranscriptMessageProps {
   entry: AgentConnectionChatTranscriptEntry;
   entries: readonly AgentConnectionChatTranscriptEntry[];
+  /** How the message renders through the agent chat's renderer; null: its plain text and file chips. */
+  rendering: AgentConnectionChatMessageRendering | null;
   isSelected: boolean;
   onSelect: () => void;
 }
 
-/** One message of the transcript: avatar, name, time, its mark, the text, its files; a button that selects its trace. */
-const TranscriptMessage = ({ entry, entries, isSelected, onSelect }: TranscriptMessageProps) => {
+/**
+ * One message of the transcript: avatar, name, time, its mark, the body as the agent chat renders it (markdown, widgets
+ * read-only, pictures as tiles, the approval card with its stored answer) or its plain text and files; a click on the
+ * row (or its trace button) selects its trace.
+ */
+const TranscriptMessage = ({ entry, entries, rendering, isSelected, onSelect }: TranscriptMessageProps) => {
   const { t } = useTranslate();
   const { texts, chat } = useAgentConnectionsContext();
   const { moment } = useAgentConnectionChatTimeFormat();
@@ -442,37 +548,53 @@ const TranscriptMessage = ({ entry, entries, isSelected, onSelect }: TranscriptM
   }
   const markTone = isAgentPost ? agentConnectionChatMarkerToneClass(entry.turn !== null ? (entries.find((candidate) => candidate.turn === entry.turn && candidate.message.triggersTurn === true)?.message.marker ?? null) : null) : agentConnectionChatMarkerToneClass(message.marker);
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={isSelected}
+    <div
+      onClick={(event) => {
+        // a click inside a widget (open a picture, sort a table) stays the widget's
+        if ((event.target as HTMLElement).closest("button, a, [role=button], [data-testid=conversation-transcript-message] [tabindex]") !== null) return;
+        onSelect();
+      }}
       data-marker={message.marker ?? undefined}
+      data-selected={isSelected ? "true" : undefined}
+      data-testid="agent-connection-chat-message"
       className={cn(
-        "flex w-full gap-3 rounded-lg p-2 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring",
+        "group/message flex w-full cursor-pointer gap-3 rounded-lg p-2 text-left transition-colors hover:bg-muted/50",
         isSelected && "bg-primary/10 ring-1 ring-primary/40 hover:bg-primary/10",
         isQuiet && !isSelected && "opacity-70",
       )}
     >
       {isAgentMessage ? <AgentConnectionChatAgentAvatar /> : <AgentConnectionChatPersonDisc name={message.authorName} size="md" />}
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-semibold">{isAgentMessage ? agentName : (message.authorName ?? "—")}</span>
           <span className="text-xs text-muted-foreground">{moment(message.postedAt)}</span>
           {mark !== null && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", isAgentPost ? "bg-muted text-muted-foreground" : markTone)}>{mark}</span>}
+          <button
+            type="button"
+            onClick={onSelect}
+            aria-pressed={isSelected}
+            className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            data-testid="agent-connection-chat-message-trace"
+          >
+            <ListTree aria-hidden className="size-3.5" />
+            <span className={cn(!isSelected && "sm:sr-only sm:group-hover/message:not-sr-only")}>{t("Trace", { context: "agent-connection-chat" })}</span>
+          </button>
         </span>
-        {message.text != null && message.text !== "" ? (
+        {rendering !== null ? (
+          <ConversationTranscriptMessage role={rendering.role === "ASSISTANT" ? "ASSISTANT" : "PERSON"} text={rendering.text} messageId={rendering.aiConversationMessageId ?? undefined} className="text-sm" />
+        ) : message.text != null && message.text !== "" ? (
           <span className="text-sm break-words whitespace-pre-wrap">{message.text}</span>
         ) : message.text === undefined && !isAgentMessage && files.length === 0 ? (
           <span className="text-sm text-muted-foreground italic">{t("The text of a direct message is only shown to its person.", { context: "agent-connection-chat" })}</span>
         ) : null}
-        {files.length > 0 && (
+        {rendering === null && files.length > 0 && (
           <span className="flex flex-wrap gap-1.5">
             {files.map((file, index) => (
               <FileChip key={file.fileId ?? index} file={file} />
             ))}
           </span>
         )}
-      </span>
-    </button>
+      </div>
+    </div>
   );
 };

@@ -1,0 +1,44 @@
+// The read-only transcript (`ConversationTranscript.tsx`): the chat's own message rows outside the chat.
+@import "../../styles/spacings";
+
+.scope {
+  min-width: 0;
+  color: var(--agents-fg);
+}
+
+// One message: a flex column like the chat's row, so the owner's bubble keeps its right alignment and an answer its
+// full width.
+.message {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+// A message whose head (a chip of its origin, an author line) stands above the body.
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1;
+  margin-bottom: $x1;
+}
+
+.message[data-role="USER"] .head {
+  justify-content: flex-end;
+}
+
+// A person's message of a group chat: plain text, its files as tiles below it, left-aligned.
+.person {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.personWidgets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x1;
+  justify-content: flex-start;
+}

@@ -571,6 +571,8 @@ class AgentConnectionChatStepCardsService
         $answerMessage->authorName = $inbound->authorName;
         $answerMessage->authorAccountId = $accountId;
         $answerMessage->marker = $approves ? AgentConnectionThreadMessage::MARKER_STEP_APPROVED : AgentConnectionThreadMessage::MARKER_STEP_CANCELLED;
+        // the step it answers, by id (left out by the repository while the column is missing)
+        $answerMessage->stepConfirmationId = isset($agentStepConfirmation->id) ? (int)$agentStepConfirmation->id : null;
         $answerMessage->decidedBy = $decidedBy;
         $answerMessage->triggersTurn = false;
         $answerMessage->text = $decidedBy === AgentConnectionThreadMessage::DECIDED_BY_TEXT

@@ -35,7 +35,7 @@ import {
   resolveAgentConnectReturn,
 } from "./agent-connection-oauth";
 import type { AgentConnectionsApi } from "./agent-connections-api";
-import { AgentConnectionsProvider, type AgentConnectionsTexts, useAgentConnectionsContext } from "./agent-connections-context";
+import { type AgentConnectionsChatBindings, AgentConnectionsProvider, type AgentConnectionsTexts, useAgentConnectionsContext } from "./agent-connections-context";
 import type { AgentConnectionsResponse, AgentConnectionSummary } from "./agent-connections-types";
 import { agentConnectionChannelsOverviewOf, isAgentConnectionSlackBot } from "./agent-connection-slack";
 import { isAgentConnectionDriveScopeAsked } from "./agent-connection-drive-scope";
@@ -167,6 +167,10 @@ export interface AgentConnectionsPanelProps {
   buildConversationHref?: (aiConversationId: number) => string | null;
   /** A model's name in words in the chat conversation screens; default the stored name without its provider prefix. */
   describeModelName?: (modelName: string) => string | null;
+  /** The read-only client of a chat conversation's transcript (`AgentConnectionsChatBindings.buildTranscriptClient`). */
+  buildTranscriptClient?: AgentConnectionsChatBindings["buildTranscriptClient"];
+  /** The selector of the host's mapping of the `--agents-*` colours around a transcript. */
+  transcriptFrameAttributes?: AgentConnectionsChatBindings["transcriptFrameAttributes"];
   /** Places the parts itself (a page puts the add menu into its header). Default: stacked, the add menu above the list. */
   renderFrame?: (parts: AgentConnectionsPanelParts) => ReactNode;
   className?: string;
@@ -700,9 +704,12 @@ const PanelContent = ({
  * renewed one, a consent merged into an existing connection, a refusal, a connection the server could not share),
  * wherever it is mounted, and then removes the return parameters through the adapter.
  */
-export const AgentConnectionsPanel = ({ api, accountId, writesAllowed = true, oauth = null, surface = AGENT_CONNECTIONS_PAGE_SURFACE, texts, logos, buildConversationHref, describeModelName, ...content }: AgentConnectionsPanelProps) => {
+export const AgentConnectionsPanel = ({ api, accountId, writesAllowed = true, oauth = null, surface = AGENT_CONNECTIONS_PAGE_SURFACE, texts, logos, buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes, ...content }: AgentConnectionsPanelProps) => {
   const query = api.useAgentConnectionsQuery();
-  const chat = useMemo(() => ({ buildConversationHref, describeModelName }), [buildConversationHref, describeModelName]);
+  const chat = useMemo(
+    (): AgentConnectionsChatBindings => ({ buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes }),
+    [buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes],
+  );
   const connections = query.data?.connections ?? EMPTY_CONNECTIONS;
   const viewer = useMemo(() => ({ accountId, mayManageSystemConnections: query.data?.mayManageSystemConnections ?? false }), [accountId, query.data?.mayManageSystemConnections]);
   return (

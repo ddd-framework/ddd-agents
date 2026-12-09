@@ -59,6 +59,9 @@ use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventMode
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationDelegationBatchesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\AgentActivityLinesService;
+use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentReaderActivity;
 use DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangesService;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Dialect\SqlDialect;
@@ -1430,6 +1433,46 @@ class AgentConversationInspectService extends Service
         } finally {
             $this->endRead($liftRights);
         }
+    }
+
+    /**
+     * What a reader who only looks sees of the conversation's running turn (the inspection, the transcript of a chat
+     * connection): the step lines of the turn that starts at $turnMessageId (the newest turn when null), each with the
+     * line the owner's chat narrated and its step in words, never a narrator call; whether the turn runs; the
+     * background jobs of the tree whose end is not reported yet, without `reference`, `workspaceKey`, `outcome` and
+     * `toolCallId`.
+     *
+     * @param AIConversation $conversation a conversation the reader may read
+     * @param int|null $turnMessageId
+     * @param bool $liftRights
+     * @return AgentReaderActivity
+     */
+    public function findReaderActivity(AIConversation $conversation, ?int $turnMessageId, bool $liftRights): AgentReaderActivity
+    {
+        /** @var AIConversationMessagesService $aiConversationMessagesService */
+        $aiConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        /** @var AgentActivityLinesService $agentActivityLinesService */
+        $agentActivityLinesService = DDDService::instance()->getService(AgentActivityLinesService::class);
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        $readerActivity = AgentReaderActivity::newInstance();
+        $this->beginRead($liftRights);
+        try {
+            $conversation->messages = $aiConversationMessagesService->findTurnMessages($conversation, $turnMessageId);
+            $readerActivity->turnMessageId = $agentActivityLinesService->resolveTurnMessageId($conversation, $turnMessageId);
+            $readerActivity->elements = $agentActivityLinesService->findLinesForTurnWithoutNarrating($conversation, $readerActivity->turnMessageId);
+            $readerActivity->turnRunning = $agentActivityLinesService->isTurnRunning($conversation, $readerActivity->elements);
+            $rootConversation = $conversation->getTreeRootConversationId() === (int)($conversation->id ?? 0) ? $conversation : null;
+            $readerActivity->runningBackgroundJobs = $rootConversation !== null
+                ? $agentBackgroundJobsService->findUnreportedJobsOfRootConversation($rootConversation)
+                : AgentBackgroundJobs::newInstance();
+        } finally {
+            $this->endRead($liftRights);
+        }
+        foreach ($readerActivity->runningBackgroundJobs->getElements() as $agentBackgroundJob) {
+            $agentBackgroundJob->addPropertiesToHide('reference', 'workspaceKey', 'outcome', 'toolCallId');
+        }
+        return $readerActivity;
     }
 
     // ---- compaction nodes, context composition, sent payload ----

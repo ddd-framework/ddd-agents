@@ -5,6 +5,7 @@ import { AGENT_CONNECTION_LEVEL_HELP, AGENT_CONNECTION_LEVEL_HELP_CONTEXT, AGENT
 import type { AgentConnectionsOAuthAdapter } from "./agent-connection-oauth";
 import type { AgentConnectionLevel, AgentConnectionVisibility } from "./agent-connections-types";
 import { type AgentConnectionLogos, mergeAgentConnectionLogos } from "./connection-logos";
+import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
 
 /**
  * The texts of the connection screens a host words itself, already translated: the agent's name in the sentences, and
@@ -41,6 +42,21 @@ export interface AgentConnectionsChatBindings {
   buildConversationHref?: (aiConversationId: number) => string | null;
   /** A model's name in words (`OPENAI.GPT6_LUNA` → "GPT-6 Luna"); `null` = the package's fallback. */
   describeModelName?: (modelName: string) => string | null;
+  /**
+   * The read-only client of one chat conversation's transcript (`createAgentConnectionChatReadClient`, with the host's
+   * change signal): the messages render through the agent chat's renderer and the approval cards read their stored
+   * step through it; with its `subscribeToConversationChanges` the conversation follows live. Absent: the messages
+   * still render, a card that reads shows that it cannot be read here, the screen reads at an interval.
+   */
+  buildTranscriptClient?: (args: {
+    connectionId: number;
+    conversationId: number;
+    aiConversationId: number;
+    /** Words how a step was answered in the chat, for the card's outcome line: pass it to `createAgentConnectionChatReadClient`. */
+    describeAnswerVia?: (answeredVia: string | null) => string | null;
+  }) => AgentsConversationClient;
+  /** The attributes of the element around the transcript: the selector of the host's mapping of the `--agents-*` colours. */
+  transcriptFrameAttributes?: Readonly<Record<`data-${string}`, string>>;
 }
 
 /** What every part of the connections panel reads: the api, the viewer, the rights, the host's texts, marks and adapters. */

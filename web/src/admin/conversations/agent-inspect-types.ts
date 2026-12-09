@@ -9,7 +9,7 @@ import type {
   ConversationTurnTrace,
 } from "../../contract/conversation-trace";
 import type { WireTraceTaskPlanItem } from "../../client/http/agents-http-trace-wire";
-import type { WireSet } from "../../client/http/agents-http-wire";
+import type { WireSet, WireStepConfirmationResponse } from "../../client/http/agents-http-wire";
 import type { AdminWireSet } from "../wire/admin-wire";
 
 /**
@@ -593,6 +593,28 @@ export interface AgentInspectMessageRouteArg extends AgentInspectConversationArg
 /** `GET /{id}/messages/{messageId}/text` as sent: an `AgentTraceMessage` with the whole text under `message`. */
 export interface AgentInspectMessageTextResponse {
   message?: unknown;
+}
+
+/** The step lines of an inspected conversation's turn, read-only (`GET /{id}/activity`; `mapWireConversationActivity` reads the answer). */
+export interface AgentInspectActivityArg extends AgentInspectConversationArg {
+  /** The message that started the turn the lines follow; absent: the newest turn. */
+  turnMessageId?: number | null;
+}
+
+/** One stored step of an inspected conversation (`GET /{id}/stepConfirmations/{stepConfirmationId}`). */
+export interface AgentInspectStepConfirmationArg extends AgentInspectConversationArg {
+  stepConfirmationId: number | string;
+}
+
+/** `GET /{id}/stepConfirmations/{stepConfirmationId}` as sent (`AIConversationStepConfirmationGetResponseDto`; `mapWireStepConfirmation` reads it). */
+export type AgentInspectStepConfirmationResponse = WireStepConfirmationResponse;
+
+/** `GET /{id}/realtimeToken` as sent: the read grant of the conversation's change signal. */
+export interface AgentInspectRealtimeTokenResponse {
+  token: string;
+  path: string;
+  conversationId: number;
+  expiresInSeconds: number;
 }
 
 /** A message of a turn with its text (`AgentTraceMessage`). */

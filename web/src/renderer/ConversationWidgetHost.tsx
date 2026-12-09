@@ -4,6 +4,7 @@ import { ConversationWidgetEntry } from "./conversationWidgetRegistry";
 import { ConversationWidgetFeatureGate } from "./_access/ConversationWidgetFeatureGate";
 import { readWidgetAgentSpaceKeyAttribute } from "./_agent-space/widget-agent-space-key-attribute";
 import { ConversationWidgetErrorBoundary } from "./ConversationWidgetErrorBoundary";
+import { useIsReadOnlyTranscript } from "./ConversationTranscriptReadOnlyContext";
 import { WindowedWidget } from "./WindowedWidget/WindowedWidget";
 import { WidgetRenderReportContext } from "./render-report/widget-render-report";
 import { WidgetRenderReportCollectorContext } from "./render-report/widget-render-report-collector";
@@ -52,6 +53,7 @@ export const ConversationWidgetHost = ({
 }: ConversationWidgetHostProps) => {
   const { component: Component, featureFlag, upsellTrigger } = widget;
   const renderReportCollector = useContext(WidgetRenderReportCollectorContext);
+  const isReadOnlyTranscript = useIsReadOnlyTranscript();
   // The block's offset in the message markdown (react-markdown hands every component its hast node) — its identity and
   // its document order in the render report.
   const sourceOffset = (
@@ -97,13 +99,16 @@ export const ConversationWidgetHost = ({
   // widget (the live reply, and the newest reply after a reload) is pinned — never unmounted, so its controls stay
   // and its one-shot effects don't re-fire; older widgets start from the cheap index-window guess and reveal/hide as
   // they scroll in and out. The feature gate lives INSIDE, so it only runs once the widget is actually mounted.
-  node = (
-    // Pinned on delivery as well as on controls: a just-delivered widget that lost its controls (a newer widget of the
-    // same type superseded it) must not unmount when scrolled past, or its remount re-fires the one-shot canvas open.
-    <WindowedWidget initialRevealed={!hideWidgets} pinned={interactive || justDelivered}>
-      {node}
-    </WindowedWidget>
-  );
+  // A read-only transcript (an admin's oversight) shows every widget: nothing collapses to "older content is hidden".
+  if (!isReadOnlyTranscript) {
+    node = (
+      // Pinned on delivery as well as on controls: a just-delivered widget that lost its controls (a newer widget of the
+      // same type superseded it) must not unmount when scrolled past, or its remount re-fires the one-shot canvas open.
+      <WindowedWidget initialRevealed={!hideWidgets} pinned={interactive || justDelivered}>
+        {node}
+      </WindowedWidget>
+    );
+  }
 
   // Outermost gate: widget props come from LLM output, so any throw inside the
   // widget (or its gates) must not unmount the whole chat message.

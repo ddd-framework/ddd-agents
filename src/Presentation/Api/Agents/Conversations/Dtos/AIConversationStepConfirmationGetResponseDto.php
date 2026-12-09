@@ -31,4 +31,16 @@ class AIConversationStepConfirmationGetResponseDto extends RestResponseDto
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public string $bundleHash;
+
+    /**
+     * @var string|null Who answered the step, by name: filled by a reader that only looks (an admin's inspection, the
+     *     transcript of a chat connection) where the application names the account; null in the owner's read
+     */
+    public ?string $answeredByName = null;
+
+    /**
+     * @var string|null How the step was answered where a reader knows it (a chat connection's transcript: `BUTTON` or
+     *     `TEXT` of the chat's answer); null in the owner's read
+     */
+    public ?string $answeredVia = null;
 }

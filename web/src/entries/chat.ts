@@ -250,3 +250,21 @@ export {
   type MiddleEllipsisTextProps,
 } from "../chat/phone/middle-ellipsis";
 export { AgentSidePaneSheet, type AgentSidePaneSheetProps } from "../chat/parts/AgentSidePaneSheet";
+// The read-only transcript: the chat's message rendering for a reader who only looks (an admin's inspection, the
+// transcript of a chat connection) — its frame, one message, the read-only client and the envelope of a chat turn.
+export {
+  ConversationTranscriptMessage,
+  ConversationTranscriptScope,
+  type ConversationTranscriptMessageProps,
+  type ConversationTranscriptMessageRole,
+  type ConversationTranscriptScopeProps,
+} from "../chat/transcript/ConversationTranscript";
+export { createReadOnlyConversationClient, type ReadOnlyConversationReads } from "../chat/transcript/read-only-conversation-client";
+export {
+  parseConnectionEnvelope,
+  type ConnectionEnvelope,
+  type ConnectionEnvelopeMarker,
+  type ConnectionEnvelopeMessage,
+  type ConnectionEnvelopePlace,
+} from "../chat/transcript/connection-envelope";
+export { useIsReadOnlyTranscript } from "../renderer/ConversationTranscriptReadOnlyContext";

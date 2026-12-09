@@ -16,6 +16,13 @@ use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationFilte
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationMetrics;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationSummaries;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationSummary;
+use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatMessageRendering;
+use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatMessageRenderings;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
+use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatTurnTrace;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatTurnTraces;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -39,6 +46,9 @@ class AgentConnectionChatConversationsService extends Service
 {
     /** @var int The most conversation rows one turn trace reads */
     public const int MAXIMUM_TRACE_ROWS = 2000;
+
+    /** @var int How far apart a chat answer and the stored answer of a card step may be to be the same answer */
+    public const int ANSWER_MATCH_SECONDS = 120;
 
     public function findConversations(AgentConnection $agentConnection, AgentConnectionChatConversationFilter $filter): AgentConnectionChatConversationSummaries
     {
@@ -234,6 +244,248 @@ class AgentConnectionChatConversationsService extends Service
             $turnTrace->rightsAccountId = $agentConnectionThread->openedByAccountId;
         }
         return $turnTraces;
+    }
+
+    /**
+     * How the messages of a chat conversation render in the admin's transcript (the agent chat's renderer, read-only):
+     * a person's message with files as its text and the `AttachedFiles` block; the agent's post as the conversation
+     * message it was posted from — joined by its index, else (rows written before the index was stored) by the posted
+     * text — together with the widget rows of the same turn that were not posted as text (a gallery, a table); an
+     * approval card as the `OwnerStepConfirmation` block of its step. A message without a rendering keeps its plain
+     * text. System read: the caller has checked that the account may read the connection and the conversation's text.
+     */
+    public function buildMessageRenderings(
+        AgentConnection $agentConnection,
+        AgentConnectionThread $agentConnectionThread,
+        AgentConnectionThreadMessages $agentConnectionThreadMessages
+    ): AgentConnectionChatMessageRenderings {
+        $renderings = new AgentConnectionChatMessageRenderings();
+        $aiConversationId = (int)($agentConnectionThread->aiConversationId ?? 0);
+        $assistantRowsByIndex = $aiConversationId > 0 ? $this->findAssistantTextRowsByIndex($aiConversationId) : [];
+        $usedIndexes = [];
+        $boundaryIndex = -1;
+        /** @var AgentStepConfirmation[] $cardSteps */
+        $cardSteps = [];
+        foreach ($agentConnectionThreadMessages->getElements() as $agentConnectionThreadMessage) {
+            $threadMessageId = (int)($agentConnectionThreadMessage->id ?? 0);
+            if ($threadMessageId <= 0) {
+                continue;
+            }
+            $marker = (string)($agentConnectionThreadMessage->marker ?? '');
+            if ($marker === AgentConnectionThreadMessage::MARKER_AGENT_POST) {
+                $postIndex = $this->findPostedRowIndex($agentConnectionThreadMessage, $assistantRowsByIndex, $usedIndexes, $boundaryIndex);
+                if ($postIndex === null) {
+                    continue;
+                }
+                $texts = [];
+                foreach ($assistantRowsByIndex as $rowIndex => $assistantRow) {
+                    if ($rowIndex > $boundaryIndex && $rowIndex < $postIndex && !isset($usedIndexes[$rowIndex]) && static::isUnpostedWidgetRow($assistantRow)) {
+                        $texts[] = (string)$assistantRow->message;
+                        $usedIndexes[$rowIndex] = true;
+                    }
+                }
+                $texts[] = AgentConnectionThreadRepliesService::buildPostTextOfMessage($assistantRowsByIndex[$postIndex]);
+                $usedIndexes[$postIndex] = true;
+                $boundaryIndex = $postIndex;
+                $rendering = new AgentConnectionChatMessageRendering();
+                $rendering->threadMessageId = $threadMessageId;
+                $rendering->role = AgentConnectionChatMessageRendering::ROLE_ASSISTANT;
+                $rendering->text = implode("\n\n", $texts);
+                $rendering->aiConversationMessageId = isset($assistantRowsByIndex[$postIndex]->id) ? (int)$assistantRowsByIndex[$postIndex]->id : null;
+                $rendering->conversationMessageIndex = $postIndex;
+                $renderings->add($rendering);
+                continue;
+            }
+            if ($marker === AgentConnectionThreadMessage::MARKER_STEP_CARD) {
+                $agentStepConfirmation = $aiConversationId > 0
+                    ? $this->getStepConfirmationsService()->findStepOfChatCard($aiConversationId, (int)$agentConnection->id, (string)($agentConnectionThreadMessage->externalMessageId ?? ''))
+                    : null;
+                if ($agentStepConfirmation === null) {
+                    continue;
+                }
+                $rendering = new AgentConnectionChatMessageRendering();
+                $rendering->threadMessageId = $threadMessageId;
+                $rendering->role = AgentConnectionChatMessageRendering::ROLE_ASSISTANT;
+                $rendering->text = OwnerStepConfirmationConversationWidget::forStep((int)$agentStepConfirmation->id, (string)($agentStepConfirmation->contentHash ?? ''))->buildWidgetBlock();
+                $rendering->stepConfirmationId = (int)$agentStepConfirmation->id;
+                $renderings->add($rendering);
+                $cardSteps[] = $agentStepConfirmation;
+                continue;
+            }
+            if ($marker === AgentConnectionThreadMessage::MARKER_STEP_APPROVED || $marker === AgentConnectionThreadMessage::MARKER_STEP_CANCELLED) {
+                $answeredStepConfirmationId = $this->findStepIdAnsweredByMessage($agentConnectionThreadMessage, $cardSteps);
+                if ($answeredStepConfirmationId === null) {
+                    continue;
+                }
+                $rendering = new AgentConnectionChatMessageRendering();
+                $rendering->threadMessageId = $threadMessageId;
+                $rendering->role = AgentConnectionChatMessageRendering::ROLE_USER;
+                $rendering->text = trim((string)($agentConnectionThreadMessage->text ?? ''));
+                $rendering->answersStepConfirmationId = $answeredStepConfirmationId;
+                $renderings->add($rendering);
+                continue;
+            }
+            if (($agentConnectionThreadMessage->conversationMessageIndex ?? null) !== null && ($agentConnectionThreadMessage->triggersTurn ?? false)) {
+                $boundaryIndex = max($boundaryIndex, (int)$agentConnectionThreadMessage->conversationMessageIndex);
+            }
+            $filesBlock = AgentConnectionInboundService::buildAttachedFilesBlock($agentConnectionThreadMessage);
+            if ($filesBlock === '') {
+                continue;
+            }
+            $rendering = new AgentConnectionChatMessageRendering();
+            $rendering->threadMessageId = $threadMessageId;
+            $rendering->role = AgentConnectionChatMessageRendering::ROLE_USER;
+            $rendering->text = trim((string)($agentConnectionThreadMessage->text ?? '')) . $filesBlock;
+            $rendering->conversationMessageIndex = $agentConnectionThreadMessage->conversationMessageIndex ?? null;
+            $renderings->add($rendering);
+        }
+        return $renderings;
+    }
+
+    /**
+     * The index of the conversation row an agent post was posted from: its stored index, else the first unused
+     * assistant text after the boundary whose post text is the posted text (a cut post by its start). Null when none.
+     *
+     * @param array<int, AIConversationMessage> $assistantRowsByIndex
+     * @param array<int, bool> $usedIndexes
+     */
+    protected function findPostedRowIndex(AgentConnectionThreadMessage $agentPostMessage, array $assistantRowsByIndex, array $usedIndexes, int $boundaryIndex): ?int
+    {
+        $storedIndex = $agentPostMessage->conversationMessageIndex ?? null;
+        if ($storedIndex !== null && isset($assistantRowsByIndex[(int)$storedIndex])) {
+            return (int)$storedIndex;
+        }
+        $postedText = trim((string)($agentPostMessage->text ?? ''));
+        if ($postedText === '') {
+            return null;
+        }
+        $cutMark = ' […]';
+        $isCut = str_ends_with($postedText, $cutMark);
+        $postedStart = $isCut ? mb_substr($postedText, 0, mb_strlen($postedText) - mb_strlen($cutMark)) : $postedText;
+        foreach ($assistantRowsByIndex as $rowIndex => $assistantRow) {
+            if ($rowIndex <= $boundaryIndex || isset($usedIndexes[$rowIndex])) {
+                continue;
+            }
+            $rowText = AgentConnectionThreadRepliesService::buildPostTextOfMessage($assistantRow);
+            if ($rowText === $postedText || ($isCut && str_starts_with($rowText, $postedStart))) {
+                return $rowIndex;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * How a card step was answered in the chat conversation: `BUTTON` or `TEXT` of the chat answer that matches the
+     * step ({@see self::findStepIdAnsweredByMessage()}); null when the chat holds no such answer (the step was answered
+     * elsewhere, in the agent's own chat or by mail).
+     */
+    public function findAnswerWayOfStep(AgentConnectionThread $agentConnectionThread, AgentStepConfirmation $agentStepConfirmation): ?string
+    {
+        foreach ($this->findMessagesOfThread($agentConnectionThread)->getElements() as $agentConnectionThreadMessage) {
+            $marker = (string)($agentConnectionThreadMessage->marker ?? '');
+            if ($marker !== AgentConnectionThreadMessage::MARKER_STEP_APPROVED && $marker !== AgentConnectionThreadMessage::MARKER_STEP_CANCELLED) {
+                continue;
+            }
+            if ($this->findStepIdAnsweredByMessage($agentConnectionThreadMessage, [$agentStepConfirmation]) === (int)$agentStepConfirmation->id) {
+                return (string)($agentConnectionThreadMessage->decidedBy ?? '') ?: null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The step a chat answer (`STEP_APPROVED` / `STEP_CANCELLED`) answered: the step the row names
+     * (`stepConfirmationId`, written with the answer). A row recorded before the column existed names none; for it the
+     * step is read from the stored steps of the cards posted before it: the step the answer's author answered (its
+     * stored `answeredByAccountId`) closest to the answer's time, within {@see self::ANSWER_MATCH_SECONDS}. Null when
+     * neither names a step.
+     *
+     * @param AgentStepConfirmation[] $cardSteps
+     */
+    protected function findStepIdAnsweredByMessage(AgentConnectionThreadMessage $answerMessage, array $cardSteps): ?int
+    {
+        $storedStepConfirmationId = $answerMessage->stepConfirmationId ?? null;
+        if ($storedStepConfirmationId !== null) {
+            return (int)$storedStepConfirmationId;
+        }
+        $matchedStep = $this->findStepAnsweredByStoredAnswer($answerMessage, $cardSteps);
+        return isset($matchedStep->id) ? (int)$matchedStep->id : null;
+    }
+
+    /**
+     * The fallback of {@see self::findStepIdAnsweredByMessage()} for an answer row without its step: the card step the
+     * row's author answered closest to the row's time (the step's stored answer, never the order of the rows).
+     *
+     * @param AgentStepConfirmation[] $cardSteps
+     */
+    protected function findStepAnsweredByStoredAnswer(AgentConnectionThreadMessage $answerMessage, array $cardSteps): ?AgentStepConfirmation
+    {
+        $authorAccountId = $answerMessage->authorAccountId ?? null;
+        $postedAt = $answerMessage->postedAt ?? null;
+        if ($authorAccountId === null || !$postedAt instanceof \DateTimeInterface) {
+            return null;
+        }
+        $bestStep = null;
+        $bestDistance = null;
+        foreach ($cardSteps as $cardStep) {
+            $answeredAt = $cardStep->answeredAt ?? null;
+            if (($cardStep->answeredByAccountId ?? null) !== (int)$authorAccountId || !$answeredAt instanceof \DateTimeInterface) {
+                continue;
+            }
+            $distance = abs($answeredAt->getTimestamp() - $postedAt->getTimestamp());
+            if ($distance <= static::ANSWER_MATCH_SECONDS && ($bestDistance === null || $distance < $bestDistance)) {
+                $bestStep = $cardStep;
+                $bestDistance = $distance;
+            }
+        }
+        return $bestStep;
+    }
+
+    /** A row of the agent that carries a widget block and is no approval of a step (the card row renders that one) */
+    protected static function isUnpostedWidgetRow(AIConversationMessage $assistantRow): bool
+    {
+        foreach ($assistantRow->buildWidgetBlocks()->getElements() as $widgetBlock) {
+            if ($widgetBlock->getWidgetTypeWithoutLegacySuffix() !== OwnerStepConfirmationConversationWidget::WIDGET_TYPE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The assistant's text rows of a conversation by their index, oldest first (the newest
+     * {@see self::MAXIMUM_TRACE_ROWS} rows), truncated rows left out.
+     *
+     * @return array<int, AIConversationMessage>
+     */
+    protected function findAssistantTextRowsByIndex(int $aiConversationId): array
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $conversation = AIConversation::newInstance();
+        $conversation->id = $aiConversationId;
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $messages = $aIConversationMessagesService->findNewestMessages($conversation, static::MAXIMUM_TRACE_ROWS);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        $assistantRowsByIndex = [];
+        foreach ($messages->getElements() as $message) {
+            if (!$message->isAssistantText() || ($message->truncatedAt ?? null) !== null || !isset($message->indexInConversation)) {
+                continue;
+            }
+            $assistantRowsByIndex[(int)$message->indexInConversation] = $message;
+        }
+        ksort($assistantRowsByIndex);
+        return $assistantRowsByIndex;
+    }
+
+    protected function getStepConfirmationsService(): AgentStepConfirmationsService
+    {
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        return $agentStepConfirmationsService;
     }
 
     /** @param AgentConnectionThreadMessage[] $triggerMessages */

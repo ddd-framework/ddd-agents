@@ -28,6 +28,10 @@ import type {
   AgentInspectMessageRouteArg,
   AgentInspectMessageTextResponse,
   AgentInspectMetricsResponse,
+  AgentInspectRealtimeTokenResponse,
+  AgentInspectStepConfirmationArg,
+  AgentInspectActivityArg,
+  AgentInspectStepConfirmationResponse,
   AgentInspectRunControlResponse,
   AgentInspectRunSettingsArg,
   AgentInspectRunSettingsResponse,
@@ -77,6 +81,10 @@ export interface AgentInspectApi {
   useToolCallResultQuery: ApiQueryHook<AgentInspectMessageRouteArg, AgentInspectToolCallResultResponse>;
   /** `GET /{id}/messages/{messageId}/text`: the whole text of a message the trace cut (`mapAgentInspectMessageText`). */
   useMessageTextQuery: ApiQueryHook<AgentInspectMessageRouteArg, AgentInspectMessageTextResponse>;
+  /** `GET /{id}/stepConfirmations/{stepConfirmationId}`: a stored step as it is, read-only (`mapWireStepConfirmation`). */
+  useStepConfirmationQuery: ApiQueryHook<AgentInspectStepConfirmationArg, AgentInspectStepConfirmationResponse>;
+  /** `GET /{id}/realtimeToken`: the read grant of the conversation's change signal (404 without the host's transport). */
+  useRealtimeTokenQuery: ApiQueryHook<AgentInspectConversationArg, AgentInspectRealtimeTokenResponse>;
   /** `POST /{id}/drive`: writes a message as admin and runs a turn. */
   useDriveMutation: ApiMutationHook<AgentInspectDriveArg, AgentInspectDriveResponse>;
   /** `POST /{id}/truncate`: truncates from a position. */
@@ -162,6 +170,13 @@ export const buildAgentInspectRequests = (apiPrefix: string) => {
     messageText: (arg: AgentInspectMessageRouteArg): InjectedRequest => ({
       url: `${conversationPath(arg)}/messages/${encodeURIComponent(String(arg.messageId))}/text`,
     }),
+    stepConfirmation: (arg: AgentInspectStepConfirmationArg): InjectedRequest => ({
+      url: `${conversationPath(arg)}/stepConfirmations/${encodeURIComponent(String(arg.stepConfirmationId))}`,
+    }),
+    realtimeToken: (arg: AgentInspectConversationArg): InjectedRequest => ({ url: `${conversationPath(arg)}/realtimeToken` }),
+    activity: (arg: AgentInspectActivityArg): InjectedRequest => ({
+      url: `${conversationPath(arg)}/activity${arg.turnMessageId != null ? `?turnMessageId=${encodeURIComponent(String(arg.turnMessageId))}` : ""}`,
+    }),
     drive: ({ conversationId, ...body }: AgentInspectDriveArg): InjectedRequest => post(`${conversationPath({ conversationId })}/drive`, body),
     truncate: ({ conversationId, fromIndex }: AgentInspectTruncateArg): InjectedRequest =>
       post(`${conversationPath({ conversationId })}/truncate`, { fromIndex }),
@@ -197,6 +212,9 @@ export const agentInspectEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentInspectCompactionNodes: { kind: "query", request: requests.compactionNodes, providesTags: [CONVERSATION] },
     adminUiAgentInspectToolCallResult: { kind: "query", request: requests.toolCallResult },
     adminUiAgentInspectMessageText: { kind: "query", request: requests.messageText },
+    adminUiAgentInspectStepConfirmation: { kind: "query", request: requests.stepConfirmation, providesTags: [CONVERSATION] },
+    adminUiAgentInspectRealtimeToken: { kind: "query", request: requests.realtimeToken },
+    adminUiAgentInspectActivity: { kind: "query", request: requests.activity },
     adminUiAgentInspectDrive: { kind: "mutation", request: requests.drive, invalidatesTags: CHANGED_BY_AN_ACTION },
     adminUiAgentInspectTruncate: { kind: "mutation", request: requests.truncate, invalidatesTags: CHANGED_BY_AN_ACTION },
     adminUiAgentInspectRunSettings: { kind: "mutation", request: requests.runSettings, invalidatesTags: CHANGED_BY_AN_ACTION },
@@ -231,6 +249,8 @@ export const createAgentInspectApi = ({ baseApi, apiPrefix }: CreateAgentInspect
       useCompactionNodesQuery: hookOf("adminUiAgentInspectCompactionNodes") as AgentInspectApi["useCompactionNodesQuery"],
       useToolCallResultQuery: hookOf("adminUiAgentInspectToolCallResult") as AgentInspectApi["useToolCallResultQuery"],
       useMessageTextQuery: hookOf("adminUiAgentInspectMessageText") as AgentInspectApi["useMessageTextQuery"],
+      useStepConfirmationQuery: hookOf("adminUiAgentInspectStepConfirmation") as AgentInspectApi["useStepConfirmationQuery"],
+      useRealtimeTokenQuery: hookOf("adminUiAgentInspectRealtimeToken") as AgentInspectApi["useRealtimeTokenQuery"],
       useDriveMutation: hookOf("adminUiAgentInspectDrive") as AgentInspectApi["useDriveMutation"],
       useTruncateMutation: hookOf("adminUiAgentInspectTruncate") as AgentInspectApi["useTruncateMutation"],
       useRunSettingsMutation: hookOf("adminUiAgentInspectRunSettings") as AgentInspectApi["useRunSettingsMutation"],
@@ -259,6 +279,8 @@ export interface StaticAgentInspectData extends StaticAgentInspectContextData {
   compactionNodes?: StaticAnswer<AgentInspectConversationArg, AgentInspectCompactionNodesResponse>;
   toolCallResult?: StaticAnswer<AgentInspectMessageRouteArg, AgentInspectToolCallResultResponse>;
   messageText?: StaticAnswer<AgentInspectMessageRouteArg, AgentInspectMessageTextResponse>;
+  stepConfirmation?: StaticAnswer<AgentInspectStepConfirmationArg, AgentInspectStepConfirmationResponse>;
+  realtimeToken?: StaticAnswer<AgentInspectConversationArg, AgentInspectRealtimeTokenResponse>;
   drive?: (arg: AgentInspectDriveArg) => AgentInspectDriveResponse;
   truncate?: (arg: AgentInspectTruncateArg) => AgentInspectTruncateResponse;
   runSettings?: (arg: AgentInspectRunSettingsArg) => AgentInspectRunSettingsResponse;
@@ -282,6 +304,8 @@ export const createStaticAgentInspectApi = (data: StaticAgentInspectData): Agent
   useCompactionNodesQuery: staticQueryHook((arg) => data.compactionNodes?.(arg)),
   useToolCallResultQuery: staticQueryHook((arg) => data.toolCallResult?.(arg)),
   useMessageTextQuery: staticQueryHook((arg) => data.messageText?.(arg)),
+  useStepConfirmationQuery: staticQueryHook((arg) => data.stepConfirmation?.(arg)),
+  useRealtimeTokenQuery: staticQueryHook((arg) => data.realtimeToken?.(arg)),
   useDriveMutation: staticMutationHook((arg) => data.drive?.(arg) ?? {}),
   useTruncateMutation: staticMutationHook((arg) => data.truncate?.(arg) ?? {}),
   useRunSettingsMutation: staticMutationHook((arg) => data.runSettings?.(arg) ?? {}),

@@ -101,7 +101,7 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             }
             try {
                 $sendResult = $chatAdapter->postChatMessage($chatPost);
-                $this->recordAgentPost($agentConnection, $agentConnectionThread, $chatPost, $sendResult->externalId !== '' ? $sendResult->externalId : null);
+                $this->recordAgentPost($agentConnection, $agentConnectionThread, $chatPost, $sendResult->externalId !== '' ? $sendResult->externalId : null, $messageIndex);
             } catch (Throwable $postFailure) {
                 // recorded on the connection (a revoked or expired grant sets its status); the answer stays owed and is
                 // posted after the next settled turn
@@ -164,7 +164,7 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
      * (the classifier reads it), and the post as a silent read in the other running conversations of the same
      * external thread (the other people's conversations know what the agent said).
      */
-    protected function recordAgentPost(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionChatPost $chatPost, ?string $postedMessageId): void
+    protected function recordAgentPost(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionChatPost $chatPost, ?string $postedMessageId, ?int $conversationMessageIndex = null): void
     {
         // before the DDL of 0.33 there are no counters and no transcript: the post is all there is (as in 0.32)
         /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
@@ -203,6 +203,10 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             $agentPostMessage->externalMessageId = $postedMessageId;
             $agentPostMessage->marker = $index === 0 ? AgentConnectionThreadMessage::MARKER_AGENT_POST : AgentConnectionThreadMessage::MARKER_READ_SILENT;
             $agentPostMessage->text = $chatPost->text;
+            if ($index === 0 && $conversationMessageIndex !== null) {
+                // the conversation row the post comes from: the admin's transcript renders the post through it
+                $agentPostMessage->conversationMessageIndex = $conversationMessageIndex;
+            }
             $agentPostMessage->postedAt = $postedAt;
             $agentConnectionThreadMessagesService->persistMessage($agentPostMessage);
             if ($index > 0 && !$readingThread->isEnded()) {

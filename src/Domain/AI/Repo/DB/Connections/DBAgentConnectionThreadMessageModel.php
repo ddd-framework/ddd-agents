@@ -60,6 +60,9 @@ class DBAgentConnectionThreadMessageModel extends DoctrineModel
 	#[ORM\Column(type: 'integer')]
 	public ?int $conversationMessageIndex;
 
+	#[ORM\Column(type: 'integer')]
+	public ?int $stepConfirmationId;
+
 	#[ORM\Column(type: 'string')]
 	public ?string $text;
 

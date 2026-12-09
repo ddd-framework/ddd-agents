@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationWorkedSubjectEnt
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLines;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectFilters;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSegmentCounts;
@@ -22,6 +23,8 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentAdminReadCacheService;
 use DDD\Domain\AI\Services\Conversations\Trace\AgentConversationInspectService;
 use DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService;
@@ -33,6 +36,8 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationBackgroundJobsGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationActivityGetRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationActivityGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationCompactionNodesGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationDelegationsGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationFileChangeDiffGetRequestDto;
@@ -43,7 +48,9 @@ use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMessageG
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMessageTextGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMetricsGetRequestDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMetricsGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationRealtimeTokenGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationSandboxGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationStepConfirmationGetRequestDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationsGetRequestDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationsGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationTraceGetRequestDto;
@@ -53,6 +60,7 @@ use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationWorkedSu
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileChangeDiffGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationMessageContextCompositionGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationMessageSentPayloadGetResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStepConfirmationGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationToolCallResultGetResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Summary;
 use DDD\Presentation\Base\Router\Routes\Get;
@@ -99,8 +107,11 @@ use ReflectionException;
  *
  * Override points: {@see self::throwForbiddenUnlessAgentInspectAllowed()}, {@see self::findInspectScope()},
  * {@see self::recordInspectOpen()}, {@see self::findInspectAccountLabels()},
- * {@see self::findInspectAgentSpaceLabels()}; the level: {@see AgentTraceViewPolicyService} (same-path subclass —
- * {@see self::findInspectTraceDetailLevel()} stays as a thin delegation to it, the routes no longer ask it).
+ * {@see self::findInspectAgentSpaceLabels()}, {@see self::buildInspectRealtimeTokenResponse()} (the inspector's grant of
+ * a conversation's change signal for the live transcript; refused by default); the level:
+ * {@see AgentTraceViewPolicyService} (same-path subclass — {@see self::findInspectTraceDetailLevel()} stays as a thin
+ * delegation to it, the routes no longer ask it). A stored step of the transcript (`GET
+ * /{aiConversationId}/stepConfirmations/{stepConfirmationId}`) is read behind the same gate, with who answered it.
  */
 trait AdminAgentConversationsInspectTrait
 {
@@ -682,6 +693,125 @@ trait AdminAgentConversationsInspectTrait
         $responseDto = new AdminAgentConversationMessageTextGetResponseDto();
         $responseDto->message = $agentConversationInspectService->readMessageWithWholeText($conversation, $requestDto->messageId, $options, true);
         return $responseDto;
+    }
+
+    /**
+     * One stored step of an inspected conversation, read-only: the step an `OwnerStepConfirmation` widget of an answer
+     * names, with its status, its result once run, its bundle as stored and who answered it (the account label of
+     * {@see self::findInspectAccountLabels()}). The transcript of the inspection shows it in place of the owner's Run
+     * and Discard; nothing is claimed, expired or run by this read. 404 for a conversation outside the inspector's
+     * scope and for a step of another conversation.
+     *
+     * @param AdminAgentConversationStepConfirmationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @param AgentStepConfirmationsService $agentStepConfirmationsService
+     * @return AIConversationStepConfirmationGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/stepConfirmations/{stepConfirmationId}', requirements: ['aiConversationId' => '\d+', 'stepConfirmationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Step Confirmation')]
+    public function getInspectedAgentConversationStepConfirmation(
+        AdminAgentConversationStepConfirmationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService,
+        AgentStepConfirmationsService $agentStepConfirmationsService
+    ): AIConversationStepConfirmationGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $agentStepConfirmation = $agentStepConfirmationsService->findStepOfConversation((int)$conversation->id, $requestDto->stepConfirmationId);
+        if (!$agentStepConfirmation instanceof AgentStepConfirmation) {
+            throw new NotFoundException('The step does not exist.');
+        }
+        $responseDto = new AIConversationStepConfirmationGetResponseDto();
+        $responseDto->agentStepConfirmation = $agentStepConfirmation;
+        $responseDto->bundleSteps = $agentStepConfirmationsService->findStepsOfBundle($agentStepConfirmation);
+        $responseDto->bundleHash = AgentStepConfirmation::computeBundleHash($responseDto->bundleSteps);
+        $answeredByAccountId = $agentStepConfirmation->answeredByAccountId ?? null;
+        if ($answeredByAccountId !== null) {
+            foreach ($this->findInspectAccountLabels([$answeredByAccountId])->getElements() as $accountLabel) {
+                if ($accountLabel->id === $answeredByAccountId && $accountLabel->label !== '') {
+                    $responseDto->answeredByName = $accountLabel->label;
+                }
+            }
+        }
+        return $responseDto;
+    }
+
+    /**
+     * The read grant of an inspected conversation's change signal: the inspection follows a running conversation live
+     * (run status, new steps and messages) through the same signal as the owner's chat, read-only. The transport is the
+     * application's ({@see self::buildInspectRealtimeTokenResponse()}); without it the route answers 404 and the screen
+     * falls back to reading at an interval.
+     *
+     * @param AdminAgentConversationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationRealtimeTokenGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/realtimeToken', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Realtime Token')]
+    public function getInspectedAgentConversationRealtimeToken(
+        AdminAgentConversationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationRealtimeTokenGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        return $this->buildInspectRealtimeTokenResponse($conversation);
+    }
+
+    /**
+     * What the inspected conversation's running turn is doing, read-only: the step lines of the turn (the line the
+     * owner's chat narrated where it did, else the step in words; never a narrator call, so looking costs no model
+     * call), whether the turn runs, the background jobs whose end is not reported yet. The same answer as the owner's
+     * activity read; no Stop. Empty lines when the inspector reads the answers only.
+     *
+     * @param AdminAgentConversationActivityGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AIConversationActivityGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/activity', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Activity')]
+    public function getInspectedAgentConversationActivity(
+        AdminAgentConversationActivityGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AIConversationActivityGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $readerActivity = $agentConversationInspectService->findReaderActivity($conversation, $requestDto->turnMessageId, true);
+        $responseDto = new AIConversationActivityGetResponseDto();
+        $responseDto->turnMessageId = $readerActivity->turnMessageId;
+        $responseDto->turnRunning = $readerActivity->turnRunning;
+        $responseDto->elements = $this->buildInspectTraceOptions($conversation)->isResultOnly() ? new AgentActivityLines() : $readerActivity->elements;
+        $responseDto->runningBackgroundJobs = $readerActivity->runningBackgroundJobs;
+        return $responseDto;
+    }
+
+    /**
+     * The token of the application's realtime transport for a conversation the inspector may read. The default has no
+     * transport and answers 404 (the screen reads at an interval instead).
+     *
+     * @param AIConversation $conversation a conversation inside the inspector's scope
+     * @return AdminAgentConversationRealtimeTokenGetResponseDto
+     * @throws NotFoundException
+     */
+    protected function buildInspectRealtimeTokenResponse(AIConversation $conversation): AdminAgentConversationRealtimeTokenGetResponseDto
+    {
+        throw new NotFoundException('The application has no realtime signal for an inspection.');
     }
 
     /**

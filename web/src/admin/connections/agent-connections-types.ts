@@ -879,6 +879,42 @@ export interface AgentConnectionChatConversationResponse {
   /** Oldest first, each with its marker. */
   messages?: AdminWireSet<AgentConnectionChatMessage> | null;
   turns?: AdminWireSet<AgentConnectionChatTurnTrace> | null;
+  /**
+   * How messages render through the agent chat's renderer (`AgentConnectionChatMessageRendering`); absent from a
+   * server before 0.41 and empty where the text is hidden. A message without one keeps its plain text.
+   */
+  renderings?: AdminWireSet<AgentConnectionChatMessageRendering> | null;
+  /** The agent conversation behind the chat conversation (its steps, its change signal); absent from a server before 0.41. */
+  aiConversationId?: number | null;
+  /** Whether a turn of the conversation runs right now; absent from a server before 0.41. */
+  isRunning?: boolean | null;
+}
+
+/** How one chat message renders in the admin's transcript, through the agent chat's renderer. */
+export interface AgentConnectionChatMessageRendering {
+  /** The chat message (`AgentConnectionChatMessage.id`). */
+  threadMessageId: number;
+  /** `USER`: a person's message (bubble, files as tiles); `ASSISTANT`: the agent's (markdown, widgets read-only). */
+  role: "USER" | "ASSISTANT";
+  /** The text with its widget blocks, never the envelope the model reads. */
+  text: string;
+  aiConversationMessageId?: number | null;
+  conversationMessageIndex?: number | null;
+  /** The stored step of an approval card. */
+  stepConfirmationId?: number | null;
+  /** The stored step a chat answer (`STEP_APPROVED` / `STEP_CANCELLED`) answered: its card names the answer. */
+  answersStepConfirmationId?: number | null;
+}
+
+/** One stored step of a chat conversation (`GET …/chatConversations/{conversationId}/stepConfirmations/{stepConfirmationId}`). */
+export interface AgentConnectionChatStepConfirmationArg extends AgentConnectionChatConversationArg {
+  stepConfirmationId: number;
+}
+
+/** The step lines of a chat conversation's running turn, read-only (`GET …/chatConversations/{conversationId}/activity`). */
+export interface AgentConnectionChatActivityArg extends AgentConnectionChatConversationArg {
+  /** The message that started the turn the lines follow; absent: the newest turn. */
+  turnMessageId?: number | null;
 }
 
 /** The filters of `GET /connections/{connectionId}/chatConversations`; each sent only with a value. */

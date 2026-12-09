@@ -444,6 +444,16 @@ export {
   createStaticAgentInspectApi,
   type StaticAgentInspectData,
 } from "../admin/conversations/agent-inspect-api";
+// The inspection's read-only client of the transcript (a stored step through the inspection's route, the change
+// signal of the inspector's grant) and the reads a host's realtime transport needs for it.
+export {
+  createAgentInspectReadClient,
+  type CreateAgentInspectReadClientOptions,
+  readAgentInspectRealtimeToken,
+  readAgentInspectRunState,
+} from "../admin/conversations/agent-inspect-read-client";
+export { type InjectedQueryDispatch, readInjectedQuery } from "../admin/wire/injected-query-read";
+export { ConnectionOriginChip, type ConnectionOriginChipProps, InspectOwnerMessage, type InspectOwnerMessageProps } from "../admin/conversations/inspect-transcript-parts";
 export {
   mapAgentInspectBackgroundJobs,
   mapAgentInspectCompactionNode,
@@ -493,6 +503,9 @@ export {
   type AgentInspectMetrics,
   type AgentInspectMetricsResponse,
   type AgentInspectModelCallFacts,
+  type AgentInspectRealtimeTokenResponse,
+  type AgentInspectStepConfirmationArg,
+  type AgentInspectStepConfirmationResponse,
   type AgentInspectRunControlResponse,
   type AgentInspectRunSettingsArg,
   type AgentInspectRunSettingsOverride,
@@ -751,6 +764,8 @@ export type {
   AgentConnectionChatConversationsArg,
   AgentConnectionChatChannelConversationsArg,
   AgentConnectionChatConversationArg,
+  AgentConnectionChatMessageRendering,
+  AgentConnectionChatStepConfirmationArg,
   AgentConnectionsResponse,
   AgentConnectionStatus,
   AgentConnectionSummary,
@@ -879,6 +894,18 @@ export {
   releasableAgentSpaceIdsOfDriveRoot,
 } from "../admin/connections/agent-connection-drives";
 export { type AgentConnectionsChatBindings, type AgentConnectionsTexts, resolveAgentConnectionsTexts } from "../admin/connections/agent-connections-context";
+// The read-only client of a chat conversation's transcript (its approval cards' stored steps with who, when and how,
+// the change signal) and the answer rows its cards name.
+export {
+  createAgentConnectionChatReadClient,
+  type CreateAgentConnectionChatReadClientOptions,
+  isAgentConnectionChatAnswerFoldedIntoCard,
+  readAgentConnectionChatRealtimeToken,
+} from "../admin/connections/agent-connection-chat-read-client";
+export { type InspectLiveState, useInspectLiveSignal } from "../admin/conversations/use-inspect-live-signal";
+// What a running turn does and the bar under a read-only transcript ("View only", "To the newest").
+export { ReadOnlyTurnActivity, type ReadOnlyTurnActivityProps } from "../admin/conversations/ReadOnlyTurnActivity";
+export { ReadOnlyViewNote, type ReadOnlyViewNoteProps } from "../admin/conversations/ReadOnlyViewNote";
 export {
   type AgentConnectionLogo,
   type AgentConnectionLogoProps,

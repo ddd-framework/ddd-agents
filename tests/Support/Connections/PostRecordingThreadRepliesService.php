@@ -11,7 +11,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
 /** The thread replies without a database that keep nothing after a post (no transcript row, no read-along) */
 class PostRecordingThreadRepliesService extends RecordingThreadRepliesService
 {
-    protected function recordAgentPost(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionChatPost $chatPost, ?string $postedMessageId): void
+    protected function recordAgentPost(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionChatPost $chatPost, ?string $postedMessageId, ?int $conversationMessageIndex = null): void
     {
     }
 }

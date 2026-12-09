@@ -259,6 +259,7 @@ const mapWireActivityLine = (wireLine: WireActivityLine): ConversationActivityEl
   childCount: readNumberOrNull(wireLine.childCount),
   helperIndex: readNumberOrNull(wireLine.helperIndex),
   line: readStringOrNull(wireLine.line),
+  ...(readStringOrNull(wireLine.stepName) !== null ? { stepName: readStringOrNull(wireLine.stepName) } : {}),
 });
 
 /** A background job of the activity answer (`AgentBackgroundJob`); a job without an id is no job. */
@@ -356,6 +357,8 @@ export const mapWireStepConfirmation = (response: WireStepConfirmationResponse |
     ...stepConfirmation,
     bundleSteps: bundleSteps.length > 0 ? bundleSteps : [{ ...stepConfirmation }],
     bundleHash: isResponse ? readStringOrNull(response.bundleHash) : null,
+    // only a read-only reader's route names who answered; the owner's read stays without the field
+    ...(isResponse && readStringOrNull(response.answeredByName) !== null ? { answeredByName: readStringOrNull(response.answeredByName) } : {}),
   };
 };
 

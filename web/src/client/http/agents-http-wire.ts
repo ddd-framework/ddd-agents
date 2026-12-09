@@ -107,6 +107,8 @@ export interface WireActivityLine {
   childCount?: number | null;
   helperIndex?: number | null;
   line?: string | null;
+  /** The step in words: the read of a reader who only looks (an inspection, a chat transcript); absent from the owner's read. */
+  stepName?: string | null;
 }
 
 /** `SemanticSearchHit`. */
@@ -336,6 +338,10 @@ export interface WireStepConfirmationResponse {
   bundleSteps?: WireSet<WireStepConfirmation> | null;
   /** The hash of the bundle's list; absent from a server before bundles. */
   bundleHash?: string | null;
+  /** Who answered the step, by name: the read of an admin's inspection; absent from the owner's read. */
+  answeredByName?: string | null;
+  /** How the step was answered in a chat connection (`BUTTON` / `TEXT`): the read of a chat transcript; absent elsewhere. */
+  answeredVia?: string | null;
 }
 
 /** `AIConversationSearchGetResponseDto`. */

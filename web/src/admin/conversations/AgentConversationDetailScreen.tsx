@@ -25,6 +25,7 @@ import type {
   AgentInspectTurn,
 } from "./agent-inspect-types";
 import { BackgroundJobsPanel } from "./BackgroundJobsPanel";
+import { ReadOnlyViewNote } from "./ReadOnlyViewNote";
 import { ContextPanel } from "./ContextPanel";
 import { useConversationActions } from "./ConversationActions";
 import { ConversationTurns } from "./ConversationTurns";
@@ -57,6 +58,9 @@ import { StepDetailDialog } from "./StepDetailDialog";
 import { AGENT_INSPECT_TURN_PAGE_SIZE, collectAgentInspectModelCalls, findAgentInspectStep, newestAgentInspectModelCallMessageId } from "./turn-paging";
 import { readSubjectFilter, SubjectFilterNote, WorkedRecordsPanel } from "./WorkedRecordsPanel";
 import { useQueryLoader } from "./use-query-loader";
+import { useInspectLiveSignal } from "./use-inspect-live-signal";
+import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
+import { createReadOnlyConversationClient } from "../../chat/transcript/read-only-conversation-client";
 
 /** The tabs of the conversation detail, in order. */
 export const AGENT_CONVERSATION_DETAIL_TABS = ["conversation", "delegation", "sandbox", "files", "records", "backgroundJobs", "requests", "context"] as const;
@@ -169,6 +173,14 @@ export interface AgentConversationDetailScreenProps {
    */
   debugSwitches?: AgentInspectDebugSwitches;
   onDebugSwitchesChange?: (switches: AgentInspectDebugSwitches) => void;
+  /**
+   * The read-only client of the conversation tab's transcript (`createAgentInspectReadClient`): the messages render
+   * through the chat's renderer and their widgets read through it (a stored step with who answered it). With its
+   * `subscribeToConversationChanges` (the host's realtime transport on the inspector's grant) the screen follows a
+   * running conversation live ("Live" in the head) instead of reading at an interval. Without it the widgets that
+   * read show that they cannot be read here.
+   */
+  transcriptClient?: AgentsConversationClient;
 }
 
 interface HeaderCardsProps {
@@ -396,6 +408,7 @@ export const AgentConversationDetailScreen = ({
   loadCodeHighlighter,
   debugSwitches: debugSwitchesOfHost,
   onDebugSwitchesChange,
+  transcriptClient: transcriptClientOfHost,
 }: AgentConversationDetailScreenProps) => {
   const { t } = useTranslate();
   const locale = useFormatLocale();
@@ -408,9 +421,22 @@ export const AgentConversationDetailScreen = ({
   const pageSize = Math.min(100, Math.max(1, Math.floor(turnPageSize)));
   const costOf = useMemo(() => formatCost ?? ((costInUsd: number) => formatAgentInspectCost(costInUsd, locale)), [formatCost, locale]);
 
-  // The header is read again while a run is live; the first answer says whether it is.
+  const transcriptClient = useMemo(() => transcriptClientOfHost ?? createReadOnlyConversationClient({}), [transcriptClientOfHost]);
+  // Live: the conversation's change signal (the chat's, read-only); every signal reads the head and the turns again.
+  const { liveState, signalCount } = useInspectLiveSignal(transcriptClient, conversationId);
+  const isLiveSubscribed = liveState === "live";
+  // the end of the turns: "To the newest" of the read-only note brings it into view
+  const newestAnchorRef = useRef<HTMLDivElement>(null);
+  // The header is read again while a run is live (at an interval only without the signal); the first answer says whether it is.
   const [isRunLive, setIsRunLive] = useState(false);
-  const conversationQuery = api.useConversationQuery({ conversationId }, { pollingInterval: isRunLive && livePollingIntervalMs > 0 ? Math.max(livePollingIntervalMs, 5000) : 0 });
+  const conversationQuery = api.useConversationQuery(
+    { conversationId },
+    { pollingInterval: isRunLive && livePollingIntervalMs > 0 && !isLiveSubscribed ? Math.max(livePollingIntervalMs, 5000) : 0 },
+  );
+  const { refetch: refetchHeader } = conversationQuery;
+  useEffect(() => {
+    if (signalCount > 0) void refetchHeader();
+  }, [signalCount, refetchHeader]);
   const header = conversationQuery.data?.header ?? null;
   const [trace, setTrace] = useState<AgentInspectTrace | null>(null);
   const isHeaderRunLive = header?.isRunLive === true || AGENT_LIVE_RUN_STATES.includes(header?.runState ?? "");
@@ -508,6 +534,8 @@ export const AgentConversationDetailScreen = ({
       loadFullDiff,
       renderMarkdown,
       frameAttributes: traceFrameAttributes,
+      transcriptClient,
+      agentSpaceId: header?.agentSpaceId ?? undefined,
       agentDisplayName: shownAgentName,
       buildConversationHref,
       actions,
@@ -537,6 +565,8 @@ export const AgentConversationDetailScreen = ({
       loadFullDiff,
       renderMarkdown,
       traceFrameAttributes,
+      transcriptClient,
+      header?.agentSpaceId,
       shownAgentName,
       buildConversationHref,
       actions,
@@ -680,10 +710,18 @@ export const AgentConversationDetailScreen = ({
           <div className="flex flex-wrap items-center justify-end gap-2">
             {driveActions}
             {headerActions}
-            <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={conversationQuery.isFetching} data-testid="agent-inspect-refresh">
-              <RefreshCw className={cn(conversationQuery.isFetching && "animate-spin motion-reduce:animate-none")} />
-              {t("Refresh")}
-            </Button>
+            {isLiveSubscribed ? (
+              <span className="inline-flex h-8 items-center gap-2 rounded-full bg-card px-3 text-xs shadow-sm" data-testid="agent-inspect-live" title={t("New steps and messages appear here without a refresh.")}>
+                <LiveDot label={t("Live", { context: "agent-inspect-live" })} />
+                <span className="font-semibold">{t("Live", { context: "agent-inspect-live" })}</span>
+                <span className="hidden text-muted-foreground sm:inline">{t("follows the conversation", { context: "agent-inspect-live" })}</span>
+              </span>
+            ) : (
+              <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={conversationQuery.isFetching} data-testid="agent-inspect-refresh">
+                <RefreshCw className={cn(conversationQuery.isFetching && "animate-spin motion-reduce:animate-none")} />
+                {liveState === "disconnected" ? t("Disconnected · Refresh", { context: "agent-inspect-live" }) : t("Refresh")}
+              </Button>
+            )}
             {isDebugAllowed ? (
               <div className={cn("inline-flex h-8 items-center gap-2 rounded-full px-3 shadow-sm", isDebug ? "bg-foreground text-background dark:bg-muted dark:text-foreground" : "bg-card")}>
                 <Bug className={cn("size-3.5", isDebug ? "text-brand" : "text-muted-foreground")} aria-hidden />
@@ -743,16 +781,18 @@ export const AgentConversationDetailScreen = ({
                 <ConversationTurns
                   viewMode={viewMode}
                   debugSwitches={isDebug ? debugSwitches : null}
-                  refreshCount={refreshCount}
+                  refreshCount={refreshCount + signalCount}
                   includeTruncated={includeTruncated}
                   ownerLabel={accountLabel?.label ?? t("Owner", { context: "agent-turn-author" })}
                   focusStepId={focusStepId}
                   onFocusSearchChange={setIsSearchingFocus}
-                  livePollingIntervalMs={livePollingIntervalMs}
+                  livePollingIntervalMs={isLiveSubscribed ? 0 : livePollingIntervalMs}
                   turnPageSize={pageSize}
                   onTraceChange={setTrace}
                   focusMessageId={/^\d+$/.test(url.values.message) ? Number(url.values.message) : null}
                 />
+                <div ref={newestAnchorRef} aria-hidden />
+                <ReadOnlyViewNote ownerName={accountLabel?.label ?? null} isLive={isLiveSubscribed || isRunLive} newestAnchorRef={newestAnchorRef} />
               </>
             ) : null}
             {activeTab === "delegation" ? <DelegationPanel /> : null}

@@ -533,6 +533,11 @@ export interface ConversationActivityElement {
   helperIndex: number | null;
   /** generic — the sentence; null while the narrator has not answered */
   line: string | null;
+  /**
+   * generic — the step in words (`render slide`): carried by the read of a reader who only looks (an admin's
+   * inspection, a chat connection's transcript), which never asks the narrator; absent from the owner's read
+   */
+  stepName?: string | null;
 }
 
 /** The states of a background job (`AgentBackgroundJob::STATES`). */
@@ -649,6 +654,13 @@ export interface ConversationStepConfirmation {
    * meanwhile (HTTP 409); null from a server before bundles
    */
   bundleHash?: string | null;
+  /**
+   * generic — who answered the step, by name; filled by a read-only reader (an admin's inspection, the transcript of a
+   * chat connection) where the application names the account; absent / null in the owner's read
+   */
+  answeredByName?: string | null;
+  /** generic — where the step was answered, as a display line of the reader (e.g. the chat channel and the button); absent / null when unknown */
+  answeredVia?: string | null;
 }
 
 /** A typed picture of what a stored step changes (`AgentStepPreview`): a kind and its fields, data only. */
