@@ -1,58 +1,76 @@
-# Knowledge check 0.45.1
+# Knowledge check 0.45.2
 
-Version: 0.45.1
-Since: v0.45.0
+Version: 0.45.2
+Since: v0.45.1
 
 ## Changelog entries
 
-- feat(storage): own intermediate material. `Agent.Storage` and `BULK_WORK_RULES`: the agent deletes its own
-  intermediate files of the conversation (contact sheets, snapshots, scratch under `.agent/` or its
-  `work/<conversation>/`) without asking once nothing depends on them any more (never a contact sheet the owner is
-  still choosing from) and names them in one line; anything else only on the owner's request. Bulk web work (website,
-  logo) runs in the agent's own turn item after item, never in sub-agents. — `ddd-module-agents-tools-specialist` ›
-  references/storage-facts.md (new section "Cleanup and bulk work rules (0.45.1)": the rules in order, the removed
-  "never delete lasting files on your own", that ddd-agents enforces nothing and the store that deletes decides, the
-  drive's own-file trash from ddd-clouddrive 0.17.6; added in this pass) and SKILL.md › paragraph "Storage facts"
-  (names the cleanup and sub-agent rules; added in this pass); the runtime skill `config/app/AI/Skills/Agent/Storage.md`.
+- fix(files): a transparent PNG reaches the model on a background it can see (a light drawing on dark, anything else on
+  white); the `viewImages` line says the file itself has no background. The file is unchanged. —
+  `ddd-module-agents-tools-specialist` › references/file-sources-in-the-drive-tools.md › paragraph "Transparent
+  pictures for the model" (feature commit; in this pass the constants are named with their class, the decode path and
+  its caps, the remembered backgrounds and the override point added) and SKILL.md › the `viewImages` paragraph (names
+  the background composition; added in this pass).
+- fix(reply-language): words that answer the agent's previous turn ("Kandidat 1." after an `askOwner` question or a
+  list of candidates) keep the conversation's language instead of falling to the configured language
+  (`AgentReplyLanguageDecisionsService::isAnswerToAgentQuestion()`, override point). —
+  `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md › reply language, bullet "An
+  answer to the agent's own question" (feature commit; in this pass the constant is named with its class and the
+  cases without an anchor or loaded messages added).
 
 ## New symbols
 
-None (`AgentStorageFactsService::BULK_WORK_RULES` changed its lines, no new public symbol).
+| Symbol | Declared in | Knowledge |
+|---|---|---|
+| `AgentFilePicturesService::LIGHT_DRAWING_BACKGROUND` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::DARK_DRAWING_BACKGROUND` | same | same |
+| `AgentFilePicturesService::LIGHT_DRAWING_MINIMUM_LUMINANCE` | same | same |
+| `AgentFilePicturesService::MINIMUM_VISIBLE_ALPHA_SHARE` | same | same |
+| `AgentFilePicturesService::MAX_REMEMBERED_SHOWN_BACKGROUNDS` | same | same |
+| `AgentFilePicturesService::describeShownBackground()` | same | same |
+| `AgentReplyLanguageDecisionsService::MINIMUM_ECHOED_WORD_LENGTH` | src/Domain/AI/Services/Conversations/Agent/AgentReplyLanguageDecisionsService.php | references/decision-sites.md |
+
+`composeTransparentPictureForModel()`, `measureMeanLuminanceOnBackground()` and `isAnswerToAgentQuestion()` are
+protected (override points, named in the references).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
 - Skills new or updated, their `description` triggers: no new developer skill. `ddd-module-agents-tools-specialist`
-  keeps its description (1,018 characters, no `#`): the trigger "where the agent keeps files" and "storage facts
-  (describeStorage, AgentStorageFactsProvider)" route cleanup questions to the storage paragraph. The body stays within
-  300 lines (288).
-- References and READMEs updated: references/storage-facts.md and SKILL.md (above). No README change: no route,
-  command, setting, table or web export. `ddd-standards`: no env variable, setting, token or HMAC.
-- Stale knowledge removed: the rule "never delete lasting files on your own" is gone from `BULK_WORK_RULES` and
-  `Agent.Storage`; no other agent skill text, developer skill or README repeats it (`grep` for "delete lasting",
-  "never delete" over config/, .claude/, README.md, src/: only unrelated task schedules, goals and memories). The
-  sibling texts say the same rule: ddd-clouddrive `CloudDrive.Management` (0.17.6), ddd-agent-sandbox
-  `Agent.Sandbox.Shell` (0.8.34), ddd-agent-browser `Agent.Web.Downloads` (0.10.9).
+  (description 1,018 characters, no `#`, quoted; body 288 lines): "Agent.Files tools (… viewImages …)" and "showing
+  pictures to the owner" route a picture question. `ddd-module-agents-decisions-and-guards-specialist` (1,022
+  characters, no `#`, quoted; body 187 lines): "a reply comes in the wrong language" routes the language fix.
+- References and READMEs updated: the two references and the tools SKILL.md (above). No README change: no route,
+  command, setting, table or web export.
+- Stale knowledge: decision-sites.md still says undetermined words go to the configured language — true, now with the
+  exception right below it; no other developer skill, agent skill or README says a short answer always falls to the
+  configured or account language (`grep -i` "configured language", "account language" over .claude/, config/,
+  README.md). No text said pictures reach the model exactly as stored; the `viewImages` texts say "shown to you only",
+  still true.
+- `ddd-standards` / untrusted input: no token, link, secret, setting or env variable. The composition decodes only
+  through `RasterImageDecoder::readBlob()` (format allow-list, resource limits) and only bytes that already passed the
+  caps: the preview of Core's `FileSourcesService::renderImagePreviewOfContent()` (source pixel cap
+  `maxViewedImageSourcePixels`, long edge ≤ the preview maximum) or the SVG raster of Core's `SvgRasterizer` (≤
+  `svgMaxEdgePixels`); a non-PNG passes unchanged. No new raw sink (the sink scan stays green).
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Since the update the agent deletes its contact sheets and snapshots after a logo task without asking — where is
-    that rule, and what may it never delete unasked?" → `ddd-module-agents-tools-specialist` (storage-facts.md
-    "Cleanup and bulk work rules")
-  - "For 40 companies the agent no longer spreads the website and logo search over sub-agents — why?" →
-    `ddd-module-agents-tools-specialist` (same section: web work in the agent's own turn, sub-agents may not open a
-    site without the owner's yes)
+  - "The agent says a white logo PNG from the drive is empty or broken; why, and what does the model see now?" →
+    `ddd-module-agents-tools-specialist` (file-sources-in-the-drive-tools.md "Transparent pictures for the model").
+  - "The owner answered 'Kandidat 1.' to the agent's German list and the agent replied in English (the configured
+    language) — where is that decided?" → `ddd-module-agents-decisions-and-guards-specialist` (decision-sites.md,
+    reply language: "An answer to the agent's own question", `isAnswerToAgentQuestion()`).
 
 ## Review findings
 
-Non-blocking (for the builder): the new rule "web work (find the website, the logo) … never in sub-agents" sits beside
-`Agent.Web.Search` (config/app/AI/Skills/Agent/Web/Search.md), which still sends several whole sites to ONE `delegate`
-call with `parallelTasks`, each sub-agent reading its site with `Agent.Web.Search`. The new rule's reason is the
-browser ("sub-agents only for work without a browser"), but its wording "web work" also reads as search and page
-reading. Worth a word ("browser work") in `Agent.Storage` / `BULK_WORK_RULES`, or a line in `Agent.Web.Search`, so the
-two skills cannot be read as contradicting. No blocking finding.
+- No blocking finding.
+- Not blocking: the docblock of `composeTransparentPictureForModel()` says a picture the decoder refuses passes
+  unchanged, but `RasterImageDecoder::readBlob()` runs before the `try` and its exception is not caught, so a refused
+  decode fails the picture instead. The bytes are a PNG the service produced itself, so a refusal is unlikely; a
+  `catch` around the decode returning `$pictureBytes` would match the docblock.
+- Not blocking: the echo rule matches a word of the owner as a substring of the agent's text (`mb_stripos`), so "Kand"
+  style fragments of four letters inside longer words also count; harmless for the purpose (it only keeps the anchor).
 
 ## Checks
 
-- `php tests/Support/bin/phpunit.php`: 10,263 tests, 1 failure caused by this pass's own first draft (a backticked
-  tool name of another package in storage-facts.md, `DeveloperSkillNamesExistTest`), reworded; the test passes now,
-  the rest of the suite was green (388 skipped).
-- `vendor/bin/ddd-knowledge-check release --since v0.45.0 --dir .` (composer.json version set to 0.45.1 for the run,
-  restored after): 0 new symbols, 7,142 symbols and 250 links checked, 0 findings, OK.
+- `php tests/Support/bin/phpunit.php`: 10,271 tests, 61,312 assertions, OK (388 skipped; 8 deprecations, 2 notices,
+  none failing).
+- `vendor/bin/ddd-knowledge-check release --since v0.45.1 --dir .` (composer.json version set to 0.45.2 for the run,
+  restored after): 7 new symbols, 7 named, 0 findings, OK.

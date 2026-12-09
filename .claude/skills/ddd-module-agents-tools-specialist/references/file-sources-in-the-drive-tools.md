@@ -170,11 +170,16 @@ An application replaces the file whole; a missing key keeps its default.
 **Transparent pictures for the model:** a PNG with transparency (a raster file or a rasterised SVG) is laid on a
 background before the model sees it, because a model shows transparent pixels in a colour of its own and a white logo
 on transparency reads as empty: a light drawing (mean luminance of its visible pixels at least
-`AgentFilePicturesService::LIGHT_DRAWING_MINIMUM_LUMINANCE`) on `LIGHT_DRAWING_BACKGROUND` (dark), anything else on
-`DARK_DRAWING_BACKGROUND` (white); pictures with almost no visible or almost no transparent pixels
-(`MINIMUM_VISIBLE_ALPHA_SHARE`) and other types stay as they are. The file itself is unchanged. The `viewImages` line
-of such a picture says so (`AgentFilePicturesService::describeShownBackground()`: "transparent, shown on a dark
-background … the file has no background"), so the model does not report the background as part of the file.
+`AgentFilePicturesService::LIGHT_DRAWING_MINIMUM_LUMINANCE`) on `AgentFilePicturesService::LIGHT_DRAWING_BACKGROUND`
+(dark), anything else on `AgentFilePicturesService::DARK_DRAWING_BACKGROUND` (white); pictures with almost no visible
+or almost no transparent pixels (`AgentFilePicturesService::MINIMUM_VISIBLE_ALPHA_SHARE`) and other types stay as they
+are. The file itself is unchanged. The PNG is decoded through Core's `RasterImageDecoder` only, and only after the
+existing caps: the preview of `FileSourcesService::renderImagePreviewOfContent()` (source pixels, long edge) or the SVG
+raster of at most `svgMaxEdgePixels`. The `viewImages` line of such a picture says so
+(`AgentFilePicturesService::describeShownBackground()`: "transparent, shown on a dark background … the file has no
+background"), so the model does not report the background as part of the file. The service remembers the background
+per picture id for that line, at most `AgentFilePicturesService::MAX_REMEMBERED_SHOWN_BACKGROUNDS` (64) in a
+long-lived worker. An override point: `composeTransparentPictureForModel()` (same-path subclass).
 
 ## `showImages`: pictures for the owner
 

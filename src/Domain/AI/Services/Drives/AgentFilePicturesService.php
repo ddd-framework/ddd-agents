@@ -555,7 +555,12 @@ class AgentFilePicturesService extends Service
         if ($contentType !== 'image/png' || $pictureBytes === '' || !class_exists(Imagick::class)) {
             return $pictureBytes;
         }
-        $picture = RasterImageDecoder::readBlob($pictureBytes);
+        try {
+            $picture = RasterImageDecoder::readBlob($pictureBytes);
+        } catch (Throwable) {
+            // a picture the decoder refuses is shown as it is
+            return $pictureBytes;
+        }
         try {
             if (!$picture->getImageAlphaChannel()) {
                 return $pictureBytes;
