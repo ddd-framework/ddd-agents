@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\ClientTools;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Services\ClientTools\AgentClientToolRequestsService;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -50,8 +51,14 @@ class AgentClientToolRequest extends ValueObject
     /** @var int The longest arguments JSON a tool may send */
     public const int MAX_ARGUMENTS_JSON_CHARS = 2048;
 
-    /** @var int The longest answer text the client may post */
+    /** @var int The longest answer text the client may post when `AI.agentUI.clientToolAnswerMaxCharacters` is not set */
     public const int MAX_ANSWER_TEXT_CHARS = 24000;
+
+    /** The longest answer text the client may post: `AI.agentUI.clientToolAnswerMaxCharacters` */
+    public static function getMaxAnswerTextChars(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::UI_CLIENT_TOOL_ANSWER_MAX_CHARACTERS, static::MAX_ANSWER_TEXT_CHARS);
+    }
 
     /** @var int The longest details JSON the client may post */
     public const int MAX_ANSWER_DETAILS_JSON_CHARS = 1024;

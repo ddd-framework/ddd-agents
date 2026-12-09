@@ -175,6 +175,7 @@ closes it).
 | Check an installation after an update; a finding of `app:agent:check-installation`; add a check from another package | [installation-check.md](references/installation-check.md) |
 | Replace an agent service, gate by flags or rights, add a listener, join a host table into a statement | [override-points.md](references/override-points.md) |
 | Which config file does what, which skill explains it; the host's words, persona, egress; environment variables | [config-map.md](references/config-map.md) |
+| Raise or lower a limit (pictures per call, files per card or copy, chat post files, OCR pages, IMAP size, schedules, goal depth, screen filters, steps per turn): every key with its default | [host-limit-settings.md](references/host-limit-settings.md) |
 | Configure transports, routing, middlewares, worker pools, stop grace, retries | [transports-and-workers.md](references/transports-and-workers.md) |
 | A worker's model calls are attributed to no envelope, or refused over budget although the handler lifts the budget | [transports-and-workers.md](references/transports-and-workers.md) |
 | Schedules never fire; owed reports never arrive; a turn whose worker died never answers; conversations never finalize; event tables grow without bound | [host-duties.md](references/host-duties.md) |

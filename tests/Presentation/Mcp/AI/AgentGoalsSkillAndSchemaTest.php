@@ -104,7 +104,7 @@ class AgentGoalsSkillAndSchemaTest extends IntegrationTestCase
         self::assertSame('Agent.Goals', AISkill::AGENT_GOALS);
         self::assertSame([AgentGoalsMCPPackage::class, AgentGoalBlueprintMCPPackage::class], $packageBinding[AISkill::AGENT_GOALS] ?? null);
         self::assertFileExists(static::getSkillFile());
-        self::assertSame(['enabled' => false], require dirname(__DIR__, 4) . '/config/app/AI/agentGoals.php', 'goals are off until a host switches them on');
+        self::assertSame(['enabled' => false, 'maxTreeDepth' => 3], require dirname(__DIR__, 4) . '/config/app/AI/agentGoals.php', 'goals are off until a host switches them on');
     }
 
     public function testTheSkillFileParsesPassesTheLintAndRequiresThePackagesRight(): void

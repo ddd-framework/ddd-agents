@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSaveResult;
 use DDD\Domain\AI\Entities\Drives\AgentFileTransferPart;
 use DDD\Domain\AI\Entities\Drives\AgentFileTransferPlan;
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
@@ -23,20 +24,42 @@ use DDD\Infrastructure\Services\Service;
  * folder is made as a folder), builds the plan, and runs it as one store call per target folder. The caller asks the owner ONCE for the whole plan where the
  * target mount needs a consent; the store decides each file (rights, flow rule, revision) and names what it refused.
  * Above the inline cap nothing is started: the refusal names the way out (fewer items, a smaller folder).
+ *
+ * The caps are host settings (`config/app/AI/drives.php`, read per key): `copyFiles.maxItems`
+ * ({@see getMaximumInlineParts()}), `copyFiles.maxTargets` ({@see getMaximumCopyTargets()}),
+ * `copyFiles.maxFolderDepth` ({@see getMaximumFolderDepth()}); the constants are their defaults.
  */
 class AgentFileTransfersService extends Service
 {
-    /** @var int Files one call copies inline (a job takes more later) */
-    public const int MAXIMUM_INLINE_PARTS = 50;
+    /** @var int Files and empty folders one call copies inline when `copyFiles.maxItems` is not set */
+    public const int MAXIMUM_INLINE_PARTS = 200;
 
-    /** @var int Targets one `copyFiles` call takes (`copies`); the cap of {@see MAXIMUM_INLINE_PARTS} holds over all of them */
+    /** @var int Targets one `copyFiles` call takes (`copies`) when `copyFiles.maxTargets` is not set; the item cap holds over all of them */
     public const int MAXIMUM_COPY_TARGETS = 10;
 
-    /** @var int Folder levels an expansion walks down */
+    /** @var int Folder levels an expansion walks down when `copyFiles.maxFolderDepth` is not set */
     public const int MAXIMUM_FOLDER_DEPTH = 12;
 
     /** @var int Entries per listing page of an expansion */
     public const int LISTING_PAGE_SIZE = 500;
+
+    /** Files and empty folders one `copyFiles` call copies over all its targets: `AI.drives.copyFiles.maxItems` */
+    public function getMaximumInlineParts(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::COPY_FILES_MAX_ITEMS, static::MAXIMUM_INLINE_PARTS);
+    }
+
+    /** Targets one `copyFiles` call takes (`copies`): `AI.drives.copyFiles.maxTargets` */
+    public function getMaximumCopyTargets(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::COPY_FILES_MAX_TARGETS, static::MAXIMUM_COPY_TARGETS);
+    }
+
+    /** Folder levels a folder expansion walks down: `AI.drives.copyFiles.maxFolderDepth` */
+    public function getMaximumFolderDepth(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::COPY_FILES_MAX_FOLDER_DEPTH, static::MAXIMUM_FOLDER_DEPTH);
+    }
 
     /**
      * The plan: every source as a part, a folder as its files below it.
@@ -76,11 +99,11 @@ class AgentFileTransfersService extends Service
             }
         }
         $plannedEntryCount = $agentFileTransferPlan->countPlannedEntries();
-        if ($plannedEntryCount > static::MAXIMUM_INLINE_PARTS) {
+        if ($plannedEntryCount > $this->getMaximumInlineParts()) {
             throw new BadRequestException(sprintf(
                 'These are %d files and empty folders; one copy takes at most %d. Copy fewer items or a smaller folder per call.',
                 $plannedEntryCount,
-                static::MAXIMUM_INLINE_PARTS
+                $this->getMaximumInlineParts()
             ));
         }
         return $agentFileTransferPlan;
@@ -182,8 +205,9 @@ class AgentFileTransfersService extends Service
         AgentFileTransferPlan $agentFileTransferPlan,
         int $depth
     ): void {
-        if ($depth >= static::MAXIMUM_FOLDER_DEPTH) {
-            $agentFileTransferPlan->refusedLines[] = $folderFile->path . ': nested deeper than ' . static::MAXIMUM_FOLDER_DEPTH . ' folders; copy its subfolders one by one';
+        $maximumFolderDepth = $this->getMaximumFolderDepth();
+        if ($depth >= $maximumFolderDepth) {
+            $agentFileTransferPlan->refusedLines[] = $folderFile->path . ': nested deeper than ' . $maximumFolderDepth . ' folders; copy its subfolders one by one';
             return;
         }
         $agentDriveStore = $agentDriveStoresService->requireDriveStoreOfPath($folderPath);

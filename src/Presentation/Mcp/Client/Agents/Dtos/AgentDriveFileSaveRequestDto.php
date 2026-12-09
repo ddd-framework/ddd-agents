@@ -22,7 +22,7 @@ class AgentDriveFileSaveRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public string $to = '';
 
-    /** @var AgentDriveCopyOrders|null Several targets in one call instead of `paths` + `to`: each `{paths, to}`; at most 10 targets and 50 files and folders over all of them; one yes of the owner covers every target that needs one */
+    /** @var AgentDriveCopyOrders|null Several targets in one call instead of `paths` + `to`: each `{paths, to}`; at most 10 targets and 200 files and folders over all of them by default (a refusal names this server's limits); one yes of the owner covers every target that needs one */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?AgentDriveCopyOrders $copies = null;
 }

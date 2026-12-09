@@ -85,7 +85,8 @@ use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
  * omitted; the whole tool arguments go to {@see AgentSpacesService::findAgentSpaceOfToolCall()}), else the account as
  * a whole (schedules without a space). A schedule is stored for the signed-in account
  * ({@see AIConversationSchedulesService::createSchedule()}). A scheduled run never administers schedules: every tool
- * but `startBackgroundTask` and the reads refuses inside one.
+ * but `startBackgroundTask` and the reads refuses inside one, unless the host setting
+ * `AI.agentTasks.schedules.scheduleToolsInScheduledRuns` is true.
  *
  * Rights: the tools that create or change a schedule — `startBackgroundTask` (it spends budget at once),
  * `scheduleOneTimeTask`, `createRecurringTaskSchedule`, `updateTaskSchedule`, `pauseTaskSchedule`,
@@ -384,7 +385,7 @@ class AgentTasksMCPPackage extends MCPPackage
             );
         if (AIConversationScheduleCreationLimits::isDailyRecurringCreationCapReached($recurringSchedulesCreatedToday)) {
             throw new BadRequestException(
-                'The daily limit of ' . AIConversationScheduleCreationLimits::MAX_RECURRING_SCHEDULES_CREATED_PER_DAY . ' new recurring schedules'
+                'The daily limit of ' . AIConversationScheduleCreationLimits::getMaxRecurringSchedulesCreatedPerDay() . ' new recurring schedules'
                 . ' is reached — tell the user, and offer to set the remaining ones up tomorrow or to merge them into one of'
                 . ' today\'s schedules (getTaskSchedules / updateTaskSchedule).'
             );
@@ -1186,7 +1187,7 @@ class AgentTasksMCPPackage extends MCPPackage
         }
         if (AIConversationScheduleCreationLimits::isActiveScheduleCapReached($activeScheduleCount)) {
             throw new BadRequestException(
-                'Task-schedule limit reached (' . AIConversationScheduleCreationLimits::MAX_ACTIVE_SCHEDULES_PER_AGENT_SPACE
+                'Task-schedule limit reached (' . AIConversationScheduleCreationLimits::getMaxActiveSchedulesPerAgentSpace()
                 . ' active) — ask the user to clean up existing schedules first (getTaskSchedules / deleteTaskSchedule).'
             );
         }
@@ -1336,7 +1337,7 @@ class AgentTasksMCPPackage extends MCPPackage
         $account = $aIConversationSchedulesService->findAccountOfScheduleLimits($schedule, $actingAccount) ?? $actingAccount;
         $maxCronFiringsPerDay = $account instanceof Account
             ? $aIConversationSchedulesService->findMaxCronFiringsPerDayForAccount($account)
-            : AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY;
+            : AIConversationScheduleCreationLimits::getDefaultMaxCronFiringsPerDay();
         $now = new DateTime();
         $cronFiringsPerDay = AIConversationScheduleCreationLimits::countCronFiringsPerDay($schedule, $now, $maxCronFiringsPerDay);
         if (AIConversationScheduleCreationLimits::exceedsCronFiringsPerDay($cronFiringsPerDay, $maxCronFiringsPerDay)) {
@@ -1348,7 +1349,7 @@ class AgentTasksMCPPackage extends MCPPackage
         }
         $minSecondsBetweenFirings = $account instanceof Account
             ? $aIConversationSchedulesService->findMinSecondsBetweenFiringsForAccount($account)
-            : AIConversationScheduleCreationLimits::MIN_SECONDS_BETWEEN_FIRINGS;
+            : AIConversationScheduleCreationLimits::getDefaultMinSecondsBetweenFirings();
         if ($minSecondsBetweenFirings <= 0) {
             return;
         }
@@ -1433,7 +1434,7 @@ class AgentTasksMCPPackage extends MCPPackage
      */
     protected function refuseScheduleAdministrationFromScheduledRun(AgentToolCallProvenance $callProvenance, string $toolName): void
     {
-        if ($callProvenance->scheduleId === null) {
+        if ($callProvenance->scheduleId === null || AIConversationScheduleCreationLimits::areScheduleToolsAllowedInScheduledRuns()) {
             return;
         }
         // a non-positive id is an evaluation replay's stand-in for a schedule without a row: no id is named then

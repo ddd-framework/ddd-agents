@@ -4,20 +4,35 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\ClientTools;
 
+use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * A picture of the user's screen as the client captured it (`getCurrentScreen` with `format` picture), after the
  * server checked it as untrusted client bytes: the type from the magic bytes, the size measured by Core's pinned
- * decoder, within {@see self::MAX_PIXELS} and {@see self::MAX_BYTES}. The tool hands it to the tool picture store.
+ * decoder, within {@see getMaxPixels()} and {@see getMaxBytes()} (host settings, defaults {@see self::MAX_PIXELS} and
+ * {@see self::MAX_BYTES}; never above the tool picture decoder's limits of {@see ToolResultImage}). The tool hands it to the tool picture store.
  */
 class AgentScreenPicture extends ValueObject
 {
-    /** @var int The most pixels a screen picture may have (the largest size preset) */
+    /** @var int The most pixels a screen picture may have (the largest size preset) when `AI.agentUI.screenPictureMaxPixels` is not set */
     public const int MAX_PIXELS = 4_000_000;
 
-    /** @var int The most bytes a screen picture may have (the largest size preset's byte budget) */
+    /** @var int The most bytes a screen picture may have (the largest size preset's byte budget) when `AI.agentUI.screenPictureMaxBytes` is not set */
     public const int MAX_BYTES = 614_400;
+
+    /** The most pixels a screen picture may have: `AI.agentUI.screenPictureMaxPixels`, at most {@see ToolResultImage::MAX_PIXELS} */
+    public static function getMaxPixels(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::UI_SCREEN_PICTURE_MAX_PIXELS, static::MAX_PIXELS, 1, ToolResultImage::MAX_PIXELS);
+    }
+
+    /** The most bytes a screen picture may have: `AI.agentUI.screenPictureMaxBytes`, at most {@see ToolResultImage::MAX_DECODED_BYTES} */
+    public static function getMaxBytes(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::UI_SCREEN_PICTURE_MAX_BYTES, static::MAX_BYTES, 1, ToolResultImage::MAX_DECODED_BYTES);
+    }
 
     /** @var string[] The types a client may send */
     public const array ALLOWED_MIME_TYPES = ['image/webp', 'image/jpeg', 'image/png'];

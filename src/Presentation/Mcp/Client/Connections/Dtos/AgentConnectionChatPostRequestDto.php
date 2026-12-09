@@ -21,7 +21,7 @@ class AgentConnectionChatPostRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public string $text = '';
     /**
-     * @var string[] Files posted with the message, all in ONE message (at most 10): each a file reference (drive/812,
+     * @var string[] Files posted with the message, in ONE message (at most 20 by default; Slack shows 10 per message, more follow in further messages of the thread): each a file reference (drive/812,
      * images/901, chatfile/…) or a path of the own drive
      */
     #[Parameter(in: Parameter::BODY, required: false)]

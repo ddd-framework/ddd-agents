@@ -213,8 +213,8 @@ class AgentUIActionsMCPPackage extends MCPPackage
                 }
                 $filters[] = $filterKey . '=' . trim($filterValue);
             }
-            if ($filters === [] || count($filters) > AgentUIMCPPackage::MAX_FILTERS) {
-                return AgentUIMCPPackage::buildLineResponse(sprintf(static::MISSING_FILTERS, AgentUIMCPPackage::MAX_FILTERS), 'MISSING_FILTERS');
+            if ($filters === [] || count($filters) > AgentUIMCPPackage::getMaxFilters()) {
+                return AgentUIMCPPackage::buildLineResponse(sprintf(static::MISSING_FILTERS, AgentUIMCPPackage::getMaxFilters()), 'MISSING_FILTERS');
             }
             $arguments['filters'] = $filters;
             return $arguments;

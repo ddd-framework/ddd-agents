@@ -300,6 +300,7 @@ src/Presentation/Mcp/**	tools
 config/app/AI/agentToolCallChildProcess.php	tools
 # entry (ddd-module-agents-specialist): install, wire and run; spaces, entitlements, scopes, rights, environments, channels, transports, listeners, API
 src/Modules/**	entry
+src/Domain/AI/Libs/Settings/**	entry
 src/Domain/AI/**/AgentSpaces/**	entry
 src/Domain/AI/**/Discovery/**	entry
 src/Domain/AI/**/Installation/**	entry

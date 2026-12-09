@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Goals;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Repo\DB\Conversations\Goals\DBAgentGoal;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
@@ -143,8 +144,14 @@ class AgentGoal extends Entity implements LlmMarkdownRenderable
     /** The scope prefix of a goal of a space in {@see $scopeKey}. */
     public const string SCOPE_KEY_PREFIX_AGENT_SPACE = 's:';
 
-    /** @var int The deepest goal tree (a root goal is level 1) */
+    /** @var int The deepest goal tree (a root goal is level 1) when `AI.agentGoals.maxTreeDepth` is not set */
     public const int MAX_TREE_DEPTH = 3;
+
+    /** The deepest goal tree (a root goal is level 1): the host setting `AI.agentGoals.maxTreeDepth` */
+    public static function getMaxTreeDepth(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::GOALS_MAX_TREE_DEPTH, self::MAX_TREE_DEPTH);
+    }
 
     /** @var int The longest statement stored; a longer one is cut (the hash and every prompt see the cut text) */
     public const int MAX_STATEMENT_CHARS = 500;

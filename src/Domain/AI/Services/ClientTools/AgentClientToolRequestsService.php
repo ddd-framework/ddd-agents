@@ -69,8 +69,14 @@ class AgentClientToolRequestsService extends Service
     /** @var string The prefix of the counter that lets exactly one answer in */
     public const string ANSWER_CLAIM_KEY_PREFIX = 'agent-client-tool-answer-claim-';
 
-    /** @var int The longest base64 text of a screen picture (its byte cap, base64) */
+    /** @var int The longest base64 text of a screen picture of the default byte cap ({@see getMaxPictureBase64Chars()}) */
     public const int MAX_PICTURE_BASE64_CHARS = 819200;
+
+    /** The longest base64 text of a screen picture: the byte cap of {@see AgentScreenPicture::getMaxBytes()} as base64 */
+    public static function getMaxPictureBase64Chars(): int
+    {
+        return 4 * (int)ceil(AgentScreenPicture::getMaxBytes() / 3);
+    }
 
     /** @var iterable<AgentClientToolRequestTypeProvider> */
     protected iterable $agentClientToolRequestTypeProviders = [];
@@ -230,10 +236,10 @@ class AgentClientToolRequestsService extends Service
      * wait window plus a margin ends. A picture is checked as untrusted client bytes ({@see checkScreenPicture()}).
      *
      * @param string $outcome `OK` for a request carried out, else the client's refusal code
-     * @param string|null $text at most AgentClientToolRequest::MAX_ANSWER_TEXT_CHARS
+     * @param string|null $text at most AgentClientToolRequest::getMaxAnswerTextChars()
      * @param string|null $detailsJson one flat JSON object (strings, numbers, booleans); other entries are dropped, at
      *                                 most AgentClientToolRequest::MAX_ANSWER_DETAILS_JSON_CHARS
-     * @param string|null $pictureBase64 a screen picture (base64), at most {@see MAX_PICTURE_BASE64_CHARS}
+     * @param string|null $pictureBase64 a screen picture (base64), at most {@see getMaxPictureBase64Chars()}
      * @throws BadRequestException a value out of its bounds, a picture that is none
      * @throws ConflictException the request no longer waits for an answer (answered, expired)
      * @throws NotFoundException no such request of this conversation for this client
@@ -251,8 +257,8 @@ class AgentClientToolRequestsService extends Service
         if (preg_match('/^[A-Z][A-Z_]{1,47}$/', $outcome) !== 1) {
             throw new BadRequestException('The outcome is a code of capital letters and underscores, at most ' . AgentClientToolRequest::MAX_OUTCOME_CHARS . ' characters.');
         }
-        if ($text !== null && mb_strlen($text) > AgentClientToolRequest::MAX_ANSWER_TEXT_CHARS) {
-            throw new BadRequestException('The answer text has at most ' . AgentClientToolRequest::MAX_ANSWER_TEXT_CHARS . ' characters.');
+        if ($text !== null && mb_strlen($text) > AgentClientToolRequest::getMaxAnswerTextChars()) {
+            throw new BadRequestException('The answer text has at most ' . AgentClientToolRequest::getMaxAnswerTextChars() . ' characters.');
         }
         $detailsJson = static::keepFlatDetailsJson($detailsJson);
         if (mb_strlen($detailsJson) > AgentClientToolRequest::MAX_ANSWER_DETAILS_JSON_CHARS) {
@@ -282,21 +288,22 @@ class AgentClientToolRequestsService extends Service
     }
 
     /**
-     * A screen picture as untrusted client bytes: strict base64, at most {@see AgentScreenPicture::MAX_BYTES}, the type
-     * from the magic bytes (WebP, JPEG, PNG), the size measured by Core's pinned decoder, at most
-     * {@see AgentScreenPicture::MAX_PIXELS}. Never decoded beyond the probe here; the tool picture store decodes it
+     * A screen picture as untrusted client bytes: strict base64, at most {@see AgentScreenPicture::getMaxBytes()}, the
+     * type from the magic bytes (WebP, JPEG, PNG), the size measured by Core's pinned decoder, at most
+     * {@see AgentScreenPicture::getMaxPixels()}. Never decoded beyond the probe here; the tool picture store decodes it
      * through the same decoder when it brings it to the wire profile.
      *
      * @throws BadRequestException
      */
     public static function checkScreenPicture(string $pictureBase64): AgentScreenPicture
     {
-        if (strlen($pictureBase64) > static::MAX_PICTURE_BASE64_CHARS) {
-            throw new BadRequestException('A screen picture has at most ' . AgentScreenPicture::MAX_BYTES . ' bytes.');
+        $maxPictureBytes = AgentScreenPicture::getMaxBytes();
+        if (strlen($pictureBase64) > static::getMaxPictureBase64Chars()) {
+            throw new BadRequestException('A screen picture has at most ' . $maxPictureBytes . ' bytes.');
         }
         $pictureBytes = base64_decode($pictureBase64, true);
-        if ($pictureBytes === false || $pictureBytes === '' || strlen($pictureBytes) > AgentScreenPicture::MAX_BYTES) {
-            throw new BadRequestException('A screen picture is base64 of at most ' . AgentScreenPicture::MAX_BYTES . ' bytes.');
+        if ($pictureBytes === false || $pictureBytes === '' || strlen($pictureBytes) > $maxPictureBytes) {
+            throw new BadRequestException('A screen picture is base64 of at most ' . $maxPictureBytes . ' bytes.');
         }
         $magicMimeType = RasterImageDecoder::detectMimeType(substr($pictureBytes, 0, RasterImageDecoder::HEADER_BYTES));
         if ($magicMimeType === null || !in_array($magicMimeType, AgentScreenPicture::ALLOWED_MIME_TYPES, true)) {
@@ -308,9 +315,9 @@ class AgentClientToolRequestsService extends Service
             throw new BadRequestException('The screen picture could not be read.');
         }
         if ($rasterImageInfo->mimeType !== $magicMimeType || $rasterImageInfo->width <= 0 || $rasterImageInfo->height <= 0
-            || $rasterImageInfo->width * $rasterImageInfo->height > AgentScreenPicture::MAX_PIXELS
+            || $rasterImageInfo->width * $rasterImageInfo->height > AgentScreenPicture::getMaxPixels()
         ) {
-            throw new BadRequestException('A screen picture has at most ' . AgentScreenPicture::MAX_PIXELS . ' pixels.');
+            throw new BadRequestException('A screen picture has at most ' . AgentScreenPicture::getMaxPixels() . ' pixels.');
         }
         $agentScreenPicture = new AgentScreenPicture();
         $agentScreenPicture->base64Data = base64_encode($pictureBytes);

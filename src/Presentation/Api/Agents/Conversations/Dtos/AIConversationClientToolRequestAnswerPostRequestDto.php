@@ -66,9 +66,9 @@ class AIConversationClientToolRequestAnswerPostRequestDto extends RequestDto
         return $agentUIState;
     }
 
-    /** The longest answer text the route takes ({@see AgentClientToolRequest::MAX_ANSWER_TEXT_CHARS}) */
+    /** The longest answer text the route takes ({@see AgentClientToolRequest::getMaxAnswerTextChars()}) */
     public static function getMaxAnswerTextChars(): int
     {
-        return AgentClientToolRequest::MAX_ANSWER_TEXT_CHARS;
+        return AgentClientToolRequest::getMaxAnswerTextChars();
     }
 }

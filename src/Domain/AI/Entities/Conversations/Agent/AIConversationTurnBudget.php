@@ -77,7 +77,7 @@ class AIConversationTurnBudget extends ValueObject
         $stepsPerPlanItem = $aIConversationPurpose?->stepsPerPlanItem ?? self::PLANNED_TURN_STEPS_PER_ITEM;
         // a ceiling only the purpose sets; the plan's steps are otherwise unbounded
         $purposeStepsCeiling = $aIConversationPurpose?->plannedTurnMaxStepsCeiling !== null
-            ? min(RunSettings::MAX_STEPS_PER_TURN_CEILING, $aIConversationPurpose->plannedTurnMaxStepsCeiling)
+            ? min(RunSettings::getMaxStepsPerTurnCeiling(), $aIConversationPurpose->plannedTurnMaxStepsCeiling)
             : null;
         $declaredFloorCeiling = $purposeStepsCeiling ?? self::PLANNED_TURN_MAX_STEPS_CEILING;
         $turnBudget = new static();
@@ -87,7 +87,7 @@ class AIConversationTurnBudget extends ValueObject
 
         if ($runSettings?->maxStepsPerTurn !== null) {
             // clamped here as well as at the DTO ingress — persisted/legacy run settings bypass DTO validation
-            $turnBudget->totalMaxSteps = max(1, min(RunSettings::MAX_STEPS_PER_TURN_CEILING, $runSettings->maxStepsPerTurn));
+            $turnBudget->totalMaxSteps = max(1, min(RunSettings::getMaxStepsPerTurnCeiling(), $runSettings->maxStepsPerTurn));
         } else {
             $cappedToolFloor = min($declaredFloorCeiling, $toolDeclaredFloor ?? 0);
             if (!$taskPlanTouchedInCurrentTurn && !self::workSignalTurnCarriesAnOpenPlan($conversation, $purposeWorksAutonomously)) {

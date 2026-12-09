@@ -32,7 +32,7 @@ describe("parseDriveFilesPayload", () => {
   });
 
   it("drops blank, duplicate and non-string references and caps them", () => {
-    const references = ["drive/1", " drive/1 ", "", 3, ...Array.from({ length: 30 }, (unused, index) => `drive/${index + 2}`)];
+    const references = ["drive/1", " drive/1 ", "", 3, ...Array.from({ length: 120 }, (unused, index) => `drive/${index + 2}`)];
     const request = parseDriveFilesPayload(JSON.stringify({ store: "drive", references }), KEY_FIELD);
     expect(request?.references.length).toBe(DRIVE_FILES_MAX_FILES);
     expect(request?.references[0]).toBe("drive/1");

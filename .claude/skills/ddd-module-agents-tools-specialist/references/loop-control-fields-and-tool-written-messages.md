@@ -31,7 +31,7 @@ imitate the field.
 | `delegationTasks` | list; each item a non-blank string, an agent-task object `{task, skill_names?, label?}`, or a tool-run object `{toolName, toolArguments?, label?}` | one sub-agent per usable item (one synthetic `delegate` row each), read by `AgentDelegationRequestFromToolResult`. A string is an agent task with the shared skills; an agent-task object without `skill_names` gets the shared skills too; an object with a non-blank `toolName` is a tool run (`toolArguments` an object or a JSON string); a blank or unreadable item is left out | autonomy |
 | `delegationSkillNames` | string[] | the skills of every agent task that names none of its own | autonomy |
 | `delegationTaskLabels` | string[] | the label of each item BY POSITION in `delegationTasks` (a string task has no room for one); an object's own `label` wins | autonomy |
-| `delegationMaxStepsPerTurn` | positive int | the agent tasks' step budget, clamped to `RunSettings::MAX_STEPS_PER_TURN_CEILING`; absent = inherited | autonomy |
+| `delegationMaxStepsPerTurn` | positive int | the agent tasks' step budget, clamped to `RunSettings::getMaxStepsPerTurnCeiling()`; absent = inherited | autonomy |
 | `delegationModelName` | non-blank string | the agent tasks' model; absent = inherited | autonomy |
 | `delegationNextStepWhenAllSubAgentsEnded` | non-blank string | what the parent does once all of this call's sub-agents ended, told once with the last end | autonomy |
 | `delegationAwaitedConversationIds` | int[] (positive, not the own conversation) | conversations that already run become sub-agents of the same request | autonomy |

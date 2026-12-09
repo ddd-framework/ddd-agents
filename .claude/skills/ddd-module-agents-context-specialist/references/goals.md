@@ -14,7 +14,7 @@ Four independent axes:
 |---|---|---|
 | `holder` | `OWNER`, `AGENT` | an OWNER goal is the owner's belief (corrected or dropped, never blocked); an AGENT goal has work beneath it |
 | `horizonLevel` | `VISION`, `LONG_TERM`, `SHORT_TERM` | a VISION never becomes ACHIEVED |
-| `parentGoalId` | a goal id or empty | an OWNER goal never hangs under an AGENT goal; at most `MAX_TREE_DEPTH` (3) levels |
+| `parentGoalId` | a goal id or empty | an OWNER goal never hangs under an AGENT goal; at most `AI.agentGoals.maxTreeDepth` (default 3, `AgentGoal::getMaxTreeDepth()`) levels |
 | `status` | `PROPOSED`, `ACTIVE`, `ACHIEVED`, `DROPPED`, `PAUSED`, `BLOCKED` | BLOCKED only for an AGENT goal, with a `statusNote` naming the blocker |
 
 `provenance` (`USER_STATED`, `AGENT_DERIVED`, `CONFIRMED`, `PRODUCT_DEFAULT`, `LEARNED`) decides the initial status:

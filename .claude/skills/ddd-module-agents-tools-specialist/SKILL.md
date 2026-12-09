@@ -174,7 +174,7 @@ folders, read-only). `AgentDriveStoresService::findFileSourceReference()` takes 
 source other than `drive`; `/workspace/images/901` and `./images/901` stay paths. `copyFiles` with a reference as
 source copies across stores: the drive store of the target hands the reference to its own import (ddd-clouddrive:
 `DriveImportsService`), which asks the application's `FileFlowPolicyService` (same-path override of the Core class)
-before it reads a byte. `viewImages` shows up to four pictures (references or drive paths) to the model only — the owner sees nothing; `showImages` shows pictures to the OWNER as an `ImageGallery` (four large, "more", captions, an optional pick; SVG and connected-drive pictures refused with the move: [file sources](references/file-sources-in-the-drive-tools.md)). `viewImages`:
+before it reads a byte. `viewImages` shows up to eight pictures (references or drive paths; `AI.fileSources.viewImages.maxPerCall`, at most 12; an SVG drawn as a PNG by Core's `SvgRasterizer`) to the model only — the owner sees nothing; `showImages` shows pictures to the OWNER as an `ImageGallery` (four large, "more", captions, an optional pick; SVG and connected-drive pictures refused with the move: [file sources](references/file-sources-in-the-drive-tools.md)). `viewImages`:
 `AgentFilePicturesService` asks the flow rule (target MODEL), renders through `FileSourcesService::renderImagePreview()`
 and keeps the picture in the tool picture store under the store `files` (id `<source>/<id>:<edge>:<fingerprint>`;
 durable only when the rule allows a durable copy). The package's own source `mail` makes every attachment of a
@@ -183,7 +183,7 @@ the mail tools as `fileReference`, else `fileReferenceUnavailableReason`;
 read through the connection gate, the running call from `AgentToolCallScopeService`;
 [file sources](references/file-sources-in-the-drive-tools.md)). `agent.files` is available as soon as a drive store OR a file source
 is installed. Config `config/app/AI/fileSources.php` (`AI.fileSources`): `findTools` (source name => the tool that
-finds its files, named when the model tries to list a source), `viewImages` (`maxPerCall` ≤ 4, `maxSourceBytes`,
+finds its files, named when the model tries to list a source), `viewImages` (`maxPerCall` default 8, ≤ 12, `svgMaxEdgePixels` default 1024, `maxSourceBytes`,
 `maxSourcePixels`). A host tool that showed pictures of its own store through an own `ToolCallImageStore` drops it and
 names the reference instead. A picture of a connected drive (`external/<id>`, no file source) is read through the
 store's content reader below (its listed size checked against the byte cap first), measured, capped, asked to the

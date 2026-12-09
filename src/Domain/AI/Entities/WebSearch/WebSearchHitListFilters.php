@@ -28,6 +28,7 @@ class WebSearchHitListFilters extends ValueObject
 
     public const int MIN_HITS_PER_QUERY = 1;
 
+    /** @var int The most hits one query asks for when `AI.webSearch.hits.maxHitsPerQueryCeiling` is not set */
     public const int MAX_HITS_PER_QUERY = 20;
 
     public string $mode = self::MODE_FAST;
@@ -53,7 +54,8 @@ class WebSearchHitListFilters extends ValueObject
      * Filters from the tool's raw arguments, every value clamped to what the engine accepts: an unknown mode falls back
      * to {@see MODE_FAST}, an unknown recency window and a malformed country are dropped, the lists are trimmed,
      * lower-cased, deduplicated and cut at {@see MAX_LIST_ENTRIES}, malformed language codes are dropped, the hit count
-     * is clamped to 1–20. Pure.
+     * is clamped to 1 … `$maxHitsPerQueryCeiling` (the host setting `AI.webSearch.hits.maxHitsPerQueryCeiling`, read by
+     * the caller; default {@see MAX_HITS_PER_QUERY}). Pure.
      *
      * @param string[] $domains
      * @param string[] $languageCodes
@@ -67,6 +69,7 @@ class WebSearchHitListFilters extends ValueObject
         ?int $maxHitsPerQuery,
         int $defaultMaxHitsPerQuery,
         int $maxTokensPerPage,
+        int $maxHitsPerQueryCeiling = self::MAX_HITS_PER_QUERY,
     ): static {
         $filters = static::newInstance();
         $normalizedMode = strtolower(trim((string)$mode));
@@ -82,7 +85,7 @@ class WebSearchHitListFilters extends ValueObject
                 $filters->languageCodes[] = $languageCode;
             }
         }
-        $filters->maxHitsPerQuery = max(self::MIN_HITS_PER_QUERY, min(self::MAX_HITS_PER_QUERY, $maxHitsPerQuery ?? $defaultMaxHitsPerQuery));
+        $filters->maxHitsPerQuery = max(self::MIN_HITS_PER_QUERY, min(max(self::MIN_HITS_PER_QUERY, $maxHitsPerQueryCeiling), $maxHitsPerQuery ?? $defaultMaxHitsPerQuery));
         $filters->maxTokensPerPage = max(1, $maxTokensPerPage);
         return $filters;
     }

@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Google;
 
-use DDD\Domain\AI\Libs\Connections\CappedStreamReader;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFile;
-use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFileContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFiles;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionOAuthGrant;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
@@ -113,11 +111,6 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
     public const int REFRESH_MARGIN_SECONDS = 120;
 
     public const int MAXIMUM_BODY_CHARACTERS = 20000;
-
-    /** @var int The most bytes of a file read as text (an export or a download); the rest is never fetched */
-    public const int MAXIMUM_FILE_READ_BYTES = 2_000_000;
-
-    public const string DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files/';
 
     /** @var int Depth limit of the MIME tree walk of a mail */
     public const int MAXIMUM_MIME_DEPTH = 8;
@@ -293,50 +286,6 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             $files->add($addedElement);
         }
         return $files;
-    }
-
-    public function readFile(string $fileId, int $maximumCharacters, array $allowedFolderIds): AgentConnectionFileContent
-    {
-        $googleDrive = new GoogleDrive($this->getAuthorizedClient());
-        $driveFile = $googleDrive->files->get($fileId, ['fields' => 'id,name,mimeType,parents,size', 'supportsAllDrives' => true]);
-        if ($allowedFolderIds !== [] && array_intersect($driveFile->getParents() ?? [], $allowedFolderIds) === []) {
-            throw new AgentConnectionRefusedException('This file lies outside the folders released for this connection.');
-        }
-        $mimeType = (string)$driveFile->getMimeType();
-        $exportMimeTypes = [
-            'application/vnd.google-apps.document' => 'text/plain',
-            'application/vnd.google-apps.spreadsheet' => 'text/csv',
-            'application/vnd.google-apps.presentation' => 'text/plain',
-        ];
-        $isExport = isset($exportMimeTypes[$mimeType]);
-        if (!$isExport && !str_starts_with($mimeType, 'text/') && !in_array($mimeType, ['application/json', 'application/xml', 'text/csv'], true)) {
-            throw new AgentConnectionRefusedException("The file type $mimeType cannot be read as text here.");
-        }
-        if (!$isExport && (int)$driveFile->getSize() > static::MAXIMUM_FILE_READ_BYTES) {
-            throw new AgentConnectionRefusedException(sprintf('"%s" is larger than %d MB and is not read.', (string)$driveFile->getName(), intdiv(static::MAXIMUM_FILE_READ_BYTES, 1000000)));
-        }
-        // streamed and read up to the limit (an export has no size beforehand)
-        $downloadResponse = $this->getAuthorizedClient()->authorize()->request('GET', static::DRIVE_FILES_URL . rawurlencode($fileId) . ($isExport ? '/export' : ''), [
-            'query' => $isExport ? ['mimeType' => $exportMimeTypes[$mimeType]] : ['alt' => 'media', 'supportsAllDrives' => 'true'],
-            'stream' => true,
-            'http_errors' => false,
-            'timeout' => 60,
-        ]);
-        if ($downloadResponse->getStatusCode() >= 400) {
-            throw AgentConnectionProviderException::withProviderStatus(sprintf('The drive provider failed (%d) to deliver "%s".', $downloadResponse->getStatusCode(), (string)$driveFile->getName()), $downloadResponse->getStatusCode());
-        }
-        $text = CappedStreamReader::read($downloadResponse->getBody(), static::MAXIMUM_FILE_READ_BYTES);
-        if ($text === null) {
-            throw new AgentConnectionRefusedException(sprintf('"%s" is larger than %d MB and is not read.', (string)$driveFile->getName(), intdiv(static::MAXIMUM_FILE_READ_BYTES, 1000000)));
-        }
-        $text = mb_check_encoding($text, 'UTF-8') ? $text : (string)mb_scrub($text, 'UTF-8');
-        $fileContent = new AgentConnectionFileContent();
-        $fileContent->fileId = $fileId;
-        $fileContent->name = (string)$driveFile->getName();
-        $fileContent->mimeType = $mimeType;
-        $fileContent->isTruncated = mb_strlen($text) > $maximumCharacters;
-        $fileContent->text = static::shorten($text, $maximumCharacters);
-        return $fileContent;
     }
 
     public function createTextFile(string $name, string $text, ?string $parentFolderId): AgentConnectionSendResult

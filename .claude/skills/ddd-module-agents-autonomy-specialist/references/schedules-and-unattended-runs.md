@@ -354,7 +354,10 @@ model belongs to the context skill `ddd-module-agents-context-specialist`.
 - `AIConversationScheduleCreationLimits` holds the limits a schedule-creating tool applies (active schedules per space,
   cron firings per day, recurring schedules created per day, runs per schedule, title length). `createSchedule()` does
   not enforce them; the tool does.
-- **The firing cap is per account.** `MAX_CRON_FIRINGS_PER_DAY` (4) is the default; the tools ask
+- **The firing cap is per account.** `AI.agentTasks.schedules.maxCronFiringsPerDay` (default 4,
+  `AIConversationScheduleCreationLimits::getDefaultMaxCronFiringsPerDay()`) is the default; the other schedule limits are
+  settings too (`maxActivePerAgentSpace` 20, `maxRecurringCreatedPerDay` 5, `scheduleToolsInScheduledRuns` false;
+  entry skill, reference host-limit-settings.md); the tools ask
   `AIConversationSchedulesService::findMaxCronFiringsPerDayForAccount()` (create and cron edit, also from the admin
   form) and name that number in the refusal. The account is the one the task belongs to
   (`findAccountOfScheduleLimits()`), never an operator who changes another account's task; a new task of a space carries
@@ -362,7 +365,7 @@ model belongs to the context skill `ddd-module-agents-context-specialist`.
   for its own staff). From a cap of `CRON_FIRINGS_COUNT_CAP` (50) on the count runs up to
   `CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS` (1440), so it never stops below the cap.
 - **A high cap comes with a least time between two firings.** `findMinSecondsBetweenFiringsForAccount()` (default
-  `MIN_SECONDS_BETWEEN_FIRINGS` = 0, no check) is read over the cron's next firings
+  `AI.agentTasks.schedules.minSecondsBetweenFirings` = 0, no check) is read over the cron's next firings
   (`AIConversationScheduleCreationLimits::findShortestSecondsBetweenCronFirings()`, 8 days, at most 1440 firings): with a
   cap of 288 and a minimum of 300, `* 8-11 * * *` (240 a day, every minute) and `*/2 8-16 * * *` are refused,
   `*/5 8-18 * * 1-5` passes.

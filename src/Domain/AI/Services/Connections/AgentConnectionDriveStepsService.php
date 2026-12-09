@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveFolderPaths;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
@@ -71,7 +72,7 @@ class AgentConnectionDriveStepsService
      */
     public const string STEP_COPY_BATCH = 'COPY_BATCH';
 
-    /** @var int Parts one batch copy takes */
+    /** @var int Parts one batch copy takes when `operationLimits.driveCopyMaxParts` is not set ({@see getMaximumCopyParts()}) */
     public const int MAXIMUM_COPY_PARTS = 50;
 
     public const array STEPS = [
@@ -647,8 +648,9 @@ class AgentConnectionDriveStepsService
         if (!is_array($copyParts) || $copyParts === [] || !array_is_list($copyParts)) {
             throw new AgentConnectionRefusedException('A batch copy needs its parts (copyPartsJson).');
         }
-        if (count($copyParts) > static::MAXIMUM_COPY_PARTS) {
-            throw new AgentConnectionRefusedException(sprintf('A batch copy takes at most %d files.', static::MAXIMUM_COPY_PARTS));
+        $maximumCopyParts = $this->getMaximumCopyParts();
+        if (count($copyParts) > $maximumCopyParts) {
+            throw new AgentConnectionRefusedException(sprintf('A batch copy takes at most %d files.', $maximumCopyParts));
         }
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->externalId = $targetFolderId;
@@ -711,7 +713,7 @@ class AgentConnectionDriveStepsService
         if ($sourceItem->isNativeDocument()) {
             throw new AgentConnectionRefusedException('a native document is copied only by the provider itself, which this connection cannot');
         }
-        $driveDownload = $driveAdapter->downloadDriveItem($sourceItemId, null, static::MAXIMUM_DOWNLOAD_BYTES);
+        $driveDownload = $driveAdapter->downloadDriveItem($sourceItemId, null, $this->getMaximumDownloadBytes());
         $stepContent = new AgentConnectionStepContent(\GuzzleHttp\Psr7\Utils::streamFor((string)$driveDownload->content), strlen((string)$driveDownload->content), (string)($driveDownload->contentType ?? 'application/octet-stream'));
         try {
             return $driveAdapter->uploadNewDriveFile($folderId, $name, $stepContent);
@@ -720,8 +722,20 @@ class AgentConnectionDriveStepsService
         }
     }
 
-    /** @var int A part copied by download and upload: at most these bytes */
+    /** @var int A part copied by download and upload: at most these bytes when `operationLimits.driveCopyMaxPartBytes` is not set */
     public const int MAXIMUM_DOWNLOAD_BYTES = 100 * 1048576;
+
+    /** Parts one batch copy takes: `AI.agentConnections.operationLimits.driveCopyMaxParts` */
+    public function getMaximumCopyParts(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::CONNECTED_DRIVE_COPY_MAX_PARTS, static::MAXIMUM_COPY_PARTS);
+    }
+
+    /** Bytes of one part copied by download and upload: `AI.agentConnections.operationLimits.driveCopyMaxPartBytes` */
+    public function getMaximumDownloadBytes(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::CONNECTED_DRIVE_COPY_MAX_PART_BYTES, static::MAXIMUM_DOWNLOAD_BYTES);
+    }
 
     /** The folder at that path below the target, found or made; remembered in the batch's folder paths */
     protected function findOrCreateFolderPath(DriveAgentConnectionAdapter $driveAdapter, AgentConnectionDriveFolderPaths $agentConnectionDriveFolderPaths, string $folderPath): string

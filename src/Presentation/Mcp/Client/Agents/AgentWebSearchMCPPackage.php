@@ -170,6 +170,7 @@ class AgentWebSearchMCPPackage extends MCPPackage
             $requestDto->maxHits,
             $aiWebSearchService->getConfiguredLimit('hits.maxHitsPerQuery', 8),
             $aiWebSearchService->getConfiguredLimit('hits.maxTokensPerPage', 4096),
+            $aiWebSearchService->getMaxHitsPerQueryCeiling(),
         );
         $responseDto = new WebSearchHitsMcpResponseDto();
         $responseDto->showAnswerAsWidget = !$callProvenance->isOwnerOnThePhoneLine();

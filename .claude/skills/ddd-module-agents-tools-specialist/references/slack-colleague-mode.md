@@ -265,7 +265,9 @@ chat connection, and for a step approved there) and only for CHAT (`AgentConnect
 ## Files in and out
 
 - **In.** A message's files (`SlackAgentConnectionAdapter::buildChatFilesOfEvent()`, at most
-  `SlackAgentConnectionAdapter::MAXIMUM_FILES_PER_MESSAGE`; `AgentConnectionChatFiles` of `AgentConnectionChatFile`)
+  `AI.agentConnections.operationLimits.slackMaxFilesPerMessage`, default 10,
+  `SlackAgentConnectionAdapter::getMaximumFilesPerMessage()`; each further file is a WARNING of the issues log, error
+  group `agentConnectionChatFilesDropped`, never silent; `AgentConnectionChatFiles` of `AgentConnectionChatFile`)
   reach the conversation as `chatfile/<threadMessageId>-<fileId>` (file source `AgentConnectionChatFileSourceService`,
   see [file sources in the drive tools](file-sources-in-the-drive-tools.md)): readable only by a tool call of the
   conversation the message went into; the bytes downloaded on each read with the bot token in a header from Slack's file
@@ -275,8 +277,8 @@ chat connection, and for a step approved there) and only for CHAT (`AgentConnect
   `UnsafeNameCharacters`), audience INTERNAL, content untrusted. The writer's own turn may also keep a copy in the
   application's drive (host hook `AgentConnectionInboundService::storeChatFileInDrive()`, default none;
   `AgentConnectionChatFile::$driveReference`); the read path stays `chatfile/…`.
-- **Out.** `postChatMessage` takes `files` (up to `AgentConnectionChatPostFilesService::MAXIMUM_FILES`, together at most
-  `AgentConnectionChatPostFilesService::MAXIMUM_TOTAL_BYTES`): references of any file source or paths of the own drive,
+- **Out.** `postChatMessage` takes `files` (up to `AI.agentConnections.operationLimits.chatPostMaxFiles`, default 20, together at most
+  `chatPostMaxTotalBytes`, default 100 MB; Slack carries 10 per message, the rest follow in groups of 10): references of any file source or paths of the own drive,
   resolved under the caller's rights (`AgentConnectionChatPostFilesService::resolvePostFiles()`,
   `AgentConnectionChatPost::$files`, an `AgentConnectionChatPostFiles` of `AgentConnectionChatPostFile`, `AgentConnectionChatPost::hasFiles()`). Each
   file asks the application's flow rule (`FileFlowPolicyService::decideFileFlow()`) with the target

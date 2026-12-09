@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+- **Changed defaults (behaviour change for every host that sets nothing):** `viewImages` shows up to 8 pictures per
+  call (was 4); a `showFiles` card up to 50 files (was 20); `copyFiles` up to 200 files and empty folders per call (was
+  50); a chat post up to 20 files (was 10); the OCR fallback of `readDocument` up to 50 pages (was 20); the mail reader
+  fetches IMAP messages up to 10 MB (was 2 MB). A host that wants the old values sets the keys below.
+- **Added: host limit settings.** Every hard-coded limit a host may raise or lower is a key in the package's config files,
+  read per key with `Config::getSetting()` through `DDD\Domain\AI\Libs\Settings\AgentLimitSettings` (a host file
+  that leaves a key out keeps the package default; never an environment variable). New keys:
+  `AI.fileSources.viewImages.maxPerCall` (8, at most 12) and `.svgMaxEdgePixels` (1024);
+  `AI.drives.showFiles.maxFilesPerCard` (50, at most 100), `AI.drives.copyFiles.maxItems` (200), `.maxTargets` (10),
+  `.maxFolderDepth` (12); `AI.documents.maxOcrPages` (50), `AI.documents.textFileExtensions`;
+  `AI.agentConnections.operationLimits.` `chatPostMaxFiles` (20), `chatPostMaxTotalBytes` (100 MB),
+  `imapMessageMaxBytes` (10 MB), `slackMaxFilesPerMessage` (10), `driveCopyMaxParts` (50), `driveCopyMaxPartBytes`
+  (100 MB), `driveShareRoles` (`reader`, `commenter`, `writer`, `fileOrganizer`; a subset narrows), `calendarFreeSlotsMaxDays`
+  (62), `calendarAgendaMaxCalendars` (20, at most 50); `AI.agentTasks.schedules.` `maxActivePerAgentSpace` (20),
+  `maxRecurringCreatedPerDay` (5), `maxCronFiringsPerDay` (4), `minSecondsBetweenFirings` (0),
+  `scheduleToolsInScheduledRuns` (false); `AI.agentGoals.maxTreeDepth` (3); `AI.agentUI.maxScreenFilters` (6, at most
+  20), `clientToolAnswerMaxCharacters` (24,000), `screenPictureMaxBytes` (614,400, at most 5 MB),
+  `screenPictureMaxPixels` (4,000,000, at most 20 MP); `AI.webSearch.hits.maxHitsPerQueryCeiling` (20);
+  `AI.contextRetention.maxIdenticalFailedReads` (2), `.maxStepsPerTurnCeiling` (120). The table with the getters:
+  skill `ddd-module-agents-specialist`, reference `host-limit-settings.md`. Fixed and no setting: the tool picture
+  decoder (PNG/JPEG/WebP, 5 MB, 20 MP), the executor's 12 pictures per result, Core's untrusted-input helpers, the safe
+  outbound links, the IMAP and MIME protocol caps.
+- **Added: `viewImages` shows an SVG** as the PNG Core's `SvgRasterizer` draws (Core 3.64.0; sanitised, `rsvg-convert`
+  under a memory cap), fitted into `svgMaxEdgePixels`. Where Core cannot render, the SVG is refused before a byte is
+  read with Core's reason (`cannot rasterise SVG here: <reason>`). **Host action for SVG:** install `librsvg2-bin`
+  (Debian / Ubuntu; `librsvg` on Alpine) and `prlimit` (util-linux) in the image of the workers; without them nothing
+  changes but the refusal names why. `showImages` still refuses an SVG without a gallery preview.
+  `AgentFilePicturesService::requireNoSvgPicture()` is replaced by `requireSvgPictureRasterisable()`; new
+  `findSvgRasterizerUnavailabilityReason()`, `rasterizeSvgToPng()`, `isSvgContent()`.
+- **Changed: Slack.** A chat post with more than 10 files completes its uploads in groups of 10 (the first carries the
+  text). Files of an inbound message beyond `slackMaxFilesPerMessage` are no longer dropped silently: each such message
+  is a WARNING of the issues log (error group `agentConnectionChatFilesDropped`).
+- **Changed: limit constants are defaults.** Code that compares against a limit asks the getter
+  (`RunSettings::getMaxStepsPerTurnCeiling()`, `AgentGoal::getMaxTreeDepth()`, `AgentUIMCPPackage::getMaxFilters()`, …);
+  the constants keep their names and hold the defaults. `WebSearchHitListFilters::fromToolArguments()` takes the hit
+  ceiling as an optional last argument. The web client applies up to 20 screen filters and a drive files card up to
+  100 references.
+- **Removed:** `FilesAgentConnectionAdapter::readFile()` and its Google implementation (no caller; reading a connected
+  drive's file goes through `readDocument` / the drive content reader). A host adapter that implements it keeps an
+  unused method.
+
 ## 0.40.2
 
 - **Changed (behaviour): a person's post through another app is read as that person's message.** In the channels

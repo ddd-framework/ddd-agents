@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\AI\Entities\Models\AIModel;
@@ -38,6 +39,15 @@ class RunSettings extends ValueObject
      * an unbounded chunk chain.
      */
     public const int MAX_STEPS_PER_TURN_CEILING = 120;
+
+    /**
+     * The ceiling of the steps of one turn: the host setting `AI.contextRetention.maxStepsPerTurnCeiling`, else
+     * {@see MAX_STEPS_PER_TURN_CEILING}. Every reader of the ceiling asks here.
+     */
+    public static function getMaxStepsPerTurnCeiling(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::MAX_STEPS_PER_TURN_CEILING, self::MAX_STEPS_PER_TURN_CEILING);
+    }
 
     /**
      * @var string What an eval tool block answers after the tool's name (a blocked tool without a simulated error, a

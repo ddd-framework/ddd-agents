@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Schedules;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -15,8 +16,10 @@ use Throwable;
  * the title length, the report-channel normalisation and the IANA zone check. Pure rules — the callers count the rows
  * and keep their own refusal texts where those differ; the texts every caller shares live here.
  *
- * The agent's schedule tools still carry their own copy of these numbers until they switch to this object;
- * a parity test keeps both equal meanwhile.
+ * The caps are host settings (`config/app/AI/agentTasks.php`, `schedules.*`, read per key): the constants below are
+ * their defaults, the getters ({@see getMaxActiveSchedulesPerAgentSpace()}, {@see getMaxRecurringSchedulesCreatedPerDay()},
+ * {@see getDefaultMaxCronFiringsPerDay()}, {@see getDefaultMinSecondsBetweenFirings()},
+ * {@see areScheduleToolsAllowedInScheduledRuns()}) read the settings.
  */
 class AIConversationScheduleCreationLimits extends ValueObject
 {
@@ -56,6 +59,47 @@ class AIConversationScheduleCreationLimits extends ValueObject
 
     /** @var int The days whose firings show the shortest gap of a cron ({@see findShortestSecondsBetweenCronFirings()}) */
     public const int MIN_GAP_WINDOW_DAYS = 8;
+
+    /** Active (and pending) schedules per agent space or account: `AI.agentTasks.schedules.maxActivePerAgentSpace` */
+    public static function getMaxActiveSchedulesPerAgentSpace(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::SCHEDULES_MAX_ACTIVE_PER_AGENT_SPACE, self::MAX_ACTIVE_SCHEDULES_PER_AGENT_SPACE);
+    }
+
+    /** Recurring schedules the agent creates per day: `AI.agentTasks.schedules.maxRecurringCreatedPerDay` */
+    public static function getMaxRecurringSchedulesCreatedPerDay(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::SCHEDULES_MAX_RECURRING_CREATED_PER_DAY, self::MAX_RECURRING_SCHEDULES_CREATED_PER_DAY);
+    }
+
+    /**
+     * Firings per day of a recurring schedule for every account the application answers nothing else for:
+     * `AI.agentTasks.schedules.maxCronFiringsPerDay` (the default of
+     * {@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::findMaxCronFiringsPerDayForAccount()})
+     */
+    public static function getDefaultMaxCronFiringsPerDay(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::SCHEDULES_MAX_CRON_FIRINGS_PER_DAY, self::MAX_CRON_FIRINGS_PER_DAY);
+    }
+
+    /**
+     * The least seconds between two firings for every account the application answers nothing else for:
+     * `AI.agentTasks.schedules.minSecondsBetweenFirings` (0 = none)
+     */
+    public static function getDefaultMinSecondsBetweenFirings(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::SCHEDULES_MIN_SECONDS_BETWEEN_FIRINGS, self::MIN_SECONDS_BETWEEN_FIRINGS, 0);
+    }
+
+    /**
+     * Whether a scheduled run may administer schedules (create, change, pause, resume, delete):
+     * `AI.agentTasks.schedules.scheduleToolsInScheduledRuns`, false by default (a run re-created its own schedule
+     * instead of executing it)
+     */
+    public static function areScheduleToolsAllowedInScheduledRuns(): bool
+    {
+        return AgentLimitSettings::readBool(AgentLimitSettings::SCHEDULES_TOOLS_IN_SCHEDULED_RUNS, false);
+    }
 
     /** The title as stored: an already trimmed title cut to {@see TITLE_MAX_CHARS}. */
     public static function cutTitle(string $trimmedTitle): string
@@ -163,12 +207,12 @@ class AIConversationScheduleCreationLimits extends ValueObject
 
     public static function isActiveScheduleCapReached(int $activeScheduleCount): bool
     {
-        return $activeScheduleCount >= self::MAX_ACTIVE_SCHEDULES_PER_AGENT_SPACE;
+        return $activeScheduleCount >= self::getMaxActiveSchedulesPerAgentSpace();
     }
 
     public static function isDailyRecurringCreationCapReached(int $recurringSchedulesCreatedToday): bool
     {
-        return $recurringSchedulesCreatedToday >= self::MAX_RECURRING_SCHEDULES_CREATED_PER_DAY;
+        return $recurringSchedulesCreatedToday >= self::getMaxRecurringSchedulesCreatedPerDay();
     }
 
     /**

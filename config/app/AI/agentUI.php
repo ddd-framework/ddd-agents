@@ -20,10 +20,22 @@ declare(strict_types=1);
  *   and the screens declare their elements (`data-agent-action`). Nothing here saves, deletes or sends.
  * - `maxScreenActionsPerUserTurn`: how many actions `actOnScreen` carries out for one message of the user (default
  *   3: e.g. filter, sort, open a row). A further call is refused with a sentence.
+ * - `maxScreenFilters` (default 6, at most 20: what the web client applies): the filters one `openScreen` or
+ *   `actOnScreen` call sets.
+ * - `clientToolAnswerMaxCharacters` (default 24,000): the longest answer text a client posts to a client tool request.
+ *   The package's web client sends at most 24,000 characters: a lower value refuses its longer answers.
+ * - `screenPictureMaxBytes` (default 614,400) and `screenPictureMaxPixels` (default 4,000,000): the largest screen
+ *   picture a client sends; at most the tool picture decoder's 5 MB and 20 MP. The web client's largest preset stays
+ *   below the defaults.
+ * These four are read per key as settings (`Config::getSetting()`): a host file without them keeps the defaults.
  */
 return [
     'windowModeRequests' => false,
     'maxOpenScreenPerUserTurn' => 1,
     'screenActionRequests' => false,
     'maxScreenActionsPerUserTurn' => 3,
+    'maxScreenFilters' => 6,
+    'clientToolAnswerMaxCharacters' => 24_000,
+    'screenPictureMaxBytes' => 614_400,
+    'screenPictureMaxPixels' => 4_000_000,
 ];

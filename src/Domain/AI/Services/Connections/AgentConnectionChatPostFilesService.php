@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPostFile;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPostFiles;
@@ -41,16 +42,29 @@ use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
  * resolved and again right before the upload: a refused file is never posted, a file the rule wants confirmed makes
  * the post wait for a yes. Right before the upload the bytes are read again from the file source (never a link, never
  * stored), under the size cap of the connections (`AI.agentConnections.mailAttachmentMaxBytes` per file,
- * {@see MAXIMUM_TOTAL_BYTES} together); names are cut to a plain file name with unsafe characters escaped
+ * {@see getMaximumTotalBytes()} together); at most {@see getMaximumFiles()} files per post (host settings
+ * `AI.agentConnections.operationLimits.chatPostMaxFiles` and `chatPostMaxTotalBytes`, the constants their defaults); names are cut to a plain file name with unsafe characters escaped
  * ({@see UnsafeNameCharacters}); a file whose decision strips metadata is posted without it.
  */
 class AgentConnectionChatPostFilesService extends Service
 {
-    /** @var int The most files of one post */
-    public const int MAXIMUM_FILES = 10;
+    /** @var int The most files of one post when `operationLimits.chatPostMaxFiles` is not set */
+    public const int MAXIMUM_FILES = 20;
 
-    /** @var int The most bytes of all files of one post together */
+    /** @var int The most bytes of all files of one post together when `operationLimits.chatPostMaxTotalBytes` is not set */
     public const int MAXIMUM_TOTAL_BYTES = 104857600;
+
+    /** The most files of one post: `AI.agentConnections.operationLimits.chatPostMaxFiles` */
+    public function getMaximumFiles(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::CHAT_POST_MAX_FILES, static::MAXIMUM_FILES);
+    }
+
+    /** The most bytes of all files of one post together: `AI.agentConnections.operationLimits.chatPostMaxTotalBytes` */
+    public function getMaximumTotalBytes(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::CHAT_POST_MAX_TOTAL_BYTES, static::MAXIMUM_TOTAL_BYTES);
+    }
 
     /** @var string The refusal of a file the flow rule wants confirmed at the upload, not when its post was built */
     public const string FILE_FLOW_CONSENT_NOW_REQUIRED = '%s needs a yes before it reaches this channel now: post it again, so the owner is asked.';
@@ -69,8 +83,9 @@ class AgentConnectionChatPostFilesService extends Service
             return null;
         }
         $fileFlowTarget = $this->buildFileFlowTargetOfChannel($agentConnection, $channelId);
-        if (count($fileArguments) > static::MAXIMUM_FILES) {
-            throw new AgentConnectionRefusedException(sprintf('One post takes at most %d files; %d were named.', static::MAXIMUM_FILES, count($fileArguments)));
+        $maximumFiles = $this->getMaximumFiles();
+        if (count($fileArguments) > $maximumFiles) {
+            throw new AgentConnectionRefusedException(sprintf('One post takes at most %d files; %d were named.', $maximumFiles, count($fileArguments)));
         }
         $maxFileBytes = $this->getMaxFileBytes();
         $chatPostFiles = new AgentConnectionChatPostFiles();
@@ -95,8 +110,9 @@ class AgentConnectionChatPostFilesService extends Service
             $chatPostFile->requiresOwnerConsent = $fileFlowDecision->requiresOwnerConsent;
             $chatPostFiles->add($chatPostFile);
         }
-        if ($totalBytes > static::MAXIMUM_TOTAL_BYTES) {
-            throw new AgentConnectionRefusedException(sprintf('The files are larger than %d MB together; post them in several messages.', intdiv(static::MAXIMUM_TOTAL_BYTES, 1048576)));
+        $maximumTotalBytes = $this->getMaximumTotalBytes();
+        if ($totalBytes > $maximumTotalBytes) {
+            throw new AgentConnectionRefusedException(sprintf('The files are larger than %d MB together; post them in several messages.', intdiv($maximumTotalBytes, 1048576)));
         }
         return $chatPostFiles;
     }
@@ -122,6 +138,7 @@ class AgentConnectionChatPostFilesService extends Service
     {
         $chatUploads = new AgentConnectionChatUploads();
         $totalBytes = 0;
+        $maximumTotalBytes = $this->getMaximumTotalBytes();
         foreach ($chatPost->files?->getElements() ?? [] as $chatPostFile) {
             try {
                 $fileReference = FileReference::fromString($chatPostFile->reference);
@@ -140,7 +157,7 @@ class AgentConnectionChatPostFilesService extends Service
                 $content = $this->getFileSourcesService()->removeImageMetadata($content);
             }
             $totalBytes += strlen($content);
-            if ($totalBytes > static::MAXIMUM_TOTAL_BYTES) {
+            if ($totalBytes > $maximumTotalBytes) {
                 throw new AgentConnectionRefusedException('The files are too large together for one post.');
             }
             $chatUploads->add(AgentConnectionChatUpload::fromNameContentAndType(

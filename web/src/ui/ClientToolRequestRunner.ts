@@ -28,8 +28,8 @@ const PACKAGE_REQUEST_TYPES: string[] = ['READ_SCREEN', 'LIST_TARGETS', 'OPEN_TA
 /** The request types the agent window steps aside for by default. */
 const STEP_ASIDE_REQUEST_TYPES: ClientToolRequestType[] = ['OPEN_TARGET', 'HIGHLIGHT', 'READ_SCREEN', 'ACT_ON_SCREEN'];
 
-/** The most filters one `setFilters` action takes (the server's `AgentUIMCPPackage::MAX_FILTERS`). */
-const MAX_ACTION_FILTERS = 6;
+/** The most filters one `setFilters` action takes: the server's ceiling (`AgentUIMCPPackage::getMaxFilters()`, `AI.agentUI.maxScreenFilters`, default 6, at most 20). */
+const MAX_ACTION_FILTERS = 20;
 
 /** The most characters of one filter value (the server's `AgentUIMCPPackage::MAX_TOKEN_CHARS`). */
 const MAX_FILTER_VALUE_CHARS = 100;

@@ -24,19 +24,24 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChatFilesDroppedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMissingScopeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRateLimitedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\InboundAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\UnauthorizedException;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\IssuesLogService;
 use GuzzleHttp\Client as HttpClient;
 use GuzzleHttp\Exception\RequestException;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\LogLevel;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Throwable;
 
@@ -113,8 +118,15 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
     /** @var string[] The channel types whose messages are delivered to the core (public and private channels) */
     public const array READ_CHANNEL_TYPES = ['channel', 'group'];
 
-    /** @var int The most files of one message that are taken */
+    /**
+     * @var int The most files of one message that are taken when the setting
+     *      `AI.agentConnections.operationLimits.slackMaxFilesPerMessage` is not set ({@see getMaximumFilesPerMessage()});
+     *      every further file is named in the issues log ({@see reportDroppedFilesOfEvent()}), never dropped silently
+     */
     public const int MAXIMUM_FILES_PER_MESSAGE = 10;
+
+    /** @var int The most files Slack shows under one message: a post with more completes its uploads in several messages */
+    public const int MAXIMUM_FILES_PER_UPLOAD_MESSAGE = 10;
 
     protected ?HttpClient $httpClient = null;
 
@@ -185,6 +197,8 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
      * Posts several files as ONE message (Slack's external upload, scope `files:write`): for each file
      * files.getUploadURLExternal (name, length) and the bytes to the upload url Slack named (only on files.slack.com),
      * then ONE files.completeUploadExternal with every file, the channel, the thread and the text as initial comment.
+     * More than {@see MAXIMUM_FILES_PER_UPLOAD_MESSAGE} files are completed in groups of that size: the first group
+     * carries the text, every further group follows in the same channel and thread without text.
      * The bytes come from the caller (the backend's file source), never from a link.
      *
      * @throws AgentConnectionProviderException
@@ -205,16 +219,20 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $this->sendUploadBytes($uploadUrl, $chatUpload);
             $completedFiles[] = ['id' => $fileId, 'title' => $chatUpload->fileName];
         }
-        $completeParameters = ['files' => json_encode($completedFiles, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'channel_id' => $chatPost->channelId];
-        if ($chatPost->threadId !== null) {
-            $completeParameters['thread_ts'] = $chatPost->threadId;
+        $firstCompleteAnswer = null;
+        foreach (array_chunk($completedFiles, static::MAXIMUM_FILES_PER_UPLOAD_MESSAGE) as $groupIndex => $completedFileGroup) {
+            $completeParameters = ['files' => json_encode($completedFileGroup, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'channel_id' => $chatPost->channelId];
+            if ($chatPost->threadId !== null) {
+                $completeParameters['thread_ts'] = $chatPost->threadId;
+            }
+            if ($groupIndex === 0 && trim($chatPost->text) !== '') {
+                $completeParameters['initial_comment'] = static::escapeTextAsMrkdwn($chatPost->text, null, $chatPost->labelledLinkUrls);
+            }
+            $completeAnswer = $this->callApi('files.completeUploadExternal', $completeParameters, 'FORM');
+            $firstCompleteAnswer ??= $completeAnswer;
         }
-        if (trim($chatPost->text) !== '') {
-            $completeParameters['initial_comment'] = static::escapeTextAsMrkdwn($chatPost->text, null, $chatPost->labelledLinkUrls);
-        }
-        $completeAnswer = $this->callApi('files.completeUploadExternal', $completeParameters, 'FORM');
         $sendResult = new AgentConnectionSendResult();
-        $sendResult->externalId = (string)($completeAnswer['files'][0]['id'] ?? ($completedFiles[0]['id'] ?? ''));
+        $sendResult->externalId = (string)($firstCompleteAnswer['files'][0]['id'] ?? ($completedFiles[0]['id'] ?? ''));
         $sendResult->channelId = $chatPost->channelId;
         $sendResult->threadId = $chatPost->threadId;
         foreach ($completedFiles as $completedFile) {
@@ -797,7 +815,11 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             return null;
         }
         $chatFiles = new AgentConnectionChatFiles();
-        foreach (array_slice($slackFiles, 0, static::MAXIMUM_FILES_PER_MESSAGE) as $slackFile) {
+        $maximumFilesPerMessage = static::getMaximumFilesPerMessage();
+        if (count($slackFiles) > $maximumFilesPerMessage) {
+            static::reportDroppedFilesOfEvent($event, count($slackFiles), $maximumFilesPerMessage);
+        }
+        foreach (array_slice($slackFiles, 0, $maximumFilesPerMessage) as $slackFile) {
             if (!is_array($slackFile) || !is_string($slackFile['id'] ?? null) || !preg_match('/^[A-Z0-9]{5,32}$/', $slackFile['id'])) {
                 continue;
             }
@@ -811,6 +833,46 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $chatFiles->add($chatFile);
         }
         return $chatFiles->count() > 0 ? $chatFiles : null;
+    }
+
+    /** The most files of one message that are taken: `AI.agentConnections.operationLimits.slackMaxFilesPerMessage` */
+    public static function getMaximumFilesPerMessage(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::SLACK_MAX_FILES_PER_MESSAGE, static::MAXIMUM_FILES_PER_MESSAGE);
+    }
+
+    /**
+     * A message brought more files than are taken: one WARNING of the issues log names the channel, the message, the
+     * count and the limit (never a file name or text), so the files beyond the limit are never lost silently. A
+     * failing issues log falls back to the PHP error log.
+     *
+     * @param array<string, mixed> $event
+     */
+    public static function reportDroppedFilesOfEvent(array $event, int $fileCount, int $maximumFilesPerMessage): void
+    {
+        $context = [
+            'provider' => 'SLACK',
+            'channelId' => is_string($event['channel'] ?? null) ? mb_substr($event['channel'], 0, 64) : null,
+            'messageId' => is_scalar($event['ts'] ?? null) ? mb_substr((string)$event['ts'], 0, 64) : null,
+            'fileCount' => $fileCount,
+            'takenFileCount' => $maximumFilesPerMessage,
+            'droppedFileCount' => $fileCount - $maximumFilesPerMessage,
+            'setting' => AgentLimitSettings::SLACK_MAX_FILES_PER_MESSAGE,
+        ];
+        $message = sprintf(
+            'A Slack message carried %d files; the first %d were taken, %d were dropped (%s).',
+            $fileCount,
+            $maximumFilesPerMessage,
+            $fileCount - $maximumFilesPerMessage,
+            AgentLimitSettings::SLACK_MAX_FILES_PER_MESSAGE
+        );
+        try {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $issuesLogService->logThrowable(new AgentConnectionChatFilesDroppedException($message), LogLevel::WARNING, $context);
+        } catch (Throwable) {
+            error_log('SlackAgentConnectionAdapter: ' . $message);
+        }
     }
 
     /** Only Slack's own file host is ever fetched with the bot token */

@@ -302,12 +302,13 @@ Both are `MCPToolParallelSafe` and `MCPToolReturnsUntrustedContent`. `viewDocume
 ## copyFiles
 
 `AgentFileTransfersService` plans the copy: sources and target resolved, a folder expanded into its files with the
-structure kept, at most `MAXIMUM_INLINE_PARTS` (50) parts and `MAXIMUM_FOLDER_DEPTH` (12); above the cap nothing
+structure kept, at most `AI.drives.copyFiles.maxItems` (default 200, `AgentFileTransfersService::getMaximumInlineParts()`) parts and
+`AI.drives.copyFiles.maxFolderDepth` (default 12) folder levels; above the cap nothing
 starts and the refusal names the way out. One consent for the whole plan where the target mount is
 `WRITE_WITH_CONSENT` (sources a `AgentDriveSavePrecheck` refuses are never put to the owner); the consent reservation
 is marked used only when a file was saved, else released. The store decides each file (rights, flow rule, revision).
 Empty folders of a copied folder (no file part would make them) are `AgentFileTransferPlan::$emptyFolderPaths` (they
-count toward the 50): a store that implements `AgentDriveFolderTarget::ensureDriveFolder()` makes them (the answer's
+count toward the item cap): a store that implements `AgentDriveFolderTarget::ensureDriveFolder()` makes them (the answer's
 `createdFolderPaths`, the summary "N empty folder(s) made"), a store without it names them as left out; into a
 `WRITE_WITH_CONSENT` mount empty folders alone are named as left out (no yes for folders only). The consent step is
 the call's own: the tool description tells the model to call `copyFiles` with the whole order and never to ask with
@@ -315,8 +316,8 @@ the call's own: the tool description tells the model to call `copyFiles` with th
 
 **Several targets in one call (`copies`).** `AgentDriveFileSaveRequestDto::$copies` (`AgentDriveCopyOrders` of
 `AgentDriveCopyOrder` `{paths, to}`) replaces `paths` + `to` (both at once is a 400; the single form is unchanged and
-answers as before). At most `AgentFileTransfersService::MAXIMUM_COPY_TARGETS` (10) targets; the cap of 50 files and
-empty folders holds over all targets together (above it nothing starts). Entries whose `to` is the same after
+answers as before). At most `AI.drives.copyFiles.maxTargets` (default 10, `AgentFileTransfersService::getMaximumCopyTargets()`) targets;
+the item cap (default 200 files and empty folders) holds over all targets together (above it nothing starts). Entries whose `to` is the same after
 normalisation (`AgentDriveCopyOrder::getNormalizedTarget()`: trimmed, repeated slashes collapsed, no outer slashes) are
 merged first into ONE target with the paths of all of them, each path once (`AgentDriveCopyOrders::buildOrdersMergedByTarget()`;
 entries without `to` or without paths stay apart); the cap counts the merged target, the result lists it once and the
@@ -350,7 +351,7 @@ waiting targets.
 
 A gated target (a connected drive, `AgentDriveTransferTarget`) asks its own one yes in the connection gate with
 account, connection, drive and target named; the batch runs as the step `STEP_COPY_BATCH`
-(`AgentConnectionDriveStepsService`, at most `MAXIMUM_COPY_PARTS` 50); the plan's empty folders go as folder parts
+(`AgentConnectionDriveStepsService`, at most `AI.agentConnections.operationLimits.driveCopyMaxParts`, default 50); the plan's empty folders go as folder parts
 (`{name, folderPath, isFolder: true}`, made or found there, answered in `AgentConnectionSendResult::$folderLines`). A source of the SAME connection is copied by
 the provider when the adapter implements `CopyingDriveAgentConnectionAdapter` (no byte passes the server); otherwise
 the bytes are downloaded and uploaded again, opened right before the write by an `AgentConnectionStepContentSource`

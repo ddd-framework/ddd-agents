@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Documents;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -32,6 +33,21 @@ class AgentDocumentSettings extends ValueObject
 
     /** @var bool Whether a PDF without a text layer is read by OCR (tesseract) */
     public bool $ocrEnabled = true;
+
+    /** @var int The pages OCR reads when `maxOcrPages` is not set */
+    public const int DEFAULT_MAX_OCR_PAGES = 50;
+
+    /** @var string[] The extensions read as plain text when `textFileExtensions` is not set */
+    public const array DEFAULT_TEXT_FILE_EXTENSIONS = ['txt', 'text', 'md', 'markdown', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'log', 'yaml', 'yml', 'ini', 'rtf', 'tex', 'srt', 'vtt'];
+
+    /** @var int The most PDF pages the OCR fallback reads (`maxOcrPages`; never more than {@see $maxExtractedPages}) */
+    public int $maxOcrPages = self::DEFAULT_MAX_OCR_PAGES;
+
+    /**
+     * @var string[] File extensions (lower case, without the dot) whose bytes are read as plain text when they are valid
+     *      UTF-8 without a NUL byte (`textFileExtensions`); a type `text/*` is read as text whatever the extension
+     */
+    public array $textFileExtensions = self::DEFAULT_TEXT_FILE_EXTENSIONS;
 
     /**
      * @var string[] The tesseract languages OCR reads with (`ocrLanguages`, e.g. `['deu', 'eng']` → `-l deu+eng`); each
@@ -71,6 +87,14 @@ class AgentDocumentSettings extends ValueObject
         $settings->maxDocumentsPerRead = static::readPositiveInt($configNode, 'maxDocumentsPerRead', $settings->maxDocumentsPerRead);
         $settings->ocrEnabled = static::readBool($configNode, 'ocr', $settings->ocrEnabled);
         $settings->ocrLanguages = static::readOcrLanguages($configNode['ocrLanguages'] ?? null);
+        // a host file without these keys keeps the package default: read per key as settings
+        $settings->maxOcrPages = min(
+            $settings->maxExtractedPages,
+            static::readPositiveInt($configNode, 'maxOcrPages', AgentLimitSettings::readInt(AgentLimitSettings::DOCUMENTS_MAX_OCR_PAGES, static::DEFAULT_MAX_OCR_PAGES))
+        );
+        $settings->textFileExtensions = static::readTextFileExtensions(
+            $configNode['textFileExtensions'] ?? AgentLimitSettings::readStringList(AgentLimitSettings::DOCUMENTS_TEXT_FILE_EXTENSIONS, static::DEFAULT_TEXT_FILE_EXTENSIONS)
+        );
         $settings->cacheGroup = is_string($configNode['cacheGroup'] ?? null) && trim($configNode['cacheGroup']) !== '' ? trim($configNode['cacheGroup']) : null;
         $settings->cacheTtlSeconds = static::readPositiveInt($configNode, 'cacheTtlSeconds', $settings->cacheTtlSeconds);
         $pageImages = is_array($configNode['pageImages'] ?? null) ? $configNode['pageImages'] : [];
@@ -98,6 +122,27 @@ class AgentDocumentSettings extends ValueObject
             }
         }
         return array_values(array_unique($languageCodes));
+    }
+
+    /**
+     * The configured plain-text extensions: lower case, without a leading dot, letters and digits only (at most 16
+     * characters); a list that keeps none is the default list.
+     *
+     * @return string[]
+     */
+    protected static function readTextFileExtensions(mixed $textFileExtensions): array
+    {
+        if (!is_array($textFileExtensions)) {
+            return static::DEFAULT_TEXT_FILE_EXTENSIONS;
+        }
+        $extensions = [];
+        foreach ($textFileExtensions as $textFileExtension) {
+            $extension = is_string($textFileExtension) ? strtolower(ltrim(trim($textFileExtension), '.')) : '';
+            if (preg_match('/^[a-z0-9]{1,16}$/', $extension) === 1) {
+                $extensions[$extension] = $extension;
+            }
+        }
+        return $extensions !== [] ? array_values($extensions) : static::DEFAULT_TEXT_FILE_EXTENSIONS;
     }
 
     /** @param array<string, mixed> $node */

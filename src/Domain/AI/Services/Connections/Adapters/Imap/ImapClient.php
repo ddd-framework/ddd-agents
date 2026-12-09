@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Imap;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionResponseTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
@@ -14,7 +15,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * body structure, the body, one body part), APPEND, LOGOUT. Only
  * what the mail capability needs; literals are sent synchronously. Every string sent to the server is quoted, so a
  * search text cannot inject a command. The host is checked by {@see MailServerEndpointGuard} (public addresses only,
- * port 993) and the connect goes to the checked address. A fetched message is capped at {@see MAXIMUM_MESSAGE_BYTES}.
+ * port 993) and the connect goes to the checked address. A fetched message is capped at {@see getMaximumMessageBytes()} (the host setting
+ * `AI.agentConnections.operationLimits.imapMessageMaxBytes`, default {@see MAXIMUM_MESSAGE_BYTES}); the protocol caps
+ * of every other answer ({@see MAXIMUM_RESPONSE_BYTES}) are fixed.
  */
 #[Exclude]
 class ImapClient
@@ -29,8 +32,14 @@ class ImapClient
 
     public const int TIMEOUT_SECONDS = 20;
 
-    /** @var int The most bytes of one message read (attachments beyond are cut; the text part comes first in practice) */
-    public const int MAXIMUM_MESSAGE_BYTES = 2_000_000;
+    /**
+     * @var int The most bytes of one message read when `operationLimits.imapMessageMaxBytes` is not set (attachments
+     *      beyond are cut; the text part comes first in practice)
+     */
+    public const int MAXIMUM_MESSAGE_BYTES = 10_485_760;
+
+    /** @var int What the answer of a message fetch may carry beyond the message itself (the FETCH line, flags, the tag) */
+    public const int MESSAGE_FETCH_OVERHEAD_BYTES = 65_536;
 
     /** @var int The most bytes of all untagged lines of one command */
     public const int MAXIMUM_RESPONSE_BYTES = 4_000_000;
@@ -126,7 +135,9 @@ class ImapClient
     /** The text of a message: the first text/plain part, else the stripped HTML; decoded */
     public function fetchPlainBody(int $uid): string
     {
-        [, $lines] = $this->command("UID FETCH $uid (BODY.PEEK[]<0." . static::MAXIMUM_MESSAGE_BYTES . '>)');
+        $maximumMessageBytes = $this->getMaximumMessageBytes();
+        // the answer is the message plus its frame: bounded by the message cap, the other commands keep the protocol cap
+        [, $lines] = $this->command("UID FETCH $uid (BODY.PEEK[]<0." . $maximumMessageBytes . '>)', max(static::MAXIMUM_RESPONSE_BYTES, $maximumMessageBytes + static::MESSAGE_FETCH_OVERHEAD_BYTES));
         $messageLines = [];
         foreach ($lines as $line) {
             if (!str_starts_with($line, '* ') && $line !== ')') {
@@ -211,12 +222,21 @@ class ImapClient
         }
     }
 
-    /** @return array{0: string, 1: string[], 2: string} status, untagged lines, status line */
-    protected function command(string $command): array
+    /**
+     * @param int|null $maximumResponseBytes the most bytes of the answer; null = {@see MAXIMUM_RESPONSE_BYTES}
+     * @return array{0: string, 1: string[], 2: string} status, untagged lines, status line
+     */
+    protected function command(string $command, ?int $maximumResponseBytes = null): array
     {
         $tag = $this->nextTag();
         fwrite($this->stream, "$tag $command\r\n");
-        return $this->readUntilTag($tag);
+        return $this->readUntilTag($tag, $maximumResponseBytes);
+    }
+
+    /** The most bytes of one message read: `AI.agentConnections.operationLimits.imapMessageMaxBytes` */
+    public function getMaximumMessageBytes(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::IMAP_MESSAGE_MAX_BYTES, static::MAXIMUM_MESSAGE_BYTES, 65_536);
     }
 
     /**

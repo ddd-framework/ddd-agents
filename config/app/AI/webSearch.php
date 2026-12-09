@@ -25,6 +25,8 @@ declare(strict_types=1);
  *   booking hook (a cache hit or a failure books nothing). `providerName` goes into the references widget.
  *   `renderBudgetChars` caps what the model receives from one call, `snippetCharCapPerHit` one page's excerpts.
  *   `maxSearchCallsPerTurn`: `searchTheWeb` refuses a call beyond it in one turn (0 or null = no limit).
+ *   `maxHitsPerQueryCeiling` (default 20): the most hits one query may ask for (`maxHits` of the tool and
+ *   `maxHitsPerQuery` are cut to it); a host whose engine takes more raises it.
  * - `pageReads`: `getWebPageAsMarkdown`.
  * - `extraction`: the fast-model readings of `extractInformationFromWebPagesWithFastLLM` and of a search with
  *   `extractInformationFromResultPagesWithFastLLM`.
@@ -48,6 +50,7 @@ return [
         'feeUsdPerRequestByMode' => ['fast' => 0.001, 'web' => 0.005],
         'providerName' => 'PERPLEXITY',
         'maxHitsPerQuery' => 8,
+        'maxHitsPerQueryCeiling' => 20,
         'maxTokensPerPage' => 4096,
         'maxQueriesPerCall' => 5,
         'maxSearchCallsPerTurn' => 3,

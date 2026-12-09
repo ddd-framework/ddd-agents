@@ -90,7 +90,7 @@ Three entries of `AIConversationDelegationSpawnService`, one body (`spawnSubAgen
 The last two write one synthetic `delegate` row per requested sub-agent, so every sub-agent has the same record no
 matter who asked. A tool requests sub-agents through these keys of its structured result, parsed by
 `AgentDelegationRequestFromToolResult::fromStructuredContent()`: `delegationTasks`, `delegationTaskLabels`,
-`delegationSkillNames`, `delegationMaxStepsPerTurn` (clamped to `RunSettings::MAX_STEPS_PER_TURN_CEILING`),
+`delegationSkillNames`, `delegationMaxStepsPerTurn` (clamped to `RunSettings::getMaxStepsPerTurnCeiling()`),
 `delegationModelName`, `delegationNextStepWhenAllSubAgentsEnded`, `delegationAwaitedConversationIds`,
 `delegationNotifiesParentWithoutResuming`. The shape of each field (a task as a string or an object, skills per task,
 labels by position) is defined once, in the loop-control reference of the tools skill

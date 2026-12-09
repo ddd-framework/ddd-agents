@@ -32,7 +32,7 @@ class AgentUIToolResponseDto extends RestResponseDto implements LlmMarkdownRende
 
     /**
      * @var int The most characters of client content in one result: half the answer's cap
-     * ({@see \DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequest::MAX_ANSWER_TEXT_CHARS}), the client's
+     * ({@see \DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequest::getMaxAnswerTextChars()}), the client's
      * `MAX_SCREEN_CHARS` (a contract spec compares them)
      */
     public const int MAX_CONTENT_CHARS = 12000;

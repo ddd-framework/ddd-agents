@@ -24,7 +24,7 @@ use Ratchet\Client\Connector;
  *   `…\Entities\WebSearch\`;
  * - `DDD\Domain\AI\Exceptions\Connections\`, `…\Exceptions\Conversations\`, `…\Exceptions\Evals\`, `…\Exceptions\Texts\Embeddings\`, `…\Exceptions\Voice\`;
  * - `DDD\Domain\AI\Interfaces\`, `DDD\Domain\AI\MessageHandlers\`;
- * - `DDD\Domain\AI\Libs\RecordedRuns\`, `DDD\Domain\AI\Libs\Connections\`, `DDD\Domain\AI\Listeners\Conversations\`,
+ * - `DDD\Domain\AI\Libs\RecordedRuns\`, `DDD\Domain\AI\Libs\Connections\`, `DDD\Domain\AI\Libs\Settings\`, `DDD\Domain\AI\Listeners\Conversations\`,
  *   `DDD\Domain\AI\Listeners\Connections\`, `DDD\Domain\AI\Traits\Connections\`,
  *   `DDD\Domain\AI\Messenger\Conversations\`, `DDD\Domain\AI\Traits\Conversations\`;
  * - `DDD\Domain\AI\Repo\Argus\Conversations\`, `…\Repo\Argus\Guard\`, `…\Repo\Argus\Mandates\`, `…\Repo\Argus\WebSearch\`,
@@ -95,6 +95,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Interfaces\\',
         'DDD\\Domain\\AI\\Libs\\Connections\\',
         'DDD\\Domain\\AI\\Libs\\RecordedRuns\\',
+        'DDD\\Domain\\AI\\Libs\\Settings\\',
         'DDD\\Domain\\AI\\Listeners\\Connections\\',
         'DDD\\Domain\\AI\\Listeners\\Conversations\\',
         'DDD\\Domain\\AI\\MessageHandlers\\',

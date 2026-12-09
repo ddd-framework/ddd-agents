@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
@@ -44,8 +45,17 @@ class AIConversationToolCallHistory extends ValueObject
      */
     public const string SOCIAL_PROFILE_LINE_PREFIX = 'Platform-verified social profile URLs on this page: ';
 
-    /** Identical FAILED reads tolerated before the next identical call is refused (one retry for a transient failure). */
+    /**
+     * Identical FAILED reads tolerated before the next identical call is refused (one retry for a transient failure),
+     * when `AI.contextRetention.maxIdenticalFailedReads` is not set ({@see getMaxIdenticalFailedReads()}).
+     */
     public const int MAX_IDENTICAL_FAILED_READS = 2;
+
+    /** Identical FAILED reads tolerated before the next identical call is refused: `AI.contextRetention.maxIdenticalFailedReads` */
+    public static function getMaxIdenticalFailedReads(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::MAX_IDENTICAL_FAILED_READS, self::MAX_IDENTICAL_FAILED_READS);
+    }
 
     /**
      * Tool-call messages in conversation order. The trace's structured actions: each carries `toolName`,
@@ -339,7 +349,7 @@ class AIConversationToolCallHistory extends ValueObject
                 $lastFailureResult = '';
             }
         }
-        return $failedCount >= self::MAX_IDENTICAL_FAILED_READS
+        return $failedCount >= self::getMaxIdenticalFailedReads()
             ? ToolCallFailedReadStreak::forFailedCountAndLastFailureResult($failedCount, $lastFailureResult)
             : null;
     }

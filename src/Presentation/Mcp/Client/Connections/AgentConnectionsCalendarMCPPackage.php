@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionBusyPeriod;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionBusyPeriods;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendar;
@@ -69,8 +70,17 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     /** @var string The source of a foreign event title quoted in a refusal ({@see ToolResultUntrustedSegments::wrapSingleLine()}) */
     public const string EVENT_TITLE_SOURCE = 'event title written by others';
 
-    /** @var int The most calendars one agenda reads */
-    public const int MAX_AGENDA_CALENDARS = CalendarAgendaConversationWidget::MAX_CALENDARS;
+    /** @var int The most calendars one agenda reads when `operationLimits.calendarAgendaMaxCalendars` is not set */
+    public const int MAX_AGENDA_CALENDARS = CalendarAgendaConversationWidget::DEFAULT_MAX_AGENDA_CALENDARS;
+
+    /**
+     * The most calendars one agenda reads: `AI.agentConnections.operationLimits.calendarAgendaMaxCalendars`, at most
+     * {@see CalendarAgendaConversationWidget::MAX_CALENDARS}
+     */
+    public static function getMaxAgendaCalendars(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::CALENDAR_AGENDA_MAX_CALENDARS, static::MAX_AGENDA_CALENDARS, 1, CalendarAgendaConversationWidget::MAX_CALENDARS);
+    }
 
     /** @var string The result's line when the agenda widget is shown */
     public const string AGENDA_SHOWN = 'The events are shown to the owner as a widget (CalendarAgenda): write one short line about what stands out (a clash, a full day), do not list them again.';
@@ -281,8 +291,9 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
         if ($agendaCalendars->count() === 0) {
             throw new AgentConnectionRefusedException("No calendar of \"{$agentConnection->getLabel()}\" with readable events is released here.");
         }
-        if ($agendaCalendars->count() > static::MAX_AGENDA_CALENDARS) {
-            throw new AgentConnectionRefusedException(sprintf('An agenda reads at most %d calendars at once: name the calendars (calendarIds).', static::MAX_AGENDA_CALENDARS));
+        $maxAgendaCalendars = static::getMaxAgendaCalendars();
+        if ($agendaCalendars->count() > $maxAgendaCalendars) {
+            throw new AgentConnectionRefusedException(sprintf('An agenda reads at most %d calendars at once: name the calendars (calendarIds).', $maxAgendaCalendars));
         }
         $agendaEventList = [];
         foreach ($agendaCalendars->getElements() as $agendaCalendar) {

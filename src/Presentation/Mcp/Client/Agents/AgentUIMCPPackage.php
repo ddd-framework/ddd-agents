@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientToolAnswer;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequest;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
@@ -71,8 +72,17 @@ class AgentUIMCPPackage extends MCPPackage
     /** @var int The longest reference, target, tab or filter */
     public const int MAX_TOKEN_CHARS = 100;
 
-    /** @var int The most filters of one openScreen */
+    /** @var int The most filters of one openScreen or actOnScreen when `AI.agentUI.maxScreenFilters` is not set */
     public const int MAX_FILTERS = 6;
+
+    /**
+     * The most filters of one openScreen or actOnScreen: the host setting `AI.agentUI.maxScreenFilters`, at most
+     * {@see AgentLimitSettings::MAX_SCREEN_FILTERS_CEILING} (what the web client applies)
+     */
+    public static function getMaxFilters(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::UI_MAX_SCREEN_FILTERS, static::MAX_FILTERS, 1, AgentLimitSettings::MAX_SCREEN_FILTERS_CEILING);
+    }
 
     /** @var string A reference, target key, tab or filter key: letters, digits, `.`, `-`, `_` */
     public const string TOKEN_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._\-]{0,99}$/';
@@ -285,8 +295,8 @@ class AgentUIMCPPackage extends MCPPackage
                 return static::buildLineResponse(sprintf(static::INVALID_ARGUMENT, $token === $target ? 'target' : 'tab'), 'INVALID_ARGUMENT');
             }
         }
-        if (count($filters) > static::MAX_FILTERS) {
-            return static::buildLineResponse(sprintf(static::INVALID_ARGUMENT, 'filters (at most ' . static::MAX_FILTERS . ')'), 'INVALID_ARGUMENT');
+        if (count($filters) > static::getMaxFilters()) {
+            return static::buildLineResponse(sprintf(static::INVALID_ARGUMENT, 'filters (at most ' . static::getMaxFilters() . ')'), 'INVALID_ARGUMENT');
         }
         foreach ($filters as $filter) {
             [$filterKey, $filterValue] = array_pad(explode('=', $filter, 2), 2, null);

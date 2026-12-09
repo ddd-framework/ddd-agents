@@ -14,7 +14,7 @@ class AgentDriveFileCardsRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: true)]
     public string $store = '';
 
-    /** @var string[] The block's references, e.g. `drive/812`; at most 20 */
+    /** @var string[] The block's references, e.g. `drive/812`; at most 100 (`DriveFilesConversationWidget::MAX_FILES`) */
     #[Parameter(in: Parameter::BODY, required: true)]
     public array $references = [];
 

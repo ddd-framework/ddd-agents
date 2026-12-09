@@ -94,7 +94,7 @@ class AgentDelegationRequestFromToolResult extends ValueObject
         $request->awaitedConversationIds = array_values(array_unique($awaitedConversationIds));
         $declaredChildMaxSteps = $structuredContent['delegationMaxStepsPerTurn'] ?? null;
         if (is_int($declaredChildMaxSteps) && $declaredChildMaxSteps > 0) {
-            $request->childMaxStepsPerTurn = min(RunSettings::MAX_STEPS_PER_TURN_CEILING, $declaredChildMaxSteps);
+            $request->childMaxStepsPerTurn = min(RunSettings::getMaxStepsPerTurnCeiling(), $declaredChildMaxSteps);
         }
         $declaredChildModelName = $structuredContent['delegationModelName'] ?? null;
         $request->childModelName = is_string($declaredChildModelName) && trim($declaredChildModelName) !== '' ? trim($declaredChildModelName) : null;

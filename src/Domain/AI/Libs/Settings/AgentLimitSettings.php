@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Libs\Settings;
+
+use DDD\Infrastructure\Libs\Config;
+
+/**
+ * The host settings that raise or lower a limit of the agent: one key per limit, read per key with
+ * `Config::getSetting()` (the application's config file and its stage file, else the package's file under
+ * `config/app/AI/`, else the default the caller names). A host's file that leaves a key out keeps the package default,
+ * also where the file is otherwise replaced whole.
+ *
+ * A setting only moves a limit within the bounds the caller names: never below 1 (or the caller's minimum) and never
+ * above a fixed ceiling where one exists (the executor's flood guard of pictures per result, the tool picture
+ * decoder's limits, the ceiling a web widget renders). The guards of Core's untrusted-input standard (the picture
+ * decoder, `SafeXml`, `ArchiveInspector`, `IsolatedProcess`, `ContainedPath`) and the IMAP / MIME protocol caps are
+ * no settings. Every key with its default: skill `ddd-module-agents-specialist`, reference `host-limit-settings.md`.
+ *
+ * A static library, never a service: callers read a limit where they check it (every read is a config lookup).
+ */
+class AgentLimitSettings
+{
+    /** @var string Pictures one `viewImages` call shows (default 8, at most the executor's ceiling of 12) */
+    public const string VIEW_IMAGES_MAX_PER_CALL = 'AI.fileSources.viewImages.maxPerCall';
+
+    /** @var string The long edge of the PNG an SVG is rasterised to for `viewImages` (default 1024) */
+    public const string VIEW_IMAGES_SVG_MAX_EDGE_PIXELS = 'AI.fileSources.viewImages.svgMaxEdgePixels';
+
+    /** @var string Files of one `showFiles` card (default 50, at most {@see \DDD\Domain\AI\Entities\Conversations\Widgets\DriveFilesConversationWidget::MAX_FILES}) */
+    public const string SHOW_FILES_MAX_FILES_PER_CARD = 'AI.drives.showFiles.maxFilesPerCard';
+
+    /** @var string Files and empty folders one `copyFiles` call copies over all its targets (default 200) */
+    public const string COPY_FILES_MAX_ITEMS = 'AI.drives.copyFiles.maxItems';
+
+    /** @var string Targets of one `copyFiles` call (`copies`, default 10) */
+    public const string COPY_FILES_MAX_TARGETS = 'AI.drives.copyFiles.maxTargets';
+
+    /** @var string Folder levels a `copyFiles` folder expansion walks down (default 12) */
+    public const string COPY_FILES_MAX_FOLDER_DEPTH = 'AI.drives.copyFiles.maxFolderDepth';
+
+    /** @var string PDF pages the OCR fallback of `readDocument` reads (default 50, at most `maxExtractedPages`) */
+    public const string DOCUMENTS_MAX_OCR_PAGES = 'AI.documents.maxOcrPages';
+
+    /** @var string File extensions read as plain text when the bytes are valid UTF-8 (a list) */
+    public const string DOCUMENTS_TEXT_FILE_EXTENSIONS = 'AI.documents.textFileExtensions';
+
+    /** @var string Files of one chat post (`postChatMessage` `files`, default 20) */
+    public const string CHAT_POST_MAX_FILES = 'AI.agentConnections.operationLimits.chatPostMaxFiles';
+
+    /** @var string Bytes of all files of one chat post together (default 100 MB) */
+    public const string CHAT_POST_MAX_TOTAL_BYTES = 'AI.agentConnections.operationLimits.chatPostMaxTotalBytes';
+
+    /** @var string Bytes of one IMAP message the mail reader fetches (default 10 MB) */
+    public const string IMAP_MESSAGE_MAX_BYTES = 'AI.agentConnections.operationLimits.imapMessageMaxBytes';
+
+    /** @var string Files of one Slack message that are taken (default 10); every further file is reported, never silent */
+    public const string SLACK_MAX_FILES_PER_MESSAGE = 'AI.agentConnections.operationLimits.slackMaxFilesPerMessage';
+
+    /** @var string Files one batch copy into or within a connected drive takes (default 50) */
+    public const string CONNECTED_DRIVE_COPY_MAX_PARTS = 'AI.agentConnections.operationLimits.driveCopyMaxParts';
+
+    /** @var string Bytes of one file a connected-drive copy moves by download and upload (default 100 MB) */
+    public const string CONNECTED_DRIVE_COPY_MAX_PART_BYTES = 'AI.agentConnections.operationLimits.driveCopyMaxPartBytes';
+
+    /** @var string The roles a drive root may be shared with the agent's identity (a list; never `organizer`) */
+    public const string CONNECTED_DRIVE_SHARE_ROLES = 'AI.agentConnections.operationLimits.driveShareRoles';
+
+    /** @var string Days one free-slot search of a calendar walks (default 62) */
+    public const string CALENDAR_FREE_SLOTS_MAX_DAYS = 'AI.agentConnections.operationLimits.calendarFreeSlotsMaxDays';
+
+    /** @var string Calendars one agenda reads (default 20, at most {@see \DDD\Domain\AI\Entities\Conversations\Widgets\CalendarAgendaConversationWidget::MAX_CALENDARS}) */
+    public const string CALENDAR_AGENDA_MAX_CALENDARS = 'AI.agentConnections.operationLimits.calendarAgendaMaxCalendars';
+
+    /** @var string Active (and pending) schedules per agent space or account (default 20) */
+    public const string SCHEDULES_MAX_ACTIVE_PER_AGENT_SPACE = 'AI.agentTasks.schedules.maxActivePerAgentSpace';
+
+    /** @var string Recurring schedules the agent creates per day and agent space (default 5) */
+    public const string SCHEDULES_MAX_RECURRING_CREATED_PER_DAY = 'AI.agentTasks.schedules.maxRecurringCreatedPerDay';
+
+    /** @var string Firings per day of a recurring schedule, every account's default (default 4) */
+    public const string SCHEDULES_MAX_CRON_FIRINGS_PER_DAY = 'AI.agentTasks.schedules.maxCronFiringsPerDay';
+
+    /** @var string The least seconds between two firings, every account's default (default 0: none) */
+    public const string SCHEDULES_MIN_SECONDS_BETWEEN_FIRINGS = 'AI.agentTasks.schedules.minSecondsBetweenFirings';
+
+    /** @var string Whether a scheduled run may administer schedules (default false: refused) */
+    public const string SCHEDULES_TOOLS_IN_SCHEDULED_RUNS = 'AI.agentTasks.schedules.scheduleToolsInScheduledRuns';
+
+    /** @var string Levels of a goal tree (default 3) */
+    public const string GOALS_MAX_TREE_DEPTH = 'AI.agentGoals.maxTreeDepth';
+
+    /** @var string Filters one `actOnScreen` / `openScreen` call sets (default 6, at most {@see MAX_SCREEN_FILTERS_CEILING}) */
+    public const string UI_MAX_SCREEN_FILTERS = 'AI.agentUI.maxScreenFilters';
+
+    /** @var string Characters of a client's answer to a client tool request (default 24,000) */
+    public const string UI_CLIENT_TOOL_ANSWER_MAX_CHARACTERS = 'AI.agentUI.clientToolAnswerMaxCharacters';
+
+    /** @var string Bytes of a screen picture a client sends (default 600 KB, at most the tool picture decoder's 5 MB) */
+    public const string UI_SCREEN_PICTURE_MAX_BYTES = 'AI.agentUI.screenPictureMaxBytes';
+
+    /** @var string Pixels of a screen picture a client sends (default 4 MP, at most the tool picture decoder's 20 MP) */
+    public const string UI_SCREEN_PICTURE_MAX_PIXELS = 'AI.agentUI.screenPictureMaxPixels';
+
+    /** @var string The most hits one web search query may ask for (default 20) */
+    public const string WEB_SEARCH_MAX_HITS_PER_QUERY_CEILING = 'AI.webSearch.hits.maxHitsPerQueryCeiling';
+
+    /** @var string Identical failed reads after which a further identical read is refused (default 2) */
+    public const string MAX_IDENTICAL_FAILED_READS = 'AI.contextRetention.maxIdenticalFailedReads';
+
+    /** @var string The ceiling of the steps of one turn, over every purpose, delegation and run setting (default 120) */
+    public const string MAX_STEPS_PER_TURN_CEILING = 'AI.contextRetention.maxStepsPerTurnCeiling';
+
+    /** @var int The most filters a screen call takes whatever the setting says: what the web client applies */
+    public const int MAX_SCREEN_FILTERS_CEILING = 20;
+
+    /**
+     * The integer setting at `$settingPath`, else `$default`; bounded to `$minimum` … `$maximum` (a value of the wrong
+     * type counts as not set).
+     */
+    public static function readInt(string $settingPath, int $default, int $minimum = 1, ?int $maximum = null): int
+    {
+        $settingValue = static::readSettingValue($settingPath);
+        $limit = is_int($settingValue) || (is_string($settingValue) && preg_match('/^-?\d+$/', trim($settingValue)) === 1)
+            ? (int)$settingValue
+            : $default;
+        $limit = max($minimum, $limit);
+        return $maximum !== null ? min($maximum, $limit) : $limit;
+    }
+
+    /** The boolean setting at `$settingPath`, else `$default` */
+    public static function readBool(string $settingPath, bool $default): bool
+    {
+        $settingValue = static::readSettingValue($settingPath);
+        if (is_bool($settingValue)) {
+            return $settingValue;
+        }
+        if (is_string($settingValue) || is_int($settingValue)) {
+            return filter_var($settingValue, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
+        }
+        return $default;
+    }
+
+    /**
+     * The list of strings at `$settingPath` (trimmed, without empties and duplicates), else `$default`.
+     * With `$allowedValues` only those values stay (a setting narrows, it never adds a value outside them); a list that
+     * keeps nothing falls back to `$default`.
+     *
+     * @param string[] $default
+     * @param string[]|null $allowedValues
+     * @return string[]
+     */
+    public static function readStringList(string $settingPath, array $default, ?array $allowedValues = null): array
+    {
+        $settingValue = static::readSettingValue($settingPath);
+        if (!is_array($settingValue)) {
+            return $default;
+        }
+        $values = [];
+        foreach ($settingValue as $listEntry) {
+            if (!is_string($listEntry) || trim($listEntry) === '') {
+                continue;
+            }
+            $value = trim($listEntry);
+            if ($allowedValues !== null && !in_array($value, $allowedValues, true)) {
+                continue;
+            }
+            $values[$value] = $value;
+        }
+        return $values !== [] ? array_values($values) : $default;
+    }
+
+    protected static function readSettingValue(string $settingPath): mixed
+    {
+        return Config::getSetting($settingPath);
+    }
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
@@ -52,8 +53,22 @@ class AgentConnectionDriveReleasesService
 {
     public const string BOUNDARY_KIND_FOLDER = AgentConnectionDriveScopeService::BOUNDARY_KIND_FOLDER;
 
-    /** @var string[] the roles a release to the agent may grant (never organizer) */
+    /**
+     * @var string[] the roles a release to the agent may grant (never organizer): every one unless the host setting
+     *      `AI.agentConnections.operationLimits.driveShareRoles` names fewer ({@see getReleaseRoles()})
+     */
     public const array RELEASE_ROLES = ['reader', 'commenter', 'writer', 'fileOrganizer'];
+
+    /**
+     * The roles a release to the agent may grant here: `AI.agentConnections.operationLimits.driveShareRoles`, only
+     * values of {@see RELEASE_ROLES} (a setting narrows the list, never adds `organizer` or `owner`)
+     *
+     * @return string[]
+     */
+    public function getReleaseRoles(): array
+    {
+        return AgentLimitSettings::readStringList(AgentLimitSettings::CONNECTED_DRIVE_SHARE_ROLES, static::RELEASE_ROLES, static::RELEASE_ROLES);
+    }
 
     /** @var string[] the kinds of item {@see addRoot()} attaches: a folder or a shared drive, never a single file */
     public const array ATTACHABLE_ROOT_KINDS = [AgentConnectionDriveRoot::KIND_FOLDER, AgentConnectionDriveRoot::KIND_SHARED_DRIVE];
@@ -360,8 +375,9 @@ class AgentConnectionDriveReleasesService
         if (!$agentIdentityConnection->isAgentOwned() || (string)$agentIdentityConnection->externalAddress === '') {
             throw new AgentConnectionRefusedException('The target must be the agent\'s own drive identity (a system connection with an address).');
         }
-        if (!in_array($role, static::RELEASE_ROLES, true)) {
-            throw new AgentConnectionRefusedException('Choose one of the roles: ' . implode(', ', static::RELEASE_ROLES) . '.');
+        $releaseRoles = $this->getReleaseRoles();
+        if (!in_array($role, $releaseRoles, true)) {
+            throw new AgentConnectionRefusedException('Choose one of the roles: ' . implode(', ', $releaseRoles) . '.');
         }
         $agentSpaceId = $agentIdentityConnection->agentSpaceId;
         if ($agentSpaceId === null || !$this->getAgentConnectionsService()->mayShareToAgentSpace($agentIdentityConnection, $accountId, (int)$agentSpaceId)) {

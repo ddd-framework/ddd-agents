@@ -265,7 +265,7 @@ class AgentGoalsService extends Service
     /**
      * The parent rules of a new goal: the parent exists, is readable and current, belongs to the same account and to
      * the goal's space or the account level, may hold the goal ({@see AgentGoal::mayHaveParent()}), and the goal adds at
-     * most one level within {@see AgentGoal::MAX_TREE_DEPTH} (the ancestors are walked here).
+     * most one level within {@see AgentGoal::getMaxTreeDepth()} (the ancestors are walked here).
      *
      * @param AgentGoal $agentGoal
      * @return void
@@ -292,15 +292,16 @@ class AgentGoalsService extends Service
         }
         $parentDepth = 1;
         $ancestorGoal = $parentGoal;
-        while (isset($ancestorGoal->parentGoalId) && $ancestorGoal->parentGoalId && $parentDepth < AgentGoal::MAX_TREE_DEPTH) {
+        $maxTreeDepth = AgentGoal::getMaxTreeDepth();
+        while (isset($ancestorGoal->parentGoalId) && $ancestorGoal->parentGoalId && $parentDepth < $maxTreeDepth) {
             $ancestorGoal = $this->findGoal((int)$ancestorGoal->parentGoalId);
             if ($ancestorGoal === null) {
                 break;
             }
             $parentDepth++;
         }
-        if ($parentDepth + 1 > AgentGoal::MAX_TREE_DEPTH) {
-            throw new BadRequestException('A goal tree has at most ' . AgentGoal::MAX_TREE_DEPTH . ' levels.');
+        if ($parentDepth + 1 > $maxTreeDepth) {
+            throw new BadRequestException('A goal tree has at most ' . $maxTreeDepth . ' levels.');
         }
     }
 

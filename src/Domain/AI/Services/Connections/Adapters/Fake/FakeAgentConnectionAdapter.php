@@ -8,7 +8,6 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFile;
-use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFileContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFiles;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFakeRecordedStep;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFakeRecordedSteps;
@@ -138,26 +137,6 @@ class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailA
             }
         }
         return $files;
-    }
-
-    public function readFile(string $fileId, int $maximumCharacters, array $allowedFolderIds): AgentConnectionFileContent
-    {
-        foreach (static::world()['files'] ?? [] as $file) {
-            if (($file['fileId'] ?? '') !== $fileId) {
-                continue;
-            }
-            if (!$this->isInAllowedFolders($file, $allowedFolderIds)) {
-                throw new AgentConnectionRefusedException('This file lies outside the folders released for this connection.');
-            }
-            $fileContent = new AgentConnectionFileContent();
-            $fileContent->fileId = $fileId;
-            $fileContent->name = (string)($file['name'] ?? '');
-            $fileContent->mimeType = (string)($file['mimeType'] ?? 'text/plain');
-            $fileContent->text = static::shorten((string)($file['text'] ?? ''), $maximumCharacters);
-            $fileContent->isTruncated = mb_strlen((string)($file['text'] ?? '')) > $maximumCharacters;
-            return $fileContent;
-        }
-        throw new AgentConnectionRefusedException("No file $fileId.");
     }
 
     public function createTextFile(string $name, string $text, ?string $parentFolderId): AgentConnectionSendResult

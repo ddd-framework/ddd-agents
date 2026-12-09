@@ -276,7 +276,7 @@ class AIConversationPurposesService extends Service
             ? (float)$frontmatter['maxTurnCostUsd']
             : null;
         $aIConversationPurpose->stepsPerPlanItem = static::readPositiveIntegerUpTo($frontmatter['stepsPerPlanItem'] ?? null, AIConversationPurpose::STEPS_PER_PLAN_ITEM_MAXIMUM);
-        $aIConversationPurpose->plannedTurnMaxStepsCeiling = static::readPositiveIntegerUpTo($frontmatter['plannedTurnMaxStepsCeiling'] ?? null, RunSettings::MAX_STEPS_PER_TURN_CEILING);
+        $aIConversationPurpose->plannedTurnMaxStepsCeiling = static::readPositiveIntegerUpTo($frontmatter['plannedTurnMaxStepsCeiling'] ?? null, RunSettings::getMaxStepsPerTurnCeiling());
         // the purpose's own analysis prompt and model (null = the defaults of conversationAnalysis.php)
         $analysisPromptName = trim((string)($frontmatter['analysisPromptName'] ?? ''));
         $aIConversationPurpose->analysisPromptName = $analysisPromptName !== '' ? $analysisPromptName : null;

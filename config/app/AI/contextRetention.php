@@ -27,6 +27,13 @@ declare(strict_types=1);
  * declares every tool. `dropColdSkillsAtCompactionRebase`: at the first model call after a compaction, skills unused for
  * `unloadSkillAfterUnusedTurns` owner turns are unloaded once per epoch (needs `unloadGranularity: skill`). Both are
  * stamped on a NEW conversation; a conversation stored without the stamp keeps `native` and unloads nothing.
+ *
+ * Two limits of the loop, read per key as settings (`Config::getSetting()`: a host file without them keeps these
+ * defaults; not stamped, they apply to every conversation at once):
+ * `maxIdenticalFailedReads` (default 2): identical failed reads (same tool, same arguments) after which a further
+ * identical read is refused with the last failure (`AIConversationToolCallHistory::getMaxIdenticalFailedReads()`).
+ * `maxStepsPerTurnCeiling` (default 120): the ceiling of the steps of one turn over every run setting, purpose and
+ * delegation (`RunSettings::getMaxStepsPerTurnCeiling()`).
  */
 return [
     'unloadGranularity' => 'skill',
@@ -44,4 +51,6 @@ return [
     'previousReasoningHeadroomTokensAfterCutByAgentWireApi' => [],
     'toolDelivery' => 'callTool',
     'dropColdSkillsAtCompactionRebase' => true,
+    'maxIdenticalFailedReads' => 2,
+    'maxStepsPerTurnCeiling' => 120,
 ];

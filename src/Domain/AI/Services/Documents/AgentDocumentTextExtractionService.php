@@ -36,8 +36,11 @@ class AgentDocumentTextExtractionService extends Service
     /** @var int Seconds one poppler or tesseract process may run */
     public const int PROCESS_TIMEOUT_SECONDS = 60;
 
-    /** @var int PDF pages the OCR fallback reads at most */
-    public const int MAX_OCR_PAGES = 20;
+    /**
+     * @var int PDF pages the OCR fallback reads at most when `AI.documents.maxOcrPages` is not set
+     *      ({@see AgentDocumentSettings::$maxOcrPages})
+     */
+    public const int MAX_OCR_PAGES = AgentDocumentSettings::DEFAULT_MAX_OCR_PAGES;
 
     /** @var int Fewer characters than this in a PDF's text layer: read by OCR */
     public const int MIN_TEXT_LAYER_CHARACTERS = 50;
@@ -54,8 +57,11 @@ class AgentDocumentTextExtractionService extends Service
     /** @var int How often a repeated OpenDocument row or cell is written at most */
     public const int MAX_ODF_REPEAT = 100;
 
-    /** @var string[] File extensions read as plain text when the bytes are valid UTF-8 */
-    public const array TEXT_FILE_EXTENSIONS = ['txt', 'text', 'md', 'markdown', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'log', 'yaml', 'yml', 'ini', 'rtf', 'tex', 'srt', 'vtt'];
+    /**
+     * @var string[] File extensions read as plain text when the bytes are valid UTF-8 and `AI.documents.textFileExtensions`
+     *      is not set ({@see AgentDocumentSettings::$textFileExtensions})
+     */
+    public const array TEXT_FILE_EXTENSIONS = AgentDocumentSettings::DEFAULT_TEXT_FILE_EXTENSIONS;
 
     protected const string CACHE_KEY_PREFIX = 'agentDocumentText.';
 
@@ -73,7 +79,7 @@ class AgentDocumentTextExtractionService extends Service
     public function extractDocumentText(AgentDriveFileContent $agentDriveFileContent, ?AgentDocumentSettings $settings = null): AgentDocumentText
     {
         $settings ??= $this->getSettings();
-        $cacheKey = self::CACHE_KEY_PREFIX . $agentDriveFileContent->sha256 . '.' . $settings->maxExtractedPages . ($settings->ocrEnabled ? 'o' . ($settings->ocrLanguages !== [] ? '-' . implode('+', $settings->ocrLanguages) : '') : '');
+        $cacheKey = self::CACHE_KEY_PREFIX . $agentDriveFileContent->sha256 . '.' . $settings->maxExtractedPages . ($settings->ocrEnabled ? 'o' . $settings->maxOcrPages . ($settings->ocrLanguages !== [] ? '-' . implode('+', $settings->ocrLanguages) : '') : '');
         $cache = $this->resolveCacheGroupSafely($settings->cacheGroup);
         if ($cache !== null) {
             try {
@@ -192,7 +198,7 @@ class AgentDocumentTextExtractionService extends Service
             }
             $agentDocumentText->pageTexts = $pageTexts;
             if (mb_strlen(trim(implode('', $pageTexts))) < static::MIN_TEXT_LAYER_CHARACTERS && $settings->ocrEnabled) {
-                $ocrPageTexts = $this->readPdfPagesByOcr($pdfPath, $workingDirectory, min(static::MAX_OCR_PAGES, $settings->maxExtractedPages), $settings->ocrLanguages);
+                $ocrPageTexts = $this->readPdfPagesByOcr($pdfPath, $workingDirectory, $settings->maxOcrPages, $settings->ocrLanguages);
                 if (mb_strlen(trim(implode('', $ocrPageTexts))) > mb_strlen(trim(implode('', $pageTexts)))) {
                     $agentDocumentText->pageTexts = $ocrPageTexts;
                     $agentDocumentText->readByOcr = true;
@@ -576,7 +582,7 @@ class AgentDocumentTextExtractionService extends Service
             return false;
         }
         $fileExtension = strtolower(pathinfo($agentDriveFileContent->fileName, PATHINFO_EXTENSION));
-        return in_array($fileExtension, static::TEXT_FILE_EXTENSIONS, true)
+        return in_array($fileExtension, $this->getSettings()->textFileExtensions, true)
             || str_starts_with(strtolower((string)$agentDriveFileContent->contentType), 'text/');
     }
 

@@ -13,7 +13,21 @@ declare(strict_types=1);
  * the space, so the agent knows and tells the owner. An explicit WRITE_WITH_CONSENT mode of a mount, READ_ONLY mounts
  * and connected (external) drives are not affected. An application decides per mount or space by overriding
  * `AgentDriveStoresService::isOutwardWriteConsentRequired()`.
+ *
+ * `showFiles.maxFilesPerCard` (default 50, at most 100: what the card renders): the files one `showFiles` card shows.
+ * `copyFiles.maxItems` (default 200): files and empty folders one `copyFiles` call copies over all its targets;
+ * `copyFiles.maxTargets` (default 10): targets of one call (`copies`); `copyFiles.maxFolderDepth` (default 12): folder
+ * levels a copied folder is walked down. A copy into a connected drive keeps its own cap
+ * (`AI.agentConnections.operationLimits.driveCopyMaxParts`).
  */
 return [
     'outwardWritesNeedConsent' => true,
+    'showFiles' => [
+        'maxFilesPerCard' => 50,
+    ],
+    'copyFiles' => [
+        'maxItems' => 200,
+        'maxTargets' => 10,
+        'maxFolderDepth' => 12,
+    ],
 ];

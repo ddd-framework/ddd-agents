@@ -187,11 +187,11 @@ then marks the waiting resuming ends of background work read (sub-agent run ends
 
 `AIConversationTurnBudget` is pure over the loaded conversation and rebuilt per question:
 
-- Steps: an explicit `RunSettings::$maxStepsPerTurn` wins (clamped to `MAX_STEPS_PER_TURN_CEILING`); else a turn whose
+- Steps: an explicit `RunSettings::$maxStepsPerTurn` wins (clamped to `RunSettings::getMaxStepsPerTurnCeiling()` (`AI.contextRetention.maxStepsPerTurnCeiling`, default 120)); else a turn whose
   task plan was touched in this turn (or a work-signal turn of an autonomous purpose with an open plan) gets
   `PLANNED_TURN_BASE_STEPS` + `PLANNED_TURN_STEPS_PER_ITEM` × leaf count, at least `MAX_STEPS` and with NO step
   ceiling (the cost cap is the brake); else `MAX_STEPS`. The purpose's `stepsPerPlanItem` replaces the per-leaf steps;
-  its optional `plannedTurnMaxStepsCeiling` (at most `MAX_STEPS_PER_TURN_CEILING`) caps the plan's steps. A tool-declared floor (`AgentWorkingState::$turnMinimumSteps`)
+  its optional `plannedTurnMaxStepsCeiling` (at most `RunSettings::getMaxStepsPerTurnCeiling()` (`AI.contextRetention.maxStepsPerTurnCeiling`, default 120)) caps the plan's steps. A tool-declared floor (`AgentWorkingState::$turnMinimumSteps`)
   and the floor of the skills loaded now (`turnMinimumSteps` in a skill file, the highest one counts;
   `AIConversationAgentService::findTurnMinimumStepsOfLoadedSkills()`) raise it, capped at
   `PLANNED_TURN_MAX_STEPS_CEILING` (or the purpose's ceiling).

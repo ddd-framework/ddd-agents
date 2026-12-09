@@ -1623,8 +1623,9 @@ class AIConversationSchedulesService extends EntitiesService
 
     /**
      * Hook: how often a recurring schedule of `$account` may fire per day — the frequency floor of the agent's schedule
-     * tools (create and cron edit, also from the owner's form). Default {@see AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY}
-     * for every account. An application answers more for its own operators (every firing is a full agent run that costs
+     * tools (create and cron edit, also from the owner's form). Default: the host setting
+     * `AI.agentTasks.schedules.maxCronFiringsPerDay` ({@see AIConversationScheduleCreationLimits::getDefaultMaxCronFiringsPerDay()},
+     * 4 when not set) for every account. An application answers more for its own operators (every firing is a full agent run that costs
      * budget: a high cap only for accounts that pay for it knowingly), and with it a least time between two firings
      * ({@see findMinSecondsBetweenFiringsForAccount()}), else a high cap lets a cron fire every minute for some hours.
      *
@@ -1633,13 +1634,14 @@ class AIConversationSchedulesService extends EntitiesService
      */
     public function findMaxCronFiringsPerDayForAccount(Account $account): int
     {
-        return AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY;
+        return AIConversationScheduleCreationLimits::getDefaultMaxCronFiringsPerDay();
     }
 
     /**
      * Hook: the least time in seconds between two firings of a recurring schedule of `$account`, checked over the
      * cron's next firings ({@see AIConversationScheduleCreationLimits::findShortestSecondsBetweenCronFirings()}). Default
-     * {@see AIConversationScheduleCreationLimits::MIN_SECONDS_BETWEEN_FIRINGS} (0: no minimum; the cap per day is the
+     * the host setting `AI.agentTasks.schedules.minSecondsBetweenFirings`
+     * ({@see AIConversationScheduleCreationLimits::getDefaultMinSecondsBetweenFirings()}; 0: no minimum; the cap per day is the
      * floor). An application that raises the cap answers a minimum with it (e.g. 300 for a cap of 288).
      *
      * @param Account $account the account the schedule belongs to ({@see findAccountOfScheduleLimits()})
@@ -1647,7 +1649,7 @@ class AIConversationSchedulesService extends EntitiesService
      */
     public function findMinSecondsBetweenFiringsForAccount(Account $account): int
     {
-        return AIConversationScheduleCreationLimits::MIN_SECONDS_BETWEEN_FIRINGS;
+        return AIConversationScheduleCreationLimits::getDefaultMinSecondsBetweenFirings();
     }
 
     /**

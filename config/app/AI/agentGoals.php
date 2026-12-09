@@ -15,7 +15,11 @@ declare(strict_types=1);
  * goals live in rows of its own puts a same-path subclass of the store under its root namespace and switches goals on
  * without the package's table. Off by default: the goal tools are not offered and a direct call is refused. An
  * application ships its own file at this path, which REPLACES this one whole.
+ *
+ *     'maxTreeDepth' => int  // the deepest goal tree, a root goal is level 1 (default 3); read per key as a setting,
+ *                            // so a host file without it keeps the default
  */
 return [
     'enabled' => false,
+    'maxTreeDepth' => 3,
 ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Drives;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -14,14 +15,27 @@ class AgentFileSourceSettings extends ValueObject
 {
     public const string CONFIG_KEY = 'AI.fileSources';
 
-    /** @var int The most pictures one viewImages call shows, whatever the configuration says */
-    public const int MAX_VIEWED_IMAGES_CEILING = 4;
+    /**
+     * @var int The most pictures one viewImages call shows, whatever the configuration says: the executor's flood guard
+     *      of pictures in one result ({@see \DDD\Presentation\Mcp\Services\MCPToolExecutorService::MAX_IMAGES_PER_TOOL_CALL_CEILING}, the same
+     *      number; a contract test keeps both equal)
+     */
+    public const int MAX_VIEWED_IMAGES_CEILING = 12;
+
+    /** @var int The pictures one viewImages call shows when the setting `viewImages.maxPerCall` is not set */
+    public const int DEFAULT_MAX_VIEWED_IMAGES_PER_CALL = 8;
+
+    /** @var int The long edge of the PNG an SVG is rasterised to when `viewImages.svgMaxEdgePixels` is not set */
+    public const int DEFAULT_SVG_MAX_EDGE_PIXELS = 1024;
 
     /** @var array<string, string> The tool that finds or lists the files of a source, by source name */
     public array $findToolsBySourceName = [];
 
-    /** @var int The most pictures one viewImages call shows */
-    public int $maxViewedImagesPerCall = self::MAX_VIEWED_IMAGES_CEILING;
+    /** @var int The most pictures one viewImages call shows (`viewImages.maxPerCall`) */
+    public int $maxViewedImagesPerCall = self::DEFAULT_MAX_VIEWED_IMAGES_PER_CALL;
+
+    /** @var int The long edge of the PNG an SVG picture is rasterised to for the model (`viewImages.svgMaxEdgePixels`) */
+    public int $svgMaxEdgePixels = self::DEFAULT_SVG_MAX_EDGE_PIXELS;
 
     /** @var int The largest source picture viewImages renders */
     public int $maxViewedImageSourceBytes = 20_971_520;
@@ -38,6 +52,9 @@ class AgentFileSourceSettings extends ValueObject
     public static function fromConfigNode(mixed $configNode): AgentFileSourceSettings
     {
         $settings = new static();
+        // read per key: a host's fileSources.php without the key keeps the package default
+        $settings->maxViewedImagesPerCall = AgentLimitSettings::readInt(AgentLimitSettings::VIEW_IMAGES_MAX_PER_CALL, static::DEFAULT_MAX_VIEWED_IMAGES_PER_CALL, 1, static::MAX_VIEWED_IMAGES_CEILING);
+        $settings->svgMaxEdgePixels = AgentLimitSettings::readInt(AgentLimitSettings::VIEW_IMAGES_SVG_MAX_EDGE_PIXELS, static::DEFAULT_SVG_MAX_EDGE_PIXELS, 16, 4096);
         if (!is_array($configNode)) {
             return $settings;
         }

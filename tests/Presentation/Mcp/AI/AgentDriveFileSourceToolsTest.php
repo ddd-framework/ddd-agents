@@ -217,12 +217,12 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         (new AgentFilesMCPPackage())->showImages($showRequestDto, $this->agentDriveStoresService, $this->fileSourcesService, $this->createMock(AIConversationMessagesService::class), AgentToolCallProvenance::forEvalHarness(null));
     }
 
-    public function testAtMostFourPicturesAreTakenPerCall(): void
+    public function testAtMostEightPicturesAreTakenPerCallByDefault(): void
     {
         $viewRequestDto = new AgentDriveImagesViewRequestDto();
-        $viewRequestDto->files = ['media/901', 'media/902', 'media/903', 'drivespaces/library/Brand/Logo.svg', 'media/404'];
+        $viewRequestDto->files = ['media/901', 'media/902', 'media/903', 'drivespaces/library/Brand/Logo.svg', 'media/404', 'media/405', 'media/406', 'media/407', 'media/408'];
         $this->expectException(BadRequestException::class);
-        $this->expectExceptionMessage('at most 4 per call');
+        $this->expectExceptionMessage('9 pictures were passed; look at most 8 per call');
         (new AgentFilesMCPPackage())->viewImages($viewRequestDto, $this->agentDriveStoresService, new AgentFilePicturesService(), $this->fileSourcesService, AgentToolCallProvenance::forEvalHarness(null));
     }
 

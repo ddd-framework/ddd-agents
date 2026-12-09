@@ -17,9 +17,13 @@ declare(strict_types=1);
  * `enabled` false: the read tools refuse. `maxDocumentBytes`: a larger document is refused. `maxExtractedPages`: the
  * pages (sheets, slides) whose text is kept. `maxCharactersPerRead`: one read returns at most this much text and names
  * the next page. `maxDocumentsPerRead`: the most documents one `readDocuments` call reads (several files of a connected
-drive in one call; they share `maxCharactersPerRead`, a failing one gets its own line). `ocr`: a PDF without a text layer is read by tesseract (at most 20 pages).
+drive in one call; they share `maxCharactersPerRead`, a failing one gets its own line). `ocr`: a PDF without a text layer is read by tesseract (at most `maxOcrPages` pages, default 50, never more than
+ * `maxExtractedPages`).
  * `ocrLanguages`: the tesseract languages OCR reads with, e.g. `['deu', 'eng']` (each installed in the worker image,
  * `tesseract-ocr-deu`); empty = tesseract's default (English).
+ * `textFileExtensions`: the extensions read as plain text when the bytes are valid UTF-8 (a type `text/*` is read as
+ * text whatever its extension); a list replaces the default list.
+ * `maxOcrPages` and `textFileExtensions` are read per key as settings: a host file without them keeps these defaults.
  * `cacheGroup` / `cacheTtlSeconds`: the extracted text is kept by the document's sha256 (null = Core's default group;
  * a shared group such as `'redis'` lets every worker reuse it).
  * `pageImages`: on or off, the most images per call, the resolution in DPI. Each image then goes through the tool
@@ -34,6 +38,8 @@ return [
     'maxDocumentsPerRead' => 20,
     'ocr' => true,
     'ocrLanguages' => [],
+    'maxOcrPages' => 50,
+    'textFileExtensions' => ['txt', 'text', 'md', 'markdown', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'log', 'yaml', 'yml', 'ini', 'rtf', 'tex', 'srt', 'vtt'],
     'cacheGroup' => null,
     'cacheTtlSeconds' => 86_400,
     'pageImages' => [

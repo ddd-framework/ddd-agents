@@ -113,6 +113,15 @@ class AIWebSearchService extends Service
         return max(1, is_numeric($configuredLimit) ? (int)$configuredLimit : $default);
     }
 
+    /**
+     * The most hits one search query may ask for: `AI.webSearch.hits.maxHitsPerQueryCeiling` (default
+     * {@see WebSearchHitListFilters::MAX_HITS_PER_QUERY}); a host whose engine takes more raises it
+     */
+    public function getMaxHitsPerQueryCeiling(): int
+    {
+        return $this->getConfiguredLimit('hits.maxHitsPerQueryCeiling', WebSearchHitListFilters::MAX_HITS_PER_QUERY);
+    }
+
     /** The application's side of the web research ({@see WebSearchHostService}, replaceable by a same-path subclass). */
     public function getWebSearchHostService(): WebSearchHostService
     {
@@ -359,9 +368,10 @@ class AIWebSearchService extends Service
                 null,
                 array_values($hosts),
                 [],
-                WebSearchHitListFilters::MAX_HITS_PER_QUERY,
-                WebSearchHitListFilters::MAX_HITS_PER_QUERY,
+                $this->getMaxHitsPerQueryCeiling(),
+                $this->getMaxHitsPerQueryCeiling(),
                 $this->getConfiguredLimit('hits.maxTokensPerPage', 4096),
+                $this->getMaxHitsPerQueryCeiling(),
             );
             $webSearchHitLists = $this->findHitListsForQueries([mb_substr($extractionTask, 0, static::EXCERPT_SEARCH_QUERY_MAX_CHARS)], $webSearchHitListFilters, $webSearchPayer);
         } catch (Throwable $throwable) {

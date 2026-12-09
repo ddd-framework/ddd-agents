@@ -28,8 +28,11 @@ class CalendarAgendaConversationWidget extends ConnectionSnapshotConversationWid
     /** @var int The most events one widget carries */
     public const int MAX_EVENTS = 100;
 
-    /** @var int The most calendars one widget names */
-    public const int MAX_CALENDARS = 20;
+    /** @var int The most calendars one widget names whatever the setting says (the ceiling of `calendarAgendaMaxCalendars`) */
+    public const int MAX_CALENDARS = 50;
+
+    /** @var int The calendars one agenda reads when `operationLimits.calendarAgendaMaxCalendars` is not set */
+    public const int DEFAULT_MAX_AGENDA_CALENDARS = 20;
 
     /** @var int The longest title and location kept */
     public const int MAX_TEXT_CHARACTERS = 300;

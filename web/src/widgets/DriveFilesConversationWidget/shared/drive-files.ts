@@ -1,6 +1,6 @@
 /**
  * The file card widget `DriveFiles` (`DriveFilesConversationWidget` of the backend): the block the agent writes with
- * `showFiles` names a drive store and file references only (`drive/812`, at most 20) plus an optional headline.
+ * `showFiles` names a drive store and file references only (`drive/812`, at most 100) plus an optional headline.
  * The renderer reads the cards through the host's `DriveFileCardsSource` under the viewer's rights, so the block never
  * carries a URL and a viewer without the right sees no file. Pure (no React), so the logic tests cover it.
  */
@@ -8,8 +8,11 @@
 /** The wire name of the widget (`DriveFilesConversationWidget::WIDGET_TYPE`). */
 export const DRIVE_FILES_WIDGET_TYPE = "DriveFiles";
 
-/** The most files of one card (`DriveFilesConversationWidget::MAX_FILES`). */
-export const DRIVE_FILES_MAX_FILES = 20;
+/**
+ * The most files of one card (`DriveFilesConversationWidget::MAX_FILES`): the ceiling of the host setting
+ * `AI.drives.showFiles.maxFilesPerCard` (default 50).
+ */
+export const DRIVE_FILES_MAX_FILES = 100;
 
 /** The longest headline the block may carry. */
 const DRIVE_FILES_TITLE_MAX_LENGTH = 160;

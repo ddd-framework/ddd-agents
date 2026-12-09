@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionBusyPeriod;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionBusyPeriods;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarFreeSlot;
@@ -35,8 +36,14 @@ class AgentConnectionCalendarFreeSlotsService
 
     public const int MAXIMUM_DURATION_MINUTES = 24 * 60;
 
-    /** @var int The most days one query walks */
+    /** @var int The most days one query walks when `operationLimits.calendarFreeSlotsMaxDays` is not set */
     public const int MAXIMUM_DAYS = 62;
+
+    /** The most days one query walks: `AI.agentConnections.operationLimits.calendarFreeSlotsMaxDays` */
+    public function getMaximumDays(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::CALENDAR_FREE_SLOTS_MAX_DAYS, static::MAXIMUM_DAYS);
+    }
 
     /** @throws AgentConnectionRefusedException */
     public function findFreeSlots(AgentConnectionBusyPeriods $busyPeriods, AgentConnectionCalendarFreeSlotQuery $freeSlotQuery): AgentConnectionCalendarFreeSlots
@@ -52,7 +59,8 @@ class AgentConnectionCalendarFreeSlotsService
 
         $slotStartsByDay = [];
         $day = DateTime::fromTimestamp($rangeStart)->setTimezone($timeZone)->setTime(0, 0);
-        for ($dayNumber = 0; $dayNumber < static::MAXIMUM_DAYS && $day->getTimestamp() < $rangeEnd; $dayNumber++) {
+        $maximumDays = $this->getMaximumDays();
+        for ($dayNumber = 0; $dayNumber < $maximumDays && $day->getTimestamp() < $rangeEnd; $dayNumber++) {
             $isWeekendDay = (int)$day->format('N') >= 6;
             if ($freeSlotQuery->includeWeekends || !$isWeekendDay) {
                 $windowStart = max($rangeStart, $this->atMinutesOfDay($day, $dayStartMinutes)->getTimestamp());

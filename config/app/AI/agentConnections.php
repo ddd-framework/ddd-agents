@@ -94,6 +94,28 @@ return [
     // the most bytes of one mail attachment the agent reads (copyFiles, readDocument, viewImages on `mail/<id>`); a larger
     // one is refused before its bytes are fetched, never cut
     'mailAttachmentMaxBytes' => 26_214_400,
+    // the limits of operations of every connection, read per key as settings (a host file without a key keeps the
+    // default here); they raise or lower a limit, never the protocol caps of IMAP or MIME
+    'operationLimits' => [
+        // files of one chat post (`postChatMessage` files); Slack shows 10 per message, more follow in the thread
+        'chatPostMaxFiles' => 20,
+        // bytes of all files of one chat post together
+        'chatPostMaxTotalBytes' => 104_857_600,
+        // bytes of one IMAP message the mail reader fetches (attachments beyond are cut)
+        'imapMessageMaxBytes' => 10_485_760,
+        // files of one Slack message that are taken; every further file is a WARNING of the issues log
+        'slackMaxFilesPerMessage' => 10,
+        // files one batch copy into or within a connected drive takes
+        'driveCopyMaxParts' => 50,
+        // bytes of one file a connected-drive copy moves by download and upload
+        'driveCopyMaxPartBytes' => 104_857_600,
+        // the roles a drive root may be shared with the agent's identity (a subset of these four; never organizer)
+        'driveShareRoles' => ['reader', 'commenter', 'writer', 'fileOrganizer'],
+        // days one free-slot search of a calendar walks
+        'calendarFreeSlotsMaxDays' => 62,
+        // calendars one agenda reads (at most 50)
+        'calendarAgendaMaxCalendars' => 20,
+    ],
     // the defaults of a new connection ; each connection may lower them
     'limits' => [
         'sendsPerHour' => 20,

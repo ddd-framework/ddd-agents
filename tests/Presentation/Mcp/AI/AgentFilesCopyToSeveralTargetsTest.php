@@ -229,15 +229,15 @@ class AgentFilesCopyToSeveralTargetsTest extends IntegrationTestCase
             self::assertStringContainsString('at most 10', $tooManyTargets->getMessage());
         }
 
-        for ($fileNumber = 1; $fileNumber <= 30; $fileNumber++) {
+        for ($fileNumber = 1; $fileNumber <= 101; $fileNumber++) {
             $this->inMemoryAgentDriveStore->referencesByPath['bulk/File' . $fileNumber . '.md'] = 'drive/b' . $fileNumber;
         }
-        $bulkPaths = array_map(static fn (int $fileNumber): string => 'bulk/File' . $fileNumber . '.md', range(1, 30));
+        $bulkPaths = array_map(static fn (int $fileNumber): string => 'bulk/File' . $fileNumber . '.md', range(1, 101));
         try {
             $this->copy($this->buildRequest([[$bulkPaths, 'projects/a'], [$bulkPaths, 'projects/b']]), $ownerConsentsService);
-            self::fail('60 files over two targets pass the cap of one call');
+            self::fail('202 files over two targets pass the cap of one call');
         } catch (BadRequestException $tooManyFiles) {
-            self::assertStringContainsString('60 files and empty folders over all targets', $tooManyFiles->getMessage());
+            self::assertStringContainsString('202 files and empty folders over all targets; one copy takes at most 200', $tooManyFiles->getMessage());
         }
         self::assertSame([], $this->inMemoryAgentDriveStore->savedLines, 'above a limit nothing starts');
     }

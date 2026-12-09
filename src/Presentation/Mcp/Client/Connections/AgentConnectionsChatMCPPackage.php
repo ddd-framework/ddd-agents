@@ -78,7 +78,7 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
     /**
      * POSTS a message into a channel (or a thread). Into the team's own channels by rule or with a yes, as the
      * connection's level says. `channelId` is the channel's id from `listConnections` (`chatChannels`); a released
-     * channel's exact name is resolved to its id. `files` posts files in the SAME message (up to 10; drive/<id>,
+     * channel's exact name is resolved to its id. `files` posts files in the SAME message (up to 20; Slack carries 10 per message, the rest follow; drive/<id>,
      * images/<id>, chatfile/… or a path of the own drive): the text is the comment above them.
      *
      * @example {"channelId": "C0123456", "text": "Bericht: …"}
