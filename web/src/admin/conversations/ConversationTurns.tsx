@@ -891,7 +891,7 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
                 ) : undefined
               }
             >
-              {/* the widgets render in the message itself; with Debug on their raw fields follow (AA-27) */}
+              {/* the widgets render in the message itself; with Debug on their raw fields follow */}
               {isDebug && shows("widgets") ? <AnswerWidgets widgets={readAnswerWidgets(answer, isDebug)} /> : null}
             </InspectAnswer>
           ))}

@@ -96,7 +96,7 @@ The inspection's tab "Conversation" (`AgentConversationDetailScreen`) and one Sl
 every widget of the registry (no "older content is hidden" window), the person's files as `AttachedFiles` tiles through
 the host's `FilePreviewSource` (under the reader's own drive rights), an `OwnerStepConfirmation` with its stored
 outcome ("Run by Ann · 09.12. 10:42", "View only" in place of Run and Discard), the Slack envelope of a chat turn as a
-chip of its origin (the raw envelope only with debug on). A running turn is followed live: "Rudi is working · running
+chip of its origin (the raw envelope only with debug on). A running turn is followed live: "Nova is working · running
 for 0:42", its step lines and the background jobs whose end is not reported yet. No write is reachable from these
 views: the widgets read through a read-only conversation client that refuses every write.
 

@@ -19,7 +19,7 @@ export interface ReadOnlyTurnActivityProps {
   runStatus: string | null;
   /** Grows with every change signal the view acts on: each step asks for the lines again (throttled). */
   signalVersion: number;
-  /** The agent's name in the head line ("Rudi is working"). */
+  /** The agent's name in the head line ("Nova is working"). */
   agentName: string;
   /** When the running turn started (server time): the clock of the head line counts from it. */
   startedAt?: string | null;
@@ -122,7 +122,7 @@ const ActivityBody = ({ conversationId, runStatus, signalVersion, agentName, sta
 
 /**
  * What a running turn is doing, for a reader who only looks (the inspection, the transcript of a chat connection):
- * "Rudi is working · running for 0:42", the turn's step lines as they come (the sentence the owner's chat told, else
+ * "Nova is working · running for 0:42", the turn's step lines as they come (the sentence the owner's chat told, else
  * the step in words — the read never asks the narrator, so looking costs no model call) and the background jobs whose
  * end is not reported yet, each with its clock. No Stop: the reader only looks. Nothing renders while no turn runs and
  * no job is open.

@@ -3,9 +3,9 @@
  * `AgentConnectionInboundService::buildTurnText()`. The stored owner message of a turn that came from a chat (Slack)
  * is what the model reads:
  *
- *     [Slack #int-support: channelId C123, threadId 1733.44]
+ *     [Slack #support: channelId C123, threadId 1733.44]
  *
- *     Marius (Slack, #int-support, addressed you): was siehst du hier?
+ *     Ann (Slack, #support, addressed you): was siehst du hier?
  *     ```widget {"type":"AttachedFiles", …}```
  *
  * A transcript shows each message as the chat's bubble with a chip of its origin (channel, author, how it was meant
@@ -20,7 +20,7 @@ export type ConnectionEnvelopeMarker = "MENTION" | "ADDRESSED_SURE" | "ADDRESSED
 export interface ConnectionEnvelopePlace {
   /** The chat provider as the envelope names it (`Slack`). */
   provider: string;
-  /** The channel as the envelope names it (`#int-support`). */
+  /** The channel as the envelope names it (`#support`). */
   channelLabel: string;
   channelId: string;
   /** The thread the turn answers in; null at the top level. */

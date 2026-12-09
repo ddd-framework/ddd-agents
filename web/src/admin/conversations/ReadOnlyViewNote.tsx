@@ -19,7 +19,7 @@ export interface ReadOnlyViewNoteProps {
 
 /**
  * The bar under a read-only transcript (the inspection, the transcript of a chat connection) in place of the chat's
- * input: the view only looks — "View only. You are watching live, only Marius can write here." — with "To the
+ * input: the view only looks — "View only. You are watching live, only Ann can write here." — with "To the
  * newest", which brings the end of the transcript into view. It stays at the bottom of the screen while the
  * transcript scrolls, `--agents-read-only-note-bottom` above the bottom (default 0.5rem; a host with a floating
  * composer of its own sets it higher).
