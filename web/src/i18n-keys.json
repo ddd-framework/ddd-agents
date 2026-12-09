@@ -150,6 +150,21 @@
       ]
     },
     {
+      "key": "%agentName% is working",
+      "defaultText": "%agentName% is working",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat",
+        "agent-read-only-activity"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx"
+      ]
+    },
+    {
       "key": "%agentName% loses access at once. The access is revoked at the provider and the stored keys are deleted.",
       "defaultText": "%agentName% loses access at once. The access is revoked at the provider and the stored keys are deleted.",
       "placeholders": [
@@ -2451,6 +2466,17 @@
       ]
     },
     {
+      "key": "@-mention",
+      "defaultText": "@-mention",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-origin"
+      ],
+      "usedIn": [
+        "src/admin/conversations/inspect-transcript-parts.tsx"
+      ]
+    },
+    {
       "key": "A background step the system starts for one named operation, without a call to the AI model (for example warming a cache). Never started by hand.",
       "defaultText": "A background step the system starts for one named operation, without a call to the AI model (for example warming a cache). Never started by hand.",
       "placeholders": [],
@@ -2740,6 +2766,7 @@
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx",
         "src/admin/conversations/RequestsPanel.tsx"
       ]
     },
@@ -4214,6 +4241,7 @@
       ],
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx",
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx",
         "src/chat/trace/RunningBackgroundJobLines.tsx",
         "src/chat/trace/trace-collect.ts",
         "src/chat/trace/trace-labels.ts"
@@ -6087,6 +6115,17 @@
       ]
     },
     {
+      "key": "Context of this turn",
+      "defaultText": "Context of this turn",
+      "placeholders": [],
+      "contexts": [
+        "agent-inspect-turn-facts"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
       "key": "Continue as admin",
       "defaultText": "Continue as admin",
       "placeholders": [],
@@ -6676,6 +6715,7 @@
         "agent-conversation-column",
         "agent-conversation-fact",
         "agent-delegation",
+        "agent-inspect-turn-facts",
         "agent-request-column",
         "agent-statistics",
         "agent-step-fact"
@@ -6685,6 +6725,7 @@
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
@@ -7515,6 +7556,29 @@
       ]
     },
     {
+      "key": "Discarded by %name% · %time%",
+      "defaultText": "Discarded by %name% · %time%",
+      "placeholders": [
+        "name",
+        "time"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Discarded · %time%",
+      "defaultText": "Discarded · %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Disconnect",
       "defaultText": "Disconnect",
       "placeholders": [],
@@ -7549,6 +7613,17 @@
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Disconnected · Refresh",
+      "defaultText": "Disconnected · Refresh",
+      "placeholders": [],
+      "contexts": [
+        "agent-inspect-live"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -7743,12 +7818,14 @@
         "agent-connection-chat",
         "agent-delegation",
         "agent-eval",
+        "agent-inspect-turn-facts",
         "agent-request-column",
         "agent-step-fact",
         "agent-voice-call"
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
@@ -8068,6 +8145,17 @@
       ],
       "usedIn": [
         "src/admin/skills/ToolSchemaDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Envelope as the model read it",
+      "defaultText": "Envelope as the model read it",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-origin"
+      ],
+      "usedIn": [
+        "src/admin/conversations/inspect-transcript-parts.tsx"
       ]
     },
     {
@@ -8520,6 +8608,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Facts of the turn",
+      "defaultText": "Facts of the turn",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx"
       ]
     },
     {
@@ -9817,9 +9914,11 @@
       "defaultText": "Job",
       "placeholders": [],
       "contexts": [
+        "agent-read-only-activity",
         "agent-step-fact"
       ],
       "usedIn": [
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
       ]
     },
@@ -10286,6 +10385,19 @@
       ]
     },
     {
+      "key": "Live",
+      "defaultText": "Live",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat",
+        "agent-inspect-live"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
       "key": "Live data as of %dataTime%",
       "defaultText": "Live data as of %dataTime%",
       "placeholders": [
@@ -10305,6 +10417,19 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Live: new messages and steps appear by themselves. The answer of %agentName% stands in Slack once the turn is done.",
+      "defaultText": "Live: new messages and steps appear by themselves. The answer of %agentName% stands in Slack once the turn is done.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -11094,6 +11219,7 @@
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/ConversationActions.tsx",
+        "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
@@ -11539,6 +11665,26 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-format.ts"
+      ]
+    },
+    {
+      "key": "New messages and steps appear here without a refresh.",
+      "defaultText": "New messages and steps appear here without a refresh.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "New steps and messages appear here without a refresh.",
+      "defaultText": "New steps and messages appear here without a refresh.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -12668,6 +12814,17 @@
       ]
     },
     {
+      "key": "Nobody can write here.",
+      "defaultText": "Nobody can write here.",
+      "placeholders": [],
+      "contexts": [
+        "agent-read-only-view"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyViewNote.tsx"
+      ]
+    },
+    {
       "key": "Nobody has answered yet",
       "defaultText": "Nobody has answered yet",
       "placeholders": [],
@@ -13197,6 +13354,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/skill-purpose-texts.ts"
+      ]
+    },
+    {
+      "key": "Only %name% can write here.",
+      "defaultText": "Only %name% can write here.",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [
+        "agent-read-only-view"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyViewNote.tsx"
       ]
     },
     {
@@ -16242,10 +16412,12 @@
       "defaultText": "Rights",
       "placeholders": [],
       "contexts": [
-        "agent-connection-chat"
+        "agent-connection-chat",
+        "agent-inspect-turn-facts"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/conversations/ConversationTurns.tsx"
       ]
     },
     {
@@ -16358,6 +16530,18 @@
       "key": "Run all",
       "defaultText": "Run all",
       "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Run by %name% · %time%",
+      "defaultText": "Run by %name% · %time%",
+      "placeholders": [
+        "name",
+        "time"
+      ],
       "contexts": [],
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
@@ -16479,6 +16663,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "Run · %time%",
+      "defaultText": "Run · %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -17859,8 +18054,12 @@
       "key": "Show the steps",
       "defaultText": "Show the steps",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-inspect-turn-facts"
+      ],
       "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx",
         "src/chat/trace/ConversationTurnTrace.tsx"
       ]
     },
@@ -19902,6 +20101,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ContextPanel.tsx"
+      ]
+    },
+    {
+      "key": "The conversation is written in Slack.",
+      "defaultText": "The conversation is written in Slack.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -22468,6 +22678,17 @@
       ]
     },
     {
+      "key": "To the newest",
+      "defaultText": "To the newest",
+      "placeholders": [],
+      "contexts": [
+        "agent-read-only-view"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyViewNote.tsx"
+      ]
+    },
+    {
       "key": "Today",
       "defaultText": "Today",
       "placeholders": [],
@@ -22511,11 +22732,13 @@
       "contexts": [
         "",
         "agent-delegation",
+        "agent-inspect-turn-facts",
         "agent-statistics",
         "agent-step-fact"
       ],
       "usedIn": [
         "src/admin/control-panel/StatisticsTab.tsx",
+        "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/parts/AgentAdminSettingsPane.tsx",
@@ -22816,6 +23039,19 @@
       ]
     },
     {
+      "key": "Tool: %name%",
+      "defaultText": "Tool: %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [
+        "agent-read-only-activity"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx"
+      ]
+    },
+    {
       "key": "Tools",
       "defaultText": "Tools",
       "placeholders": [],
@@ -23100,9 +23336,11 @@
       "defaultText": "Turn",
       "placeholders": [],
       "contexts": [
+        "agent-inspect-turn-facts",
         "agent-request-column"
       ],
       "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/RequestsPanel.tsx"
       ]
     },
@@ -23650,6 +23888,26 @@
       "contexts": [],
       "usedIn": [
         "src/admin/blocks/DetailModal.tsx"
+      ]
+    },
+    {
+      "key": "View only",
+      "defaultText": "View only",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "View only.",
+      "defaultText": "View only.",
+      "placeholders": [],
+      "contexts": [
+        "agent-read-only-view"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyViewNote.tsx"
       ]
     },
     {
@@ -24989,6 +25247,41 @@
       ]
     },
     {
+      "key": "You are watching live, nobody can write here.",
+      "defaultText": "You are watching live, nobody can write here.",
+      "placeholders": [],
+      "contexts": [
+        "agent-read-only-view"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyViewNote.tsx"
+      ]
+    },
+    {
+      "key": "You are watching live, only %name% can write here.",
+      "defaultText": "You are watching live, only %name% can write here.",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [
+        "agent-read-only-view"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyViewNote.tsx"
+      ]
+    },
+    {
+      "key": "You are watching live, the conversation is written in Slack.",
+      "defaultText": "You are watching live, the conversation is written in Slack.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "You declined",
       "defaultText": "You declined",
       "placeholders": [],
@@ -25878,10 +26171,12 @@
       "defaultText": "correction",
       "placeholders": [],
       "contexts": [
-        "agent-connection-chat-marker"
+        "agent-connection-chat-marker",
+        "agent-connection-origin"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-chat.ts"
+        "src/admin/connections/agent-connection-chat.ts",
+        "src/admin/conversations/inspect-transcript-parts.tsx"
       ]
     },
     {
@@ -26286,6 +26581,17 @@
       ]
     },
     {
+      "key": "follows the conversation",
+      "defaultText": "follows the conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-inspect-live"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
       "key": "for the whole space",
       "defaultText": "for the whole space",
       "placeholders": [],
@@ -26378,10 +26684,25 @@
       "defaultText": "in Slack",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat-step-answer",
         "agent-connection-slack"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "in Slack · %via%",
+      "defaultText": "in Slack · %via%",
+      "placeholders": [
+        "via"
+      ],
+      "contexts": [
+        "agent-connection-chat-step-answer"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -26389,10 +26710,12 @@
       "defaultText": "in a thread",
       "placeholders": [],
       "contexts": [
-        "agent-connection-chat"
+        "agent-connection-chat",
+        "agent-connection-origin"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionChatParts.tsx"
+        "src/admin/connections/AgentConnectionChatParts.tsx",
+        "src/admin/conversations/inspect-transcript-parts.tsx"
       ]
     },
     {
@@ -26569,10 +26892,25 @@
         "agentName"
       ],
       "contexts": [
-        "agent-connection-chat-marker"
+        "agent-connection-chat-marker",
+        "agent-connection-origin"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-chat.ts"
+        "src/admin/connections/agent-connection-chat.ts",
+        "src/admin/conversations/inspect-transcript-parts.tsx"
+      ]
+    },
+    {
+      "key": "meant for %agentName% · unsure",
+      "defaultText": "meant for %agentName% · unsure",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-origin"
+      ],
+      "usedIn": [
+        "src/admin/conversations/inspect-transcript-parts.tsx"
       ]
     },
     {
@@ -27155,6 +27493,17 @@
       ]
     },
     {
+      "key": "raw",
+      "defaultText": "raw",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-origin"
+      ],
+      "usedIn": [
+        "src/admin/conversations/inspect-transcript-parts.tsx"
+      ]
+    },
+    {
       "key": "read along silently",
       "defaultText": "read along silently",
       "placeholders": [],
@@ -27366,8 +27715,12 @@
       "placeholders": [
         "time"
       ],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-read-only-activity"
+      ],
       "usedIn": [
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx",
         "src/chat/trace/RunningBackgroundJobLines.tsx"
       ]
     },
@@ -27432,6 +27785,19 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/SubAgentStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "running for %time%",
+      "defaultText": "running for %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-read-only-activity"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx"
       ]
     },
     {
@@ -28041,6 +28407,17 @@
       ]
     },
     {
+      "key": "top level",
+      "defaultText": "top level",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-origin"
+      ],
+      "usedIn": [
+        "src/admin/conversations/inspect-transcript-parts.tsx"
+      ]
+    },
+    {
       "key": "truncated branch",
       "defaultText": "truncated branch",
       "placeholders": [],
@@ -28136,8 +28513,12 @@
       "key": "waits for the host",
       "defaultText": "waits for the host",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-read-only-activity"
+      ],
       "usedIn": [
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx",
         "src/chat/trace/RunningBackgroundJobLines.tsx",
         "src/chat/trace/StepKindDetails.tsx"
       ]
@@ -28373,6 +28754,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# helper started} other {# helpers started}}",
+      "defaultText": "{count, plural, one {# helper started} other {# helpers started}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-read-only-activity"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ReadOnlyTurnActivity.tsx"
       ]
     },
     {
