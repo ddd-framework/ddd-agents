@@ -189,6 +189,17 @@ connected drive's `external/<id>`: the chat loads pictures through the applicati
 own drive first). A host whose file route previews more overrides `hasGalleryPreview()` in a same-path subclass of the
 package. The platform note says what to write next: one short line, or, with a pick, ask and end the turn.
 
+| Constant of `AgentFilesMCPPackage` | Says |
+|---|---|
+| `AgentFilesMCPPackage::showImages()` | the tool (`AgentDriveImagesShowRequestDto`) |
+| `AgentFilesMCPPackage::VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE` | the first line of a `viewImages` result: the owner sees nothing |
+| `AgentFilesMCPPackage::SHOW_IMAGES_SHOWN_LINE` | the result: shown to the owner, the letters with their references |
+| `AgentFilesMCPPackage::SHOW_IMAGES_GUIDANCE_LINE` | the platform note without a pick: one short line |
+| `AgentFilesMCPPackage::SHOW_IMAGES_PICK_GUIDANCE_LINE` | the platform note with a pick: ask, end the turn, use the reference of the pick |
+| `AgentFilesMCPPackage::SHOW_IMAGES_NO_PREVIEW_LINE` | a picture left out for want of a gallery preview |
+| `AgentFilesMCPPackage::GALLERY_PREVIEW_CONTENT_TYPES`, `AgentFilesMCPPackage::GALLERY_PREVIEW_EXTENSIONS` | what `hasGalleryPreview()` accepts (by type, else by extension) |
+| `AgentFilesMCPPackage::GALLERY_NAME_PATTERN` | the allowed gallery `name` |
+
 ## `viewImages` and `AgentFilePicturesService`
 
 `viewImages(files[], size)` (`files`: up to `maxPerCall` references or drive paths; `size` SMALL 512, MEDIUM 1024,

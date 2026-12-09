@@ -32,7 +32,7 @@ result · Symptoms
   for each sub-skill not loaded (`AIConversationMessage::loadSkillsFromToolArguments()`, `LoadSkillsSubSkillTools`);
   a model that asks for the root again usually looks for a tool a sub-skill brings.
 - **The step after a step that only repeated loads** holds `load_skills` back (`turn.step.skillLoadsHeldBack`). A call
-  of it anyway is answered with `LoadSkillsTool::buildResultOfHeldBackCall()`: not executed, the loaded skills and their
+  of it anyway is answered with `LoadSkillsTool::buildResultOfHeldBackCall()` (head `LoadSkillsTool::RESULT_OF_HELD_BACK_CALL_HEAD`): not executed, the loaded skills and their
   tools, "call the tool now, or answer" — never "available again on a later step" (that sentence sent the model into the
   next load; `AgentStepToolRestriction::buildRefusalText()` keeps it for the other held-back tools only).
 - **Varying names that keep loading nothing**: see the repeat guard (section 3), "unproductive loads".
@@ -81,10 +81,10 @@ ran and loaded nothing (`ToolCall::$loadSkillsCallLoadedNothing`: loaded already
 name a load gate refused (`ToolCall::$loadSkillsCallRefusedASkill`: plan, right, vision, binding, rail, a sub-skill
 without its root) is unproductive (`ToolCall::isUnproductiveSkillLoad()`; a call the guard answered or the step held
 back never ran and is none). From the `AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN`-th (3) such
-call of the turn (`countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`)
+call of the turn (`AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`)
 the call still runs — a valid name still loads — and its answer gets `LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`:
 "STOP loading", what is loaded with its tools, the only skills still loadable here (the offered catalog minus the
-loaded and the base skills), that a refused name stays refused, and the moves left. One more such call that loaded
+loaded and the base skills, at most `LoadSkillsTool::MAX_LOADABLE_SKILL_NAMES_LISTED`), that a refused name stays refused, and the moves left. One more such call that loaded
 nothing also makes the next step answer without tools.
 
 ## 4. Optional "already fetched" hint
