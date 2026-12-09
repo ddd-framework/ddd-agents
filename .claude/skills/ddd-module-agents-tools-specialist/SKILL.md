@@ -51,7 +51,8 @@ are `ddd-module-agents-context-specialist`.
 
 1. **One execution core.** Every call — agent loop, HTTP mount, a console command of the host — goes through
    `MCPToolExecutorService`. The caller passes the candidate packages; listed and callable tools cannot differ.
-2. **A tool declares what it is.** Every tool carries `MCPToolEffect` (READ, WRITE or DELETE). Effect, ceiling,
+2. **A tool declares what it is.** Every tool carries `MCPToolEffect` (READ, WRITE or DELETE; the package's own tools,
+   the connection tools included, are held to it by `EveryPackageToolDeclaresAnEffectTest`). Effect, ceiling,
    parallel admission, gates and pinning are attributes; the core never reads a tool's name for meaning.
 3. **Inputs are request DTOs, services are parameters.** A tool method takes request DTOs, container services and,
    when it needs the call context, `AgentToolCallProvenance`. A `ValueObject` parameter is filled only when its class

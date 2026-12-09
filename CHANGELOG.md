@@ -46,6 +46,8 @@
   `isAgentConnectionDriveTeamShareAsConnection`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS` and
   `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION` are exported by `./connections/pure` and `./admin/connections-api`
   too (the same bindings as `./admin`).
+- **Added: a contract test that every tool of the package declares its effect** (`EveryPackageToolDeclaresAnEffectTest`),
+  the 42 connection tools named on their own; all already carried `MCPToolEffect`.
 - **Removed:** `FilesAgentConnectionAdapter::readFile()` and its Google implementation (no caller; reading a connected
   drive's file goes through `readDocument` / the drive content reader). A host adapter that implements it keeps an
   unused method.
