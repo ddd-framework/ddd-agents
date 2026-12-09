@@ -10,14 +10,16 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Tests\Agents\Support\Connections\EditsReportingDroppedInboundDispatchService;
 use DDD\Tests\Agents\Support\Connections\RecordingDroppedInboundDispatchService;
 use DDD\Tests\Agents\Support\Connections\SlackStepCardSignedDeliveryAdapter;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * A drop that may have cost a person's message is reported (the issues log warning and the list of recent drops):
- * every reason the adapter gives a person's event (an edit or a deletion, no user, a payload it does not handle, a
- * channel message it does not hand on), and every event of a workspace without a system connection. A bot's message
+ * every reason the adapter gives a person's event (a subtype it does not read that can carry a new message, no user, a
+ * payload it does not handle, a channel message it does not hand on), and every event of a workspace without a system
+ * connection. Housekeeping subtypes (an edit, a link unfurl, a deletion, a join) stay a debug line. A bot's message
  * and the agent's own (also an edit of it) stay a debug line. The report names how the event arrived, the stage and
  * the lookup, never the text or the author.
  */
@@ -54,8 +56,7 @@ class AgentConnectionDroppedInboundWarningsTest extends UnitTestCase
     {
         $dispatchService = self::buildDispatchWithSystemConnectionOfT1();
         $payloads = [
-            'an edit' => self::buildEventCallback(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'C1', 'ts' => '1.1',
-                'message' => ['user' => 'U5', 'text' => self::SECRET_TEXT, 'ts' => '1.0']]),
+            'a /me message' => self::buildEventCallback(['type' => 'message', 'subtype' => 'me_message', 'channel' => 'C1', 'channel_type' => 'channel', 'user' => 'U5', 'text' => self::SECRET_TEXT, 'ts' => '1.1']),
             'no user' => self::buildEventCallback(['type' => 'message', 'channel' => 'C1', 'channel_type' => 'channel', 'text' => self::SECRET_TEXT, 'ts' => '1.2']),
             'a payload not handled' => ['type' => 'view_submission', 'team' => ['id' => 'T1'], 'api_app_id' => 'A1'],
             'a channel message not handed on' => self::buildEventCallback(['type' => 'message', 'channel' => 'C1', 'channel_type' => 'mpim', 'user' => 'U5', 'text' => self::SECRET_TEXT, 'ts' => '1.3']),
@@ -128,8 +129,8 @@ class AgentConnectionDroppedInboundWarningsTest extends UnitTestCase
     public function testNoTextAndNoAuthorReachTheReport(): void
     {
         $dispatchService = self::buildDispatchWithSystemConnectionOfT1();
-        self::dispatchPayload($dispatchService, self::buildEventCallback(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'C1', 'ts' => '4.1',
-            'message' => ['user' => 'U5', 'text' => self::SECRET_TEXT, 'ts' => '4.0'], 'previous_message' => ['user' => 'U5', 'text' => 'the old plan']]));
+        self::dispatchPayload($dispatchService, self::buildEventCallback(['type' => 'message', 'subtype' => 'me_message', 'channel' => 'C1', 'channel_type' => 'channel', 'user' => 'U5', 'ts' => '4.1',
+            'text' => self::SECRET_TEXT . ' and the old plan']));
         self::dispatchPayload($dispatchService, self::buildEventCallback(['type' => 'app_mention', 'channel' => 'C1', 'user' => 'U5', 'text' => self::SECRET_TEXT, 'ts' => '4.2',
             'user_profile' => ['real_name' => 'Pat Example']], 'T9'));
 
@@ -163,5 +164,74 @@ class AgentConnectionDroppedInboundWarningsTest extends UnitTestCase
         $dispatchService->dispatchInbounds(AgentConnection::PROVIDER_SLACK, $inbounds, AgentConnectionsConfiguration::SLACK_INBOUND_EVENTS_API);
         self::assertSame(['Dropped SLACK event unparseable: IGNORED (PAYLOAD_TYPE_NOT_HANDLED), no workspace'], $dispatchService->loggedLines);
         self::assertCount(1, $dispatchService->reportedDrops);
+    }
+
+    public function testHousekeepingSubtypesOfAPersonStayDebugLines(): void
+    {
+        $dispatchService = self::buildDispatchWithSystemConnectionOfT1();
+        $timestamp = 10;
+        foreach (AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES as $subtype) {
+            $event = ['type' => 'message', 'subtype' => $subtype, 'channel' => 'C1', 'channel_type' => 'channel', 'user' => 'U5', 'text' => 'x', 'ts' => ($timestamp++) . '.1'];
+            if ($subtype === 'message_changed') {
+                // a person's edit, and the link unfurl Slack sends as one
+                unset($event['user']);
+                $event['message'] = ['user' => 'U5', 'text' => 'see https://example.com', 'ts' => '9.0', 'attachments' => [['from_url' => 'https://example.com']]];
+            }
+            self::dispatchPayload($dispatchService, self::buildEventCallback($event));
+        }
+
+        self::assertSame([], $dispatchService->reportedDrops);
+        self::assertCount(count(AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES), $dispatchService->loggedLines, 'every drop keeps its debug line');
+        foreach (['message_changed', 'message_deleted', 'channel_join', 'channel_leave', 'group_join', 'group_leave', 'channel_topic', 'channel_purpose',
+            'channel_name', 'channel_archive', 'channel_unarchive', 'pinned_item', 'unpinned_item', 'ekm_access_denied', 'reminder_add'] as $requiredSubtype) {
+            self::assertContains($requiredSubtype, AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES);
+        }
+    }
+
+    public function testASubtypeThatMayCarryAPersonsMessageStillWarns(): void
+    {
+        $dispatchService = self::buildDispatchWithSystemConnectionOfT1();
+        $subtypes = ['me_message', 'file_comment', 'huddle_thread', 'a_subtype_slack_adds_later'];
+        foreach ($subtypes as $index => $subtype) {
+            self::dispatchPayload($dispatchService, self::buildEventCallback(['type' => 'message', 'subtype' => $subtype, 'channel' => 'C1', 'channel_type' => 'channel',
+                'user' => 'U5', 'text' => 'x', 'ts' => (20 + $index) . '.1']));
+        }
+
+        $reportedSubtypes = [];
+        foreach ($dispatchService->reportedDrops as $reportedDrop) {
+            self::assertSame(AgentConnectionInbound::IGNORED_SUBTYPE, $reportedDrop->ignoredReason);
+            $reportedSubtypes[] = $reportedDrop->getEventSubtype();
+        }
+        self::assertSame($subtypes, $reportedSubtypes);
+    }
+
+    public function testASubtypeTheAdapterDoesNotReadWarnsAndOneItReadsIsNoDrop(): void
+    {
+        foreach (SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES as $readSubtype) {
+            self::assertNotContains($readSubtype, AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES, 'a subtype the adapter reads is never silenced');
+        }
+        $dispatchService = self::buildDispatchWithSystemConnectionOfT1();
+        self::dispatchPayload($dispatchService, self::buildEventCallback(['type' => 'message', 'subtype' => 'thread_broadcast', 'channel' => 'C1', 'channel_type' => 'channel',
+            'user' => 'U5', 'text' => 'x', 'ts' => '30.2', 'thread_ts' => '30.1']));
+        self::assertSame([], $dispatchService->loggedLines, 'thread_broadcast is read: no drop at all');
+
+        $narrowedDrop = new AgentConnectionDroppedInbound();
+        $narrowedDrop->reason = AgentConnectionDroppedInbound::REASON_IGNORED;
+        $narrowedDrop->ignoredReason = AgentConnectionInbound::IGNORED_SUBTYPE;
+        $narrowedDrop->eventType = 'message:file_share';
+        self::assertTrue($narrowedDrop->isReportedAsWarning(), 'file_share, were it not read, warns');
+        $narrowedDrop->eventType = 'message:message_changed';
+        self::assertFalse($narrowedDrop->isReportedAsWarning());
+    }
+
+    public function testAHostReportsAnotherSetThroughTheDispatchHook(): void
+    {
+        $dispatchService = new EditsReportingDroppedInboundDispatchService();
+        self::dispatchPayload($dispatchService, self::buildEventCallback(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'C1', 'ts' => '40.1',
+            'message' => ['user' => 'U5', 'text' => 'x', 'ts' => '40.0']]));
+        self::dispatchPayload($dispatchService, self::buildEventCallback(['type' => 'message', 'subtype' => 'channel_join', 'channel' => 'C1', 'user' => 'U5', 'ts' => '40.2']));
+
+        self::assertCount(1, $dispatchService->reportedDrops);
+        self::assertSame('message_changed', $dispatchService->reportedDrops[0]->getEventSubtype());
     }
 }

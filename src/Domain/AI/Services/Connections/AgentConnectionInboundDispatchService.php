@@ -110,12 +110,22 @@ class AgentConnectionInboundDispatchService
 
     protected function recordDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
     {
-        $isReportedAsWarning = $agentConnectionDroppedInbound->isReportedAsWarning();
+        $isReportedAsWarning = $this->isDroppedInboundReportedAsWarning($agentConnectionDroppedInbound);
         $this->logDroppedInbound($agentConnectionDroppedInbound);
         if ($isReportedAsWarning) {
             $this->reportDroppedInbound($agentConnectionDroppedInbound);
         }
         $this->droppedInboundsOfLastDispatch?->add($agentConnectionDroppedInbound);
+    }
+
+    /**
+     * Whether the drop is a WARNING and kept in the list of recent drops ({@see AgentConnectionDroppedInbound::isReportedAsWarning()}).
+     * The hook of a host that reports other subtypes than {@see AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES}
+     * (a subclass of this service, e.g. one that checks `getEventSubtype()` against its own list).
+     */
+    protected function isDroppedInboundReportedAsWarning(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): bool
+    {
+        return $agentConnectionDroppedInbound->isReportedAsWarning();
     }
 
     /**

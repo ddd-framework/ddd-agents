@@ -357,7 +357,9 @@ queue `agent_connections_inbound`. A drop that may have cost a person's message
 (`AgentConnectionDroppedInbound::isReportedAsWarning()`: every `REASON_NO_SYSTEM_CONNECTION`, the adapter's reasons in
 `AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` — SUBTYPE, NO_USER, PAYLOAD_TYPE_NOT_HANDLED — and any other
 drop of a `message` or `app_mention` event; never a bot's or the agent's own message, also not an edit of one:
-`AgentConnectionInbound::$isAuthoredByBotOrAgent`) is reported by `AgentConnectionDroppedInboundsService`:
+`AgentConnectionInbound::$isAuthoredByBotOrAgent`; never a SUBTYPE drop of housekeeping that carries no new message of a
+person: `AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES`, checked by
+`AgentConnectionDroppedInbound::isUnreportedMessageSubtype()`) is reported by `AgentConnectionDroppedInboundsService`:
 
 - **a WARNING of the issues log** (`AgentConnectionInboundDroppedException`, never thrown): one error group per reason,
   adapter reason and workspace (`AgentConnectionDroppedInbound::buildIssuesGroupKey()`), at most one line per group
@@ -394,7 +396,7 @@ Reading it:
 | NO_SYSTEM_CONNECTION, `candidateExternalAccountIds` empty | no `AGENT_OWNED` SLACK connection of this stage that is not REVOKED |
 | NO_SYSTEM_CONNECTION, another workspace in `candidateExternalAccountIds` | the event comes from another workspace than the bot's connection (another app, an organisation-wide install) |
 | IGNORED (EVENT_TYPE_NOT_HANDLED) on `message` | a channel type the adapter does not hand on (`SlackAgentConnectionAdapter::READ_CHANNEL_TYPES`: channel, group) |
-| IGNORED (SUBTYPE) | an edit, a deletion or a join note; only `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES` are read |
+| IGNORED (SUBTYPE) | a subtype the adapter does not read (only `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES`: `thread_broadcast`, `file_share`) that can carry a person's new message: `me_message`, `file_comment`, `huddle_thread`, a subtype Slack added later. Housekeeping stays a debug line and is not listed: `message_changed` (edits and link unfurls), `message_deleted`, `message_replied`, joins and leaves, topic, purpose, name, archive (`channel_*` and `group_*`), `channel_posting_permissions`, `pinned_item`, `unpinned_item`, `ekm_access_denied`, `reminder_add` (`UNREPORTED_MESSAGE_SUBTYPES`; a host reports another set by overriding the protected `isDroppedInboundReportedAsWarning()` in its subclass of `AgentConnectionInboundDispatchService`) |
 | IGNORED (PAYLOAD_TYPE_NOT_HANDLED) | an interactivity payload that is no approval button, or `unparseable` |
 | nothing, but no answer | the drop list is empty: the event reached the worker; see the transport and its worker in [AgentConnections](agent-connections.md) |
 

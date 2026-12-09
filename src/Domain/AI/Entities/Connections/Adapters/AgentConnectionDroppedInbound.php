@@ -35,6 +35,39 @@ class AgentConnectionDroppedInbound extends ValueObject
         AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED,
     ];
 
+    /**
+     * @var string[] The message subtypes whose SUBTYPE drop stays a debug line: housekeeping that carries no new message
+     * of a person (an edit or a link unfurl, a deletion, the reply note on a parent, joins and leaves, topic, purpose,
+     * name, archive, pins, posting rights, a reminder, an EKM placeholder). Any other subtype the adapter does not read
+     * (`me_message`, `file_share` or `thread_broadcast` when not read, a subtype Slack adds later) still warns. Read
+     * through `static::` ({@see isUnreportedMessageSubtype()}); a host reports another set through the protected
+     * `AgentConnectionInboundDispatchService::isDroppedInboundReportedAsWarning()`.
+     */
+    public const array UNREPORTED_MESSAGE_SUBTYPES = [
+        'message_changed',
+        'message_deleted',
+        'message_replied',
+        'channel_join',
+        'channel_leave',
+        'group_join',
+        'group_leave',
+        'channel_topic',
+        'channel_purpose',
+        'channel_name',
+        'channel_archive',
+        'channel_unarchive',
+        'group_topic',
+        'group_purpose',
+        'group_name',
+        'group_archive',
+        'group_unarchive',
+        'channel_posting_permissions',
+        'pinned_item',
+        'unpinned_item',
+        'ekm_access_denied',
+        'reminder_add',
+    ];
+
     /** @var string[] The event types whose every other drop is a WARNING too (unless a bot or the agent wrote them) */
     public const array REPORTED_EVENT_TYPES = ['message', 'app_mention'];
 
@@ -99,9 +132,17 @@ class AgentConnectionDroppedInbound extends ValueObject
         return isset($eventTypeParts[1]) && $eventTypeParts[1] !== '' ? $eventTypeParts[1] : null;
     }
 
+    /** Whether the event's subtype is housekeeping that carries no new message of a person ({@see UNREPORTED_MESSAGE_SUBTYPES}) */
+    public function isUnreportedMessageSubtype(): bool
+    {
+        $eventSubtype = $this->getEventSubtype();
+        return $eventSubtype !== null && in_array($eventSubtype, static::UNREPORTED_MESSAGE_SUBTYPES, true);
+    }
+
     /**
      * Whether the drop may have cost a person's message, so it is a WARNING and kept in the list of recent drops: never
-     * for a bot's or the agent's own message; always for NO_SYSTEM_CONNECTION and for the adapter's reasons
+     * for a bot's or the agent's own message, nor for a SUBTYPE drop of a housekeeping subtype
+     * ({@see isUnreportedMessageSubtype()}); always for NO_SYSTEM_CONNECTION and for the adapter's reasons
      * {@see REPORTED_IGNORED_REASONS}; else for a `message` or `app_mention` event.
      */
     public function isReportedAsWarning(): bool
@@ -111,6 +152,10 @@ class AgentConnectionDroppedInbound extends ValueObject
         }
         if ($this->reason === static::REASON_NO_SYSTEM_CONNECTION) {
             return true;
+        }
+        if ($this->reason === static::REASON_IGNORED && $this->ignoredReason === AgentConnectionInbound::IGNORED_SUBTYPE
+            && $this->isUnreportedMessageSubtype()) {
+            return false;
         }
         if ($this->reason === static::REASON_IGNORED && in_array($this->ignoredReason, static::REPORTED_IGNORED_REASONS, true)) {
             return true;

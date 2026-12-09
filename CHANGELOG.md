@@ -10,7 +10,11 @@
   a WARNING of the issues log (`AgentConnectionInboundDroppedException`, one error group per reason and workspace, at
   most one line per group every 10 minutes) and an entry of the list of recent drops (the newest 100 for a week, in the
   connections' lock cache). A bot's or the agent's own message, also an edit of one, stays a debug line
-  (`AgentConnectionInbound::$isAuthoredByBotOrAgent`). A drop now names the app (`api_app_id`,
+  (`AgentConnectionInbound::$isAuthoredByBotOrAgent`), and so does a SUBTYPE drop of housekeeping that carries no new
+  message of a person (`message_changed` — edits and link unfurls —, `message_deleted`, joins and leaves, topic,
+  purpose, name, archive, pins, `ekm_access_denied`, `reminder_add`, …:
+  `AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES`); any other subtype the adapter does not read, e.g.
+  `me_message`, still warns. A drop now names the app (`api_app_id`,
   `AgentConnectionInbound::$providerAppId`), how it arrived and the configured inbound mode, the stage the connections
   are matched against beside Core's stage, and for NO_SYSTEM_CONNECTION the lookup keys and the workspaces of the
   stage's system connections; never text, author or channel. `dispatchInbounds()` takes the inbound mode as an optional
