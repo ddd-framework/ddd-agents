@@ -212,6 +212,47 @@ class AgentConnectionSlackColleagueRulesTest extends UnitTestCase
         self::assertSame(['files.getUploadURLExternal'], $slackAdapter->getCalledMethods(), 'no byte went anywhere');
     }
 
+    public function testMoreThanTenFilesAreCompletedInGroupsOfTenAndOnlyTheFirstCarriesTheText(): void
+    {
+        $uploadAnswers = [];
+        for ($fileNumber = 1; $fileNumber <= 23; $fileNumber++) {
+            $uploadAnswers[] = ['ok' => true, 'upload_url' => 'https://files.slack.com/upload/v1/' . $fileNumber, 'file_id' => sprintf('F%03d', $fileNumber)];
+        }
+        $slackAdapter = (new ScriptedSlackAgentConnectionAdapter())
+            ->answer('files.getUploadURLExternal', ...$uploadAnswers)
+            ->answer('files.completeUploadExternal', ['ok' => true, 'files' => [['id' => 'F001']]]);
+        $chatPost = AgentConnectionChatPost::newInstance();
+        $chatPost->channelId = self::CHANNEL;
+        $chatPost->threadId = '1700000000.000100';
+        $chatPost->text = 'Die Dateien';
+        $chatUploads = new AgentConnectionChatUploads();
+        for ($fileNumber = 1; $fileNumber <= 23; $fileNumber++) {
+            $chatUpload = AgentConnectionChatUpload::fromNameContentAndType('file-' . $fileNumber . '.txt', 'abc' . $fileNumber, 'text/plain');
+            $chatUploads->add($chatUpload);
+        }
+
+        $sendResult = $slackAdapter->postChatMessageWithFiles($chatPost, $chatUploads);
+
+        $completeCalls = array_values(array_filter($slackAdapter->apiCallParameters, static fn (array $apiCall): bool => $apiCall[0] === 'files.completeUploadExternal'));
+        self::assertCount(3, $completeCalls, '23 files: groups of 10, 10 and 3');
+        $groupSizes = [];
+        $completedFileIds = [];
+        foreach ($completeCalls as [, $completeParameters]) {
+            $groupFiles = json_decode($completeParameters['files'], true);
+            $groupSizes[] = count($groupFiles);
+            array_push($completedFileIds, ...array_column($groupFiles, 'id'));
+            self::assertSame(self::CHANNEL, $completeParameters['channel_id']);
+            self::assertSame('1700000000.000100', $completeParameters['thread_ts'], 'every group stays in the thread');
+        }
+        self::assertSame([10, 10, 3], $groupSizes);
+        self::assertCount(23, array_unique($completedFileIds), 'every file completed once');
+        self::assertArrayHasKey('initial_comment', $completeCalls[0][1]);
+        self::assertArrayNotHasKey('initial_comment', $completeCalls[1][1], 'only the first group carries the text');
+        self::assertArrayNotHasKey('initial_comment', $completeCalls[2][1]);
+        self::assertSame('F001', $sendResult->externalId);
+        self::assertCount(23, $sendResult->writtenLines);
+    }
+
     public function testPostedFileNamesAreEscapedAndTheApprovalNamesTheFiles(): void
     {
         self::assertSame('Invoice<U+202E>fdp.exe', AgentConnectionChatPostFilesService::buildPostedFileName("../x/Invoice\u{202E}fdp.exe", 'F1'));

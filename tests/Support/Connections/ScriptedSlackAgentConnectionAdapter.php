@@ -25,6 +25,9 @@ class ScriptedSlackAgentConnectionAdapter extends SlackAgentConnectionAdapter
     /** @var string[] the called methods, in order, each with its query (`conversations.list?cursor=…`) */
     public array $calls = [];
 
+    /** @var array<int, array{0: string, 1: array<string, mixed>}> every API call as [method, parameters], in order */
+    public array $apiCallParameters = [];
+
     public function __construct()
     {
         $this->setHttpClient(new HttpClient(['handler' => HandlerStack::create(function (RequestInterface $request): PromiseInterface {
@@ -68,6 +71,7 @@ class ScriptedSlackAgentConnectionAdapter extends SlackAgentConnectionAdapter
 
     protected function callApi(string $method, array $parameters, string $httpMethod = 'POST'): array
     {
+        $this->apiCallParameters[] = [$method, $parameters];
         return $this->callApiWithToken($method, $parameters, $httpMethod, 'xoxb-test');
     }
 }
