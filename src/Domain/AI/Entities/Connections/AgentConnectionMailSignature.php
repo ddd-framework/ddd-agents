@@ -73,10 +73,12 @@ class AgentConnectionMailSignature extends Entity
     public ?int $currentVersionId = null;
 
     /** @var DateTime|null The last comparison with the provider (GMAIL) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?DateTime $providerSyncedAt = null;
 
     /** @var string|null The content hash of the provider's signature at the last comparison (GMAIL) */
     #[Length(max: 64)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $providerContentHash = null;
 
     public static function normalizeAddress(string $address): string

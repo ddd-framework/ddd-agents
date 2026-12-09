@@ -58,10 +58,12 @@ class AgentConnectionMailSignatureVersion extends Entity
 
     /** @var string|null The HTML form (sanitised; built by the package's layouts or read from the provider) */
     #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $html = null;
 
     /** @var string|null The text form (the text part of a mail carries it below `-- `) */
     #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $text = null;
 
     /** @var string|null sha256 of the normalised HTML and text forms */
@@ -85,10 +87,12 @@ class AgentConnectionMailSignatureVersion extends Entity
 
     /** @var string|null Where the logo of a designed version comes from (a file reference); null without a logo */
     #[Length(max: 255)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $logoFileReference = null;
 
     /** @var string|null The public picture address of the logo in a version stored in Gmail (https) */
     #[Length(max: 500)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $logoPublicUrl = null;
 
     /** @var int|null Who gave the yes (the owner's account, or the person in the admin) */
