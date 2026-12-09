@@ -53,10 +53,14 @@ class AgentStallRecoveryDecisionBuildTest extends UnitTestCase
     public function testTheNewestInitiatorMessageIsTheOwnersNewestMessageNotTheAgentsSignal(): void
     {
         $messages = new AIConversationMessages();
-        $messages->add($this->message(1, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'first ask'));
-        $messages->add($this->message(2, AIConversationMessage::ROLE_ASSISTANT, null, 'an answer'));
-        $messages->add($this->message(3, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'second ask'));
-        $messages->add($this->message(4, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_AGENT, 'a nudge'));
+        $addedMessage = $this->message(1, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'first ask');
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(2, AIConversationMessage::ROLE_ASSISTANT, null, 'an answer');
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(3, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'second ask');
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(4, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_AGENT, 'a nudge');
+        $messages->add($addedMessage);
 
         self::assertSame('second ask', $messages->getNewestInitiatorMessage()?->message);
         self::assertSame(3, $messages->getNewestInitiatorMessageIndex());

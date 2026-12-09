@@ -26,13 +26,20 @@ class AIConversationMessagesRecentTurnTextsTest extends UnitTestCase
     public function testOwnerAndAssistantTextsBeforeTheMessageNewestLastSignalsAndPreCallLinesSkipped(): void
     {
         $messages = new AIConversationMessages();
-        $messages->add($this->message(AIConversationMessage::ROLE_SYSTEM, AIConversationMessage::AUTHOR_AGENT, AIConversationMessage::MESSAGE_SIGNAL, 'User picked the directory data task', 0));
-        $messages->add($this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, AIConversationMessage::PRE_CALL_MESSAGE_MARKER . 'Ich prüfe das.', 1));
-        $messages->add($this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, 'Drei Einträge weichen ab. Soll ich veröffentlichen?', 2));
-        $messages->add($this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'Ja, veröffentlichen', 3));
-        $messages->add($this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, 'Erledigt. Was davon soll es sein?', 4));
-        $messages->add($this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'google rankings', 5));
-        $messages->add($this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, 'later text, after the message', 6));
+        $addedMessage = $this->message(AIConversationMessage::ROLE_SYSTEM, AIConversationMessage::AUTHOR_AGENT, AIConversationMessage::MESSAGE_SIGNAL, 'User picked the directory data task', 0);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, AIConversationMessage::PRE_CALL_MESSAGE_MARKER . 'Ich prüfe das.', 1);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, 'Drei Einträge weichen ab. Soll ich veröffentlichen?', 2);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'Ja, veröffentlichen', 3);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, 'Erledigt. Was davon soll es sein?', 4);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'google rankings', 5);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, 'later text, after the message', 6);
+        $messages->add($addedMessage);
 
         $recentTurnTexts = $messages->buildOwnerTurns()->buildRecentTurnTextsBefore(5);
         self::assertSame('Erledigt. Was davon soll es sein?', $recentTurnTexts->assistantTextBefore);
@@ -47,7 +54,8 @@ class AIConversationMessagesRecentTurnTextsTest extends UnitTestCase
     {
         $messages = new AIConversationMessages();
         for ($i = 0; $i < 10; $i++) {
-            $messages->add($this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'owner text ' . $i . ' ' . str_repeat('x', 400), $i));
+            $addedMessage = $this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'owner text ' . $i . ' ' . str_repeat('x', 400), $i);
+            $messages->add($addedMessage);
         }
         $recentTurnTexts = $messages->buildOwnerTurns()->buildRecentTurnTextsBefore(10, 6, 20);
         self::assertCount(6, $recentTurnTexts->recentTurns);
@@ -62,11 +70,16 @@ class AIConversationMessagesRecentTurnTextsTest extends UnitTestCase
     public function testThePreloadReadsOneLinePerTurnWithItsWhitespaceFolded(): void
     {
         $messages = new AIConversationMessages();
-        $messages->add($this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, "Wie stehen\n\nmeine   Rankings?", 0));
-        $messages->add($this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, AIConversationMessage::PRE_CALL_MESSAGE_MARKER . 'Ich schaue nach.', 1));
-        $messages->add($this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, "Platz 3\tfür „zahnarzt“.", 2));
-        $messages->add($this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_AGENT, AIConversationMessage::MESSAGE_TEXT, 'a user-role row the agent wrote', 3));
-        $messages->add($this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'Und die Bewertungen?', 4));
+        $addedMessage = $this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, "Wie stehen\n\nmeine   Rankings?", 0);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, AIConversationMessage::PRE_CALL_MESSAGE_MARKER . 'Ich schaue nach.', 1);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, AIConversationMessage::MESSAGE_TEXT, "Platz 3\tfür „zahnarzt“.", 2);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_AGENT, AIConversationMessage::MESSAGE_TEXT, 'a user-role row the agent wrote', 3);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, AIConversationMessage::MESSAGE_TEXT, 'Und die Bewertungen?', 4);
+        $messages->add($addedMessage);
 
         self::assertSame([
             'owner: Wie stehen meine Rankings?',

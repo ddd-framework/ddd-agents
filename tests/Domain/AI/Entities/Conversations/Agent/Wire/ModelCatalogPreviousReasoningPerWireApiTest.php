@@ -62,14 +62,16 @@ class ModelCatalogPreviousReasoningPerWireApiTest extends UnitTestCase
         $aiModel->settings = $aiLanguageModelSetting;
         $aiModel->vendor = AIModel::VENDOR_OPENAI;
         $previousReasoningByWireApi = new AIModelWireApiPreviousReasoningCarryOvers();
-        $previousReasoningByWireApi->add(new AIModelWireApiPreviousReasoningCarryOver(
+        $aIModelWireApiPreviousReasoningCarryOver = new AIModelWireApiPreviousReasoningCarryOver(
             AIModel::AGENT_WIRE_API_RESPONSES,
             new AIModelPreviousReasoningCarryOver(AIModelPreviousReasoningCarryOver::CARRY_OVER_CAPPED, 6000)
-        ));
-        $previousReasoningByWireApi->add(new AIModelWireApiPreviousReasoningCarryOver(
+        );
+        $previousReasoningByWireApi->add($aIModelWireApiPreviousReasoningCarryOver);
+        $aIModelWireApiPreviousReasoningCarryOver = new AIModelWireApiPreviousReasoningCarryOver(
             AIModel::AGENT_WIRE_API_CHAT_COMPLETIONS,
             new AIModelPreviousReasoningCarryOver(AIModelPreviousReasoningCarryOver::CARRY_OVER_CURRENT_TURN, 2500)
-        ));
+        );
+        $previousReasoningByWireApi->add($aIModelWireApiPreviousReasoningCarryOver);
         $aiModel->agenticUseCase = new AIModelAgenticUseCaseConfig(
             previousReasoning: new AIModelPreviousReasoningCarryOver(AIModelPreviousReasoningCarryOver::CARRY_OVER_OFF, 1000),
             previousReasoningByWireApi: $previousReasoningByWireApi

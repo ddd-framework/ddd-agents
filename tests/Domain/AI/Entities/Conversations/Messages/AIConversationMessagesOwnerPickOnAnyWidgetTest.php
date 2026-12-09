@@ -45,11 +45,13 @@ class AIConversationMessagesOwnerPickOnAnyWidgetTest extends UnitTestCase
     public function testAPickOnAKeylessWidgetIsReadBackWithItsDescription(): void
     {
         $messages = new AIConversationMessages();
-        $messages->add($this->message(10, AIConversationMessage::ROLE_ASSISTANT, $this->widgetText([
+        $addedMessage = $this->message(10, AIConversationMessage::ROLE_ASSISTANT, $this->widgetText([
             'question' => 'Is this what you offer, or something else?',
             'options' => [['label' => "That's our service"], ['label' => 'I want an Amazon-like website', 'description' => "I'm asking for a website similar to Amazon."]],
-        ]), AIConversationMessage::AUTHOR_ASSISTANT));
-        $messages->add($this->message(12, AIConversationMessage::ROLE_USER, 'I want an Amazon-like website', AIConversationMessage::AUTHOR_USER));
+        ]), AIConversationMessage::AUTHOR_ASSISTANT);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(12, AIConversationMessage::ROLE_USER, 'I want an Amazon-like website', AIConversationMessage::AUTHOR_USER);
+        $messages->add($addedMessage);
         $pick = self::readPickOnTheNewestQuestion($messages);
         self::assertNotNull($pick);
         self::assertNull($pick->questionKey);
@@ -64,11 +66,15 @@ class AIConversationMessagesOwnerPickOnAnyWidgetTest extends UnitTestCase
     public function testATypedAnswerIsNoPickAndAKeyedWidgetKeepsItsKey(): void
     {
         $messages = new AIConversationMessages();
-        $messages->add($this->message(10, AIConversationMessage::ROLE_ASSISTANT, $this->widgetText(['question' => 'Keep the draft?', 'options' => ['Keep it', 'Change something'], 'questionKey' => 'draftApproval', 'optionMeanings' => ['approved', 'change']]), AIConversationMessage::AUTHOR_ASSISTANT));
-        $messages->add($this->message(12, AIConversationMessage::ROLE_USER, 'Please change the phone number first.', AIConversationMessage::AUTHOR_USER));
+        $addedMessage = $this->message(10, AIConversationMessage::ROLE_ASSISTANT, $this->widgetText(['question' => 'Keep the draft?', 'options' => ['Keep it', 'Change something'], 'questionKey' => 'draftApproval', 'optionMeanings' => ['approved', 'change']]), AIConversationMessage::AUTHOR_ASSISTANT);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(12, AIConversationMessage::ROLE_USER, 'Please change the phone number first.', AIConversationMessage::AUTHOR_USER);
+        $messages->add($addedMessage);
         self::assertNull(self::readPickOnTheNewestQuestion($messages), 'the owner typed');
-        $messages->add($this->message(14, AIConversationMessage::ROLE_ASSISTANT, $this->widgetText(['question' => 'Keep the draft?', 'options' => ['Keep it', 'Change something'], 'questionKey' => 'draftApproval', 'optionMeanings' => ['approved', 'change']]), AIConversationMessage::AUTHOR_ASSISTANT));
-        $messages->add($this->message(16, AIConversationMessage::ROLE_USER, 'Keep it', AIConversationMessage::AUTHOR_USER));
+        $addedMessage = $this->message(14, AIConversationMessage::ROLE_ASSISTANT, $this->widgetText(['question' => 'Keep the draft?', 'options' => ['Keep it', 'Change something'], 'questionKey' => 'draftApproval', 'optionMeanings' => ['approved', 'change']]), AIConversationMessage::AUTHOR_ASSISTANT);
+        $messages->add($addedMessage);
+        $addedMessage = $this->message(16, AIConversationMessage::ROLE_USER, 'Keep it', AIConversationMessage::AUTHOR_USER);
+        $messages->add($addedMessage);
         $pick = self::readPickOnTheNewestQuestion($messages);
         self::assertSame('draftApproval', $pick?->questionKey, 'a keyed widget feeds the platform read-back — no extra signal for it');
         self::assertSame(['Keep it'], $pick->labels);
@@ -77,7 +83,8 @@ class AIConversationMessagesOwnerPickOnAnyWidgetTest extends UnitTestCase
     public function testTheCurrentTurnKnowsItsSignalSources(): void
     {
         $messages = new AIConversationMessages();
-        $messages->add($this->message(1, AIConversationMessage::ROLE_USER, 'hi', AIConversationMessage::AUTHOR_USER));
+        $addedMessage = $this->message(1, AIConversationMessage::ROLE_USER, 'hi', AIConversationMessage::AUTHOR_USER);
+        $messages->add($addedMessage);
         self::assertFalse($messages->buildCurrentTurn()->hasSignalOfSource(AIConversationMessage::SIGNAL_SOURCE_OWNER_QUESTION_PICK));
         $signal = new AIConversationMessage();
         $signal->indexInConversation = 2;

@@ -35,11 +35,16 @@ class PromptCacheDiffReportTest extends UnitTestCase
         $assistant = ['role' => 'assistant', 'content' => '', 'tool_calls' => [['function' => ['name' => 'getProfileSummary']]]];
         $result = ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'a long result'];
         $messages = new AIConversationMessages();
-        $messages->add($this->call(1, ['tools' => $tools, 'messages' => [$system, $owner]], 1000, 0));
-        $messages->add($this->call(2, ['tools' => $tools, 'messages' => [$system, $owner, $assistant, $result]], 1200, 1000));                         // append
-        $messages->add($this->call(4, ['tools' => $tools, 'messages' => [$system, ['role' => 'user', 'content' => '[reply in the language] zieg mir mal mein profil'], $assistant, $result]], 1200, 0)); // owner rewrite
-        $messages->add($this->call(5, ['tools' => $tools, 'messages' => [['role' => 'system', 'content' => 'BASE + skill'], $owner, $assistant, $result]], 1300, 0)); // system
-        $messages->add($this->call(7, ['tools' => $tools, 'messages' => [['role' => 'system', 'content' => 'BASE + skill'], $owner, $assistant, ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => '[earlier tool result cleared to save context — getProfileSummary]']]], 1300, 1100)); // stub
+        $callMessage = $this->call(1, ['tools' => $tools, 'messages' => [$system, $owner]], 1000, 0);
+        $messages->add($callMessage);
+        $callMessage = $this->call(2, ['tools' => $tools, 'messages' => [$system, $owner, $assistant, $result]], 1200, 1000);
+        $messages->add($callMessage);                         // append
+        $callMessage = $this->call(4, ['tools' => $tools, 'messages' => [$system, ['role' => 'user', 'content' => '[reply in the language] zieg mir mal mein profil'], $assistant, $result]], 1200, 0);
+        $messages->add($callMessage); // owner rewrite
+        $callMessage = $this->call(5, ['tools' => $tools, 'messages' => [['role' => 'system', 'content' => 'BASE + skill'], $owner, $assistant, $result]], 1300, 0);
+        $messages->add($callMessage); // system
+        $callMessage = $this->call(7, ['tools' => $tools, 'messages' => [['role' => 'system', 'content' => 'BASE + skill'], $owner, $assistant, ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => '[earlier tool result cleared to save context — getProfileSummary]']]], 1300, 1100);
+        $messages->add($callMessage); // stub
 
         $report = PromptCacheDiffReport::fromMessages($messages);
 
@@ -69,9 +74,12 @@ class PromptCacheDiffReportTest extends UnitTestCase
         $resultWithMarker = ['role' => 'user', 'content' => [['type' => 'tool_result', 'tool_use_id' => 'toolu_1', 'content' => 'logo.png [the picture this result carried is no longer on the wire]']]];
         $resultRewritten = ['role' => 'user', 'content' => [['type' => 'tool_result', 'tool_use_id' => 'toolu_1', 'content' => 'logo.png, other text']]];
         $messages = new AIConversationMessages();
-        $messages->add($this->call(1, ['tools' => $tools, 'system' => 'BASE', 'messages' => [$owner, $assistant, $resultWithPicture]], 1000, 0));
-        $messages->add($this->call(2, ['tools' => $tools, 'system' => 'BASE', 'messages' => [$owner, $assistant, $resultWithMarker]], 1000, 600));
-        $messages->add($this->call(3, ['tools' => $tools, 'system' => 'BASE', 'messages' => [$owner, $assistant, $resultRewritten]], 1000, 600));
+        $callMessage = $this->call(1, ['tools' => $tools, 'system' => 'BASE', 'messages' => [$owner, $assistant, $resultWithPicture]], 1000, 0);
+        $messages->add($callMessage);
+        $callMessage = $this->call(2, ['tools' => $tools, 'system' => 'BASE', 'messages' => [$owner, $assistant, $resultWithMarker]], 1000, 600);
+        $messages->add($callMessage);
+        $callMessage = $this->call(3, ['tools' => $tools, 'system' => 'BASE', 'messages' => [$owner, $assistant, $resultRewritten]], 1000, 600);
+        $messages->add($callMessage);
 
         $report = PromptCacheDiffReport::fromMessages($messages);
 

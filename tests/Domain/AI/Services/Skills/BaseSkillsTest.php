@@ -100,7 +100,8 @@ class BaseSkillsTest extends TestCase
         $finder = $this->skill('Records.Finder', 'Find worlds, accounts, campaigns');
         $finder->isBaseSkill = true;
         $catalog->add($finder);
-        $catalog->add($this->skill('Shop.Orders', 'Orders of the shop'));
+        $skill = $this->skill('Shop.Orders', 'Orders of the shop');
+        $catalog->add($skill);
 
         $block = LoadSkillsTool::renderCatalogBlock($catalog, topLevelOnly: true);
         self::assertStringNotContainsString('Records.Finder', $block);
@@ -119,7 +120,8 @@ class BaseSkillsTest extends TestCase
         $images = $this->skill('Agent.Images', 'See again a picture of an earlier tool result');
         $images->isPreloadedOnImagePlaceholder = true;
         $catalog->add($images);
-        $catalog->add($this->skill('Shop.Orders', 'Orders of the shop'));
+        $skill = $this->skill('Shop.Orders', 'Orders of the shop');
+        $catalog->add($skill);
 
         self::assertStringNotContainsString('Agent.Images', LoadSkillsTool::renderCatalogBlock($catalog, topLevelOnly: true));
         self::assertSame(['Agent.Images'], array_map(static fn (AISkill $aISkill): string => $aISkill->name, $catalog->filterSkillsPreloadedOnImagePlaceholder()->getElements()));

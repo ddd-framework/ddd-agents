@@ -300,6 +300,32 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         }
     }
 
+    public function testTheFilesOfAPostAreReadIntoUploadsWithoutANoticeOfAnElementPassedByReference(): void
+    {
+        $this->replaceService(FileFlowPolicyService::class, new SlackColleagueRecordingFileFlowPolicyService());
+        $this->replaceService(FileSourcesService::class, new SlackColleagueFixtureFileSourcesService());
+        $externalAddress = $this->buildAddress(AgentConnectionAddress::AUDIENCE_EXTERNAL, null);
+        $this->agentConnectionsService->addresses->add($externalAddress);
+        $postFilesService = DDDService::instance()->getService(AgentConnectionChatPostFilesService::class);
+        $agentConnection = $this->buildConnection();
+        $chatPost = AgentConnectionChatPost::newInstance();
+        $chatPost->channelId = self::CHANNEL_ID;
+        $chatPost->files = $postFilesService->resolvePostFiles(['images/901'], $this->buildProvenance(withReadAlong: false), $agentConnection, self::CHANNEL_ID);
+
+        // a debug kernel turns "Only variables should be passed by reference" into an exception: the read must raise none
+        set_error_handler(static function (int $errorNumber, string $errorText): never {
+            throw new \ErrorException($errorText, 0, $errorNumber);
+        });
+        try {
+            $chatUploads = $postFilesService->readUploads($chatPost, $postFilesService->buildFileFlowTargetOfChannel($agentConnection, self::CHANNEL_ID));
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame(1, $chatUploads->count());
+        self::assertSame('abc', $chatUploads->first()?->getContent());
+    }
+
     public function testAFileTheRuleWantsConfirmedMakesThePostWaitForAYes(): void
     {
         $chatPost = AgentConnectionChatPost::newInstance();

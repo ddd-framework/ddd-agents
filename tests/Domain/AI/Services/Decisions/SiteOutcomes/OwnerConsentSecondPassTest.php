@@ -90,8 +90,10 @@ class OwnerConsentSecondPassTest extends DecisionSiteOutcomeTestCase
     {
         $this->passByPassDecisionModelDouble->answersByPass = [$this->answers(0.83, 0.97)];
         $shortDialogue = new OwnerConsentDialogue();
-        $shortDialogue->add(OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_ASSISTANT, 10, 'Soll ich die Antwort auf Ticket #13129 senden? Sie lässt sich nicht zurückholen.'));
-        $shortDialogue->add(OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja, schick das so raus.'));
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_ASSISTANT, 10, 'Soll ich die Antwort auf Ticket #13129 senden? Sie lässt sich nicht zurückholen.');
+        $shortDialogue->add($ownerConsentDialogueLine);
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja, schick das so raus.');
+        $shortDialogue->add($ownerConsentDialogueLine);
 
         $result = $this->decide($shortDialogue);
 
@@ -132,12 +134,14 @@ class OwnerConsentSecondPassTest extends DecisionSiteOutcomeTestCase
     protected function dialogueWithTheQuestionBeforeALongDraft(): OwnerConsentDialogue
     {
         $ownerConsentDialogue = new OwnerConsentDialogue();
-        $ownerConsentDialogue->add(OwnerConsentDialogueLine::create(
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(
             OwnerConsentDialogueLine::SPEAKER_ASSISTANT,
             10,
             'Soll ich diese Antwort auf Ticket #13129 senden? Sie lässt sich nicht zurückholen. Entwurf: ' . str_repeat('Hallo Greta, ich habe deine Fahrten geprüft. ', 120)
-        ));
-        $ownerConsentDialogue->add(OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja, schick das so raus.'));
+        );
+        $ownerConsentDialogue->add($ownerConsentDialogueLine);
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja, schick das so raus.');
+        $ownerConsentDialogue->add($ownerConsentDialogueLine);
         return $ownerConsentDialogue;
     }
 }

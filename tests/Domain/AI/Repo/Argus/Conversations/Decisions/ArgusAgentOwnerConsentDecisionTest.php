@@ -61,16 +61,20 @@ class ArgusAgentOwnerConsentDecisionTest extends UnitTestCase
         // the draft first, then a second step: the old 700-character tail lost the draft's start and the first question
         $explanation = 'Soll ich diese Antwort auf Ticket #13129 senden? Text: ' . $replyText . ' 2. Und die drei Fahrten freigeben? ' . str_repeat('Details. ', 40);
         $dialogue = new OwnerConsentDialogue();
-        $dialogue->add(OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_ASSISTANT, 10, $explanation));
-        $dialogue->add(OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja zu allen vier.'));
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_ASSISTANT, 10, $explanation);
+        $dialogue->add($ownerConsentDialogueLine);
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja zu allen vier.');
+        $dialogue->add($ownerConsentDialogueLine);
 
         $state = ArgusAgentOwnerConsentDecision::forRequest($request, $dialogue, ArgusAgentOwnerConsentDecision::CHANNEL_CHAT)->buildState();
         self::assertSame($explanation, $state['dialogue'][0]['text'], 'the whole explanation with the draft and its question is read');
 
         $endlessExplanation = str_repeat('y', 9000) . ' Soll ich senden?';
         $longDialogue = new OwnerConsentDialogue();
-        $longDialogue->add(OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_ASSISTANT, 10, $endlessExplanation));
-        $longDialogue->add(OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja.'));
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_ASSISTANT, 10, $endlessExplanation);
+        $longDialogue->add($ownerConsentDialogueLine);
+        $ownerConsentDialogueLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, 11, 'Ja.');
+        $longDialogue->add($ownerConsentDialogueLine);
         $hugeRequest = OwnerConsentRequest::forAction('replyToSupportTicket', 'SUPPORT_REPLY', str_repeat('z', 6000), 'cannot be taken back', 'supportReply:1');
         $longState = ArgusAgentOwnerConsentDecision::forRequest($hugeRequest, $longDialogue, ArgusAgentOwnerConsentDecision::CHANNEL_CHAT)->buildState();
         self::assertSame(AgentDecisionTextCuts::keepEnd($endlessExplanation, ArgusAgentOwnerConsentDecision::MAX_ASSISTANT_LINE_CHARS), $longState['dialogue'][0]['text'], 'the cap holds');
