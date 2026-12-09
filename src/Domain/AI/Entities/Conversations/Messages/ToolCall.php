@@ -1504,10 +1504,6 @@ class ToolCall extends ValueObject
     }
 
     /**
-     * Whether this call is a `load_skills` call that only repeated a load: it loaded nothing
-     * ({@see $loadSkillsCallLoadedNothing}) and named no name that is no skill ({@see $loadSkillsCallNamedNoSkill}).
-     */
-    /**
      * Whether this call is a `load_skills` call that ran and brought nothing the model asked for: it loaded nothing
      * ({@see $loadSkillsCallLoadedNothing}) or a gate refused one of its names ({@see $loadSkillsCallRefusedASkill}).
      * A call the repeat guard answered or the step held back never ran and is none.
@@ -1519,6 +1515,10 @@ class ToolCall extends ValueObject
             && ($this->loadSkillsCallLoadedNothing || $this->loadSkillsCallRefusedASkill);
     }
 
+    /**
+     * Whether this call is a `load_skills` call that only repeated a load: it loaded nothing
+     * ({@see $loadSkillsCallLoadedNothing}) and named no name that is no skill ({@see $loadSkillsCallNamedNoSkill}).
+     */
     public function onlyRepeatedASkillLoad(): bool
     {
         return ($this->name ?? null) === LoadSkillsTool::NAME && $this->loadSkillsCallLoadedNothing && !$this->loadSkillsCallNamedNoSkill;

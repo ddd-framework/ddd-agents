@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Entities\Conversations\Agent\Tools;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentRepeatedToolCallCheck;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
@@ -39,6 +40,34 @@ class UnproductiveSkillLoadsTest extends UnitTestCase
         self::assertFalse($productive->toolCall->isUnproductiveSkillLoad());
     }
 
+    public function testTheEscalationCountsOnlyLoadsInARowSinceTheLastProgress(): void
+    {
+        $owner = $this->row(AIConversationMessage::ROLE_USER, 'show me the logo here', 0);
+        // a first load refused by a gate, then a different, valid load: the valid load is progress
+        $refusedByAGate = $this->loadCall(1, loadedNothing: true, refusedASkill: true);
+        $validLoad = $this->loadCall(2);
+        // a long turn: a repeated load between real work, again and again
+        $repeatedLoadA = $this->loadCall(3, loadedNothing: true);
+        $workA = $this->otherToolCall(4, AIConversationMessage::STATUS_COMPLETED);
+        $repeatedLoadB = $this->loadCall(5, loadedNothing: true);
+        $workB = $this->otherToolCall(6, AIConversationMessage::STATUS_COMPLETED);
+        $repeatedLoadC = $this->loadCall(7, loadedNothing: true);
+        $repeatedLoadD = $this->loadCall(8, loadedNothing: true);
+        $heldBack = $this->loadCall(9, loadedNothing: true);
+        $heldBack->toolCall->wasWithheldOnStep = true;
+        $notRunYet = $this->otherToolCall(10, AIConversationMessage::STATUS_PENDING);
+
+        $messages = new AIConversationMessages();
+        foreach ([$owner, $refusedByAGate, $validLoad, $repeatedLoadA, $workA, $repeatedLoadB, $workB, $repeatedLoadC, $repeatedLoadD, $heldBack, $notRunYet] as $row) {
+            $messages->add($row);
+        }
+        $currentTurn = $messages->buildCurrentTurn();
+
+        self::assertSame(5, $currentTurn->countUnproductiveSkillLoadCalls(), 'the corrective counts the whole turn');
+        self::assertSame(2, $currentTurn->countUnproductiveSkillLoadCallsSinceLastProgress(), 'the escalation counts the loads since the last work');
+        self::assertLessThanOrEqual(AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN, $currentTurn->countUnproductiveSkillLoadCallsSinceLastProgress());
+    }
+
     public function testTheCorrectiveNamesWhatIsLoadedAndWhatCanStillBeLoaded(): void
     {
         $loadableSkillNames = [];
@@ -69,6 +98,19 @@ class UnproductiveSkillLoadsTest extends UnitTestCase
         $message->messageType = AIConversationMessage::MESSAGE_TEXT;
         $message->message = $text;
         $message->indexInConversation = $index;
+        return $message;
+    }
+
+    protected function otherToolCall(int $index, string $status): AIConversationMessage
+    {
+        $message = $this->row(AIConversationMessage::ROLE_ASSISTANT, '', $index);
+        $message->messageType = AIConversationMessage::MESSAGE_TOOL_CALL;
+        /** @var ToolCall $toolCall */
+        $toolCall = self::instantiateWithoutConstructor(ToolCall::class);
+        $toolCall->name = 'listFiles';
+        $toolCall->status = $status;
+        $toolCall->arguments = [];
+        $message->toolCall = $toolCall;
         return $message;
     }
 

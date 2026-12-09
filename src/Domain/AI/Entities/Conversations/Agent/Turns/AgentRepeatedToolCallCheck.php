@@ -33,8 +33,9 @@ class AgentRepeatedToolCallCheck extends ValueObject
     /**
      * `load_skills` calls of one turn that ran and brought nothing the model asked for (skills loaded already, names
      * that are no skill, names a gate refused — any names, not only identical ones) before the answer carries the
-     * corrective that lists what is loaded and what can be loaded ({@see countUnproductiveSkillLoadsInTurn()}); one
-     * more such call that loaded nothing makes the next step answer without tools.
+     * corrective that lists what is loaded and what can be loaded ({@see countUnproductiveSkillLoadsInTurn()}); more
+     * than this many calls that loaded nothing with no progress between them
+     * ({@see countUnproductiveSkillLoadsSinceLastProgressInTurn()}) make the next step answer without tools.
      */
     public const int MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN = 3;
 
@@ -160,6 +161,19 @@ class AgentRepeatedToolCallCheck extends ValueObject
             return 0;
         }
         return $this->conversation->messages->buildCurrentTurn()->countUnproductiveSkillLoadCalls();
+    }
+
+    /**
+     * The `load_skills` calls of the current turn that loaded nothing since the turn's last completed tool call that
+     * brought something ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()}):
+     * the escalation to a step without tools reads it, so scattered repeats in a long turn of real work never end it.
+     */
+    public function countUnproductiveSkillLoadsSinceLastProgressInTurn(): int
+    {
+        if (!isset($this->conversation->messages)) {
+            return 0;
+        }
+        return $this->conversation->messages->buildCurrentTurn()->countUnproductiveSkillLoadCallsSinceLastProgress();
     }
 
     /** The head of the earlier result quoted in {@see buildUnsavedRepeatCorrective()}. */

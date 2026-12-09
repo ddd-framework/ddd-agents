@@ -315,12 +315,14 @@ class AgentToolCallDispatchService extends Service
                         && $this->findSkillNamesOfCallThatAreNoSkill($agentToolCallWorkRequest->toolArguments) !== [];
                     // `load_skills` calls with VARYING names that keep loading nothing or keep being refused slip past
                     // the identical-call guard: from the MAX-th such call of the turn the answer names what is loaded
-                    // and what can be loaded; one more that loaded nothing makes the next step answer without tools
+                    // and what can be loaded; more than MAX in a row that loaded nothing make the next step answer without tools
                     if (!$agentToolCallWorkRequest->loadsTools() && $toolCall->isUnproductiveSkillLoad()) {
                         $unproductiveSkillLoadCount = $repeatedCallCheck->countUnproductiveSkillLoadsInTurn();
                         if ($unproductiveSkillLoadCount >= AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN) {
+                            // the tool-less step only for loads in a row that loaded nothing: a long turn whose few
+                            // repeated loads lie between real work is no loop and keeps its tools
                             $endsWithToolLessStep = $toolCall->loadSkillsCallLoadedNothing
-                                && $unproductiveSkillLoadCount > AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN;
+                                && $repeatedCallCheck->countUnproductiveSkillLoadsSinceLastProgressInTurn() > AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN;
                             $resultContent .= "\n\n" . LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads(
                                 $unproductiveSkillLoadCount,
                                 $callMessage->getLoadedCapabilities()?->getLoadedSkillNames() ?? [],

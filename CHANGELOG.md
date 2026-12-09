@@ -28,8 +28,12 @@
   per turn whatever its names (`AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN` 3,
   `countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`): from the
   third, its answer lists what is loaded with its tools and the skills still loadable here
-  (`LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`); one more that loaded nothing makes the next step answer
-  without tools. The flag rides the stored tool call JSON; a row stored before reads false.
+  (`LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`). The next step answers without tools only after more than
+  three loads in a row that loaded nothing with no progress between them
+  (`AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()`,
+  `AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()`; a completed tool call or a load that
+  loaded something starts the count anew), so a long turn whose few repeated loads lie between real work keeps its
+  tools. The flag rides the stored tool call JSON; a row stored before reads false.
 - **Added: the skill frontmatter key `minReasoningEffort`** (`low`, `medium`, `high`; `AISkill::$minReasoningEffort`,
   `AISkills::findHighestMinReasoningEffort()`): while such a skill is loaded, every model call of the turn is sent with
   at least that effort (`AgentReasoningEffortDecisionsService::resolveMinReasoningEffortOfLoadedSkills()`,

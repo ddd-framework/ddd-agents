@@ -655,6 +655,33 @@ class AIConversationTurnMessages extends ValueObject
     }
 
     /**
+     * How many `load_skills` calls that loaded nothing (skills loaded already, names that are no skill, names a gate
+     * refused) the turn made since its last progress: a tool call that ran and completed (another tool, or a load that
+     * loaded something) starts the count anew. A call the repeat guard answered or the step held back never ran and
+     * neither counts nor ends the count; a call not run yet (a later call of the same step) is no progress. The
+     * escalation of the unproductive-load guard to a step without tools reads this, never the turn's total: a long
+     * turn whose few repeated loads lie between real work is no loop.
+     */
+    public function countUnproductiveSkillLoadCallsSinceLastProgress(): int
+    {
+        $unproductiveSkillLoadCount = 0;
+        foreach ($this->rows as $message) {
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($toolCall === null || $toolCall->wasRefusedAsDuplicate || $toolCall->wasWithheldOnStep) {
+                continue;
+            }
+            if (($toolCall->name ?? null) === LoadSkillsTool::NAME && $toolCall->loadSkillsCallLoadedNothing) {
+                $unproductiveSkillLoadCount++;
+                continue;
+            }
+            if (($toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED) {
+                $unproductiveSkillLoadCount = 0;
+            }
+        }
+        return $unproductiveSkillLoadCount;
+    }
+
+    /**
      * Whether the turn's newest model step wrote nothing but `load_skills` calls that each loaded nothing new
      * ({@see ToolCall::onlyRepeatedASkillLoad()}): the loop holds `load_skills` back on the next model call. A model step
      * begins at the row that carries its usage stamp (a status line that heads it counts with it); signal rows after the step do not end

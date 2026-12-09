@@ -84,8 +84,12 @@ back never ran and is none). From the `AgentRepeatedToolCallCheck::MAX_UNPRODUCT
 call of the turn (`AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`)
 the call still runs — a valid name still loads — and its answer gets `LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`:
 "STOP loading", what is loaded with its tools, the only skills still loadable here (the offered catalog minus the
-loaded and the base skills, at most `LoadSkillsTool::MAX_LOADABLE_SKILL_NAMES_LISTED`), that a refused name stays refused, and the moves left. One more such call that loaded
-nothing also makes the next step answer without tools.
+loaded and the base skills, at most `LoadSkillsTool::MAX_LOADABLE_SKILL_NAMES_LISTED`), that a refused name stays refused, and the moves left. The next step
+answers without tools only when more than that many calls that loaded nothing follow each other with no progress between
+them (`AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()`,
+`AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()`: a completed tool call, or a load that
+loaded something, starts the count anew). So a load refused by a gate followed by a different, valid load keeps its
+tools, and a long turn whose few repeated loads lie between real work is never cut short.
 
 ## 4. Optional "already fetched" hint
 
