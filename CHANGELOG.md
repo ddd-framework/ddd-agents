@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- feat(storage): own intermediate material. `Agent.Storage` and `BULK_WORK_RULES`: the
+  agent deletes its own intermediate files of the conversation (contact sheets, snapshots, scratch under `.agent/` or
+  its `work/<conversation>/`) without asking once nothing depends on them any more (never a contact sheet the owner is
+  still choosing from) and names them in one line; anything else only on the owner's request. Bulk web work (website,
+  logo) runs in the agent's own turn item after item, never in sub-agents (they may not open a site without the
+  owner's yes).
+
 ## 0.45.0
 
 - feat(storage): the agent's knowledge of its own storage. New port `AgentStorageFactsProvider` (tag

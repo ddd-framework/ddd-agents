@@ -24,9 +24,11 @@ class AgentStorageFactsService extends Service
      */
     public const array BULK_WORK_RULES = [
         'Before a task over many items (e.g. 40 companies from a list: find each website, a short description and the logo), plan from these places: what lands where, how long it stays, what must stay.',
+        'Do web work (find the website, the logo) in your own turn, item after item, never in sub-agents: they may not open a site without the owner\'s yes. Sub-agents only for work without a browser.',
         'List first, fetch only what the task needs: take the one picture or file you need (the logo, one document), never a whole page or site to get one file.',
         'Put what must stay into the record it belongs to (e.g. a logo into the record\'s picture), or move it out of a folder that expires into a lasting folder the owner names. Everything else may stay where it landed when that place expires on its own; in a place kept until someone deletes it, tell the owner what you left there.',
-        'Never fill the owner\'s visible folders with material only you need; never delete lasting files on your own.',
+        'Never fill the owner\'s visible folders with material only you need.',
+        'Your own intermediate files of this conversation (contact sheets, snapshots, scratch under .agent/ or your work/<conversation>/) you delete yourself without asking once nothing depends on them any more (never a contact sheet the owner is still choosing from); say in one line what you removed. Anything else (the owner\'s or other people\'s files, records, connected drives) only when the owner asked for it.',
     ];
 
     /** @var iterable<AgentStorageFactsProvider> */

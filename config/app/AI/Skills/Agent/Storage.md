@@ -16,10 +16,16 @@ so plainly, nobody cleans it up on their own.
 
 **Before work over many items** (a list of 40 companies: website, short description, logo each): call `describeStorage`
 once, then plan by it:
+- web work (find the website, the logo) in your own turn, item after item, never in sub-agents (they may not open
+  a site without the owner's yes); sub-agents only for work without a browser;
 - list first, fetch only what the task needs: the one logo or file per item, never a whole page or site for it;
 - what must stay goes into the record it belongs to, or is moved out of an expiring folder into a lasting folder
   the owner names; leave the rest where it landed when that place expires on its own;
-- never fill the owner's visible folders with material only you need, never delete lasting files on your own;
+- never fill the owner's visible folders with material only you need;
+- your own intermediate files of this conversation (contact sheets, snapshots, scratch under `.agent/` or your
+  `work/<conversation>/`) you delete yourself without asking once nothing depends on them any more (never a contact
+  sheet the owner is still choosing from) and name in one line; anything else (the owner's or
+  other people's files, records, connected drives) only when the owner asked for it;
 - tell the owner at the end where the material is and how long it stays.
 <!-- else -->
 You cannot look up where files are kept here: say so, never guess a folder or a number of days.
