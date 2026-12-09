@@ -22,6 +22,8 @@ declare(strict_types=1);
  * - `maxDiffedFilesPerCall`: a call that changed more files records every one, but compares only this many.
  * - `diffTimeBudgetMilliseconds`: the time one call may spend reading the two sides of its changed files; the files
  *   after it are recorded without a diff (`UNAVAILABLE`).
+ * - `retentionDays`: the age in days after which `app:agent:file-changes-purge` deletes a file change and its stored
+ *   diff (the trace and the workspace view of an older conversation then name no file changes).
  */
 return [
     'enabled' => true,
@@ -32,4 +34,5 @@ return [
     'objectKeyPrefix' => 'agent-file-diffs/',
     'maxDiffedFilesPerCall' => 20,
     'diffTimeBudgetMilliseconds' => 1_500,
+    'retentionDays' => 180,
 ];

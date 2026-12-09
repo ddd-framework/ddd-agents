@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the retention purge of the file changes** (`app:agent:file-changes-purge`, `AgentFileChangesPurgeCommand`,
+  options `--days`, `--batch`, `--dryRun`). `AIConversationFileChangesService::purgeOlderThanDays()` deletes the rows of
+  `AIConversationFileChanges` older than the retention in batches on the `created` index (MariaDB and PostgreSQL) and
+  erases the stored diff of each deleted row; it answers `AIConversationFileChangesPurge` (`deletedRowCount`,
+  `erasedDiffCount`). Retention: the new setting `AI.fileChanges.retentionDays`
+  (`AIConversationFileChangeSettings::$retentionDays`, default 180). **Hosts:** add the daily cron line
+  (`templates/crons.sh` of the agents skill). No DDL: the table already has the `created` index.
+  After a purge an older conversation reads as one without file changes (trace, workspace files, runs, sandbox
+  chronicle). Nothing restores or rolls back a file from these rows: the drive restores from its own trash and
+  versions. What loses its memory with a purged row: the drive's "made in this conversation" check of
+  `trashDriveFiles` (ddd-clouddrive), so a file of a conversation older than the retention asks for consent again
+  before it is trashed.
+
 ## 0.46.0
 
 - **Added: what a tool call achieved, as data (`ToolCallOutcome`).** A call can report a structured outcome beside its

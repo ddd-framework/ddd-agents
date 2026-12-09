@@ -214,6 +214,7 @@ with the same name.
 | `app:agent:mark-finalized-conversations` | sets `finalizedAt` on conversations idle past the window (`--idle-minutes`, default 60), one UPDATE | every five minutes | yes |
 | `app:agent:compact-finalized-conversations` | dispatches one finalize job per finalized conversation that owes its completion compaction (`--batch`, default 50); `--inline` runs the chain of one conversation in the console | every five minutes | yes (`--inline` makes model calls) |
 | `app:agent:trace-events-purge` | deletes trace events older than `--days` (default 180) in batches | daily | yes |
+| `app:agent:file-changes-purge` | deletes file changes older than `--days` (default: setting `AI.fileChanges.retentionDays`, 180) in batches, with their stored diffs | daily | yes |
 | `app:agent:turn-events-purge` | deletes turn events older than `--days` (default 180), then the snapshots no event references | daily | yes |
 | `app:agent:close-schedules-for-inactive-agent-spaces` | the schedule state sweep: closes, pauses or re-arms schedules whose space or account changed its automation state | hourly | yes |
 | `app:agent:deliver-owed-reports-and-resume-owed-turns` | delivers owed reports late, resumes owed turns and inbound messages left idle; override points for the host's own passes | every five minutes | yes |

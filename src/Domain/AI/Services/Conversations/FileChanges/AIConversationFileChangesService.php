@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDra
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDrafts;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChanges;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeSettings;
+use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangesPurge;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Repo\DB\Conversations\FileChanges\DBAIConversationFileChange;
@@ -480,6 +481,63 @@ class AIConversationFileChangesService extends EntitiesService
             $this->logStoreFailure($storeFailure, 'open', 'the diff store');
         }
         return $deletedObjects;
+    }
+
+    /**
+     * The retention purge of the file changes: deletes the rows older than `$days` (null = the setting
+     * `AI.fileChanges.retentionDays`, default {@see AIConversationFileChangeSettings::DEFAULT_RETENTION_DAYS}) in batches on
+     * the `created` index, and erases the stored diff of each deleted row. A batch reads at most `$batchSize` expired
+     * rows (PostgreSQL has no `DELETE … LIMIT`) and deletes exactly those; the diffs are erased once their rows are gone,
+     * so a failed erase leaves an object without a row, never a row without its diff. A conversation whose rows were
+     * purged reads as one without file changes (trace, workspace view, runs); nothing restores a file from these rows.
+     * A host before the table answers an empty purge.
+     *
+     * @param int|null $days
+     * @param int $batchSize
+     * @param int $maxBatches
+     * @return AIConversationFileChangesPurge
+     * @throws DBALException
+     */
+    public function purgeOlderThanDays(?int $days = null, int $batchSize = 5000, int $maxBatches = 200): AIConversationFileChangesPurge
+    {
+        $retentionDays = max(1, $days ?? $this->getSettings()->retentionDays);
+        $aiConversationFileChangesPurge = AIConversationFileChangesPurge::forRetentionDays($retentionDays);
+        $batchSize = max(1, $batchSize);
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $tableName = $this->getTableName();
+        $cutoff = (new DateTime())->modify("-{$retentionDays} days")->format('Y-m-d H:i:s');
+        try {
+            for ($batch = 0; $batch < $maxBatches; $batch++) {
+                $expiredRows = $connection->fetchAllAssociative(
+                    "SELECT `id`, `diffStorageKey` FROM `$tableName` WHERE `created` < :cutoff ORDER BY `created` LIMIT " . $batchSize,
+                    ['cutoff' => $cutoff]
+                );
+                if ($expiredRows === []) {
+                    break;
+                }
+                $expiredRowIds = [];
+                $diffStorageKeys = [];
+                foreach ($expiredRows as $expiredRow) {
+                    $expiredRowIds[] = (int)$expiredRow['id'];
+                    if (is_string($expiredRow['diffStorageKey'] ?? null) && $expiredRow['diffStorageKey'] !== '') {
+                        $diffStorageKeys[] = $expiredRow['diffStorageKey'];
+                    }
+                }
+                $deletedRowCount = (int)$connection->executeStatement(
+                    "DELETE FROM `$tableName` WHERE `id` IN (:expiredRowIds) AND `created` < :cutoff",
+                    ['expiredRowIds' => $expiredRowIds, 'cutoff' => $cutoff],
+                    ['expiredRowIds' => ArrayParameterType::INTEGER]
+                );
+                $aiConversationFileChangesPurge->deletedRowCount += $deletedRowCount;
+                $aiConversationFileChangesPurge->erasedDiffCount += $this->eraseStoredDiffsOfStorageKeys($diffStorageKeys);
+                if (count($expiredRows) < $batchSize) {
+                    break;
+                }
+            }
+        } catch (TableNotFoundException) {
+            // a host before the table: nothing to purge
+        }
+        return $aiConversationFileChangesPurge;
     }
 
     /**

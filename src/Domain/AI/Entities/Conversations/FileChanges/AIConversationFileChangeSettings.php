@@ -19,6 +19,7 @@ class AIConversationFileChangeSettings extends ValueObject
     public const string DEFAULT_OBJECT_KEY_PREFIX = 'agent-file-diffs/';
     public const int DEFAULT_MAX_DIFFED_FILES_PER_CALL = 20;
     public const int DEFAULT_DIFF_TIME_BUDGET_MILLISECONDS = 1_500;
+    public const int DEFAULT_RETENTION_DAYS = 180;
 
     /** @var bool False: no file change is recorded. */
     public bool $enabled = true;
@@ -44,6 +45,9 @@ class AIConversationFileChangeSettings extends ValueObject
     /** @var int The time one call may spend reading the sides of its changed files, in milliseconds. */
     public int $diffTimeBudgetMilliseconds = self::DEFAULT_DIFF_TIME_BUDGET_MILLISECONDS;
 
+    /** @var int The days a file change is kept before the retention purge (`app:agent:file-changes-purge`) deletes it. */
+    public int $retentionDays = self::DEFAULT_RETENTION_DAYS;
+
     /**
      * The settings of a configuration node (anything but an array = the defaults).
      *
@@ -63,6 +67,9 @@ class AIConversationFileChangeSettings extends ValueObject
             if (is_int($configNode[$integerKey] ?? null) && $configNode[$integerKey] >= 0) {
                 $settings->$integerKey = $configNode[$integerKey];
             }
+        }
+        if (is_int($configNode['retentionDays'] ?? null) && $configNode['retentionDays'] >= 1) {
+            $settings->retentionDays = $configNode['retentionDays'];
         }
         if (is_string($configNode['objectStorageName'] ?? null) && $configNode['objectStorageName'] !== '') {
             $settings->objectStorageName = $configNode['objectStorageName'];

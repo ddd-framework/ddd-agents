@@ -145,7 +145,9 @@ issues log. A missing table switches the record off for the process and is toler
 
 Config `config/app/AI/fileChanges.php` (`AI.fileChanges`): `enabled`, `textMaxBytesPerSide`, `maxLines`,
 `previewMaxBytes`, `objectStorageName` (null = previews only), `objectKeyPrefix`, `maxDiffedFilesPerCall`,
-`diffTimeBudgetMilliseconds`.
+`diffTimeBudgetMilliseconds`, `retentionDays` (180: the age after which `app:agent:file-changes-purge` deletes a row and
+its stored diff; a conversation whose rows were purged reads as one without file changes in the trace, the workspace
+view and the runs — no restore or rollback reads these rows).
 
 Reads: `findOfConversation()`, `findOfConversationTree()`, `findOfToolCallMessageIds()` under the reader's rights,
 `readFullDiff()` for the whole diff. A host that deletes conversations calls `eraseStoredDiffsOfConversationIds()`

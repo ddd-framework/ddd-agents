@@ -40,6 +40,10 @@ set -e
   --description="Purge agent trace events past their retention" \
   --schedule="43 3 * * *" --command="app:agent:trace-events-purge"
 
+{{CONSOLE}} app:crons:upsert --name=agent-file-changes-purge \
+  --description="Purge agent file changes past their retention with their stored diffs" \
+  --schedule="3 4 * * *" --command="app:agent:file-changes-purge"
+
 {{CONSOLE}} app:crons:upsert --name=agent-turn-events-purge \
   --description="Purge agent turn events past their retention, then the unreferenced snapshots" \
   --schedule="53 3 * * *" --command="app:agent:turn-events-purge"
