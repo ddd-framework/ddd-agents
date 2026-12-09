@@ -26,6 +26,11 @@
   (`AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`, protected hook). Without
   `AI.ownerConsent.stepConfirmation.byButtonInChat` the decision model still reads such a message as an owner row; a
   host whose people let automations post with their token sets `byButtonInChat` true.
+- **Changed: the unknown-author line answers a post through an app once per hour.** Another app's bot user looks
+  like a person posting through that app when the event carries no `bot_profile.user_id`; such a post is now read.
+  Its author is never linked, so a mention of the agent gets the unknown-author line at most once per hour, connection
+  and author (`AgentConnectionInboundService::claimUnknownAuthorLineOfAppPost()`, protected), so two bots never answer
+  each other. A person writing in Slack itself gets the line every time, as before.
 
 ## 0.40.1
 

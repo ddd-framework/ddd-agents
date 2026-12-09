@@ -59,4 +59,14 @@ class AgentConnectionSlackPersonThroughAppRoutingTest extends UnitTestCase
         self::assertSame('unknown author: fixed line', $outcome);
         self::assertCount(1, $routingService->postedLines);
     }
+
+    public function testTheFixedLineAnswersAnUnlinkedAuthorThroughAnAppOncePerHourSoTwoBotsNeverAnswerEachOther(): void
+    {
+        $routingService = $this->buildRoutingService(AgentConnectionAddress::BEHAVIOUR_READ_WHEN_ASKED);
+        $routingService->routeChannelMessage(AgentConnection::newInstance(), $this->parsePersonThroughApp('<@' . self::AGENT_USER_ID . '> status?', '1.3'), null);
+        $outcome = $routingService->routeChannelMessage(AgentConnection::newInstance(), $this->parsePersonThroughApp('<@' . self::AGENT_USER_ID . '> status again?', '1.4'), null);
+
+        self::assertSame('unknown author through an app: fixed line already sent this hour', $outcome);
+        self::assertCount(1, $routingService->postedLines);
+    }
 }

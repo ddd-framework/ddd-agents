@@ -21,6 +21,9 @@ class SlackColleagueChannelRoutingInboundService extends AgentConnectionInboundS
     /** @var string[] */
     public array $postedLines = [];
 
+    /** @var string[] The cache keys claimed once per hour (a stand-in for the lock cache) */
+    public array $claimedLineKeys = [];
+
     public function routeChannelMessage(AgentConnection $agentConnection, AgentConnectionInbound $inbound, ?int $accountId): string
     {
         return $this->handleChannelMessage($agentConnection, $inbound, $accountId);
@@ -39,5 +42,14 @@ class SlackColleagueChannelRoutingInboundService extends AgentConnectionInboundS
     protected function postLine(AgentConnection $agentConnection, AgentConnectionInbound $inbound, string $line): void
     {
         $this->postedLines[] = $line;
+    }
+
+    protected function claimLineOncePerHour(string $cacheKey): bool
+    {
+        if (in_array($cacheKey, $this->claimedLineKeys, true)) {
+            return false;
+        }
+        $this->claimedLineKeys[] = $cacheKey;
+        return true;
     }
 }

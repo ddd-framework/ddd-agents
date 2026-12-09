@@ -162,6 +162,11 @@ class AgentConnectionInboundService
 
         if ($inbound->isAddressedByItself()) {
             if ($accountId === null) {
+                // a post through an app may be another app's bot (Slack does not tell its bot user from a person's
+                // user token): its fixed line goes out once per hour and author, so two bots never answer each other
+                if (($inbound->hasBotId || $inbound->authorAppId !== null) && !$this->claimUnknownAuthorLineOfAppPost($agentConnection, (string)$inbound->externalUserId)) {
+                    return 'unknown author through an app: fixed line already sent this hour';
+                }
                 $this->postLine($agentConnection, $inbound, $this->getUnknownUserLine($agentConnection));
                 return 'unknown author: fixed line';
             }
@@ -938,10 +943,25 @@ class AgentConnectionInboundService
      */
     protected function claimHourlyLimitLine(AgentConnection $agentConnection, string $externalUserId): bool
     {
+        return $this->claimLineOncePerHour('agentConnectionHourlyLimitLine_' . (int)$agentConnection->id . '_' . md5($externalUserId));
+    }
+
+    /**
+     * Whether the unknown-author line may answer a post through an app (a `bot_id` or an `app_id`) of an unlinked
+     * author now: once per hour, connection and author, first caller wins ({@see claimLineOncePerHour()}). Such an
+     * author may be another app's bot user; a person writing in Slack itself gets the line every time.
+     */
+    protected function claimUnknownAuthorLineOfAppPost(AgentConnection $agentConnection, string $externalUserId): bool
+    {
+        return $this->claimLineOncePerHour('agentConnectionUnknownAuthorAppLine_' . (int)$agentConnection->id . '_' . md5($externalUserId));
+    }
+
+    /** One claim of a fixed line per hour and cache key (see {@see claimHourlyLimitLine()}) */
+    protected function claimLineOncePerHour(string $cacheKey): bool
+    {
         /** @var AgentConnectionLockCacheService $agentConnectionLockCacheService */
         $agentConnectionLockCacheService = DDDService::instance()->getService(AgentConnectionLockCacheService::class);
         $cache = $agentConnectionLockCacheService->getLockAndCounterCache();
-        $cacheKey = 'agentConnectionHourlyLimitLine_' . (int)$agentConnection->id . '_' . md5($externalUserId);
         if ($cache->canHoldLocks()) {
             return $cache->acquireLock($cacheKey, 3600) !== null;
         }

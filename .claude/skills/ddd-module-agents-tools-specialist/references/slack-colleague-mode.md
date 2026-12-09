@@ -57,7 +57,12 @@ a thread broadcast and a file share; edits and joins are ignored). Which message
 A person's post through an app is answered exactly as if the person had written it in Slack: in a READ_WHEN_ASKED
 channel only when it mentions the agent or replies to it; in WATCH and ALWAYS the classifier decides as for any person
 (an unlinked author is never classified: the settings say NO). No rule of its own is needed, because a post without a
-person never reaches the routing. The delivery carries the
+person never reaches the routing. Limit: a post of another app's bot user (`user` is that app's bot, `bot_id` and
+its `app_id`) looks the same when the event carries no `bot_profile.user_id`; Slack does not tell the two apart. Such
+an author is never linked, so it starts no turn and is never classified; in WATCH and ALWAYS it is read along like an
+unlinked person, and its mention gets the unknown-author line at most once per hour and author
+(`AgentConnectionInboundService::claimUnknownAuthorLineOfAppPost()`, protected), so two bots never answer each other.
+Its yes never answers a step card (see "The approval card in the thread"). The delivery carries the
 bot's own user id (`SlackAgentConnectionAdapter::findAgentUserIdOfPayload()`, `AgentConnectionInbound::$agentUserId`),
 `AgentConnectionInbound::$mentionsAgent`, `AgentConnectionInbound::$repliesToAgent` (a thread reply whose parent is a
 post of the agent), `AgentConnectionInbound::$isThreadReply`, `AgentConnectionInbound::$channelType`,
