@@ -671,6 +671,21 @@
       ]
     },
     {
+      "key": "%count% attachment",
+      "defaultText": "%count% attachment",
+      "defaultTextOther": "%count% attachments",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
+      ]
+    },
+    {
       "key": "%count% attendee",
       "defaultText": "%count% attendee",
       "defaultTextOther": "%count% attendees",
@@ -1160,6 +1175,18 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentsPreviewStrip.tsx"
+      ]
+    },
+    {
+      "key": "%count% of %total% mails",
+      "defaultText": "%count% of %total% mails",
+      "placeholders": [
+        "count",
+        "total"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -1937,6 +1964,17 @@
       ]
     },
     {
+      "key": "%parts% are in none of your mails and are not proposed.",
+      "defaultText": "%parts% are in none of your mails and are not proposed.",
+      "placeholders": [
+        "parts"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "%passed% of %judged% judged cases",
       "defaultText": "%passed% of %judged% judged cases",
       "placeholders": [
@@ -2681,6 +2719,17 @@
       ]
     },
     {
+      "key": "A short mail with this signature goes to %address%.",
+      "defaultText": "A short mail with this signature goes to %address%.",
+      "placeholders": [
+        "address"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "A thread became a conversation of its own",
       "defaultText": "A thread became a conversation of its own",
       "placeholders": [],
@@ -2837,6 +2886,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/EntityMentionConversationWidget/EntityMentionChip/EntityMentionChip.tsx"
+      ]
+    },
+    {
+      "key": "Accent colours only the bar",
+      "defaultText": "Accent colours only the bar",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
       ]
     },
     {
@@ -3229,6 +3287,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/inspect-format.ts"
+      ]
+    },
+    {
+      "key": "After",
+      "defaultText": "After",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
       ]
     },
     {
@@ -3728,6 +3795,42 @@
       ]
     },
     {
+      "key": "Append automatically",
+      "defaultText": "Append automatically",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Appended",
+      "defaultText": "Appended",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Appended once",
+      "defaultText": "Appended once",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
+      ]
+    },
+    {
+      "key": "Appended once, above the quote",
+      "defaultText": "Appended once, above the quote",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
+      ]
+    },
+    {
       "key": "Applied: %move%",
       "defaultText": "Applied: %move%",
       "placeholders": [
@@ -4143,6 +4246,15 @@
       ]
     },
     {
+      "key": "Attached file",
+      "defaultText": "Attached file",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
+      ]
+    },
+    {
       "key": "Automatic",
       "defaultText": "Automatic",
       "placeholders": [],
@@ -4459,7 +4571,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx",
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
       ]
     },
     {
@@ -4662,6 +4775,17 @@
       "usedIn": [
         "src/admin/control-panel/AgentControlPanelScreen.tsx",
         "src/admin/control-panel/BudgetsTab.tsx"
+      ]
+    },
+    {
+      "key": "Built from",
+      "defaultText": "Built from",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -5175,6 +5299,17 @@
       ]
     },
     {
+      "key": "Changed in the mailbox",
+      "defaultText": "Changed in the mailbox",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-origin"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Changes",
       "defaultText": "Changes",
       "placeholders": [],
@@ -5266,6 +5401,17 @@
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/conversations/inspect-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Chat file, %place%",
+      "defaultText": "Chat file, %place%",
+      "placeholders": [
+        "place"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
       ]
     },
     {
@@ -5499,6 +5645,15 @@
       ]
     },
     {
+      "key": "Colour bar",
+      "defaultText": "Colour bar",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Columns",
       "defaultText": "Columns",
       "placeholders": [],
@@ -5659,6 +5814,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
+      ]
+    },
+    {
+      "key": "Compare",
+      "defaultText": "Compare",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -6217,6 +6383,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Contrast in light and dark",
+      "defaultText": "Contrast in light and dark",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
       ]
     },
     {
@@ -7016,6 +7191,19 @@
       ]
     },
     {
+      "key": "Dark",
+      "defaultText": "Dark",
+      "placeholders": [],
+      "contexts": [
+        "",
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
+        "src/widgets/_shared/mail-signature/MailSignaturePreview.tsx"
+      ]
+    },
+    {
       "key": "Data already fetched",
       "defaultText": "Data already fetched",
       "placeholders": [],
@@ -7393,6 +7581,17 @@
       ],
       "usedIn": [
         "src/admin/skills/ToolSchemaDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Designed",
+      "defaultText": "Designed",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-origin"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -7878,9 +8077,11 @@
       "placeholders": [],
       "contexts": [
         "",
-        "agent-schedule"
+        "agent-schedule",
+        "mail-signature"
       ],
       "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
       ]
@@ -7933,12 +8134,32 @@
       ]
     },
     {
+      "key": "Edit the signature",
+      "defaultText": "Edit the signature",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Edited",
       "defaultText": "Edited",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-format.ts"
+      ]
+    },
+    {
+      "key": "Edited by hand",
+      "defaultText": "Edited by hand",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-origin"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -9111,6 +9332,15 @@
       ]
     },
     {
+      "key": "Forwarded mail",
+      "defaultText": "Forwarded mail",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
+      ]
+    },
+    {
       "key": "Free",
       "defaultText": "Free",
       "placeholders": [],
@@ -9188,6 +9418,17 @@
       ]
     },
     {
+      "key": "From sent mails",
+      "defaultText": "From sent mails",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-origin"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "From the cache",
       "defaultText": "From the cache",
       "placeholders": [],
@@ -9198,6 +9439,15 @@
       "usedIn": [
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "From the forwarded mail",
+      "defaultText": "From the forwarded mail",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
       ]
     },
     {
@@ -9263,6 +9513,26 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "Gmail",
+      "defaultText": "Gmail",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-source"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Gmail needs one more permission for signatures",
+      "defaultText": "Gmail needs one more permission for signatures",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -9386,6 +9656,15 @@
       ]
     },
     {
+      "key": "Grant permission",
+      "defaultText": "Grant permission",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Grouped by kind and by the tool or model they happened with, each with its newest conversation.",
       "defaultText": "Grouped by kind and by the tool or model they happened with, each with its newest conversation.",
       "placeholders": [],
@@ -9443,6 +9722,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Hide other variants",
+      "defaultText": "Hide other variants",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
       ]
     },
     {
@@ -9627,6 +9915,27 @@
       ]
     },
     {
+      "key": "In %count% of %total% mails",
+      "defaultText": "In %count% of %total% mails",
+      "placeholders": [
+        "count",
+        "total"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "In Gmail under “Send as” and here",
+      "defaultText": "In Gmail under “Send as” and here",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "In Slack",
       "defaultText": "In Slack",
       "placeholders": [],
@@ -9666,6 +9975,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+      ]
+    },
+    {
+      "key": "In the text",
+      "defaultText": "In the text",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailThreadConversationWidget/MailThreadAttachments/MailThreadAttachments.tsx"
       ]
     },
     {
@@ -9843,6 +10161,15 @@
       ]
     },
     {
+      "key": "It becomes the current signature as a new version; nothing is deleted.",
+      "defaultText": "It becomes the current signature as a new version; nothing is deleted.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "It does not exist, or it belongs to an account you may not read.",
       "defaultText": "It does not exist, or it belongs to an account you may not read.",
       "placeholders": [],
@@ -9980,6 +10307,24 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "Kept here only; Gmail stays unchanged.",
+      "defaultText": "Kept here only; Gmail stays unchanged.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Kept in Gmail under “Send as” and here; a change in Gmail becomes a new version.",
+      "defaultText": "Kept in Gmail under “Send as” and here; a change in Gmail becomes a new version.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -10201,6 +10546,24 @@
       ]
     },
     {
+      "key": "Let the agent derive one from your sent mails, or write it by hand.",
+      "defaultText": "Let the agent derive one from your sent mails, or write it by hand.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Let the agent design it",
+      "defaultText": "Let the agent design it",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Let “%name%” follow the connection again?",
       "defaultText": "Let “%name%” follow the connection again?",
       "placeholders": [
@@ -10270,6 +10633,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx"
+      ]
+    },
+    {
+      "key": "Light",
+      "defaultText": "Light",
+      "placeholders": [],
+      "contexts": [
+        "",
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
+        "src/widgets/_shared/mail-signature/MailSignaturePreview.tsx"
       ]
     },
     {
@@ -10452,6 +10828,15 @@
       ]
     },
     {
+      "key": "Load from Gmail",
+      "defaultText": "Load from Gmail",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Load the full diff",
       "defaultText": "Load the full diff",
       "placeholders": [],
@@ -10480,6 +10865,17 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Loaded from the mailbox",
+      "defaultText": "Loaded from the mailbox",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-origin"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -10723,6 +11119,15 @@
       ]
     },
     {
+      "key": "Logo left",
+      "defaultText": "Logo left",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Look for new shares?",
       "defaultText": "Look for new shares?",
       "placeholders": [],
@@ -10827,6 +11232,7 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/MailThreadConversationWidget/MailThreadAttachments/MailThreadAttachments.tsx",
         "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
@@ -10837,6 +11243,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/ConnectDialogs.tsx"
+      ]
+    },
+    {
+      "key": "Mail attachment, %place%",
+      "defaultText": "Mail attachment, %place%",
+      "placeholders": [
+        "place"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
       ]
     },
     {
@@ -10899,6 +11316,17 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx",
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "Managed by the agent",
+      "defaultText": "Managed by the agent",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-source"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -12522,6 +12950,16 @@
       ]
     },
     {
+      "key": "No signature yet",
+      "defaultText": "No signature yet",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "No skill in this group.",
       "defaultText": "No skill in this group.",
       "placeholders": [],
@@ -12946,6 +13384,15 @@
       ]
     },
     {
+      "key": "Not found",
+      "defaultText": "Not found",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Not judged",
       "defaultText": "Not judged",
       "placeholders": [],
@@ -13127,6 +13574,15 @@
       ]
     },
     {
+      "key": "Nothing is stored yet: name the variant and you are asked before it is set.",
+      "defaultText": "Nothing is stored yet: name the variant and you are asked before it is set.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Nothing loaded of: %skills%",
       "defaultText": "Nothing loaded of: %skills%",
       "placeholders": [
@@ -13146,6 +13602,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
+      "key": "Nothing made up: every line is written like this in your sent mails.",
+      "defaultText": "Nothing made up: every line is written like this in your sent mails.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
       ]
     },
     {
@@ -13328,6 +13793,24 @@
       ]
     },
     {
+      "key": "Once to every mail the agent writes, above a quote",
+      "defaultText": "Once to every mail the agent writes, above a quote",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Once to every mail the agent writes, above a quote.",
+      "defaultText": "Once to every mail the agent writes, above a quote.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Once, %moment%",
       "defaultText": "Once, %moment%",
       "placeholders": [
@@ -13398,6 +13881,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Only here; the mailbox stays unchanged",
+      "defaultText": "Only here; the mailbox stays unchanged",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
       ]
     },
     {
@@ -13909,6 +14401,17 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "Other variants (%count%)",
+      "defaultText": "Other variants (%count%)",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
       ]
     },
     {
@@ -14530,6 +15033,15 @@
       ]
     },
     {
+      "key": "Plain",
+      "defaultText": "Plain",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Plain text",
       "defaultText": "Plain text",
       "placeholders": [],
@@ -14538,6 +15050,15 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-drive-scope.ts"
+      ]
+    },
+    {
+      "key": "Plain text, one line per line. Saved as a new version.",
+      "defaultText": "Plain text, one line per line. Saved as a new version.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -15017,6 +15538,15 @@
       ]
     },
     {
+      "key": "Proposal",
+      "defaultText": "Proposal",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Provider",
       "defaultText": "Provider",
       "placeholders": [],
@@ -15401,6 +15931,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Readable without pictures",
+      "defaultText": "Readable without pictures",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
       ]
     },
     {
@@ -16254,6 +16793,57 @@
       ]
     },
     {
+      "key": "Restore",
+      "defaultText": "Restore",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Restore a signature",
+      "defaultText": "Restore a signature",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Restore the signature",
+      "defaultText": "Restore the signature",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Restore version %versionNumber%?",
+      "defaultText": "Restore version %versionNumber%?",
+      "placeholders": [
+        "versionNumber"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Restored",
+      "defaultText": "Restored",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature-origin"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Restricted for this user",
       "defaultText": "Restricted for this user",
       "placeholders": [],
@@ -16858,6 +17448,7 @@
         "src/admin/connections/AgentConnectionSharingDialog.tsx",
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/connections/connection-parts.tsx",
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
       ]
     },
@@ -16938,6 +17529,15 @@
       ]
     },
     {
+      "key": "Saved",
+      "defaultText": "Saved",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Saved as draft",
       "defaultText": "Saved as draft",
       "placeholders": [],
@@ -16990,6 +17590,7 @@
         "src/admin/connections/AgentConnectionSharingDialog.tsx",
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/connections/ConnectDialogs.tsx",
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
         "src/admin/control-panel/SettingsTab.tsx",
         "src/admin/conversations/ConversationActions.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
@@ -17320,6 +17921,39 @@
       ]
     },
     {
+      "key": "Send a test mail?",
+      "defaultText": "Send a test mail?",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Send as",
+      "defaultText": "Send as",
+      "placeholders": [],
+      "contexts": [
+        "",
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+      ]
+    },
+    {
+      "key": "Send as %address%",
+      "defaultText": "Send as %address%",
+      "placeholders": [
+        "address"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Send mail",
       "defaultText": "Send mail",
       "placeholders": [],
@@ -17349,6 +17983,15 @@
       ]
     },
     {
+      "key": "Send test mail",
+      "defaultText": "Send test mail",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Send with approval",
       "defaultText": "Send with approval",
       "placeholders": [],
@@ -17359,6 +18002,16 @@
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Sender not verified",
+      "defaultText": "Sender not verified",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRowContent/MailMessageRowContent.tsx",
+        "src/widgets/MailThreadConversationWidget/MailThreadMessage/MailThreadMessage.tsx"
       ]
     },
     {
@@ -17521,6 +18174,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
+      "key": "Set the signature",
+      "defaultText": "Set the signature",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
       ]
     },
     {
@@ -17926,7 +18588,8 @@
       "usedIn": [
         "src/kit/components/text/Text.composed.tsx",
         "src/widgets/ContactCardConversationWidget/ContactCardDetails/ContactCardDetails.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
       ]
     },
     {
@@ -17937,7 +18600,8 @@
       "usedIn": [
         "src/kit/components/text/Text.composed.tsx",
         "src/widgets/ContactCardConversationWidget/ContactCardDetails/ContactCardDetails.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
       ]
     },
     {
@@ -18219,6 +18883,61 @@
       ]
     },
     {
+      "key": "Signature",
+      "defaultText": "Signature",
+      "placeholders": [],
+      "contexts": [
+        "",
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/connection-parts.tsx",
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
+      ]
+    },
+    {
+      "key": "Signature design · %count% variants",
+      "defaultText": "Signature design · %count% variants",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Signature preview",
+      "defaultText": "Signature preview",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
+        "src/widgets/_shared/mail-signature/MailSignaturePreview.tsx"
+      ]
+    },
+    {
+      "key": "Signature proposal from %count% mails",
+      "defaultText": "Signature proposal from %count% mails",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Signature stored in the mailbox",
+      "defaultText": "Signature stored in the mailbox",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Situation of the owner",
       "defaultText": "Situation of the owner",
       "placeholders": [],
@@ -18467,10 +19186,12 @@
       "placeholders": [],
       "contexts": [
         "agent-step-fact",
+        "mail-signature",
         "one",
         "other"
       ],
       "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/kit/components/text/SourceRef.composed.tsx"
       ]
@@ -19481,6 +20202,15 @@
       ]
     },
     {
+      "key": "Test mail",
+      "defaultText": "Test mail",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Text document",
       "defaultText": "Text document",
       "placeholders": [],
@@ -19516,6 +20246,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Text only",
+      "defaultText": "Text only",
+      "placeholders": [],
+      "contexts": [
+        "",
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
+        "src/widgets/_shared/mail-signature/MailSignaturePreview.tsx"
       ]
     },
     {
@@ -20228,6 +20971,15 @@
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/RequestsPanel.tsx"
+      ]
+    },
+    {
+      "key": "The earlier version, in the connection under “Signature”",
+      "defaultText": "The earlier version, in the connection under “Signature”",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
       ]
     },
     {
@@ -21294,6 +22046,15 @@
       ]
     },
     {
+      "key": "The setting could not be saved",
+      "defaultText": "The setting could not be saved",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "The settings could not be loaded.",
       "defaultText": "The settings could not be loaded.",
       "placeholders": [],
@@ -21381,6 +22142,33 @@
       ],
       "usedIn": [
         "src/voice/admin/agent-voice-admin-format.ts"
+      ]
+    },
+    {
+      "key": "The signature could not be loaded",
+      "defaultText": "The signature could not be loaded",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The signature could not be restored",
+      "defaultText": "The signature could not be restored",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The signature could not be saved",
+      "defaultText": "The signature could not be saved",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -21598,6 +22386,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The test mail could not be sent",
+      "defaultText": "The test mail could not be sent",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -22291,6 +23088,15 @@
       ]
     },
     {
+      "key": "This mailbox has no send-as address.",
+      "defaultText": "This mailbox has no send-as address.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "This map is no longer available.",
       "defaultText": "This map is no longer available.",
       "placeholders": [],
@@ -22372,6 +23178,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
+      "key": "This server keeps no signatures.",
+      "defaultText": "This server keeps no signatures.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -23606,6 +24421,15 @@
       ]
     },
     {
+      "key": "Until then the signature is kept here only and appended by the agent; Gmail stays unchanged.",
+      "defaultText": "Until then the signature is kept here only and appended by the agent; Gmail stays unchanged.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Up next",
       "defaultText": "Up next",
       "placeholders": [],
@@ -23860,6 +24684,39 @@
       ]
     },
     {
+      "key": "Version",
+      "defaultText": "Version",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Version %versionNumber%",
+      "defaultText": "Version %versionNumber%",
+      "placeholders": [
+        "versionNumber"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Versions",
+      "defaultText": "Versions",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
       "key": "Very high",
       "defaultText": "Very high",
       "placeholders": [],
@@ -23879,6 +24736,17 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "View",
+      "defaultText": "View",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
@@ -24217,6 +25085,15 @@
       ]
     },
     {
+      "key": "Way back",
+      "defaultText": "Way back",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Web search",
       "defaultText": "Web search",
       "placeholders": [],
@@ -24525,6 +25402,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Where",
+      "defaultText": "Where",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailSignatureChangeConversationWidget/MailSignatureChangeConversationWidget.tsx"
       ]
     },
     {
@@ -26210,6 +27096,17 @@
       ],
       "usedIn": [
         "src/chat/trace/ChangedRecordsList.tsx"
+      ]
+    },
+    {
+      "key": "current",
+      "defaultText": "current",
+      "placeholders": [],
+      "contexts": [
+        "mail-signature"
+      ],
+      "usedIn": [
+        "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ]
     },
     {
