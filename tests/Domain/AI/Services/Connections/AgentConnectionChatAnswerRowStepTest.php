@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessage;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionThreadMessagesService;
+use DDD\Tests\Agents\Support\Connections\AnswerRowRecordingCardsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -42,55 +43,5 @@ class AgentConnectionChatAnswerRowStepTest extends UnitTestCase
         self::assertSame(41, $answerRow->stepConfirmationId);
         self::assertSame(AgentConnectionThreadMessage::MARKER_STEP_APPROVED, $answerRow->marker);
         self::assertSame(5, $answerRow->authorAccountId);
-    }
-}
-
-/** The cards service with the chat schema present and the rows it persists recorded; reads and writes nothing else. */
-class AnswerRowRecordingCardsService extends AgentConnectionChatStepCardsService
-{
-    public AnswerRowRecordingThreadMessagesService $threadMessagesService;
-
-    public function __construct()
-    {
-        $this->threadMessagesService = new AnswerRowRecordingThreadMessagesService();
-    }
-
-    public function recordAnswer(
-        AgentConnection $agentConnection,
-        AgentConnectionThread $agentConnectionThread,
-        AgentStepConfirmation $agentStepConfirmation,
-        bool $approves,
-        string $decidedBy,
-        AgentConnectionInbound $inbound,
-        int $accountId
-    ): void {
-        $this->recordAnswerMessage($agentConnection, $agentConnectionThread, $agentStepConfirmation, $approves, $decidedBy, $inbound, $accountId, new AgentConnectionStepApprovalSettings());
-    }
-
-    protected function isChatSchemaComplete(): bool
-    {
-        return true;
-    }
-
-    protected function getThreadMessagesService(): AgentConnectionThreadMessagesService
-    {
-        return $this->threadMessagesService;
-    }
-}
-
-/** Records the rows instead of writing them. */
-class AnswerRowRecordingThreadMessagesService extends AgentConnectionThreadMessagesService
-{
-    /** @var AgentConnectionThreadMessage[] */
-    public array $persisted = [];
-
-    public function __construct()
-    {
-    }
-
-    public function persistMessage(AgentConnectionThreadMessage $agentConnectionThreadMessage): AgentConnectionThreadMessage
-    {
-        $this->persisted[] = $agentConnectionThreadMessage;
-        return $agentConnectionThreadMessage;
     }
 }

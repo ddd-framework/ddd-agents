@@ -266,6 +266,8 @@ class AgentConnectionChatConversationsService extends Service
         $boundaryIndex = -1;
         /** @var AgentStepConfirmation[] $cardSteps */
         $cardSteps = [];
+        // read once: every card row of the transcript joins its step among them
+        $newestStepsOfConversation = null;
         foreach ($agentConnectionThreadMessages->getElements() as $agentConnectionThreadMessage) {
             $threadMessageId = (int)($agentConnectionThreadMessage->id ?? 0);
             if ($threadMessageId <= 0) {
@@ -297,9 +299,16 @@ class AgentConnectionChatConversationsService extends Service
                 continue;
             }
             if ($marker === AgentConnectionThreadMessage::MARKER_STEP_CARD) {
-                $agentStepConfirmation = $aiConversationId > 0
-                    ? $this->getStepConfirmationsService()->findStepOfChatCard($aiConversationId, (int)$agentConnection->id, (string)($agentConnectionThreadMessage->externalMessageId ?? ''))
-                    : null;
+                $agentStepConfirmation = null;
+                if ($aiConversationId > 0) {
+                    $newestStepsOfConversation ??= $this->getStepConfirmationsService()->findNewestStepsOfConversationIgnoringRights($aiConversationId);
+                    $agentStepConfirmation = $this->getStepConfirmationsService()->findStepOfChatCard(
+                        $aiConversationId,
+                        (int)$agentConnection->id,
+                        (string)($agentConnectionThreadMessage->externalMessageId ?? ''),
+                        $newestStepsOfConversation
+                    );
+                }
                 if ($agentStepConfirmation === null) {
                     continue;
                 }

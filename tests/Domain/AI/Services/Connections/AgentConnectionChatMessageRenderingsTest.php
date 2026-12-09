@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatConversationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Tests\Agents\Support\Connections\RenderingsChatConversationsServiceDouble;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -86,6 +87,7 @@ class AgentConnectionChatMessageRenderingsTest extends UnitTestCase
         self::assertCount(1, $renderings->getElements(), 'a card whose step is unknown stays plain');
         self::assertSame(41, ($renderings->getElements()[0] ?? null)?->stepConfirmationId);
         self::assertStringContainsString('OwnerStepConfirmation', (string)($renderings->getElements()[0] ?? null)?->text);
+        self::assertSame(1, $service->stepConfirmationsService->newestStepsReads, 'the steps are read once for every card of the transcript');
     }
 
     public function testAChatAnswerNamesTheStepItsAuthorAnsweredThen(): void
@@ -201,46 +203,5 @@ class AgentConnectionChatMessageRenderingsTest extends UnitTestCase
         $aIConversationMessage->id = $id;
         $aIConversationMessage->message = $text;
         return $aIConversationMessage;
-    }
-}
-
-/** The service with the conversation's assistant rows and the steps of the cards scripted; reads nothing. */
-class RenderingsChatConversationsServiceDouble extends AgentConnectionChatConversationsService
-{
-    /** @var array<int, AIConversationMessage> */
-    public array $rows = [];
-
-    public RenderingsStepConfirmationsServiceDouble $stepConfirmationsService;
-
-    public function __construct()
-    {
-        $this->stepConfirmationsService = new RenderingsStepConfirmationsServiceDouble();
-    }
-
-    protected function findAssistantTextRowsByIndex(int $aiConversationId): array
-    {
-        ksort($this->rows);
-        return $this->rows;
-    }
-
-    protected function getStepConfirmationsService(): AgentStepConfirmationsService
-    {
-        return $this->stepConfirmationsService;
-    }
-}
-
-/** The steps service answering the scripted step of a card. */
-class RenderingsStepConfirmationsServiceDouble extends AgentStepConfirmationsService
-{
-    /** @var array<string, AgentStepConfirmation> */
-    public array $stepsByCard = [];
-
-    public function __construct()
-    {
-    }
-
-    public function findStepOfChatCard(int $aiConversationId, int $agentConnectionId, string $cardMessageId): ?AgentStepConfirmation
-    {
-        return $this->stepsByCard[$cardMessageId] ?? null;
     }
 }

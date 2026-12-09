@@ -998,15 +998,16 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         return $agentStepConfirmation;
     }
 
+    /** @var int How many of a conversation's newest steps a chat transcript reads to join its approval cards */
+    public const int MAXIMUM_CHAT_CARD_STEPS = 200;
+
     /**
-     * The steps of a conversation whose approval card was posted as `$cardMessageId` on the connection (the chat
-     * transcript joins a card row with its step); null when none.
+     * The newest steps of a conversation ({@see self::MAXIMUM_CHAT_CARD_STEPS}, newest first), read with the rights
+     * lifted for a reader that only looks: the chat transcript reads them once and joins every approval card with its
+     * step ({@see self::findStepOfChatCard()}).
      */
-    public function findStepOfChatCard(int $aiConversationId, int $agentConnectionId, string $cardMessageId): ?AgentStepConfirmation
+    public function findNewestStepsOfConversationIgnoringRights(int $aiConversationId): AgentStepConfirmations
     {
-        if ($cardMessageId === '') {
-            return null;
-        }
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $repository = AgentStepConfirmations::getRepoClassInstance();
@@ -1014,12 +1015,33 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             $queryBuilder = $repository::createQueryBuilder(true);
             $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', $aiConversationId)
                 ->orderBy("$alias.id", 'DESC')
-                ->setMaxResults(200);
+                ->setMaxResults(static::MAXIMUM_CHAT_CARD_STEPS);
             $agentStepConfirmations = $repository->find($queryBuilder, false);
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
-        foreach ($agentStepConfirmations?->getElements() ?? [] as $agentStepConfirmation) {
+        return $agentStepConfirmations instanceof AgentStepConfirmations ? $agentStepConfirmations : AgentStepConfirmations::newInstance();
+    }
+
+    /**
+     * The step of a conversation whose approval card was posted as `$cardMessageId` on the connection (the chat
+     * transcript joins a card row with its step), among `$newestStepsOfConversation` when the caller read them already
+     * ({@see self::findNewestStepsOfConversationIgnoringRights()}), else read here; null when none.
+     */
+    public function findStepOfChatCard(
+        int $aiConversationId,
+        int $agentConnectionId,
+        string $cardMessageId,
+        ?AgentStepConfirmations $newestStepsOfConversation = null
+    ): ?AgentStepConfirmation {
+        if ($cardMessageId === '') {
+            return null;
+        }
+        $newestStepsOfConversation ??= $this->findNewestStepsOfConversationIgnoringRights($aiConversationId);
+        foreach ($newestStepsOfConversation->getElements() as $agentStepConfirmation) {
+            if (($agentStepConfirmation->aiConversationId ?? null) !== $aiConversationId) {
+                continue;
+            }
             $chatCard = $agentStepConfirmation->chatCard ?? null;
             if ($chatCard !== null && $chatCard->agentConnectionId === $agentConnectionId && $chatCard->messageId === $cardMessageId) {
                 return $agentStepConfirmation;
