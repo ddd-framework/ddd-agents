@@ -1,76 +1,56 @@
-# Knowledge check 0.41.1
+# Knowledge check 0.41.2
 
-Version: 0.41.1
-Since: v0.41.0
+Version: 0.41.2
+Since: v0.41.1
 
-A patch release: an `ImageGallery` tile's edge is a role of its own (`--agents-gallery-tile-edge`, slot
-`image-gallery-tile`); a background job is named by its label in every notice the model may pass on to the owner (the
-number stays where a tool needs it); `MiddleEllipsisText` keeps the space at its cut. Additive only (one public method,
-one `/widgets` export, one text key replaced); no schema change.
+A patch release: a canvas body on a phone reports one icon button for the top row beside "…"
+(`useCanvasActions(actions, { primaryIconAction })`). Additive only (two `/renderer` types, one optional member of
+`CanvasHeadReport`, an optional second argument); no PHP, no schema, no text key.
 
 ## Changelog entries
 
-- **Added (web): the role `--agents-gallery-tile-edge` and `data-slot="image-gallery-tile"` on every `ImageGallery` tile** (`IMAGE_GALLERY_TILE_SLOT`, `/widgets`). The role is the tile's 1 px edge; unset it is `--agents-brd-gl` as before, `transparent` drops the line and keeps the tile's size; the selected tile keeps its CTA edge and ring. A host can now restyle the tile alone instead of `--agents-brd-gl`, which changes every border of the chat. — `ddd-module-agents-widgets-specialist` › interaction-contracts.md (roles table: role, slot, constant), routing row in SKILL.md; web/README.md (design-language roles table)
-- **Changed: a background job is named by its label, never by its number, in every notice the model may pass on to the owner.** The end notification reads `Background job «site download dl-38 of example.com» SUCCEEDED (…)` (was `Background job #18 «…»`), a wake-up that rang `Wake-up (set 10 min ago): <note>` (was `Wake-up #14 …`), the "Still running:" line of a run-end or job-end notification and the state note `Running in the background: «…» (95 s)` name each job by its label (new `AgentBackgroundJob::buildNameWithoutNumber()`; `«<kind>»` for a job without a label). The number stays where it is the argument of `stop_background_job`: the status report of `check_delegations`, the answers of `stop_background_job` and `wake_me`, the detached tool answer ("Still running in the background as job #12", which `mgamadeus/ddd-agent-sandbox` reads), and the trace's step facts. Stored notification rows keep their text. — `ddd-module-agents-autonomy-specialist` › background-jobs.md (entity helpers: `buildName()` with the number only where a stop is offered, `buildNameWithoutNumber()`, `buildStillRunningName()`; the notice example and head lines); `ddd-module-agents-context-specialist` › what-the-model-sees.md (the `[SIGNAL:background-work]` state note)
-- **Changed (web): the owner's line of a running background job** (`RunningBackgroundJobLines`) shows the job's label and its clock without "Background job #12"; the Stop button's accessible name is "Stop the background job %name%" (new text key, replaces "Stop background job #%number%"). The number stays in `data-background-job-id`. — web/README.md (background jobs paragraph: label, accessible name, `data-background-job-id`); `ddd-module-agents-observability-specialist` › web-trace-exports.md (`RunningBackgroundJobLines` row, pass)
-- **Fixed (web): `MiddleEllipsisText` keeps the space at its cut.** A name whose cut falls on a space ("Events & flyers") read "Events& flyers": the start part dropped its trailing space as a flex item. The whitespace at the cut is now one non-breaking space of the part, so the ellipsis is measured with it. — web/README.md ("The chat on a phone": `MiddleEllipsisText`, pass); `ddd-module-agents-widgets-specialist` › chat-window-parts.md names the component (unchanged, behaviour only)
+- **Added (web): one icon button of the canvas body beside "…" on the phone canvas's top row.** `useCanvasActions(actions, { primaryIconAction })` takes an optional `CanvasPrimaryIconAction` (`icon`, `label`, `onSelect`, `testId`, `disabled?`; new types `CanvasPrimaryIconAction` and `CanvasActionsOptions` in `/renderer`). It is drawn as the same 40 px round control as "…" (44 px target), named and titled by `label`, with `data-testid` = `testId` and `data-canvas-primary-icon-action`. Wider windows draw nothing new. The new member `CanvasHeadReport.setPrimaryIconAction` is optional, so a host's own `CanvasHeadContext` provider keeps compiling; callers of `useCanvasActions(actions)` are unchanged. The shape follows `CanvasAction`: a host passes `onSelect` and `disabled` (not `onClick` / `isDisabled`). — `ddd-module-agents-widgets-specialist` › chat-window-parts.md (the phone canvas bullet: types, placement, size, accessible name, test id, stable object, desktop, optional report member), routing row in SKILL.md; web/README.md ("The chat on a phone": Canvas row, the icon button paragraph with an example, the adoption line)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentBackgroundJob::buildNameWithoutNumber()` | src/Domain/AI/Entities/Conversations/BackgroundJobs/AgentBackgroundJob.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/background-jobs.md |
-| `IMAGE_GALLERY_TILE_SLOT` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/interaction-contracts.md |
+| `CanvasActionsOptions` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `CanvasPrimaryIconAction` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by the ingesting session, which did not build the host's change (built in an application session and handed
-over as a patch), checked against the code (`git diff v0.41.0..HEAD`). The `MiddleEllipsisText` fix was added in this
-session on request; its entry was checked against the code like the rest. `CHANGELOG.md`: only `## Unreleased`
-changed.
+Done by the ingesting session, which did not build the change (built in an application session and handed over as a
+patch), checked against the code (`git diff v0.41.1..HEAD`). `CHANGELOG.md`: only `## Unreleased` changed.
 
 - Review of the change:
-  - Conventions: no `private` / `final`, `strict_types` kept, no array surface; the new method is public and
-    descriptive (`buildNameWithoutNumber()`). `data-slot` and the role follow the composer-tiles pattern
-    (`ATTACHED_FILES_COMPOSER_TILES_SLOT`, an optional `--agents-*` role with the old value as fallback); the role is in
-    the design-language roles spec, unset it compiles to the old border. i18n: `i18n-keys.json` regenerated, `--check`
-    fresh; the old key "Stop background job #%number%" had no other user and no translation catalogue in the package.
-  - The model can still stop and wake a job: `stop_background_job` takes the number and points to `check_delegations`,
-    whose report keeps `#N` (`DelegationStatusReport` uses `buildName()`); the detached tool answer ("Still running in
-    the background as job #N"), the answers of `stop_background_job` and `wake_me` (set, refusal beside a running job,
-    the list of open wake-ups) keep the number. Only the end notice (the job has ended), the "Still running:" line and
-    the state note lost it.
-  - Texts the handoff left to the maintainer, decided conservatively (all model-facing tool answers, the number is the
-    argument a follow-up call may need): `AgentToolCallBackgroundJobsService::DUPLICATE_CALL_ANSWER`,
-    `STOPPED_IN_WINDOW_ANSWER`, `TURN_DIED_IN_WINDOW_ANSWER`, the `wait_for_sub_agents` answer ("Waiting for background
-    job #14 …") and the refused owner report of a scheduled run ("Not sent: background job #12 still runs") keep the
-    number. The trace's step facts and the admin step dialog keep it (detail view).
-  - Other packages: `mgamadeus/ddd-agent-sandbox` parses only the detached answer's prefix and builds its own texts
-    with `buildName()` (unchanged; the empty-label case now reads `#12 «<kind>»` instead of `#12 «»`); no range change
-    needed (its constraint covers `<0.42.0`). `mgamadeus/ddd-clouddrive` reads none of these texts.
-    `mgamadeus/ddd-agent-browser` already names a download by `dl-N` in its own answers; the handoff's follow-up for it
-    is done there.
-  - Web: an unlabelled job shows "Background job" and its Stop reads "Stop the background job Background job"; the
-    server always sends a label (a provider's label or the kind), so this stays as it is.
-- Skills new or updated, their `description` triggers: no new skill, no description change. The widgets routing row
-  names the gallery tile edge role and slot; the descriptions already route "takes the host's look (--agents-* roles)"
-  and "background jobs".
-- References and READMEs updated: autonomy › background-jobs.md; context › what-the-model-sees.md; widgets ›
-  interaction-contracts.md, SKILL.md; observability › web-trace-exports.md (pass); web/README.md (roles table,
-  background jobs paragraph, `MiddleEllipsisText` (pass)).
+  - Conventions: the handoff's shape used `onClick` / `isDisabled`; the neighbouring `CanvasAction` uses `onSelect` /
+    `disabled`. Aligned in a follow-up commit (types, pane, specs, story, README, skill reference, changelog), so a
+    body passes one action shape; the changelog names the shape the host must use. `icon` is required here (an icon
+    button has nothing else to show), optional on `CanvasAction`. `public-api.json` lists both new types under
+    `./renderer`; `check-package` is green.
+  - Accessibility: `label` is `aria-label` and `title`; the glyph sits in an `aria-hidden` span; the button reuses
+    `phoneRoundControl` (40 px round, 44 px target through its `::before`, focus ring) and gains a `:disabled` rule
+    (opacity 0.5, default cursor) like `phoneAction`; a disabled button leaves the canvas focus trap
+    (`button:not([disabled])`).
+  - Backward compatibility: `useCanvasActions(actions)` with one argument reports `null` for the icon action;
+    `CanvasHeadReport.setPrimaryIconAction` is optional, so a host's own `CanvasHeadContext` provider compiles and
+    ignores the button (covered by `_canvas-head-context.spec.tsx`). Wide windows draw nothing new.
+  - The story file (`_CanvasPane.stories.tsx`) is outside the typecheck like the package's existing story; checked by
+    a one-off `tsc`: only the absent Storybook modules are unresolved, no shape error.
+  - No sandbox range change: web only, no backend contract touched.
+- Skills new or updated, their `description` triggers: no new skill, no description change. The widgets description
+  already routes "phoneLayout" and "runs on a phone"; its routing row names `useCanvasActions` › `primaryIconAction`.
+- References and READMEs updated: widgets › chat-window-parts.md, SKILL.md (routing row); web/README.md ("The chat on a
+  phone").
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched skills,
-  READMEs and `src` for "Background job #12", "Wake-up #14 (", "Running in the background: #", "Stop background job":
-  the remaining hits are the texts that keep the number on purpose (stop and wake_me answers, the detached answer, the
-  tool-call job answers) and earlier CHANGELOG entries.
+  READMEs and the changelog for `primaryIconAction`, `CanvasPrimaryIconAction`, `onClick`, `isDisabled`: no text names
+  the handoff's member names any more except the changelog's "not `onClick` / `isDisabled`". No other package links to
+  the canvas head.
 - Standards (`ddd-standards`): no token, secret, setting or foreign input touched. Nothing to send back.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Style the ImageGallery tile border." / "Remove the border of the gallery tiles only." →
-    `ddd-module-agents-widgets-specialist` (description: "takes the host's look (--agents-* roles)"; routing row ›
-    interaction-contracts.md): `--agents-gallery-tile-edge: transparent`, selector `[data-slot="image-gallery-tile"]`
-    (`IMAGE_GALLERY_TILE_SLOT` from `/widgets`).
-  - "The background job notice shows #12 and the agent tells the owner 'Job #18'." →
-    `ddd-module-agents-autonomy-specialist` (description: background jobs) › background-jobs.md: notices use
-    `buildNameWithoutNumber()`; the provider puts its own reference into the label.
-  - "How does the agent stop a job when the state note has no number?" → autonomy › background-jobs.md (the agent's
-    tools: `check_delegations` lists `#N`, `stop_background_job {job}`).
-  - "A file name cut in the middle loses its space." → web/README.md "The chat on a phone" (`MiddleEllipsisText`).
+  - "Put a search magnifier next to the … in the phone canvas header." → `ddd-module-agents-widgets-specialist`
+    (description: "runs on a phone", "phoneLayout"; routing row › chat-window-parts.md):
+    `useCanvasActions(actions, { primaryIconAction: { icon, label, onSelect, testId } })`, a `useMemo`'d object.
+  - "My spec's own CanvasHeadContext provider stops compiling after the update." → same skill › chat-window-parts.md:
+    `setPrimaryIconAction` is optional on `CanvasHeadReport`; a provider without it keeps compiling.
