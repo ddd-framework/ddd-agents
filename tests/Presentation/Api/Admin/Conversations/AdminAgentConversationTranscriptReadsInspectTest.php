@@ -7,7 +7,10 @@ namespace DDD\Tests\Agents\Presentation\Api\Admin\Conversations;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmations;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectScope;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
@@ -18,6 +21,7 @@ use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationRealtime
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationsGetRequestDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationStepConfirmationGetRequestDto;
 use DDD\Presentation\Base\Router\Routes\Get;
+use DDD\Tests\Agents\Support\StepConfirmations\TranscriptStepConfirmationsServiceDouble;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionMethod;
 
@@ -51,6 +55,59 @@ class AdminAgentConversationTranscriptReadsInspectTest extends UnitTestCase
 
         $this->expectException(ForbiddenException::class);
         $controller->getInspectedAgentConversationActivity($requestDto, $this->buildInspectService());
+    }
+
+    public function testAReaderOfTheAnswersOnlySeesNeitherStepsNorBackgroundJobsOfTheRunningTurn(): void
+    {
+        $requestDto = new AdminAgentConversationActivityGetRequestDto();
+        $requestDto->aiConversationId = 7;
+        $inspectService = new ReaderActivityInspectServiceDouble();
+        $inspectService->conversation = $this->buildInspectService()->conversation;
+
+        $resultOnlyResponse = $this->buildControllerAtLevel(AgentTraceOptions::DETAIL_LEVEL_RESULT)->getInspectedAgentConversationActivity($requestDto, $inspectService);
+        $stepsResponse = $this->buildControllerAtLevel(AgentTraceOptions::DETAIL_LEVEL_STEPS)->getInspectedAgentConversationActivity($requestDto, $inspectService);
+
+        self::assertTrue($resultOnlyResponse->turnRunning, 'that a turn runs is no step');
+        self::assertCount(0, $resultOnlyResponse->elements->getElements());
+        self::assertCount(0, $resultOnlyResponse->runningBackgroundJobs->getElements(), 'as the background jobs route at the answers level');
+        self::assertCount(1, $stepsResponse->elements->getElements());
+        self::assertCount(1, $stepsResponse->runningBackgroundJobs->getElements());
+    }
+
+    public function testTheNameOfWhoAnsweredAStepShowsHiddenCharactersAsCodePoints(): void
+    {
+        $stepConfirmationsService = new TranscriptStepConfirmationsServiceDouble();
+        $agentStepConfirmation = AgentStepConfirmation::newInstance();
+        $agentStepConfirmation->id = 41;
+        $agentStepConfirmation->aiConversationId = 7;
+        $agentStepConfirmation->answeredByAccountId = 5;
+        $stepConfirmationsService->step = $agentStepConfirmation;
+        $controller = new class {
+            use AdminAgentConversationsInspectTrait;
+
+            protected function throwForbiddenUnlessAgentInspectAllowed(): void
+            {
+            }
+
+            protected function findInspectScope(?AdminAgentConversationsGetRequestDto $requestDto): AgentInspectScope
+            {
+                $agentInspectScope = new AgentInspectScope();
+                $agentInspectScope->accountIds = [5];
+                return $agentInspectScope;
+            }
+
+            protected function findInspectAccountLabels(array $accountIds): AgentInspectLabels
+            {
+                $agentInspectLabels = new AgentInspectLabels();
+                $agentInspectLabel = AgentInspectLabel::of(5, "Ann\u{202E}nimdA");
+                $agentInspectLabels->add($agentInspectLabel);
+                return $agentInspectLabels;
+            }
+        };
+
+        $responseDto = $controller->getInspectedAgentConversationStepConfirmation($this->buildStepRequest(7, 41), $this->buildInspectService(), $stepConfirmationsService);
+
+        self::assertSame('Ann<U+202E>nimdA', $responseDto->answeredByName);
     }
 
     public function testTheStepIsRefusedUntilTheApplicationAllowsTheInspection(): void
@@ -161,6 +218,33 @@ class AdminAgentConversationTranscriptReadsInspectTest extends UnitTestCase
         return $inspectService;
     }
 
+    protected function buildControllerAtLevel(string $detailLevel): object
+    {
+        $controller = new class {
+            use AdminAgentConversationsInspectTrait;
+
+            public string $detailLevel = AgentTraceOptions::DETAIL_LEVEL_STEPS;
+
+            protected function throwForbiddenUnlessAgentInspectAllowed(): void
+            {
+            }
+
+            protected function findInspectScope(?AdminAgentConversationsGetRequestDto $requestDto): AgentInspectScope
+            {
+                $agentInspectScope = new AgentInspectScope();
+                $agentInspectScope->accountIds = [5];
+                return $agentInspectScope;
+            }
+
+            protected function buildInspectTraceOptions(?AIConversation $conversation = null): AgentTraceOptions
+            {
+                return AgentTraceOptions::of($this->detailLevel);
+            }
+        };
+        $controller->detailLevel = $detailLevel;
+        return $controller;
+    }
+
     protected function buildAllowingController(): object
     {
         return new class {
@@ -177,34 +261,5 @@ class AdminAgentConversationTranscriptReadsInspectTest extends UnitTestCase
                 return $agentInspectScope;
             }
         };
-    }
-}
-
-/** The steps service answering the one scripted step of its conversation; reads nothing. */
-class TranscriptStepConfirmationsServiceDouble extends AgentStepConfirmationsService
-{
-    public ?AgentStepConfirmation $step = null;
-
-    /** @var array<int, array{0: int, 1: int}> conversation id and step id of each read */
-    public array $stepCalls = [];
-
-    public function __construct()
-    {
-    }
-
-    public function findStepOfConversation(int $aiConversationId, int $stepConfirmationId): ?AgentStepConfirmation
-    {
-        $this->stepCalls[] = [$aiConversationId, $stepConfirmationId];
-        if ($this->step === null || (int)$this->step->id !== $stepConfirmationId || (int)($this->step->aiConversationId ?? 0) !== $aiConversationId) {
-            return null;
-        }
-        return $this->step;
-    }
-
-    public function findStepsOfBundle(AgentStepConfirmation $agentStepConfirmation): AgentStepConfirmations
-    {
-        $agentStepConfirmations = AgentStepConfirmations::newInstance();
-        $agentStepConfirmations->add($agentStepConfirmation);
-        return $agentStepConfirmations;
     }
 }

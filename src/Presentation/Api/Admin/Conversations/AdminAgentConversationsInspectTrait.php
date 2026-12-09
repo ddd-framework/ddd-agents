@@ -35,6 +35,7 @@ use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationBackgroundJobsGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationActivityGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationActivityGetResponseDto;
@@ -734,7 +735,8 @@ trait AdminAgentConversationsInspectTrait
         if ($answeredByAccountId !== null) {
             foreach ($this->findInspectAccountLabels([$answeredByAccountId])->getElements() as $accountLabel) {
                 if ($accountLabel->id === $answeredByAccountId && $accountLabel->label !== '') {
-                    $responseDto->answeredByName = $accountLabel->label;
+                    // a label people read: text-direction and invisible characters shown as code points
+                    $responseDto->answeredByName = UnsafeNameCharacters::escapeUnsafeNameCharacters($accountLabel->label);
                 }
             }
         }
@@ -772,7 +774,7 @@ trait AdminAgentConversationsInspectTrait
      * What the inspected conversation's running turn is doing, read-only: the step lines of the turn (the line the
      * owner's chat narrated where it did, else the step in words; never a narrator call, so looking costs no model
      * call), whether the turn runs, the background jobs whose end is not reported yet. The same answer as the owner's
-     * activity read; no Stop. Empty lines when the inspector reads the answers only.
+     * activity read; no Stop. No lines and no jobs when the inspector reads the answers only.
      *
      * @param AdminAgentConversationActivityGetRequestDto $requestDto
      * @param AgentConversationInspectService $agentConversationInspectService
@@ -796,8 +798,10 @@ trait AdminAgentConversationsInspectTrait
         $responseDto = new AIConversationActivityGetResponseDto();
         $responseDto->turnMessageId = $readerActivity->turnMessageId;
         $responseDto->turnRunning = $readerActivity->turnRunning;
-        $responseDto->elements = $this->buildInspectTraceOptions($conversation)->isResultOnly() ? new AgentActivityLines() : $readerActivity->elements;
-        $responseDto->runningBackgroundJobs = $readerActivity->runningBackgroundJobs;
+        // a reader of the answers only sees neither the steps nor the background jobs (as the background jobs route)
+        $isResultOnly = $this->buildInspectTraceOptions($conversation)->isResultOnly();
+        $responseDto->elements = $isResultOnly ? new AgentActivityLines() : $readerActivity->elements;
+        $responseDto->runningBackgroundJobs = $isResultOnly ? AgentBackgroundJobs::newInstance() : $readerActivity->runningBackgroundJobs;
         return $responseDto;
     }
 

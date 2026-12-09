@@ -28,6 +28,7 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionChatChannelConversationsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionChatConversationGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionChatConversationGetResponseDto;
@@ -149,7 +150,8 @@ trait AdminAgentConnectionChatConversationsTrait
         if ($answeredByAccountId !== null) {
             foreach ($this->findChatConversationAccountLabels([$answeredByAccountId])->getElements() as $accountLabel) {
                 if ($accountLabel->id === $answeredByAccountId && $accountLabel->label !== '') {
-                    $responseDto->answeredByName = $accountLabel->label;
+                    // a label people read: text-direction and invisible characters shown as code points
+                    $responseDto->answeredByName = UnsafeNameCharacters::escapeUnsafeNameCharacters($accountLabel->label);
                 }
             }
             $responseDto->answeredVia = $this->getChatConversationsServiceOfEndpoints()->findAnswerWayOfStep($agentConnectionThread, $agentStepConfirmation);
