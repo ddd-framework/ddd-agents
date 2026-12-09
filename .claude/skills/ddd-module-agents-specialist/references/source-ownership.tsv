@@ -123,6 +123,7 @@ config/app/AI/accountRights.php	entry
 src/Domain/AI/**/WebSearch/**	tools
 src/Presentation/Mcp/Client/Agents/AgentWebSearchMCPPackage.php	tools
 src/Domain/AI/**/Drives/**	tools
+src/Domain/AI/**/Storage/**	tools
 src/Domain/AI/**/Documents/**	tools
 config/app/AI/documents.php	tools
 config/app/AI/drives.php	tools

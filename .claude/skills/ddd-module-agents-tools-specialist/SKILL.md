@@ -168,6 +168,17 @@ the consent question `copyFiles` asks it for the sources the save would refuse a
 the flow rule; `AgentDriveSaveRefusals`) — those are refused lines and never put to the owner, and the consent names
 only the rest.
 
+**Storage facts (`describeStorage`, skill `Agent.Storage`, package `agent.storage`).** Every module that keeps files
+states its places through `DDD\Domain\AI\Services\Storage\AgentStorageFactsProvider` (tag
+`ai.agent_storage_facts_provider`), read from its LIVE configuration, never written into a skill: an
+`AgentStoragePlace` names location, what it holds, lifetime (`lifetimeDays` null = kept until someone deletes it),
+scan, hidden, who cleans up and, for a folder of the own drive, `drivePathPrefix`. A place whose files live as a drive
+folder (a sandbox zone of a drive workspace, the browser's web root) sets `lifetimeFromDrivePath` instead of a lifetime:
+`AgentStoragePlaces::resolveLifetimesFromDrivePaths()` copies the drive place's facts. `AgentStorageFactsService`
+collects them (`buildStorageDescription()` for the tool, `describeStoredUnder($folderPath)` for a store's answer:
+`Stored under X/: lives …`). The package is available while one provider is registered; ddd-clouddrive (system
+folders, trash, versions), ddd-agent-sandbox (zones) and ddd-agent-browser (web root) ship providers.
+
 File sources: every `DDD\Domain\Common\Services\Files\FileSource` of the application (Core port, tag
 `ddd.file_source`: a media library, the attachments of a ticket) is reachable by its reference `<source>/<id>`
 (`images/901`) in the same tools, through the adapter store `files` (`FileSourcesAgentDriveStoreService`; no mounts, no

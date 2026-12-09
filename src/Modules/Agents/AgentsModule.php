@@ -20,7 +20,7 @@ use Ratchet\Client\Connector;
  * - `DDD\Domain\AI\Entities\AgentSpaces\`, `…\Entities\ClientTools\`, `…\Entities\Connections\`, `…\Entities\Conversations\`, `…\Entities\Discovery\`, `…\Entities\Documents\`,
  *   `…\Entities\Drives\`, `…\Entities\Environment\`,
  *   `…\Entities\Evals\`, `…\Entities\Files\`, `…\Entities\Installation\`, `…\Entities\MCPPackages\`, `…\Entities\Mandates\`, `…\Entities\Models\CustomerSelection\`,
- *   `…\Entities\RecordedRuns\`, `…\Entities\Skills\`, `…\Entities\SystemHealth\`, `…\Entities\Texts\Embeddings\`, `…\Entities\Voice\`,
+ *   `…\Entities\RecordedRuns\`, `…\Entities\Skills\`, `…\Entities\Storage\`, `…\Entities\SystemHealth\`, `…\Entities\Texts\Embeddings\`, `…\Entities\Voice\`,
  *   `…\Entities\WebSearch\`;
  * - `DDD\Domain\AI\Exceptions\Connections\`, `…\Exceptions\Conversations\`, `…\Exceptions\Evals\`, `…\Exceptions\Texts\Embeddings\`, `…\Exceptions\Voice\`;
  * - `DDD\Domain\AI\Interfaces\`, `DDD\Domain\AI\MessageHandlers\`;
@@ -31,7 +31,7 @@ use Ratchet\Client\Connector;
  *   `…\Repo\DB\AgentSpaces\`, `…\Repo\DB\Connections\`, `…\Repo\DB\Conversations\`, `…\Repo\DB\Evals\`, `…\Repo\DB\Mandates\`, `…\Repo\DB\Voice\`;
  * - `DDD\Domain\AI\Services\AgentSpaces\`, `…\Services\ClientTools\`, `…\Services\Connections\`, `…\Services\Conversations\`, `…\Services\Decisions\`, `…\Services\Documents\`,
  *   `…\Services\Drives\`, `…\Services\Eval\`, `…\Services\Files\`, `…\Services\Installation\`, `…\Services\Mandates\`,
- *   `…\Services\Skills\`, `…\Services\SystemHealth\`, `…\Services\SystemPrompts\`, `…\Services\Texts\Embeddings\`, `…\Services\Voice\`,
+ *   `…\Services\Skills\`, `…\Services\Storage\`, `…\Services\SystemHealth\`, `…\Services\SystemPrompts\`, `…\Services\Texts\Embeddings\`, `…\Services\Voice\`,
  *   `…\Services\WebSearch\`;
  * - `DDD\Modules\Agents\`, `DDD\Presentation\Api\Admin\Connections\` and `DDD\Presentation\Api\Public\Connections\`
  *   (the connection endpoints), `DDD\Presentation\Api\Admin\Voice\` (the admin list of calls),
@@ -83,6 +83,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Entities\\Models\\CustomerSelection\\',
         'DDD\\Domain\\AI\\Entities\\RecordedRuns\\',
         'DDD\\Domain\\AI\\Entities\\Skills\\',
+        'DDD\\Domain\\AI\\Entities\\Storage\\',
         'DDD\\Domain\\AI\\Entities\\SystemHealth\\',
         'DDD\\Domain\\AI\\Entities\\Texts\\Embeddings\\',
         'DDD\\Domain\\AI\\Entities\\Voice\\',
@@ -122,6 +123,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Services\\Installation\\',
         'DDD\\Domain\\AI\\Services\\Mandates\\',
         'DDD\\Domain\\AI\\Services\\Skills\\',
+        'DDD\\Domain\\AI\\Services\\Storage\\',
         'DDD\\Domain\\AI\\Services\\SystemPrompts\\',
         'DDD\\Domain\\AI\\Services\\SystemHealth\\',
         'DDD\\Domain\\AI\\Services\\Texts\\Embeddings\\',
@@ -225,6 +227,8 @@ class AgentsModule extends DDDModule
             // AgentConnections: connections, adapters, the gate, approvals, inbound (the tools, routes, handlers and the
             // settled-turn listener fetch them)
             'DDD\\Domain\\AI\\Services\\Connections\\',
+            // the agent's knowledge of its own storage: the facts of every package (describeStorage and the stores' answers fetch it)
+            'DDD\\Domain\\AI\\Services\\Storage\\',
             'DDD\\Presentation\\Mcp\\Services\\',
         ];
     }

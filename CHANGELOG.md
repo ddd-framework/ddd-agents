@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- feat(storage): the agent's knowledge of its own storage. New port `AgentStorageFactsProvider` (tag
+  `ai.agent_storage_facts_provider`): every module that keeps files states its places (`AgentStoragePlace`: location,
+  what it holds, lifetime, `lifetimeDays`, scan, hidden, who cleans up, `drivePathPrefix`) from its LIVE configuration,
+  never from numbers in a skill. A place whose files live as a folder of the own drive names `lifetimeFromDrivePath`
+  and takes that drive place's facts (`AgentStoragePlaces::resolveLifetimesFromDrivePaths()`). `AgentStorageFactsService`
+  collects them: `buildStorageDescription()` and `describeStoredUnder($folderPath)` (`Stored under X/: lives …`) for the
+  answers of storing tools. New package `agent.storage` (`AgentStorageMCPPackage`, tool `describeStorage`, a parallel-safe
+  read, available while one provider is registered) and skill `Agent.Storage` (where files live, how long, scan, cleanup;
+  planning work over many files: list first, fetch only what is needed, keep what must stay in its record). Package
+  binding: `'Agent.Storage' => [AgentStorageMCPPackage::class]`; a host binds the package beside its file skills too.
+  Owned and public service namespaces `DDD\Domain\AI\Entities\Storage\`, `DDD\Domain\AI\Services\Storage\`.
+
 ## 0.44.1
 
 - **Fixed: the voice never claims to see the caller.** Every voice briefing now ends with the new prompt
