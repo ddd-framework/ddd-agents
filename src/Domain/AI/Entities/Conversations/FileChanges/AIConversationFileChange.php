@@ -27,8 +27,9 @@ use Symfony\Component\Validator\Constraints\NotNull;
  *
  * Append-only and written beside the tool call, never inside it: recording must not fail or slow the call that
  * already changed the file ({@see AIConversationFileChangesService::recordFileChange()} is fail-open). The row belongs
- * to its conversation (ON DELETE CASCADE) and is read with the conversation's rights. Never loaded into the model
- * context.
+ * to its conversation (ON DELETE CASCADE), is deleted after `AI.fileChanges.retentionDays` by
+ * {@see AIConversationFileChangesService::purgeOlderThanDays()} and is read with the conversation's rights. Never loaded
+ * into the model context.
  *
  * The version ids of a sandbox change ({@see $driveNodeId}, {@see $driveFileVersionId},
  * {@see $previousDriveFileVersionId}) are unknown while the file sits uncommitted in the workspace; the commit of the

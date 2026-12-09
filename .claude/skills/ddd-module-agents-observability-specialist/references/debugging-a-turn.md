@@ -151,7 +151,9 @@ view and the runs — no restore or rollback reads these rows).
 
 Reads: `findOfConversation()`, `findOfConversationTree()`, `findOfToolCallMessageIds()` under the reader's rights,
 `readFullDiff()` for the whole diff. A host that deletes conversations calls `eraseStoredDiffsOfConversationIds()`
-before the rows go; the eval purge does.
+before the rows go; the eval purge does. Rows of kept conversations go by age: `app:agent:file-changes-purge`
+(`AIConversationFileChangesService::purgeOlderThanDays()`, a daily cron of the host) reads the diff keys of a batch,
+deletes the rows and erases the diffs after them.
 
 ## Trace log lines
 
