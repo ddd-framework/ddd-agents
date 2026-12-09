@@ -398,8 +398,11 @@ The package ships no React component for the two widgets (the npm package render
   `AdminAgentConnectionsTrait`, show the purpose dialog for a new connection (it is not used until its person chooses),
   and name accounts and spaces through the hooks `AgentConnectionsService::describeAccount()`,
   `AgentConnectionsService::describeAgentSpace()` and `AgentConnectionsService::describeAgentSpaceMembers()` (defaults
-  "Account #<id>", "Space #<id>", nothing). Rules and routes: `ddd-module-agents-tools-specialist` › agent-connections,
-  "Permissions management".
+  "Account #<id>", "Space #<id>", nothing). The web host sets `viewerAccountId` in the agents environment (the
+  permission widgets tell the owner's own cards by it). A personal connection released to a space acts there at most
+  "… with approval", also an ACCOUNT_GRANTED row of before: a shared team account that should keep acting by rule gets
+  the purpose TEAM. Call `AgentConnectionInboundService::injectReadAlongSignalIntoThread()` (the old entry is
+  protected). Rules and routes: `ddd-module-agents-tools-specialist` › agent-connections, "Permissions management".
 - **A settled-turn listener's own recovery.** `DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener` swallows a throw; a listener
   whose work must not be lost needs a pass of its own (for example in the owed-work command).
 

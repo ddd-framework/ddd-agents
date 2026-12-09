@@ -1,63 +1,116 @@
-# Knowledge check 0.46.2
+# Knowledge check 0.47.0
 
-Version: 0.46.2
-Since: v0.46.1
+Version: 0.47.0
+Since: v0.46.2
 
 ## Changelog entries
 
-- fix(connections): the agent's answer read along in another person's conversation of a chat thread (`AgentConnectionInboundService::injectReadAlongSignal()`) is written past the rights of the account whose turn posted it, for that one signal row only (snapshot and restore around `injectSignal()`). Before, a second person's running thread in the same channel made the record of the posted answer fail ("no permission to update or create AIConversationMessage"): the answer stayed owed and was posted again after the next turn, and the step card under it was never posted. — `ddd-module-agents-tools-specialist` › references/slack-colleague-mode.md › "How a message is handled", bullet "Read along" (rights sentence added in this pass: only the `injectSignal()` write is lifted, restored in `finally`, the screening stays under the caller's rights, the targets are the running conversations of `AgentConnectionInboundService::findRunningThreadsOfExternalThread()`).
+- feat(connections)!: permissions management of the connections. — `ddd-module-agents-tools-specialist` ›
+  references/agent-connections.md › "Permissions management (since 0.47.0)", per part:
+  - Purpose (`AgentConnection::$purpose`, `AgentConnection::PURPOSE_PENDING`, a row of before follows its ownership,
+    `AgentConnectionsService::findPurposeOfConnection()`, `AgentConnectionsService::isPurposeChoicePending()`) — "Purpose".
+  - Presets (`AgentConnectionsConfiguration::getPurposePreset()`, `purposePresets`), purpose change and its preview,
+    revert through the purpose flow — "Presets", "History and revert".
+  - The personal cap (`AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE`) — "The personal cap" (this pass:
+    a release of before at SEND_BY_RULE asks for a yes now, TEAM for a shared team account) and "Share ceilings"
+    (this pass: the effective level names the cap).
+  - Approver rule (`approverRule`, `isOnlyTheConnectionOwnerApproving()`) — "Who approves".
+  - The owner's explicit request (`AgentConnectionAccess::KIND_OWNER_REQUEST`, `ownerRequestAllowed`,
+    `confirmsInDirectMessage`, `mayUseOnOwnerRequest()`) — "The owner's explicit request".
+  - Main connection of the released space, history (`AgentConnectionPermissionChange`, failed write to the issues log)
+    — "Presets", "History and revert".
+  - Services, the tool `proposeConnectionPermission`, `AdminAgentConnectionPermissionsTrait`, host hooks
+    `describeAccount()`, `describeAgentSpace()`, `describeAgentSpaceMembers()` — "Refusals and proposals", "Routes",
+    "Host hooks of the permission screens", "Value objects"; the model side in the agent skill
+    `config/app/AI/Skills/Agent/Connections/Overview.md`.
+  - Read boundaries, `MailLabelsAgentConnectionAdapter`, `isListAvailable` — "Read boundaries".
+  - Chat widgets `ConnectionPermissionRefusal`, `ConnectionReleaseApproval`, `ConnectionStepOutcome`, `onOwnerRequest` —
+    `ddd-module-agents-widgets-specialist` › references/widget-classes-and-wire-names.md, the widgets' own `.md` files.
+  - Slack cards (`AgentConnectionChatPermissionCardsService`, `AgentConnectionThreadMessage::MARKER_PERMISSION_CARD_ANSWERED`,
+    seven days) — "Slack permission cards"; slack-colleague-mode.md.
+  - Web views of `@mgamadeus/ddd-agents/admin` — `ddd-module-agents-specialist` › references/admin-exports.md
+    (this pass: the cross-skill link replaced by a skill reference, it failed the skill-format contract test).
+  - Data step `app:agent:connections:backfill-purposes` — `ddd-module-agents-observability-specialist` ›
+    references/console-commands.md; agent-connections.md; host-duties.md.
+  - Host duties and DDL — `ddd-module-agents-specialist` › references/host-duties.md (this pass: `viewerAccountId`, the
+    cap on released personal rows of before with TEAM as the way out, the protected `injectReadAlongSignal()`).
+- fix(connections): read-along entry takes the reading thread
+  (`AgentConnectionInboundService::injectReadAlongSignalIntoThread()`) — `ddd-module-agents-tools-specialist` ›
+  references/slack-colleague-mode.md › "Read along".
 
 ## New symbols
 
-None: no public symbol is new since v0.46.1.
+283 new public symbols since v0.46.2 (92 members of classes the tag had): 241 named by the knowledge, 42 left out by
+the existing `knowledge-check.json` patterns (request/response DTOs, props, API option and argument types).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change. The behaviour is a bug
-  fix of the existing Slack colleague mode; `ddd-module-agents-tools-specialist` already routes "the agent as a
-  colleague in Slack channels" to slack-colleague-mode.md.
-- References and READMEs updated: the feature commit changed code, test and changelog only. In this pass:
-  slack-colleague-mode.md, "Read along" bullet: the signal row is written past the posting turn's entity rights (one
-  write, restored in `finally`), the screening runs under the caller's rights, and which conversations are targets.
-  The method's docblock already says what the signal is; the inline comment names the lifted rights.
-- Stale knowledge removed: no text claimed the read-along write runs under the poster's rights or that a second
-  person's thread could fail the post record; nothing renamed or removed. injection-defence.md (decisions-and-guards)
-  speaks only of the taint of `CHAT_MESSAGE_READ`, unchanged.
-- `ddd-standards`: no token, link, secret, setting or env variable in the diff.
+- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-tools-specialist`: description
+  "capability ceilings" → "connection permissions" (1,018 characters, quoted, no `#`), and a routing row for the
+  permissions management (purpose, pending sign-in, personal cap, approver, owner's request, history, read boundaries,
+  mail labels, `proposeConnectionPermission`, Slack cards, admin routes; symptoms "a new connection that is never
+  used", "a released personal account suddenly asks for a yes"). Every SKILL.md description is at most 1,024
+  characters and quoted.
+- References and READMEs updated in this pass: agent-connections.md ("Share ceilings", "The personal cap"),
+  host-duties.md, admin-exports.md (link), CHANGELOG host duties (the cap on legacy ACCOUNT_GRANTED releases, TEAM for
+  shared team accounts; the backfill stores PERSONAL for them).
+- Stale knowledge: "Share ceilings" said the effective level is the lower of ceiling and level only (now also the
+  personal cap); fixed. slack-colleague-mode.md still names `injectReadAlongSignal()` for the inbound path: it exists
+  (protected), correct as an internal name. No renamed or removed symbol found elsewhere.
+- `ddd-standards`: no own token or HMAC format (the card token is a random nonce compared with `hash_equals`), no env
+  variable, settings in config (`purposePresets`).
 - Trigger questions:
-  - "Two people talk to the agent in one Slack channel; the agent's answer is posted twice and the step card under it
-    never appears, the log says no permission to create AIConversationMessage — why?" →
-    `ddd-module-agents-tools-specialist` (Slack colleague mode, read along: the signal into the other person's
-    conversation is written past the poster's rights since 0.46.2).
-  - "Can the agent's answer to me end up in a conversation of someone outside this chat thread?" →
-    `ddd-module-agents-tools-specialist` (slack-colleague-mode.md "Read along": only the running conversations of the
-    same connection, channel, external thread and scope).
+  - "A colleague connected his Gmail, but the agent never uses it — and our shared team mailbox released to the
+    support space asks for approval since the update. Why?" → `ddd-module-agents-tools-specialist` (agent-connections,
+    "Purpose": PURPOSE_PENDING until the purpose dialog; "The personal cap": set TEAM).
+  - "Who confirms when someone asks the agent in a Slack thread to send through the owner's account, and how does the
+    owner take back a permission change?" → `ddd-module-agents-tools-specialist` (agent-connections, "Who approves",
+    "The owner's explicit request", "History and revert").
 
 ## Review findings
 
-- No blocking finding.
-- Lifted scope: in `injectReadAlongSignal()` only the `injectSignal()` call sits between
-  `deactivateEntityRightsRestrictions()` and `restoreEntityRightsRestrictionsStateSnapshot()` (in `finally`). The
-  conversation lookup already ran rights-free before (`findConversationIgnoringRights()`, unchanged); the screening
-  (`screenReadAlongSignalText()`) was moved before the lift and runs under the caller's rights. With
-  `resumesConversation: false`, `injectSignal()` only appends the signal row (`appendInboundSignal()`) and returns:
-  no realtime ping, no resume under lifted rights.
-- Targets: the agent-post path (`AgentConnectionThreadRepliesService::recordAgentPost()`) and the inbound read-along
-  path (`appendSilentlyToOtherThreads()`) take the conversation ids from
-  `AgentConnectionInboundService::findRunningThreadsOfExternalThread()`: same `agentConnectionId`, same
-  `externalChannelId`, same external thread (or top level), `endedAt IS NULL`, same scope (`readByOwnerOnly`); the
-  post path also skips ended rows. The third caller (`addChannelContextToNewConversation()`) writes into the author's
-  own new conversation.
-- Readability: the row carries the agent's post, which was already posted into that chat thread and is seen there
-  by the same people; the row is written into their own conversation, nothing of the poster's conversation is read
-  into it, and the returned row is used only for its index. Nothing becomes readable that was not before.
-- Not blocking: `injectReadAlongSignal()` is public and trusts its caller to pass a conversation id of the thread
-  (unchanged since before the fix; the lookup was already rights-free). The new test stubs `injectSignal()` and
-  covers the rights state and the no-double-post outcome; it does not assert that the screening ran with rights on.
+- BLOCKING (b): the owner's explicit request does not always need the owner's direct-message click.
+  `AgentConnectionOperationsService::runOwnerRequestedStep()` (src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php:707)
+  goes through `OwnerConsentsService::requireOwnerConsentForStep()`; the stored step with its direct-message card
+  (`AgentStepChatCard::pendingDirectMessage()`, src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php:175)
+  exists only when `isStepConfirmedByButton()` holds
+  (src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php:808), i.e. `AI.ownerConsent.stepConfirmation.byButtonInChat`
+  on — package default false (src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentSettings.php:32,
+  config/app/AI/ownerConsent.php:27) — and not on a phone line. Otherwise the decision model reads the owner's typed
+  yes in the conversation (in a Slack thread: in the thread others read) and SEND/CREATE reach the provider without a
+  click; the history then still records `DIRECT_MESSAGE` (AgentConnectionOperationsService.php:714-719). The
+  CHANGELOG ("every send and create waits for the owner's confirmation … as a direct message card … at every level")
+  and agent-connections.md:1022 promise more. `AgentConnectionOwnerRequestConfirmationTest` stubs
+  `requireOwnerConsentForStep()` and does not see this. Fix the code (force the stored step for
+  `confirmsInDirectMessage`) or narrow the docs and the history value. Not reachable: a standing mandate (no
+  connection tool carries `MCPToolRequiresOwnerConfirmation`, so `ownerConsentCoveringMandateActionClass` stays null),
+  unattended runs (refused first), an approved request (opened only on the release path).
+- (a) holds: `isPurposeChoicePending()` checks only the marker and only with the columns
+  (AgentConnectionsService.php:417); `findPurposeOfConnection()` returns the ownership's purpose for a null or unknown
+  value (:368); the only skip is in `resolveConnectionForCapability()` (:1593); only `createPendingConnection()` writes
+  the marker, for a new non-agent-owned row (:1934).
+- (c) holds: `answerPermissionButton()` checks owner/asker, then age (`MAXIMUM_CARD_AGE_SECONDS` 604800; a card
+  without `postedAt` counts as old), then claims the card with a conditional UPDATE marker PERMISSION_CARD →
+  PERMISSION_CARD_ANSWERED (`AgentConnectionThreadMessagesService::claimPermissionCardAnswer()`); every card option is
+  in `CARD_OPTIONS`; a refused click is answered ephemerally to the clicker only.
+- (d) holds with one note: the purpose revert refuses a from-value outside `PURPOSES` (pending/null) and calls
+  `setPurpose()` with no ticked lines, so raises in the preview are skipped (AgentConnectionPermissionSettingsService.php:446-452).
+  It "raises" only as an `AgentConnectionRefusedException` (a 4xx refusal) for a non-revertible entry or missing
+  schema, by design. Note, not blocking: reverting PERSONAL → TEAM/AGENT lifts the personal cap itself, so a stored
+  release ceiling above SEND_WITH_APPROVAL takes effect again without a preview line naming it.
+- (e) holds: `getEffectiveLevel()` caps every KIND_RELEASE access of a PERSONAL purpose (AgentConnectionsService.php:352),
+  and the purpose reads the ownership without the columns; the cell editor and the refusal limit use the same purpose
+  check (AgentConnectionPermissionSettingsService.php:195, AgentConnectionOperationsService.php:903). A pending
+  connection is uncapped but never resolved.
+- CHANGELOG: DDL matches the generated models (six nullable columns, `accessKind`, the new table with FK cascade and
+  the three entity indexes). Host duty added in this pass for the cap on legacy ACCOUNT_GRANTED releases.
 
 ## Checks
 
-- `php tests/Support/bin/phpunit.php`: 10,303 tests, 61,467 assertions, OK (392 skipped without a database; 8
-  deprecations, 2 notices, none failing). `AgentConnectionReadAlongSignalRightsTest` alone: 1 test, 6 assertions, OK.
-- `vendor/bin/ddd-knowledge-check release --since v0.46.1 --dir .` (composer.json version set to 0.46.2 for the run,
-  restored after): 0 new symbols; consistency 7,382 symbols and 250 links, 0 findings; OK.
+- `php tests/Support/bin/phpunit.php`: before this pass 10,351 tests with 1 failure
+  (`DeveloperSkillFormatTest::testEveryReferenceAndTemplateIsLinkedAndEveryLinkResolves`, the out-of-skill link in
+  admin-exports.md); after it 10,351 tests, 61,834 assertions, OK (392 skipped without a database; 8 deprecations,
+  2 notices, none failing).
+- `vendor/bin/ddd-knowledge-check release --since v0.46.2 --dir .` (composer.json version set to 0.47.0 for the run,
+  restored after): 283 new symbols, 241 named, 42 left out with a reason, 0 not named; consistency 7,590 symbols and
+  250 links, 0 findings; OK.

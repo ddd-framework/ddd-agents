@@ -835,7 +835,7 @@ The screens of what a connection is for and what the agent may do with it where:
 profile of one connection (places × capabilities, the three limits per cell), the explainer of a refusal, the cell
 editor, the read boundary, the comparison, "which connection does the agent take", the presets, the application's
 ceilings and the history. They read the routes of `AdminAgentConnectionPermissionsTrait`
-([agent-connections.md](../../ddd-module-agents-tools-specialist/references/agent-connections.md), "Permissions management (since 0.47.0)");
+(skill `ddd-module-agents-tools-specialist` › references/agent-connections.md, "Permissions management (since 0.47.0)");
 a host whose api lacks them (`hasAgentConnectionPermissionsApi`) shows the connections without these parts. Object
 lists of the profiles arrive as wire sets (`{elements: [...]}`) and are read with `wireElementsOf`.
 

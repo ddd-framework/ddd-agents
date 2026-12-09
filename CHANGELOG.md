@@ -63,6 +63,11 @@ visibility; see "Host duties" below).
   cells of a profile, the lines and lapsing approvals of a change preview, the limits and ways out of an explanation, the
   rows and entries of the choice table, the provider levels and capped connections of an application ceiling, and the
   values and choices of a read boundary.
+- A personal connection released to a space acts there at most at SEND_WITH_APPROVAL, also an ACCOUNT_GRANTED row of
+  before (it is personal by its ownership, with or without the DDL): a release that held SEND_BY_RULE asks for a yes
+  now. A shared team account that should keep acting by rule gets the purpose TEAM
+  (`POST connections/{connectionId}/purpose`); the data step `app:agent:connections:backfill-purposes` does not do
+  that (it stores PERSONAL for such rows).
 - Before the DDL the approver of an ACCOUNT_GRANTED connection is already OWNER (the default of PERSONAL), which is
   visible: a step another person asks for in a space waits for the owner's yes.
 

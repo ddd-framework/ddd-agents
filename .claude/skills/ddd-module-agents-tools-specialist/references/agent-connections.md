@@ -701,7 +701,8 @@ int $targetAgentSpaceId, int $sharedByAccountId): AgentConnectionCapabilityCeili
   connection's own level of that capability, itself capped by `findHighestAllowedLevel()`. A hook may answer
   WRITE_WITH_APPROVAL for a connection at READ: the share stores READ. The ceiling is stored at share time; a level the
   owner raises later reaches the space only with the next share (the effective level is the lower of the stored
-  ceiling and the connection's current level, `getEffectiveLevel()`).
+  ceiling and the connection's current level, `getEffectiveLevel()`; since 0.47.0 a personal connection's release is
+  capped further at "… with approval", see "The personal cap").
 - A capability the hook leaves out or answers OFF is not shared; one it adds beyond the named ones is ignored; nothing
   left is refused (`AgentConnectionRefusedException`, 400; at connect time "Connected as …, but not shared: …").
 - **At connect time** a new connection's levels are READ (the consent asks for read scopes only), so a lifted share
@@ -997,7 +998,9 @@ stop, main marks).
 A personal connection acts in a space at most "… with approval": `AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE`
 caps every release of a connection whose purpose (`findPurposeOfConnection()`) is PERSONAL, in `getEffectiveLevel()`
 and in the cell editor (`setPlaceLevel()` refuses more). It holds whatever the schema state: a row of before is
-personal by its ownership.
+personal by its ownership. So an ACCOUNT_GRANTED connection released to a space at SEND_BY_RULE before 0.47.0 asks for
+a yes there now; a shared team account that should keep acting by rule gets the purpose TEAM
+(`POST connections/{connectionId}/purpose`), which the cap does not touch.
 
 ### Who approves
 
