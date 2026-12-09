@@ -54,17 +54,19 @@ class AgentBackgroundJobEndNotification extends ValueObject
     }
 
     /**
-     * `Background job #12 «label» SUCCEEDED (ran 4 min 12 s). Started by sub-agent #3 «Build».`; a wake-up that rang:
-     * `Wake-up #14 (set 10 min ago): <note>`.
+     * `Background job «label» SUCCEEDED (ran 4 min 12 s). Started by sub-agent #3 «Build».`; a wake-up that rang:
+     * `Wake-up (set 10 min ago): <note>`. The job is named by its label (the provider's reference inside it, e.g.
+     * `«site download dl-38 of example.com»`), never by its internal number
+     * ({@see AgentBackgroundJob::buildNameWithoutNumber()}): the model passes this line on to the owner.
      */
     protected static function buildHeadLine(AgentBackgroundJob $agentBackgroundJob, ?string $startedBySubAgentName, DateTime $now): string
     {
         if (static::isWakeUpThatRang($agentBackgroundJob)) {
             $startedAt = $agentBackgroundJob->startedAt ?? null;
             $setAgo = $startedAt !== null ? static::formatDuration(max(0, $now->getTimestamp() - $startedAt->getTimestamp())) . ' ago' : 'earlier';
-            $headLine = 'Wake-up #' . ($agentBackgroundJob->id ?? '?') . ' (set ' . $setAgo . '): ' . ($agentBackgroundJob->label ?? '');
+            $headLine = 'Wake-up (set ' . $setAgo . '): ' . ($agentBackgroundJob->label ?? '');
         } else {
-            $headLine = 'Background job ' . $agentBackgroundJob->buildName() . ' ' . static::buildEndPhrase($agentBackgroundJob, $now) . '.';
+            $headLine = 'Background job ' . $agentBackgroundJob->buildNameWithoutNumber() . ' ' . static::buildEndPhrase($agentBackgroundJob, $now) . '.';
         }
         if ($agentBackgroundJob->wasStartedBySubAgent()) {
             $headLine .= ' Started by ' . ($startedBySubAgentName !== null && $startedBySubAgentName !== '' ? 'sub-agent ' . $startedBySubAgentName : 'a sub-agent') . '.';

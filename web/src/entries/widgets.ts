@@ -123,6 +123,8 @@ export {
   type FilePreviewReadContext,
 } from "../widgets/_shared/file-preview-source";
 export { ImageGalleryConversationWidget } from "../widgets/ImageGalleryConversationWidget/ImageGalleryConversationWidget";
+// The `data-slot` of a gallery tile; its edge is the optional role `--agents-gallery-tile-edge`.
+export { IMAGE_GALLERY_TILE_SLOT } from "../widgets/ImageGalleryConversationWidget/ImageGallery";
 export {
   IMAGE_GALLERY_MAX_FILES,
   IMAGE_GALLERY_WIDGET_TYPE,

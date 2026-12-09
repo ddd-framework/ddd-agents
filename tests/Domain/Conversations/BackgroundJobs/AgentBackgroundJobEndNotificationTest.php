@@ -27,11 +27,11 @@ class AgentBackgroundJobEndNotificationTest extends UnitTestCase
         $text = AgentBackgroundJobEndNotification::buildFor($agentBackgroundJob, '#3 «Build»', new DelegationSubAgentRecords(), $this->buildJobs($otherJob), DateTime::fromTimestamp(self::NOW))->text;
 
         self::assertSame(
-            "Background job #12 «npm run build» SUCCEEDED (ran 4 min 12 s). Started by sub-agent #3 «Build».\n"
+            "Background job «npm run build» SUCCEEDED (ran 4 min 12 s). Started by sub-agent #3 «Build».\n"
             . "Result:\n"
             . "exit 0 · 252 s\n"
             . "Compiled 1100 modules\nFiles of the workspace are saved.\n"
-            . 'Still running: background job #13 «import» (95 s).',
+            . 'Still running: background job «import» (95 s).',
             $text
         );
     }
@@ -43,7 +43,7 @@ class AgentBackgroundJobEndNotificationTest extends UnitTestCase
 
         $text = $this->buildText($agentBackgroundJob);
 
-        self::assertSame('Background job #12 «npm run build» FAILED (ran 30 s). Started by a sub-agent.', $text);
+        self::assertSame('Background job «npm run build» FAILED (ran 30 s). Started by a sub-agent.', $text);
     }
 
     /**
@@ -55,26 +55,26 @@ class AgentBackgroundJobEndNotificationTest extends UnitTestCase
     {
         $succeededJob = $this->buildEndedJob(AgentBackgroundJob::STATE_SUCCEEDED, 17);
         $succeededJob->outcome = AgentBackgroundJobOutcome::create('fertig', null, 0, 45.0);
-        self::assertStringStartsWith('Background job #12 «npm run build» SUCCEEDED (ran 45 s).', $this->buildText($succeededJob));
+        self::assertStringStartsWith('Background job «npm run build» SUCCEEDED (ran 45 s).', $this->buildText($succeededJob));
 
         $timedOutJob = $this->buildEndedJob(AgentBackgroundJob::STATE_TIMED_OUT, 620);
         $timedOutJob->deadlineAt = DateTime::fromTimestamp(self::NOW - 620 + 655);
         $timedOutJob->outcome = AgentBackgroundJobOutcome::create('The command was killed at its time limit.', null, 137, 600.0);
-        self::assertStringStartsWith('Background job #12 «npm run build» TIMED OUT after its limit of 600 s and was stopped.', $this->buildText($timedOutJob));
+        self::assertStringStartsWith('Background job «npm run build» TIMED OUT after its limit of 600 s and was stopped.', $this->buildText($timedOutJob));
     }
 
     public function testTheHeadLineOfEveryOtherState(): void
     {
-        self::assertSame('Background job #12 «npm run build» TIMED OUT after its limit of 600 s and was stopped.', $this->buildText($this->buildEndedJob(AgentBackgroundJob::STATE_TIMED_OUT, 601)));
+        self::assertSame('Background job «npm run build» TIMED OUT after its limit of 600 s and was stopped.', $this->buildText($this->buildEndedJob(AgentBackgroundJob::STATE_TIMED_OUT, 601)));
         $lostJob = $this->buildEndedJob(AgentBackgroundJob::STATE_LOST, 40);
         $lostJob->liveNote = 'the sandbox session was released';
         self::assertSame(
-            'Background job #12 «npm run build» was LOST (the sandbox session was released): its result is not available; what it changed before may persist.',
+            'Background job «npm run build» was LOST (the sandbox session was released): its result is not available; what it changed before may persist.',
             $this->buildText($lostJob)
         );
         $stoppedJob = $this->buildEndedJob(AgentBackgroundJob::STATE_CANCELLED, 95);
         $stoppedJob->reportKind = AgentBackgroundJob::REPORT_KIND_OWNER_STOP;
-        self::assertSame('Background job #12 «npm run build» was stopped by the owner after 1 min 35 s.', $this->buildText($stoppedJob));
+        self::assertSame('Background job «npm run build» was stopped by the owner after 1 min 35 s.', $this->buildText($stoppedJob));
     }
 
     public function testAWakeUpThatRangIsItsNote(): void
@@ -85,7 +85,31 @@ class AgentBackgroundJobEndNotificationTest extends UnitTestCase
         $wakeUp->label = 'check whether the import finished';
         $wakeUp->outcome = AgentBackgroundJobOutcome::create('check whether the import finished');
 
-        self::assertSame('Wake-up #14 (set 10 min ago): check whether the import finished', $this->buildText($wakeUp));
+        self::assertSame('Wake-up (set 10 min ago): check whether the import finished', $this->buildText($wakeUp));
+    }
+
+    /**
+     * The notice names a job by its label, which carries the provider's own reference (a download's `dl-38`), never by
+     * the row's number: the model passes the notice on to the owner. The number stays in the names that offer a stop
+     * (`buildName()`: the status report, the answers of `stop_background_job`).
+     */
+    public function testAJobIsNamedByItsLabelAndNeverByItsNumber(): void
+    {
+        $downloadJob = $this->buildEndedJob(AgentBackgroundJob::STATE_SUCCEEDED, 75);
+        $downloadJob->id = 18;
+        $downloadJob->kind = 'browser.download';
+        $downloadJob->label = 'site download dl-38 of example.com';
+
+        $text = $this->buildText($downloadJob);
+
+        self::assertSame('Background job «site download dl-38 of example.com» SUCCEEDED (ran 1 min 15 s).', $text);
+        self::assertStringNotContainsString('18', $text);
+        self::assertSame('«site download dl-38 of example.com»', $downloadJob->buildNameWithoutNumber());
+        self::assertSame('#18 «site download dl-38 of example.com»', $downloadJob->buildName());
+
+        $unlabelledJob = $this->buildEndedJob(AgentBackgroundJob::STATE_FAILED, 5);
+        $unlabelledJob->label = '  ';
+        self::assertSame('Background job «sandbox.exec» FAILED (ran 5 s).', $this->buildText($unlabelledJob));
     }
 
     public function testALongResultIsCutAndNamesWhereTheWholeLies(): void
@@ -96,7 +120,7 @@ class AgentBackgroundJobEndNotificationTest extends UnitTestCase
         $text = $this->buildText($agentBackgroundJob);
 
         self::assertStringEndsWith('… (cut — the whole result: /workspace/build.log)', $text);
-        self::assertSame(AgentBackgroundJobOutcome::TEXT_MAX_LENGTH, substr_count($text, 'a') - substr_count('Background job #12 «npm run build» SUCCEEDED (ran 10 s).… (cut — the whole result: /workspace/build.log)', 'a'));
+        self::assertSame(AgentBackgroundJobOutcome::TEXT_MAX_LENGTH, substr_count($text, 'a') - substr_count('Background job «npm run build» SUCCEEDED (ran 10 s).… (cut — the whole result: /workspace/build.log)', 'a'));
     }
 
     public function testDurationsReadNaturally(): void

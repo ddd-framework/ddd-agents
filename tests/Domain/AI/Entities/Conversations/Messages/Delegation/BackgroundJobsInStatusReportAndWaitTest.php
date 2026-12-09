@@ -126,10 +126,10 @@ class BackgroundJobsInStatusReportAndWaitTest extends UnitTestCase
             $this->jobs($this->job(13, 'sandbox.exec', 'import', self::NOW - 95), $wakeUp),
             $now
         );
-        self::assertSame('Still running: #2 «Research 2» (40 s), background job #13 «import» (95 s), background job #14 «check the import» (rings in 240 s).', $mixedLine);
+        self::assertSame('Still running: #2 «Research 2» (40 s), background job «import» (95 s), background job «check the import» (rings in 240 s).', $mixedLine);
 
         $jobsOnly = DelegationRunEndNotification::buildStillRunningLine(new DelegationSubAgentRecords(), $this->jobs($this->job(13, 'sandbox.exec', 'import', self::NOW - 95)), $now);
-        self::assertSame('Still running: background job #13 «import» (95 s).', $jobsOnly);
+        self::assertSame('Still running: background job «import» (95 s).', $jobsOnly);
         self::assertNull(DelegationRunEndNotification::buildStillRunningLine(new DelegationSubAgentRecords(), new AgentBackgroundJobs(), $now));
 
         $sixJobs = [];
@@ -139,8 +139,9 @@ class BackgroundJobsInStatusReportAndWaitTest extends UnitTestCase
         $overEight = DelegationRunEndNotification::buildStillRunningLine($this->subAgentRecords(2, 3, 4, 5), $this->jobs(...$sixJobs), $now);
         self::assertSame(8, substr_count((string)$overEight, '«'));
         self::assertStringContainsString('#5 «Research 5»', (string)$overEight, 'every sub-agent comes first');
-        self::assertStringContainsString('background job #24', (string)$overEight);
-        self::assertStringNotContainsString('#25', (string)$overEight);
+        self::assertStringContainsString('background job «job 24»', (string)$overEight);
+        self::assertStringNotContainsString('«job 25»', (string)$overEight);
+        self::assertStringNotContainsString('#24', (string)$overEight, 'a job is named by its label, never by its number');
         self::assertStringEndsWith(' and 2 more.', (string)$overEight);
     }
 

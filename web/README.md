@@ -697,7 +697,9 @@ Pass one stable component (what changes comes through a context of the host), or
   (`useRunningBackgroundJobs()`, `RunningBackgroundJobsContextValue`), and `ConversationTurnTrace` draws
   `RunningBackgroundJobLines` under the newest turn: one line per job with a spinner, its label, its clock (a wake-up:
   "rings in …"), the hint while it waits for the host, and a Stop for that job alone when the client has
-  `stopBackgroundJob`. The chat keeps its running state while a job whose end wakes the agent runs. In the steps, a
+  `stopBackgroundJob` (accessible name "Stop the background job %name%"). The line names the job by its label, which
+  carries the provider's own reference (a download's `dl-38`), never by the job's number; the number stays in
+  `data-background-job-id` and in the step's pills. The chat keeps its running state while a job whose end wakes the agent runs. In the steps, a
   call that started a job shows it as pills (`BackgroundJobFacts`, the state in words `describeBackgroundJobState`,
   block data `TraceBackgroundJob`, contract `ConversationTraceBackgroundJob`, wire `WireTraceBackgroundJob` with
   `mapWireTraceBackgroundJob`); its end is the signal step of its notification.
@@ -1262,6 +1264,7 @@ direct conversation is shown to its own person only (the backend sends none to o
   | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
   | `--agents-file-viewer-layer` | the stacking level (`z-index`) of the file viewer, above the host's own windows | 1100 (above the sheets' 1000) |
   | `--agents-composer-tiles-padding`, `--agents-composer-tiles-gap` | the room of the composer's file tiles (`AttachedFilesComposerTiles`; the list carries `data-slot="attached-files-composer-tiles"`, `ATTACHED_FILES_COMPOSER_TILES_SLOT`): the list's padding and the gap between tiles | 8 px 8 px 0 (`0.5rem 0.5rem 0`); 10 px |
+  | `--agents-gallery-tile-edge` | the 1 px edge of an `ImageGallery` tile (each tile carries `data-slot="image-gallery-tile"`, `IMAGE_GALLERY_TILE_SLOT`); `transparent` drops the line and keeps the tile's size; the selected tile keeps its CTA edge and ring | `--agents-brd-gl` |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |
   | `--agents-plan-running-row-fill`, `--agents-plan-running-row-edge` | the running step row of the work plan (`TaskPlanPane`): its fill and its 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | a 10 % CTA tint, a 35 % CTA line |
   | `--agents-plan-running-row-fg`, `--agents-plan-running-row-radius` | the running step row's text colour (the title; the number and the note keep the light foreground) and corner; only with `data-agents-design-language` | the inherited colour, 12 px |

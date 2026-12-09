@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Added (web): the role `--agents-gallery-tile-edge` and `data-slot="image-gallery-tile"` on every `ImageGallery`
+  tile** (`IMAGE_GALLERY_TILE_SLOT`, `/widgets`). The role is the tile's 1 px edge; unset it is `--agents-brd-gl` as
+  before, `transparent` drops the line and keeps the tile's size; the selected tile keeps its CTA edge and ring. A host
+  can now restyle the tile alone instead of `--agents-brd-gl`, which changes every border of the chat.
+- **Changed: a background job is named by its label, never by its number, in every notice the model may pass on to
+  the owner.** The end notification reads `Background job «site download dl-38 of example.com» SUCCEEDED (…)` (was
+  `Background job #18 «…»`), a wake-up that rang `Wake-up (set 10 min ago): <note>` (was `Wake-up #14 …`), the
+  "Still running:" line of a run-end or job-end notification and the state note `Running in the background: «…» (95 s)`
+  name each job by its label (new `AgentBackgroundJob::buildNameWithoutNumber()`; `«<kind>»` for a job without a
+  label). The number stays where it is the argument of `stop_background_job`: the status report of
+  `check_delegations`, the answers of `stop_background_job` and `wake_me`, the detached tool answer ("Still running in
+  the background as job #12", which `mgamadeus/ddd-agent-sandbox` reads), and the trace's step facts. Stored
+  notification rows keep their text.
+- **Changed (web): the owner's line of a running background job** (`RunningBackgroundJobLines`) shows the job's label
+  and its clock without "Background job #12"; the Stop button's accessible name is "Stop the background job %name%"
+  (new text key, replaces "Stop background job #%number%"). The number stays in `data-background-job-id`.
+
 ## 0.41.0
 
 - **Changed defaults (behaviour change for every host that sets nothing):** `viewImages` shows up to 8 pictures per

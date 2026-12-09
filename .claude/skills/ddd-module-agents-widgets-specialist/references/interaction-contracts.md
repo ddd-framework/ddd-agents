@@ -212,6 +212,7 @@ A host with a design language of its own sets the design-language roles (web REA
 | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
 | `--agents-file-viewer-layer` | the file viewer's `z-index`, above the host's own windows | 1100 (the phone sheets are 1000) |
 | `--agents-composer-tiles-padding`, `--agents-composer-tiles-gap` | the room of the composer's file tiles (`AttachedFilesComposerTiles`, the list `[data-slot="attached-files-composer-tiles"]`): its padding and the gap between tiles | 8 px 8 px 0; 10 px |
+| `--agents-gallery-tile-edge` | the 1 px edge of an `ImageGallery` tile (`[data-slot="image-gallery-tile"]`, `IMAGE_GALLERY_TILE_SLOT`); `transparent` drops the line, the tile keeps its size; the selected tile keeps its CTA edge and ring | `--agents-brd-gl` |
 
 The setup progress stepper is the host's node (`progressStepperSlot`); the package draws none and has no role for it.
 

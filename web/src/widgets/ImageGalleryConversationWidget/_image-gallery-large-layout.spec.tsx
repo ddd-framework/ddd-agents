@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FilePreviewSource, registerFilePreviewSource, unregisterFilePreviewSource } from "../_shared/file-preview-source";
-import { ImageGallery } from "./ImageGallery";
+import { IMAGE_GALLERY_TILE_SLOT, ImageGallery } from "./ImageGallery";
 import { parseImageGalleryPayload } from "./shared/image-gallery-payload";
 
 /**
@@ -53,6 +53,13 @@ describe("ImageGallery — the large layout of showImages", () => {
     expect(screen.queryByTestId("image-gallery-more")).toBeNull();
     fireEvent.click(screen.getByTestId("image-gallery-pick-F"));
     expect(screen.getByTestId("image-gallery-tile-F").getAttribute("data-selected")).toBe("true");
+  });
+
+  it("marks every tile with the gallery tile slot", () => {
+    render(<ImageGallery gallery={largeGallery()} interactive surface="canvas" testId="image-gallery" />);
+    expect(IMAGE_GALLERY_TILE_SLOT).toBe("image-gallery-tile");
+    expect(screen.getByTestId("image-gallery-tile-A").getAttribute("data-slot")).toBe(IMAGE_GALLERY_TILE_SLOT);
+    expect(document.querySelectorAll(`[data-slot="${IMAGE_GALLERY_TILE_SLOT}"]`)).toHaveLength(SIX_PICTURES.length);
   });
 
   it("shows every picture as a tile on the canvas", () => {

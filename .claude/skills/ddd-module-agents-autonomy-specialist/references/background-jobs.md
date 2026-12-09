@@ -77,8 +77,11 @@ its files keeps the conversation waiting.
 | `TURN_STOP`, `RUN_CANCEL`, `CONVERSATION_DELETED` | the stop's, cancel's or delete's own transaction | none |
 
 Helpers on the entity: `isRunning()`, `hasEnded()`, `isReported()`, `resumesConversation()`, `wasStartedBySubAgent()`,
-`buildName()` (`#12 «label»`), `buildStillRunningName()` (`#12 «label» (95 s)`, a wake-up `(rings in 240 s)`, a wait
-`(95 s, waiting for the host)`), `buildDetachedAnswerText()` (the core's sentence of a detached call: "Still running
+`buildName()` (`#12 «label»`: with the number, the argument of `stop_background_job`, only where a stop is offered:
+the status report, the answers of `stop_background_job` and `wake_me`), `buildNameWithoutNumber()` (`«label»`, the
+label carrying the provider's reference such as `dl-38`; `«<kind>»` without a label: every notice the model may pass on
+to the owner), `buildStillRunningName()` (`«label» (95 s)`, a wake-up `(rings in 240 s)`, a wait
+`(95 s, waiting for the host)`; without the number), `buildDetachedAnswerText()` (the core's sentence of a detached call: "Still running
 in the background as job #12 (limit 600 s). Its result is NOT available yet. … Never report it as finished.").
 
 ## The provider port and a minimal provider
@@ -294,16 +297,18 @@ publishes the current status.
 The text is `AgentBackgroundJobEndNotification::buildFor()`, facts only:
 
 ```
-Background job #12 «npm run build» SUCCEEDED (ran 4 min 12 s). Started by sub-agent #3 «Build».
+Background job «npm run build» SUCCEEDED (ran 4 min 12 s). Started by sub-agent #3 «Build».
 Result:
 exit 0 · 252 s
 <start and end of the output>
-Still running: background job #13 «import» (95 s), sub-agent #2 «Research».
+Still running: background job «import» (95 s), sub-agent #2 «Research».
 ```
 
 Head line by state: `SUCCEEDED (ran …)`, `FAILED (ran …)`, `TIMED OUT after its limit of … s and was stopped`,
 `was LOST (<note>): its result is not available; what it changed before may persist`, `was stopped by the owner
-after …`, `was cancelled after …`; a wake-up that rang reads `Wake-up #14 (set 10 min ago): <note>`. The "Still
+after …`, `was cancelled after …`; a wake-up that rang reads `Wake-up (set 10 min ago): <note>`. A job is named by its label
+(`AgentBackgroundJob::buildNameWithoutNumber()`), never by its number: the model passes the notice on to the owner,
+who knows a download as `dl-38`, not as job 18. The "Still
 running:" line is `DelegationRunEndNotification::buildStillRunningLine()`, shared with sub-agent run ends (at most
 eight names). A result longer than 8000 characters is cut with `… (cut — the whole result: <location>)`.
 

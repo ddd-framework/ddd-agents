@@ -127,8 +127,8 @@ class DelegationRunEndNotification extends ValueObject
 
     /**
      * The "Still running:" line of a run-end or job-end notification: the other unfinished sub-agents, then the other
-     * unreported background jobs (`background job #12 «label» (95 s)`), at most {@see STILL_RUNNING_NAMED_MAX} names in
-     * all, the rest counted; null when nothing else runs.
+     * unreported background jobs by their label without their number (`background job «label» (95 s)`), at most
+     * {@see STILL_RUNNING_NAMED_MAX} names in all, the rest counted; null when nothing else runs.
      */
     public static function buildStillRunningLine(DelegationSubAgentRecords $otherUnfinishedRecords, AgentBackgroundJobs $otherUnreportedBackgroundJobs, DateTime $now): ?string
     {

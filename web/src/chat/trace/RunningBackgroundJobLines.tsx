@@ -33,6 +33,8 @@ const describeJobTime = (backgroundJob: ConversationBackgroundJob, now: number):
  * wake-up the agent set): one status line each, as the running turn's own line looks — a spinner, the job's label
  * and its clock (a wake-up: the time until it rings), the hint when the job waits for the host, and a Stop for that
  * job alone. A stopped job's end reaches the agent in its next turn; the turn's Stop stays the stop of everything.
+ * The owner reads a job by its label (which carries the provider's own reference, e.g. a download's `dl-38`), never
+ * by the row's number; the number stays only in `data-background-job-id` and in the trace's step facts.
  */
 export const RunningBackgroundJobLines = (props: RunningBackgroundJobLinesProps) => {
   const { backgroundJobs, onStop, onStopped, isCompact = false, className } = props;
@@ -64,6 +66,7 @@ export const RunningBackgroundJobLines = (props: RunningBackgroundJobLinesProps)
         const isWaitingForHost = backgroundJob.liveStatus === "WAITING_FOR_HOST";
         const isStopping = stoppingJobIds.includes(backgroundJob.id);
         const jobTime = describeJobTime(backgroundJob, now);
+        const jobName = backgroundJob.label || translateText("Background job");
         return (
           <div
             key={backgroundJob.id}
@@ -73,13 +76,13 @@ export const RunningBackgroundJobLines = (props: RunningBackgroundJobLinesProps)
             data-live-status={backgroundJob.liveStatus ?? undefined}
           >
             <span className={classNames(styles.spinner, isWaitingForHost && styles.spinnerWaiting)} aria-hidden />
-            {/* the label gives way on a narrow screen, the job number and its clock stay whole (otherwise at 390 px the clock
-                was cut off behind the label); the separator before them is drawn by the style, so it never
-                opens a line when they wrap below the label */}
+            {/* the label gives way on a narrow screen, the clock stays whole (otherwise at 390 px the clock was cut off
+                behind the label); the separator before it is drawn by the style, so it never opens a line when it
+                wraps below the label */}
             <span className={styles.jobStatusText} title={backgroundJob.label}>
               <span className={styles.jobStatusParts}>
-                <span className={classNames(styles.statusWord, styles.jobLabel)}>{backgroundJob.label || translateText("Background job")}</span>
-                {[translateText("Background job #%number%", { number: backgroundJob.id }), isStopping ? translateText("Stopping…") : jobTime]
+                <span className={classNames(styles.statusWord, styles.jobLabel)}>{jobName}</span>
+                {[isStopping ? translateText("Stopping…") : jobTime]
                   .filter((part): part is string => part !== null)
                   .map((part) => (
                     <span key={part === jobTime ? "time" : part} className={styles.jobMeta} data-testid="running-background-job-meta">
@@ -99,7 +102,7 @@ export const RunningBackgroundJobLines = (props: RunningBackgroundJobLinesProps)
                 type="button"
                 className={styles.stopButton}
                 disabled={isStopping}
-                aria-label={translateText("Stop background job #%number%", { number: backgroundJob.id })}
+                aria-label={translateText("Stop the background job %name%", { name: jobName })}
                 onClick={() => void handleStop(backgroundJob.id)}
               >
                 <span className={styles.stopSquare} aria-hidden />

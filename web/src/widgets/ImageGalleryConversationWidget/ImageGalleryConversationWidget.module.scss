@@ -36,11 +36,13 @@
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
 }
 
+// The tile carries `data-slot="image-gallery-tile"`; a host sets its edge through the optional role
+// `--agents-gallery-tile-edge` (`transparent` drops the line, the tile keeps its size). The selected ring stays.
 .tile {
   position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--agents-brd-gl);
+  border: 1px solid var(--agents-gallery-tile-edge, var(--agents-brd-gl));
   border-radius: $x1_5;
   background: var(--agents-bg-surface);
   overflow: hidden;

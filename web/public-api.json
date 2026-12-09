@@ -453,6 +453,7 @@
       "FileViewer",
       "HeroValue",
       "IMAGE_GALLERY_MAX_FILES",
+      "IMAGE_GALLERY_TILE_SLOT",
       "IMAGE_GALLERY_WIDGET_TYPE",
       "ImageGalleryConversationWidget",
       "MultiChoiceConversationWidget",

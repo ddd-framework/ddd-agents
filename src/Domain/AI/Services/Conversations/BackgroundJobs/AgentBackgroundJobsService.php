@@ -922,8 +922,9 @@ class AgentBackgroundJobsService extends EntitiesService
     }
 
     /**
-     * The state note of the model input (tail entry `BACKGROUND_WORK`): `Running in the background: #12 «…» (95 s), …`;
-     * null without an unreported job. A conversation without a job history reads nothing beyond its memo
+     * The state note of the model input (tail entry `BACKGROUND_WORK`): `Running in the background: «…» (95 s), …`, each
+     * job by its label without its number ({@see AgentBackgroundJob::buildStillRunningName()}); null without an
+     * unreported job. A conversation without a job history reads nothing beyond its memo
      * ({@see AIConversation::hasBackgroundJobHistory()}).
      *
      * @throws Throwable

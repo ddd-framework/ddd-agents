@@ -25,6 +25,12 @@ export interface ImageGalleryProps {
   testId: string;
 }
 
+/**
+ * The `data-slot` of every gallery tile, for a host's selector (`[data-slot="image-gallery-tile"]`); its edge is the
+ * optional role `--agents-gallery-tile-edge` (unset: `--agents-brd-gl`).
+ */
+export const IMAGE_GALLERY_TILE_SLOT = "image-gallery-tile";
+
 /** One tile: the letter, the picture (THUMBNAIL), label and caption; a click on the picture enlarges it. */
 const ImageGalleryTile = ({
   file,
@@ -52,6 +58,7 @@ const ImageGalleryTile = ({
     <div
       className={classNames(styles.tile, isSelected && styles.tileSelected)}
       data-testid={`${testId}-tile-${file.letter}`}
+      data-slot={IMAGE_GALLERY_TILE_SLOT}
       data-selected={isSelected ? "true" : undefined}
     >
       <button type="button" className={classNames(styles.picture, isLarge && styles.pictureLarge)} onClick={onEnlarge} aria-label={enlargeLabel} title={file.reference}>

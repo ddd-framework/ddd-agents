@@ -124,7 +124,7 @@ it from the model. Order:
 10. `[SIGNAL:time-zone]` for an unverified zone (`everyCall` only);
 11. `[SIGNAL:client-context]`: what the owner's client showed with the owner's newest input (the client context below);
 12. `[SIGNAL:background-work]` (`AgentModelInputTailEntry::KIND_BACKGROUND_WORK`, `AgentModelInput::BACKGROUND_WORK_SIGNAL_PREFIX`):
-    the root's jobs and wake-ups whose end is not reported yet (`Running in the background: #12 «…» (95 s), …`,
+    the root's jobs and wake-ups whose end is not reported yet (`Running in the background: «…» (95 s), …`, each job by its label without its number,
     `AgentModelInput::$runningBackgroundJobsNote`, built by `AgentBackgroundJobsService::buildRunningJobsNote()`), so the
     model never reports a job as finished before its notification. Only on the model calls of a run, only for a root
     that ever had a job (`AIConversation::hasBackgroundJobHistory()`); a failed read renders no entry. Right before the clock;

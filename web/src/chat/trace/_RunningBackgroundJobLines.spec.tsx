@@ -30,35 +30,36 @@ const buildJob = (overrides: Partial<ConversationBackgroundJob> = {}): Conversat
 
 /**
  * The lines of the conversation's background jobs: one status line per job like the running turn's own (spinner,
- * label, number and clock), the hint while it waits for the host, the time until a wake-up rings, and a Stop per job
+ * label and clock, never the job number), the hint while it waits for the host, the time until a wake-up rings, and a Stop per job
  * that reads the activity again once the call settled.
  */
 describe("RunningBackgroundJobLines", () => {
-  it("shows one line per job with its label, number and clock", () => {
+  it("shows one line per job with its label and clock, never its number", () => {
     vi.useFakeTimers({ now: Date.parse("2026-12-04T10:01:05Z") });
     render(<RunningBackgroundJobLines backgroundJobs={[buildJob(), buildJob({ id: 13, label: "pytest" })]} />);
     const lines = screen.getAllByTestId("running-background-job");
     expect(lines).toHaveLength(2);
     expect(lines[0].textContent).toContain("npm run build");
-    expect(lines[0].textContent).toContain("Background job #12");
+    expect(lines[0].textContent).not.toContain("#12");
+    expect(lines[0].getAttribute("data-background-job-id")).toBe("12");
     expect(lines[0].textContent).toContain("1:05");
     expect(lines[1].textContent).toContain("pytest");
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("keeps the number and the clock outside the label, so a long label never cuts them off", () => {
+  it("keeps the clock outside the label, so a long label never cuts it off", () => {
     vi.useFakeTimers({ now: Date.parse("2026-12-04T10:01:05Z") });
     render(<RunningBackgroundJobLines backgroundJobs={[buildJob({ label: "sleep 120 && echo a-very-long-label-of-a-command" })]} />);
     const label = screen.getByText("sleep 120 && echo a-very-long-label-of-a-command");
     expect(label.textContent).not.toContain("1:05");
     const metaParts = screen.getAllByTestId("running-background-job-meta");
     expect(label.nextElementSibling).toBe(metaParts[0]);
-    expect(metaParts.map((part) => part.textContent)).toEqual(["Background job #12", "1:05"]);
+    expect(metaParts.map((part) => part.textContent)).toEqual(["1:05"]);
   });
 
-  it("never writes the separator before the number into the text, so it cannot open a wrapped line", () => {
+  it("never writes the separator before the clock into the text, so it cannot open a wrapped line", () => {
     vi.useFakeTimers({ now: Date.parse("2026-12-04T10:01:05Z") });
-    render(<RunningBackgroundJobLines backgroundJobs={[buildJob({ label: "a label long enough to push the number onto a line of its own" })]} />);
+    render(<RunningBackgroundJobLines backgroundJobs={[buildJob({ label: "a label long enough to push the clock onto a line of its own" })]} />);
     for (const metaPart of screen.getAllByTestId("running-background-job-meta")) {
       expect(metaPart.textContent).not.toContain("·");
     }
@@ -86,8 +87,8 @@ describe("RunningBackgroundJobLines", () => {
   it("stops one job and reads again once the call settled", async () => {
     const onStop = vi.fn(async () => ({ isStopped: true, state: "CANCELLED" as const }));
     const onStopped = vi.fn();
-    render(<RunningBackgroundJobLines backgroundJobs={[buildJob(), buildJob({ id: 13 })]} onStop={onStop} onStopped={onStopped} />);
-    fireEvent.click(screen.getByRole("button", { name: "Stop background job #13" }));
+    render(<RunningBackgroundJobLines backgroundJobs={[buildJob(), buildJob({ id: 13, label: "site download dl-38 of example.com" })]} onStop={onStop} onStopped={onStopped} />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop the background job site download dl-38 of example.com" }));
     expect(onStop).toHaveBeenCalledWith(13);
     await waitFor(() => expect(onStopped).toHaveBeenCalledTimes(1));
   });
@@ -98,12 +99,12 @@ describe("RunningBackgroundJobLines", () => {
     });
     const onStopped = vi.fn();
     render(<RunningBackgroundJobLines backgroundJobs={[buildJob()]} onStop={onStop} onStopped={onStopped} />);
-    const stopButton = screen.getByRole("button", { name: "Stop background job #12" });
+    const stopButton = screen.getByRole("button", { name: "Stop the background job npm run build" });
     await act(async () => {
       fireEvent.click(stopButton);
     });
     await waitFor(() => expect(onStopped).toHaveBeenCalledTimes(1));
-    expect((screen.getByRole("button", { name: "Stop background job #12" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Stop the background job npm run build" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
@@ -125,7 +126,7 @@ describe("ConversationTurnTrace with background jobs", () => {
     const refresh = vi.fn();
     renderWithJobs({ conversationId: 7, anchorTurnMessageId: 200, backgroundJobs: [buildJob()], stopBackgroundJob, refresh }, 200);
     expect(screen.getByTestId("running-background-jobs")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Stop background job #12" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop the background job npm run build" }));
     expect(stopBackgroundJob).toHaveBeenCalledWith(12);
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
@@ -145,6 +146,6 @@ describe("ConversationTurnTrace with background jobs", () => {
   it("offers no Stop when the client has no job stop", () => {
     renderWithJobs({ conversationId: 7, anchorTurnMessageId: 200, backgroundJobs: [buildJob()], refresh: vi.fn() }, 200);
     expect(screen.getByTestId("running-background-job")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Stop background job/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Stop the background job/ })).toBeNull();
   });
 });

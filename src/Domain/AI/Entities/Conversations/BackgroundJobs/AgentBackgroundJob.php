@@ -317,27 +317,43 @@ class AgentBackgroundJob extends Entity
         return max(0, ($until ?? $now)->getTimestamp() - $startedAt->getTimestamp());
     }
 
-    /** `#12 «label»` */
+    /**
+     * `#12 «label»`: the number is the argument of `stop_background_job`, so only the texts that offer a stop name a
+     * job with it (the status report of `check_delegations`, the answers of `stop_background_job` and `wake_me`). A
+     * notice the model may pass on to the owner names the job by {@see buildNameWithoutNumber()}.
+     */
     public function buildName(): string
     {
-        return '#' . ($this->id ?? '?') . ' «' . ($this->label ?? '') . '»';
+        return '#' . ($this->id ?? '?') . ' ' . $this->buildNameWithoutNumber();
     }
 
     /**
-     * `#12 «label» (95 s)`; a timer that has not rung yet `#14 «label» (rings in 240 s)`; a job that waits for the host
-     * `#12 «label» (95 s, waiting for the host)`.
+     * `«label»` — the job as the owner knows it: its label, which carries the provider's own reference
+     * (`«site download dl-38 of example.com»`); `«<kind>»` for a job without a label. Never the internal number: the
+     * model repeats what a notice says, and the owner knows the job by its label, not by the row's id.
+     */
+    public function buildNameWithoutNumber(): string
+    {
+        $label = trim((string)($this->label ?? ''));
+        return '«' . ($label !== '' ? $label : (string)($this->kind ?? '')) . '»';
+    }
+
+    /**
+     * `«label» (95 s)`; a timer that has not rung yet `«label» (rings in 240 s)`; a job that waits for the host
+     * `«label» (95 s, waiting for the host)`. Without the number ({@see buildNameWithoutNumber()}): the state note of the
+     * model input and the "Still running:" line of a notification.
      */
     public function buildStillRunningName(DateTime $now): string
     {
         $dueAt = $this->dueAt ?? null;
         if ($dueAt !== null && $dueAt->getTimestamp() > $now->getTimestamp()) {
-            return $this->buildName() . ' (rings in ' . ($dueAt->getTimestamp() - $now->getTimestamp()) . ' s)';
+            return $this->buildNameWithoutNumber() . ' (rings in ' . ($dueAt->getTimestamp() - $now->getTimestamp()) . ' s)';
         }
         $runAge = $this->getRunSeconds($now) . ' s';
         if (($this->liveStatus ?? null) === self::LIVE_STATUS_WAITING_FOR_HOST) {
-            return $this->buildName() . ' (' . $runAge . ', waiting for the host)';
+            return $this->buildNameWithoutNumber() . ' (' . $runAge . ', waiting for the host)';
         }
-        return $this->buildName() . ' (' . $runAge . ')';
+        return $this->buildNameWithoutNumber() . ' (' . $runAge . ')';
     }
 
     /** The core's sentence of a tool answer whose call goes on in the background as this job. */

@@ -35,6 +35,7 @@ const DESIGN_LANGUAGE_ROLES = [
   "file-viewer-layer",
   "composer-tiles-gap",
   "composer-tiles-padding",
+  "gallery-tile-edge",
 ] as const;
 
 const SOURCE_ROOT = path.resolve(__dirname, "..");
@@ -369,6 +370,17 @@ describe("the design-language roles, unset", () => {
     const css = compileWithRolesUnset(file);
     expect(readDeclaration(css, ".composerTiles", "gap")).toBe("10px");
     expect(readDeclaration(css, ".composerTiles", "padding")).toBe("0.5rem 0.5rem 0");
+  });
+
+  test("leave the edge of the gallery tiles as it was", () => {
+    const file = "widgets/ImageGalleryConversationWidget/ImageGalleryConversationWidget.module.scss";
+    const raw = compile(path.join(SOURCE_ROOT, file)).css.replace(/\s+/g, " ");
+    expect(readDeclaration(raw, ".tile", "border")).toBe("1px solid var(--agents-gallery-tile-edge, var(--agents-brd-gl))");
+    const css = compileWithRolesUnset(file);
+    expect(readDeclaration(css, ".tile", "border")).toBe("1px solid var(--agents-brd-gl)");
+    // the selected tile keeps its CTA edge and ring
+    expect(readDeclaration(css, ".tileSelected", "border-color")).toBe("var(--agents-fg-cta)");
+    expect(readDeclaration(css, ".tileSelected", "box-shadow")).toBe("0 0 0 2px var(--agents-fg-cta)");
   });
 
   test("leave the corner of the own message as it was", () => {

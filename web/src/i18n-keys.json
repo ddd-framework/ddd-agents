@@ -4231,7 +4231,6 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/chat/trace/RunningBackgroundJobLines.tsx",
         "src/chat/trace/StepKindDetails.tsx"
       ]
     },
@@ -18659,10 +18658,10 @@
       ]
     },
     {
-      "key": "Stop background job #%number%",
-      "defaultText": "Stop background job #%number%",
+      "key": "Stop the background job %name%",
+      "defaultText": "Stop the background job %name%",
       "placeholders": [
-        "number"
+        "name"
       ],
       "contexts": [],
       "usedIn": [

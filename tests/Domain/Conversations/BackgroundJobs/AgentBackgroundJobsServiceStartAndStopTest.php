@@ -450,7 +450,7 @@ class AgentBackgroundJobsServiceStartAndStopTest extends UnitTestCase
         // the memo of the job history (otherwise one read through the container's service)
         $rootConversation->noteBackgroundJobStarted();
         self::assertSame(
-            'Running in the background: #' . $buildJob->id . ' «npm run build» (95 s), #' . $wakeUp->id . ' «wake-up: check the import» (rings in 240 s). '
+            'Running in the background: «npm run build» (95 s), «wake-up: check the import» (rings in 240 s). '
             . 'Their results are NOT available yet; each end arrives as a notification. Never report one as finished before its notification.',
             $this->agentBackgroundJobsService->buildRunningJobsNote($rootConversation, $now)
         );

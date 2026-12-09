@@ -129,7 +129,7 @@ class AgentBackgroundJobNotificationsServiceTest extends UnitTestCase
         $text = $this->agentBackgroundJobNotificationsService->buildNotification($root, $endedJob, $this->agentBackgroundJobsService->createNow())->text;
 
         self::assertStringContainsString('FAILED (ran 0 s). Started by sub-agent #3 «Build».', $text);
-        self::assertStringEndsWith('Still running: background job ' . $otherWakingJob->buildName() . ' (0 s).', $text);
+        self::assertStringEndsWith('Still running: background job ' . $otherWakingJob->buildNameWithoutNumber() . ' (0 s).', $text);
     }
 
     public function testTheSignalSourceFollowsTheDelivery(): void
