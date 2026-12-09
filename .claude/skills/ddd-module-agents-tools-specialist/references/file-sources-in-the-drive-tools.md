@@ -157,7 +157,8 @@ return [
         'support' => 'listTicketAttachments',
     ],
     'viewImages' => [
-        'maxPerCall' => 4,                 // at most the executor's image budget of 4
+        'maxPerCall' => 8,                 // at most the executor's ceiling of 12 (MCPToolImageBudget of viewImages)
+        'svgMaxEdgePixels' => 1024,        // long edge of the PNG an SVG is drawn to (16 … 4096)
         'maxSourceBytes' => 20_971_520,    // largest source picture read
         'maxSourcePixels' => 50_000_000,   // largest source picture decoded
     ],
@@ -236,20 +237,26 @@ store's reader may keep a copy of its own: ddd-clouddrive keeps the downloaded b
 (`AgentFilePicturesService::readDriveFilePictureContent()`, `AgentFilePicturesService::renderDriveFilePictureForModel()`;
 references/agent-files-and-connected-drives.md).
 
-**SVG (0.40.0).** An SVG is foreign markup (scripts, external references, entity expansion), and the untrusted-input
-standard of `mgamadeus/ddd` has no SVG rasteriser yet (`RasterImageDecoder` decodes raster formats only, the
-ImageMagick policy denies the SVG coder). `viewImages` therefore refuses an SVG with
-`<reference>: cannot rasterise SVG here: no safe SVG rasteriser is available on this server. Show it to the owner with
-showFiles.` (`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`,
-`AgentFilePicturesService::SVG_RASTERISER_UNAVAILABLE_REASON`, `AgentFilePicturesService::buildSvgNotRasterisedText()`),
-never with "no picture". It is recognised (`AgentFilePicturesService::isSvgPicture()`: the type `image/svg+xml`
+**SVG (0.41.0).** An SVG is foreign markup (scripts, external references, entity expansion). `viewImages` draws it as a
+PNG with Core's `SvgRasterizer::rasterizeToPng()` (Core 3.64.0: `SvgSanitizer` first, then `rsvg-convert` as
+`IsolatedProcess` under a memory cap through `prlimit`), fitted into
+`min(edge of the size, AI.fileSources.viewImages.svgMaxEdgePixels)` (default 1024); the PNG then takes the path of
+every picture (flow rule, tool picture store, wire profile). Where Core cannot render
+(`AgentFilePicturesService::findSvgRasterizerUnavailabilityReason()`: Core's `SvgRasterizer::findUnavailabilityReason()`,
+e.g. no `rsvg-convert` or no `prlimit` as on macOS; an older Core without the class:
+`AgentFilePicturesService::SVG_RASTERISER_UNAVAILABLE_REASON`) the SVG is refused before a byte is read with
+`<reference>: cannot rasterise SVG here: <reason>. Show it to the owner with showFiles.`
+(`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`, `AgentFilePicturesService::buildSvgNotRasterisedText()`); an SVG
+the rasteriser refuses (a DOCTYPE with entities, active content left) gets the reason
+`AgentFilePicturesService::SVG_RASTERISATION_FAILED_REASON`; never "no picture". Hosts install `librsvg2-bin` and
+`prlimit` (util-linux) in the image of the workers. It is recognised (`AgentFilePicturesService::isSvgPicture()`: the type `image/svg+xml`
 (`AgentFilePicturesService::SVG_CONTENT_TYPE`) or the extension `.svg` / `.svgz`
 (`AgentFilePicturesService::SVG_FILE_EXTENSIONS`)) from the facts or the listing BEFORE a byte is read, and for a file whose facts or
 listing named neither from the type libmagic measures on the bytes (`RasterImageDecoder::describeContentType()`, no
-XML parser) BEFORE the decoder (`requireNoSvgPicture()`, protected). The markup is never parsed, fetched from or
-decoded in the package. No local rasteriser is built: the piece belongs to Core (a sanitiser plus a rasteriser run as
-`IsolatedProcess` without network and file access, bounded output); once Core offers it, `requireNoSvgPicture()` is the
-place that hands an SVG to it.
+XML parser) BEFORE the decoder (`requireSvgPictureRasterisable()`, protected). The markup is never parsed, fetched from
+or decoded in the package: the raw bytes go only to Core's rasteriser (`rasterizeSvgToPng()`, protected, the seam a
+test double replaces), which sanitises them first. `showImages` still refuses an SVG unless the source has a gallery
+preview (`hasGalleryPreview()`, overridable).
 
 A host tool that showed pictures of its own store through an own `ToolCallImageStore` can drop tool and store: make the
 store a `FileSource`, name its find tool in `findTools`, and bind `agent.files`.
