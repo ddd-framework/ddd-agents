@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.4
 
 - **Added: a dropped inbound event that may have cost a person's message is visible in production.** Before, every
   event the inbound dispatch dropped was one debug line, so on a stage that logs from `error` a Slack mention that
