@@ -90,7 +90,9 @@ skill or a callable tool with `RESULT_WITHOUT_SKILL_NAMES`. A call of a loaded s
 the tools of the skill and of its loaded sub-skills, and the sub-skills not loaded yet with their tools
 (`LoadSkillsSubSkillTools`). A call with a refused name is stamped `ToolCall::$loadSkillsCallRefusedASkill`; from the
 third call of a turn that loaded nothing or was refused (any names) the answer lists what is loaded and what can still
-be loaded, the fourth that loaded nothing ends in a step without tools (context skill › tool-call-efficiency, section 3).
+be loaded; more than three in a row that loaded nothing, with no completed tool call or productive load between them,
+end in a step without tools — a gate refusal followed by a different, valid load keeps its tools (context skill ›
+tool-call-efficiency, section 3).
 
 ## `load_tool` and sub-skill tools
 
