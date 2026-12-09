@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Changed (behaviour): a person's post through another app is read as that person's message.** In the channels
+  the agent is in, a Slack message whose `user` is a person and that another app posted with the person's user token
+  (`bot_id` and a foreign `app_id`) now reaches the agent with that person as author: the same account link, the same
+  channel behaviour (READ_WHEN_ASKED answers only a mention or a reply to the agent; WATCH and ALWAYS ask the
+  classifier as for any person). 0.40.1 dropped it with the warning `BOT_MESSAGE_WITH_PERSON`; the adapter no longer
+  sets that reason (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON` stays so that drop records of 0.40.1
+  still read as warnings; `SlackAgentConnectionAdapter::isBotMessageWithPerson()` is deprecated and no longer called).
+  An application whose people post through integrations in such channels now sees those posts read and, per channel
+  mode, answered.
+- **Changed: only the agent's own messages and posts without a person are bot messages** (`BOT_MESSAGE`, level
+  `debug`, as before). Own (`SlackAgentConnectionAdapter::isOwnMessageOfEvent()`): `user` or `bot_profile.user_id` is
+  the agent's user from `authorizations`, or `app_id` / `bot_profile.app_id` is the agent's app (`api_app_id`), also
+  with a person as `user`; a `bot_id` in a delivery that names neither stays own. Without a person
+  (`SlackAgentConnectionAdapter::isPureBotMessageOfEvent()`): the subtype `bot_message`, a `bot_id` without `user`,
+  or a `user` that is the posting bot's own bot user (`bot_profile.user_id`). Both rules also apply to the `message`
+  / `previous_message` of an edit or a deletion (`SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`, which
+  takes the delivery's app as an optional third argument). The drop facts (`hasBotId`, `appId`, `hasUser`,
+  `isOwnApp`, `isOwnBotUser`) are unchanged. No schema change.
+
 ## 0.40.1
 
 - **Changed: every dropped inbound event reaches the list of recent drops** (`app:agent:connections:inbound-drops`),

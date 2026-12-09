@@ -807,7 +807,7 @@ but no worker ever handles it. `app:agent:check-installation` reports each missi
 workspace T123" (event type and workspace id kept to safe characters, cut at
 `AgentConnectionDroppedInbound::MAXIMUM_NAME_LENGTH`). The reasons: `AgentConnectionDroppedInbound::REASON_IGNORED`
 with the adapter's reason (`AgentConnectionInbound::$ignoredReason`: `AgentConnectionInbound::IGNORED_BOT_MESSAGE`,
-`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`,
+`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON` (records of 0.40.1 only),
 `AgentConnectionInbound::IGNORED_SUBTYPE`, `AgentConnectionInbound::IGNORED_NO_USER`,
 `AgentConnectionInbound::IGNORED_NO_CHANNEL`, `AgentConnectionInbound::IGNORED_EVENT_TYPE_NOT_HANDLED`,
 `AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED`), `AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION`

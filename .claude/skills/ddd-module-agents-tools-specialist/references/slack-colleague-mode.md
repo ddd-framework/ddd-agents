@@ -42,9 +42,22 @@ this page is what the colleague mode adds.
 
 ## Routing of a message
 
-The Slack adapter parses every human message of a public or private channel the bot is in
+The Slack adapter parses every message of a person in a public or private channel the bot is in
 (`SlackAgentConnectionAdapter::READ_CHANNEL_TYPES`; the subtypes `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES`:
-a thread broadcast and a file share; the bot's own messages, edits and joins are ignored). The delivery carries the
+a thread broadcast and a file share; edits and joins are ignored). Which messages are a person's:
+
+| The message | Read? |
+|---|---|
+| `user` is a person, no `bot_id` | yes |
+| `user` is a person, posted through another app with the person's user token (`bot_id` and a foreign `app_id`; `bot_profile.user_id`, if any, is the app's bot user, not the person) | yes, as that person's message: the same author, the same account link, the same channel behaviour |
+| the agent's own (`SlackAgentConnectionAdapter::isOwnMessageOfEvent()`): `user` or `bot_profile.user_id` is the agent's user (`authorizations`), or `app_id` / `bot_profile.app_id` is the agent's app (`api_app_id`; also with a person as `user`); a `bot_id` in a delivery that names neither the agent's user nor its app (its own post cannot be ruled out) | no: IGNORED (BOT_MESSAGE), level `debug` |
+| a post without a person (`SlackAgentConnectionAdapter::isPureBotMessageOfEvent()`): the subtype `bot_message`, a `bot_id` without `user`, or a `user` that is the posting bot's own bot user (`bot_profile.user_id` equals `user`) | no: IGNORED (BOT_MESSAGE), level `debug` |
+| an edit or a deletion (`message_changed`, `message_deleted`) | no (SUBTYPE); the same two rules on the `message` / `previous_message` it names set `AgentConnectionInbound::$isAuthoredByBotOrAgent` (`SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`) |
+
+A person's post through an app is answered exactly as if the person had written it in Slack: in a READ_WHEN_ASKED
+channel only when it mentions the agent or replies to it; in WATCH and ALWAYS the classifier decides as for any person
+(an unlinked author is never classified: the settings say NO). No rule of its own is needed, because a post without a
+person never reaches the routing. The delivery carries the
 bot's own user id (`SlackAgentConnectionAdapter::findAgentUserIdOfPayload()`, `AgentConnectionInbound::$agentUserId`),
 `AgentConnectionInbound::$mentionsAgent`, `AgentConnectionInbound::$repliesToAgent` (a thread reply whose parent is a
 post of the agent), `AgentConnectionInbound::$isThreadReply`, `AgentConnectionInbound::$channelType`,
@@ -357,9 +370,9 @@ queue `agent_connections_inbound`. Every drop is kept by `AgentConnectionDropped
 (`AgentConnectionDroppedInbound::$level`, `AgentConnectionDroppedInbound::getLevel()`). Level `warning`
 (`AgentConnectionDroppedInbound::LEVEL_WARNING`) is a drop that may have cost a person's message
 (`AgentConnectionDroppedInbound::isReportedAsWarning()`): every `REASON_NO_SYSTEM_CONNECTION`, the adapter's reasons in
-`AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` (SUBTYPE, NO_USER, PAYLOAD_TYPE_NOT_HANDLED,
-BOT_MESSAGE_WITH_PERSON), and any other drop of a `message` or `app_mention` event. Level `debug`
-(`AgentConnectionDroppedInbound::LEVEL_DEBUG`) is everything else: any other bot's message and the agent's own, also an
+`AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` (SUBTYPE, NO_USER, PAYLOAD_TYPE_NOT_HANDLED;
+BOT_MESSAGE_WITH_PERSON only in records written by 0.40.1), and any other drop of a `message` or `app_mention` event. Level `debug`
+(`AgentConnectionDroppedInbound::LEVEL_DEBUG`) is everything else: a post without a person and the agent's own, also an
 edit of one (`AgentConnectionInbound::$isAuthoredByBotOrAgent`), and a SUBTYPE drop of housekeeping that carries no new
 message of a person (`AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES`, checked by
 `AgentConnectionDroppedInbound::isUnreportedMessageSubtype()`). The dispatch sets the level from its protected hook
@@ -368,8 +381,8 @@ a debug drop to `AgentConnectionDroppedInboundsService::rememberDroppedInbound()
 `keepDebugDroppedInbound()`).
 
 - **a WARNING of the issues log**, for warnings only (`AgentConnectionInboundDroppedException`, never thrown): one error group per reason,
-  adapter reason and workspace (`AgentConnectionDroppedInbound::buildIssuesGroupKey()`; a BOT_MESSAGE_WITH_PERSON drop
-  also per app it was posted through, so one chatty app is one group and never hides another app's warning), at most
+  adapter reason and workspace (`AgentConnectionDroppedInbound::buildIssuesGroupKey()`; a BOT_MESSAGE_WITH_PERSON
+  record of 0.40.1 also per app it was posted through), at most
   one line per group every `AgentConnectionDroppedInboundsService::WARNING_INTERVAL_SECONDS` (10 minutes), section HTTP (Events API) or
   CLI (Socket Mode), context `agentConnectionInboundDrop`;
 - **the list of recent drops**, both levels, read by `app:agent:connections:inbound-drops` (`--limit`, default 20;
@@ -418,8 +431,9 @@ Reading it:
 | IGNORED (EVENT_TYPE_NOT_HANDLED) on `message` | a channel type the adapter does not hand on (`SlackAgentConnectionAdapter::READ_CHANNEL_TYPES`: channel, group) |
 | IGNORED (SUBTYPE) | a subtype the adapter does not read (only `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES`: `thread_broadcast`, `file_share`) that can carry a person's new message: `me_message`, `file_comment`, `huddle_thread`, a subtype Slack added later. Housekeeping is level `debug` (listed, no issues log warning; `--level=warning` hides it): `message_changed` (edits and link unfurls), `message_deleted`, `message_replied`, joins and leaves, topic, purpose, name, archive (`channel_*` and `group_*`), `channel_posting_permissions`, `pinned_item`, `unpinned_item`, `ekm_access_denied`, `reminder_add` (`UNREPORTED_MESSAGE_SUBTYPES`; a host reports another set by overriding the protected `isDroppedInboundReportedAsWarning()` in its subclass of `AgentConnectionInboundDispatchService`) |
 | IGNORED (PAYLOAD_TYPE_NOT_HANDLED) | an interactivity payload that is no approval button, or `unparseable` |
-| IGNORED (BOT_MESSAGE_WITH_PERSON), level `warning`, `hasBotId` true, `hasUser` true, `isOwnApp` false, `isOwnBotUser` false, `appId` another app | a message posted through an app with a person's user token (an integration, a workflow, a client that posts "as the person"): Slack adds `bot_id` and the app's `app_id`, so the adapter treats it as a bot's message and drops it (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`, `SlackAgentConnectionAdapter::isBotMessageWithPerson()`). It stays dropped. Have the person write in Slack itself, or post through a bot of its own and mention the agent. Another app's own bot user (no `bot_message` subtype) looks the same in the event: compare `appId` with the workspace's apps. The same message through the agent's own app (`isOwnApp` true) and the agent's own post (`isOwnBotUser` true) stay `debug` |
-| IGNORED (BOT_MESSAGE), level `debug` | a bot's message (`bot_message` subtype, or no user) or the agent's own post; expected, no way out needed |
+| IGNORED (BOT_MESSAGE_WITH_PERSON), level `warning` | only in a list written by 0.40.1: a person's post through another app, dropped then. Since 0.40.2 such a post is read as the person's message and never dropped (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON` stays for these records; `SlackAgentConnectionAdapter::isBotMessageWithPerson()` is deprecated and no longer called) |
+| IGNORED (BOT_MESSAGE), level `debug`, `isOwnApp` or `isOwnBotUser` true | the agent's own post (also a person's post through the agent's own app); expected |
+| IGNORED (BOT_MESSAGE), level `debug`, both false | a post without a person: a `bot_message`, a `bot_id` without `user` (`hasUser` false), or a bot's own bot user (`hasUser` true). Expected; to reach the agent, post as a person or through a user token |
 | nothing, but no answer | the drop list is empty: the event reached the worker; see the transport and its worker in [AgentConnections](agent-connections.md) |
 
 The configured `inboundMode` decides nothing at the Events API route: the route dispatches whatever arrives signed.
