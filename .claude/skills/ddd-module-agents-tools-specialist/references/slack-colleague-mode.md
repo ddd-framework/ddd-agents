@@ -353,23 +353,34 @@ The text of a DIRECT conversation is shown to its own person only. The service i
 ## Why the agent does not answer in a channel
 
 Slack answers 200 to every delivery the signature passes, also when the dispatch drops it; nothing then reaches the
-queue `agent_connections_inbound`. A drop that may have cost a person's message
-(`AgentConnectionDroppedInbound::isReportedAsWarning()`: every `REASON_NO_SYSTEM_CONNECTION`, the adapter's reasons in
-`AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` — SUBTYPE, NO_USER, PAYLOAD_TYPE_NOT_HANDLED — and any other
-drop of a `message` or `app_mention` event; never a bot's or the agent's own message, also not an edit of one:
-`AgentConnectionInbound::$isAuthoredByBotOrAgent`; never a SUBTYPE drop of housekeeping that carries no new message of a
-person: `AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES`, checked by
-`AgentConnectionDroppedInbound::isUnreportedMessageSubtype()`) is reported by `AgentConnectionDroppedInboundsService`:
+queue `agent_connections_inbound`. Every drop is kept by `AgentConnectionDroppedInboundsService` with a level
+(`AgentConnectionDroppedInbound::$level`, `AgentConnectionDroppedInbound::getLevel()`). Level `warning`
+(`AgentConnectionDroppedInbound::LEVEL_WARNING`) is a drop that may have cost a person's message
+(`AgentConnectionDroppedInbound::isReportedAsWarning()`): every `REASON_NO_SYSTEM_CONNECTION`, the adapter's reasons in
+`AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` (SUBTYPE, NO_USER, PAYLOAD_TYPE_NOT_HANDLED,
+BOT_MESSAGE_WITH_PERSON), and any other drop of a `message` or `app_mention` event. Level `debug`
+(`AgentConnectionDroppedInbound::LEVEL_DEBUG`) is everything else: any other bot's message and the agent's own, also an
+edit of one (`AgentConnectionInbound::$isAuthoredByBotOrAgent`), and a SUBTYPE drop of housekeeping that carries no new
+message of a person (`AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES`, checked by
+`AgentConnectionDroppedInbound::isUnreportedMessageSubtype()`). The dispatch sets the level from its protected hook
+`isDroppedInboundReportedAsWarning()`; a warning goes to `AgentConnectionDroppedInboundsService::reportDroppedInbound()`,
+a debug drop to `AgentConnectionDroppedInboundsService::rememberDroppedInbound()` (through the dispatch's protected
+`keepDebugDroppedInbound()`).
 
-- **a WARNING of the issues log** (`AgentConnectionInboundDroppedException`, never thrown): one error group per reason,
+- **a WARNING of the issues log**, for warnings only (`AgentConnectionInboundDroppedException`, never thrown): one error group per reason,
   adapter reason and workspace (`AgentConnectionDroppedInbound::buildIssuesGroupKey()`), at most one line per group
   every `AgentConnectionDroppedInboundsService::WARNING_INTERVAL_SECONDS` (10 minutes), section HTTP (Events API) or
   CLI (Socket Mode), context `agentConnectionInboundDrop`;
-- **the list of recent drops**, read by `app:agent:connections:inbound-drops` (`--limit`, default 20;
-  `--format=json`), for a person without access to the logs: the newest
-  `AgentConnectionDroppedInboundsService::MAXIMUM_KEPT_DROPS` (100) for a week, in the cache of the connections'
-  locks and counters (`lockCacheGroup`, else Redis or Valkey when configured). With APCu the console does not see the
-  web server's drops; the command says so.
+- **the list of recent drops**, both levels, read by `app:agent:connections:inbound-drops` (`--limit`, default 20;
+  `--level=warning|debug|all`, default all; `--format=json`), for a person without access to the logs: at most
+  `AgentConnectionDroppedInboundsService::MAXIMUM_KEPT_DROPS` (100), newest first, for a week, in one document of the
+  cache of the connections' locks and counters (`lockCacheGroup`, else Redis or Valkey when configured). When the list
+  is full, the oldest debug drop leaves first and a warning only when nothing but warnings is left
+  (`AgentConnectionDroppedInboundsService::trimStoredDrops()`, protected): a flood of housekeeping subtypes or bot posts
+  never pushes a warning out, and debug drops fill the room the warnings leave. One list rather than two keeps the
+  cache document, its key and the override points (`readStoredDrops()`, `writeStoredDrops()`) as they were; a
+  document written before levels existed reads as a warning. With APCu the console does not see the web server's
+  drops; the command says so.
 
 A drop names reason and adapter reason, event type and subtype (`AgentConnectionDroppedInbound::getBaseEventType()`,
 `AgentConnectionDroppedInbound::getEventSubtype()`), the workspace (`team_id`), the app
@@ -380,7 +391,15 @@ A drop names reason and adapter reason, event type and subtype (`AgentConnection
 (`AgentConnectionDroppedInbound::$stage`) beside Core's `Config::getStage()` (`AgentConnectionDroppedInbound::$configStage`),
 when (`AgentConnectionDroppedInbound::$droppedAt`), whether a bot or the agent wrote it
 (`AgentConnectionDroppedInbound::$isAuthoredByBotOrAgent`, set by `SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`),
-and for NO_SYSTEM_CONNECTION the lookup keys (`AgentConnectionDroppedInbound::$lookupKeys`) and the workspaces of the
+who posted it without naming the author (`AgentConnectionDroppedInbound::$hasBotId`: the event carries a `bot_id`;
+`AgentConnectionDroppedInbound::$appId`: the app it was posted through, Slack `app_id` or `bot_profile.app_id`, read by
+`SlackAgentConnectionAdapter::findAuthorAppIdOfEvent()`; `AgentConnectionDroppedInbound::$hasUser`: it names a user;
+`AgentConnectionDroppedInbound::$isOwnApp`: `appId` equals `api_app_id`, the agent's app;
+`AgentConnectionDroppedInbound::$isOwnBotUser`: the user is the agent's bot user from `authorizations`;
+`AgentConnectionDroppedInbound::$subtype`: Slack's `subtype` as sent, also on a BOT_MESSAGE drop; the adapter reads
+them into `AgentConnectionInbound::$hasBotId`, `AgentConnectionInbound::$authorAppId` and
+`AgentConnectionInbound::$providerEventSubtype`), and for
+NO_SYSTEM_CONNECTION the lookup keys (`AgentConnectionDroppedInbound::$lookupKeys`) and the workspaces of the
 stage's system connections (`AgentConnectionDroppedInbound::$candidateExternalAccountIds`). Never text, author or
 channel. The event types besides the listed reasons: `AgentConnectionDroppedInbound::REPORTED_EVENT_TYPES`. The list
 keeps each drop as a document (`AgentConnectionDroppedInbound::toStoredArray()`, read back with
@@ -396,8 +415,10 @@ Reading it:
 | NO_SYSTEM_CONNECTION, `candidateExternalAccountIds` empty | no `AGENT_OWNED` SLACK connection of this stage that is not REVOKED |
 | NO_SYSTEM_CONNECTION, another workspace in `candidateExternalAccountIds` | the event comes from another workspace than the bot's connection (another app, an organisation-wide install) |
 | IGNORED (EVENT_TYPE_NOT_HANDLED) on `message` | a channel type the adapter does not hand on (`SlackAgentConnectionAdapter::READ_CHANNEL_TYPES`: channel, group) |
-| IGNORED (SUBTYPE) | a subtype the adapter does not read (only `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES`: `thread_broadcast`, `file_share`) that can carry a person's new message: `me_message`, `file_comment`, `huddle_thread`, a subtype Slack added later. Housekeeping stays a debug line and is not listed: `message_changed` (edits and link unfurls), `message_deleted`, `message_replied`, joins and leaves, topic, purpose, name, archive (`channel_*` and `group_*`), `channel_posting_permissions`, `pinned_item`, `unpinned_item`, `ekm_access_denied`, `reminder_add` (`UNREPORTED_MESSAGE_SUBTYPES`; a host reports another set by overriding the protected `isDroppedInboundReportedAsWarning()` in its subclass of `AgentConnectionInboundDispatchService`) |
+| IGNORED (SUBTYPE) | a subtype the adapter does not read (only `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES`: `thread_broadcast`, `file_share`) that can carry a person's new message: `me_message`, `file_comment`, `huddle_thread`, a subtype Slack added later. Housekeeping is level `debug` (listed, no issues log warning; `--level=warning` hides it): `message_changed` (edits and link unfurls), `message_deleted`, `message_replied`, joins and leaves, topic, purpose, name, archive (`channel_*` and `group_*`), `channel_posting_permissions`, `pinned_item`, `unpinned_item`, `ekm_access_denied`, `reminder_add` (`UNREPORTED_MESSAGE_SUBTYPES`; a host reports another set by overriding the protected `isDroppedInboundReportedAsWarning()` in its subclass of `AgentConnectionInboundDispatchService`) |
 | IGNORED (PAYLOAD_TYPE_NOT_HANDLED) | an interactivity payload that is no approval button, or `unparseable` |
+| IGNORED (BOT_MESSAGE_WITH_PERSON), level `warning`, `hasBotId` true, `hasUser` true, `isOwnApp` false, `isOwnBotUser` false, `appId` another app | a message posted through an app with a person's user token (an integration, a workflow, a client that posts "as the person"): Slack adds `bot_id` and the app's `app_id`, so the adapter treats it as a bot's message and drops it (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`, `SlackAgentConnectionAdapter::isBotMessageWithPerson()`). It stays dropped. Have the person write in Slack itself, or post through a bot of its own and mention the agent. Another app's own bot user (no `bot_message` subtype) looks the same in the event: compare `appId` with the workspace's apps. The same message through the agent's own app (`isOwnApp` true) and the agent's own post (`isOwnBotUser` true) stay `debug` |
+| IGNORED (BOT_MESSAGE), level `debug` | a bot's message (`bot_message` subtype, or no user) or the agent's own post; expected, no way out needed |
 | nothing, but no answer | the drop list is empty: the event reached the worker; see the transport and its worker in [AgentConnections](agent-connections.md) |
 
 The configured `inboundMode` decides nothing at the Events API route: the route dispatches whatever arrives signed.

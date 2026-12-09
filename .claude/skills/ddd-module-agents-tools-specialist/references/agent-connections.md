@@ -807,6 +807,7 @@ but no worker ever handles it. `app:agent:check-installation` reports each missi
 workspace T123" (event type and workspace id kept to safe characters, cut at
 `AgentConnectionDroppedInbound::MAXIMUM_NAME_LENGTH`). The reasons: `AgentConnectionDroppedInbound::REASON_IGNORED`
 with the adapter's reason (`AgentConnectionInbound::$ignoredReason`: `AgentConnectionInbound::IGNORED_BOT_MESSAGE`,
+`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`,
 `AgentConnectionInbound::IGNORED_SUBTYPE`, `AgentConnectionInbound::IGNORED_NO_USER`,
 `AgentConnectionInbound::IGNORED_NO_CHANNEL`, `AgentConnectionInbound::IGNORED_EVENT_TYPE_NOT_HANDLED`,
 `AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED`), `AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION`
@@ -816,8 +817,9 @@ Mode, `AgentConnectionDroppedInbound::REASON_ENVELOPE_TYPE_NOT_HANDLED` (the soc
 `AgentConnectionInbound::$providerEventType` (`message:<subtype>` for a subtype). The Events API path writes the line at
 debug level to the application logger (`AgentConnectionInboundDispatchService::logDroppedInbound()`, protected); the
 Socket Mode command prints it with `-v` (`AgentConnectionInboundDispatchService::getDroppedInboundsOfLastDispatch()`,
-`AgentConnectionDroppedInbounds`). A drop that may have cost a person's message is also a WARNING of the issues log and
-an entry of `app:agent:connections:inbound-drops`:
+`AgentConnectionDroppedInbounds`). Every drop is an entry of `app:agent:connections:inbound-drops` with its level
+(`warning` or `debug`); a drop that may have cost a person's message is level `warning` and also a WARNING of the
+issues log:
 [the Slack colleague mode](slack-colleague-mode.md#why-the-agent-does-not-answer-in-a-channel).
 
 **The system connection of an event:** the provider's connections with ownership `AGENT_OWNED`, `environment` equal to

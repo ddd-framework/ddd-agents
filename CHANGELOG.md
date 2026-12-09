@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: every dropped inbound event reaches the list of recent drops** (`app:agent:connections:inbound-drops`),
+  each with a level (`AgentConnectionDroppedInbound::$level`: `warning` or `debug`). Before, only drops that may have
+  cost a person's message were kept; a bot's message, the agent's own post and housekeeping subtypes were a debug log
+  line only. The issues log still receives only warnings, with the same rate limit. The list keeps its cap of 100
+  (`MAXIMUM_KEPT_DROPS`); when it is full the oldest debug drop leaves first, so a flood of debug drops never pushes a
+  warning out (`AgentConnectionDroppedInboundsService::trimStoredDrops()`). A list written by an earlier version reads
+  as warnings. A host subclass of `AgentConnectionInboundDispatchService` gets the new protected
+  `keepDebugDroppedInbound()`.
+- **Added: who posted a dropped event, without naming the author.** Each drop record (and the command's JSON, additive)
+  carries `hasBotId`, `appId` (the app it was posted through: Slack `app_id`), `hasUser`, `isOwnApp` (`appId` is the
+  agent's app, `api_app_id`), `isOwnBotUser` (the user is the agent's bot user from `authorizations`) and `subtype`.
+  Never text, the author's id or the channel. `AgentConnectionInbound` gains `hasBotId`, `authorAppId` and
+  `providerEventSubtype`.
+- **Added: a message a person posted through another app warns.** A message with a `bot_id`, a `user` that is not the
+  agent's bot user, no `bot_message` subtype and an app other than the agent's (a person's user token used by an
+  integration) is still dropped, now with the adapter reason `BOT_MESSAGE_WITH_PERSON`
+  (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`, `SlackAgentConnectionAdapter::isBotMessageWithPerson()`)
+  and as a WARNING of the issues log (its own error group). Before, it was a debug line: Slack answered 200 and nothing
+  was recorded. Another app's own bot user looks the same in the event and warns too (one line per group every ten
+  minutes).
+- **Changed: `app:agent:connections:inbound-drops`** shows the level and a "posted by" column and takes
+  `--level=warning|debug|all` (default `all`); `AgentConnectionDroppedInboundsService::findRecentDroppedInbounds()`
+  takes the level as an optional second argument.
+
 ## 0.40.0
 
 - **Added: `showImages` (skill `Agent.Files`, `AgentFilesMCPPackage::showImages()`, `AgentDriveImagesShowRequestDto`)
