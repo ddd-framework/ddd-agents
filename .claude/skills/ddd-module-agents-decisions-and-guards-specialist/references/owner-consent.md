@@ -226,7 +226,11 @@ A host whose permission rows need more facts than the tool call builds the step 
 A stored step of a chat conversation (Slack) also gets an approval card in its thread: a button or the owner's strict
 plain-text yes or no answers the SAME stored step through `AgentStepConfirmationsService::execute()` / `discard()`
 (`AgentConnectionChatStepCardsService`; skill `ddd-module-agents-tools-specialist`, slack-colleague-mode, "The approval
-card in the thread").
+card in the thread"). A yes posted through an app (an integration with the owner's user token: a `bot_id` or an
+`app_id` on the Slack message) never answers the card (`AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`);
+it reaches the conversation as the owner's message. Without `byButtonInChat` the decision model reads that message like
+any owner row, so a host whose people let automations post with their user token sets `byButtonInChat` true: then
+only a click, or a yes written in Slack itself, runs a step.
 
 With `AI.ownerConsent.stepConfirmation.byButtonInChat` true (package default false; `openHours`, default 24) the
 decision model no longer reads a "yes" from the chat. In an attended chat whose conversation is stored, a step that

@@ -55,7 +55,8 @@ use Throwable;
  *   of their conversation, only while EXACTLY ONE step of that conversation is open and its card was posted in this
  *   channel, only for a whole message that is one of the configured words
  *   ({@see AgentConnectionStepApprovalSettings::matchAnswer()}), never a classifier. Several open steps: the bot asks for
- *   the buttons. Anyone else's yes, and every message read along, is a normal message. The answer starts no turn of
+ *   the buttons. Anyone else's yes, every message read along and a yes posted through an app with the owner's user
+ *   token ({@see isAcceptedAsTextAnswer()}) is a normal message. The answer starts no turn of
  *   its own: the stored step's outcome signal resumes the waiting one.
  *
  * Both the card and the admin card show the outcome: the Slack card is updated in place (`chat.update`), its buttons
@@ -199,7 +200,9 @@ class AgentConnectionChatStepCardsService
      */
     public function answerStepByText(AgentConnection $agentConnection, AgentConnectionInbound $inbound, int $accountId, AgentConnectionThreads $runningThreads): ?string
     {
-        if ($inbound->kind === AgentConnectionInbound::KIND_BUTTON || ($inbound->files !== null && $inbound->files->count() > 0)) {
+        if ($inbound->kind === AgentConnectionInbound::KIND_BUTTON || ($inbound->files !== null && $inbound->files->count() > 0)
+            || !$this->isAcceptedAsTextAnswer($inbound)
+        ) {
             return null;
         }
         $stepApprovalSettings = $this->getStepApprovalSettings($agentConnection);
@@ -251,6 +254,18 @@ class AgentConnectionChatStepCardsService
             $inbound,
             $ownThread
         );
+    }
+
+    /**
+     * Hook: whether a message may answer a step by text at all. Default: only a message the person wrote in Slack
+     * itself, never one posted through an app ({@see AgentConnectionInbound::$hasBotId} or an
+     * {@see AgentConnectionInbound::$authorAppId}): an integration or automation that posts with the person's user token
+     * is read as the person's message, but its "yes" never approves a step; the person clicks the card's button. Such a
+     * message is routed as a normal message.
+     */
+    protected function isAcceptedAsTextAnswer(AgentConnectionInbound $inbound): bool
+    {
+        return !$inbound->hasBotId && $inbound->authorAppId === null;
     }
 
     /**

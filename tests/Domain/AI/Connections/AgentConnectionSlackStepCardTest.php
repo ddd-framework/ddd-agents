@@ -262,6 +262,20 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         self::assertSame('Approved by <@U0OWNER> (text).', $this->slackAdapter->findParametersOfMethod('chat.update')[0]['blocks'][1]['elements'][0]['text']);
     }
 
+    public function testAYesPostedThroughAnAppWithTheOwnersUserTokenNeverApproves(): void
+    {
+        $this->postCardOfStep(593);
+        $throughAppWithBotId = $this->buildMessage('yes', self::OWNER_SLACK_USER);
+        $throughAppWithBotId->hasBotId = true;
+        $throughAppWithBotId->authorAppId = 'A0OTHERAPP';
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $throughAppWithBotId, self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'an automation with the owner\'s token is no click');
+        $throughAppWithAppIdOnly = $this->buildMessage('yes', self::OWNER_SLACK_USER);
+        $throughAppWithAppIdOnly->authorAppId = 'A0OTHERAPP';
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $throughAppWithAppIdOnly, self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()));
+        self::assertSame([], $this->stepConfirmationsService->answers, 'the step stays open for the button');
+        self::assertStringContainsString('EXECUTED by text', (string)$this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'the owner\'s own yes still answers');
+    }
+
     public function testThePlainNoCancels(): void
     {
         $this->postCardOfStep(593);

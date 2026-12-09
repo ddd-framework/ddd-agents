@@ -208,7 +208,10 @@ called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `
   (`AgentConnectionChatStepCardsService::isPostedAfter()`, fail-closed), only a whole message that is one of `yesWords` /
   `noWords` (`AgentConnectionStepApprovalSettings::matchAnswer()`: lower case, single spaces, a comma followed by one space, no closing `.`/`!`; no
   other normalisation, so markup, emoji, invisible characters and look-alike letters never match; never the
-  classifier), never with files. Edits (the subtype message_changed) and the bot's own messages are never read. Several open steps: the person is asked (ephemeral) to use the buttons, and
+  classifier), never with files, never a message posted through an app (a `bot_id` or an `app_id`: an integration
+  with the owner's user token is read as the owner's message, but its yes is no click;
+  `AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`, a protected hook, routes it as a normal message).
+  Edits (the subtype message_changed) and the bot's own messages are never read. Several open steps: the person is asked (ephemeral) to use the buttons, and
   that message is not routed. Anyone else's yes, and every read-along message, is routed as a normal message. The
   owner's yes counts in a channel thread too, while other people read along: it is a weaker signal than a click (a yes
   meant for a colleague answers the card); a host that wants clicks only sets `textAnswersEnabled` false.

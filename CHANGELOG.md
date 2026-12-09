@@ -20,6 +20,12 @@
   / `previous_message` of an edit or a deletion (`SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`, which
   takes the delivery's app as an optional third argument). The drop facts (`hasBotId`, `appId`, `hasUser`,
   `isOwnApp`, `isOwnBotUser`) are unchanged. No schema change.
+- **Changed: a yes posted through an app never answers a step card.** A plain-text yes or no in the thread answers
+  an open step only when the person wrote it in Slack itself; a message with a `bot_id` or an `app_id` (an integration
+  posting with the owner's user token) is routed as a normal message, the step waits for the click
+  (`AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`, protected hook). Without
+  `AI.ownerConsent.stepConfirmation.byButtonInChat` the decision model still reads such a message as an owner row; a
+  host whose people let automations post with their token sets `byButtonInChat` true.
 
 ## 0.40.1
 
