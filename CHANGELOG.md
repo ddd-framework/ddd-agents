@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.45.0
 
 - feat(storage): the agent's knowledge of its own storage. New port `AgentStorageFactsProvider` (tag
   `ai.agent_storage_facts_provider`): every module that keeps files states its places (`AgentStoragePlace`: location,
@@ -11,7 +11,7 @@
   answers of storing tools. New package `agent.storage` (`AgentStorageMCPPackage`, tool `describeStorage`, a parallel-safe
   read, available while one provider is registered) and skill `Agent.Storage` (where files live, how long, scan, cleanup;
   planning work over many files: list first, fetch only what is needed, keep what must stay in its record). Package
-  binding: `'Agent.Storage' => [AgentStorageMCPPackage::class]`; a host binds the package beside its file skills too.
+  binding: `AISkill::AGENT_STORAGE => [AgentStorageMCPPackage::class]`; a host binds the package beside its file skills too.
   Owned and public service namespaces `DDD\Domain\AI\Entities\Storage\`, `DDD\Domain\AI\Services\Storage\`.
 
 ## 0.44.1
