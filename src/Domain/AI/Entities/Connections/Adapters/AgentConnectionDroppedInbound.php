@@ -45,7 +45,7 @@ class AgentConnectionDroppedInbound extends ValueObject
     ];
 
     /**
-     * @var string[] The message subtypes whose SUBTYPE drop stays a debug line: housekeeping that carries no new message
+     * @var string[] The message subtypes whose SUBTYPE drop is level `debug` (listed, no warning): housekeeping that carries no new message
      * of a person (an edit or a link unfurl, a deletion, the reply note on a parent, joins and leaves, topic, purpose,
      * name, archive, pins, posting rights, a reminder, an EKM placeholder). Any other subtype the adapter does not read
      * (`me_message`, `file_share` or `thread_broadcast` when not read, a subtype Slack adds later) still warns. Read

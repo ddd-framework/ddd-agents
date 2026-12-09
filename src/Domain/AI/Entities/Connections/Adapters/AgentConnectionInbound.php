@@ -71,7 +71,8 @@ class AgentConnectionInbound extends ValueObject
     public ?string $providerAppId = null;
     /**
      * @var bool The event was written by a bot or by the agent itself (a `bot_id`, the agent's own user id, also on the
-     * message an edit or a deletion names): its drop stays a debug line
+     * message an edit or a deletion names): its drop is level `debug` (listed, no issues log warning), unless it is
+     * {@see IGNORED_BOT_MESSAGE_WITH_PERSON}
      */
     public bool $isAuthoredByBotOrAgent = false;
     /** @var bool The event carries a `bot_id` (posted through an app: by a bot, or with a person's user token) */

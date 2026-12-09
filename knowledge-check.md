@@ -1,146 +1,91 @@
-# Knowledge check 0.40.0
+# Knowledge check 0.40.1
 
-Version: 0.40.0
-Since: v0.39.0
+Version: 0.40.1
+Since: v0.40.0
 
-A minor release without a breaking change: `showImages` shows pictures to the owner as an `ImageGallery` (large
-layout, captions, a pick), `viewImages` says that only the model sees its pictures and why it refuses an SVG,
-`load_skills` answers name sub-skill tools and a guard stops unproductive loads, a skill may declare a
-`minReasoningEffort` floor, and the drive file states are constants. No DDL.
+A patch release without a breaking change: every dropped Slack inbound event reaches the list of recent drops with a
+level (`warning` / `debug`; warnings outlive debug drops in the one list of 100), the drop record says who posted it
+without naming the author, a message a person posted through another app (`BOT_MESSAGE_WITH_PERSON`) warns and stays
+dropped, and `app:agent:connections:inbound-drops --level`. No DDL, the command's JSON is additive.
 
 ## Changelog entries
 
-- **Added: `showImages` (skill `Agent.Files`, `AgentFilesMCPPackage::showImages()`, `AgentDriveImagesShowRequestDto`) shows pictures to the OWNER.** It writes the package widget `ImageGallery` with drive or file source references (`files`, at most 12, `captions` by position, `title`; `selection` `none` / `one` / `many` with a `name` for a pick, e.g. among logo candidates: the pick arrives as `ImageGallery <name>: the operator picked A (drive/812)`). Each file is read as `showFiles` reads it, under the caller's rights; a folder, a file that is no picture, a picture without a preview in the gallery (SVG, TIFF, camera raw: `hasGalleryPreview()`, protected; the result says to use `showFiles`) and a picture of a connected drive (`external/<id>`: copy it into the own drive first) are left out with the reason. The skill `Agent.Files` teaches it. Chosen as a tool of its own rather than a mode of `showFiles`: the confusion was between seeing and showing, which two tool names (`viewImages` / `showImages`) carry in the catalog, and the picture gallery has arguments a file card has not (captions, a pick, a name). → `ddd-module-agents-tools-specialist` › references/file-sources-in-the-drive-tools.md (find/view/show split table, section on `showImages`: arguments, rights as `showFiles`, refusals incl. connected drives and pictures without a gallery preview, the pick); SKILL.md "Drive mounts" names the tool; the package skill `config/app/AI/Skills/Agent/Files.md` teaches when to show and when to view
-- **Added: the optional `ImageGallery` field `layout: "large"`** (`ImageGalleryConversationWidget::LAYOUT_LARGE`, `LARGE_VISIBLE_FILES` 4; web `ImageGalleryLayout`, `IMAGE_GALLERY_LARGE_VISIBLE_FILES`): in the message the first four pictures large (read as PREVIEW), a "+N more" tile that shows the rest, kept inline; on the canvas every picture as a tile. A renderer without the field shows the tiles as before. Example 3 of `image-gallery-widget-contract.json`. → `ddd-module-agents-widgets-specialist` › references/widget-classes-and-wire-names.md (row `ImageGallery`: `layout`, `LAYOUT_LARGE`); `ddd-module-agents-tools-specialist` › file-sources-in-the-drive-tools.md (`LARGE_VISIBLE_FILES`); the web contract example 3 of `image-gallery-widget-contract.json`
-- **Changed: `viewImages` says that only the model sees its pictures.** Its description, summary, the first line of its result (`VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE`) and its reading line (`VIEW_IMAGES_READING_LINE`): "only you see these pictures; the owner sees nothing. To show pictures to the owner use showImages." → `ddd-module-agents-tools-specialist` › SKILL.md ("Drive mounts": the model only, the owner sees nothing) and references/file-sources-in-the-drive-tools.md (`VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE`, `VIEW_IMAGES_READING_LINE`)
-- **Changed: `load_skills` answers.** "Already loaded" names the tools of the loaded sub-skills of the named skill and each sub-skill not loaded yet with its tools (`LoadSkillsSubSkillTools`). A `load_skills` call on a step that holds it back is answered with the loaded skills and their tools (`LoadSkillsTool::buildResultOfHeldBackCall()`), never "available again on a later step". → `ddd-module-agents-context-specialist` › references/tool-call-efficiency.md (sections 2 and 3: `LoadSkillsSubSkillTools`, `buildResultOfHeldBackCall()`, `RESULT_OF_HELD_BACK_CALL_HEAD`); `ddd-module-agents-skills-and-purposes-specialist` › references/hierarchy-and-loading.md (the "Already loaded" answer)
-- **Added: the repeat guard counts unproductive skill loads.** A `load_skills` call that ran and loaded nothing, or whose name a load gate refused (`ToolCall::$loadSkillsCallRefusedASkill`, `ToolCall::isUnproductiveSkillLoad()`), counts per turn whatever its names (`AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN` 3, `countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`): from the third, its answer lists what is loaded with its tools and the skills still loadable here (`LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`). The next step answers without tools only after more than three loads in a row that loaded nothing with no progress between them (`AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()`; a completed tool call or a load that loaded something starts the count anew), so a long turn whose few repeated loads lie between real work keeps its tools. The flag rides the stored tool call JSON; a row stored before reads false. → `ddd-module-agents-context-specialist` › references/tool-call-efficiency.md, section 3 "Unproductive loads" (the per-turn count for the corrective, the count since the last progress for the step without tools); `ddd-module-agents-skills-and-purposes-specialist` › references/hierarchy-and-loading.md (same rule, short)
-- **Added: the skill frontmatter key `minReasoningEffort`** (`low`, `medium`, `high`; `AISkill::$minReasoningEffort`, `AISkills::findHighestMinReasoningEffort()`): while such a skill is loaded, every model call of the turn is sent with at least that effort (`AgentReasoningEffortDecisionsService::resolveMinReasoningEffortOfLoadedSkills()`, `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()`, trace `turn.reasoningEffort.skillMinimum`). It raises, never lowers, is clamped to the model's ceiling, leaves a fixed effort alone and also applies with the decision site `reasoningEffort` off; an effort reaches only a model and wire API that take one. The skill-file lint reports any other value. → `ddd-module-agents-skills-and-purposes-specialist` › references/skill-file-format.md (frontmatter row: values, raise only, ceiling, fixed effort, site off, egress check, read per call and the cache cost on the Messages wire) and references/catalog-binding-overrides-and-lint.md (the lint); `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md (where the floor sits after the site); `ddd-module-agents-context-specialist` › references/prompt-cache-and-stable-prefix.md (an effort change invalidates the cached messages once)
-- **Changed: `viewImages` says why it cannot show an SVG.** An SVG was refused as "no picture that can be rendered"; now `<reference>: cannot rasterise SVG here: no safe SVG rasteriser is available on this server. Show it to the owner with showFiles.` (`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`, `SVG_RASTERISER_UNAVAILABLE_REASON`, `isSvgPicture()`, `buildSvgNotRasterisedText()`). The SVG is recognised by its type or extension before a byte is read (a connected drive's file is not downloaded), else by the type measured on the bytes before the decoder; its markup is never parsed, fetched from or decoded. The untrusted-input standard of `mgamadeus/ddd` has no SVG rasteriser yet; the package builds none of its own. → `ddd-module-agents-tools-specialist` › references/file-sources-in-the-drive-tools.md, section "SVG (0.40.0)" (recognition before a byte is read, the text, no own rasteriser); the package skill `Agent.Files` sends an SVG to `showFiles`
-- **Added: the states of a drive file as constants** (`AgentDriveFile::STATE_PENDING_SCAN`, `STATE_BLOCKED`, `STATE_QUARANTINED`, `STATE_WRITTEN_BY_THIRD_PARTY`, `STATE_UNCOMMITTED`; `STATES_REFUSED_BY_SCAN`, `isRefusedByScan()`, `buildStateText()`), so a store reports a file the scan refused apart from one still being checked. The file lines of `listFiles` and `findFiles` read a blocked or quarantined file as `blocked by the scan, will not be available` (`REFUSED_BY_SCAN_STATE_TEXT`) and a pending scan as `pending scan, still being checked` (`PENDING_SCAN_STATE_TEXT`); any other state as the store wrote it. `FileSourcesAgentDriveStoreService::STATE_THIRD_PARTY` is deprecated (same value). → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md (table of the states and their line texts, what a store reports, `STATE_THIRD_PARTY` deprecated)
-- **Docs: the skill `ddd-module-agents-tools-specialist` names `showImages`** in its description ("showing pictures to the owner"), which is now 1,022 characters, within the limit of 1,024. → `ddd-module-agents-tools-specialist` › SKILL.md frontmatter (description 1,022 characters, names "showing pictures to the owner")
-- **Hosts:** no DDL. A host that registers its chat widgets explicitly (instead of the package's widget registry) registers `ImageGallery` so the gallery `showImages` writes renders, and binds a `FilePreviewSource`. A host with its own `Agent.Files` skill file names `showImages` there. A skill whose work needs careful thought may declare `minReasoningEffort` in its frontmatter. The gallery previews raster pictures only (JPEG, PNG, GIF as its first frame, WebP, HEIC): an SVG is sent to `showFiles` until the file route previews it. → the CHANGELOG entry itself (host steps); `web/README.md` (`registerFilePreviewSource`, the `FilePreviewSource` the gallery reads); widget-classes-and-wire-names.md (`ImageGallery` registration); skill-file-format.md (`minReasoningEffort`)
+- **Changed: every dropped inbound event reaches the list of recent drops** (`app:agent:connections:inbound-drops`), each with a level (`AgentConnectionDroppedInbound::$level`: `warning` or `debug`). Before, only drops that may have cost a person's message were kept; a bot's message, the agent's own post and housekeeping subtypes were a debug log line only. The issues log still receives only warnings, with the same rate limit. The list keeps its cap of 100 (`MAXIMUM_KEPT_DROPS`); when it is full the oldest debug drop leaves first, so a flood of debug drops never pushes a warning out (`AgentConnectionDroppedInboundsService::trimStoredDrops()`). A list written by an earlier version reads as warnings. A host subclass of `AgentConnectionInboundDispatchService` gets the new protected `keepDebugDroppedInbound()`. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md "Why the agent does not answer in a channel"; agent-connections.md (dropped events)
+- **Added: who posted a dropped event, without naming the author.** Each drop record (and the command's JSON, additive) carries `hasBotId`, `appId` (the app it was posted through: Slack `app_id`), `hasUser`, `isOwnApp` (`appId` is the agent's app, `api_app_id`), `isOwnBotUser` (the user is the agent's bot user from `authorizations`) and `subtype`. Never text, the author's id or the channel. `AgentConnectionInbound` gains `hasBotId`, `authorAppId` and `providerEventSubtype`. — tools skill › slack-colleague-mode.md "Why the agent does not answer in a channel" (record fields, "posted by" row); observability › console-commands.md (JSON fields)
+- **Added: a message a person posted through another app warns.** A message with a `bot_id`, a `user` that is not the agent's bot user, no `bot_message` subtype and an app other than the agent's (a person's user token used by an integration) is still dropped, now with the adapter reason `BOT_MESSAGE_WITH_PERSON` (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`, `SlackAgentConnectionAdapter::isBotMessageWithPerson()`) and as a WARNING of the issues log (its own error group). Before, it was a debug line: Slack answered 200 and nothing was recorded. Another app's own bot user looks the same in the event and warns too (one line per group every ten minutes; its error group and rate limit are per app it was posted through, so one chatty app never hides another app's warning). A delivery that names neither the agent's bot user nor its app never warns (its own post cannot be ruled out). — tools skill › slack-colleague-mode.md "Why the agent does not answer in a channel" (BOT_MESSAGE_WITH_PERSON row, rate limit per app); agent-connections.md (reason list)
+- **Changed: `app:agent:connections:inbound-drops`** shows the level and a "posted by" column and takes `--level=warning|debug|all` (default `all`); `AgentConnectionDroppedInboundsService::findRecentDroppedInbounds()` takes the level as an optional second argument. — `ddd-module-agents-observability-specialist` › console-commands.md; `ddd-module-agents-specialist` command table
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationTurnMessages.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationTurnMessages.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `AISkill::$minReasoningEffort` | src/Domain/AI/Entities/Skills/AISkill.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AISkill::MIN_REASONING_EFFORTS` | src/Domain/AI/Entities/Skills/AISkill.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md |
-| `AISkill::readMinReasoningEffortOfFrontmatter()` | src/Domain/AI/Entities/Skills/AISkill.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md |
-| `AISkills::findHighestMinReasoningEffort()` | src/Domain/AI/Entities/Skills/AISkills.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md |
-| `AgentDriveFile::PENDING_SCAN_STATE_TEXT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::REFUSED_BY_SCAN_STATE_TEXT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATES_REFUSED_BY_SCAN` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATE_BLOCKED` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATE_PENDING_SCAN` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATE_QUARANTINED` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATE_UNCOMMITTED` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::buildStateText()` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::isRefusedByScan()` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveImagesShowRequestDto` | src/Presentation/Mcp/Client/Agents/Dtos/AgentDriveImagesShowRequestDto.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilePicturesService::SVG_CONTENT_TYPE` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilePicturesService::SVG_FILE_EXTENSIONS` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilePicturesService::SVG_RASTERISER_UNAVAILABLE_REASON` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilePicturesService::buildSvgNotRasterisedText()` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilePicturesService::isSvgPicture()` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::GALLERY_NAME_PATTERN` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::GALLERY_PREVIEW_CONTENT_TYPES` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::GALLERY_PREVIEW_EXTENSIONS` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::SHOW_IMAGES_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::SHOW_IMAGES_NO_PREVIEW_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::SHOW_IMAGES_PICK_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::SHOW_IMAGES_SHOWN_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentFilesMCPPackage::showImages()` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReasoningEffortLimits.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsInTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `ImageGalleryConversationWidget::$layout` | src/Domain/AI/Entities/Conversations/Widgets/ImageGalleryConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
-| `ImageGalleryConversationWidget::LARGE_VISIBLE_FILES` | src/Domain/AI/Entities/Conversations/Widgets/ImageGalleryConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
-| `ImageGalleryConversationWidget::LAYOUT_LARGE` | src/Domain/AI/Entities/Conversations/Widgets/ImageGalleryConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
-| `LoadSkillsSubSkillTools` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsSubSkillTools.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `LoadSkillsTool::MAX_LOADABLE_SKILL_NAMES_LISTED` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `LoadSkillsTool::RESULT_OF_HELD_BACK_CALL_HEAD` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `LoadSkillsTool::buildResultOfHeldBackCall()` | src/Domain/AI/Entities/Conversations/Agent/Tools/LoadSkillsTool.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `ToolCall::$loadSkillsCallRefusedASkill` | src/Domain/AI/Entities/Conversations/Messages/ToolCall.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
-| `ToolCall::isUnproductiveSkillLoad()` | src/Domain/AI/Entities/Conversations/Messages/ToolCall.php | .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md |
+| `AgentConnectionDroppedInbound::$appId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$hasBotId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$hasUser` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$isOwnApp` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$isOwnBotUser` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$level` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$subtype` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::LEVEL_DEBUG` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::LEVEL_WARNING` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::getLevel()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionInbound::$authorAppId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionInbound::$hasBotId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionInbound::$providerEventSubtype` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `SlackAgentConnectionAdapter::findAuthorAppIdOfEvent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `SlackAgentConnectionAdapter::isBotMessageWithPerson()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.39.0..HEAD`).
-`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.39.0` section is as tagged.
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.40.0..HEAD`).
+`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.40.0` section is as tagged.
 
 - Review of the change:
-  - `load_skills` guard: a first load refused by a gate (counted) followed by a different, valid load (not counted)
-    keeps working; the corrective is text only and the valid name still loads. The step without tools, however, read
-    the turn's TOTAL of unproductive loads, so a long turn (a schedule run, a planned turn of many steps) with a few
-    repeated loads between real work could be forced to answer after the fourth. Found and fixed in this pass:
-    - `fix(loop)`: the step without tools now needs more than three loads in a row that loaded nothing, with no
-      completed tool call or productive load between them
-      (`AIConversationTurnMessages::countUnproductiveSkillLoadCallsSinceLastProgress()`,
-      `AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsSinceLastProgressInTurn()`); a call the guard answered
-      or the step held back neither counts nor resets, a later call of the same step not run yet is no progress. The
-      corrective keeps the per-turn count. Test in `UnproductiveSkillLoadsTest`. The same commit moves the docblock of
-      `ToolCall::onlyRepeatedASkillLoad()`, which the new method had separated from it.
-  - `minReasoningEffort`: `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()` raises only (returns the
-    input unless the floor ranks higher), clamps to the ceiling, leaves a fixed effort alone. A model without an
-    effort: the raised value reaches `ArgusAIAgentConversation`, whose egress sends an effort only when
-    `$aiModel->isReasoningModel` — ignored there. The floor is read per model call from the newest loaded
-    capability set, so the effort changes on the first call after the load and again after an eviction. The loaded
-    skill itself already appends to the context (append-only), so that call's prefix is cached up to the load; on the
-    Messages wire (`output_config.effort` top-level) the effort change invalidates the cached messages once (tools
-    and system stay cached), as the existing purpose and plan-item minimums already do mid-turn. Acceptable; documented
-    (skill-file-format.md row, prompt-cache-and-stable-prefix.md "Request shape"): put the floor on a skill loaded at
-    the start of its work.
-  - `showImages` rights: each argument is resolved and read like `showFiles` (`resolveDrivePath()`, the store's
-    `findDriveFiles()` under the call provenance); a folder, a non-picture, a picture without a gallery preview and a
-    file without a file-source reference (a connected drive's `external/<id>`) are refused per file with advice
-    (`copyFiles` into the own drive, or `showFiles`). `MCPToolEffect::READ` like `showFiles` (the widget it writes into
-    its own conversation does not make it a write).
-  - SVG: recognised by type or extension before bytes are read, else by the measured type before the decoder; markup
-    never parsed. No own rasteriser: consistent with `ddd-standards` (the untrusted-input standard has none yet).
-  - CHANGELOG host notes name `ImageGallery` registration, the `FilePreviewSource`, the frontmatter key and "no DDL".
-    A minor release.
-- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-tools-specialist`
-  description names `showImages` ("showing pictures to the owner"), 1,022 characters (limit 1,024). The other
-  descriptions unchanged; their routing rows reach the new sections.
-- References and READMEs updated: file-sources-in-the-drive-tools.md (showImages, SVG), agent-files-and-connected-drives.md
-  (states), widget-classes-and-wire-names.md (`layout`), tool-call-efficiency.md (load answers, guard; in this pass:
-  the escalation rule), hierarchy-and-loading.md (in this pass: the escalation rule), skill-file-format.md and
-  prompt-cache-and-stable-prefix.md (in this pass: the effort change and the cache), decision-sites.md,
-  catalog-binding-overrides-and-lint.md, the package skill `Agent.Files`.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched skills,
-  `src`, `config` and `web/src` for "available again" (now only in the refusal of other held-back tools, still true),
-  "one more that loaded nothing" / "the fourth that loaded nothing" (replaced in this pass), "no picture that can be
-  rendered" (gone). `FileSourcesAgentDriveStoreService::STATE_THIRD_PARTY` is deprecated, not removed. No symbol
-  renamed or removed.
-- Standards (`ddd-standards`): no token, signed link, secret or new setting; foreign picture bytes go through the
-  existing renderer, an SVG is refused rather than rasterised by an own tool. Nothing to send back.
+  - No message text, author id or channel is stored: `toStoredArray()` carries names, keys and booleans only (`appId`,
+    `subtype` through `toLogName()`); `AgentConnectionDroppedInboundLevelsTest::testNoTextNoUserIdAndNoChannelReachTheRecords()`
+    checks the list, the warning contexts and the warning messages.
+  - Trim: `trimStoredDrops()` removes the oldest debug (or unreadable) entry first and a warning only when no debug
+    entry is left; a new debug drop into a list of 100 warnings removes itself. Tested with a flood of 300.
+  - An entry written before levels reads as `warning` (`fromStoredArray()`), and the trim treats an entry without a
+    level as a warning. Right: before 0.40.1 only warnings were kept.
+  - The agent's own posts: excluded by its bot user (`authorizations`) or its app (`api_app_id`). Found in this pass: a
+    delivery that names neither could not rule out the agent's own post and would have warned. Fixed:
+    `isBotMessageWithPerson()` answers false then (stays `BOT_MESSAGE`, debug). Test
+    `testADeliveryThatNamesNeitherTheAgentsBotUserNorItsAppNeverWarns()`.
+  - Noise: the rate limit (`claimWarningOfGroup()`) keys on `buildIssuesGroupKey()` = provider, reason, adapter reason,
+    workspace. Too coarse for BOT_MESSAGE_WITH_PERSON: one chatty app's bot user posting every few minutes held the
+    workspace's only group, so a second app (a real person through an integration) never warned. Fixed: for that
+    reason the key adds `app=<appId>` (`none` without one); one app is one group and one issues group, at most one line
+    per app every ten minutes. The keys of the other reasons are unchanged (existing issues groups stay). Test
+    `testTheRateLimitGroupsByTheAppThePostCameThrough()`.
+  - Changed existing fixtures: `AgentConnectionDroppedInboundWarningsTest` "a bot" and `AgentConnectionDroppedInboundsTest`
+    used `bot_id` + `user` without a subtype, which is now the warning case by the owner's decision; they became a
+    real bot message (`subtype: bot_message`) and the person-through-app case is covered in the levels test. The
+    three new no-warning cases (bot user with `bot_message`, the agent through its app, a person through the agent's
+    own app) widen the old assertion. Legitimate.
+  - Fixes: `fix(connections)` commit with both changes, the reference and the changelog entry; this commit also
+    updates three docblocks that still said "stays a debug line" and the exception's group description.
+- Skills new or updated, their `description` triggers: no new skill, no description change (the tools skill's
+  description is at 1,024 characters; its routing row "the agent does not answer in a channel although Slack got
+  200" names the levels and BOT_MESSAGE_WITH_PERSON). `ddd-module-agents-specialist` command table updated.
+- References and READMEs updated: tools › slack-colleague-mode.md (levels, author facts, the BOT_MESSAGE_WITH_PERSON
+  row; in this pass: rate limit per app), agent-connections.md (reason list, every drop listed), observability ›
+  console-commands.md (`--level`, JSON fields).
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched `src`,
+  skills, `config`, `web/src`, README for "may have been a person's message", "stays a debug line", "only drops that
+  may": the command description and docblocks updated by the change; three docblocks fixed in this pass; the
+  exception's "may have been a person's message" still holds (warnings only). No symbol renamed or removed.
+- Standards (`ddd-standards`): no token, signed link, secret or new setting; the foreign event is read for ids and
+  flags only, names cut to safe characters. Nothing to send back.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Show me the logo here." / "The agent says it showed me the pictures, but I see nothing." →
-    `ddd-module-agents-tools-specialist` (Agent.Files tools) → file-sources-in-the-drive-tools.md: `viewImages` shows
-    the model only, `showImages` writes the `ImageGallery` for the owner.
-  - "The owner should pick one of three logo candidates in the chat; how does the agent read the pick?" → same skill and
-    section (`selection`, `name`, the stored pick sentence); `ddd-module-agents-widgets-specialist` for the widget.
-  - "The gallery stays empty in our host." → `ddd-module-agents-widgets-specialist` (register `ImageGallery`) and
-    `web/README.md` (`registerFilePreviewSource`).
-  - "viewImages refuses our SVG logo." → tools skill, section "SVG (0.40.0)": no safe rasteriser; show it with
-    `showFiles`.
-  - "A file in the drive listing says 'blocked by the scan'; how does a store report it?" → tools skill ›
-    agent-files-and-connected-drives.md (states table).
-  - "The agent keeps loading skills and never calls a tool." → `ddd-module-agents-context-specialist` ›
-    tool-call-efficiency.md section 3 (unproductive loads, the corrective, the step without tools); the
-    skills-and-purposes skill › hierarchy-and-loading.md for the load answers.
-  - "A long schedule run ended early with 'Your next step has no tools'." → same section: only loads in a row without
-    progress end in a step without tools.
-  - "The web skill runs at low effort; how do we make it think harder?" → `ddd-module-agents-skills-and-purposes-specialist`
-    › skill-file-format.md (`minReasoningEffort`); decision-sites.md for how it combines with the effort site.
-  - "Cached tokens drop once after the web skill loads." → `ddd-module-agents-context-specialist` ›
-    prompt-cache-and-stable-prefix.md (an effort change invalidates the cached messages once).
+  - "Slack answers 200 but the agent never replies in the channel." → `ddd-module-agents-tools-specialist` (routing
+    row "the agent does not answer in a channel although Slack got 200") › slack-colleague-mode.md "Why the agent
+    does not answer in a channel": `app:agent:connections:inbound-drops`, levels, reasons.
+  - "A message posted through an app (a workflow, an integration with a user token) is ignored by the agent." → same
+    section, BOT_MESSAGE_WITH_PERSON row: stays dropped by design; post as the person in Slack or through a bot that
+    mentions the agent.
+  - "Our issues log shows a BOT_MESSAGE_WITH_PERSON warning every ten minutes." → same section: another app's own bot
+    user looks the same; one group per app, compare `appId` with the workspace's apps.
+  - "How do I see only the drops that may have cost a person's message?" → `ddd-module-agents-observability-specialist`
+    › console-commands.md (`--level=warning`); the entry skill's command table.
