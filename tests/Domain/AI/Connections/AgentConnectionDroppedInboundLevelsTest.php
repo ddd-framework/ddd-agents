@@ -137,6 +137,41 @@ class AgentConnectionDroppedInboundLevelsTest extends UnitTestCase
         self::assertTrue($droppedInboundsService->storedDrops[1]['isOwnBotUser']);
     }
 
+    public function testTheRateLimitGroupsByTheAppThePostCameThrough(): void
+    {
+        $dispatchService = self::buildDispatch();
+        self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A9', '6.1'));
+        self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A9', '6.2'));
+        self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A8', '6.3'));
+
+        $droppedInboundsService = $dispatchService->inMemoryAgentConnectionDroppedInboundsService;
+        self::assertCount(3, $dispatchService->reportedDrops);
+        self::assertCount(2, $droppedInboundsService->loggedWarnings, 'one chatty app is one group; another app still warns');
+        self::assertCount(3, $droppedInboundsService->storedDrops, 'every drop stays in the list');
+
+        $firstDrop = $dispatchService->reportedDrops[0];
+        self::assertSame($firstDrop->buildIssuesGroupKey(), $dispatchService->reportedDrops[1]->buildIssuesGroupKey());
+        self::assertNotSame($firstDrop->buildIssuesGroupKey(), $dispatchService->reportedDrops[2]->buildIssuesGroupKey());
+        self::assertStringEndsWith('|app=A9', $firstDrop->buildIssuesGroupKey());
+
+        $otherDrop = new AgentConnectionDroppedInbound();
+        $otherDrop->provider = 'SLACK';
+        $otherDrop->reason = AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION;
+        $otherDrop->externalAccountId = 'T1';
+        $otherDrop->appId = 'A9';
+        self::assertSame('SLACK|NO_SYSTEM_CONNECTION||T1', $otherDrop->buildIssuesGroupKey(), 'the groups of the other reasons stay as they were');
+    }
+
+    public function testADeliveryThatNamesNeitherTheAgentsBotUserNorItsAppNeverWarns(): void
+    {
+        $payload = self::buildEventCallback(self::buildPersonThroughAppEvent('A9', '7.1'));
+        unset($payload['api_app_id'], $payload['authorizations']);
+
+        $inbound = SlackAgentConnectionAdapter::parsePayload($payload)->first();
+        self::assertSame(AgentConnectionInbound::KIND_IGNORED, $inbound?->kind);
+        self::assertSame(AgentConnectionInbound::IGNORED_BOT_MESSAGE, $inbound->ignoredReason, 'the agent\'s own post cannot be ruled out');
+    }
+
     public function testWarningsSurviveAFloodOfDebugDrops(): void
     {
         $droppedInboundsService = new InMemoryAgentConnectionDroppedInboundsService();

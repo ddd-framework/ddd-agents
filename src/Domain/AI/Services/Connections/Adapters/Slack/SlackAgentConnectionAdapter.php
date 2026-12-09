@@ -678,11 +678,15 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
      * Whether a message with a `bot_id` names a person as its author through another app (a person's user token used by
      * an app): a `user` that is not the agent's bot user, no `bot_message` subtype, and an app other than the one the
      * delivery was sent to (the agent's). Another app's own bot user matches too; Slack does not tell the two apart in
-     * the event. Stays dropped; only its drop is a WARNING.
+     * the event. A delivery that names neither the agent's bot user nor its app cannot rule out the agent's own post:
+     * never. Stays dropped; only its drop is a WARNING.
      */
     public static function isBotMessageWithPerson(AgentConnectionInbound $inbound): bool
     {
         if (!$inbound->hasBotId || $inbound->externalUserId === null || $inbound->providerEventSubtype === 'bot_message') {
+            return false;
+        }
+        if ($inbound->agentUserId === null && $inbound->providerAppId === null) {
             return false;
         }
         if ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId) {

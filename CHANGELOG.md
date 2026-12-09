@@ -21,7 +21,9 @@
   (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`, `SlackAgentConnectionAdapter::isBotMessageWithPerson()`)
   and as a WARNING of the issues log (its own error group). Before, it was a debug line: Slack answered 200 and nothing
   was recorded. Another app's own bot user looks the same in the event and warns too (one line per group every ten
-  minutes).
+  minutes; its error group and rate limit are per app it was posted through, so one chatty app never hides another
+  app's warning). A delivery that names neither the agent's bot user nor its app never warns (its own post cannot be
+  ruled out).
 - **Changed: `app:agent:connections:inbound-drops`** shows the level and a "posted by" column and takes
   `--level=warning|debug|all` (default `all`); `AgentConnectionDroppedInboundsService::findRecentDroppedInbounds()`
   takes the level as an optional second argument.

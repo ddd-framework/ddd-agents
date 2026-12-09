@@ -206,17 +206,23 @@ class AgentConnectionDroppedInbound extends ValueObject
     }
 
     /**
-     * What tells two drops apart for the issues log's error group: reason, adapter reason and workspace (never an id of
-     * the moment), so one cause in one workspace is one group
+     * What tells two drops apart for the issues log's error group and its rate limit: reason, adapter reason and
+     * workspace (never an id of the moment), so one cause in one workspace is one group. A `BOT_MESSAGE_WITH_PERSON`
+     * drop adds the app it was posted through ({@see $appId}, `none` without one): one chatty app is one group and never
+     * hides the warning of another app.
      */
     public function buildIssuesGroupKey(): string
     {
-        return implode('|', [
+        $groupKeyParts = [
             static::toLogName($this->provider),
             $this->reason,
             static::toLogName((string)$this->ignoredReason),
             static::toLogName((string)$this->externalAccountId),
-        ]);
+        ];
+        if ($this->ignoredReason === AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON) {
+            $groupKeyParts[] = 'app=' . ($this->appId !== null && static::toLogName($this->appId) !== '' ? static::toLogName($this->appId) : 'none');
+        }
+        return implode('|', $groupKeyParts);
     }
 
     /**

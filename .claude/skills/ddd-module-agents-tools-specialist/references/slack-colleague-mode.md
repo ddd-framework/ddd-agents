@@ -368,8 +368,9 @@ a debug drop to `AgentConnectionDroppedInboundsService::rememberDroppedInbound()
 `keepDebugDroppedInbound()`).
 
 - **a WARNING of the issues log**, for warnings only (`AgentConnectionInboundDroppedException`, never thrown): one error group per reason,
-  adapter reason and workspace (`AgentConnectionDroppedInbound::buildIssuesGroupKey()`), at most one line per group
-  every `AgentConnectionDroppedInboundsService::WARNING_INTERVAL_SECONDS` (10 minutes), section HTTP (Events API) or
+  adapter reason and workspace (`AgentConnectionDroppedInbound::buildIssuesGroupKey()`; a BOT_MESSAGE_WITH_PERSON drop
+  also per app it was posted through, so one chatty app is one group and never hides another app's warning), at most
+  one line per group every `AgentConnectionDroppedInboundsService::WARNING_INTERVAL_SECONDS` (10 minutes), section HTTP (Events API) or
   CLI (Socket Mode), context `agentConnectionInboundDrop`;
 - **the list of recent drops**, both levels, read by `app:agent:connections:inbound-drops` (`--limit`, default 20;
   `--level=warning|debug|all`, default all; `--format=json`), for a person without access to the logs: at most
