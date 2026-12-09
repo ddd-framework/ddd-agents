@@ -51,6 +51,8 @@
   `blocked by the scan, will not be available` (`REFUSED_BY_SCAN_STATE_TEXT`) and a pending scan as
   `pending scan, still being checked` (`PENDING_SCAN_STATE_TEXT`); any other state as the store wrote it.
   `FileSourcesAgentDriveStoreService::STATE_THIRD_PARTY` is deprecated (same value).
+- **Docs: the skill `ddd-module-agents-tools-specialist` names `showImages`** in its description ("showing pictures to
+  the owner"), which is now 1,022 characters, within the limit of 1,024.
 - **Hosts:** no DDL. A host that registers its chat widgets explicitly (instead of the package's widget registry)
   registers `ImageGallery` so the gallery `showImages` writes renders, and binds a `FilePreviewSource`. A host with its
   own `Agent.Files` skill file names `showImages` there. A skill whose work needs careful thought may declare
