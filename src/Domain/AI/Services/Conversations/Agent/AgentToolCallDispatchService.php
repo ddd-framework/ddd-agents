@@ -248,7 +248,13 @@ class AgentToolCallDispatchService extends Service
                 // append-only loading keeps a held-back tool on the wire (the cached `tools` never
                 // change per step) — its call is refused here, with the next move; like a gate refusal it never counts as
                 // an identical repeat, and a plan tool's call is recorded refused (the plan is unchanged)
-                $resultContent = $agentRun->stepToolRestriction->buildRefusalText($toolName);
+                $resultContent = $toolName === LoadSkillsTool::NAME
+                    ? LoadSkillsTool::buildResultOfHeldBackCall(
+                        $callMessage->getLoadedCapabilities()?->getLoadedSkillNames() ?? [],
+                        $this->buildCallableToolNamesOfLoadedSkills($agentRun, $conversation, $callMessage),
+                        $conversation->deliversToolsThroughCallTool()
+                    )
+                    : $agentRun->stepToolRestriction->buildRefusalText($toolName);
                 $toolCall->markFailed();
                 $toolCall->wasRefusedByGate = true;
                 // the brake's own refusal is no rejected tick — counted, it re-armed the brake on every step
@@ -299,7 +305,7 @@ class AgentToolCallDispatchService extends Service
                     $resultContent = $this->taskPlanRecordService()->applyUpdateTaskPlanCall($conversation, $toolCall, $agentToolCallWorkRequest);
                 } else {
                     $capabilityNamesBeforeTheLoad = $this->buildLoadedCapabilityNamesOfCallAndNewestMessage($conversation, $callMessage);
-                    $resultContent = $this->loadCapabilitiesOfWorkRequest($agentRun, $agentToolCallWorkRequest, $conversation, $callMessage);
+                    $resultContent = $this->loadCapabilitiesOfWorkRequest($agentRun, $agentToolCallWorkRequest, $conversation, $callMessage, $toolCall);
                     $toolCall->markCompleted();
                     // a `load_skills` call that changed no loaded capability is no skill load for the stall check
                     $toolCall->loadSkillsCallLoadedNothing = !$agentToolCallWorkRequest->loadsTools()
@@ -307,6 +313,25 @@ class AgentToolCallDispatchService extends Service
                     // a call that named a name that is no skill is no repeated load: its answer says so and stays on the wire
                     $toolCall->loadSkillsCallNamedNoSkill = !$agentToolCallWorkRequest->loadsTools()
                         && $this->findSkillNamesOfCallThatAreNoSkill($agentToolCallWorkRequest->toolArguments) !== [];
+                    // `load_skills` calls with VARYING names that keep loading nothing or keep being refused slip past
+                    // the identical-call guard: from the MAX-th such call of the turn the answer names what is loaded
+                    // and what can be loaded; one more that loaded nothing makes the next step answer without tools
+                    if (!$agentToolCallWorkRequest->loadsTools() && $toolCall->isUnproductiveSkillLoad()) {
+                        $unproductiveSkillLoadCount = $repeatedCallCheck->countUnproductiveSkillLoadsInTurn();
+                        if ($unproductiveSkillLoadCount >= AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN) {
+                            $endsWithToolLessStep = $toolCall->loadSkillsCallLoadedNothing
+                                && $unproductiveSkillLoadCount > AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN;
+                            $resultContent .= "\n\n" . LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads(
+                                $unproductiveSkillLoadCount,
+                                $callMessage->getLoadedCapabilities()?->getLoadedSkillNames() ?? [],
+                                $this->buildCallableToolNamesOfLoadedSkills($agentRun, $conversation, $callMessage),
+                                $this->findLoadableSkillNamesOfCall($agentRun, $conversation, $callMessage),
+                                $endsWithToolLessStep,
+                                $conversation->deliversToolsThroughCallTool()
+                            );
+                            $forceToolLessAnswerStep = $forceToolLessAnswerStep || $endsWithToolLessStep;
+                        }
+                    }
                 }
             } elseif ($toolName === AskOwnerTool::NAME) {
                 $metaToolCallAnswer = AskOwnerTool::answerCall($arguments, $conversation);
@@ -687,6 +712,22 @@ class AgentToolCallDispatchService extends Service
     }
 
     /**
+     * The skills this conversation still offers to load as of the call row (the catalog and the sub-skills of the loaded
+     * roots, minus what is loaded), for the corrective after unproductive loads; empty when the offer cannot be read.
+     *
+     * @return string[]
+     */
+    protected function findLoadableSkillNamesOfCall(AgentRun $agentRun, AIConversation $conversation, AIConversationMessage $callMessage): array
+    {
+        try {
+            $offeredSkillCatalog = $conversation->buildOfferedSkillCatalog($callMessage, [], $agentRun);
+            return array_values(array_diff($offeredSkillCatalog->getLoadableSkillNames(), $offeredSkillCatalog->getBaseSkillNames()));
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
      * The loaded skill and tool names of the call row and of the conversation's newest row that carries a set — what a
      * `load_skills` call can change (its own row; a sub-skill preload promotes onto the newest row). Compared before and
      * after the call to tell a load from an "Already loaded" answer.
@@ -722,13 +763,18 @@ class AgentToolCallDispatchService extends Service
         AgentRun $agentRun,
         AgentToolCallWorkRequest $agentToolCallWorkRequest,
         AIConversation $conversation,
-        AIConversationMessage $callMessage
+        AIConversationMessage $callMessage,
+        ?ToolCall $toolCall = null
     ): string {
         if ($agentToolCallWorkRequest->loadsTools()) {
             return $this->loadToolsIncludingSubSkillTools($agentRun, $agentToolCallWorkRequest->toolArguments, $conversation, $callMessage);
         }
         $toolArguments = $agentToolCallWorkRequest->toolArguments;
         $agentSkillLoadOutcome = $this->loadSkillsThroughGates($agentRun, $toolArguments, $conversation, $callMessage);
+        if ($toolCall !== null) {
+            // a gate refused a name of this call: counted by the guard of unproductive loads
+            $toolCall->loadSkillsCallRefusedASkill = $agentSkillLoadOutcome->refusalSentences !== '';
+        }
         // a call that named no skill hands the decision model the names it sent
         $skillNamesForTheSubSkillPreload = $agentSkillLoadOutcome->admittedSkillNames
             ?? (is_array($toolArguments['skill_names'] ?? null) ? $toolArguments['skill_names'] : []);

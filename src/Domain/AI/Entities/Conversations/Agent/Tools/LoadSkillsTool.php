@@ -110,6 +110,69 @@ class LoadSkillsTool extends ValueObject implements AgentMetaTool
         );
     }
 
+    /** How many loadable skill names the corrective after unproductive loads names at most; the rest is counted. */
+    public const int MAX_LOADABLE_SKILL_NAMES_LISTED = 15;
+
+    /**
+     * The corrective appended to a `load_skills` answer once the turn has made `$unproductiveLoadCount` loads that
+     * brought nothing (skills loaded already, names that are no skill, names refused — varying names included): what
+     * IS loaded with its tools, what can still be loaded here, that a refused name stays refused, and the moves left.
+     * `$nextStepHasNoTools` says that the next step answers without tools.
+     *
+     * @param string[] $loadedSkillNames the skills loaded after the call
+     * @param string[] $callableToolNames the loaded skills' tools the model can call now
+     * @param string[] $loadableSkillNames the skills this conversation still offers to load (catalog and sub-skills of loaded roots)
+     */
+    public static function buildCorrectiveAfterUnproductiveLoads(
+        int $unproductiveLoadCount,
+        array $loadedSkillNames,
+        array $callableToolNames,
+        array $loadableSkillNames,
+        bool $nextStepHasNoTools = false,
+        bool $toolsAreCalledThroughCallTool = false
+    ): string {
+        $correctiveParts = [sprintf(
+            'STOP loading: this turn made %d `%s` calls that loaded nothing new or were refused.',
+            $unproductiveLoadCount,
+            self::NAME
+        )];
+        $correctiveParts[] = $loadedSkillNames !== [] && $callableToolNames !== []
+            ? self::renderLoadedSkillsWithTheirTools($loadedSkillNames, $callableToolNames, $toolsAreCalledThroughCallTool)
+            : 'Loaded right now: ' . ($loadedSkillNames !== [] ? implode(', ', $loadedSkillNames) . ' (no tools)' : 'no skill') . '.';
+        $loadableSkillNames = array_values(array_unique(array_diff($loadableSkillNames, $loadedSkillNames)));
+        $listedSkillNames = array_slice($loadableSkillNames, 0, self::MAX_LOADABLE_SKILL_NAMES_LISTED);
+        $unlistedSkillCount = count($loadableSkillNames) - count($listedSkillNames);
+        $correctiveParts[] = $listedSkillNames !== []
+            ? 'The only skills you can still load here: ' . implode(', ', $listedSkillNames) . ($unlistedSkillCount > 0 ? ' and ' . $unlistedSkillCount . ' more' : '') . '.'
+            : 'No other skill can be loaded here.';
+        $correctiveParts[] = 'A name refused in this turn stays refused: never ask for it again.';
+        $correctiveParts[] = $nextStepHasNoTools
+            ? 'Your next step has no tools: answer the owner now from what you have; a part that needed a tool you do not have is not done — say so plainly.'
+            : 'Next: call a tool of the loaded skills ' . self::renderHowAToolIsCalled($toolsAreCalledThroughCallTool) . ', load one skill of that list by its exact name, or answer the owner.';
+        return implode(' ', $correctiveParts);
+    }
+
+    /** The head of the answer to a `load_skills` call the step held back ({@see buildResultOfHeldBackCall()}). */
+    public const string RESULT_OF_HELD_BACK_CALL_HEAD = 'Not executed: `load_skills` is held back on this step — your last step only '
+        . 'loaded skills that were loaded already, so another load changes nothing.';
+
+    /**
+     * The answer to a `load_skills` call on a step that holds the tool back (the step after one that only repeated
+     * loads): not executed, never "available again later" (that sent the model into the next load), and the next move —
+     * a tool of the loaded skills, named when they are known, or the answer.
+     *
+     * @param string[] $loadedSkillNames
+     * @param string[] $callableToolNames
+     */
+    public static function buildResultOfHeldBackCall(array $loadedSkillNames, array $callableToolNames, bool $toolsAreCalledThroughCallTool = false): string
+    {
+        if ($loadedSkillNames === [] || $callableToolNames === []) {
+            return self::RESULT_OF_HELD_BACK_CALL_HEAD . ' Call a tool of your loaded skills now, or answer the owner.';
+        }
+        return self::RESULT_OF_HELD_BACK_CALL_HEAD . ' ' . self::renderLoadedSkillsWithTheirTools($loadedSkillNames, $callableToolNames, $toolsAreCalledThroughCallTool)
+            . ' Call the tool the request needs ' . self::renderHowAToolIsCalled($toolsAreCalledThroughCallTool) . ' now, or answer the owner.';
+    }
+
     /**
      * "Loaded right now: A, B — their tools are ALREADY in your tool list (t1, t2 and 3 more)."
      *

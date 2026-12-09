@@ -30,6 +30,14 @@ class AgentRepeatedToolCallCheck extends ValueObject
     /** Identical calls of one signature per turn before the corrective (the third) and the abort (the fourth). */
     public const int MAX_REPEATED_TOOL_CALLS = 3;
 
+    /**
+     * `load_skills` calls of one turn that ran and brought nothing the model asked for (skills loaded already, names
+     * that are no skill, names a gate refused — any names, not only identical ones) before the answer carries the
+     * corrective that lists what is loaded and what can be loaded ({@see countUnproductiveSkillLoadsInTurn()}); one
+     * more such call that loaded nothing makes the next step answer without tools.
+     */
+    public const int MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN = 3;
+
     public const string VERDICT_NONE = 'none';
     /** The identical call ran past the corrective: the turn aborts. */
     public const string VERDICT_ABORT = 'abort';
@@ -139,6 +147,19 @@ class AgentRepeatedToolCallCheck extends ValueObject
             return false;
         }
         return $this->conversation->messages->buildCurrentTurn()->hasSkillLoadCallAnsweredByTheRepeatGuardBeforeTheNewestModelStep();
+    }
+
+    /**
+     * The `load_skills` calls of the current turn that ran and brought nothing the model asked for
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages::countUnproductiveSkillLoadCalls()}),
+     * the checked call included once its flags are set.
+     */
+    public function countUnproductiveSkillLoadsInTurn(): int
+    {
+        if (!isset($this->conversation->messages)) {
+            return 0;
+        }
+        return $this->conversation->messages->buildCurrentTurn()->countUnproductiveSkillLoadCalls();
     }
 
     /** The head of the earlier result quoted in {@see buildUnsavedRepeatCorrective()}. */

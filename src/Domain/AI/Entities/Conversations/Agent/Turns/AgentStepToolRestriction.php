@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent\Turns;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
 
 /**
  * What one model call of the loop sends as `tools` and `tool_choice` when the step narrows its offer: the seeded-plan purpose's set, the forced first step of a supervisor steer or a work signal, the plan-tick
@@ -84,9 +85,18 @@ class AgentStepToolRestriction
         return $this->holdsBackPlanToolsAfterRejectedTicks && in_array($toolName, TaskPlan::PLAN_TOOL_NAMES, true);
     }
 
-    /** The refusal of a withheld tool's call: what happened and the valid next move (under the brake: answer now). */
+    /**
+     * The refusal of a withheld tool's call: what happened and the valid next move (under the brake: answer now). A held
+     * back `load_skills` is never told it comes back on a later step: it is held back because the step before only
+     * loaded skills that were loaded already, and "available again" sent the model straight into the next load — its
+     * next move is a tool of the loaded skills or the answer ({@see LoadSkillsTool::buildResultOfHeldBackCall()}, which
+     * the dispatch gives with the loaded skills and their tools).
+     */
     public function buildRefusalText(string $toolName): string
     {
+        if ($toolName === LoadSkillsTool::NAME) {
+            return LoadSkillsTool::buildResultOfHeldBackCall([], []);
+        }
         if ($this->answersWithheldCallWithToolLessStep($toolName)) {
             return sprintf(
                 'Not executed: `%s` is held back after the rejected plan updates of this turn. Answer the owner now from what you '

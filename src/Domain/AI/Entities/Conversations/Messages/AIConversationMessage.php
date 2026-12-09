@@ -22,6 +22,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\GetTaskPlansTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsSubSkillTools;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadToolTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
@@ -1683,7 +1684,8 @@ class AIConversationMessage extends Entity
             $residentToolNames = $this->getLoadedCapabilities()?->getLoadedToolNames() ?? [];
             $residentCallableToolNames = [];
             $missingToolNames = [];
-            foreach ($this->findLoadedAISkills()->getElements() as $loadedAiSkill) {
+            $loadedAiSkills = $this->findLoadedAISkills();
+            foreach ($loadedAiSkills->getElements() as $loadedAiSkill) {
                 if (!in_array((string)$loadedAiSkill->name, $alreadyLoadedRequestedNames, true)) {
                     continue;
                 }
@@ -1698,6 +1700,11 @@ class AIConversationMessage extends Entity
                     }
                 }
             }
+            // the tools of the LOADED sub-skills of the requested skills are the requested skills' tools too: a model
+            // that asks for the root again looks for a tool a sub-skill brought, and "Already loaded" without it sent the
+            // model into the next load
+            $subSkillLines = $this->buildSubSkillToolLinesOfLoadedSkills($loadedAiSkills, $alreadyLoadedRequestedNames, $residentToolNames, $blockedToolNames);
+            $residentCallableToolNames = [...$residentCallableToolNames, ...$subSkillLines->residentToolNamesOfLoadedSubSkills];
             if ($missingToolNames !== []) {
                 $restoredToolNames = array_values(array_unique($missingToolNames));
                 $this->loadTools(...$restoredToolNames);
@@ -1729,7 +1736,8 @@ class AIConversationMessage extends Entity
                 return 'Skills loaded: ' . implode(', ', $alreadyLoadedRequestedNames) . '. Their tools are '
                     . ($toolsAreCalledThroughCallTool ? 'listed in this conversation' : 'in your tool list')
                     . ($takenOverToolNames !== [] ? ' — ' . implode(', ', $takenOverToolNames) : '')
-                    . ($toolsAreCalledThroughCallTool ? '. Call the one you need next through `call_tool`.' : '. Call the one you need next.');
+                    . ($toolsAreCalledThroughCallTool ? '. Call the one you need next through `call_tool`.' : '. Call the one you need next.')
+                    . $subSkillLines->renderUnloadedSubSkillsSentence();
             }
             // Truly fully resident. Answering "Skills loaded" here bred an obedience loop: an agent steered to
             // "load X" kept re-loading on that confirmation until the byte-exact repeat guard aborted the whole
@@ -1740,7 +1748,8 @@ class AIConversationMessage extends Entity
                 . ($toolsAreCalledThroughCallTool ? ' — the tools are ALREADY listed in this conversation' : ' — the tools are ALREADY in your tool list')
                 . ($residentCallableToolNames !== [] ? ' (' . implode(', ', $residentCallableToolNames) . ')' : '')
                 . ($toolsAreCalledThroughCallTool ? '. Call them through `call_tool` NOW' : '. Call them directly NOW')
-                . '; never call load_skills for an already-loaded skill.';
+                . '; never call load_skills for an already-loaded skill.'
+                . $subSkillLines->renderUnloadedSubSkillsSentence();
         }
         // the answer says what THIS call did: a name that is no loadable skill loads nothing, whatever the message
         // already holds — answering it like a load is repeated until the repeat guard ends the turn
@@ -1753,6 +1762,47 @@ class AIConversationMessage extends Entity
             return $notLoadedSentence !== '' ? 'Nothing was loaded: ' . $notLoadedSentence : 'No skills loaded.';
         }
         return self::LOAD_SKILLS_RESULT_LOADED . ($notLoadedSentence !== '' ? ' NOT loaded: ' . $notLoadedSentence : '');
+    }
+
+    /**
+     * The sub-skills of the already-loaded skills a `load_skills` call named again: the resident tools of the sub-skills
+     * that are loaded (named beside the skills' own tools) and, for each sub-skill not loaded yet, its tools — so the
+     * "Already loaded" answer names every tool behind the skill, and the sub-skill to load for a tool it does not have
+     * yet. `$blockedToolNames` are never named.
+     *
+     * @param string[] $requestedLoadedSkillNames
+     * @param string[] $residentToolNames
+     * @param string[] $blockedToolNames
+     */
+    protected function buildSubSkillToolLinesOfLoadedSkills(AISkills $loadedAiSkills, array $requestedLoadedSkillNames, array $residentToolNames, array $blockedToolNames): LoadSkillsSubSkillTools
+    {
+        $loadSkillsSubSkillTools = new LoadSkillsSubSkillTools();
+        $loadedSkillNames = [];
+        foreach ($loadedAiSkills->getElements() as $loadedAiSkill) {
+            $loadedSkillNames[] = (string)$loadedAiSkill->name;
+        }
+        foreach ($loadedAiSkills->getElements() as $loadedAiSkill) {
+            if (!in_array((string)$loadedAiSkill->name, $requestedLoadedSkillNames, true)) {
+                continue;
+            }
+            foreach ($loadedAiSkill->subSkillNames as $subSkillName) {
+                if (in_array($subSkillName, $loadedSkillNames, true)) {
+                    $loadedSubSkill = $loadedAiSkills->getByUniqueKey(AISkill::uniqueKeyStatic($subSkillName));
+                    foreach ($loadedSubSkill?->getToolNames() ?? [] as $subSkillToolName) {
+                        if (in_array($subSkillToolName, $residentToolNames, true) && !in_array($subSkillToolName, $blockedToolNames, true)) {
+                            $loadSkillsSubSkillTools->residentToolNamesOfLoadedSubSkills[] = $subSkillToolName;
+                        }
+                    }
+                    continue;
+                }
+                $unloadedSubSkill = AISkill::getService()->getAISkillByName($subSkillName);
+                if ($unloadedSubSkill === null) {
+                    continue;
+                }
+                $loadSkillsSubSkillTools->addUnloadedSubSkill($subSkillName, array_values(array_diff($unloadedSubSkill->getToolNames(), $blockedToolNames)));
+            }
+        }
+        return $loadSkillsSubSkillTools;
     }
 
     /**

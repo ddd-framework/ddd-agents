@@ -12,6 +12,10 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Widgets\QuickRepliesConversationWidget;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Exceptions\AiBudgetExceededException;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentChildTurnRunnerInterface;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentStepToolRestriction;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -230,6 +234,72 @@ class DispatchMetaToolBranchesTest extends UnitTestCase
         );
         self::assertTrue($repeatRow->toolCall->loadSkillsCallLoadedNothing, 'an already loaded skill changes nothing');
         self::assertFalse($repeatRow->toolCall->loadSkillsCallNamedNoSkill);
+    }
+
+    /**
+     * `load_skills` calls with VARYING names that load nothing pass the identical-call guard: the third such call of the
+     * turn is answered with what is loaded and what can be loaded, the fourth also makes the next step answer without
+     * tools. A load that brought something does not count.
+     */
+    public function testVaryingSkillLoadsThatLoadNothingGetTheCorrectiveAndThenAStepWithoutTools(): void
+    {
+        $conversation = $this->conversation();
+        $loadRow = $this->appendCallRow($conversation, 'load_skills', ['skill_names' => ['Agent.Mandates']], 'call-load');
+        $this->dispatch(new DispatchTableDispatchServiceDouble(), $conversation, $loadRow);
+        self::assertFalse($loadRow->toolCall->isUnproductiveSkillLoad(), 'a load that loaded a skill is productive');
+        $answers = [];
+        $loopFlagsOfCalls = [];
+        foreach (['No.Such.First', 'No.Such.Second', 'No.Such.Third', 'No.Such.Fourth'] as $callNumber => $skillName) {
+            $callRow = $this->appendCallRow($conversation, 'load_skills', ['skill_names' => [$skillName]], 'call-' . $callNumber);
+            $callRow->loadSkills('Agent.Mandates');
+            $loopFlagsOfCalls[] = $this->dispatch(new DispatchTableDispatchServiceDouble(), $conversation, $callRow);
+            $answers[] = (string)$callRow->toolCall->result;
+            self::assertTrue($callRow->toolCall->isUnproductiveSkillLoad(), $skillName);
+        }
+        self::assertStringNotContainsString('STOP loading', $answers[0]);
+        self::assertStringNotContainsString('STOP loading', $answers[1]);
+        self::assertStringContainsString('STOP loading: this turn made 3 `load_skills` calls that loaded nothing new or were refused. Loaded right now: Agent.Mandates — their tools are ALREADY in your tool list (grantMandate, listMandates, revokeMandate).', $answers[2]);
+        self::assertStringContainsString('A name refused in this turn stays refused: never ask for it again. Next: call a tool of the loaded skills directly, load one skill of that list by its exact name, or answer the owner.', $answers[2]);
+        self::assertSame(self::NO_LOOP_FLAGS, $loopFlagsOfCalls[2], 'the first corrective keeps the tools');
+        self::assertStringContainsString('STOP loading: this turn made 4 `load_skills` calls', $answers[3]);
+        self::assertStringContainsString('Your next step has no tools', $answers[3]);
+        self::assertSame(self::TOOL_LESS_STEP_ONLY, $loopFlagsOfCalls[3]);
+    }
+
+    /**
+     * A `load_skills` call the step holds back is answered without "available again on a later step": the hold follows a
+     * step that only repeated loads, and that sentence sent the model into the next load. The answer names the loaded
+     * skills and their tools.
+     */
+    public function testAHeldBackSkillLoadNamesTheLoadedToolsAndNeverALaterStep(): void
+    {
+        $conversation = $this->conversation();
+        $callRow = $this->appendCallRow($conversation, 'load_skills', ['skill_names' => ['Agent.Mandates']], 'call-held');
+        $callRow->loadSkills('Agent.Mandates');
+        $agentRun = AgentRun::forTurnEntry();
+        $agentRun->stepToolRestriction = new AgentStepToolRestriction();
+        $agentRun->stepToolRestriction->withheldToolNames = ['load_skills'];
+
+        (new DispatchTableDispatchServiceDouble())->dispatchToolCall(
+            $agentRun,
+            $this->createStub(AgentChildTurnRunnerInterface::class),
+            $conversation,
+            $callRow->toolCall,
+            $callRow,
+            false,
+            null,
+            AgentTransientMessageIds::startingAt(0),
+            null,
+            false
+        );
+
+        self::assertSame(
+            'Not executed: `load_skills` is held back on this step — your last step only loaded skills that were loaded already, so '
+                . 'another load changes nothing. Loaded right now: Agent.Mandates — their tools are ALREADY in your tool list (grantMandate, '
+                . 'listMandates, revokeMandate). Call the tool the request needs directly now, or answer the owner.',
+            $callRow->toolCall->result
+        );
+        self::assertStringNotContainsString('later step', (new AgentStepToolRestriction())->buildRefusalText('load_skills'));
     }
 
     /** A name that differs from a skill only in its dots or its case loads that skill; the call keeps the name it sent. */

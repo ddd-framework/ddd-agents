@@ -27,6 +27,15 @@ result · Symptoms
   it gone the model saw nearly the same input again and made the same call. The next step's tail says
   `[SIGNAL:skills] <skill> is loaded — its tools are in your tool list now: call the tool.`, naming only skills that
   are loaded.
+- **"Already loaded" names every tool behind the skill**: a `load_skills` call of a loaded skill is answered with the
+  resident tools of that skill AND of its loaded sub-skills, then `Not loaded yet, its sub-skills: <name> (<tools>); …`
+  for each sub-skill not loaded (`AIConversationMessage::loadSkillsFromToolArguments()`, `LoadSkillsSubSkillTools`);
+  a model that asks for the root again usually looks for a tool a sub-skill brings.
+- **The step after a step that only repeated loads** holds `load_skills` back (`turn.step.skillLoadsHeldBack`). A call
+  of it anyway is answered with `LoadSkillsTool::buildResultOfHeldBackCall()`: not executed, the loaded skills and their
+  tools, "call the tool now, or answer" — never "available again on a later step" (that sentence sent the model into the
+  next load; `AgentStepToolRestriction::buildRefusalText()` keeps it for the other held-back tools only).
+- **Varying names that keep loading nothing**: see the repeat guard (section 3), "unproductive loads".
 - **A skill name that is no skill**: a name that equals ONE catalog name once the dots and the case are ignored loads
   that skill, and the answer starts `Loaded <name> (you wrote "<given>").`
   (`AISkillsService::resolveSkillNameIgnoringDotsAndCase()`). A call that still named a name that is no skill is
@@ -66,6 +75,17 @@ and the model gets a corrective, one more aborts the turn. It is per turn (an ow
 again) and distinct from the read reuse: the reuse answers a repeat, the guard stops a loop. It also reports a read
 that already failed twice and a write already persisted. A call refused for now (`ToolCall::$wasRefusedTemporarily`)
 counts in neither `countCallsWithSignature()` nor `countFailedCallsWithSignature()`, like a gate refusal.
+
+**Unproductive loads** (`load_skills` with VARYING names, which the identical-call count never catches): a call that
+ran and loaded nothing (`ToolCall::$loadSkillsCallLoadedNothing`: loaded already, a name that is no skill) or whose
+name a load gate refused (`ToolCall::$loadSkillsCallRefusedASkill`: plan, right, vision, binding, rail, a sub-skill
+without its root) is unproductive (`ToolCall::isUnproductiveSkillLoad()`; a call the guard answered or the step held
+back never ran and is none). From the `AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN`-th (3) such
+call of the turn (`countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`)
+the call still runs — a valid name still loads — and its answer gets `LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`:
+"STOP loading", what is loaded with its tools, the only skills still loadable here (the offered catalog minus the
+loaded and the base skills), that a refused name stays refused, and the moves left. One more such call that loaded
+nothing also makes the next step answer without tools.
 
 ## 4. Optional "already fetched" hint
 

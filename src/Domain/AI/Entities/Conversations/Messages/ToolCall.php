@@ -550,6 +550,16 @@ class ToolCall extends ValueObject
     public bool $loadSkillsCallNamedNoSkill = false;
 
     /**
+     * @var bool True when a gate of the load path refused a skill this `load_skills` call named (plan, right, vision,
+     *           purpose or initiator binding, the purpose rail, a sub-skill without its root: the "NOT loaded (…)"
+     *           sentences, {@see \DDD\Domain\AI\Entities\Skills\AISkillLoadRefusals}). With
+     *           {@see $loadSkillsCallLoadedNothing} it marks the call as an unproductive load the repeat guard counts per
+     *           turn ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentRepeatedToolCallCheck::countUnproductiveSkillLoadsInTurn()}).
+     *           False for every other call and for a row stored before the flag existed.
+     */
+    public bool $loadSkillsCallRefusedASkill = false;
+
+    /**
      * @var ToolCallImageReference[] The PERSISTED, bytes-free pointers to the images this call's result carried.
      * Persisted on this VO's JSON column; the bytes are re-resolved per model call, never stored.
      * The only thing that lets a resumed worker / retry / admin view know what image was sent.
@@ -1497,6 +1507,18 @@ class ToolCall extends ValueObject
      * Whether this call is a `load_skills` call that only repeated a load: it loaded nothing
      * ({@see $loadSkillsCallLoadedNothing}) and named no name that is no skill ({@see $loadSkillsCallNamedNoSkill}).
      */
+    /**
+     * Whether this call is a `load_skills` call that ran and brought nothing the model asked for: it loaded nothing
+     * ({@see $loadSkillsCallLoadedNothing}) or a gate refused one of its names ({@see $loadSkillsCallRefusedASkill}).
+     * A call the repeat guard answered or the step held back never ran and is none.
+     */
+    public function isUnproductiveSkillLoad(): bool
+    {
+        return ($this->name ?? null) === LoadSkillsTool::NAME
+            && !$this->wasRefusedAsDuplicate && !$this->wasWithheldOnStep
+            && ($this->loadSkillsCallLoadedNothing || $this->loadSkillsCallRefusedASkill);
+    }
+
     public function onlyRepeatedASkillLoad(): bool
     {
         return ($this->name ?? null) === LoadSkillsTool::NAME && $this->loadSkillsCallLoadedNothing && !$this->loadSkillsCallNamedNoSkill;

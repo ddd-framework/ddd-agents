@@ -86,7 +86,11 @@ A sub-skill may be requested in the SAME call as its root. Billing and the budge
 `AISkillLoadRefusals::renderCorrectiveSentences()` is appended to the result, so the model pivots instead of retrying;
 `AgentSkillLoadOutcome` carries the result text and the admitted names. A call without a name is answered with the
 loaded skills and their callable tools by name (`LoadSkillsTool::buildResultOfCallNamingNoSkill()`); without a loaded
-skill or a callable tool with `RESULT_WITHOUT_SKILL_NAMES`.
+skill or a callable tool with `RESULT_WITHOUT_SKILL_NAMES`. A call of a loaded skill is answered "Already loaded" with
+the tools of the skill and of its loaded sub-skills, and the sub-skills not loaded yet with their tools
+(`LoadSkillsSubSkillTools`). A call with a refused name is stamped `ToolCall::$loadSkillsCallRefusedASkill`; from the
+third call of a turn that loaded nothing or was refused (any names) the answer lists what is loaded and what can still
+be loaded, the fourth that loaded nothing ends in a step without tools (context skill › tool-call-efficiency, section 3).
 
 ## `load_tool` and sub-skill tools
 

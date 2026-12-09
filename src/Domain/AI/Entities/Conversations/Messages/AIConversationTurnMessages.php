@@ -638,6 +638,23 @@ class AIConversationTurnMessages extends ValueObject
     }
 
     /**
+     * How many `load_skills` calls of this turn ran and brought nothing the model asked for
+     * ({@see ToolCall::isUnproductiveSkillLoad()}): skills loaded already, names that are no skill, names a gate
+     * refused — with varying names too, which the identical-call repeat guard never counts.
+     */
+    public function countUnproductiveSkillLoadCalls(): int
+    {
+        $unproductiveSkillLoadCount = 0;
+        foreach ($this->rows as $message) {
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($toolCall !== null && $toolCall->isUnproductiveSkillLoad()) {
+                $unproductiveSkillLoadCount++;
+            }
+        }
+        return $unproductiveSkillLoadCount;
+    }
+
+    /**
      * Whether the turn's newest model step wrote nothing but `load_skills` calls that each loaded nothing new
      * ({@see ToolCall::onlyRepeatedASkillLoad()}): the loop holds `load_skills` back on the next model call. A model step
      * begins at the row that carries its usage stamp (a status line that heads it counts with it); signal rows after the step do not end
