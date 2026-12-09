@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Services\Drives;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallImageStoreService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallScopeService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
@@ -112,6 +113,17 @@ class AgentSvgPicturesTest extends IntegrationTestCase
         } catch (BadRequestException $refusal) {
             self::assertSame('media/901: cannot rasterise SVG here: ' . self::SCRIPTED_UNAVAILABILITY_REASON . '. Show it to the owner with showFiles.', $refusal->getMessage());
         }
+        self::assertSame(0, $this->mediaSource->readCount, 'no byte of the SVG was read');
+        $this->assertNothingWasFetched();
+    }
+
+    public function testAKeptSvgPictureIsNotReadAgainWhereNoRasteriserRuns(): void
+    {
+        $toolCallImageReference = new ToolCallImageReference();
+        $toolCallImageReference->sourceStore = AgentFilePicturesService::STORE_NAME;
+        $toolCallImageReference->sourceImageId = 'media/901:1024';
+
+        self::assertNull($this->buildUnavailableRasteriserService()->resolvePicture($toolCallImageReference));
         self::assertSame(0, $this->mediaSource->readCount, 'no byte of the SVG was read');
         $this->assertNothingWasFetched();
     }

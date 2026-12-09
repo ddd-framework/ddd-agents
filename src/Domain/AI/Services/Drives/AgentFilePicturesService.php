@@ -173,7 +173,8 @@ class AgentFilePicturesService extends Service
                 return $keptPicture;
             }
             $settings = $this->getSettings();
-            if (!static::isSvgPicture($fileFacts->contentType, $fileFacts->name)) {
+            // an SVG is read again only where the rasteriser runs (a worker without it refuses it unread)
+            if (!$this->requireSvgPictureRasterisable($fileReference->toString(), $fileFacts->contentType, $fileFacts->name)) {
                 $this->requireSourcePixelsWithinCap($fileFacts, $settings);
             }
             $fileContent = $this->getFileSourcesService()->readFileContent($fileReference, $settings->maxViewedImageSourceBytes);
