@@ -240,9 +240,11 @@ references/agent-files-and-connected-drives.md).
 standard of `mgamadeus/ddd` has no SVG rasteriser yet (`RasterImageDecoder` decodes raster formats only, the
 ImageMagick policy denies the SVG coder). `viewImages` therefore refuses an SVG with
 `<reference>: cannot rasterise SVG here: no safe SVG rasteriser is available on this server. Show it to the owner with
-showFiles.` (`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`, `SVG_RASTERISER_UNAVAILABLE_REASON`,
-`buildSvgNotRasterisedText()`), never with "no picture". It is recognised (`isSvgPicture()`: the type `image/svg+xml`
-or the extension `.svg` / `.svgz`) from the facts or the listing BEFORE a byte is read, and for a file whose facts or
+showFiles.` (`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`,
+`AgentFilePicturesService::SVG_RASTERISER_UNAVAILABLE_REASON`, `AgentFilePicturesService::buildSvgNotRasterisedText()`),
+never with "no picture". It is recognised (`AgentFilePicturesService::isSvgPicture()`: the type `image/svg+xml`
+(`AgentFilePicturesService::SVG_CONTENT_TYPE`) or the extension `.svg` / `.svgz`
+(`AgentFilePicturesService::SVG_FILE_EXTENSIONS`)) from the facts or the listing BEFORE a byte is read, and for a file whose facts or
 listing named neither from the type libmagic measures on the bytes (`RasterImageDecoder::describeContentType()`, no
 XML parser) BEFORE the decoder (`requireNoSvgPicture()`, protected). The markup is never parsed, fetched from or
 decoded in the package. No local rasteriser is built: the piece belongs to Core (a sanitiser plus a rasteriser run as

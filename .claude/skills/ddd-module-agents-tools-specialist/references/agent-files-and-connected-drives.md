@@ -95,17 +95,17 @@ a registered file source.
 A store sets `$state` when the agent must know something about a file, with one of the constants of `AgentDriveFile`
 (or a short text of its own for anything else, e.g. `external, read-only`):
 
-| Constant | Value | The model reads (`buildStateText()`, in every file line of `listFiles` and `findFiles`) |
+| Constant | Value | The model reads (`AgentDriveFile::buildStateText()`, in every file line of `listFiles` and `findFiles`) |
 |---|---|---|
-| `STATE_PENDING_SCAN` | `pending scan` | `pending scan, still being checked` |
-| `STATE_BLOCKED` | `blocked` | `blocked by the scan, will not be available` |
-| `STATE_QUARANTINED` | `quarantined` | `quarantined by the scan, will not be available` |
-| `STATE_WRITTEN_BY_THIRD_PARTY` | `written by a third party` | as it is (`FileSourcesAgentDriveStoreService` sets it for an untrusted file; its old `STATE_THIRD_PARTY` is deprecated) |
-| `STATE_UNCOMMITTED` | `uncommitted` | as it is |
+| `AgentDriveFile::STATE_PENDING_SCAN` | `pending scan` | `pending scan, still being checked` (`AgentDriveFile::PENDING_SCAN_STATE_TEXT`) |
+| `AgentDriveFile::STATE_BLOCKED` | `blocked` | `blocked by the scan, will not be available` (`AgentDriveFile::REFUSED_BY_SCAN_STATE_TEXT`) |
+| `AgentDriveFile::STATE_QUARANTINED` | `quarantined` | `quarantined by the scan, will not be available` |
+| `AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY` | `written by a third party` | as it is (`FileSourcesAgentDriveStoreService` sets it for an untrusted file; its old `STATE_THIRD_PARTY` is deprecated) |
+| `AgentDriveFile::STATE_UNCOMMITTED` | `uncommitted` | as it is |
 
 A store that knows the scan refused a file reports `STATE_BLOCKED` or `STATE_QUARANTINED`, not `STATE_PENDING_SCAN`:
-the model then stops waiting for it. `isRefusedByScan()` (`STATES_REFUSED_BY_SCAN`) tells the two apart in code. The
-file card shows the raw value as its chip.
+the model then stops waiting for it. `AgentDriveFile::isRefusedByScan()` (`AgentDriveFile::STATES_REFUSED_BY_SCAN`)
+tells the two apart in code. The file card shows the raw value as its chip.
 
 ## Named mounts (a space the call did not mount)
 
