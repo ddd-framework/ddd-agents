@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Services\Drives;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
@@ -116,7 +117,7 @@ class FileSourceReferencesTest extends IntegrationTestCase
         self::assertStringContainsString('media/901 · 3 B · media/901', $logoFile->buildLlmLine());
         $cards = $this->agentDriveStoresService->findFileCards('files', ['media/902', 'media/404', 'assets/logo.png', 'unknown/1'], null);
         self::assertSame(1, $cards->count());
-        self::assertSame(FileSourcesAgentDriveStoreService::STATE_THIRD_PARTY, $cards->first()->state);
+        self::assertSame(AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY, $cards->first()->state);
     }
 
     public function testASourceHasNoFoldersAndTakesNoCopies(): void

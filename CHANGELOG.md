@@ -37,6 +37,13 @@
   raises, never lowers, is clamped to the model's ceiling, leaves a fixed effort alone and also applies with the
   decision site `reasoningEffort` off; an effort reaches only a model and wire API that take one. The skill-file lint
   reports any other value.
+- **Added: the states of a drive file as constants** (`AgentDriveFile::STATE_PENDING_SCAN`, `STATE_BLOCKED`,
+  `STATE_QUARANTINED`, `STATE_WRITTEN_BY_THIRD_PARTY`, `STATE_UNCOMMITTED`; `STATES_REFUSED_BY_SCAN`,
+  `isRefusedByScan()`, `buildStateText()`), so a store reports a file the scan refused apart from one still being
+  checked. The file lines of `listFiles` and `findFiles` read a blocked or quarantined file as
+  `blocked by the scan, will not be available` (`REFUSED_BY_SCAN_STATE_TEXT`) and a pending scan as
+  `pending scan, still being checked` (`PENDING_SCAN_STATE_TEXT`); any other state as the store wrote it.
+  `FileSourcesAgentDriveStoreService::STATE_THIRD_PARTY` is deprecated (same value).
 - **Hosts:** no DDL. A host that registers its chat widgets explicitly (instead of the package's widget registry)
   registers `ImageGallery` so the gallery `showImages` writes renders, and binds a `FilePreviewSource`. A host with its
   own `Agent.Files` skill file names `showImages` there. A skill whose work needs careful thought may declare

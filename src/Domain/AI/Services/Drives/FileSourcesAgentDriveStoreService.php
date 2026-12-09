@@ -39,8 +39,11 @@ class FileSourcesAgentDriveStoreService extends Service implements AgentDriveSto
 {
     public const string STORE_NAME = 'files';
 
-    /** @var string What the card and the model read for a file whose name and content came from outside */
-    public const string STATE_THIRD_PARTY = 'written by a third party';
+    /**
+     * @var string What the card and the model read for a file whose name and content came from outside
+     * @deprecated use {@see AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY}
+     */
+    public const string STATE_THIRD_PARTY = AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY;
 
     public function getStoreName(): string
     {
@@ -178,7 +181,7 @@ class FileSourcesAgentDriveStoreService extends Service implements AgentDriveSto
         $agentDriveFile->sizeBytes = $fileFacts->sizeBytes;
         $agentDriveFile->contentType = $fileFacts->contentType;
         $agentDriveFile->description = $fileFacts->containerLabel;
-        $agentDriveFile->state = $fileFacts->isContentUntrusted ? self::STATE_THIRD_PARTY : null;
+        $agentDriveFile->state = $fileFacts->isContentUntrusted ? AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY : null;
         $agentDriveFile->setOpenLinkIfSafe($fileFacts->openLink);
         return $agentDriveFile;
     }

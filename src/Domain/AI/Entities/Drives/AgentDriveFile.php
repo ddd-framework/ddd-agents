@@ -13,6 +13,30 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  */
 class AgentDriveFile extends ValueObject
 {
+    /** @var string {@see $state}: a new version waits for the malware scan; its content is not released yet */
+    public const string STATE_PENDING_SCAN = 'pending scan';
+
+    /** @var string {@see $state}: the malware scan refused the content; it will not be released */
+    public const string STATE_BLOCKED = 'blocked';
+
+    /** @var string {@see $state}: the malware scan found something and the content was put aside; it will not be released */
+    public const string STATE_QUARANTINED = 'quarantined';
+
+    /** @var string {@see $state}: name and content came from outside (an upload of a third party, a mail attachment) */
+    public const string STATE_WRITTEN_BY_THIRD_PARTY = 'written by a third party';
+
+    /** @var string {@see $state}: a workspace file the drive has not committed yet */
+    public const string STATE_UNCOMMITTED = 'uncommitted';
+
+    /** @var string[] The states whose content the scan will never release */
+    public const array STATES_REFUSED_BY_SCAN = [self::STATE_BLOCKED, self::STATE_QUARANTINED];
+
+    /** @var string The text the model reads for a state of {@see STATES_REFUSED_BY_SCAN} (`%s` the state) */
+    public const string REFUSED_BY_SCAN_STATE_TEXT = '%s by the scan, will not be available';
+
+    /** @var string The text the model reads for {@see STATE_PENDING_SCAN} */
+    public const string PENDING_SCAN_STATE_TEXT = 'pending scan, still being checked';
+
     /** @var string The store that holds it */
     public string $storeName = '';
 
@@ -45,7 +69,11 @@ class AgentDriveFile extends ValueObject
     /** @var string[] Tags */
     public array $tags = [];
 
-    /** @var string|null A state the agent must know, e.g. `pending scan`, `blocked`, `uncommitted` */
+    /**
+     * @var string|null A state the agent must know: one of the `STATE_*` constants ({@see STATE_PENDING_SCAN},
+     *      {@see STATE_BLOCKED}, {@see STATE_QUARANTINED}, {@see STATE_WRITTEN_BY_THIRD_PARTY},
+     *      {@see STATE_UNCOMMITTED}) or a short text of the store's own (`external, read-only`); null for a plain file
+     */
     public ?string $state = null;
 
     /**
@@ -102,8 +130,9 @@ class AgentDriveFile extends ValueObject
         if ($this->versionNumber !== null && !$this->isFolder) {
             $lineParts[] = 'v' . $this->versionNumber;
         }
-        if ($this->state !== null && $this->state !== '') {
-            $lineParts[] = $this->state;
+        $stateText = $this->buildStateText();
+        if ($stateText !== null) {
+            $lineParts[] = $stateText;
         }
         if ($this->tags !== []) {
             $lineParts[] = '#' . implode(' #', $this->tags);
@@ -111,6 +140,31 @@ class AgentDriveFile extends ValueObject
         $lineParts[] = $this->reference;
         $line = implode(' · ', $lineParts);
         return $this->description !== null && $this->description !== '' ? $line . ' — ' . $this->description : $line;
+    }
+
+    /** Whether the scan refused the content for good ({@see STATES_REFUSED_BY_SCAN}) */
+    public function isRefusedByScan(): bool
+    {
+        return in_array($this->state, self::STATES_REFUSED_BY_SCAN, true);
+    }
+
+    /**
+     * The state as the model reads it: a state the scan refused says the file will not be available
+     * (`blocked by the scan, will not be available`), a pending scan that it is still being checked; any other state
+     * as the store wrote it; null without a state.
+     */
+    public function buildStateText(): ?string
+    {
+        if ($this->state === null || $this->state === '') {
+            return null;
+        }
+        if ($this->isRefusedByScan()) {
+            return sprintf(self::REFUSED_BY_SCAN_STATE_TEXT, $this->state);
+        }
+        if ($this->state === self::STATE_PENDING_SCAN) {
+            return self::PENDING_SCAN_STATE_TEXT;
+        }
+        return $this->state;
     }
 
     public static function formatSize(int $sizeBytes): string
