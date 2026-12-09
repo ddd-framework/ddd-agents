@@ -1,0 +1,62 @@
+{
+  "wireName": "ConnectionPermissionRefusal",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "The owner's own mail through his personal Google account was refused in the admin team: the chain (connection enough, release stops, application enough), the team mailbox that works there, and all three buttons.",
+      "payload": {
+        "kind": "REFUSAL",
+        "cardToken": "0123456789abcdef0123456789abcdef",
+        "connectionId": 12,
+        "connectionName": "Anna (Google)",
+        "provider": "GOOGLE",
+        "capability": "MAIL",
+        "operation": "SEND",
+        "placeLabel": "Sales",
+        "placeAgentSpaceId": 7,
+        "limits": [
+          { "kind": "CONNECTION_LEVEL", "level": "SEND_WITH_APPROVAL", "isEnough": true },
+          { "kind": "RELEASE", "level": "OFF", "isEnough": false },
+          { "kind": "APPLICATION_CEILING", "level": "SEND_BY_RULE", "isEnough": true }
+        ],
+        "stoppingLimitKind": "RELEASE",
+        "ownerAccountId": 31,
+        "ownerLabel": "Anna",
+        "askerAccountId": 31,
+        "offersOwnerRequest": true,
+        "agentConnection": { "connectionId": 40, "name": "Team-Postfach", "address": "team@example.com" },
+        "releaseLevel": "SEND_WITH_APPROVAL",
+        "permissionLink": "https://admin.example.com/connections?profile=12&capability=MAIL&place=space-7"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "phone",
+      "description": "The same refusal seen by a colleague on a phone: no owner button.",
+      "payload": {
+        "kind": "REFUSAL",
+        "cardToken": "0123456789abcdef0123456789abcdef",
+        "connectionId": 12,
+        "connectionName": "Anna (Google)",
+        "provider": "GOOGLE",
+        "capability": "MAIL",
+        "placeLabel": "Sales",
+        "limits": [
+          { "kind": "CONNECTION_LEVEL", "level": "SEND_WITH_APPROVAL", "isEnough": true },
+          { "kind": "RELEASE", "level": "OFF", "isEnough": false },
+          { "kind": "APPLICATION_CEILING", "level": "SEND_BY_RULE", "isEnough": true }
+        ],
+        "ownerAccountId": 31,
+        "ownerLabel": "Anna",
+        "askerAccountId": 32,
+        "offersOwnerRequest": false,
+        "agentConnection": { "connectionId": 40, "name": "Team-Postfach" }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 358
+    }
+  ]
+}

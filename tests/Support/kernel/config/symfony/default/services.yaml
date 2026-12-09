@@ -44,3 +44,11 @@ services:
   logger:
     alias: 'monolog.logger'
     public: true
+
+  # The permissions management's schema check without a database: the state before its DDL (the package's unit tests
+  # run without one). A test of the permissions management replaces it (FixturePermissionsSchemaService::$isSchemaPresent).
+  DDD\Tests\Agents\Support\Connections\FixturePermissionsSchemaService:
+    public: true
+  DDD\Domain\AI\Services\Connections\AgentConnectionPermissionsSchemaService:
+    alias: DDD\Tests\Agents\Support\Connections\FixturePermissionsSchemaService
+    public: true

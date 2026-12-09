@@ -27,6 +27,9 @@ class ContinueInPersonalSpaceConversationWidget extends ConversationWidget
     /** @var string The owner's request, posted as the first message of the new conversation */
     public string $request = '';
 
+    /** @var string|null The deep link into the connection's permission profile ("view the permission"; since the permissions release) */
+    public ?string $permissionLink = null;
+
     public static function forRequest(string $request, string $reason): static
     {
         $continueWidget = new static();
@@ -40,6 +43,7 @@ class ContinueInPersonalSpaceConversationWidget extends ConversationWidget
         return static::withoutNullWidgetFields([
             'reason' => $this->reason,
             'request' => $this->request,
+            'permissionLink' => $this->permissionLink,
         ]);
     }
 }

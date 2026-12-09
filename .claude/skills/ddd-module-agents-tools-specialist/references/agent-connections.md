@@ -20,7 +20,8 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 9. [Committed values instead of env](#committed-values-instead-of-env-0211)
 10. [Inbound: the transport and its worker](#inbound-the-transport-and-its-worker)
 11. [Firewall](#firewall)
-12. [Tests](#tests)
+12. [Permissions management](#permissions-management-since-0470)
+13. [Tests](#tests)
 
 ## Files
 
@@ -957,6 +958,174 @@ then `$_SERVER`) and a status other than REVOKED (`AgentConnectionsService::find
 The OAuth callback `GET …/oauth/{provider}/callback` and the Slack events route are public in the application's
 firewall: the signed state plus the browser cookie, and the Slack signature, are their authentication. A callback
 moved by `oAuthCallbackPath` is made public at its own path.
+
+## Permissions management (since 0.47.0)
+
+What a connection is for decides its starting profile, who approves and whether it may act in a space. Everything
+below holds before the DDL as well: a missing column reads as the state of before
+(`AgentConnectionPermissionsSchemaService`, the repositories through `AgentConnectionPermissionsSchemaRepoTrait`), a
+route that would write a missing column answers 409 with the missing columns.
+
+### Purpose
+
+| Rule | Where |
+|---|---|
+| A connection is `AgentConnection::PURPOSE_PERSONAL`, `AgentConnection::PURPOSE_AGENT` or `AgentConnection::PURPOSE_TEAM` (`AgentConnection::PURPOSES`), stored in `AgentConnection::$purpose` beside, never instead of, the ownership | `AgentConnection` |
+| A new connection of a personal sign-in stores `AgentConnection::PURPOSE_PENDING` and is not used until its person chooses (`AgentConnectionsService::isPurposeChoicePending()`); a system connection is prefilled AGENT. The column holds `AgentConnection::PURPOSE_COLUMN_VALUES` | `AgentConnectionsService::createPendingConnection()` |
+| A stored null is a row of before: it reads the purpose of its ownership (`AgentConnectionsService::findPurposeOfOwnership()`: agent-owned AGENT, else PERSONAL), exactly as before the column existed; nothing waits for a data step | `AgentConnectionsService::findPurposeOfConnection()` (null only while pending) |
+| `AgentConnection::$purposeConfirmedAt` and `AgentConnection::$purposeConfirmedByAccountId`: a person confirmed it; empty = "not sorted yet" on the screens (`AgentConnectionsService::isPurposeConfirmed()`) | |
+| The optional data step `app:agent:connections:backfill-purposes` (`--dryRun`) stores the ownership's purpose on rows of before and writes the history (`AgentConnectionsService::backfillPurposesFromOwnership()`, answer `AgentConnectionPurposeBackfill`); it changes no behaviour | `AgentConnectionsBackfillPurposesCommand` |
+
+### Presets
+
+`AgentConnectionsConfiguration::DEFAULT_PURPOSE_PRESETS`, replaced per purpose whole by `purposePresets.<PURPOSE>` of
+`AI.agentConnections` and read as `AgentConnectionPurposePreset` through `AgentConnectionsConfiguration::getPurposePreset()`
+(an unknown level counts as READ). A preset sets the level per capability, the places (`PLACES_NONE`,
+`PLACES_SHAREABLE_SPACES`, `PLACES_OWNING_SPACE`), whether a release follows the connection, the approver rule, the
+main mark (`MAIN_NEVER`, `MAIN_ALWAYS`, `MAIN_IF_NO_AGENT_MAIN`) and the switch "on your explicit request". Defaults:
+AGENT is the standard way for spaces (released wide, the asker approves, main once released); PERSONAL gives no space
+anything (its owner approves, the switch on); TEAM goes to its own space (the asker approves).
+`AgentConnection::$presetPurpose` keeps the preset a profile last took; the profile lists its deviations from it
+(`AgentConnectionsService::findPresetPurposeOfConnection()`).
+
+A purpose change (`AgentConnectionPermissionSettingsService::previewPurposeChange()`, `setPurpose()`) applies every
+lowering at once and only the raises a person ticked; the preview names what lapses (open approvals, schedules that
+stop, main marks).
+
+### The personal cap
+
+A personal connection acts in a space at most "… with approval": `AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE`
+caps every release of a connection whose purpose (`findPurposeOfConnection()`) is PERSONAL, in `getEffectiveLevel()`
+and in the cell editor (`setPlaceLevel()` refuses more). It holds whatever the schema state: a row of before is
+personal by its ownership.
+
+### Who approves
+
+`AgentConnection::$approverRule` (`AgentConnection::APPROVER_RULES`: `AgentConnection::APPROVER_OWNER`,
+`AgentConnection::APPROVER_ASKER`); null = the preset's default (`AgentConnection::getEffectiveApproverRule()`,
+`AgentConnectionsService::findApproverRuleOfConnection()`, `AgentConnectionsService::hasStoredApproverRule()`). With
+OWNER a step another person asked for waits for the connection's owner
+(`AgentConnectionOperationsService::needsConnectionOwnersApproval()`,
+`AgentConnectionApprovalRequestsService::isOnlyTheConnectionOwnerApproving()`): the asker cannot confirm it, the owner
+gets the approval (in Slack as a direct message).
+
+### The owner's explicit request
+
+The owner of a personal connection asks, in a conversation others read, for ONE creating or sending step with it.
+
+| Rule | Where |
+|---|---|
+| The access `AgentConnectionAccess::KIND_OWNER_REQUEST` (`AgentConnectionAccess::asOwnerRequest()`) carries `AgentConnectionAccess::$ownerRequestCapability` and `AgentConnectionAccess::$ownerRequestOperation`; it admits only `AgentConnectionAccess::OWNER_REQUEST_OPERATIONS` (DRAFT, SEND, CREATE, never a read; `AgentConnectionAccess::admitsOperation()`, `AgentConnectionOperation::isOperationAdmittedByAccess()`) | `AgentConnectionAccess` |
+| The reach carries the request (`AgentConnectionReach::withOwnerRequest()`: `AgentConnectionReach::$ownerRequestedConnectionId`, `AgentConnectionReach::$ownerRequestedCapability`, `AgentConnectionReach::$ownerRequestedOperation`) only when the tool call named the connection (`AgentConnectionOperation::$isConnectionNamedByCall`) and the turn's message is the acting account's own text (`AgentConnectionOperation::isOwnerRequestCandidate()`) | `AgentConnectionOperation::getReach()` |
+| Invariant behind it: only the account a conversation belongs to writes its user TEXT rows; in a chat thread every person has a conversation of their own | `AgentConnectionOperation::isOwnerRequestCandidate()` |
+| Ownership, purpose and the switch (`AgentConnection::$ownerRequestAllowed`, null = the preset's default; `AgentConnectionsService::isOwnerRequestAllowed()`) are checked by the host hook `AgentConnectionsService::mayUseOnOwnerRequest()` | gate |
+| Only a DRAFT runs without a click. SEND and CREATE always wait for the owner's confirmation of exactly this step, at every level, SEND_BY_RULE and a covering rule included: the request goes through the owner consent with `OwnerConsentRequest::$confirmsInDirectMessage`, so in a chat thread the card is a direct message only the owner sees (`AgentStepChatCard::pendingDirectMessage()`, `AgentStepChatCard::$isDirectMessage`, `AgentStepChatCard::isPosted()`). Unattended runs are refused | `AgentConnectionOperationsService` |
+| The proposal shows the buttons to the owner alone (`StepProposalConversationWidget::markOnOwnerRequest()`); the others read only the outcome line (`ConnectionStepOutcomeConversationWidget`, the model note `AgentConnectionsBaseMCPPackage::OWNER_REQUEST_OUTCOME_NOTE`) | |
+| The audit row names how the account reached the connection: `AgentConnectionAction::$accessKind` (`AgentConnectionOperation::$accessKind`, `AgentConnectionOperation::$accessOfOperation`, `AgentConnectionOperationsService::findAccessOfOperation()`) | |
+
+Every outward step's answer names the account it went out from (`AgentConnectionsBaseMCPPackage::ACCOUNT_USED_NOTE`;
+`AgentConnectionsBaseMCPPackage::ACCOUNT_NOT_OWN_NOTE` when it is not the person's own).
+
+### Refusals and proposals
+
+A step refused for a permission reason in a place gets the explainer's chain as a widget
+(`AgentConnectionOperationsService::buildPermissionRefusalWidget()`, only for gaps of the place:
+`AgentConnectionOperationsService::PLACE_LIMIT_KINDS`); the model is told to say the reason in one or two sentences
+(`AgentConnectionOperationsService::PERMISSION_REFUSAL_SHOWN`, in a chat thread
+`AgentConnectionOperationsService::PERMISSION_REFUSAL_CARD_FOLLOWS`). The first way out is another connection "for the
+agent" that may act there (`AgentConnectionsService::findAgentConnectionThatMay()`). The tool
+`AgentConnectionsOverviewMCPPackage::proposeConnectionPermission()` (`AgentConnectionPermissionProposalsService`)
+proposes the smallest permission that lets the step run and never changes one; the owner decides on a
+`ConnectionReleaseApprovalConversationWidget` or by direct message.
+
+### Slack permission cards
+
+`AgentConnectionChatPermissionCardsService` turns each refusal row of a chat thread into a card (or, for the owner's
+own step, an ephemeral offer only the owner sees; `SlackAgentConnectionAdapter::postBlocks()`,
+`SlackAgentConnectionAdapter::postEphemeralBlocks()`, buttons through `SlackAgentConnectionAdapter::buildButtonElement()`,
+a link button by `AgentConnectionChatButton::$url`). A button value `permission:<token>:<option>` arrives with
+`SlackAgentConnectionAdapter::PERMISSION_OPTION_PREFIX`. Card rows are thread messages with
+`AgentConnectionThreadMessage::MARKER_PERMISSION_CARD`.
+
+- Only the owner clicks release, decline and "through my own account"; only the asker clicks "send from the agent's
+  connection" and "ask the owner". Another person's click is answered to them alone and changes nothing.
+- A card answers ONE click: the first allowed click marks it `AgentConnectionThreadMessage::MARKER_PERMISSION_CARD_ANSWERED`
+  by a conditional update (`AgentConnectionThreadMessagesService::claimPermissionCardAnswer()`; both markers:
+  `AgentConnectionThreadMessage::PERMISSION_CARD_MARKERS`); a later click, and any click on a card older than
+  `AgentConnectionChatPermissionCardsService::MAXIMUM_CARD_AGE_SECONDS`, says so to the clicking person only.
+- A button that stands for the person's own words starts their turn as their own message
+  (`AgentConnectionInboundService::startTurnFromButton()`).
+
+### History and revert
+
+Every change of purpose, preset, level, release, main mark, approver, switch, read boundary and application ceiling,
+every refusal a person can act on and every use on request is an `AgentConnectionPermissionChange` (set
+`AgentConnectionPermissionChanges`) written by `AgentConnectionPermissionChangesService`. What led to it is the trigger
+the caller sets (`AgentConnectionsService::usePermissionChangeTrigger()` returns the previous one to restore,
+`AgentConnectionsService::getPermissionChangeTrigger()`); a release value reads as
+`AgentConnectionsService::describeReleaseValue()`. A failed history write never fails the change it describes: it goes
+to the issues log and the entry is null. A revert (`AgentConnectionPermissionSettingsService::revert()`) is a new entry
+naming the one it takes back; a purpose goes back through `setPurpose()` with lowerings only and never to "not chosen".
+
+### Read boundaries
+
+"Narrow the reading" per capability and place: `AgentConnectionReadBoundary` (values `AgentConnectionReadBoundaryValue`;
+the connection's own boundary in "only me", the release's in a space), written by
+`AgentConnectionPermissionSettingsService::setReadBoundary()`; release boundaries are stored with
+`AgentConnectionsService::persistReleaseScopeBoundaries()`. The picker reads
+`AgentConnectionPermissionProfilesService::findReadBoundaryChoices()` (`AgentConnectionReadBoundaryChoices`): mail
+labels of an adapter that implements `MailLabelsAgentConnectionAdapter` (`GoogleMailAgentConnectionAdapterTrait::listMailLabels()`,
+label names escaped like every name of the mailbox's owner; `FakeMailAgentConnectionAdapterTrait::listMailLabels()`
+answers `FakeMailAgentConnectionAdapterTrait::DEFAULT_FIXTURE_MAIL_LABELS` without fixture labels; VOs
+`AgentConnectionMailLabel`, `AgentConnectionMailLabels`), calendars, contact groups, drive roots, channels. A provider
+whose list fails answers `isListAvailable` false (free entry stays) and the failure is recorded on the connection,
+never a server error.
+
+### Host hooks of the permission screens
+
+`AgentConnectionsService::describeAccount()` (default "Account #<id>"), `AgentConnectionsService::describeAgentSpace()`
+(default "Space #<id>"), `AgentConnectionsService::describeAgentSpaceMembers()` (one short line, null = nothing), and
+`AgentConnectionsService::mayUseOnOwnerRequest()` above.
+
+### Value objects
+
+All in `src/Domain/AI/Entities/Connections/Permissions/`. Object lists are ObjectSets: on the wire `{elements: [...]}`.
+
+| Value object | Its lists (set) | Built by |
+|---|---|---|
+| `AgentConnectionPermissionProfile` | places `AgentConnectionPermissionPlaces` (`AgentConnectionPermissionPlace`), rows `AgentConnectionPermissionRows` (`AgentConnectionPermissionRow`), deviations `AgentConnectionPermissionDeviations` (`AgentConnectionPermissionDeviation`) | `AgentConnectionPermissionProfilesService::buildProfile()` |
+| `AgentConnectionPermissionRow` | cells `AgentConnectionPermissionCells` (`AgentConnectionPermissionCell`: the effective level and the limit that caps it) | same |
+| `AgentConnectionPermissionExplanation` | limits `AgentConnectionPermissionLimits` (`AgentConnectionPermissionLimit`, the three in the gate's order), ways out `AgentConnectionPermissionWayOuts` (`AgentConnectionPermissionWayOut`) | `AgentConnectionPermissionProfilesService::explain()` |
+| `AgentConnectionPermissionChangePreview` | lines `AgentConnectionPermissionChangeLines` (`AgentConnectionPermissionChangeLine`), lapsing approvals `AgentConnectionApprovalRequests` | `AgentConnectionPermissionSettingsService` |
+| `AgentConnectionChoiceTable` | rows `AgentConnectionChoiceRows` (`AgentConnectionChoiceRow`: allowed and not allowed `AgentConnectionChoiceEntries` of `AgentConnectionChoiceEntry`) | `AgentConnectionPermissionProfilesService::buildConnectionChoice()` |
+| `AgentConnectionApplicationCeiling` | provider levels `AgentConnectionCapabilityCeilings`, capped connections `AgentConnectionCappedLevels` (`AgentConnectionCappedLevel`) | `AgentConnectionPermissionProfilesService::buildApplicationCeilings()` |
+| `AgentConnectionReadBoundary`, `AgentConnectionReadBoundaryChoices` | values / choices `AgentConnectionReadBoundaryValues` | see read boundaries |
+| `AgentConnectionPurposePreset`, `AgentConnectionLevelName` (a level's name per capability), `AgentConnectionPermissionName` (a name the history shows), `AgentConnectionPurposeBackfill` | — | presets, history, backfill |
+
+### Routes
+
+`AdminAgentConnectionPermissionsTrait`, mounted beside `AdminAgentConnectionsTrait` by a host that shows the
+permission screens (the `./admin` screens ask `hasAgentConnectionPermissionsApi`). Same access hooks as the connections.
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/connections/permissions` | the profiles of the connections the account sees (or `connectionIds`) |
+| GET | `/connections/presets` | the presets of the purposes |
+| GET | `/connections/choice` | which connection the agent takes per capability in one space |
+| GET | `/connections/{connectionId}/profile` | the profile of one connection |
+| GET | `/connections/{connectionId}/purpose/preview` | the lines of a purpose change |
+| POST | `/connections/{connectionId}/purpose` | set the purpose (ticked raises only) |
+| GET | `/connections/{connectionId}/placeLevel/preview` | what a place level change does |
+| POST | `/connections/{connectionId}/placeLevel` | set one cell |
+| POST | `/connections/{connectionId}/readBoundary` | set a read boundary |
+| GET | `/connections/{connectionId}/readBoundary/choices` | what the picker offers |
+| POST | `/connections/{connectionId}/approver` | set who approves |
+| POST | `/connections/{connectionId}/ownerRequest` | the switch "on your explicit request" |
+| GET | `/connections/{connectionId}/explain` | why a cell holds what it holds |
+| GET | `/connections/permissionChanges` | the history, filtered |
+| GET | `/connections/permissionChanges/export` | the history as CSV |
+| POST | `/connections/permissionChanges/{permissionChangeId}/revert` | take one entry back |
+| GET | `/connections/ceilings` | the application's ceilings |
 
 ## Tests
 

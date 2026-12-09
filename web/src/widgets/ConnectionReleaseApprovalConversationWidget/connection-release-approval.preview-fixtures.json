@@ -1,0 +1,47 @@
+{
+  "wireName": "ConnectionReleaseApproval",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "Release Anna's mail to the admin team at send with approval: before not released, after send with approval, Anna approves every step.",
+      "payload": {
+        "connectionId": 12,
+        "connectionName": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "capability": "MAIL",
+        "placeAgentSpaceId": 7,
+        "placeLabel": "Sales",
+        "audienceLabel": "alle 7 Admins, auch in 9 Slack-Channels",
+        "levelBefore": "OFF",
+        "levelAfter": "SEND_WITH_APPROVAL",
+        "approverRule": "OWNER",
+        "approverLabel": "Anna"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "interactions": [
+        { "name": "release", "click": { "selector": "[data-testid=\"connection-release-approval-widget-release\"]" }, "expectedState": "data" }
+      ]
+    },
+    {
+      "name": "phone",
+      "description": "The same proposal on a phone: the facts in one column.",
+      "payload": {
+        "connectionId": 12,
+        "connectionName": "Anna (Google)",
+        "provider": "GOOGLE",
+        "capability": "MAIL",
+        "placeAgentSpaceId": 7,
+        "placeLabel": "Sales",
+        "levelBefore": "READ",
+        "levelAfter": "SEND_WITH_APPROVAL",
+        "approverRule": "ASKER"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 358
+    }
+  ]
+}

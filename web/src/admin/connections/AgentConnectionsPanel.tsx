@@ -3,7 +3,7 @@ import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { EntityListBody, EntityListCard, type EntityListColumn, EntityListToolbar, EntityListViewToggle } from "@mgamadeus/ddd-admin-ui/list";
 import { type ListDisplayMode, notify, toFormSubmitError, type UrlStateAdapter, useConfirm, useMemoryUrlState, useUrlListState } from "@mgamadeus/ddd-admin-ui/logic";
 import { StatusCallout, StatusCalloutAction } from "@mgamadeus/ddd-admin-ui/page";
-import { cn } from "@mgamadeus/ddd-admin-ui/primitives";
+import { Checkbox, cn } from "@mgamadeus/ddd-admin-ui/primitives";
 import { Plug } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -37,7 +37,7 @@ import {
 } from "./agent-connection-oauth";
 import type { AgentConnectionsApi } from "./agent-connections-api";
 import { type AgentConnectionsChatBindings, AgentConnectionsProvider, type AgentConnectionsTexts, useAgentConnectionsContext } from "./agent-connections-context";
-import type { AgentConnectionsResponse, AgentConnectionSummary } from "./agent-connections-types";
+import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionPermissionProfile, AgentConnectionsResponse, AgentConnectionSummary } from "./agent-connections-types";
 import { agentConnectionChannelsOverviewOf, isAgentConnectionSlackBot } from "./agent-connection-slack";
 import { isAgentConnectionDriveScopeAsked } from "./agent-connection-drive-scope";
 import { AgentConnectionCard, AgentConnectionChannelsSummary } from "./AgentConnectionCard";
@@ -62,11 +62,33 @@ import {
   CapabilityLevelChips,
 } from "./connection-parts";
 import { useAgentConnect } from "./use-agent-connect";
+import { wireElementsOf } from "../wire/admin-wire";
+import { type AgentConnectionPermissionsLocation, groupAgentConnectionPermissionProfiles, isAgentConnectionPermissionLevel } from "./permissions/agent-connection-permissions-values";
+import { AgentConnectionPermissionCeilings } from "./permissions/AgentConnectionPermissionCeilings";
+import { AgentConnectionPermissionHistory } from "./permissions/AgentConnectionPermissionHistory";
+import { AgentConnectionPermissionProfileView } from "./permissions/AgentConnectionPermissionProfileView";
+import { AgentConnectionPermissionsComparison } from "./permissions/AgentConnectionPermissionsComparison";
+import {
+  AgentConnectionCardPermissions,
+  type AgentConnectionCompareSelection,
+  AgentConnectionPermissionGroupHeading,
+  AgentConnectionPermissionsActions,
+  AgentConnectionRecentlyStopped,
+} from "./permissions/AgentConnectionPermissionsList";
+import { AgentConnectionPermissionChoice } from "./permissions/AgentConnectionPermissionChoice";
+import { AgentConnectionPermissionPresets } from "./permissions/AgentConnectionPermissionPresets";
+import { AGENT_CONNECTION_COMPARE_MAXIMUM, toggleAgentConnectionCompareSelection } from "./permissions/agent-connection-permissions-format";
+import { AgentConnectionPurposeDialog } from "./permissions/AgentConnectionPurposeDialog";
+import { type AgentConnectionPermissionsNavigation, PermissionsNavigationProvider } from "./permissions/permissions-navigation";
+import { hasAgentConnectionPermissionsApi, usePermissionsApi } from "./permissions/use-permissions-api";
 
 /** The URL state of the panel: the status quick filter and the search. */
 export const AGENT_CONNECTIONS_URL_KEYS = ["status", "q"] as const;
 
 const EMPTY_CONNECTIONS: AgentConnectionSummary[] = [];
+
+/** The tiles' grid (the list's own, so grouped sections line up with it). */
+const CONNECTION_GRID_CLASS = "grid grid-cols-1 items-stretch gap-4 md:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]";
 
 /** The parts of the panel, for a host frame that places them itself (`AgentConnectionsPanelProps.renderFrame`). */
 export interface AgentConnectionsPanelParts {
@@ -82,6 +104,13 @@ export interface AgentConnectionsPanelParts {
   body: ReactNode;
   /** The dialogs and drawers; they render nothing while closed. */
   overlays: ReactNode;
+  /** Compare, history and ceilings of the permissions (page actions), `null` without the permission screens or in a view. */
+  permissionActions: ReactNode;
+  /**
+   * What the body shows: the list, the Slack bot's detail, or a permission view (profile, comparison, history,
+   * ceilings; it brings its own heading, a frame drops the list's header for it).
+   */
+  view: "list" | "slack" | "permissions";
 }
 
 export interface AgentConnectionsPanelProps {
@@ -178,6 +207,19 @@ export interface AgentConnectionsPanelProps {
   buildTranscriptClient?: AgentConnectionsChatBindings["buildTranscriptClient"];
   /** The selector of the host's mapping of the `--agents-*` colours around a transcript. */
   transcriptFrameAttributes?: AgentConnectionsChatBindings["transcriptFrameAttributes"];
+  /**
+   * False: no permission screens (a host whose backend does not mount `AdminAgentConnectionPermissionsTrait`). Default
+   * true; the screens also need the hooks of the api (`useAgentConnectionPermissionsQuery`, since the permissions release). With them the
+   * tiles show what each connection is for and where, grouped by purpose, and the profile, comparison, history and
+   * ceilings open in place of the list.
+   */
+  permissions?: boolean;
+  /**
+   * The open permission view, when the host keeps it (the URL: `readAgentConnectionPermissionsLocation`); with it pass
+   * the callback. `null` = the list.
+   */
+  permissionsLocation?: AgentConnectionPermissionsLocation | null;
+  onPermissionsLocationChange?: (location: AgentConnectionPermissionsLocation | null) => void;
   /** Places the parts itself (a page puts the add menu into its header). Default: stacked, the add menu above the list. */
   renderFrame?: (parts: AgentConnectionsPanelParts) => ReactNode;
   className?: string;
@@ -200,7 +242,7 @@ const LastUsedCell = ({ lastUsedAt }: { lastUsedAt: string | null | undefined })
 
 interface PanelContentProps extends Pick<
   AgentConnectionsPanelProps,
-  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "slackChannels" | "selectedSlackConnectionId" | "onSelectedSlackConnectionChange" | "slackTab" | "onSlackTabChange" | "slackChatView" | "onSlackChatViewChange" | "renderFrame" | "className" | "onDraftSignatureWithAgent"
+  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "slackChannels" | "selectedSlackConnectionId" | "onSelectedSlackConnectionChange" | "slackTab" | "onSlackTabChange" | "slackChatView" | "onSlackChatViewChange" | "permissions" | "permissionsLocation" | "onPermissionsLocationChange" | "renderFrame" | "className" | "onDraftSignatureWithAgent"
 > {
   connections: AgentConnectionSummary[];
   channelsOverviews: AgentConnectionsResponse["channelsOverviews"];
@@ -238,6 +280,9 @@ const PanelContent = ({
   onSlackTabChange,
   slackChatView,
   onSlackChatViewChange,
+  permissions = true,
+  permissionsLocation: hostPermissionsLocation,
+  onPermissionsLocationChange,
   channelsOverviews,
   renderFrame,
   className,
@@ -283,6 +328,32 @@ const PanelContent = ({
   const [scopeConnectionId, setScopeConnectionId] = useState<number | null>(null);
   const [pickerRequest, setPickerRequest] = useState<number | null>(null);
 
+  // ---- the permissions (purpose, places, profile; since the permissions release)
+  const isPermissionsAvailable = permissions && hasAgentConnectionPermissionsApi(api);
+  const permissionsApi = usePermissionsApi();
+  const permissionsQuery = permissionsApi.usePermissionsQuery(undefined, { skip: !isPermissionsAvailable });
+  const profiles = useMemo(() => (isPermissionsAvailable ? wireElementsOf(permissionsQuery.data?.profiles) : []), [isPermissionsAvailable, permissionsQuery.data]);
+  const profileOf = (connectionId: number | null): AgentConnectionPermissionProfile | null => profiles.find((profile) => profile.agentConnectionId === connectionId) ?? null;
+  const [ownPermissionsLocation, setOwnPermissionsLocation] = useState<AgentConnectionPermissionsLocation | null>(null);
+  const permissionsLocation = !isPermissionsAvailable ? null : hostPermissionsLocation !== undefined ? hostPermissionsLocation : ownPermissionsLocation;
+  const setPermissionsLocation = (location: AgentConnectionPermissionsLocation | null) => {
+    setOwnPermissionsLocation(location);
+    onPermissionsLocationChange?.(location);
+  };
+  // "What is this account for?" of one connection (after a connect, or from its tile)
+  const [purposeConnectionId, setPurposeConnectionId] = useState<number | null>(null);
+  // the connections picked for the comparison (2 to 4, in the order picked); a connection that left the list drops out
+  const [pickedCompareIds, setCompareConnectionIds] = useState<number[]>([]);
+  const compareConnectionIds = pickedCompareIds.filter((connectionId) => profileOf(connectionId) !== null);
+  const compareSelectionOf = (connectionId: number): AgentConnectionCompareSelection | undefined =>
+    profileOf(connectionId) === null
+      ? undefined
+      : {
+          isSelected: compareConnectionIds.includes(connectionId),
+          isFull: compareConnectionIds.length >= AGENT_CONNECTION_COMPARE_MAXIMUM,
+          onToggle: () => setCompareConnectionIds(toggleAgentConnectionCompareSelection(compareConnectionIds, connectionId)),
+        };
+
   const [disconnect] = api.useDisconnectAgentConnectionMutation();
   const connect = useAgentConnect();
   const isOAuthAvailable = oauth !== null;
@@ -312,9 +383,38 @@ const PanelContent = ({
     if (!driveRoots || !isSuccess || connectReturn?.kind !== "connected" || askedScopeOf.current === connectReturn.connectionId) return;
     const connected = connections.find((connection) => connection.connectionId === connectReturn.connectionId) ?? null;
     if (connected === null || !isAgentConnectionDriveScopeAsked(connected) || !canManageAgentConnection(connected, viewer)) return;
+    // with the permissions the purpose comes first: the scope is asked once it is chosen
+    if (isPermissionsAvailable && (permissionsQuery.isLoading || purposeConnectionId !== null || isPurposeMissing(profileOf(connectReturn.connectionId)))) return;
     askedScopeOf.current = connectReturn.connectionId;
     setScopeConnectionId(connectReturn.connectionId);
-  }, [driveRoots, isSuccess, connectReturn, connections, viewer]);
+    // profileOf reads `profiles`, which is in the list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driveRoots, isSuccess, connectReturn, connections, viewer, isPermissionsAvailable, permissionsQuery.isLoading, purposeConnectionId, profiles]);
+
+  // A new connection asks first what it is for: until then the agent does not use it (`purpose` null)
+  const askedPurposeOf = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isPermissionsAvailable || connectReturn?.kind !== "connected" || askedPurposeOf.current === connectReturn.connectionId) return;
+    const profile = profileOf(connectReturn.connectionId);
+    if (!isPurposeMissing(profile)) return;
+    askedPurposeOf.current = connectReturn.connectionId;
+    setPurposeConnectionId(connectReturn.connectionId);
+    // profileOf reads `profiles`, which is in the list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPermissionsAvailable, connectReturn, profiles]);
+
+  // The purpose question of a new connection closed without a choice: it becomes "personal" (the safest preset: only
+  // its owner's conversations), so the agent can use it and the drive question that waits on the purpose follows.
+  const [setPurpose] = permissionsApi.useSetPurposeMutation();
+  const handlePurposeDismissed = async (profile: AgentConnectionPermissionProfile) => {
+    const connectionId = profile.agentConnectionId ?? null;
+    if (connectionId === null || !isPurposeMissing(profile) || connectReturn?.kind !== "connected" || connectReturn.connectionId !== connectionId) return;
+    try {
+      await setPurpose({ connectionId, purpose: "PERSONAL", acceptedLineKeys: [], keepReleases: false }).unwrap();
+    } catch (error) {
+      notify.submitError(toFormSubmitError(error, t("The purpose could not be saved", { context: "agent-connection-purpose" })));
+    }
+  };
 
   // A levels request of the host (the chat's deep link): the drawer of that connection with the suggestion, once the
   // list is there; then the host drops the request.
@@ -416,6 +516,27 @@ const PanelContent = ({
   );
 
   const columns: EntityListColumn<AgentConnectionSummary>[] = [
+    ...(isPermissionsAvailable
+      ? [
+          {
+            id: "compare",
+            header: <span className="sr-only">{t("Compare", { context: "agent-connection-permissions" })}</span>,
+            className: "w-10",
+            cell: (connection: AgentConnectionSummary) => {
+              const selection = compareSelectionOf(connection.connectionId);
+              return selection !== undefined ? (
+                <Checkbox
+                  checked={selection.isSelected}
+                  disabled={!selection.isSelected && selection.isFull}
+                  onCheckedChange={() => selection.onToggle()}
+                  aria-label={t("Compare %name%", { context: "agent-connection-permissions", replacements: { name: agentConnectionNameOf(connection) } })}
+                  data-testid="agent-connection-compare-pick"
+                />
+              ) : null;
+            },
+          },
+        ]
+      : []),
     { id: "provider", header: <span className="sr-only">{t("Provider")}</span>, cell: (connection) => <ProviderMark provider={connection.provider} size="sm" />, className: "w-14" },
     {
       id: "name",
@@ -578,20 +699,49 @@ const PanelContent = ({
   );
 
   const slackConnection = selectedSlackConnectionId !== null && isSuccess ? findConnection(selectedSlackConnectionId) : null;
-  const listBody = (
+  const renderConnectionCard = (item: AgentConnectionSummary, rowKey: string | undefined) => {
+    const profile = profileOf(item.connectionId);
+    return (
+      <AgentConnectionCard
+        key={item.connectionId}
+        connection={item}
+        rowKey={rowKey}
+        canManage={canManage(item)}
+        handlers={handlersFor(item)}
+        nameEditRequest={editRequestFor(item)}
+        onNameEditRequestHandled={clearNameEditRequest}
+        channelsOverview={channelsOverviewOf(item)}
+        permissions={profile !== null ? <AgentConnectionCardPermissions profile={profile} onChoosePurpose={() => setPurposeConnectionId(item.connectionId)} compareSelection={compareSelectionOf(item.connectionId)} /> : null}
+      />
+    );
+  };
+  // the tiles grouped by what they are for, once the profiles are there; a connection without a profile last
+  const permissionGroups = useMemo(() => {
+    if (profiles.length === 0) return null;
+    const shownIds = new Set(shownConnections.map((connection) => connection.connectionId));
+    const groups = groupAgentConnectionPermissionProfiles(profiles.filter((profile) => shownIds.has(profile.agentConnectionId))).map((entry) => ({
+      group: entry.group,
+      connections: entry.profiles.map((profile) => shownConnections.find((connection) => connection.connectionId === profile.agentConnectionId)).filter((connection): connection is AgentConnectionSummary => connection !== undefined),
+    }));
+    const withoutProfile = shownConnections.filter((connection) => !profiles.some((profile) => profile.agentConnectionId === connection.connectionId));
+    return { groups, withoutProfile };
+  }, [profiles, shownConnections]);
+  const groupedBody =
+    displayMode === "grid" && permissionGroups !== null && shownConnections.length > 0 ? (
+      <div className="grid gap-6 p-4" data-testid="agent-connections-grouped">
+        {permissionGroups.groups.map((entry) => (
+          <section key={entry.group} className="grid gap-3">
+            <AgentConnectionPermissionGroupHeading group={entry.group} count={entry.connections.length} />
+            <div className={CONNECTION_GRID_CLASS}>{entry.connections.map((connection) => renderConnectionCard(connection, String(connection.connectionId)))}</div>
+          </section>
+        ))}
+        {permissionGroups.withoutProfile.length > 0 && <div className={CONNECTION_GRID_CLASS}>{permissionGroups.withoutProfile.map((connection) => renderConnectionCard(connection, String(connection.connectionId)))}</div>}
+      </div>
+    ) : null;
+  const listBody = groupedBody ?? (
     <EntityListBody
       displayMode={displayMode}
-      renderCard={({ item, rowKey }) => (
-        <AgentConnectionCard
-          connection={item}
-          rowKey={rowKey}
-          canManage={canManage(item)}
-          handlers={handlersFor(item)}
-          nameEditRequest={editRequestFor(item)}
-          onNameEditRequestHandled={clearNameEditRequest}
-          channelsOverview={channelsOverviewOf(item)}
-        />
-      )}
+      renderCard={({ item, rowKey }) => renderConnectionCard(item, rowKey)}
       columns={columns}
       items={shownConnections}
       getRowKey={(connection) => String(connection.connectionId)}
@@ -606,9 +756,26 @@ const PanelContent = ({
       error={loadError !== undefined ? toFormSubmitError(loadError, t("The connections could not be loaded")).message : undefined}
     />
   );
+  // a permission view in place of the list
+  const permissionsView =
+    permissionsLocation === null ? null : permissionsLocation.view === "profile" ? (
+      <AgentConnectionPermissionProfileView connectionId={permissionsLocation.connectionId} cell={permissionsLocation.cell} />
+    ) : permissionsLocation.view === "compare" ? (
+      <AgentConnectionPermissionsComparison connectionIds={permissionsLocation.connectionIds} />
+    ) : permissionsLocation.view === "history" ? (
+      <AgentConnectionPermissionHistory connectionId={permissionsLocation.connectionId} />
+    ) : permissionsLocation.view === "presets" ? (
+      <AgentConnectionPermissionPresets />
+    ) : permissionsLocation.view === "choice" ? (
+      <AgentConnectionPermissionChoice agentSpaceId={permissionsLocation.agentSpaceId} />
+    ) : (
+      <AgentConnectionPermissionCeilings />
+    );
   // the Slack bot's channels, people and log in place of the list
   const body =
-    slackConnection !== null && canManage(slackConnection) ? (
+    permissionsView !== null ? (
+      permissionsView
+    ) : slackConnection !== null && canManage(slackConnection) ? (
       <AgentConnectionSlackDetail
         connection={slackConnection}
         tab={slackTab}
@@ -660,6 +827,7 @@ const PanelContent = ({
           onClose={() => setScopeConnectionId(null)}
         />
       )}
+      {isPermissionsAvailable && <AgentConnectionPurposeDialog profile={profileOf(purposeConnectionId)} mode="choose" onClose={() => setPurposeConnectionId(null)} onDismiss={(profile) => void handlePurposeDismissed(profile)} />}
     </>
   );
 
@@ -681,32 +849,76 @@ const PanelContent = ({
     onSelectedSlackConnectionChange?.(null);
   }, [isSuccess, isSlackAvailable, hostSelectedSlackConnectionId, connections, viewer, onSelectedSlackConnectionChange, t]);
 
-  const isSlackDetailOpen = slackConnection !== null && body !== listBody;
-  const parts: AgentConnectionsPanelParts = { addMenu, banner, filters: isSlackDetailOpen ? null : filters, toolbar: isSlackDetailOpen ? null : toolbar, body, overlays };
-  if (renderFrame) return <>{renderFrame(parts)}</>;
-  if (isSlackDetailOpen) {
-    return (
+  const view: AgentConnectionsPanelParts["view"] = permissionsView !== null ? "permissions" : slackConnection !== null && body !== listBody ? "slack" : "list";
+  const isDetailOpen = view !== "list";
+  const listBanner =
+    isPermissionsAvailable && !isDetailOpen && permissionsQuery.isSuccess ? (
+      <>
+        {banner}
+        <AgentConnectionRecentlyStopped />
+      </>
+    ) : (
+      banner
+    );
+  const permissionActions = isPermissionsAvailable && !isDetailOpen ? <AgentConnectionPermissionsActions compareConnectionIds={compareConnectionIds} onClearCompare={() => setCompareConnectionIds([])} /> : null;
+  const navigation: AgentConnectionPermissionsNavigation = {
+    location: permissionsLocation,
+    navigate: setPermissionsLocation,
+    reconnect: isOAuthAvailable
+      ? (connectionId) => {
+          const connection = findConnection(connectionId);
+          if (connection !== null && connection.provider === "GOOGLE") void handleReconnect(connection);
+        }
+      : undefined,
+    // the provider's consent goes through the levels drawer with the level suggested (it starts the extension)
+    requestConsent: (connectionId, capability, level) =>
+      setLevelsRequest({ connectionId, preset: isAgentConnectionPermissionLevel(level) ? { capability: capability as AgentConnectionCapability, level: level as AgentConnectionLevel } : null }),
+    // "Add space" of the profile: the sharing dialog of the list (a release there refreshes the profile)
+    addSpace: (connectionId) => setSharingId(connectionId),
+  };
+  const parts: AgentConnectionsPanelParts = {
+    addMenu,
+    banner: listBanner,
+    filters: isDetailOpen ? null : filters,
+    toolbar: isDetailOpen ? null : toolbar,
+    body,
+    overlays,
+    permissionActions,
+    view,
+  };
+  let content: ReactNode;
+  if (renderFrame) content = renderFrame(parts);
+  else if (isDetailOpen) {
+    content = (
       <div className={cn("flex min-w-0 flex-col gap-3", className)} data-slot="agent-connections-panel">
         {banner}
         {body}
         {overlays}
       </div>
     );
-  }
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-3", className)} data-slot="agent-connections-panel">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">{filters}</div>
-        <div className="ml-auto shrink-0">{addMenu("sm")}</div>
+  } else {
+    content = (
+      <div className={cn("flex min-w-0 flex-col gap-3", className)} data-slot="agent-connections-panel">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">{filters}</div>
+          <div className="ml-auto flex shrink-0 flex-wrap gap-2">
+            {permissionActions}
+            {addMenu("sm")}
+          </div>
+        </div>
+        {listBanner}
+        <EntityListCard label={t("Connections")} toolbar={toolbar}>
+          {body}
+        </EntityListCard>
+        {overlays}
       </div>
-      {banner}
-      <EntityListCard label={t("Connections")} toolbar={toolbar}>
-        {body}
-      </EntityListCard>
-      {overlays}
-    </div>
-  );
+    );
+  }
+  return <PermissionsNavigationProvider navigation={navigation}>{content}</PermissionsNavigationProvider>;
 };
+
+/** The connection may be changed by the viewer and has no purpose yet: the agent does not use it until one is chosen. */
+const isPurposeMissing = (profile: AgentConnectionPermissionProfile | null): boolean => profile !== null && profile.mayChange === true && profile.purpose == null;
 
 /**
  * The connections of the signed-in account as one embeddable block, without a page header: the accounts the agent

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusCallout, StatusCalloutAction } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Card, CardContent, cn } from "@mgamadeus/ddd-admin-ui/primitives";
@@ -29,6 +30,8 @@ export interface AgentConnectionCardProps {
   rowKey?: string;
   /** The released channels of the agent's Slack bot (`channelsOverviews` of the list, since 0.32.0). */
   channelsOverview?: AgentConnectionChannelsOverview | null;
+  /** The permission part of the tile (purpose, places, the profile's sentence; `AgentConnectionCardPermissions`), since the permissions release. */
+  permissions?: ReactNode;
 }
 
 /**
@@ -81,7 +84,7 @@ export const useAgentConnectionSubline = (connection: AgentConnectionSummary): s
  * in the "…" menu. Expired and failing
  * connections get a coloured edge.
  */
-export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditRequest, onNameEditRequestHandled, rowKey, channelsOverview = null }: AgentConnectionCardProps) => {
+export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditRequest, onNameEditRequestHandled, rowKey, channelsOverview = null, permissions = null }: AgentConnectionCardProps) => {
   const { t } = useTranslate();
   const { writesAllowed, texts } = useAgentConnectionsContext();
   const levels = agentConnectionLevelsWithCeilingsOf(connection);
@@ -121,6 +124,8 @@ export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditR
         {!isRevoked && <CapabilityLevelChips provider={connection.provider} levels={levels} />}
 
         {!isRevoked && <AgentConnectionChannelsSummary overview={channelsOverview} />}
+
+        {permissions}
 
         {connection.status === "EXPIRED" && (
           <StatusCallout

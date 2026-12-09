@@ -1,0 +1,10 @@
+@import "../../styles/spacings";
+
+// One line: the check and the outcome, wrapping on a narrow pane.
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: $x1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

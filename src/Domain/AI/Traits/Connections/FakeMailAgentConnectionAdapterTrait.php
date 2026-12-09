@@ -7,6 +7,8 @@ namespace DDD\Domain\AI\Traits\Connections;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachment;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachmentContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailLabel;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailLabels;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailSendAsAddress;
@@ -43,6 +45,43 @@ trait FakeMailAgentConnectionAdapterTrait
 {
     /** @var int The distance of two fixture mails without `sentAt` ({@see findFixtureMailsWithSentAt()}) */
     public const int DERIVED_SENT_AT_STEP_SECONDS = 3600;
+
+    /** @var array<string, string> The system labels of a fixture without `mailLabels` (id => name), as Gmail names them */
+    public const array DEFAULT_FIXTURE_MAIL_LABELS = ['INBOX' => 'INBOX', 'SENT' => 'SENT', 'IMPORTANT' => 'IMPORTANT', 'STARRED' => 'STARRED'];
+
+    /**
+     * The fixture's `mailLabels` (a list of `{labelId, name, labelType?}`), else the system labels and every label a
+     * fixture mail carries
+     */
+    public function listMailLabels(): AgentConnectionMailLabels
+    {
+        $mailLabels = new AgentConnectionMailLabels();
+        $fixtureLabels = static::world()['mailLabels'] ?? null;
+        if (is_array($fixtureLabels)) {
+            foreach ($fixtureLabels as $fixtureLabel) {
+                if (is_array($fixtureLabel)) {
+                    $mailLabel = static::fill(new AgentConnectionMailLabel(), $fixtureLabel);
+                    $mailLabels->add($mailLabel);
+                }
+            }
+            return $mailLabels;
+        }
+        $namesById = static::DEFAULT_FIXTURE_MAIL_LABELS;
+        foreach (array_filter(static::world()['mails'] ?? [], 'is_array') as $mail) {
+            foreach ((array)($mail['labels'] ?? []) as $labelId) {
+                $namesById[(string)$labelId] ??= (string)$labelId;
+            }
+        }
+        foreach ($namesById as $labelId => $name) {
+            $mailLabel = new AgentConnectionMailLabel();
+            $mailLabel->labelId = (string)$labelId;
+            $mailLabel->name = $name;
+            $mailLabel->labelType = array_key_exists((string)$labelId, static::DEFAULT_FIXTURE_MAIL_LABELS) || strtoupper((string)$labelId) === (string)$labelId
+                ? AgentConnectionMailLabel::TYPE_SYSTEM : AgentConnectionMailLabel::TYPE_USER;
+            $mailLabels->add($mailLabel);
+        }
+        return $mailLabels;
+    }
 
     /**
      * The fixture's mails that match the Gmail query, newest first in fixture order: the operators the Mail skill

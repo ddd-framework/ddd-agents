@@ -74,7 +74,62 @@ class AgentConnectionApprovalRequestsService extends EntitiesService
         $agentConnectionApprovalRequest->expiresAt = (new DateTime())->modify('+' . static::OPEN_DAYS . ' days');
         $this->persist($agentConnectionApprovalRequest);
         $this->postToApprovalChannels($agentConnectionApprovalRequest);
+        if ($this->isOnlyTheConnectionOwnerApproving($agentConnectionApprovalRequest, $agentConnectionOperation->agentConnection)) {
+            $this->postToConnectionOwner($agentConnectionApprovalRequest, $agentConnectionOperation->agentConnection);
+        }
         return $agentConnectionApprovalRequest;
+    }
+
+    /**
+     * Whether only the connection's owner may answer the request: a personal connection with the approver rule OWNER
+     * (its default) and another person asked (since the permissions release)
+     */
+    public function isOnlyTheConnectionOwnerApproving(AgentConnectionApprovalRequest $agentConnectionApprovalRequest, AgentConnection $agentConnection): bool
+    {
+        if ($agentConnection->isAgentOwned() || $agentConnection->accountId === null) {
+            return false;
+        }
+        if ($agentConnectionApprovalRequest->accountId !== null && (int)$agentConnectionApprovalRequest->accountId === (int)$agentConnection->accountId) {
+            return false;
+        }
+        return $this->getAgentConnectionsService()->findApproverRuleOfConnection($agentConnection) === AgentConnection::APPROVER_OWNER;
+    }
+
+    /**
+     * The request as a direct message to the connection's owner, through each system chat connection where the owner's
+     * chat user is linked (verified). A post that fails is recorded on the chat connection; the request stays in the
+     * owner's approval list.
+     */
+    protected function postToConnectionOwner(AgentConnectionApprovalRequest $agentConnectionApprovalRequest, AgentConnection $agentConnection): void
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        /** @var AgentConnectionAdaptersService $agentConnectionAdaptersService */
+        $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
+        foreach ($agentConnectionsService->findOfStage(null, true)->getElements() as $chatConnection) {
+            if (!$chatConnection->isUsable()) {
+                continue;
+            }
+            $ownerExternalUserId = null;
+            foreach ($agentConnectionsService->findAccountLinksOfConnection($chatConnection)->getElements() as $accountLink) {
+                if ($accountLink->accountId !== null && (int)$accountLink->accountId === (int)$agentConnection->accountId && $accountLink->verifiedAt !== null
+                    && ($accountLink->externalUserId ?? '') !== '') {
+                    $ownerExternalUserId = (string)$accountLink->externalUserId;
+                }
+            }
+            if ($ownerExternalUserId === null) {
+                continue;
+            }
+            try {
+                $chatAdapter = $agentConnectionAdaptersService->getAdapterOfConnection($chatConnection);
+                if (!$chatAdapter instanceof ChatAgentConnectionAdapter
+                    || $this->isBlockedByEvalOutboundGuard($agentConnectionApprovalRequest, $chatConnection, $ownerExternalUserId)) {
+                    continue;
+                }
+                $chatAdapter->postChatMessage($this->buildApprovalPost($agentConnectionApprovalRequest, $ownerExternalUserId));
+            } catch (Throwable $postFailure) {
+                $agentConnectionsService->recordProviderCallFailure($chatConnection, $postFailure, 'approval to the connection owner');
+            }
+        }
     }
 
     /**
@@ -286,6 +341,10 @@ class AgentConnectionApprovalRequestsService extends EntitiesService
 
     public function mayApprove(AgentConnectionApprovalRequest $agentConnectionApprovalRequest, AgentConnection $agentConnection, int $answeringAccountId): bool
     {
+        // a personal connection whose owner approves: only the owner, never the person who asked (approver rule OWNER)
+        if ($this->isOnlyTheConnectionOwnerApproving($agentConnectionApprovalRequest, $agentConnection)) {
+            return (int)$agentConnection->accountId === $answeringAccountId;
+        }
         if ($agentConnectionApprovalRequest->accountId !== null && (int)$agentConnectionApprovalRequest->accountId === $answeringAccountId) {
             return true;
         }

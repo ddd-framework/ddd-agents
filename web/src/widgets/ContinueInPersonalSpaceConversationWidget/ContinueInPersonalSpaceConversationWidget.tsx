@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button, Icon, Text } from "../../provider/components";
 import { canStartConversationInPersonalSpace, startConversationInPersonalSpace } from "../../provider/environment";
+import { useAgentsLinkNavigation } from "../../provider/link-navigation";
 import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { WidgetSurface } from "../_shared/modern";
@@ -21,6 +22,7 @@ export const ContinueInPersonalSpaceConversationWidget = (props: PayloadConversa
   const parsedPayload = useMemo(() => parseContinueInPersonalSpacePayload(payload), [payload]);
   const [isStarted, setIsStarted] = useState(false);
   const canStart = canStartConversationInPersonalSpace();
+  const { openLink } = useAgentsLinkNavigation();
   useReportWidgetRenderStatus(
     parsedPayload === null ? "failed" : "mounted",
     parsedPayload === null ? "INVALID_PROP" : undefined,
@@ -50,6 +52,17 @@ export const ContinueInPersonalSpaceConversationWidget = (props: PayloadConversa
         >
           Continue in your personal space
         </Button>
+        {parsedPayload.permissionLink !== null ? (
+          <Button
+            size="small"
+            variant="muted"
+            icon="lockOpen"
+            onClick={(event) => openLink(parsedPayload.permissionLink ?? "", event)}
+            testId={`${TEST_ID}-permission`}
+          >
+            View the permission
+          </Button>
+        ) : null}
       </div>
     </WidgetSurface>
   );

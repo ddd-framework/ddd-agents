@@ -30,6 +30,17 @@
   margin-left: auto;
 }
 
+// A step on the connection owner's own request: the owner's frame line above the proposal.
+.ownerRequest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: $x0_5 $x1;
+  padding: $x1 $x1_5;
+  border-left: $x0_5 solid var(--agents-fg-cta);
+  background: var(--agents-bg-var);
+}
+
 // The proposal itself takes the full width under the first line.
 .body {
   display: flex;

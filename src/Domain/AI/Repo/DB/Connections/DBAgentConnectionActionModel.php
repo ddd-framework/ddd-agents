@@ -60,6 +60,9 @@ class DBAgentConnectionActionModel extends DoctrineModel
 	#[ORM\Column(type: 'float')]
 	public ?float $providerFeeUsd;
 
+	#[ORM\Column(type: 'string')]
+	public ?string $accessKind;
+
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column(type: 'integer')]

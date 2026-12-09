@@ -1,6 +1,11 @@
 import { parseWidgetJsonObject } from "../../renderer/widget-fence-json";
 import { WIDGET_FENCE_LANG } from "../../renderer/widget-fence-syntax";
-import { parseStepProposalBinding, type StepProposalBinding } from "../_shared/step-proposal/step-proposal-payload";
+import {
+  parseStepProposalBinding,
+  parseStepProposalOwnerRequest,
+  type StepProposalBinding,
+  type StepProposalOwnerRequest,
+} from "../_shared/step-proposal/step-proposal-payload";
 
 /** The wire name the backend writes (`MailDraftPreviewConversationWidget::WIDGET_TYPE`). */
 export const MAIL_DRAFT_PREVIEW_WIDGET_TYPE = "MailDraftPreview";
@@ -52,6 +57,11 @@ export interface MailDraftPreviewPayload {
    * waits on; null for a block without a binding (the one-button form).
    */
   binding: StepProposalBinding | null;
+  /**
+   * The mail goes out on the connection owner's explicit request (since the permissions release): only that owner
+   * confirms it, everybody else reads a waiting line. Null for every other mail.
+   */
+  onOwnerRequest: StepProposalOwnerRequest | null;
   /** At least one recipient. */
   to: string[];
   cc: string[];
@@ -158,6 +168,7 @@ const readMailDraftPreviewFields = (fields: Record<string, unknown>): MailDraftP
     bodyText: readText(fields.bodyText),
     contentHash: readText(fields.contentHash),
     binding: parseStepProposalBinding(fields),
+    onOwnerRequest: parseStepProposalOwnerRequest(fields.onOwnerRequest),
     fromAddress: readOptionalText(fields.fromAddress),
     attachments: readMailDraftPreviewAttachments(fields.attachments),
     signatureText: readOptionalBlockText(fields.signatureText, 2000),

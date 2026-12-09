@@ -828,3 +828,128 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AgentConnectionDriveSearchLocation` | type | A place the search can stay below; `null` = everywhere. |
 | `AgentConnectionDriveSearchFiltersPanel` | component | The filters of a drive search: changed and created between two days, kind, size in megabytes, and the place it stays below. |
 | `AgentConnectionDriveSearchFilterToggle` | component | "Filters" beside the search field: opens and closes the filters, the number says how many are set. |
+
+### Permissions management (since 0.47.0)
+
+The screens of what a connection is for and what the agent may do with it where: the list grouped by purpose, the
+profile of one connection (places × capabilities, the three limits per cell), the explainer of a refusal, the cell
+editor, the read boundary, the comparison, "which connection does the agent take", the presets, the application's
+ceilings and the history. They read the routes of `AdminAgentConnectionPermissionsTrait`
+([agent-connections.md](../../ddd-module-agents-tools-specialist/references/agent-connections.md), "Permissions management (since 0.47.0)");
+a host whose api lacks them (`hasAgentConnectionPermissionsApi`) shows the connections without these parts. Object
+lists of the profiles arrive as wire sets (`{elements: [...]}`) and are read with `wireElementsOf`.
+
+Values, readers and the location helpers (also on `./admin/connections-api` and `./connections/pure`):
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_CONNECTION_APPROVER_RULES` | constant | Who approves a step another person asked for (`AgentConnection::APPROVER_RULES`). |
+| `AGENT_CONNECTION_COMPARE_MAXIMUM` | constant | The comparison shows two to four profiles; the address keeps at most four. |
+| `AGENT_CONNECTION_COMPARE_MINIMUM` | constant | The connections a comparison may hold: at least two, at most four. |
+| `AGENT_CONNECTION_FOLLOWS_CONNECTION` | constant | A release that stores no cap: the space follows the connection's level up and down. |
+| `AGENT_CONNECTION_OWNER_PLACE_KEY` | constant | The place "only me": the owner's own conversations. |
+| `AGENT_CONNECTION_PERMISSION_CHANGE_KINDS` | constant | The kinds of a history entry (`AgentConnectionPermissionChange::KINDS`). |
+| `AGENT_CONNECTION_PERMISSION_GROUPS` | constant | The groups of the list in their order: UNSORTED (not chosen or not confirmed yet), AGENT, PERSONAL, TEAM, SHARED_WITH_VIEWER. |
+| `AGENT_CONNECTION_PERMISSIONS_LINK_PARAMETERS` | constant | The search parameters of the permission views of the page "Connections": `profile=<id>` opens a connection's profile (with `capability`, `place` and optionally `needed` the explainer of one cell, the deep link of a refusal; with `cell=edit` the cell's editor instead, for a person who may change it: "View in the admin" of a direct message card); `compare=<id>,<id>` the comparison; `view=history` the history (with `profile=<id>` of one connection); `view=ceilings` the application's ceilings; `view=presets` the starting profiles of the purposes; `view=choice` which connection the agent takes per space (with `space=<id>` that space). `capability` is shared with the levels link (`AGENT_CONNECTION_LEVELS_LINK_PARAMETERS`); that link is read only with its `levels` parameter. |
+| `AGENT_CONNECTION_PURPOSES` | constant | What an account can be for, in the order the connect step offers them (`AgentConnection::PURPOSES`). |
+| `AGENT_CONNECTION_READ_BOUNDARY_ALL` | constant | The value of a READ_BOUNDARY entry without values: everything the level allows. |
+| `AGENT_CONNECTION_READ_BOUNDARY_KIND_BY_CAPABILITY` | constant | The boundary kind that narrows what the agent reads of a capability (`AgentConnectionReadBoundary::KIND_BY_CAPABILITY`); a capability without one (MESSAGING) has no read boundary. |
+| `AGENT_CONNECTION_READ_BOUNDARY_MAXIMUM_VALUES` | constant | The most values one read boundary holds (`AgentConnectionReadBoundary::MAXIMUM_VALUES`). |
+| `AGENT_CONNECTION_REVERTIBLE_CHANGE_KINDS` | constant | The kinds a person can revert from the history (`AgentConnectionPermissionChange::REVERTIBLE_KINDS`). |
+| `agentConnectionCapabilityRowsOf` | function | The capability rows of a profile (without the drive roots with a release of their own). |
+| `agentConnectionCellOf` | function | The cell of a row in one place. |
+| `agentConnectionFolderRowsOf` | function | The drive roots with a release of their own of one capability (sub-rows under FILES). |
+| `agentConnectionHistoryDayBefore` | function | The day `days` before `today` (`YYYY-MM-DD`, local calendar): the start of a range "the last 30 days". |
+| `agentConnectionHistoryDayOf` | function | A day `YYYY-MM-DD` of a history filter, `null` for anything else (the server reads the same form). |
+| `agentConnectionHistoryExportFileName` | function | The file name of a history export: `permission-history-<from>-<to>.csv` (`all` for an open end). |
+| `agentConnectionLevelsUpTo` | function | The levels up to and including `highest`, lowest first (`OFF` always). |
+| `agentConnectionMainMarksOf` | function | The agent spaces and capabilities in which the connection is the main one, from its cells. |
+| `AgentConnectionPermissionChangeKind` | type | A kind of a history entry (`AgentConnectionPermissionChange::KIND_*`). |
+| `AgentConnectionPermissionGroup` | type | The groups of the list of connections: not chosen yet first, then by purpose, then the ones others released to the viewer. |
+| `agentConnectionPermissionGroupOf` | function | The group of a profile: a connection the viewer may not change (someone else's, reaching the viewer through a release) is read-only and stands apart; a connection without a purpose waits for its choice; the others by their purpose (an unknown purpose as personal, the server's default of rows of before). |
+| `agentConnectionPermissionLevelOf` | function | The level of a wire value, `OFF` for anything unknown. |
+| `AgentConnectionPermissionsCell` | type | The cell whose explainer (or, with `opensEditor`, editor) is open: capability, place and, from a refusal, the level the step needed. |
+| `AgentConnectionPermissionsLocation` | type | Which permission view is open in place of the list. |
+| `agentConnectionPermissionsParametersOf` | function | The parameters of a view, every one of `AGENT_CONNECTION_PERMISSIONS_LINK_PARAMETERS` named (`null` = remove), for a host's write. |
+| `agentConnectionPlaceKeyOfAgentSpace` | function | The place key of an agent space (`space-<id>`). |
+| `agentConnectionPlaceLevelOfCell` | function | What a place gets of a capability as the cell editor starts with it: "follows", the release's own ceiling, or the level. |
+| `agentConnectionPlaceLevelRank` | function | The rank of a level or of "follows the connection" (as high as the connection goes); -1 for anything else. |
+| `agentConnectionPlacesOf` | function | The places of a profile, in its order. |
+| `agentConnectionReadBoundaryKindOf` | function | The boundary kind of a capability, `null` without one. |
+| `agentConnectionReadBoundaryValuesOf` | function | The values of a read boundary as plain ids (empty = all). |
+| `agentConnectionRowOf` | function | The capability row of a profile, `null` when the connection has no such capability. |
+| `agentSpaceIdOfAgentConnectionPlaceKey` | function | The agent space of a place key; `null` for `owner` and anything that is no place key. |
+| `buildAgentConnectionPermissionsSearch` | function | The query string (without `?`) of a view: `profile=12&capability=MAIL&place=space-3&needed=SEND_WITH_APPROVAL`, `compare=1,2`, `view=history`. |
+| `groupAgentConnectionPermissionProfiles` | function | The profiles by group, each group in the order of the list (groups without a profile are left out). |
+| `isAgentConnectionApproverRule` | function | Whether a value is an approver rule (OWNER or ASKER). |
+| `isAgentConnectionCompareSelectionComplete` | function | The comparison can open: two to four connections picked. |
+| `isAgentConnectionPermissionChangeRevertible` | function | Whether an entry can be reverted (`AgentConnectionPermissionChange::isRevertible()`): a revertible kind, not reverted yet, of a connection. |
+| `isAgentConnectionPermissionLevel` | function | Whether a wire value is a level this web knows. |
+| `isAgentConnectionPlaceKey` | function | Whether a text is a place key: `owner` or `space-<id>`. |
+| `isAgentConnectionPurpose` | function | Whether a value is a purpose (PERSONAL, AGENT or TEAM); the pending marker is none. |
+| `isAgentConnectionPurposeUnconfirmed` | function | The connection was sorted by nobody yet: a row of before, or a prefilled purpose ("not sorted yet"). |
+| `isSameAgentConnectionPermissionsLocation` | function | Whether two views are the same (a host writes the address only on a change). |
+| `readAgentConnectionPermissionsLocation` | function | The view of an address, `null` for the list (no or no valid parameters). |
+| `toggleAgentConnectionCompareSelection` | function | Adds or removes one connection of the comparison's selection, never more than the maximum (the oldest pick stays). |
+
+Screens, texts and navigation (`./admin` only):
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_CONNECTION_APPROVER_CONTEXT` | constant | Translation context of the approver rules. |
+| `AGENT_CONNECTION_APPROVER_TEXT` | constant | Who approves, as the profile names it; the owner's words depend on who looks. |
+| `AGENT_CONNECTION_CELL_LIMIT_CONTEXT` | constant | Translation context of the limit marks of a cell. |
+| `AGENT_CONNECTION_CELL_LIMIT_LABEL` | constant | Why a cell holds what it holds, as a short mark under its level (`AgentConnectionPermissionCell::LIMIT_*`). |
+| `AGENT_CONNECTION_CHANGE_KIND_CONTEXT` | constant | Translation context of the history. |
+| `AGENT_CONNECTION_CHANGE_KIND_LABEL` | constant | The kind of a history entry (`AgentConnectionPermissionChange::KIND_*`). |
+| `AGENT_CONNECTION_CHANGE_TRIGGER_CONTEXT` | constant | Translation context of the triggers. |
+| `AGENT_CONNECTION_CHANGE_TRIGGER_LABEL` | constant | What led to a history entry (`AgentConnectionPermissionChange::TRIGGER_*`). |
+| `AGENT_CONNECTION_HISTORY_DEFAULT_RANGE` | constant | The history's default range: the last 30 days. |
+| `AGENT_CONNECTION_HISTORY_PAGE_SIZE` | constant | Entries per page of the history; "Show more" asks for the next ones. |
+| `AGENT_CONNECTION_LEVEL_LABEL_BY_CAPABILITY` | constant | The level names that differ per capability: what "… with approval" at the top means for a calendar (inviting), files (sharing) and chat (posting). Every other level keeps its name of `AGENT_CONNECTION_LEVEL_LABEL`. |
+| `AGENT_CONNECTION_LIMIT_CONTEXT` | constant | Translation context of the three limits of the explainer. |
+| `AGENT_CONNECTION_LIMIT_TEXT` | constant | The three limits in the gate's order (`AgentConnectionPermissionLimit::KIND_*`): title and what it is. |
+| `AGENT_CONNECTION_PERMISSION_GROUP_TEXT` | constant | The heading and the line under it of each group of the list. |
+| `AGENT_CONNECTION_PERMISSIONS_CONTEXT` | constant | Translation context of the permission screens. |
+| `AGENT_CONNECTION_PLACE_MODE_CONTEXT` | constant | Translation context of the place modes. |
+| `AGENT_CONNECTION_PLACE_MODE_LABEL` | constant | How a place reaches the connection (`AgentConnectionPermissionPlace::MODE_*`). |
+| `AGENT_CONNECTION_PRESET_MAIN_LABEL` | constant | Whether a preset makes the connection the main one (`AgentConnectionPurposePreset::MAIN_*`). |
+| `AGENT_CONNECTION_PRESET_PLACES_LABEL` | constant | Where a preset releases the connection (`AgentConnectionPurposePreset::PLACES_*`). |
+| `AGENT_CONNECTION_PURPOSE_CHOICE` | constant | The purpose as a choice at connect time: title, what it means, what its preset does. |
+| `AGENT_CONNECTION_PURPOSE_CONTEXT` | constant | Translation context of the purposes. |
+| `AGENT_CONNECTION_PURPOSE_LABEL` | constant | The purpose as a short label on a chip ("For the agent"). |
+| `AGENT_CONNECTION_READ_BOUNDARY_ALL_LABEL` | constant | "All" of a read boundary, per kind: "all mails", "all calendars", … |
+| `AGENT_CONNECTION_READ_BOUNDARY_CONTEXT` | constant | Translation context of the read boundary ("narrow the reading"). |
+| `AGENT_CONNECTION_READ_BOUNDARY_KIND_LABEL` | constant | What the values of a read boundary are, per kind: "Label", "Calendar", "Contact group", "Folder", "Channel". |
+| `AGENT_CONNECTION_REQUEST_OPERATION_LABEL` | constant | The operations of the owner's per-request path in a cell (`DRAFT`, `SEND`, `CREATE`). |
+| `AGENT_CONNECTION_WAY_OUT_CONTEXT` | constant | Translation context of the ways out. |
+| `AGENT_CONNECTION_WAY_OUT_TEXT` | constant | One way out of a refusal as the explainer offers it (`AgentConnectionPermissionWayOut::KIND_*`). |
+| `AgentConnectionApproverDialog` | component | "Who approves": the connection's owner or whoever asks the agent; the default follows the purpose (an account for the agent and a team account: whoever asks; a personal one: its owner). A system connection has no owner: only "whoever asks". `POST …/approver`. |
+| `AgentConnectionCardPermissions` | component | The permission part of a connection's tile: the chosen purpose, the places, one sentence on what the agent may do with it and where, the way into the profile, and the states that need the person (not chosen yet, not sorted yet, capped by the application). |
+| `agentConnectionCellLimitToneOf` | function | The tone of a limit mark: a cap a person can lift (warning), a fixed cap (strong), the plain case (muted). |
+| `AgentConnectionChangeConsequences` | component | What changes at once with a lowering: the open approvals that lapse, the schedules that stop, the main marks that go. |
+| `AgentConnectionCompareCheckbox` | component | The box "Compare" of one connection (tile and table row). |
+| `AgentConnectionCompareSelection` | type | One connection's box of the comparison's pick (2 to 4 connections). |
+| `agentConnectionLevelLabelKeyOf` | function | The text key of a level's name, of the capability when it has its own (translated in the context `agent-connection-level`). |
+| `AgentConnectionOwnerRequestRulesDialog` | component | "How it works" of the owner's per-request path: the four rules and what is covered per capability. |
+| `AgentConnectionOwnerRequestSwitch` | component | The switch "On your explicit request" of a personal connection: when its owner writes "send it with my account" in a shared place, the agent uses it there for exactly that one step, with the owner's yes, without a release and without reading. `POST …/ownerRequest`. |
+| `AgentConnectionPermissionCeilings` | component | The application's ceilings, read-only: per capability the highest level for all providers and per provider, what they cap now (with the connections above a ceiling), and how a ceiling works. Changed only in the application's configuration, with a release. |
+| `AgentConnectionPermissionCellEdit` | type | The cell being edited and a level to start with (a way out of the explainer). |
+| `AgentConnectionPermissionCellEditor` | component | Change one cell of a profile: in a space either its own ceiling or "follows the connection", the ladder of levels up to what may be given there ("on its own" never for a personal account in a space), the consequence in one sentence, the hint at an account for the agent that may already act there, who approves; before a lowering what lapses at once (open approvals, schedules that stop; `GET …/placeLevel/preview`). In "only me" the ladder is the connection's own level. `POST …/placeLevel`; a refusal (the connection's level fell in between) shows the server's reason and the profile is read again. |
+| `AgentConnectionPermissionChoice` | component | "Which connection does the agent take?": per capability in one space the main connection, the other connections the agent may take there, and the ones it may not (a personal account only on its owner's request). A connection the viewer may change leads into the cell of that space in its profile ("Change main connections"). |
+| `AgentConnectionPermissionExplainer` | component | "Why may the agent not do this here?" (also for a stale link): one cell of a profile, from the profile or from the deep link of a refusal (`?profile=<id>&capability=…&place=…&needed=…`). The chain of the three limits with the one that stops, a change that had no effect there, who may change it, and the ways out, each with the step that resolves it where there is one (never a button that does nothing). |
+| `AgentConnectionPermissionGroupHeading` | component | The heading of one group of the list: "For the agent", "Personal", "Team", "Shared with you by others". |
+| `agentConnectionPermissionGroupTitleContextOf` | function | The translation context of a group's title: the purposes keep their own labels. |
+| `AgentConnectionPermissionHistory` | component | The history of the permissions: every change of purpose, levels, releases, main connections, approver, the switch, the read boundaries and the application's ceilings, from → to, who, where and through what; the steps the permissions refused ("Why?" opens the explainer of that cell); every use of a personal account on its owner's request; changes that had no effect where they were meant. A revertible entry of a connection the viewer may change offers "Revert" (a new entry, the old value back). Filters: connection, kind, capability, place, person, time range (the last 30 days first), with or without the stopped steps, a search over the loaded entries. "Export" saves every entry of the filters as CSV. |
+| `AgentConnectionPermissionPresets` | component | The presets of the purposes, read-only: three cards (the agent's own account first, marked as the standard way for spaces and channels), each with the level every capability starts with, where the connection is released, whether a release follows the connection, who approves, whether it becomes the main connection and whether its owner may ask for one step; below them what a preset is: when it applies, what it cannot do, where it is kept. A purpose sets these once, when it is chosen; every line can be changed afterwards in the profile. |
+| `AgentConnectionPermissionProfileView` | component | The permission profile of one connection (in the profile): what it is for and its preset with the deviations ("Change", "Reset to the preset"), where the agent may use it, who approves, what the agent takes it for first, the switch "On your explicit request" of a personal account, the three limits, and the matrix of capabilities × places (a phone shows one place at a time). A cell opens its editor (or, read-only, its explainer); the deep link of a refusal opens the explainer of its cell. States: access revoked, paused, not sorted yet, consent missing, capped, no space to release to, load failed, no access. |
+| `AgentConnectionPermissionRuleStrip` | component | The three limits as a strip: the lowest of them holds; from `md` joined by "and" and an arrow. |
+| `AgentConnectionPermissionsActions` | component | The way from the list into the views that span connections: comparison of the 2 to 4 picked connections, "which connection does the agent take", history, presets, ceilings. |
+| `AgentConnectionPermissionsComparison` | component | Two to four connections side by side, from the profiles (`GET …/permissions?connectionIds=`): what each is for, where the agent may use it, who approves, who can have the agent read in it, what it is taken first for, the owner's per-request path, and per capability the connection's level with what holds in each space. "Only differences" hides the lines where all agree. The selection is the address (`?compare=1,2`). |
+| `AgentConnectionPermissionsNavigation` | type | How the permission views move between each other and reach the panel's actions (reconnect, the provider's consent, sharing). |
+| `AgentConnectionPermissionsNavigationProvider` | component | Gives the permission views their `AgentConnectionPermissionsNavigation` (the panel provides it; a host that renders a view alone wraps it). |
+| `AgentConnectionPurposeDialog` | component | "What is this account for?" and the change of the purpose later, one dialog: first the three purposes with what each means and what its preset does (nothing preselected for a connection without one; a prefilled purpose of the provider is marked), then the preset's lines from `GET …/purpose/preview`: every raise with a tick (unticked lines stay as they are), every lowering listed with what lapses at once (open approvals, schedules that stop, main marks), the choice to keep a release of a narrower purpose. `POST …/purpose` takes the ticked raises. The same purpose again resets the profile to its preset (`mode="reset"`). |
+| `AgentConnectionReadBoundaryEditor` | component | "Narrow the reading" of one cell: what the agent may read of the capability in this place, as a chip ("Label: all mails"), and a picker of what the provider lists (labels, calendars, contact groups, the released folders, channels) with free entry where no list exists. Saved on its own (`POST …/readBoundary`), the history keeps it as a revertible entry. The connection's own folders are its drive roots and change with the drives. |
+| `AgentConnectionRecentlyStopped` | component | "Stopped today": the steps the permissions refused in the last day, the newest with its capability and place, and "Why?" into the explainer of that cell. Nothing without a refusal. |
+| `hasAgentConnectionPermissionsApi` | function | Whether the host's api has the permission hooks (`AdminAgentConnectionPermissionsTrait`, since 0.47.0). |
+| `useAgentConnectionPermissionsNavigation` | hook | The `AgentConnectionPermissionsNavigation` of the nearest provider. |

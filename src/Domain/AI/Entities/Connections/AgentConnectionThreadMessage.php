@@ -63,6 +63,22 @@ class AgentConnectionThreadMessage extends Entity
     /** @var string The owner cancelled a stored step in the chat (a card button or a plain-text no): no turn of its own */
     public const string MARKER_STEP_CANCELLED = 'STEP_CANCELLED';
 
+    /**
+     * The agent's permission card (since the permissions release): the refusal with its buttons in the thread, the
+     * release request in the owner's direct message, or the owner-only offer; `conversationMessageIndex` names the
+     * refusal row of the conversation that holds its facts and token
+     */
+    public const string MARKER_PERMISSION_CARD = 'PERMISSION_CARD';
+
+    /**
+     * A permission card whose button was used once (since the permissions release): it answers no further click, so a
+     * release, an owner's yes or a direct message to the owner happens once per card
+     */
+    public const string MARKER_PERMISSION_CARD_ANSWERED = 'PERMISSION_CARD_ANSWERED';
+
+    /** @var string[] The markers of a permission card, open or answered */
+    public const array PERMISSION_CARD_MARKERS = [self::MARKER_PERMISSION_CARD, self::MARKER_PERMISSION_CARD_ANSWERED];
+
     /** @var string[] The markers that start a turn */
     public const array TURN_MARKERS = [self::MARKER_MENTION, self::MARKER_ADDRESSED_SURE, self::MARKER_ADDRESSED_UNSURE, self::MARKER_CORRECTION];
 
@@ -108,7 +124,7 @@ class AgentConnectionThreadMessage extends Entity
     public ?int $authorAccountId = null;
 
     #[Length(max: 32)]
-    #[Choice(choices: [self::MARKER_MENTION, self::MARKER_ADDRESSED_SURE, self::MARKER_ADDRESSED_UNSURE, self::MARKER_READ_SILENT, self::MARKER_FILE_TAKEN, self::MARKER_CORRECTION, self::MARKER_AGENT_POST, self::MARKER_STEP_CARD, self::MARKER_STEP_APPROVED, self::MARKER_STEP_CANCELLED])]
+    #[Choice(choices: [self::MARKER_MENTION, self::MARKER_ADDRESSED_SURE, self::MARKER_ADDRESSED_UNSURE, self::MARKER_READ_SILENT, self::MARKER_FILE_TAKEN, self::MARKER_CORRECTION, self::MARKER_AGENT_POST, self::MARKER_STEP_CARD, self::MARKER_STEP_APPROVED, self::MARKER_STEP_CANCELLED, self::MARKER_PERMISSION_CARD, self::MARKER_PERMISSION_CARD_ANSWERED])]
     public string $marker = self::MARKER_READ_SILENT;
 
     #[Length(max: 16)]

@@ -51,6 +51,10 @@ return [
     // needs more than this application-wide ceiling is not offered at all (no tool, no skill line, no restricted line);
     // an adapter's ceiling only refuses at run time.
     'capabilityLevelCeilings' => [],
+    // the starting profile per purpose ("What is this account for?": PERSONAL, AGENT, TEAM; since the permissions release). A purpose named
+    // here replaces the package's default of that purpose whole (AgentConnectionsConfiguration::DEFAULT_PURPOSE_PRESETS);
+    // empty = the package's defaults. A preset never exceeds the ceilings above or the provider's consent.
+    'purposePresets' => [],
     /** env-file values starting with one of these prefixes are unresolved secret references and count as unset */
     'unresolvedSecretReferencePrefixes' => [],
     'adapters' => [

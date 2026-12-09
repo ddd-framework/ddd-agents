@@ -946,3 +946,484 @@ export interface AgentConnectionChatConversationArg extends AgentConnectionIdArg
 
 /** What opens in place of the tabs of a Slack connection: the conversations of one channel, or one conversation (`agentConnectionThreadId`). */
 export type AgentConnectionSlackChatView = { kind: "channel"; channelId: string } | { kind: "conversation"; conversationId: number };
+
+// ---- Permissions management (since the permissions release, `AdminAgentConnectionPermissionsTrait`) ----------------------------------
+
+/** What an account is for, chosen by a person (`AgentConnection::PURPOSE_*`); `null` = not chosen yet. */
+export type AgentConnectionPurpose = "PERSONAL" | "AGENT" | "TEAM";
+
+/** Who approves a step another person asked for (`AgentConnection::APPROVER_*`). */
+export type AgentConnectionApproverRule = "OWNER" | "ASKER";
+
+/** What a place may get of one capability: a level, `OFF` (not released) or `FOLLOWS_CONNECTION` (a space follows the connection). */
+export type AgentConnectionPlaceLevel = AgentConnectionLevel | "FOLLOWS_CONNECTION";
+
+/** A place of a profile: `owner` (the owner's own conversations) or `space-<id>` (an agent space; its chat channels inherit). */
+export type AgentConnectionPlaceKey = "owner" | `space-${number}`;
+
+/** The limit that caps one cell (`AgentConnectionPermissionCell::LIMIT_*`). */
+export type AgentConnectionCellLimitKind =
+  | "SAME"
+  | "RELEASE"
+  | "NOT_RELEASED"
+  | "APPLICATION_CEILING"
+  | "OWNER_ONLY"
+  | "PROVIDER_CONSENT"
+  | "RESTING"
+  | "OWN_FOLDER_RELEASE"
+  | "PERSONAL_IN_SPACE"
+  | "NOT_APPLICABLE"
+  | "STAYS_WITH_OWNER";
+
+/** How a place reaches a connection (`AgentConnectionPermissionPlace::MODE_*`). */
+export type AgentConnectionPlaceMode = "ALWAYS" | "FOLLOWS" | "LIMITED" | "NOT_RELEASED" | "NOT_APPLICABLE";
+
+/** One place of a profile (`AgentConnectionPermissionPlace`). */
+export interface AgentConnectionPermissionPlace {
+  placeKey?: string;
+  /** `OWNER_ONLY` or `AGENT_SPACE`. */
+  kind?: string;
+  agentSpaceId?: number | null;
+  label?: string;
+  /** Who works there, in the application's words. */
+  description?: string | null;
+  mode?: AgentConnectionPlaceMode | (string & {});
+  mayChange?: boolean;
+  /** The space holds only drive roots of the connection (a folder release), not the connection itself. */
+  hasOnlyFolderReleases?: boolean;
+}
+
+/** What one capability allows in one place (`AgentConnectionPermissionCell`). */
+export interface AgentConnectionPermissionCell {
+  placeKey?: string;
+  agentSpaceId?: number | null;
+  /** The level that holds here; `null` = the place does not apply. */
+  effectiveLevel?: string | null;
+  limitKind?: AgentConnectionCellLimitKind | (string & {});
+  /** The release stores no cap: it follows the connection up and down. */
+  isFollowing?: boolean;
+  /** The release's own ceiling (`null` = none, or "follows"). */
+  releaseCeiling?: string | null;
+  /** The highest level a person may give this place. */
+  highestSelectableLevel?: string;
+  /** The operations the owner may still ask for here on request (`DRAFT`, `SEND`, `CREATE`); empty = none. */
+  ownerRequestOperations?: AdminWireSet<string> | null;
+  isMain?: boolean;
+  mayChange?: boolean;
+  /** What the agent may read here ("narrow the reading"); `null` = the place gets nothing or the capability has no boundary. */
+  readBoundary?: AgentConnectionReadBoundary | null;
+}
+
+/** The boundary kind that narrows the reading of a capability (`AgentConnectionScopeBoundary::KIND_*`). */
+export type AgentConnectionReadBoundaryKind = "LABEL" | "CALENDAR" | "CONTACT_LABEL" | "FOLDER" | "CHANNEL";
+
+/** One value of a read boundary with its name (`AgentConnectionReadBoundaryValue`). */
+export interface AgentConnectionReadBoundaryValue {
+  /** The provider's id (what the boundary stores). */
+  value?: string;
+  /** The name a person reads; the id when none is known. */
+  label?: string;
+}
+
+/** What the agent may read of one capability in one place (`AgentConnectionReadBoundary`, since the permissions release). */
+export interface AgentConnectionReadBoundary {
+  capability?: string;
+  kind?: AgentConnectionReadBoundaryKind | (string & {});
+  /** Empty = all. */
+  values?: AdminWireSet<AgentConnectionReadBoundaryValue> | null;
+  isAll?: boolean;
+  /** A space: the connection's own boundary of the same kind holds there too. */
+  isNarrowedByConnection?: boolean;
+  mayChange?: boolean;
+  /** The connection's own folders are its drive roots: changed with the drives. */
+  isManagedByDriveRoots?: boolean;
+}
+
+/** What can be picked to narrow the reading (`AgentConnectionReadBoundaryChoices`). */
+export interface AgentConnectionReadBoundaryChoices {
+  capability?: string;
+  kind?: AgentConnectionReadBoundaryKind | (string & {});
+  choices?: AdminWireSet<AgentConnectionReadBoundaryValue> | null;
+  /** The provider lists the values (else only free entry). */
+  isListAvailable?: boolean;
+  allowsFreeEntry?: boolean;
+}
+
+/** `GET /connections/{id}/readBoundary/choices?capability=`. */
+export interface AgentConnectionReadBoundaryChoicesArg extends AgentConnectionIdArg {
+  capability: string;
+}
+
+export interface AgentConnectionReadBoundaryChoicesResponse {
+  choices?: AgentConnectionReadBoundaryChoices | null;
+}
+
+/** `POST /connections/{id}/readBoundary`: the values of one place; empty = all. */
+export interface AgentConnectionReadBoundaryArg extends AgentConnectionIdArg {
+  placeKey: string;
+  capability: string;
+  values: readonly string[];
+}
+
+/** The name of one level of one capability (`AgentConnectionLevelName`). */
+export interface AgentConnectionLevelName {
+  capability?: string;
+  level?: string;
+  label?: string;
+}
+
+/** The starting profile of one purpose (`AgentConnectionPurposePreset`). */
+export interface AgentConnectionPurposePreset {
+  purpose?: AgentConnectionPurpose | (string & {});
+  /** The level per capability (`capability`, `level`). */
+  levels?: AdminWireSet<AgentConnectionLevelRequest> | null;
+  /** `NONE`, `SHAREABLE_SPACES`, `OWNING_SPACE`. */
+  places?: string;
+  releaseFollowsConnection?: boolean;
+  approverRule?: AgentConnectionApproverRule | (string & {});
+  /** `NEVER`, `ALWAYS`, `IF_NO_AGENT_MAIN`. */
+  becomesMain?: string;
+  ownerRequestAllowed?: boolean;
+}
+
+/** `GET /connections/presets`. */
+export interface AgentConnectionPresetsResponse {
+  presets?: AdminWireSet<AgentConnectionPurposePreset> | null;
+  levelNames?: AdminWireSet<AgentConnectionLevelName> | null;
+}
+
+/** One connection in the table "which connection does the agent take" (`AgentConnectionChoiceEntry`). */
+export interface AgentConnectionChoiceEntry {
+  agentConnectionId?: number;
+  label?: string;
+  provider?: string | null;
+  externalAddress?: string | null;
+  purpose?: string | null;
+  effectiveLevel?: string;
+  limitKind?: string;
+  isMain?: boolean;
+  /** Not released there, but its owner may ask for one creating or sending step. */
+  isOwnerRequestOnly?: boolean;
+  ownerLabel?: string | null;
+  mayChange?: boolean;
+}
+
+/** One capability of the choice table (`AgentConnectionChoiceRow`). */
+export interface AgentConnectionChoiceRow {
+  capability?: string;
+  mainConnection?: AgentConnectionChoiceEntry | null;
+  allowedConnections?: AdminWireSet<AgentConnectionChoiceEntry> | null;
+  notAllowedConnections?: AdminWireSet<AgentConnectionChoiceEntry> | null;
+}
+
+/** "Which connection does the agent take?" in one space (`AgentConnectionChoiceTable`). */
+export interface AgentConnectionChoiceTable {
+  agentSpaceId?: number;
+  agentSpaceLabel?: string;
+  agentSpaceDescription?: string | null;
+  rows?: AdminWireSet<AgentConnectionChoiceRow> | null;
+}
+
+/** `GET /connections/choice?agentSpaceId=`. */
+export interface AgentConnectionChoiceArg {
+  /** Absent = the first space the connections reach. */
+  agentSpaceId?: number | null;
+}
+
+export interface AgentConnectionChoiceResponse {
+  choice?: AgentConnectionChoiceTable | null;
+  /** The spaces a table can be shown for (`kind` AGENT_SPACE). */
+  agentSpaces?: AdminWireSet<AgentConnectionPermissionName> | null;
+}
+
+/** One capability of a profile, or a drive root with a release of its own as a sub-row (`AgentConnectionPermissionRow`). */
+export interface AgentConnectionPermissionRow {
+  capability?: string;
+  /** The level set on the connection. */
+  connectionLevel?: string;
+  /** The connection's level after the application's ceiling and the provider's consent. */
+  ownLevel?: string;
+  ownLimitKind?: AgentConnectionCellLimitKind | (string & {});
+  /** The provider scopes the set level still misses. */
+  missingScopes?: AdminWireSet<string> | null;
+  /** The levels the viewer may set (the application's ceiling). */
+  allowedLevels?: AdminWireSet<string> | null;
+  /** A sub-row: the drive root (folder) with a release of its own. */
+  driveRootId?: number | null;
+  driveRootLabel?: string | null;
+  /** One per place, in the order of the profile's places. */
+  cells?: AdminWireSet<AgentConnectionPermissionCell> | null;
+}
+
+/** One line where a profile differs from its preset (`AgentConnectionPermissionDeviation`). */
+export interface AgentConnectionPermissionDeviation {
+  /** `LEVEL`, `PLACE`, `APPROVER`, `OWNER_REQUEST`. */
+  field?: string;
+  capability?: string | null;
+  agentSpaceId?: number | null;
+  presetValue?: string | null;
+  currentValue?: string | null;
+}
+
+/** The permission profile of one connection (`AgentConnectionPermissionProfile`). */
+export interface AgentConnectionPermissionProfile {
+  agentConnectionId: number;
+  label?: string;
+  provider?: string | null;
+  externalAddress?: string | null;
+  status?: AgentConnectionStatus | (string & {});
+  ownership?: string;
+  /** `null` = not chosen yet: the connection stays unused. */
+  purpose?: AgentConnectionPurpose | (string & {}) | null;
+  /** A person confirmed the purpose ("not sorted yet" when false). */
+  isPurposeConfirmed?: boolean;
+  isViewerOwner?: boolean;
+  mayChange?: boolean;
+  ownerAccountId?: number | null;
+  ownerLabel?: string | null;
+  places?: AdminWireSet<AgentConnectionPermissionPlace> | null;
+  rows?: AdminWireSet<AgentConnectionPermissionRow> | null;
+  approverRule?: AgentConnectionApproverRule | (string & {});
+  isApproverRuleDefault?: boolean;
+  presetPurpose?: string | null;
+  deviations?: AdminWireSet<AgentConnectionPermissionDeviation> | null;
+  /** The path "on your explicit request" exists (a personal connection). */
+  isOwnerRequestAvailable?: boolean;
+  isOwnerRequestAllowed?: boolean;
+  lastErrorKind?: string | null;
+  cappedCapabilities?: AdminWireSet<string> | null;
+  consentMissingCapabilities?: AdminWireSet<string> | null;
+}
+
+/** One line of a purpose change, a preset reset or one cell (`AgentConnectionPermissionChangeLine`). */
+export interface AgentConnectionPermissionChangeLine {
+  /** The key a request names to take the line. */
+  lineKey?: string;
+  /** `LEVEL`, `PLACE`, `APPROVER`, `MAIN`, `OWNER_REQUEST`. */
+  field?: string;
+  capability?: string | null;
+  agentSpaceId?: number | null;
+  placeLabel?: string | null;
+  fromValue?: string | null;
+  toValue?: string | null;
+  /** Widens what the agent may do: offered, never applied silently. */
+  isRaise?: boolean;
+  isOptional?: boolean;
+}
+
+/** What a change does before the click (`AgentConnectionPermissionChangePreview`). */
+export interface AgentConnectionPermissionChangePreview {
+  agentConnectionId?: number;
+  fromPurpose?: string | null;
+  toPurpose?: string | null;
+  lines?: AdminWireSet<AgentConnectionPermissionChangeLine> | null;
+  /** The open approvals of the connection that lapse. */
+  lapsingApprovals?: AdminWireSet<AgentConnectionApprovalRequest> | null;
+  /** The titles of the schedules that stop and report the reason. */
+  stoppingSchedules?: AdminWireSet<string> | null;
+  /** The capabilities whose main connection in a space this one stops being. */
+  lostMainCapabilities?: AdminWireSet<string> | null;
+  /** A release to a space may be kept (a narrower purpose). */
+  canKeepReleases?: boolean;
+}
+
+/** One of the three limits of a level in one place (`AgentConnectionPermissionLimit`). */
+export interface AgentConnectionPermissionLimit {
+  /** `CONNECTION_LEVEL`, `RELEASE`, `APPLICATION_CEILING`. */
+  kind?: string;
+  level?: string;
+  isEnough?: boolean;
+  reasonKind?: string | null;
+  detail?: string | null;
+}
+
+/** One way out of a refusal (`AgentConnectionPermissionWayOut`). */
+export interface AgentConnectionPermissionWayOut {
+  /** `USE_AGENT_CONNECTION`, `RELEASE`, `OWNER_REQUEST`, `CONTINUE_PERSONAL`, `ASK_OWNER`, `PROVIDER_CONSENT`, `VIEW_CEILINGS`, `RAISE_LEVEL`. */
+  kind?: string;
+  agentConnectionId?: number | null;
+  connectionLabel?: string | null;
+  connectionAddress?: string | null;
+  level?: string | null;
+}
+
+/** One entry of the permission history (`AgentConnectionPermissionChange`). */
+export interface AgentConnectionPermissionChange {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  /** `PURPOSE`, `PRESET`, `LEVEL`, `RELEASE`, `FOLDER_RELEASE`, `MAIN_CONNECTION`, `APPROVER`, `OWNER_REQUEST_SWITCH`, `APPLICATION_CEILING`, `ACCESS`, `REFUSED`, `ON_REQUEST`. */
+  kind?: string;
+  capability?: string | null;
+  agentSpaceId?: number | null;
+  placeLabel?: string | null;
+  fromValue?: string | null;
+  toValue?: string | null;
+  neededValue?: string | null;
+  limitKind?: string | null;
+  trigger?: string;
+  changedByAccountId?: number | null;
+  actingAccountId?: number | null;
+  operation?: string | null;
+  note?: string | null;
+  hasEffect?: boolean;
+  aiConversationId?: number | null;
+  toolName?: string | null;
+  revertsChangeId?: number | null;
+  revertedAt?: string | null;
+  created?: string | null;
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+/** "Why may the agent not do this here?" as data (`AgentConnectionPermissionExplanation`). */
+export interface AgentConnectionPermissionExplanation {
+  agentConnectionId?: number;
+  connectionLabel?: string;
+  capability?: string;
+  placeKey?: string;
+  agentSpaceId?: number | null;
+  placeLabel?: string | null;
+  /** The level the step needed (`null` = no step named). */
+  neededLevel?: string | null;
+  effectiveLevel?: string;
+  /** The three limits in the gate's order. */
+  limits?: AdminWireSet<AgentConnectionPermissionLimit> | null;
+  /** The limit that stops; `null` = nothing stops. */
+  stoppingLimitKind?: string | null;
+  changeableByAccountId?: number | null;
+  changeableByLabel?: string | null;
+  isChangeableByNobody?: boolean;
+  isViewerAbleToChange?: boolean;
+  waysOut?: AdminWireSet<AgentConnectionPermissionWayOut> | null;
+  /** The last change of the connection's level that made no difference here. */
+  changeWithoutEffect?: AgentConnectionPermissionChange | null;
+}
+
+/** A connection whose set level is above the application's ceiling (`AgentConnectionCappedLevel`). */
+export interface AgentConnectionCappedLevel {
+  agentConnectionId?: number;
+  label?: string;
+  provider?: string | null;
+  capability?: string;
+  storedLevel?: string;
+  effectiveLevel?: string;
+}
+
+/** The application's highest level of one capability (`AgentConnectionApplicationCeiling`). */
+export interface AgentConnectionApplicationCeiling {
+  capability?: string;
+  allProvidersLevel?: string;
+  /** Per enabled provider: `capability` = the provider's key, `level` = its ceiling. */
+  providerLevels?: AdminWireSet<AgentConnectionLevelRequest> | null;
+  cappedConnections?: AdminWireSet<AgentConnectionCappedLevel> | null;
+}
+
+/** The name of something a history entry names (`AgentConnectionPermissionName`). */
+export interface AgentConnectionPermissionName {
+  /** `ACCOUNT`, `CONNECTION`, `AGENT_SPACE`. */
+  kind?: string;
+  referenceId?: number;
+  label?: string;
+}
+
+/** `GET /connections/permissions?connectionIds=`. */
+export interface AgentConnectionPermissionsArg {
+  /** Only these profiles (the comparison); absent = every connection the account sees. */
+  connectionIds?: readonly number[] | null;
+}
+
+export interface AgentConnectionPermissionsResponse {
+  profiles?: AdminWireSet<AgentConnectionPermissionProfile> | null;
+  mayManageSystemConnections?: boolean;
+  cappedCapabilities?: AdminWireSet<string> | null;
+  /** The name of every level per capability (since the permissions release). */
+  levelNames?: AdminWireSet<AgentConnectionLevelName> | null;
+}
+
+/** `GET /connections/{id}/profile` and the answer of every profile write. */
+export interface AgentConnectionPermissionProfileResponse {
+  profile?: AgentConnectionPermissionProfile | null;
+}
+
+/** `GET /connections/{id}/purpose/preview?purpose=`. */
+export interface AgentConnectionPurposePreviewArg extends AgentConnectionIdArg {
+  purpose: AgentConnectionPurpose;
+}
+
+/** `POST /connections/{id}/purpose`: the same purpose again resets the profile to its preset. */
+export interface AgentConnectionPurposeArg extends AgentConnectionIdArg {
+  purpose: AgentConnectionPurpose;
+  /** The keys of the preview's raising lines the person ticked (a lowering always applies). */
+  acceptedLineKeys: readonly string[];
+  /** A narrower purpose keeps its releases (every step there then needs the owner's yes). */
+  keepReleases?: boolean;
+}
+
+/** The answer of a purpose preview or write: the preview, and after a write the profile. */
+export interface AgentConnectionPermissionChangePreviewResponse {
+  preview?: AgentConnectionPermissionChangePreview | null;
+  profile?: AgentConnectionPermissionProfile | null;
+}
+
+/** `GET /connections/{id}/placeLevel/preview` and `POST /connections/{id}/placeLevel`. */
+export interface AgentConnectionPlaceLevelArg extends AgentConnectionIdArg {
+  placeKey: string;
+  capability: string;
+  level: AgentConnectionPlaceLevel;
+}
+
+/** `POST /connections/{id}/approver`. */
+export interface AgentConnectionApproverArg extends AgentConnectionIdArg {
+  approverRule: AgentConnectionApproverRule;
+}
+
+/** `POST /connections/{id}/ownerRequest`. */
+export interface AgentConnectionOwnerRequestArg extends AgentConnectionIdArg {
+  isAllowed: boolean;
+}
+
+/** `GET /connections/{id}/explain?capability=&placeKey=&neededLevel=`. */
+export interface AgentConnectionExplainArg extends AgentConnectionIdArg {
+  capability: string;
+  placeKey: string;
+  /** The level a step needed (a refusal); absent = explain the cell. */
+  neededLevel?: string | null;
+}
+
+export interface AgentConnectionExplanationResponse {
+  explanation?: AgentConnectionPermissionExplanation | null;
+}
+
+/** `GET /connections/permissionChanges`: every filter sent only with a value. */
+export interface AgentConnectionPermissionChangesArg {
+  /** Only this connection; absent = every connection the account sees, and the application's ceilings. */
+  connectionId?: number | null;
+  kinds?: readonly string[] | null;
+  capability?: string | null;
+  agentSpaceId?: number | null;
+  /** True: without the refusals. */
+  withoutRefusals?: boolean;
+  /** From this day on (`YYYY-MM-DD`, inclusive) or a time with offset. */
+  since?: string | null;
+  /** Up to this day (`YYYY-MM-DD`, the day included) or a time with offset (exclusive). */
+  until?: string | null;
+  /** Only entries this person changed or the agent acted for. */
+  accountId?: number | null;
+  /** Default 100 on the server (at most its maximum). */
+  limit?: number | null;
+  offset?: number | null;
+}
+
+export interface AgentConnectionPermissionChangesResponse {
+  changes?: AdminWireSet<AgentConnectionPermissionChange> | null;
+  names?: AdminWireSet<AgentConnectionPermissionName> | null;
+}
+
+/** `POST /connections/permissionChanges/{permissionChangeId}/revert`. */
+export interface AgentConnectionPermissionChangeRevertArg {
+  permissionChangeId: number;
+}
+
+/** `GET /connections/ceilings`. */
+export interface AgentConnectionCeilingsResponse {
+  ceilings?: AdminWireSet<AgentConnectionApplicationCeiling> | null;
+}

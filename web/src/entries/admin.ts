@@ -837,6 +837,8 @@ export {
   AGENT_CONNECTION_LEVEL_HELP,
   AGENT_CONNECTION_LEVEL_HELP_CONTEXT,
   AGENT_CONNECTION_LEVEL_LABEL,
+  AGENT_CONNECTION_LEVEL_LABEL_BY_CAPABILITY,
+  agentConnectionLevelLabelKeyOf,
   AGENT_CONNECTION_LEVELS,
   AGENT_CONNECTION_RECONNECT_STATUSES,
   AGENT_CONNECTION_STATUS,
@@ -1065,6 +1067,109 @@ export {
 } from "../admin/connections/AgentConnectionSlackDetail";
 export { AGENT_CONNECTIONS_URL_KEYS, AgentConnectionsPanel, type AgentConnectionsPanelParts, type AgentConnectionsPanelProps } from "../admin/connections/AgentConnectionsPanel";
 export { AgentConnectionsScreen, type AgentConnectionsScreenProps } from "../admin/connections/AgentConnectionsScreen";
+// the permissions of the connections (purpose, places, profile, explainer, history, ceilings; since the permissions release)
+export {
+  AGENT_CONNECTION_APPROVER_RULES,
+  AGENT_CONNECTION_COMPARE_MAXIMUM,
+  AGENT_CONNECTION_FOLLOWS_CONNECTION,
+  AGENT_CONNECTION_OWNER_PLACE_KEY,
+  AGENT_CONNECTION_PERMISSION_CHANGE_KINDS,
+  AGENT_CONNECTION_PERMISSION_GROUPS,
+  AGENT_CONNECTION_PERMISSIONS_LINK_PARAMETERS,
+  AGENT_CONNECTION_PURPOSES,
+  AGENT_CONNECTION_REVERTIBLE_CHANGE_KINDS,
+  agentConnectionCapabilityRowsOf,
+  agentConnectionCellOf,
+  agentConnectionFolderRowsOf,
+  agentConnectionLevelsUpTo,
+  agentConnectionMainMarksOf,
+  type AgentConnectionPermissionChangeKind,
+  type AgentConnectionPermissionGroup,
+  agentConnectionPermissionGroupOf,
+  agentConnectionPermissionLevelOf,
+  type AgentConnectionPermissionsCell,
+  type AgentConnectionPermissionsLocation,
+  agentConnectionPermissionsParametersOf,
+  AGENT_CONNECTION_COMPARE_MINIMUM,
+  AGENT_CONNECTION_READ_BOUNDARY_ALL,
+  AGENT_CONNECTION_READ_BOUNDARY_KIND_BY_CAPABILITY,
+  AGENT_CONNECTION_READ_BOUNDARY_MAXIMUM_VALUES,
+  agentConnectionHistoryDayBefore,
+  agentConnectionHistoryDayOf,
+  agentConnectionHistoryExportFileName,
+  agentConnectionReadBoundaryKindOf,
+  agentConnectionReadBoundaryValuesOf,
+  isAgentConnectionCompareSelectionComplete,
+  toggleAgentConnectionCompareSelection,
+  agentConnectionPlaceKeyOfAgentSpace,
+  agentConnectionPlaceLevelOfCell,
+  agentConnectionPlaceLevelRank,
+  agentConnectionPlacesOf,
+  agentConnectionRowOf,
+  agentSpaceIdOfAgentConnectionPlaceKey,
+  buildAgentConnectionPermissionsSearch,
+  groupAgentConnectionPermissionProfiles,
+  isAgentConnectionApproverRule,
+  isAgentConnectionPermissionChangeRevertible,
+  isAgentConnectionPermissionLevel,
+  isAgentConnectionPlaceKey,
+  isAgentConnectionPurpose,
+  isAgentConnectionPurposeUnconfirmed,
+  isSameAgentConnectionPermissionsLocation,
+  readAgentConnectionPermissionsLocation,
+} from "../admin/connections/permissions/agent-connection-permissions-values";
+export {
+  AGENT_CONNECTION_APPROVER_CONTEXT,
+  AGENT_CONNECTION_APPROVER_TEXT,
+  AGENT_CONNECTION_CELL_LIMIT_CONTEXT,
+  AGENT_CONNECTION_CELL_LIMIT_LABEL,
+  AGENT_CONNECTION_CHANGE_KIND_CONTEXT,
+  AGENT_CONNECTION_CHANGE_KIND_LABEL,
+  AGENT_CONNECTION_CHANGE_TRIGGER_CONTEXT,
+  AGENT_CONNECTION_CHANGE_TRIGGER_LABEL,
+  AGENT_CONNECTION_LIMIT_CONTEXT,
+  AGENT_CONNECTION_LIMIT_TEXT,
+  AGENT_CONNECTION_PERMISSION_GROUP_TEXT,
+  AGENT_CONNECTION_PERMISSIONS_CONTEXT,
+  AGENT_CONNECTION_PLACE_MODE_CONTEXT,
+  AGENT_CONNECTION_PLACE_MODE_LABEL,
+  AGENT_CONNECTION_PURPOSE_CHOICE,
+  AGENT_CONNECTION_PURPOSE_CONTEXT,
+  AGENT_CONNECTION_PURPOSE_LABEL,
+  AGENT_CONNECTION_PRESET_MAIN_LABEL,
+  AGENT_CONNECTION_PRESET_PLACES_LABEL,
+  AGENT_CONNECTION_READ_BOUNDARY_ALL_LABEL,
+  AGENT_CONNECTION_READ_BOUNDARY_CONTEXT,
+  AGENT_CONNECTION_READ_BOUNDARY_KIND_LABEL,
+  AGENT_CONNECTION_REQUEST_OPERATION_LABEL,
+  AGENT_CONNECTION_WAY_OUT_CONTEXT,
+  AGENT_CONNECTION_WAY_OUT_TEXT,
+  agentConnectionCellLimitToneOf,
+  agentConnectionPermissionGroupTitleContextOf,
+} from "../admin/connections/permissions/agent-connection-permissions-format";
+export { AgentConnectionApproverDialog, type AgentConnectionApproverDialogProps } from "../admin/connections/permissions/AgentConnectionApproverDialog";
+export { AgentConnectionOwnerRequestRulesDialog, AgentConnectionOwnerRequestSwitch } from "../admin/connections/permissions/AgentConnectionOwnerRequest";
+export { type AgentConnectionPermissionCellEdit, AgentConnectionPermissionCellEditor, type AgentConnectionPermissionCellEditorProps } from "../admin/connections/permissions/AgentConnectionPermissionCellEditor";
+export { AgentConnectionPermissionCeilings } from "../admin/connections/permissions/AgentConnectionPermissionCeilings";
+export { AgentConnectionPermissionExplainer, type AgentConnectionPermissionExplainerProps } from "../admin/connections/permissions/AgentConnectionPermissionExplainer";
+export { AGENT_CONNECTION_HISTORY_DEFAULT_RANGE, AGENT_CONNECTION_HISTORY_PAGE_SIZE, AgentConnectionPermissionHistory } from "../admin/connections/permissions/AgentConnectionPermissionHistory";
+export { AgentConnectionPermissionChoice } from "../admin/connections/permissions/AgentConnectionPermissionChoice";
+export { AgentConnectionPermissionPresets } from "../admin/connections/permissions/AgentConnectionPermissionPresets";
+export { AgentConnectionReadBoundaryEditor, type AgentConnectionReadBoundaryEditorProps } from "../admin/connections/permissions/AgentConnectionReadBoundaryEditor";
+export { AgentConnectionPermissionProfileView, type AgentConnectionPermissionProfileViewProps, AgentConnectionPermissionRuleStrip } from "../admin/connections/permissions/AgentConnectionPermissionProfileView";
+export { AgentConnectionPermissionsComparison } from "../admin/connections/permissions/AgentConnectionPermissionsComparison";
+export {
+  AgentConnectionCardPermissions,
+  type AgentConnectionCardPermissionsProps,
+  AgentConnectionCompareCheckbox,
+  type AgentConnectionCompareSelection,
+  AgentConnectionPermissionGroupHeading,
+  AgentConnectionPermissionsActions,
+  AgentConnectionRecentlyStopped,
+} from "../admin/connections/permissions/AgentConnectionPermissionsList";
+export { AgentConnectionChangeConsequences, AgentConnectionPurposeDialog, type AgentConnectionPurposeDialogProps } from "../admin/connections/permissions/AgentConnectionPurposeDialog";
+export { type AgentConnectionPermissionsNavigation, PermissionsNavigationProvider as AgentConnectionPermissionsNavigationProvider, usePermissionsNavigation as useAgentConnectionPermissionsNavigation } from "../admin/connections/permissions/permissions-navigation";
+export { hasAgentConnectionPermissionsApi } from "../admin/connections/permissions/use-permissions-api";
 export {
   AGENT_CONNECTION_DRIVE_FILES_LEVELS,
   AGENT_CONNECTION_DRIVE_PICKER_SEARCH_FILTER_FIELDS,

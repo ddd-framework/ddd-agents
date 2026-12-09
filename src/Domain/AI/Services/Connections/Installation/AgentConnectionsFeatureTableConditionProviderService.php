@@ -22,6 +22,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessage;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionTrigger;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
 use DDD\Domain\AI\Entities\Installation\AgentFeatureTableCondition;
 use DDD\Domain\AI\Entities\Installation\AgentFeatureTableConditions;
 use DDD\Domain\AI\Services\Installation\AgentFeatureTableConditionProvider;
@@ -55,6 +56,7 @@ class AgentConnectionsFeatureTableConditionProviderService extends Service imple
         AgentConnectionThread::class,
         AgentConnectionThreadMessage::class,
         AgentConnectionTrigger::class,
+        AgentConnectionPermissionChange::class,
     ];
 
     public function getFeatureTableConditions(): AgentFeatureTableConditions

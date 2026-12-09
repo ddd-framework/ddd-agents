@@ -37,6 +37,20 @@ class AgentConnectionReach
      */
     public ?string $driveRootItemId = null;
 
+    /**
+     * @var int|null The connection the owner named for this one step in his own message ("mit meinem Account"): set by
+     * the gate for a step of a tool call whose `connection` argument named it, written by the acting account
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperation::$isConnectionNamedByCall}). Only then may a
+     * personal connection be used on its owner's request ({@see AgentConnectionAccess::KIND_OWNER_REQUEST}). Since 0.47.0.
+     */
+    public ?int $ownerRequestedConnectionId = null;
+
+    /** @var string|null The operation of that one step */
+    public ?string $ownerRequestedOperation = null;
+
+    /** @var string|null The capability of that one step */
+    public ?string $ownerRequestedCapability = null;
+
     /** The reach of a tool call: its conversation's space and the conversation itself */
     public static function ofCall(?AgentToolCallProvenance $callProvenance): static
     {
@@ -80,6 +94,16 @@ class AgentConnectionReach
     {
         $agentConnectionReach = clone $this;
         $agentConnectionReach->driveRootItemId = $driveRootItemId;
+        return $agentConnectionReach;
+    }
+
+    /** A copy of this reach that carries the owner's request for one step with `$agentConnectionId` */
+    public function withOwnerRequest(int $agentConnectionId, string $capability, string $operation): static
+    {
+        $agentConnectionReach = clone $this;
+        $agentConnectionReach->ownerRequestedConnectionId = $agentConnectionId;
+        $agentConnectionReach->ownerRequestedCapability = $capability;
+        $agentConnectionReach->ownerRequestedOperation = $operation;
         return $agentConnectionReach;
     }
 

@@ -18,3 +18,4 @@ export type * from "../admin/connections/agent-connections-types";
 export * from "../admin/connections/agent-connection-values";
 export * from "../admin/connections/agent-connection-team-share";
 export * from "../admin/connections/agent-connection-oauth";
+export * from "../admin/connections/permissions/agent-connection-permissions-values";

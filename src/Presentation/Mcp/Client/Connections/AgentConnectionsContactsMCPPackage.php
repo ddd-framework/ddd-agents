@@ -264,7 +264,8 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
             ->withReason($requestDto->reason);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
-        $responseDto->note = 'Contact created.';
+        $responseDto->note = $this->buildOwnerRequestOutcomeNote($agentConnectionOperation) ?? 'Contact created.';
+        $this->addAccountUsedNote($responseDto, $agentConnectionOperation);
         return $responseDto;
     }
 

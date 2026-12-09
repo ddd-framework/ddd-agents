@@ -57,6 +57,8 @@ class AgentConnectionTeamShareFollowsConnectionTest extends UnitTestCase
         $this->agentConnection->environment = AgentConnectionsConfiguration::current()->getCurrentStage();
         $agentConnectionsService = $this->connectionsService();
         $agentConnectionsService->connectionsById[41] = $this->agentConnection;
+        // a team drive: its account is for the team (a personal account never acts alone in a space)
+        $agentConnectionsService->purposesByConnectionId[41] = AgentConnection::PURPOSE_TEAM;
         $agentConnectionsService->shareableAgentSpaceIds = [self::SPACE_A, self::SPACE_B];
         $agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_OF_A_ACCOUNT_ID] = [self::SPACE_A];
         $this->setConnectionFilesLevel(AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL);

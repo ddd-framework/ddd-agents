@@ -19,6 +19,9 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ContinueInPersonalSpaceConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionPermissionRefusalConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionStepOutcomeConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\StepProposalConversationWidget;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrive;
@@ -34,6 +37,8 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
+use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPermissionCell;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
@@ -213,6 +218,11 @@ class AgentConnectionOperationsService
         if ($agentConnectionOperation->approvedRequestId !== null) {
             return $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target, $agentConnectionOperation->approvedRequestId);
         }
+        // the owner's explicit request for one step: always the owner's own yes to exactly this step, never a rule,
+        // never an approval of someone else, never unattended
+        if ($agentConnectionOperation->accessKind === AgentConnectionAccess::KIND_OWNER_REQUEST) {
+            return $this->runOwnerRequestedStep($agentConnectionOperation, $target);
+        }
         // the approved order of a managed schedule decides before the level's rule: a covered step runs (the audit names
         // the permission row), an uncovered one always waits for a person — SEND_BY_RULE included, never the account's
         // mandates. A step outside such a run keeps the rules below.
@@ -251,7 +261,7 @@ class AgentConnectionOperationsService
             $this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SENT);
             return $sendResult;
         }
-        if ($this->isRunUnattended($agentConnectionOperation)) {
+        if ($this->isRunUnattended($agentConnectionOperation) || $this->needsConnectionOwnersApproval($agentConnectionOperation)) {
             return $this->openApprovalRequestAndWait($agentConnectionOperation, $target);
         }
         // attended: the owner is in the conversation; the package's consent step reads their yes to exactly this step
@@ -627,6 +637,315 @@ class AgentConnectionOperationsService
     }
 
     /**
+     * How the acting account reaches the connection for this step ({@see AgentConnectionsService::getAccessOfAccount()});
+     * sets {@see AgentConnectionOperation::$accessKind} for the audit and the rules of the step. Null = no access.
+     */
+    public function findAccessOfOperation(AgentConnectionOperation $agentConnectionOperation): ?AgentConnectionAccess
+    {
+        $agentConnectionAccess = $this->getAgentConnectionsService()->getAccessOfAccount(
+            $agentConnectionOperation->agentConnection,
+            (int)$agentConnectionOperation->actingAccountId,
+            $agentConnectionOperation->getReach(),
+            $agentConnectionOperation->capability
+        );
+        $agentConnectionOperation->accessKind = $agentConnectionAccess?->kind;
+        $agentConnectionOperation->accessOfOperation = $agentConnectionAccess;
+        return $agentConnectionAccess;
+    }
+
+    /**
+     * Whether a step another person asked for with a personal connection waits for its OWNER's yes (approver rule
+     * OWNER, the default of a personal connection): the person who asked cannot confirm it; the owner gets the approval
+     * (their approval list, in Slack as a direct message). A connection "for the agent" or a team connection with the
+     * rule ASKER keeps the asker's own yes.
+     */
+    public function needsConnectionOwnersApproval(AgentConnectionOperation $agentConnectionOperation): bool
+    {
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        if ($agentConnection->isAgentOwned() || $agentConnection->accountId === null || (int)$agentConnection->accountId === (int)$agentConnectionOperation->actingAccountId) {
+            return false;
+        }
+        return $this->getAgentConnectionsService()->findApproverRuleOfConnection($agentConnection) === AgentConnection::APPROVER_OWNER;
+    }
+
+    /**
+     * One step on the owner's explicit request ({@see AgentConnectionAccess::KIND_OWNER_REQUEST}): only a draft runs
+     * without a click. Every send and every create waits for the owner's confirmation of exactly this step (in a Slack
+     * thread as a direct message only the owner sees), whatever the level, SEND_BY_RULE and a rule that covers the
+     * step included: the request names the connection, and the model's choice of it is never the owner's yes. The
+     * history gets an ON_REQUEST entry (target, how confirmed; never the content). Unattended runs are refused.
+     */
+    protected function runOwnerRequestedStep(AgentConnectionOperation $agentConnectionOperation, string $target): AgentConnectionSendResult
+    {
+        if ($this->isRunUnattended($agentConnectionOperation)) {
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+                'A step on the owner\'s explicit request runs only while the owner is in the conversation; nothing was done.');
+        }
+        if ($agentConnectionOperation->operation === AgentConnectionAction::OPERATION_DRAFT) {
+            $sendResult = $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
+            $this->getPermissionChangesService()->recordOwnerRequestUse($agentConnectionOperation, $target, $this->describePlaceOfOperation($agentConnectionOperation), 'DRAFT_NO_CLICK');
+            return $sendResult;
+        }
+        $ownerConsentsService = $this->getOwnerConsentsService();
+        $ownerConsentRequest = OwnerConsentRequest::forAction(
+            $agentConnectionOperation->toolName,
+            strtolower($agentConnectionOperation->operation) . ' through ' . UnsafeNameCharacters::escapeUnsafeNameCharacters($agentConnectionOperation->agentConnection->getLabel()),
+            $agentConnectionOperation->consentStepLine ?? $agentConnectionOperation->approvalSummary,
+            $agentConnectionOperation->recipients !== []
+                ? 'It reaches ' . implode(', ', $agentConnectionOperation->recipientLabels !== [] ? $agentConnectionOperation->recipientLabels : $agentConnectionOperation->recipients) . '.'
+                : ($agentConnectionOperation->consentConsequenceLine ?? $agentConnectionOperation->approvalContent),
+            $agentConnectionOperation->getContentHash()
+        );
+        // the confirmation is the owner's alone: the proposal says so (the others see the waiting line)
+        $this->markProposalOnOwnerRequest($agentConnectionOperation, $agentConnectionOperation->stepProposalWidget);
+        $ownerConsentRequest->withStepProposalWidget($agentConnectionOperation->stepProposalWidget)->withStepPreview($agentConnectionOperation->stepPreview);
+        $ownerConsentRequest->shownContentMessageIndex = $this->findShownContentMessageIndex($agentConnectionOperation);
+        // a chat thread others read: the card goes to the owner alone (AgentConnectionChatStepCardsService)
+        $ownerConsentRequest->confirmsInDirectMessage = true;
+        $contentWasShown = $ownerConsentRequest->shownContentMessageIndex !== null;
+        try {
+            $ownerConsentReservation = $ownerConsentsService->requireOwnerConsentForStep($agentConnectionOperation->callProvenance, $ownerConsentRequest);
+        } catch (OwnerConsentMissingException $consentMissing) {
+            $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, 'waiting for the owner\'s yes (on the owner\'s request)');
+            throw $this->buildMailConsentMissing($agentConnectionOperation, $consentMissing, $contentWasShown);
+        }
+        $sendResult = $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
+        $ownerConsentsService->markConsentUsed($agentConnectionOperation->callProvenance, $ownerConsentReservation);
+        $this->getPermissionChangesService()->recordOwnerRequestUse(
+            $agentConnectionOperation,
+            $target,
+            $this->describePlaceOfOperation($agentConnectionOperation),
+            $this->getAgentConnectionsService()->isSharedChatThread((int)$agentConnectionOperation->getConversationId()) ? 'DIRECT_MESSAGE' : 'CONVERSATION'
+        );
+        // the conversation others read gets the outcome line only, never the mail itself
+        $this->showOwnerRequestOutcome($agentConnectionOperation);
+        return $sendResult;
+    }
+
+    /**
+     * The outcome line of a step on the owner's request ({@see ConnectionStepOutcomeConversationWidget}): through whose
+     * account, to whom, how many files; nothing of the content. Once per owner message and connection.
+     */
+    protected function showOwnerRequestOutcome(AgentConnectionOperation $agentConnectionOperation): bool
+    {
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $ownerLabel = !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null ? $this->getAgentConnectionsService()->describeAccount((int)$agentConnection->accountId) : null;
+        $outcomeWidget = ConnectionStepOutcomeConversationWidget::forOperation($agentConnectionOperation, $ownerLabel);
+        return $this->appendOwnerWidgetOnce($agentConnectionOperation, $outcomeWidget, ['connectionId' => (int)$agentConnection->id, 'operation' => $agentConnectionOperation->operation]);
+    }
+
+    /**
+     * Marks a typed proposal of a step on the owner's explicit request: only the owner sees it with its buttons, the
+     * others the waiting line ({@see StepProposalConversationWidget::markOnOwnerRequest()}). Nothing for any other
+     * step or without a proposal.
+     */
+    protected function markProposalOnOwnerRequest(AgentConnectionOperation $agentConnectionOperation, ?ConversationWidget $proposalWidget): void
+    {
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        if (!$proposalWidget instanceof StepProposalConversationWidget || $agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_OWNER_REQUEST
+            || $agentConnection->isAgentOwned() || $agentConnection->accountId === null) {
+            return;
+        }
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentSpaceId = $agentConnectionOperation->getReach()->agentSpaceId;
+        $proposalWidget->markOnOwnerRequest(
+            (int)$agentConnection->accountId,
+            $agentConnectionsService->describeAccount((int)$agentConnection->accountId),
+            $agentSpaceId !== null ? $agentConnectionsService->describeAgentSpace((int)$agentSpaceId) : null
+        );
+    }
+
+    /**
+     * The limit kinds of a gap that lies in the place, not in the connection: the connection is not released there, the
+     * release caps the capability, a personal account is capped in a space, or it is "only for me"
+     */
+    public const array PLACE_LIMIT_KINDS = [
+        AgentConnectionPermissionCell::LIMIT_RELEASE, AgentConnectionPermissionCell::LIMIT_NOT_RELEASED,
+        AgentConnectionPermissionCell::LIMIT_PERSONAL_IN_SPACE, AgentConnectionPermissionCell::LIMIT_OWNER_ONLY,
+    ];
+
+    /** @var string The refusal widget is shown (`%s` what the person sees): the model says the reason in one or two sentences */
+    public const string PERMISSION_REFUSAL_SHOWN = 'The reason with the three limits and the ways out is shown below as a widget (%s); tell the person the reason in one or two plain sentences and point to it without quoting its buttons.';
+
+    /** @var string The same in a chat thread: the card with its buttons follows the answer */
+    public const string PERMISSION_REFUSAL_CARD_FOLLOWS = 'The reason and the ways out follow your answer in the thread as a card with buttons; answer in one or two plain sentences and do not list the buttons.';
+
+    /** The note for the model after the refusal widget was written */
+    protected function buildRefusalShownNote(AgentConnectionOperation $agentConnectionOperation): string
+    {
+        if (static::isChatConnectionTurn($agentConnectionOperation)) {
+            return static::PERMISSION_REFUSAL_CARD_FOLLOWS;
+        }
+        return sprintf(static::PERMISSION_REFUSAL_SHOWN, $this->isActingAccountTheOwner($agentConnectionOperation)
+            ? 'the owner also sees "once through my own account"'
+            : 'with the agent\'s own account where one may act there');
+    }
+
+    /**
+     * Shows why a step through a connection is refused in this place ({@see ConnectionPermissionRefusalConversationWidget}):
+     * the explainer's three limits, the connection "for the agent" that may act there, and the ways out; "once through
+     * my own account" only for the connection's owner. Once per owner message, connection and capability; also in a
+     * chat thread, whose card is posted from the row after the answer. Nothing outside a place (no agent space), in an
+     * unattended or parallel call, or where no row is written. For every step of an account that is no chat
+     * connection, a read too (a refused read in a conversation others read also keeps the button "continue in your
+     * personal space" as one more way out, {@see requireAudienceFits()}). True when the widget is there.
+     */
+    protected function showPermissionRefusal(AgentConnectionOperation $agentConnectionOperation, string $neededLevel): bool
+    {
+        if ($agentConnectionOperation->capability === AgentConnectionPermission::CAPABILITY_CHAT) {
+            return false;
+        }
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        $conversationId = $callProvenance?->conversationId ?? $callProvenance?->rootConversationId;
+        $agentSpaceId = $agentConnectionOperation->getReach()->agentSpaceId;
+        if ($callProvenance === null || $conversationId === null || $agentSpaceId === null || $agentConnectionOperation->withholdsOwnerButtons
+            || $callProvenance->isInParallelToolCallChild || $this->isRunUnattended($agentConnectionOperation) || !isset($agentConnectionOperation->agentConnection->id)) {
+            return false;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        if ($aIConversationMessagesService->findToolRowDeliveryWithoutRow($callProvenance) !== null) {
+            return false;
+        }
+        $refusalWidget = $this->buildPermissionRefusalWidget($agentConnectionOperation, $neededLevel, (int)$agentSpaceId);
+        if ($refusalWidget === null) {
+            return false;
+        }
+        $matchingFields = ['connectionId' => (int)$agentConnectionOperation->agentConnection->id, 'capability' => $agentConnectionOperation->capability];
+        if ($this->isWidgetShownAfterOwnerMessage($callProvenance, (int)$conversationId, $refusalWidget, $matchingFields)) {
+            return true;
+        }
+        return $aIConversationMessagesService->appendWidget($callProvenance, $refusalWidget)->isWritten();
+    }
+
+    /**
+     * The refusal of the step in `$agentSpaceId` from the explainer; null when nothing stops there (the gap is not the
+     * place's). "Once through my own account" only for the owner of a personal connection with the switch on and a
+     * creating or sending step; in a chat thread the owner's own refused step without a connection "for the agent" that
+     * may act there becomes the owner-only offer ({@see ConnectionPermissionRefusalConversationWidget::KIND_OWNER_REQUEST_OFFER}).
+     */
+    public function buildPermissionRefusalWidget(AgentConnectionOperation $agentConnectionOperation, string $neededLevel, int $agentSpaceId): ?ConnectionPermissionRefusalConversationWidget
+    {
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $isActingOwner = $this->isActingAccountTheOwner($agentConnectionOperation);
+        $placeKey = AgentConnectionPermissionProfilesService::buildPlaceKeyOfSpace($agentSpaceId);
+        $explanation = $this->getPermissionProfilesService()->explain($agentConnection, $agentConnectionOperation->capability, $placeKey, (int)$agentConnectionOperation->actingAccountId, $neededLevel, $isActingOwner);
+        if ($explanation->stoppingLimitKind === null) {
+            return null;
+        }
+        $offersOwnerRequest = $isActingOwner
+            && in_array($agentConnectionOperation->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)
+            && $agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_OWNER_REQUEST
+            && $agentConnectionsService->isOwnerRequestAllowed($agentConnection);
+        $refusalWidget = ConnectionPermissionRefusalConversationWidget::fromExplanation(
+            $explanation,
+            $agentConnection,
+            $agentConnectionOperation->operation,
+            (int)$agentConnectionOperation->actingAccountId,
+            $offersOwnerRequest,
+            !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null ? $agentConnectionsService->describeAccount((int)$agentConnection->accountId) : null,
+            $this->getPermissionProposalsService()->buildProfileLink($agentConnection, $agentConnectionOperation->capability, $placeKey)
+        );
+        if ($refusalWidget->offersOwnerRequest && $refusalWidget->findAgentConnectionId() === null && static::isChatConnectionTurn($agentConnectionOperation)) {
+            $refusalWidget->asOwnerRequestOffer();
+        }
+        return $refusalWidget;
+    }
+
+    protected function getPermissionProfilesService(): AgentConnectionPermissionProfilesService
+    {
+        /** @var AgentConnectionPermissionProfilesService $permissionProfilesService */
+        $permissionProfilesService = DDDService::instance()->getService(AgentConnectionPermissionProfilesService::class);
+        return $permissionProfilesService;
+    }
+
+    protected function getPermissionProposalsService(): AgentConnectionPermissionProposalsService
+    {
+        /** @var AgentConnectionPermissionProposalsService $permissionProposalsService */
+        $permissionProposalsService = DDDService::instance()->getService(AgentConnectionPermissionProposalsService::class);
+        return $permissionProposalsService;
+    }
+
+    /** The place of the step in the owner's words (the conversation's audience), for the history */
+    protected function describePlaceOfOperation(AgentConnectionOperation $agentConnectionOperation): ?string
+    {
+        $conversationId = $agentConnectionOperation->getConversationId();
+        return $conversationId !== null ? $this->getAgentConnectionsService()->describeConversationAudience($conversationId) : null;
+    }
+
+    /** Writes a REFUSED entry of the history (nothing before the DDL; a failure here never hides the refusal) */
+    protected function recordPermissionRefusal(AgentConnectionOperation $agentConnectionOperation, string $limitKind, string $effectiveLevel, string $neededLevel, ?string $note): void
+    {
+        $this->getPermissionChangesService()->recordRefusal($agentConnectionOperation, $limitKind, $effectiveLevel, $neededLevel, $this->describePlaceOfOperation($agentConnectionOperation), $note);
+    }
+
+    /** Which limit stops a step below its level: the connection's own level, the release, or the application's ceiling */
+    protected function findLimitKindOfGap(AgentConnectionOperation $agentConnectionOperation, string $neededLevel): string
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $capability = $agentConnectionOperation->capability;
+        $configuredLevel = AgentConnectionPermission::LEVEL_OFF;
+        foreach ($agentConnectionsService->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === $capability) {
+                $configuredLevel = (string)$agentConnectionPermission->level;
+            }
+        }
+        if (AgentConnectionPermission::rankOfLevel($configuredLevel) < AgentConnectionPermission::rankOfLevel($neededLevel)) {
+            return AgentConnectionPermissionCell::LIMIT_SAME;
+        }
+        if (AgentConnectionPermission::rankOfLevel($agentConnectionsService->findHighestAllowedLevel($agentConnection, $capability)) < AgentConnectionPermission::rankOfLevel($neededLevel)) {
+            return AgentConnectionPermissionCell::LIMIT_APPLICATION_CEILING;
+        }
+        $agentConnectionAccess = $agentConnectionOperation->accessOfOperation;
+        if ($agentConnectionAccess?->kind === AgentConnectionAccess::KIND_RELEASE
+            && $agentConnectionsService->findPurposeOfConnection($agentConnection) === AgentConnection::PURPOSE_PERSONAL
+            && AgentConnectionPermission::rankOfLevel($neededLevel) > AgentConnectionPermission::rankOfLevel(AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE)) {
+            return AgentConnectionPermissionCell::LIMIT_PERSONAL_IN_SPACE;
+        }
+        return $agentConnectionAccess === null ? AgentConnectionPermissionCell::LIMIT_NOT_RELEASED : AgentConnectionPermissionCell::LIMIT_RELEASE;
+    }
+
+    /**
+     * The ways out a refusal names, for the model: first a connection "for the agent" that may do the step here (the
+     * standard way for spaces); then, only for the owner of a personal connection with the switch on and a creating or
+     * sending step, the question "shall I send it through your own account?" — which only the owner's own yes in his
+     * own words answers (the call then names the connection). Nobody else is offered the owner's path.
+     */
+    protected function buildWaysOutGuidance(AgentConnectionOperation $agentConnectionOperation, string $neededLevel): string
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $guidance = '';
+        $agentConnectionReach = AgentConnectionReach::ofCall($agentConnectionOperation->callProvenance);
+        $agentConnectionThatMay = $agentConnectionOperation->callProvenance !== null
+            ? $agentConnectionsService->findAgentConnectionThatMay($agentConnection, $agentConnectionOperation->capability, $neededLevel, (int)$agentConnectionOperation->actingAccountId, $agentConnectionReach)
+            : null;
+        if ($agentConnectionThatMay !== null) {
+            $guidance .= sprintf(' The connection "%s" (id %d, for the agent) may do this here: offer to use it instead and call the tool with `connection` = %d once the person agrees.',
+                $agentConnectionThatMay->getLabel(), (int)$agentConnectionThatMay->id, (int)$agentConnectionThatMay->id);
+        }
+        if ($this->isActingAccountTheOwner($agentConnectionOperation)
+            && in_array($agentConnectionOperation->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)
+            && $agentConnectionsService->isOwnerRequestAllowed($agentConnection)
+            && $agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_OWNER_REQUEST) {
+            $guidance .= sprintf(' Only because the person asking owns "%1$s": ask the owner in one short line whether to send it through his own account ("%2$s"). Only when the owner answers yes in his own message, call the same tool again with `connection` = %3$d; the owner then confirms the exact step himself. Never offer this to anyone else.',
+                $agentConnection->getLabel(),
+                $agentConnectionsService->getOwnerFacingText('ownerRequest.offer', 'Shall I send it through your own account?'),
+                (int)$agentConnection->id);
+        }
+        return $guidance;
+    }
+
+    protected function getPermissionChangesService(): AgentConnectionPermissionChangesService
+    {
+        /** @var AgentConnectionPermissionChangesService $permissionChangesService */
+        $permissionChangesService = DDDService::instance()->getService(AgentConnectionPermissionChangesService::class);
+        return $permissionChangesService;
+    }
+
+    /**
      * The level the step needs, and the provider's grant for it (incremental consent). For the connection's owner a
      * button to the connection settings is shown when either is missing.
      *
@@ -638,18 +957,32 @@ class AgentConnectionOperationsService
         $agentConnection = $agentConnectionOperation->agentConnection;
         $actingAccountId = (int)$agentConnectionOperation->actingAccountId;
         $this->requireAudienceFits($agentConnectionOperation);
+        $this->findAccessOfOperation($agentConnectionOperation);
+        if (!$agentConnectionOperation->isOperationAdmittedByAccess()) {
+            $this->recordPermissionRefusal($agentConnectionOperation, AgentConnectionPermissionCell::LIMIT_OWNER_ONLY, AgentConnectionPermission::LEVEL_OFF, $neededLevel, 'only a new item on the owner\'s request');
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+                'On the owner\'s explicit request the connection creates or sends only something new (a draft, a mail, an event); it never reads or answers an existing item here. Offer to continue in the owner\'s personal space.');
+        }
         $level = $agentConnectionsService->getEffectiveLevel($agentConnection, $agentConnectionOperation->capability, $actingAccountId, $agentConnectionOperation->getReach());
         $connectionLabel = $agentConnection->getLabel();
         if (AgentConnectionPermission::rankOfLevel($level) < AgentConnectionPermission::rankOfLevel($neededLevel)) {
-            $offerWritten = $this->offerToExtendPermission($agentConnectionOperation, $neededLevel);
+            $limitKind = $this->findLimitKindOfGap($agentConnectionOperation, $neededLevel);
+            // a gap of the place (not released, capped there, a personal account in a space): the refusal with its chain
+            // and ways out; raising the connection's own level would not help, so no button to the connection settings
+            $refusalShown = in_array($limitKind, static::PLACE_LIMIT_KINDS, true) && $this->showPermissionRefusal($agentConnectionOperation, $neededLevel);
+            $offerWritten = !$refusalShown && $this->offerToExtendPermission($agentConnectionOperation, $neededLevel);
+            $this->recordPermissionRefusal($agentConnectionOperation, $limitKind, $level, $neededLevel, null);
             $this->refuse(
                 $agentConnectionOperation,
                 AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
                 "The connection \"$connectionLabel\" allows {$agentConnectionOperation->capability} only at level $level here; this step needs $neededLevel. "
                 . $this->buildLevelGapGuidance($agentConnectionOperation, $neededLevel, $offerWritten)
+                . $this->buildWaysOutGuidance($agentConnectionOperation, $neededLevel)
+                . ($refusalShown ? ' ' . $this->buildRefusalShownNote($agentConnectionOperation) : '')
             );
         }
         if ($agentConnectionsService->findMissingScopes($agentConnection, $agentConnectionOperation->capability, $neededLevel) !== []) {
+            $this->recordPermissionRefusal($agentConnectionOperation, AgentConnectionPermissionCell::LIMIT_PROVIDER_CONSENT, $level, $neededLevel, null);
             $offerWritten = $this->offerToExtendPermission($agentConnectionOperation, $neededLevel);
             $this->refuse(
                 $agentConnectionOperation,
@@ -865,6 +1198,7 @@ class AgentConnectionOperationsService
         if ($mailDraftPreviewWidget === null) {
             return false;
         }
+        $this->markProposalOnOwnerRequest($agentConnectionOperation, $mailDraftPreviewWidget);
         return $this->appendOwnerWidgetOnce($agentConnectionOperation, $mailDraftPreviewWidget, ['contentHash' => $mailDraftPreviewWidget->contentHash, 'status' => $status]);
     }
 
@@ -1011,19 +1345,32 @@ class AgentConnectionOperationsService
             return;
         }
         $connectionLabel = $agentConnection->getLabel();
-        $whyNot = $agentConnectionsService->getVisibility($agentConnection) === AgentConnectionsService::VISIBILITY_OWNER_ONLY
+        $isOwnerOnly = $agentConnectionsService->getVisibility($agentConnection) === AgentConnectionsService::VISIBILITY_OWNER_ONLY;
+        $whyNot = $isOwnerOnly
             ? "the connection \"$connectionLabel\" is set to \"only for me\""
             : "the connection \"$connectionLabel\" is not released to this conversation's space";
+        $neededLevel = AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []);
+        $this->recordPermissionRefusal($agentConnectionOperation, $isOwnerOnly ? AgentConnectionPermissionCell::LIMIT_OWNER_ONLY : AgentConnectionPermissionCell::LIMIT_NOT_RELEASED, AgentConnectionPermission::LEVEL_OFF, $neededLevel, null);
+        $waysOut = $this->buildWaysOutGuidance($agentConnectionOperation, $neededLevel);
+        // the refusal with its chain and ways out (in a chat thread posted as a card with buttons after the answer); a
+        // read keeps "continue in your personal space" below it as one more way out
+        $refusalShown = $this->showPermissionRefusal($agentConnectionOperation, $neededLevel);
+        $refusalShownNote = $refusalShown ? ' ' . $this->buildRefusalShownNote($agentConnectionOperation) : '';
         if ($agentConnectionsService->isSharedChatThread($conversationId)) {
-            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "This conversation is a shared chat thread that other people read, and $whyNot. Its data is not used here. Tell the owner plainly and offer to continue in a direct message.");
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "This conversation is a shared chat thread that other people read, and $whyNot. Its data is not used here. Tell the owner plainly and offer to continue in a direct message." . $waysOut . $refusalShownNote);
         }
         $audienceDescription = $agentConnectionsService->describeConversationAudience($conversationId);
+        if ($refusalShown && in_array($agentConnectionOperation->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)) {
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+                "This conversation is in $audienceDescription, and $whyNot, so it is not used here." . $waysOut . $refusalShownNote);
+        }
         $offerWritten = $this->offerToContinueInPersonalSpace($agentConnectionOperation, $connectionLabel, $audienceDescription);
         $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
             "This conversation is in $audienceDescription, and $whyNot, so its data is not used here. "
             . ($offerWritten
                 ? 'A button that continues the request in the owner\'s personal space is already shown below; tell the owner this in one or two plain sentences and point to the button below without quoting its label. Do not repeat or guess any of the private data.'
                 : 'Tell the owner this in one or two plain sentences and offer to continue in a conversation of the owner\'s personal space.')
+            . $waysOut . $refusalShownNote
         );
     }
 
@@ -1046,6 +1393,15 @@ class AgentConnectionOperationsService
             $ownerRequest,
             $agentConnectionsService->getOwnerFacingText('continueInPersonalSpace.reason', '"%s" is only for you, and this conversation is in %s.', $connectionLabel, $audienceDescription)
         );
+        // "view the permission" beside "continue in your personal space": the profile at the row of this place
+        $agentSpaceId = $agentConnectionOperation->getReach()->agentSpaceId;
+        if ($agentSpaceId !== null) {
+            $continueWidget->permissionLink = $this->getPermissionProposalsService()->buildProfileLink(
+                $agentConnectionOperation->agentConnection,
+                $agentConnectionOperation->capability,
+                AgentConnectionPermissionProfilesService::buildPlaceKeyOfSpace((int)$agentSpaceId)
+            );
+        }
         return $this->appendOwnerWidgetOnce($agentConnectionOperation, $continueWidget);
     }
 

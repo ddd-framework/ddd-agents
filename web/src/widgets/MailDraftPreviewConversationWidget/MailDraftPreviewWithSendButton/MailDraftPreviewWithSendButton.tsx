@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useAgentsTexts } from "../../../provider/AgentsProvider";
-import { Button } from "../../../provider/components";
+import { Button, Text } from "../../../provider/components";
+import { isViewerTheAccount } from "../../../provider/environment";
 import { useConversationWidgetContext } from "../../../renderer/ConversationWidgetCallbacksContext";
 import { useIsEmailWidgetRender } from "../../../renderer/ConversationWidgetRenderContext";
 import type { PayloadConversationWidgetProps } from "../../../renderer/conversation-widget-props";
@@ -40,7 +41,10 @@ export const MailDraftPreviewWithSendButton = (props: MailDraftPreviewWithSendBu
   const isAnswered = laterMessages.some((message) => message.role === "USER");
   const isDraft = preview.status === "DRAFT";
   const isSendBusy = isSending || isSendAccepted;
-  const showsSendButton = isDraft && !isEmailRender && !isFollowedBySent && (isSendAccepted || (interactive && !isAnswered));
+  // a mail on the connection owner's own request: only that owner sends it; everybody else reads a waiting line
+  const ownerRequest = preview.onOwnerRequest;
+  const isOwnerRequestOfAnother = ownerRequest !== null && !isViewerTheAccount(ownerRequest.ownerAccountId);
+  const showsSendButton = isDraft && !isEmailRender && !isFollowedBySent && !isOwnerRequestOfAnother && (isSendAccepted || (interactive && !isAnswered));
 
   const send = async () => {
     if (isSendingRef.current || isSendAccepted) return;
@@ -62,7 +66,32 @@ export const MailDraftPreviewWithSendButton = (props: MailDraftPreviewWithSendBu
   return (
     <WidgetSurface testId={testId}>
       <div className={styles.root}>
+        {isDraft && ownerRequest !== null && !isOwnerRequestOfAnother ? (
+          <div className={styles.ownerRequest} data-testid={`${testId}-owner-request`}>
+            <Text role="help" weight="medium">
+              Once through your own account
+            </Text>
+            <Text role="caption" color="var(--agents-fg-light)">
+              Only you see this.
+            </Text>
+          </div>
+        ) : null}
         <MailDraftPreviewBody preview={preview} testId={testId} />
+        {isDraft && ownerRequest !== null && !isOwnerRequestOfAnother && !isFollowedBySent ? (
+          <Text role="caption" color="var(--agents-fg-light)" testId={`${testId}-owner-request-consent`}>
+            Only this one mail. Nothing is released for the others here, and nothing else of your account is read.
+          </Text>
+        ) : null}
+        {isDraft && isOwnerRequestOfAnother && !isFollowedBySent ? (
+          <Text
+            role="help"
+            color="var(--agents-fg-light)"
+            replacements={{ owner: ownerRequest?.ownerLabel ?? texts.translate("the owner") }}
+            testId={`${testId}-owner-request-waiting`}
+          >
+            {"Waits for %owner% to confirm it through their own account."}
+          </Text>
+        ) : null}
         {showsSendButton ? (
           <div className={styles.actions}>
             <Button

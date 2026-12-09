@@ -17,7 +17,9 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionAdaptersService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionStepOutcomeConversationWidget;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionSlackWorkspaceService;
@@ -47,6 +49,12 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
 
     /** @var string Appended to the refusal when the owner sees the connection picker */
     public const string CONNECTION_PICKER_SHOWN = 'The owner sees these connections right now to pick one (ConnectionPicker): ask in one short line which one to use and do not call the tool again until the owner picked or named one; then call it with `connection` = that id.';
+
+    /**
+     * @var array<int, int|null> The running call (its provenance object): the connection its `connection` argument named,
+     * null when it named none (only the last call is kept); read by {@see createOperation()} for the owner's request
+     */
+    protected array $namedConnectionIdsOfCalls = [];
 
     /** @var array<string, AgentConnectionToolOperation|null> Per-process memo of the tools' declarations (code), keyed by `class::tool` */
     protected static array $toolOperationDeclarations = [];
@@ -100,12 +108,18 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
     {
         try {
             // without a reference: the main connection of the conversation's space first, then the per-connection default
-            return $this->getAgentConnectionsService()->resolveConnectionForCapability(
+            $agentConnection = $this->getAgentConnectionsService()->resolveConnectionForCapability(
                 $this->findUsableConnections($callProvenance),
                 $capability !== '' ? $capability : static::CAPABILITY,
                 $connectionReference,
-                AgentConnectionReach::ofCall($callProvenance)->agentSpaceId
+                AgentConnectionReach::ofCall($callProvenance)->agentSpaceId,
+                $callProvenance->getConversationOwnerAccountIdOrAuthAccountId(AuthService::instance()->getAccount()?->id !== null ? (int)AuthService::instance()->getAccount()->id : null),
+                AgentConnectionReach::ofCall($callProvenance)
             );
+            // the call named this connection: a creating or sending step of it may run on its owner's request
+            // (AgentConnectionOperation::$isConnectionNamedByCall; the gate checks owner, purpose and switch)
+            $this->namedConnectionIdsOfCalls = [spl_object_id($callProvenance) => $connectionReference !== null && trim($connectionReference) !== '' ? (int)$agentConnection->id : null];
+            return $agentConnection;
         } catch (AgentConnectionChoiceRequiredException $choiceRequired) {
             if ($this->showConnectionPicker($callProvenance, $choiceRequired)) {
                 throw new AgentConnectionRefusedException(
@@ -195,6 +209,8 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
             $this->findActingAccountId($callProvenance),
             $callProvenance
         );
+        // the same reach as the step itself: a connection the call named may be used on its owner's request
+        $this->markConnectionNamedByCall($agentConnectionOperation, $agentConnection, $callProvenance);
         $this->getOperationsService()->requireConnectionUsableHere($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($operation, false));
     }
 
@@ -202,7 +218,16 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
     {
         $capability = $capability !== '' ? $capability : static::CAPABILITY;
         $this->requireOperationWithinToolDeclaration($toolName, $capability, $operation);
-        return AgentConnectionOperation::create($agentConnection, $capability, $operation, $toolName, $this->findActingAccountId($callProvenance), $callProvenance);
+        $agentConnectionOperation = AgentConnectionOperation::create($agentConnection, $capability, $operation, $toolName, $this->findActingAccountId($callProvenance), $callProvenance);
+        $this->markConnectionNamedByCall($agentConnectionOperation, $agentConnection, $callProvenance);
+        return $agentConnectionOperation;
+    }
+
+    /** Whether the call named this connection ({@see resolveConnection()}): only then may its owner's request apply */
+    protected function markConnectionNamedByCall(AgentConnectionOperation $agentConnectionOperation, AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance): void
+    {
+        $namedConnectionId = $this->namedConnectionIdsOfCalls[spl_object_id($callProvenance)] ?? null;
+        $agentConnectionOperation->isConnectionNamedByCall = $namedConnectionId !== null && isset($agentConnection->id) && $namedConnectionId === (int)$agentConnection->id;
     }
 
     /**
@@ -372,6 +397,53 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
             throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" cannot do this.");
         }
         return $agentConnectionAdapter;
+    }
+
+    /**
+     * @var string The line every outward step's answer carries (`%1$s` the address or name the step went out from):
+     *     the person always learns which account the agent used (since the permissions release)
+     */
+    public const string ACCOUNT_USED_NOTE = 'Name the account in your answer in a few words: it went out from %1$s.';
+
+    /** @var string Added when the account is not the person's own: they may want it from their own address */
+    public const string ACCOUNT_NOT_OWN_NOTE = ' It is not the person\'s own account: add that it can come from their own address if they say so.';
+
+    /**
+     * @var string The note of a step on the owner's explicit request (`%1$s` the outcome line): only the outcome is shown
+     *     in a conversation others read
+     */
+    public const string OWNER_REQUEST_OUTCOME_NOTE = 'Done on the owner\'s explicit request: %1$s The others here see only this outcome line. Answer with exactly this outcome in one short line, in the owner\'s language; never quote the content and never read anything of this account here.';
+
+    /**
+     * The platform note line that names the account an outward step went out from ("the agent always says it"): its
+     * address, else its name; for a connection that is not the acting person's own, the hint that it can come from
+     * their own address.
+     */
+    protected function addAccountUsedNote(AgentConnectionResultMcpResponseDto $responseDto, AgentConnectionOperation $agentConnectionOperation): void
+    {
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        if ($agentConnectionOperation->accessKind === AgentConnectionAccess::KIND_OWNER_REQUEST) {
+            return;
+        }
+        $sentFrom = trim((string)($agentConnectionOperation->stepArguments->mailDraft?->fromAddress ?? $agentConnection->externalAddress ?? ''));
+        $sentFromLabel = $sentFrom !== '' ? $sentFrom . ' ("' . $agentConnection->getLabel() . '")' : '"' . $agentConnection->getLabel() . '"';
+        $isOwnAccount = !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null
+            && (int)$agentConnection->accountId === (int)$agentConnectionOperation->actingAccountId;
+        $responseDto->addPlatformNoteLine(sprintf(static::ACCOUNT_USED_NOTE, $sentFromLabel) . ($isOwnAccount ? '' : static::ACCOUNT_NOT_OWN_NOTE));
+    }
+
+    /**
+     * The outcome note of a step on the owner's explicit request, or null for any other step: the outcome line (whose
+     * account, to whom, how many files) is all the answer says ({@see OWNER_REQUEST_OUTCOME_NOTE}).
+     */
+    protected function buildOwnerRequestOutcomeNote(AgentConnectionOperation $agentConnectionOperation): ?string
+    {
+        if ($agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_OWNER_REQUEST) {
+            return null;
+        }
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $ownerLabel = !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null ? $this->getAgentConnectionsService()->describeAccount((int)$agentConnection->accountId) : null;
+        return sprintf(static::OWNER_REQUEST_OUTCOME_NOTE, ConnectionStepOutcomeConversationWidget::forOperation($agentConnectionOperation, $ownerLabel)->buildOutcomeLine());
     }
 
     protected function newResponse(AgentConnection $agentConnection): AgentConnectionResultMcpResponseDto

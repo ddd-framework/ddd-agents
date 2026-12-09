@@ -85,6 +85,12 @@ class OwnerConsentRequest extends ValueObject
     public ?string $bundleKey = null;
 
     /**
+     * @var bool In a chat thread the step card goes to the step's owner alone, as a direct message, never into the
+     * thread others read (a step on the owner's explicit request with a personal connection, since the permissions release)
+     */
+    public bool $confirmsInDirectMessage = false;
+
+    /**
      * The typed proposal the owner's screen shows for this step INSTEAD of the generic step-confirmation widget (an
      * event to create, a contact change): bound to the stored step when it is held for the owner's click. Not
      * serialized with the request (telemetry and the decision dialogue read the two lines).

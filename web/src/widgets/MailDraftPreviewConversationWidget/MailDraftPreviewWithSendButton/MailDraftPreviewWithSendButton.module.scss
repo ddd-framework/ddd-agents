@@ -12,3 +12,14 @@
   display: flex;
   justify-content: flex-end;
 }
+
+// A mail on the connection owner's own request: the owner's frame line above the mail.
+.ownerRequest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: $x0_5 $x1;
+  padding: $x1 $x1_5;
+  border-left: $x0_5 solid var(--agents-fg-cta);
+  background: var(--agents-bg-var);
+}

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useAgentsTexts } from "../../../provider/AgentsProvider";
 import type { AgentsIconName } from "../../../provider/components";
 import { Button, Text } from "../../../provider/components";
-import { escapePlainTextForText } from "../../../provider/environment";
+import { escapePlainTextForText, isViewerTheAccount } from "../../../provider/environment";
 import { ModelText } from "../../../kit/ModelText/ModelText";
 import { useConversationWidgetContext } from "../../../renderer/ConversationWidgetCallbacksContext";
 import { useIsEmailWidgetRender } from "../../../renderer/ConversationWidgetRenderContext";
@@ -112,7 +112,10 @@ const BoundStepProposal = (props: BoundStepProposalProps) => {
   if (isLoading && stepConfirmation === null) {
     return <WidgetSurfaceSkeleton rowCount={2} testId={`${testId}-loading`} />;
   }
-  const showsActions = isOpen && interactive && canAct && !isEmailRender;
+  // a step on the connection owner's own request: only that owner confirms it; everybody else reads a waiting line
+  const ownerRequest = binding.onOwnerRequest;
+  const isOwnerRequestOfAnother = ownerRequest !== null && !isViewerTheAccount(ownerRequest.ownerAccountId);
+  const showsActions = isOpen && interactive && canAct && !isEmailRender && !isOwnerRequestOfAnother;
   const showsResult =
     stepConfirmation !== null &&
     (shownStatus === "EXECUTED" || shownStatus === "FAILED") &&
@@ -136,7 +139,32 @@ const BoundStepProposal = (props: BoundStepProposalProps) => {
             </span>
           ) : null}
         </div>
+        {ownerRequest !== null && !isOwnerRequestOfAnother ? (
+          <div className={styles.ownerRequest} data-testid={`${testId}-owner-request`}>
+            <Text role="help" weight="medium">
+              Once through your own account
+            </Text>
+            <Text role="caption" color="var(--agents-fg-light)">
+              Only you see this.
+            </Text>
+          </div>
+        ) : null}
         <div className={styles.body}>{children}</div>
+        {ownerRequest !== null && !isOwnerRequestOfAnother && isOpen ? (
+          <Text role="caption" color="var(--agents-fg-light)" testId={`${testId}-owner-request-consent`}>
+            Only this one step. Nothing is released for the others here, and nothing else of your account is read.
+          </Text>
+        ) : null}
+        {isOwnerRequestOfAnother && isOpen ? (
+          <Text
+            role="help"
+            color="var(--agents-fg-light)"
+            replacements={{ owner: ownerRequest?.ownerLabel ?? texts.translate("the owner") }}
+            testId={`${testId}-owner-request-waiting`}
+          >
+            {"Waits for %owner% to confirm it through their own account."}
+          </Text>
+        ) : null}
         {isChanged && isOpen ? (
           <div className={styles.notice} role="status" data-testid={`${testId}-changed`}>
             <Text role="help">This step changed meanwhile. Check it again before you run it.</Text>

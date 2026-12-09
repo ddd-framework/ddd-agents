@@ -6,8 +6,10 @@ namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatButton;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatButtons;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepApprovalSettings;
@@ -15,6 +17,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessage;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessages;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepChatCard;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
@@ -36,6 +39,8 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
+use ReflectionClass;
+use ReflectionMethod;
 use Throwable;
 
 /**
@@ -107,7 +112,7 @@ class AgentConnectionChatStepCardsService
         }
         $postedCards = 0;
         foreach ($this->findOpenStepsOfConversation((int)$conversation->id)->getElements() as $agentStepConfirmation) {
-            if ($agentStepConfirmation->isBundleMember() || !$agentStepConfirmation->isOpen() || ($agentStepConfirmation->chatCard ?? null) !== null
+            if ($agentStepConfirmation->isBundleMember() || !$agentStepConfirmation->isOpen() || (($agentStepConfirmation->chatCard ?? null)?->isPosted() ?? false)
                 || ($agentStepConfirmation->accountId ?? null) === null || (int)$agentStepConfirmation->accountId !== (int)$agentConnectionThread->openedByAccountId
             ) {
                 continue;
@@ -117,19 +122,40 @@ class AgentConnectionChatStepCardsService
             $chatCard->agentConnectionId = (int)$agentConnection->id;
             $chatCard->channelId = (string)$agentConnectionThread->externalChannelId;
             $chatCard->threadId = $agentConnectionThread->externalThreadId ?? null;
+            // a step on the owner's explicit request: the card goes to the owner alone (a direct message), the thread
+            // others read gets one line that it went there; without the owner's linked chat user no card is posted
+            if (($agentStepConfirmation->chatCard ?? null)?->isDirectMessage ?? false) {
+                $ownerExternalUserId = $this->findLinkedExternalUserId($agentConnection, (int)$agentStepConfirmation->accountId);
+                if ($ownerExternalUserId === null) {
+                    continue;
+                }
+                $chatCard->isDirectMessage = true;
+                $chatCard->channelId = $ownerExternalUserId;
+                $chatCard->threadId = null;
+            }
             $chatCard->token = bin2hex(random_bytes(16));
             $chatCard->bundleHash = $agentStepConfirmation->isBundleHead() ? AgentStepConfirmation::computeBundleHash($bundleSteps) : null;
             $chatCard->action = $stepApprovalSettings->findActionOfTool((string)($agentStepConfirmation->toolName ?? ''), MCPToolEffectCatalog::isDeleteToolName((string)($agentStepConfirmation->toolName ?? '')));
             $cardMrkdwn = static::buildCardMrkdwn($bundleSteps, $chatCard->action, $stepApprovalSettings, true);
+            $cardButtons = static::buildCardButtons($chatCard, $stepApprovalSettings);
+            $cardTitle = $stepApprovalSettings->getTitleOfAction($chatCard->action);
+            if ($chatCard->isDirectMessage && !$agentStepConfirmation->isBundleHead()) {
+                // since the permissions release: the owner's own card names the one step in full (from, to, subject,
+                // attachment, the text) with "Send" / "View in the admin" / "No"
+                $chatPermissionCardsService = $this->getChatPermissionCardsService();
+                $cardMrkdwn = $chatPermissionCardsService->buildOwnerRequestCardMrkdwn($agentStepConfirmation, (string)$agentConnectionThread->externalChannelId);
+                $cardButtons = $chatPermissionCardsService->buildOwnerRequestCardButtons($chatCard->token, static::OPTION_APPROVE, static::OPTION_CANCEL, $this->buildOwnerRequestAdminLink($agentStepConfirmation, $agentConnectionThread));
+                $cardTitle = $chatPermissionCardsService->buildOwnerRequestCardTitle($agentStepConfirmation);
+            }
             try {
                 $sendResult = $slackAdapter->postStepCard(
                     $chatCard->channelId,
                     $chatCard->threadId,
                     $cardMrkdwn,
-                    static::buildCardButtons($chatCard, $stepApprovalSettings),
+                    $cardButtons,
                     null,
                     null,
-                    $stepApprovalSettings->getTitleOfAction($chatCard->action)
+                    $cardTitle
                 );
             } catch (Throwable $postFailure) {
                 // recorded on the connection (a revoked grant sets its status); the step stays open in the admin
@@ -140,6 +166,11 @@ class AgentConnectionChatStepCardsService
                 continue;
             }
             $chatCard->messageId = $sendResult->externalId;
+            if ($chatCard->isDirectMessage) {
+                // the direct message channel the provider opened (a click there names it)
+                $chatCard->channelId = $sendResult->channelId !== '' ? $sendResult->channelId : $chatCard->channelId;
+                $this->postDirectMessageNoteIntoThread($agentConnection, $agentConnectionThread, $slackAdapter);
+            }
             $this->storeChatCard($agentStepConfirmation, $chatCard);
             $this->recordCardMessage($agentConnection, $agentConnectionThread, $chatCard, $stepApprovalSettings->getTitleOfAction($chatCard->action));
             $postedCards++;
@@ -396,8 +427,15 @@ class AgentConnectionChatStepCardsService
         $stepApprovalSettings = $this->getStepApprovalSettings($agentConnection);
         $outcomeMrkdwn = static::buildOutcomeMrkdwn($agentStepConfirmation->status, $personLabel, $answeredVia, $stepApprovalSettings);
         $cardMrkdwn = static::buildCardMrkdwn($this->getStepConfirmationsService()->findStepsOfBundle($agentStepConfirmation), $chatCard->action, $stepApprovalSettings, false);
+        $cardTitle = $stepApprovalSettings->getTitleOfAction($chatCard->action);
+        if ($chatCard->isDirectMessage && !$agentStepConfirmation->isBundleHead()) {
+            // the owner's own card keeps the one step in full (from, to, subject, the text) above its outcome
+            $chatPermissionCardsService = $this->getChatPermissionCardsService();
+            $cardMrkdwn = $chatPermissionCardsService->buildOwnerRequestCardMrkdwn($agentStepConfirmation, null);
+            $cardTitle = $chatPermissionCardsService->buildOwnerRequestCardTitle($agentStepConfirmation);
+        }
         try {
-            $slackAdapter->postStepCard($chatCard->channelId, $chatCard->threadId, $cardMrkdwn, null, $outcomeMrkdwn, $chatCard->messageId, $stepApprovalSettings->getTitleOfAction($chatCard->action));
+            $slackAdapter->postStepCard($chatCard->channelId, $chatCard->threadId, $cardMrkdwn, null, $outcomeMrkdwn, $chatCard->messageId, $cardTitle);
         } catch (Throwable $updateFailure) {
             // recorded on the connection; the step's outcome stands, only the card in the chat still shows its buttons
             $this->getAgentConnectionsService()->recordProviderCallFailure($agentConnection, $updateFailure, 'step approval card update');
@@ -619,10 +657,111 @@ class AgentConnectionChatStepCardsService
                 ->andWhere("$alias.marker = :marker")->setParameter('marker', AgentConnectionThreadMessage::MARKER_STEP_CARD)
                 ->orderBy("$alias.id", 'DESC')->setMaxResults(1);
             $cardMessage = $repository->find($queryBuilder, false)?->first();
+            if (!$cardMessage instanceof AgentConnectionThreadMessage) {
+                // a card sent as a direct message: its channel is not the thread's (the token of the click decides)
+                $directMessageQueryBuilder = $repository::createQueryBuilder(true);
+                $directMessageQueryBuilder
+                    ->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id)
+                    ->andWhere("$alias.externalMessageId = :messageId")->setParameter('messageId', $messageId)
+                    ->andWhere("$alias.marker = :marker")->setParameter('marker', AgentConnectionThreadMessage::MARKER_STEP_CARD)
+                    ->orderBy("$alias.id", 'DESC')->setMaxResults(1);
+                $cardMessage = $repository->find($directMessageQueryBuilder, false)?->first();
+            }
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         return $cardMessage instanceof AgentConnectionThreadMessage ? $cardMessage : null;
+    }
+
+    /** The chat user linked to `$accountId` on the chat connection; null when the person has no verified link */
+    protected function findLinkedExternalUserId(AgentConnection $agentConnection, int $accountId): ?string
+    {
+        foreach ($this->getAgentConnectionsService()->findAccountLinksOfConnection($agentConnection)->getElements() as $accountLink) {
+            if ($accountLink->accountId !== null && (int)$accountLink->accountId === $accountId && $accountLink->verifiedAt !== null
+                && ($accountLink->externalUserId ?? '') !== '') {
+                return (string)$accountLink->externalUserId;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * "View in the admin" of an owner's direct message card: the cell of the step's connection at the thread's place,
+     * opened in its editor ({@see AgentConnectionPermissionProposalsService::buildProfileLink()}, since the permissions
+     * release). The connection is the one the step names, by id, display name or address among the owner's
+     * connections; the capability is the one its tool declares (#[AgentConnectionToolOperation]). Null when the step
+     * names no connection or the name fits none or several.
+     */
+    protected function buildOwnerRequestAdminLink(AgentStepConfirmation $agentStepConfirmation, AgentConnectionThread $agentConnectionThread): ?string
+    {
+        $toolArguments = $agentStepConfirmation->getToolArguments();
+        $connectionReference = is_scalar($toolArguments['connection'] ?? null) ? trim((string)$toolArguments['connection']) : '';
+        $ownerAccountId = $agentStepConfirmation->accountId ?? null;
+        if ($connectionReference === '' || $ownerAccountId === null) {
+            return null;
+        }
+        $stepConnection = $this->findConnectionOfOwnerNamed((int)$ownerAccountId, $connectionReference);
+        if ($stepConnection === null) {
+            return null;
+        }
+        $capability = $this->findCapabilityOfStepTool($agentStepConfirmation);
+        $placeKey = $agentConnectionThread->agentSpaceId !== null ? AgentConnectionPermissionProfilesService::buildPlaceKeyOfSpace((int)$agentConnectionThread->agentSpaceId) : AgentConnectionPermissionProfilesService::PLACE_KEY_OWNER;
+        /** @var AgentConnectionPermissionProposalsService $permissionProposalsService */
+        $permissionProposalsService = DDDService::instance()->getService(AgentConnectionPermissionProposalsService::class);
+        return $permissionProposalsService->buildProfileLink($stepConnection, $capability, $placeKey, true);
+    }
+
+    /** The owner's connection a step names: its id, else the only one whose display name or address matches */
+    protected function findConnectionOfOwnerNamed(int $ownerAccountId, string $connectionReference): ?AgentConnection
+    {
+        $matchingConnections = [];
+        foreach ($this->getAgentConnectionsService()->findListedConnectionsOfAccount($ownerAccountId, AgentConnectionReach::ofPerson())->getElements() as $agentConnection) {
+            if ((string)($agentConnection->id ?? '') === $connectionReference) {
+                return $agentConnection;
+            }
+            if (mb_strtolower((string)($agentConnection->displayName ?? '')) === mb_strtolower($connectionReference)
+                || mb_strtolower((string)($agentConnection->externalAddress ?? '')) === mb_strtolower($connectionReference)) {
+                $matchingConnections[] = $agentConnection;
+            }
+        }
+        return count($matchingConnections) === 1 ? $matchingConnections[0] : null;
+    }
+
+    /** The capability the step's tool declares (#[AgentConnectionToolOperation]); MAIL for a tool without one */
+    protected function findCapabilityOfStepTool(AgentStepConfirmation $agentStepConfirmation): string
+    {
+        $toolPackageClass = $agentStepConfirmation->toolPackageClass ?? null;
+        $toolName = $agentStepConfirmation->toolName ?? null;
+        if ($toolPackageClass !== null && $toolName !== null && class_exists($toolPackageClass) && method_exists($toolPackageClass, $toolName)) {
+            $toolOperation = AgentConnectionToolOperation::findOnToolMethod(new ReflectionMethod($toolPackageClass, $toolName));
+            $capability = $toolOperation?->resolveCapability(new ReflectionClass($toolPackageClass));
+            if ($capability !== null) {
+                return $capability;
+            }
+        }
+        return AgentConnectionPermission::CAPABILITY_MAIL;
+    }
+
+    protected function getChatPermissionCardsService(): AgentConnectionChatPermissionCardsService
+    {
+        /** @var AgentConnectionChatPermissionCardsService $chatPermissionCardsService */
+        $chatPermissionCardsService = DDDService::instance()->getService(AgentConnectionChatPermissionCardsService::class);
+        return $chatPermissionCardsService;
+    }
+
+    /** The one line in the thread others read: the confirmation went to the owner as a direct message */
+    protected function postDirectMessageNoteIntoThread(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, SlackAgentConnectionAdapter $slackAdapter): void
+    {
+        $chatPost = AgentConnectionChatPost::newInstance();
+        $chatPost->channelId = (string)$agentConnectionThread->externalChannelId;
+        $chatPost->threadId = $agentConnectionThread->externalThreadId ?? null;
+        $chatPost->text = $this->getAgentConnectionsService()->getOwnerFacingText('ownerRequest.confirmationSentAsDirectMessage', 'I sent you the confirmation as a direct message.');
+        try {
+            $slackAdapter->postChatMessage($chatPost);
+        } catch (Throwable $postFailure) {
+            // the card is in the direct message; the missing line is recorded on the connection
+            $this->getAgentConnectionsService()->recordProviderCallFailure($agentConnection, $postFailure, 'direct message note');
+        }
     }
 
     /** The step whose card is `$messageId` and whose token is `$token` (compared in constant time); null when none */

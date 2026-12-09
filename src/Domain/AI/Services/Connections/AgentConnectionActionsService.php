@@ -45,6 +45,7 @@ class AgentConnectionActionsService extends EntitiesService
         $agentConnectionAction->outcomeText = $outcomeText !== null ? mb_substr($outcomeText, 0, 500) : null;
         $agentConnectionAction->agentConnectionApprovalRequestId = $approvalRequestId;
         $agentConnectionAction->agentMandateId = $agentConnectionOperation->coveringMandateId;
+        $agentConnectionAction->accessKind = $agentConnectionOperation->accessKind;
         $agentConnectionAction = $this->persist($agentConnectionAction);
         if ($outcome === AgentConnectionAction::OUTCOME_DONE && in_array($agentConnectionOperation->operation, AgentConnectionAction::OUTWARD_OPERATIONS, true)) {
             $this->recordTargets($agentConnectionAction, $agentConnectionOperation->recipients);

@@ -18,6 +18,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\MailLabelsAgentConnectionAdapter;
 use DDD\Domain\AI\Traits\Connections\GoogleDriveAgentConnectionAdapterTrait;
 use DDD\Domain\AI\Services\Connections\Adapters\GoogleDocumentsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\CopyingDriveAgentConnectionAdapter;
@@ -54,7 +55,7 @@ use DDD\Domain\AI\Traits\Connections\GoogleContactsAgentConnectionAdapterTrait;
  * token EXPIRED; a transient failure of the refresh changes no status.
  */
 #[Exclude]
-class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
+class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements MailLabelsAgentConnectionAdapter, OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
 {
     use GoogleDriveAgentConnectionAdapterTrait;
     use GoogleMailAgentConnectionAdapterTrait;

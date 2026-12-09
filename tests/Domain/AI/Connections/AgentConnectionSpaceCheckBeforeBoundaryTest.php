@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ContinueInPersonalSpaceConversationWidget;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCalendarRangeRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatPostRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatThreadRequestDto;
@@ -75,6 +76,23 @@ class AgentConnectionSpaceCheckBeforeBoundaryTest extends UnitTestCase
         self::assertStringContainsString('only for me', $refusal->getMessage());
         self::assertStringNotContainsString('is outside what', $refusal->getMessage());
         self::assertInstanceOf(ContinueInPersonalSpaceConversationWidget::class, $operationsService->appendedWidgets[0] ?? null);
+    }
+
+    public function testARefusedReadShowsThePermissionRefusalAndKeepsTheContinueButtonAsOneMoreWayOut(): void
+    {
+        $operationsService = $this->buildOperationsService();
+        $operationsService->showsPermissionRefusal = true;
+        $calendarPackage = new SpaceCheckFirstCalendarTestMCPPackage($this->buildConnection(), $operationsService);
+        $calendarRangeRequestDto = new AgentConnectionCalendarRangeRequestDto();
+        $calendarRangeRequestDto->calendarId = 'primary';
+
+        $refusal = $this->catchRefusal(fn () => $calendarPackage->listCalendarEvents($calendarRangeRequestDto, $this->buildCallProvenance('listCalendarEvents')));
+
+        self::assertCount(1, $operationsService->shownRefusalOperations, 'the refusal with its limits and ways out, a read too');
+        self::assertNotContains($operationsService->shownRefusalOperations[0]->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, 'a reading step (the calendar search)');
+        self::assertInstanceOf(ContinueInPersonalSpaceConversationWidget::class, $operationsService->appendedWidgets[0] ?? null, 'the continue button stays');
+        self::assertStringContainsString('shown below as a widget', $refusal->getMessage());
+        self::assertStringContainsString('continues the request in the owner\'s personal space', $refusal->getMessage());
     }
 
     protected function catchRefusal(callable $toolCall): AgentConnectionRefusedException

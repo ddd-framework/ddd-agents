@@ -26,6 +26,15 @@ class DriveRootSpacesAgentConnectionsService extends InMemoryAgentConnectionsSer
     /** @var int[] the spaces the host lets a share keep the whole My Drive as a root in (none: the package's default) */
     public array $myDriveRootShareableAgentSpaceIds = [];
 
+    /** The purpose a test gives a connection (a team drive: TEAM); unset ones read the purpose of their ownership */
+    /** @var array<int, string> */
+    public array $purposesByConnectionId = [];
+
+    public function findPurposeOfConnection(AgentConnection $agentConnection): ?string
+    {
+        return $this->purposesByConnectionId[(int)$agentConnection->id] ?? parent::findPurposeOfConnection($agentConnection);
+    }
+
     protected function mayShareWholeMyDriveRoot(AgentConnection $agentConnection, int $agentSpaceId, int $accountId): bool
     {
         return in_array($agentSpaceId, $this->myDriveRootShareableAgentSpaceIds, true);

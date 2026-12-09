@@ -207,6 +207,33 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         self::assertSame(AgentConnectionThreadMessage::MARKER_STEP_APPROVED, $this->cardsService->answerMessages[0]->marker);
     }
 
+    public function testTheOwnersDirectMessageCardKeepsTheOneStepAboveItsOutcome(): void
+    {
+        $agentStepConfirmation = $this->buildStep(594, 'sendMail', ['connection' => 'Mein Postfach', 'to' => ['tester@example.com'], 'subject' => 'Rechte-Test', 'bodyText' => 'Hallo'], 'Send a mail', 'It reaches tester@example.com.');
+        $chatCard = new AgentStepChatCard();
+        $chatCard->agentConnectionId = 28;
+        $chatCard->isDirectMessage = true;
+        $chatCard->channelId = 'DTESTOWNER';
+        $chatCard->threadId = null;
+        $chatCard->messageId = '1765000000.000594';
+        $chatCard->token = str_repeat('a', 32);
+        $chatCard->action = AgentConnectionStepApprovalSettings::ACTION_APPROVE;
+        $agentStepConfirmation->chatCard = $chatCard;
+        $agentStepConfirmation->status = AgentStepConfirmation::STATUS_EXECUTED;
+        $this->cardsService->addStep($agentStepConfirmation);
+
+        $this->cardsService->updateCardToOutcome($this->buildConnection(), $agentStepConfirmation, '<@UTESTOWNER>', 'button');
+
+        $updateParameters = $this->slackAdapter->findParametersOfMethod('chat.update')[0];
+        self::assertSame('DTESTOWNER', $updateParameters['channel']);
+        self::assertSame('Send this one mail?', $updateParameters['text'], 'the owner\'s card keeps its own title, not the generic one');
+        $cardText = $updateParameters['blocks'][0]['text']['text'];
+        self::assertStringContainsString('*To:* tester@example.com', $cardText);
+        self::assertStringContainsString('*Subject:* Rechte-Test', $cardText);
+        self::assertStringContainsString('>Hallo', $cardText);
+        self::assertSame('context', $updateParameters['blocks'][1]['type'], 'the outcome replaces the buttons');
+    }
+
     public function testCancelDiscardsTheStep(): void
     {
         $agentStepConfirmation = $this->postCardOfStep(594);

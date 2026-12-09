@@ -8,7 +8,7 @@ import {
   AGENT_CONNECTION_CAPABILITY_CONTEXT,
   AGENT_CONNECTION_CAPABILITY_LABEL,
   AGENT_CONNECTION_LEVEL_CONTEXT,
-  AGENT_CONNECTION_LEVEL_LABEL,
+  agentConnectionLevelLabelKeyOf,
   AGENT_CONNECTION_LEVELS,
   agentConnectionLevelRank,
   agentConnectionLevelsWithCeilingsOf,
@@ -163,7 +163,7 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
       notify.submitError(failure);
     }
   };
-  const levelLabel = (level: AgentConnectionLevel) => t(AGENT_CONNECTION_LEVEL_LABEL[level], { context: AGENT_CONNECTION_LEVEL_CONTEXT });
+  const levelLabel = (level: AgentConnectionLevel, capability?: string) => t(agentConnectionLevelLabelKeyOf(level, capability), { context: AGENT_CONNECTION_LEVEL_CONTEXT });
 
   /**
    * "Apply": saves the suggested level alone (`POST level`), or asks Google first when the grant does not cover it
@@ -303,7 +303,7 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
                           disabled={option !== savedLevel && isAboveAllowed(entry.capability, option)}
                           className={option !== savedLevel ? "[&>[data-slot=select-item-indicator]]:hidden" : undefined}
                         >
-                          {levelLabel(option)}
+                          {levelLabel(option, entry.capability)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -311,7 +311,7 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
                   <p className="text-xs text-muted-foreground">{levelHelp(level)}</p>
                   {ceilingOf.get(entry.capability) !== undefined && ceilingOf.get(entry.capability) !== savedLevel && agentConnectionLevelRank(ceilingOf.get(entry.capability) ?? "OFF") < agentConnectionLevelRank(savedLevel) && (
                     <p className="text-xs text-muted-foreground" data-testid="connection-level-ceiling">
-                      {t("At most: %level%", { context: "agent-connection-level-ceiling", replacements: { level: levelLabel(ceilingOf.get(entry.capability) ?? "OFF") } })}
+                      {t("At most: %level%", { context: "agent-connection-level-ceiling", replacements: { level: levelLabel(ceilingOf.get(entry.capability) ?? "OFF", entry.capability) } })}
                     </p>
                   )}
                   {canChooseMain && savedLevel !== "OFF" && (
@@ -330,7 +330,7 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
                   )}
                   {level !== savedLevel && (
                     <p className="text-xs text-muted-foreground" data-testid="connection-level-current">
-                      {t("Current: %level%", { context: "agent-connection-level", replacements: { level: levelLabel(savedLevel) } })}
+                      {t("Current: %level%", { context: "agent-connection-level", replacements: { level: levelLabel(savedLevel, entry.capability) } })}
                     </p>
                   )}
                   {needsConsent(entry.capability, level) && consentNote}
@@ -352,7 +352,7 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
                         </span>
                       </p>
                       <p className="text-xs text-muted-foreground">{levelHelp(rowSuggestion.level)}</p>
-                      <p className="text-xs text-muted-foreground">{t("Current: %level%", { context: "agent-connection-level", replacements: { level: levelLabel(savedLevel) } })}</p>
+                      <p className="text-xs text-muted-foreground">{t("Current: %level%", { context: "agent-connection-level", replacements: { level: levelLabel(savedLevel, entry.capability) } })}</p>
                       {needsConsent(rowSuggestion.capability, rowSuggestion.level) && consentNote}
                       <Button type="button" size="sm" onClick={() => void applySuggestion()} disabled={!writesAllowed || isPending} data-testid="connection-level-suggestion-apply">
                         {needsConsent(rowSuggestion.capability, rowSuggestion.level) ? t("Apply and ask Google", { context: "agent-connection-suggestion" }) : t("Apply", { context: "agent-connection-suggestion" })}

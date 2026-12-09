@@ -9,7 +9,7 @@ import {
   AGENT_CONNECTION_CAPABILITY_CONTEXT,
   AGENT_CONNECTION_CAPABILITY_LABEL,
   AGENT_CONNECTION_LEVEL_CONTEXT,
-  AGENT_CONNECTION_LEVEL_LABEL,
+  agentConnectionLevelLabelKeyOf,
   AGENT_CONNECTION_OWNER_ONLY_LABEL,
   AGENT_CONNECTION_STATUS,
   AGENT_CONNECTION_VISIBILITY_CONTEXT,
@@ -70,10 +70,10 @@ export const CapabilityLevelChips = ({ provider, levels, compact = false, classN
     <ul className={cn("flex flex-wrap gap-1.5", className)} aria-label={t("Levels", { context: "agent-connection" })}>
       {levels.map((entry) => {
         const capabilityLabel = t(AGENT_CONNECTION_CAPABILITY_LABEL[entry.capability], { context: AGENT_CONNECTION_CAPABILITY_CONTEXT });
-        const levelLabel = t(AGENT_CONNECTION_LEVEL_LABEL[entry.level], { context: AGENT_CONNECTION_LEVEL_CONTEXT });
+        const levelLabel = t(agentConnectionLevelLabelKeyOf(entry.level, entry.capability), { context: AGENT_CONNECTION_LEVEL_CONTEXT });
         const ceilingNote =
           entry.ceiling !== undefined && entry.ceiling !== entry.level
-            ? ` ${t("At most: %level%", { context: "agent-connection-level-ceiling", replacements: { level: t(AGENT_CONNECTION_LEVEL_LABEL[entry.ceiling], { context: AGENT_CONNECTION_LEVEL_CONTEXT }) } })}`
+            ? ` ${t("At most: %level%", { context: "agent-connection-level-ceiling", replacements: { level: t(agentConnectionLevelLabelKeyOf(entry.ceiling, entry.capability), { context: AGENT_CONNECTION_LEVEL_CONTEXT }) } })}`
             : "";
         return (
           <li

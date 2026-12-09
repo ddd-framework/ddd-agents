@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatUploads;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatFileDownload;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatButton;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatButtons;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbounds;
@@ -121,6 +122,9 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
 
     /** @var string The event type a dropped delivery is named by when its signed body is no JSON object */
     public const string UNPARSEABLE_PAYLOAD_TYPE = 'unparseable';
+
+    /** @var string The prefix of the option of a permission card's button (`permission:<token>:<option>` arrives as `P_<option>`) */
+    public const string PERMISSION_OPTION_PREFIX = 'P_';
 
     /** @var string[] The channel types whose messages are delivered to the core (public and private channels) */
     public const array READ_CHANNEL_TYPES = ['channel', 'group'];
@@ -626,9 +630,17 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $approvalActionCount = 0;
             foreach ($payload['actions'] ?? [] as $action) {
                 $actionValue = (string)($action['value'] ?? '');
-                if (!preg_match('/^approval:([0-9a-f]{32}):([A-Z_]{1,20})$/', $actionValue, $matches)) {
+                if (($action['url'] ?? null) !== null && $actionValue === '') {
+                    // a link button (a permission card's "Why?"): Slack opens the link and reports the click; nothing to do
+                    $approvalActionCount++;
                     continue;
                 }
+                // `approval:<token>:<option>` (an approval request, a step card) or `permission:<token>:<option>` (a
+                // permission card, since the permissions release: its option arrives with the prefix P_)
+                if (!preg_match('/^(approval|permission):([0-9a-f]{32}):([A-Z_]{1,20})$/', $actionValue, $actionMatches)) {
+                    continue;
+                }
+                $matches = [$actionMatches[0], $actionMatches[2], ($actionMatches[1] === 'permission' ? static::PERMISSION_OPTION_PREFIX : '') . $actionMatches[3]];
                 // the dedup key: Slack's trigger id, else the action's own timestamp; a click without either is dropped
                 $deliveryKey = (string)($payload['trigger_id'] ?? ($action['action_ts'] ?? ''));
                 if ($deliveryKey === '') {
@@ -1082,21 +1094,76 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
     {
         $elements = [];
         foreach ($chatPost->buttons?->getElements() ?? [] as $chatButton) {
-            $element = [
-                'type' => 'button',
-                'text' => ['type' => 'plain_text', 'text' => mb_substr($chatButton->label, 0, 75)],
-                'value' => $chatButton->actionValue,
-                'action_id' => substr(hash('sha256', $chatButton->actionValue), 0, 32),
-            ];
-            if (in_array($chatButton->style, ['primary', 'danger'], true)) {
-                $element['style'] = $chatButton->style;
-            }
-            $elements[] = $element;
+            $elements[] = static::buildButtonElement($chatButton);
         }
         return [
             ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => mb_substr(static::escapeTextAsMrkdwn($chatPost->text, null, $chatPost->labelledLinkUrls), 0, 3000)]],
             ['type' => 'actions', 'elements' => $elements],
         ];
+    }
+
+    /**
+     * One Block Kit button: its value and an action id derived from it; a link button (`url`, https only) has no value
+     * and its action id from the link. Since the permissions release.
+     *
+     * @return array<string, mixed>
+     */
+    public static function buildButtonElement(AgentConnectionChatButton $chatButton): array
+    {
+        $element = ['type' => 'button', 'text' => ['type' => 'plain_text', 'text' => mb_substr($chatButton->label, 0, 75)]];
+        if ($chatButton->url !== null && str_starts_with($chatButton->url, 'https://')) {
+            $element['url'] = mb_substr($chatButton->url, 0, 3000);
+            $element['action_id'] = 'link-' . substr(hash('sha256', $chatButton->url), 0, 27);
+        } else {
+            $element['value'] = $chatButton->actionValue;
+            $element['action_id'] = substr(hash('sha256', $chatButton->actionValue), 0, 32);
+        }
+        if (in_array($chatButton->style, ['primary', 'danger'], true)) {
+            $element['style'] = $chatButton->style;
+        }
+        return $element;
+    }
+
+    /**
+     * Posts (or with `$replacesMessageId` updates in place) a message of ready Block Kit blocks; `$fallbackText` is the
+     * plain text of notifications. The caller builds and escapes the blocks. Since the permissions release.
+     *
+     * @param array<int, array<string, mixed>> $blocks
+     */
+    public function postBlocks(string $channelId, ?string $threadId, array $blocks, string $fallbackText, ?string $replacesMessageId = null): AgentConnectionSendResult
+    {
+        $parameters = ['channel' => $channelId, 'text' => static::escapeText(mb_substr($fallbackText, 0, 300)), 'unfurl_links' => false, 'unfurl_media' => false, 'blocks' => $blocks];
+        if ($replacesMessageId !== null) {
+            $parameters['ts'] = $replacesMessageId;
+            $answer = $this->callApi('chat.update', $parameters);
+        } else {
+            if ($threadId !== null) {
+                $parameters['thread_ts'] = $threadId;
+            }
+            $answer = $this->callApi('chat.postMessage', $parameters);
+        }
+        $sendResult = new AgentConnectionSendResult();
+        $sendResult->externalId = (string)($answer['ts'] ?? ($replacesMessageId ?? ''));
+        $sendResult->channelId = (string)($answer['channel'] ?? $channelId);
+        $sendResult->threadId = $threadId ?? $sendResult->externalId;
+        return $sendResult;
+    }
+
+    /**
+     * A message of ready Block Kit blocks only one person sees (`chat.postEphemeral`): an offer with buttons for the
+     * owner alone. Returns the ephemeral message's `ts` (a click names it), empty when Slack names none. Since the
+     * permissions release.
+     *
+     * @param array<int, array<string, mixed>> $blocks
+     */
+    public function postEphemeralBlocks(string $channelId, ?string $threadId, string $externalUserId, array $blocks, string $fallbackText): string
+    {
+        $parameters = ['channel' => $channelId, 'user' => $externalUserId, 'text' => static::escapeText(mb_substr($fallbackText, 0, 300)), 'blocks' => $blocks];
+        if ($threadId !== null) {
+            $parameters['thread_ts'] = $threadId;
+        }
+        $answer = $this->callApi('chat.postEphemeral', $parameters);
+        return (string)($answer['message_ts'] ?? '');
     }
 
     /** @param array<string, mixed> $parameters @return array<string, mixed> */

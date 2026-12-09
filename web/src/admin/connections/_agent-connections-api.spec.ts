@@ -87,6 +87,63 @@ describe("buildAgentConnectionsRequests", () => {
   });
 });
 
+describe("the permission requests", () => {
+  const base = "/api/admin/agent-connections/connections";
+
+  it("reads the profiles, one profile, the explanation of a cell and the ceilings", () => {
+    expect(requests.permissions()).toEqual({ url: `${base}/permissions` });
+    expect(requests.permissions({ connectionIds: [] })).toEqual({ url: `${base}/permissions` });
+    expect(requests.permissions({ connectionIds: [1, 2] })).toEqual({ url: `${base}/permissions?connectionIds=1%2C2` });
+    expect(requests.permissionProfile({ connectionId: 12 })).toEqual({ url: `${base}/12/profile` });
+    expect(requests.explainPermission({ connectionId: 12, capability: "MAIL", placeKey: "space-5" })).toEqual({ url: `${base}/12/explain?capability=MAIL&placeKey=space-5` });
+    expect(requests.explainPermission({ connectionId: 12, capability: "MAIL", placeKey: "owner", neededLevel: "SEND_WITH_APPROVAL" })).toEqual({ url: `${base}/12/explain?capability=MAIL&placeKey=owner&neededLevel=SEND_WITH_APPROVAL` });
+    expect(requests.ceilings()).toEqual({ url: `${base}/ceilings` });
+  });
+
+  it("previews and sets the purpose with only the accepted lines", () => {
+    expect(requests.purposePreview({ connectionId: 12, purpose: "TEAM" })).toEqual({ url: `${base}/12/purpose/preview?purpose=TEAM` });
+    expect(requests.setPurpose({ connectionId: 12, purpose: "TEAM", acceptedLineKeys: ["LEVEL:MAIL:"] })).toEqual({
+      url: `${base}/12/purpose`,
+      method: "POST",
+      body: { purpose: "TEAM", acceptedLineKeys: ["LEVEL:MAIL:"], keepReleases: false },
+    });
+  });
+
+  it("previews and sets the level of a place, the approver and the owner's per-request path", () => {
+    expect(requests.placeLevelPreview({ connectionId: 12, placeKey: "space-5", capability: "FILES", level: "FOLLOWS_CONNECTION" })).toEqual({
+      url: `${base}/12/placeLevel/preview?placeKey=space-5&capability=FILES&level=FOLLOWS_CONNECTION`,
+    });
+    expect(requests.setPlaceLevel({ connectionId: 12, placeKey: "space-5", capability: "FILES", level: "READ" })).toEqual({ url: `${base}/12/placeLevel`, method: "POST", body: { placeKey: "space-5", capability: "FILES", level: "READ" } });
+    expect(requests.setApprover({ connectionId: 12, approverRule: "ASKER" })).toEqual({ url: `${base}/12/approver`, method: "POST", body: { approverRule: "ASKER" } });
+    expect(requests.setOwnerRequest({ connectionId: 12, isAllowed: false })).toEqual({ url: `${base}/12/ownerRequest`, method: "POST", body: { isAllowed: false } });
+  });
+
+  it("reads the history with only the filters that have a value and reverts one entry", () => {
+    expect(requests.permissionChanges()).toEqual({ url: `${base}/permissionChanges` });
+    expect(requests.permissionChanges({ connectionId: 12, kinds: ["LEVEL", "RELEASE"], capability: "MAIL", agentSpaceId: 5, withoutRefusals: true, limit: 50, offset: 0 })).toEqual({
+      url: `${base}/permissionChanges?connectionId=12&kinds=LEVEL%2CRELEASE&capability=MAIL&agentSpaceId=5&withoutRefusals=1&limit=50`,
+    });
+    expect(requests.revertPermissionChange({ permissionChangeId: 81 })).toEqual({ url: `${base}/permissionChanges/81/revert`, method: "POST" });
+    // since the permissions release: the history's time range and person, its CSV export, presets, choice, read boundary
+    expect(requests.permissionChanges({ since: "2030-11-09", until: "2030-12-09", accountId: 7 })).toEqual({ url: `${base}/permissionChanges?since=2030-11-09&until=2030-12-09&accountId=7` });
+    expect(requests.exportPermissionChanges({ connectionId: 12, since: "2030-11-09", limit: 50 })).toEqual({ url: `${base}/permissionChanges/export?connectionId=12&since=2030-11-09`, method: "GET", responseHandler: "text" });
+    expect(requests.presets()).toEqual({ url: `${base}/presets` });
+    expect(requests.connectionChoice({ agentSpaceId: 5 })).toEqual({ url: `${base}/choice?agentSpaceId=5` });
+    expect(requests.connectionChoice()).toEqual({ url: `${base}/choice` });
+    expect(requests.readBoundaryChoices({ connectionId: 12, capability: "MAIL" })).toEqual({ url: `${base}/12/readBoundary/choices?capability=MAIL` });
+    expect(requests.setReadBoundary({ connectionId: 12, placeKey: "owner", capability: "MAIL", values: ["INBOX"] })).toEqual({ url: `${base}/12/readBoundary`, method: "POST", body: { placeKey: "owner", capability: "MAIL", values: ["INBOX"] } });
+  });
+
+  it("refreshes profiles and history after every permission write, the list and the connection after a purpose", () => {
+    const definitions = agentConnectionsEndpointDefinitions("/api/admin/agent-connections") as Record<string, { kind: string; providesTags?: unknown; invalidatesTags?: unknown }>;
+    for (const name of ["SetPurpose", "SetPlaceLevel", "SetApprover", "SetOwnerRequest", "RevertPermissionChange", "SetReadBoundary", "SetLevel", "Disconnect"]) {
+      expect(definitions[`adminUiAgentConnection${name}`]?.invalidatesTags).toEqual(expect.arrayContaining([{ type: "AdminUiAgentConnections", id: "PERMISSIONS" }, { type: "AdminUiAgentConnections", id: "PERMISSION_HISTORY" }]));
+    }
+    expect(definitions.adminUiAgentConnectionSetPurpose?.invalidatesTags).toEqual(expect.arrayContaining([{ type: "AdminUiAgentConnections", id: "LIST" }, { type: "AdminUiAgentConnections", id: "DETAIL" }]));
+    expect(definitions.adminUiAgentConnectionPermissionChanges?.providesTags).toEqual([{ type: "AdminUiAgentConnections", id: "PERMISSION_HISTORY" }]);
+  });
+});
+
 describe("agentConnectionsEndpointDefinitions", () => {
   it("defines one operation per route, queries for the reads only", () => {
     const definitions = agentConnectionsEndpointDefinitions("/api/admin/agent-connections");
@@ -95,22 +152,32 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnection",
       "adminUiAgentConnectionApprovals",
       "adminUiAgentConnectionAddressChoices",
+      "adminUiAgentConnectionCeilings",
       "adminUiAgentConnectionChatActivity",
       "adminUiAgentConnectionChatChannelConversations",
       "adminUiAgentConnectionChatConversation",
       "adminUiAgentConnectionChatConversations",
       "adminUiAgentConnectionChatRealtimeToken",
       "adminUiAgentConnectionChatStepConfirmation",
+      "adminUiAgentConnectionChoice",
       "adminUiAgentConnectionDriveItems",
       "adminUiAgentConnectionDriveRootReleases",
       "adminUiAgentConnectionDriveRoots",
       "adminUiAgentConnectionMailSignatures",
+      "adminUiAgentConnectionPermissionChanges",
+      "adminUiAgentConnectionPermissionExplanation",
+      "adminUiAgentConnectionPermissionProfile",
+      "adminUiAgentConnectionPermissions",
+      "adminUiAgentConnectionPlaceLevelPreview",
+      "adminUiAgentConnectionPresets",
+      "adminUiAgentConnectionPurposePreview",
+      "adminUiAgentConnectionReadBoundaryChoices",
       "adminUiAgentConnectionSearchDriveItems",
       "adminUiAgentConnectionSlackChannels",
       "adminUiAgentConnectionSlackUsers",
       "adminUiAgentConnections",
     ].sort());
-    expect(Object.keys(definitions)).toHaveLength(47);
+    expect(Object.keys(definitions)).toHaveLength(64);
   });
 
   it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {

@@ -87,6 +87,24 @@ class DBAgentConnectionModel extends DoctrineModel
 	#[ORM\Column(type: 'datetime')]
 	public ?DateTime $lastUsedAt;
 
+	#[ORM\Column(type: 'string')]
+	public ?string $purpose;
+
+	#[ORM\Column(type: 'datetime')]
+	public ?DateTime $purposeConfirmedAt;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $purposeConfirmedByAccountId;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $approverRule;
+
+	#[ORM\Column(type: 'boolean')]
+	public ?bool $ownerRequestAllowed;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $presetPurpose;
+
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column(type: 'integer')]

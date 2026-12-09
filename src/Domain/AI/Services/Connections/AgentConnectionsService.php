@@ -6,6 +6,9 @@ namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
+use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPurposePreset;
+use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPurposeBackfill;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeiling;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityLevel;
@@ -196,6 +199,16 @@ class AgentConnectionsService extends EntitiesService
                 || !$this->isConversationSharedWithOthers($agentConnectionReach->aIConversationId, $agentConnection))) {
             return AgentConnectionAccess::asOwner();
         }
+        // the owner's explicit request for ONE creating or sending step (no release): only the owner of a personal
+        // connection, only the connection the call named, only with the switch on (mayUseOnOwnerRequest())
+        if ($agentConnectionReach->ownerRequestedConnectionId !== null && isset($agentConnection->id)
+            && $agentConnectionReach->ownerRequestedConnectionId === (int)$agentConnection->id
+            && ($capability === null || $capability === $agentConnectionReach->ownerRequestedCapability)
+            && $agentConnectionReach->ownerRequestedCapability !== null && $agentConnectionReach->ownerRequestedOperation !== null
+            && $this->mayUseOnOwnerRequest($agentConnection, $agentConnectionReach->ownerRequestedCapability, $agentConnectionReach->ownerRequestedOperation, $agentConnectionReach, $accountId)
+        ) {
+            return AgentConnectionAccess::asOwnerRequest($agentConnectionReach->ownerRequestedCapability, $agentConnectionReach->ownerRequestedOperation);
+        }
         $bestAccess = null;
         $candidateReleases = [];
         foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
@@ -333,7 +346,220 @@ class AgentConnectionsService extends EntitiesService
             }
         }
         $level = AgentConnectionPermission::lowerLevel($level, $this->findHighestAllowedLevel($agentConnection, $capability));
-        return AgentConnectionPermission::lowerLevel($level, $agentConnectionAccess->getCeiling($capability));
+        $level = AgentConnectionPermission::lowerLevel($level, $agentConnectionAccess->getCeiling($capability));
+        // "SEND_BY_RULE" is never offered for a personal account in a space: through a
+        // release it holds at most "… with approval", whatever ceiling a release stored
+        if ($agentConnectionAccess->kind === AgentConnectionAccess::KIND_RELEASE && $this->findPurposeOfConnection($agentConnection) === AgentConnection::PURPOSE_PERSONAL) {
+            $level = AgentConnectionPermission::lowerLevel($level, static::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE);
+        }
+        return $level;
+    }
+
+    /** @var string The highest level a personal connection holds in a space (never "SEND_BY_RULE") */
+    public const string HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE = AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL;
+
+    // ---- purpose, approver rule, the owner's request (the permissions release) ----
+
+    /**
+     * What the connection is for: its stored purpose; a row without one (a row of before, or a host before the DDL)
+     * reads the purpose its ownership stands for (ACCOUNT_GRANTED PERSONAL, AGENT_OWNED AGENT), so nothing depends on
+     * the data step. Null only for a new connection that waits for its person's choice ({@see isPurposeChoicePending()}).
+     */
+    public function findPurposeOfConnection(AgentConnection $agentConnection): ?string
+    {
+        if ($this->isPurposeChoicePending($agentConnection)) {
+            return null;
+        }
+        $storedPurpose = $this->getPermissionsSchemaService()->hasConnectionPermissionColumns() ? $agentConnection->purpose : null;
+        if ($storedPurpose !== null && in_array($storedPurpose, AgentConnection::PURPOSES, true)) {
+            return $storedPurpose;
+        }
+        return static::findPurposeOfOwnership($agentConnection);
+    }
+
+    /** The purpose a connection's ownership stands for: AGENT_OWNED AGENT, else PERSONAL (a row without a stored purpose) */
+    public static function findPurposeOfOwnership(AgentConnection $agentConnection): string
+    {
+        return $agentConnection->isAgentOwned() ? AgentConnection::PURPOSE_AGENT : AgentConnection::PURPOSE_PERSONAL;
+    }
+
+    /** Whether a person confirmed the purpose (before the DDL: never; the screens show "not sorted yet") */
+    public function isPurposeConfirmed(AgentConnection $agentConnection): bool
+    {
+        return $this->getPermissionsSchemaService()->hasConnectionPermissionColumns() && $agentConnection->purposeConfirmedAt !== null;
+    }
+
+    /** Whether the connection stores its own approver rule (else the purpose's default holds) */
+    public function hasStoredApproverRule(AgentConnection $agentConnection): bool
+    {
+        return $this->getPermissionsSchemaService()->hasConnectionPermissionColumns() && $agentConnection->approverRule !== null;
+    }
+
+    /** The purpose whose preset the connection last took; null when none (a connection of before) */
+    public function findPresetPurposeOfConnection(AgentConnection $agentConnection): ?string
+    {
+        return $this->getPermissionsSchemaService()->hasConnectionPermissionColumns() ? $agentConnection->presetPurpose : null;
+    }
+
+    /**
+     * HOST HOOK: the name of an account as the permission screens show it (the owner of a connection, the person who
+     * changed something). Default: "Account #<id>". Since the permissions release.
+     */
+    public function describeAccount(int $accountId): string
+    {
+        return 'Account #' . $accountId;
+    }
+
+    /**
+     * Whether nobody chose the purpose of a new connection yet ({@see AgentConnection::PURPOSE_PENDING}): it is not used
+     * until a person does. A row of before (no stored purpose) is never pending.
+     */
+    public function isPurposeChoicePending(AgentConnection $agentConnection): bool
+    {
+        return $this->getPermissionsSchemaService()->hasConnectionPermissionColumns() && $agentConnection->purpose === AgentConnection::PURPOSE_PENDING;
+    }
+
+    /** Who approves a step another person asked for: the stored rule, else the purpose's default */
+    public function findApproverRuleOfConnection(AgentConnection $agentConnection): string
+    {
+        $approverRule = $this->getPermissionsSchemaService()->hasConnectionPermissionColumns() ? $agentConnection->approverRule : null;
+        if ($approverRule !== null && in_array($approverRule, AgentConnection::APPROVER_RULES, true)) {
+            return $approverRule;
+        }
+        $purpose = $this->findPurposeOfConnection($agentConnection) ?? AgentConnection::PURPOSE_PERSONAL;
+        return AgentConnectionsConfiguration::current()->getPurposePreset($purpose)->approverRule;
+    }
+
+    /** Whether the switch "on your explicit request" is on: only a personal connection; null = the preset's default */
+    public function isOwnerRequestAllowed(AgentConnection $agentConnection): bool
+    {
+        if ($agentConnection->isAgentOwned() || $agentConnection->accountId === null || $this->findPurposeOfConnection($agentConnection) !== AgentConnection::PURPOSE_PERSONAL) {
+            return false;
+        }
+        $storedSwitch = $this->getPermissionsSchemaService()->hasConnectionPermissionColumns() ? $agentConnection->ownerRequestAllowed : null;
+        return $storedSwitch ?? AgentConnectionsConfiguration::current()->getPurposePreset(AgentConnection::PURPOSE_PERSONAL)->ownerRequestAllowed;
+    }
+
+    /**
+     * Host hook: whether the owner's explicit request may use the connection for one `$operation` of `$capability`
+     * here (no release). Default: a personal connection, the acting account owns it, the switch is on, the operation
+     * creates or sends something new. A host forbids the path or narrows it (a capability, a space) in its subclass.
+     */
+    public function mayUseOnOwnerRequest(AgentConnection $agentConnection, string $capability, string $operation, AgentConnectionReach $agentConnectionReach, int $accountId): bool
+    {
+        return !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null && (int)$agentConnection->accountId === $accountId
+            && in_array($operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)
+            && $this->isOwnerRequestAllowed($agentConnection);
+    }
+
+    /**
+     * Another connection with the purpose AGENT that `$accountId` reaches in this reach at `$neededLevel` or more for
+     * `$capability` (the way out a refusal names first); null when there is none
+     */
+    public function findAgentConnectionThatMay(AgentConnection $refusedConnection, string $capability, string $neededLevel, int $accountId, AgentConnectionReach $agentConnectionReach): ?AgentConnection
+    {
+        foreach ($this->findUsableConnectionsOfAccount($accountId, $agentConnectionReach)->getElements() as $candidateConnection) {
+            if ((int)$candidateConnection->id === (int)$refusedConnection->id || $candidateConnection->status !== AgentConnection::STATUS_CONNECTED
+                || $this->findPurposeOfConnection($candidateConnection) !== AgentConnection::PURPOSE_AGENT) {
+                continue;
+            }
+            if (AgentConnectionPermission::rankOfLevel($this->getEffectiveLevel($candidateConnection, $capability, $accountId, $agentConnectionReach)) >= AgentConnectionPermission::rankOfLevel($neededLevel)) {
+                return $candidateConnection;
+            }
+        }
+        return null;
+    }
+
+    /** @var string The trigger the next history entries of this service carry (a caller sets it around its change) */
+    protected string $permissionChangeTrigger = AgentConnectionPermissionChange::TRIGGER_SETTINGS;
+
+    /** While true, a revoke is part of a replaced release (the release writes its own history entries) */
+    protected bool $isReplacingRelease = false;
+
+    /** Sets the trigger of the history entries of the changes that follow; returns the previous one (to restore) */
+    public function usePermissionChangeTrigger(string $trigger): string
+    {
+        $previousTrigger = $this->permissionChangeTrigger;
+        $this->permissionChangeTrigger = $trigger;
+        return $previousTrigger;
+    }
+
+    public function getPermissionChangeTrigger(): string
+    {
+        return $this->permissionChangeTrigger;
+    }
+
+    protected function recordPermissionChange(AgentConnection $agentConnection, string $kind, ?string $capability, ?int $agentSpaceId, ?string $fromValue, ?string $toValue, ?int $changedByAccountId, ?string $note = null, bool $hasEffect = true): void
+    {
+        $this->getPermissionChangesService()->recordChange($agentConnection, $kind, $capability, $agentSpaceId, $fromValue, $toValue, $this->permissionChangeTrigger, $changedByAccountId, $note, $hasEffect);
+    }
+
+    /** The value of a release's capability in the history: OFF, FOLLOWS_CONNECTION or the stored ceiling */
+    public static function describeReleaseValue(?AgentConnectionRelease $agentConnectionRelease, string $capability): string
+    {
+        if ($agentConnectionRelease === null) {
+            return AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED;
+        }
+        $ceiling = $agentConnectionRelease->getCeilingOfCapability($capability);
+        return $ceiling === AgentConnectionRelease::CEILING_AS_CONNECTION ? AgentConnectionPermissionChangesService::VALUE_FOLLOWS_CONNECTION : $ceiling;
+    }
+
+    /**
+     * The main connection after a release: a connection with the purpose AGENT becomes the main one
+     * of every capability it is released for in the space, unless another AGENT connection already is; a TEAM
+     * connection only where no main exists and no AGENT connection is released for the capability. A personal
+     * connection never becomes main by itself.
+     */
+    protected function applyMainRuleOfPurposeAfterRelease(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease, int $changedByAccountId): void
+    {
+        $purpose = $this->findPurposeOfConnection($agentConnection);
+        if ($purpose === null || $agentConnectionRelease->agentSpaceId === null) {
+            return;
+        }
+        $becomesMain = AgentConnectionsConfiguration::current()->getPurposePreset($purpose)->becomesMain;
+        if ($becomesMain === AgentConnectionPurposePreset::MAIN_NEVER || $purpose === AgentConnection::PURPOSE_PERSONAL) {
+            return;
+        }
+        $agentSpaceId = (int)$agentConnectionRelease->agentSpaceId;
+        foreach (($agentConnectionRelease->capabilityCeilings ?? null)?->getElements() ?? [] as $capabilityCeiling) {
+            $capability = (string)$capabilityCeiling->capability;
+            if ($capabilityCeiling->level === AgentConnectionPermission::LEVEL_OFF || $agentConnectionRelease->isMainForCapability($capability)) {
+                continue;
+            }
+            $currentMainIsAgent = false;
+            $hasMain = false;
+            $agentReleasedHere = false;
+            foreach ($this->findActiveReleasesToAgentSpace($agentSpaceId)->getElements() as $otherRelease) {
+                if ((int)$otherRelease->agentConnectionId === (int)$agentConnection->id || $otherRelease->getCeilingOfCapability($capability) === AgentConnectionPermission::LEVEL_OFF) {
+                    continue;
+                }
+                $otherConnection = $this->findIgnoringRights((int)$otherRelease->agentConnectionId);
+                $otherIsAgent = $otherConnection !== null && $this->findPurposeOfConnection($otherConnection) === AgentConnection::PURPOSE_AGENT;
+                $agentReleasedHere = $agentReleasedHere || $otherIsAgent;
+                if ($otherRelease->isMainForCapability($capability)) {
+                    $hasMain = true;
+                    $currentMainIsAgent = $otherIsAgent;
+                }
+            }
+            $makeMain = $becomesMain === AgentConnectionPurposePreset::MAIN_ALWAYS ? !$currentMainIsAgent : (!$hasMain && !$agentReleasedHere);
+            if ($makeMain) {
+                $this->setMainConnectionOfAgentSpace($agentConnection, $agentSpaceId, $capability, true, $changedByAccountId);
+            }
+        }
+    }
+
+    protected function getPermissionsSchemaService(): AgentConnectionPermissionsSchemaService
+    {
+        /** @var AgentConnectionPermissionsSchemaService $permissionsSchemaService */
+        $permissionsSchemaService = DDDService::instance()->getService(AgentConnectionPermissionsSchemaService::class);
+        return $permissionsSchemaService;
+    }
+
+    protected function getPermissionChangesService(): AgentConnectionPermissionChangesService
+    {
+        /** @var AgentConnectionPermissionChangesService $permissionChangesService */
+        $permissionChangesService = DDDService::instance()->getService(AgentConnectionPermissionChangesService::class);
+        return $permissionChangesService;
     }
 
     /**
@@ -553,12 +779,31 @@ class AgentConnectionsService extends EntitiesService
             }
         }
         $cappedCeilings = $cappedCeilings->withMainCapabilitiesOf($previousCeilings);
-        $this->revokeReleases($agentConnection, $changedByAccountId, $agentSpaceId);
+        $previousRelease = null;
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $activeRelease) {
+            if ((int)$activeRelease->agentSpaceId === $agentSpaceId && !$activeRelease->isDriveRootsOnly()) {
+                $previousRelease = $activeRelease;
+            }
+        }
+        $this->isReplacingRelease = true;
+        try {
+            $this->revokeReleases($agentConnection, $changedByAccountId, $agentSpaceId);
+        } finally {
+            $this->isReplacingRelease = false;
+        }
         $agentConnectionRelease = $this->createRelease($agentConnection, $agentSpaceId, $cappedCeilings, $changedByAccountId);
         if ($normalizedReleaseScopeBoundaries !== null) {
             $agentConnectionRelease->scopeBoundaries = $normalizedReleaseScopeBoundaries;
             $this->persistRelease($agentConnectionRelease);
         }
+        foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
+            $fromValue = static::describeReleaseValue($previousRelease, $capability);
+            $toValue = static::describeReleaseValue($agentConnectionRelease, $capability);
+            if ($fromValue !== $toValue) {
+                $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_RELEASE, $capability, $agentSpaceId, $fromValue, $toValue, $changedByAccountId);
+            }
+        }
+        $this->applyMainRuleOfPurposeAfterRelease($agentConnection, $agentConnectionRelease, $changedByAccountId);
         return $agentConnectionRelease;
     }
 
@@ -973,6 +1218,23 @@ class AgentConnectionsService extends EntitiesService
                 $agentConnectionRelease->revokedByAccountId = $revokedByAccountId;
                 $this->persistRelease($agentConnectionRelease);
                 $revokedCount++;
+                if ($this->isReplacingRelease) {
+                    continue;
+                }
+                foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
+                    $fromValue = static::describeReleaseValue($agentConnectionRelease, $capability);
+                    if ($fromValue !== AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED) {
+                        $this->recordPermissionChange(
+                            $agentConnection,
+                            $agentConnectionRelease->isDriveRootsOnly() ? AgentConnectionPermissionChange::KIND_FOLDER_RELEASE : AgentConnectionPermissionChange::KIND_RELEASE,
+                            $capability,
+                            $agentConnectionRelease->agentSpaceId !== null ? (int)$agentConnectionRelease->agentSpaceId : null,
+                            $fromValue,
+                            AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED,
+                            $revokedByAccountId
+                        );
+                    }
+                }
             }
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
@@ -1272,6 +1534,24 @@ class AgentConnectionsService extends EntitiesService
         }
     }
 
+    /**
+     * HOST HOOK: the name of an agent space as the permission screens show it ("Team space"); default "Space #<id>".
+     * Since the permissions release.
+     */
+    public function describeAgentSpace(int $agentSpaceId): string
+    {
+        return 'Space #' . $agentSpaceId;
+    }
+
+    /**
+     * HOST HOOK: who works in an agent space, in one short line for the permission screens ("all admins, Slack
+     * channels inherit"); null = nothing to say. Since the permissions release.
+     */
+    public function describeAgentSpaceMembers(int $agentSpaceId): ?string
+    {
+        return null;
+    }
+
     /** HOST HOOK. Whether `$accountId` is a member of the space: the ONLY gate of a release. Default: no (fail closed). */
     public function isAccountMemberOfAgentSpace(int $accountId, int $agentSpaceId): bool
     {
@@ -1305,10 +1585,14 @@ class AgentConnectionsService extends EntitiesService
      *
      * @throws AgentConnectionRefusedException none, unknown, or several and none named
      */
-    public function resolveConnectionForCapability(AgentConnections $usableConnections, string $capability, ?string $connectionReference, ?int $agentSpaceId = null): AgentConnection
+    public function resolveConnectionForCapability(AgentConnections $usableConnections, string $capability, ?string $connectionReference, ?int $agentSpaceId = null, ?int $actingAccountId = null, ?AgentConnectionReach $agentConnectionReach = null): AgentConnection
     {
         $offeringConnections = [];
         foreach ($usableConnections->getElements() as $agentConnection) {
+            // a connection nobody sorted yet is not used (its person chooses what it is for first)
+            if ($this->isPurposeChoicePending($agentConnection)) {
+                continue;
+            }
             foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
                 if ($agentConnectionPermission->capability === $capability && $agentConnectionPermission->level !== AgentConnectionPermission::LEVEL_OFF) {
                     $offeringConnections[] = $agentConnection;
@@ -1340,6 +1624,17 @@ class AgentConnectionsService extends EntitiesService
                 throw new AgentConnectionRefusedException("Several $capability connections are named \"$connectionReference\"; name one by its id: " . static::describeConnectionChoices(...$matchingConnections) . '.');
             }
             throw new AgentConnectionRefusedException("No $capability connection is named \"$connectionReference\". Available: " . static::describeConnectionChoices(...$offeringConnections) . '.');
+        }
+        // without a name: never silently a connection the account does not reach here (a personal one in a conversation
+        // others read) while another one does; the named one goes through the gate as it is
+        if ($actingAccountId !== null && $agentConnectionReach !== null && count($offeringConnections) > 1) {
+            $reachableConnections = array_values(array_filter(
+                $offeringConnections,
+                fn(AgentConnection $offeringConnection): bool => $this->getAccessOfAccount($offeringConnection, $actingAccountId, $agentConnectionReach, $capability) !== null
+            ));
+            if ($reachableConnections !== []) {
+                $offeringConnections = $reachableConnections;
+            }
         }
         if (count($offeringConnections) === 1) {
             return $offeringConnections[0];
@@ -1538,6 +1833,7 @@ class AgentConnectionsService extends EntitiesService
         }
         $spaceRelease->capabilityCeilings = ($spaceRelease->capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->withMainCapability($capability, $isMain);
         $this->persistRelease($spaceRelease);
+        $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_MAIN_CONNECTION, $capability, $agentSpaceId, $isMain ? 'NO' : 'YES', $isMain ? 'YES' : 'NO', $changedByAccountId);
         $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, $changedByAccountId, sprintf(
             '%s main connection for %s in space %d',
             $isMain ? 'made the' : 'no longer the',
@@ -1626,6 +1922,17 @@ class AgentConnectionsService extends EntitiesService
         $agentConnection->displayName = $displayName !== null && trim($displayName) !== '' ? mb_substr(trim($displayName), 0, 100) : null;
         $agentConnection->status = AgentConnection::STATUS_IN_PROGRESS;
         $agentConnection->environment = AgentConnectionsConfiguration::current()->getCurrentStage();
+        // what the account is for is chosen, never detected: a personal sign-in waits for its person's choice (the
+        // pending marker); a system connection (the agent's own identity, a bot) is prefilled "for the agent", visible
+        // and editable
+        if ($ownership === AgentConnection::OWNERSHIP_AGENT_OWNED) {
+            $agentConnection->purpose = AgentConnection::PURPOSE_AGENT;
+            $agentConnection->purposeConfirmedAt = new DateTime();
+            $agentConnection->purposeConfirmedByAccountId = $connectedByAccountId;
+            $agentConnection->presetPurpose = AgentConnection::PURPOSE_AGENT;
+        } else {
+            $agentConnection->purpose = AgentConnection::PURPOSE_PENDING;
+        }
         $this->persistIgnoringRights($agentConnection);
         return $agentConnection;
     }
@@ -1685,6 +1992,20 @@ class AgentConnectionsService extends EntitiesService
         foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
             if ($agentConnectionPermission->capability !== $capability) {
                 continue;
+            }
+            $previousLevel = (string)$agentConnectionPermission->level;
+            if ($previousLevel !== $level) {
+                // a raise that does not arrive in a space whose release caps it: no effect there
+                $cappingAgentSpaceId = null;
+                foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+                    if ($agentConnectionRelease->agentSpaceId !== null
+                        && AgentConnectionPermission::rankOfLevel($level) > AgentConnectionPermission::rankOfLevel($previousLevel)
+                        && AgentConnectionPermission::rankOfLevel($agentConnectionRelease->getCeilingOfCapability($capability)) <= AgentConnectionPermission::rankOfLevel($previousLevel)) {
+                        $cappingAgentSpaceId = (int)$agentConnectionRelease->agentSpaceId;
+                    }
+                }
+                $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_LEVEL, $capability, $cappingAgentSpaceId, $previousLevel, $level, $changedByAccountId,
+                    $cappingAgentSpaceId !== null ? 'no effect in the space: its release caps ' . $capability : null, $cappingAgentSpaceId === null || !$agentConnection->isAgentOwned());
             }
             DDDService::instance()->deactivateEntityRightsRestrictions();
             try {
@@ -2016,6 +2337,12 @@ class AgentConnectionsService extends EntitiesService
                 'liveStatuses' => [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_PAUSED, AgentConnection::STATUS_EXPIRED]]
         );
         if ($revokedRows > 0) {
+            $previousTrigger = $this->usePermissionChangeTrigger(AgentConnectionPermissionChange::TRIGGER_PROVIDER);
+            try {
+                $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_ACCESS, null, null, (string)$agentConnection->status, AgentConnection::STATUS_GRANT_REVOKED, null, mb_substr($reason, 0, 200));
+            } finally {
+                $this->usePermissionChangeTrigger($previousTrigger);
+            }
             $agentConnection->status = AgentConnection::STATUS_GRANT_REVOKED;
         }
         $agentConnection->lastErrorText = mb_substr($reason, 0, 500);
@@ -2053,6 +2380,7 @@ class AgentConnectionsService extends EntitiesService
         }
         $agentConnectionCredentialSetsService->deleteSecrets($agentConnection);
         $this->revokeReleases($agentConnection, $disconnectedByAccountId, null);
+        $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_ACCESS, null, null, (string)$agentConnection->status, AgentConnection::STATUS_REVOKED, $disconnectedByAccountId);
         $agentConnection->status = AgentConnection::STATUS_REVOKED;
         $this->persistIgnoringRights($agentConnection);
         /** @var AgentConnectionActionsService $agentConnectionActionsService */
@@ -2133,6 +2461,49 @@ class AgentConnectionsService extends EntitiesService
         return $agentConnection instanceof AgentConnection ? $agentConnection : null;
     }
 
+    /**
+     * The optional data step of the permissions release: every connection without a stored purpose (of every stage, also
+     * revoked ones) stores the purpose its ownership stands for (agent-owned: AGENT, else PERSONAL), recorded in the
+     * history as a backfill. It changes no behaviour: such a row already reads that purpose
+     * ({@see findPurposeOfConnection()}). Nobody confirmed it, so `purposeConfirmedAt` stays empty and the screens keep
+     * showing "not sorted yet" until a person confirms. Idempotent: only rows without a purpose are read.
+     */
+    public function backfillPurposesFromOwnership(bool $dryRun): AgentConnectionPurposeBackfill
+    {
+        if (!$this->getPermissionsSchemaService()->hasConnectionPermissionColumns()) {
+            throw new AgentConnectionRefusedException('The purpose columns of AgentConnections are missing: apply the DDL of the permissions release first.');
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnections::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.purpose IS NULL")->orderBy("$alias.id", 'ASC');
+            $connectionsWithoutPurpose = $repository->find($queryBuilder, false) ?? AgentConnections::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        $purposeBackfill = AgentConnectionPurposeBackfill::newInstance();
+        foreach ($connectionsWithoutPurpose->getElements() as $agentConnection) {
+            $purpose = static::findPurposeOfOwnership($agentConnection);
+            $purposeBackfill->foundCount++;
+            if ($purpose === AgentConnection::PURPOSE_AGENT) {
+                $purposeBackfill->agentCount++;
+            } else {
+                $purposeBackfill->personalCount++;
+            }
+            if ($dryRun) {
+                continue;
+            }
+            $agentConnection->purpose = $purpose;
+            $this->persistPropertiesIgnoringRights($agentConnection, 'purpose');
+            $this->getPermissionChangesService()->recordChange($agentConnection, AgentConnectionPermissionChange::KIND_PURPOSE, null, null, null, $purpose,
+                AgentConnectionPermissionChange::TRIGGER_PURPOSE_BACKFILL, null, null);
+            $purposeBackfill->writtenCount++;
+        }
+        return $purposeBackfill;
+    }
+
     /** The connections of this stage, optionally of one owner account or only the system connections; newest first */
     public function findOfStage(?int $ownerAccountId = null, bool $onlySystem = false, ?string $provider = null): AgentConnections
     {
@@ -2159,4 +2530,14 @@ class AgentConnectionsService extends EntitiesService
         }
     }
 
+    /**
+     * Writes the boundaries of an active release as they stand on it (the read boundary of a place, since the
+     * permissions release): the release itself stays, its ceilings and main marks unchanged; the read cache of the
+     * connection is dropped. Nothing is normalized here: the caller keeps the system lines.
+     */
+    public function persistReleaseScopeBoundaries(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease): void
+    {
+        $this->invalidateReadCache($agentConnection);
+        $this->persistRelease($agentConnectionRelease);
+    }
 }

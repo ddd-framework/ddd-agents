@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\AI\Entities\Conversations\Widgets\StepProposalConversationWidget;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
@@ -87,6 +88,26 @@ class AgentConnectionOperation
      */
     public bool $withholdsOwnerButtons = false;
 
+    /**
+     * @var bool The tool call named this connection in its `connection` argument (the model passes the account the owner
+     * named: "mit meinem Account", "von meiner Adresse"). With a creating or sending step of the call's own turn, the
+     * reach carries the owner's request ({@see getReach()}); the gate then checks ownership, purpose and the switch
+     * ({@see AgentConnectionsService::getAccessOfAccount()}), never the wording. Since 0.47.0.
+     */
+    public bool $isConnectionNamedByCall = false;
+
+    /** @var string|null How the acting account reaches the connection for this step ({@see AgentConnectionAccess} kinds), set by the gate */
+    public ?string $accessKind = null;
+
+    /** @var AgentConnectionAccess|null The access the gate found ({@see $accessKind}) */
+    public ?AgentConnectionAccess $accessOfOperation = null;
+
+    /** Whether the access admits this operation (an owner's request only its one creating or sending step); true before the gate ran */
+    public function isOperationAdmittedByAccess(): bool
+    {
+        return $this->accessOfOperation === null || $this->accessOfOperation->admitsOperation($this->operation);
+    }
+
     public static function create(AgentConnection $agentConnection, string $capability, string $operation, string $toolName, ?int $actingAccountId, ?AgentToolCallProvenance $callProvenance): static
     {
         $agentConnectionOperation = new static();
@@ -136,7 +157,41 @@ class AgentConnectionOperation
             }
             return $agentConnectionReach;
         }
-        return AgentConnectionReach::ofCall($this->callProvenance);
+        $agentConnectionReach = AgentConnectionReach::ofCall($this->callProvenance);
+        if ($this->isOwnerRequestCandidate()) {
+            return $agentConnectionReach->withOwnerRequest((int)$this->agentConnection->id, $this->capability, $this->operation);
+        }
+        return $agentConnectionReach;
+    }
+
+    /**
+     * Whether this step may run on the owner's explicit request: the call named the connection, the step creates or
+     * sends something new, and the turn's message is the acting account's own text (a message the injection check
+     * blocked never counts). Who owns the connection, its purpose and the switch are checked by the gate.
+     *
+     * The invariant this rests on: only the account a conversation belongs to writes its user TEXT rows
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage::isOwnerText()}). In a chat thread
+     * every person has a conversation of their own, and another person's message, a read-along line, a signal or a
+     * platform row is never a user TEXT row there. Anything that lets another author write such a row turns their words
+     * into this request.
+     */
+    public function isOwnerRequestCandidate(): bool
+    {
+        if (!$this->isConnectionNamedByCall || $this->callProvenance === null || !isset($this->agentConnection->id)
+            || !in_array($this->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)) {
+            return false;
+        }
+        // the owner's click on the stored step (only the step's owner runs it, AgentStepConfirmationsService::execute())
+        if ($this->callProvenance->stepConfirmationId !== null) {
+            return $this->callProvenance->conversationOwnerAccountId !== null && (int)$this->callProvenance->conversationOwnerAccountId === (int)$this->actingAccountId;
+        }
+        $sourceUserMessage = $this->callProvenance->sourceUserMessage;
+        if ($sourceUserMessage === null || !$sourceUserMessage->isOwnerText()) {
+            return false;
+        }
+        $conversation = $this->callProvenance->conversation;
+        $agentWorkingState = $conversation instanceof AIConversation ? $conversation->getAgentWorkingState() : null;
+        return $agentWorkingState === null || !$agentWorkingState->isOwnerMessageSecurityFiltered($sourceUserMessage->indexInConversation ?? null);
     }
 
     public function getConversationId(): ?int

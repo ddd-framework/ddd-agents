@@ -47,6 +47,20 @@ abstract class StepProposalConversationWidget extends ConversationWidget impleme
     /** @var string|null When the preview's data was read (ISO 8601 with offset): the "as of" line of a snapshot */
     public ?string $readAt = null;
 
+    /**
+     * @var array|null A step on the connection owner's explicit request (since the permissions release):
+     *     `{ownerAccountId, ownerLabel?, placeLabel?}`. The component shows the proposal to that owner only ("once
+     *     through your account") and the waiting line to everybody else. Null for every other step.
+     */
+    public ?array $onOwnerRequest = null;
+
+    /** Marks the proposal as a step on the connection owner's explicit request (shown to that owner only). */
+    public function markOnOwnerRequest(int $ownerAccountId, ?string $ownerLabel, ?string $placeLabel): static
+    {
+        $this->onOwnerRequest = static::withoutNullWidgetFields(['ownerAccountId' => $ownerAccountId, 'ownerLabel' => $ownerLabel, 'placeLabel' => $placeLabel]);
+        return $this;
+    }
+
     /** Binds the proposal to the stored step that runs it (the step-confirmation service, attended). */
     public function bindToStep(int $stepConfirmationId, string $contentHash): static
     {
@@ -120,7 +134,7 @@ abstract class StepProposalConversationWidget extends ConversationWidget impleme
                 'changeKind' => $this->changeKind,
             ],
             $this->getProposalFields(),
-            ['readAt' => $this->readAt]
+            ['readAt' => $this->readAt, 'onOwnerRequest' => $this->onOwnerRequest]
         ));
     }
 }

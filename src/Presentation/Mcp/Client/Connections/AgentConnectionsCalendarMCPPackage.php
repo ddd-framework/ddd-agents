@@ -358,7 +358,8 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->stepProposalWidget = $this->buildEventProposal($agentConnection, $callProvenance, CalendarEventProposalConversationWidget::CHANGE_CREATE, $calendarEvent, null, [], 'createCalendarEvent');
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
-        $responseDto->note = $calendarEvent->attendees !== [] ? 'Event created; invitations sent.' : 'Event created.';
+        $responseDto->note = $this->buildOwnerRequestOutcomeNote($agentConnectionOperation) ?? ($calendarEvent->attendees !== [] ? 'Event created; invitations sent.' : 'Event created.');
+        $this->addAccountUsedNote($responseDto, $agentConnectionOperation);
         return $responseDto;
     }
 
@@ -404,6 +405,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->note = $agentConnectionOperation->recipients !== [] ? 'Event changed; the attendees are told.' : 'Event changed.';
+        $this->addAccountUsedNote($responseDto, $agentConnectionOperation);
         return $responseDto;
     }
 

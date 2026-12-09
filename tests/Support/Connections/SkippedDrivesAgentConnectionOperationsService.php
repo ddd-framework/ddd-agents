@@ -14,7 +14,8 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 
 /**
  * The gate of the skipped connected drives without a database: the candidates are `$candidateConnections`, the
- * connections service is the in-memory one, widgets are recorded instead of written, refusals are not audited.
+ * connections service is the in-memory one, widgets are recorded instead of written, refusals are not audited, the
+ * permission refusal widget is only recorded (and only when a test asks for it).
  */
 class SkippedDrivesAgentConnectionOperationsService extends AgentConnectionOperationsService
 {
@@ -28,6 +29,12 @@ class SkippedDrivesAgentConnectionOperationsService extends AgentConnectionOpera
 
     /** @var string[] The widget types shown after the owner's message already (the rows a call would read) */
     public array $shownWidgetTypes = [];
+
+    /** True: the permission refusal counts as shown (recorded in `$shownRefusalOperations`); false: none is shown */
+    public bool $showsPermissionRefusal = false;
+
+    /** @var AgentConnectionOperation[] The steps whose permission refusal was shown, in order */
+    public array $shownRefusalOperations = [];
 
     public function __construct(public InMemoryAgentConnectionsService $inMemoryAgentConnectionsService)
     {
@@ -47,6 +54,16 @@ class SkippedDrivesAgentConnectionOperationsService extends AgentConnectionOpera
     protected function writeOwnerWidgetOnce(AgentConnectionOperation $agentConnectionOperation, ConversationWidget $conversationWidget, array $matchingFields = []): bool
     {
         $this->appendedWidgets[] = $conversationWidget;
+        return true;
+    }
+
+    /** The refusal widget needs the explainer and the message rows; here it is recorded when the test asks for it */
+    protected function showPermissionRefusal(AgentConnectionOperation $agentConnectionOperation, string $neededLevel): bool
+    {
+        if (!$this->showsPermissionRefusal) {
+            return false;
+        }
+        $this->shownRefusalOperations[] = $agentConnectionOperation;
         return true;
     }
 

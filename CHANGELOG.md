@@ -1,5 +1,83 @@
 # Changelog
 
+## Unreleased
+
+BREAKING: the next release is the minor release 0.47.0 (new host duties, a changed wire shape and a changed method
+visibility; see "Host duties" below).
+
+- feat(connections)!: permissions management of the connections.
+  - Purpose: every connection has a purpose (`AgentConnection::$purpose` PERSONAL / AGENT / TEAM,
+    `purposeConfirmedAt`, `purposeConfirmedByAccountId`, `presetPurpose`). A new personal sign-in carries the marker
+    `AgentConnection::PURPOSE_PENDING` and is not used until a person chooses ("What is this account for?"); an
+    agent-owned one is pre-filled AGENT. A row of before (no stored purpose) reads the purpose of its ownership
+    (AGENT_OWNED: AGENT, else PERSONAL) exactly as before: nothing depends on a data step
+    (`AgentConnectionsService::findPurposeOfConnection()`, `isPurposeChoicePending()` checks only the marker).
+  - Presets per purpose (`AgentConnectionsConfiguration::getPurposePreset()`, config `purposePresets`; a configured
+    purpose replaces its default whole). A purpose change previews its lines: lowerings apply, raises only per ticked
+    line. Reverting a purpose goes through the same flow (lowerings only) and never back to "not chosen".
+  - A personal account never acts alone in a space: the effective level there is capped at SEND_WITH_APPROVAL
+    (`AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE`), with or without the DDL, whether the purpose is
+    stored or follows the ownership. This also caps a personal connection released to a space at SEND_BY_RULE before.
+  - Who approves a step another person asked for in a space: `approverRule` OWNER / ASKER (default of the purpose;
+    `isOnlyTheConnectionOwnerApproving()`; OWNER sends the request to the owner as a direct message).
+  - The owner's explicit request (`AgentConnectionAccess::KIND_OWNER_REQUEST`, switch `ownerRequestAllowed`, on by
+    default for PERSONAL): only DRAFT / SEND / CREATE of the connection the call names, only the owner's own text or the
+    owner's click on the stored step. Only a draft runs without a click; every send and create waits for the owner's
+    confirmation of exactly this step (in a chat thread as a direct message card, `confirmsInDirectMessage`), at every
+    level, SEND_BY_RULE and a covering rule included. Host hook `mayUseOnOwnerRequest()`.
+  - An account for the agent becomes the main connection of the space it is released to.
+  - History: every change, refusal and use on request (`AgentConnectionPermissionChange`, with revert). A failed
+    history write never fails the change it describes: it goes to the issues log and the entry is null.
+  - Services `AgentConnectionPermissionProfilesService` (profile, explainer, ways out, application ceilings, choice
+    table, read boundaries), `AgentConnectionPermissionSettingsService`, `AgentConnectionPermissionProposalsService` and
+    the tool `proposeConnectionPermission` (never changes a permission). Admin routes in
+    `AdminAgentConnectionPermissionsTrait`. Host hooks `describeAccount()`, `describeAgentSpace()`,
+    `describeAgentSpaceMembers()`.
+  - Read boundary of a place ("narrow the reading") on the existing `AgentConnectionScopeBoundary` kinds; new optional
+    adapter `MailLabelsAgentConnectionAdapter` (Google, Fake; label names are escaped as untrusted names). A provider
+    whose list fails answers `isListAvailable` false (free entry stays) and is recorded on the connection.
+  - Chat widgets `ConnectionPermissionRefusal`, `ConnectionReleaseApproval`, `ConnectionStepOutcome`, the "once through
+    your account" frame of a step proposal (`onOwnerRequest`).
+  - Slack: the refusal card with ways out, the owner's release request as a direct message, the owner-only offer and the
+    direct message card of a step on the owner's request (`AgentConnectionChatPermissionCardsService`). A card answers
+    one click (`AgentConnectionThreadMessage::MARKER_PERMISSION_CARD_ANSWERED`, a conditional update) and none after
+    seven days; a later click changes nothing and is answered only to the person who clicked.
+  - Web: the permission views of the connections page in `@mgamadeus/ddd-agents/admin` (list by purpose, profile,
+    explainer, cell editor, purpose dialog, presets, ceilings, history with filters and CSV export, comparison, choice
+    table, read boundary editor).
+  - Optional data step: `app:agent:connections:backfill-purposes` stores the ownership's purpose on rows of before and
+    writes their history entries (trigger `PURPOSE_BACKFILL`); it changes no behaviour.
+- fix(connections): the read-along entry of the chat thread replies takes the reading thread, not a conversation id
+  (`AgentConnectionInboundService::injectReadAlongSignalIntoThread()`): the signal goes into the conversation of the
+  stored, running thread, read anew by its id; an ended or unknown thread gets nothing.
+
+### Host duties (0.47.0)
+
+- New connections wait for the purpose choice: a host UI without the purpose dialog of the package (or its own
+  equivalent calling `POST connections/{connectionId}/purpose`) leaves every new personal sign-in unused.
+- Mount `AdminAgentConnectionPermissionsTrait` on the admin connections controller (and classify its writes where the
+  host classifies admin routes).
+- The web host sets `viewerAccountId` in the agents environment (the permission views tell the owner's own cells by it).
+- `AgentConnectionInboundService::injectReadAlongSignal()` is protected now; call `injectReadAlongSignalIntoThread()`.
+- The objects of the permission views are sets on the wire: `{elements: [...]}` for the places, rows, deviations and
+  cells of a profile, the lines and lapsing approvals of a change preview, the limits and ways out of an explanation, the
+  rows and entries of the choice table, the provider levels and capped connections of an application ceiling, and the
+  values and choices of a read boundary.
+- Before the DDL the approver of an ACCOUNT_GRANTED connection is already OWNER (the default of PERSONAL), which is
+  visible: a step another person asks for in a space waits for the owner's yes.
+
+### DDL (0.47.0, additive)
+
+- `AgentConnections`: six nullable columns `purpose` varchar(16), `purposeConfirmedAt` timestamp,
+  `purposeConfirmedByAccountId` integer, `approverRule` varchar(16), `ownerRequestAllowed` boolean, `presetPurpose`
+  varchar(16), each with its index.
+- `AgentConnectionActions`: `accessKind` varchar(20) with its index.
+- New table `AgentConnectionPermissionChanges` (FK `agentConnectionId` to `AgentConnections`, on delete cascade) with
+  the three indexes of the entity: (`agentConnectionId`, `created`), (`kind`, `created`), (`created`), and the column
+  indexes the schema diff generates.
+- The code runs before the DDL: missing columns read as before, the routes that set them answer 409, no history is
+  written while the table is missing.
+
 ## 0.46.2
 
 - fix(connections): the agent's answer read along in another person's conversation of a chat thread

@@ -7,6 +7,8 @@ namespace DDD\Domain\AI\Traits\Connections;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachment;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachmentContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailLabel;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailLabels;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailSendAsAddress;
@@ -19,6 +21,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionHtmlTextExtr
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
 use Google\Service\Exception as GoogleServiceException;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use Google\Service\Gmail as GoogleGmail;
 
 /**
@@ -31,6 +34,24 @@ use Google\Service\Gmail as GoogleGmail;
  */
 trait GoogleMailAgentConnectionAdapterTrait
 {
+    /**
+     * The labels of the mailbox (Gmail `users/me/labels`): system labels and the person's own
+     * ({@see \DDD\Domain\AI\Services\Connections\Adapters\MailLabelsAgentConnectionAdapter}). A label's name is text
+     * of the mailbox's owner: its unsafe characters are escaped ({@see UnsafeNameCharacters}).
+     */
+    public function listMailLabels(): AgentConnectionMailLabels
+    {
+        $gmail = new GoogleGmail($this->getAuthorizedClient());
+        $mailLabels = new AgentConnectionMailLabels();
+        foreach ($gmail->users_labels->listUsersLabels('me')->getLabels() ?? [] as $gmailLabel) {
+            $mailLabel = new AgentConnectionMailLabel();
+            $mailLabel->labelId = (string)$gmailLabel->getId();
+            $mailLabel->name = UnsafeNameCharacters::escapeUnsafeNameCharacters((string)($gmailLabel->getName() ?: $gmailLabel->getId()));
+            $mailLabel->labelType = strtolower((string)$gmailLabel->getType()) === 'system' ? AgentConnectionMailLabel::TYPE_SYSTEM : AgentConnectionMailLabel::TYPE_USER;
+            $mailLabels->add($mailLabel);
+        }
+        return $mailLabels;
+    }
 
     public function searchMail(string $query, int $maximumResults): AgentConnectionMailMessages
     {

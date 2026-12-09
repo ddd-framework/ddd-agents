@@ -8,6 +8,18 @@ import type {
   AgentConnectionAddressArg,
   AgentConnectionAddressRemoveArg,
   AgentConnectionApprovalAnswerArg,
+  AgentConnectionApproverArg,
+  AgentConnectionChoiceArg,
+  AgentConnectionReadBoundaryArg,
+  AgentConnectionReadBoundaryChoicesArg,
+  AgentConnectionExplainArg,
+  AgentConnectionOwnerRequestArg,
+  AgentConnectionPermissionChangeRevertArg,
+  AgentConnectionPermissionChangesArg,
+  AgentConnectionPermissionsArg,
+  AgentConnectionPlaceLevelArg,
+  AgentConnectionPurposeArg,
+  AgentConnectionPurposePreviewArg,
   AgentConnectionApprovalsArg,
   AgentConnectionChatChannelConversationsArg,
   AgentConnectionChatConversationArg,
@@ -44,6 +56,8 @@ export interface AgentConnectionsRequest {
   url: string;
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
+  /** `text`: the answer is a file as text (the CSV export), not JSON. */
+  responseHandler?: "text";
 }
 
 /** The prefix without trailing slashes (`/api/x/` → `/api/x`); the rule of admin-ui's `trimApiPrefix`. */
@@ -58,6 +72,20 @@ const agentConnectionsQueryStringOf = (parameters: Readonly<Record<string, strin
   }
   return parts.length > 0 ? `?${parts.join("&")}` : "";
 };
+
+/** The query parameters of the history's filters, each only with a value. */
+const permissionChangesFiltersOf = (arg: AgentConnectionPermissionChangesArg | void): Record<string, string | number | undefined> => ({
+  connectionId: arg?.connectionId ?? undefined,
+  kinds: arg?.kinds != null && arg.kinds.length > 0 ? arg.kinds.join(",") : undefined,
+  capability: arg?.capability ?? undefined,
+  agentSpaceId: arg?.agentSpaceId ?? undefined,
+  withoutRefusals: arg?.withoutRefusals === true ? 1 : undefined,
+  since: arg?.since || undefined,
+  until: arg?.until || undefined,
+  accountId: arg?.accountId ?? undefined,
+  limit: arg?.limit ?? undefined,
+  offset: arg?.offset != null && arg.offset > 0 ? arg.offset : undefined,
+});
 
 /** The request of every operation, on `apiPrefix`. Pure: no RTK runtime. */
 export const buildAgentConnectionsRequests = (apiPrefix: string) => {
@@ -145,6 +173,47 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
     followConnectionWithDriveRoot: ({ driveRootId }: AgentConnectionDriveRootRevokeArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "followConnection")),
     // null is sent: the place is as its connection again
     setDriveRootFilesLevel: ({ driveRootId, filesLevel }: AgentConnectionDriveRootFilesLevelArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "filesLevel"), { filesLevel }),
+    // ---- permissions (since the permissions release): the profiles, the purpose, one place level, the approver, the switch, the history
+    // the list of profiles, or only the named ones (the comparison)
+    permissions: (arg: AgentConnectionPermissionsArg | void): AgentConnectionsRequest => ({
+      url: `${prefix}/connections/permissions${agentConnectionsQueryStringOf({ connectionIds: arg?.connectionIds != null && arg.connectionIds.length > 0 ? arg.connectionIds.join(",") : undefined })}`,
+    }),
+    permissionProfile: ({ connectionId }: AgentConnectionIdArg): AgentConnectionsRequest => ({ url: connectionUrl(connectionId, "profile") }),
+    purposePreview: ({ connectionId, purpose }: AgentConnectionPurposePreviewArg): AgentConnectionsRequest => ({ url: `${connectionUrl(connectionId, "purpose/preview")}${agentConnectionsQueryStringOf({ purpose })}` }),
+    setPurpose: ({ connectionId, purpose, acceptedLineKeys, keepReleases }: AgentConnectionPurposeArg): AgentConnectionsRequest =>
+      post(connectionUrl(connectionId, "purpose"), { purpose, acceptedLineKeys: [...acceptedLineKeys], keepReleases: keepReleases === true }),
+    placeLevelPreview: ({ connectionId, placeKey, capability, level }: AgentConnectionPlaceLevelArg): AgentConnectionsRequest => ({
+      url: `${connectionUrl(connectionId, "placeLevel/preview")}${agentConnectionsQueryStringOf({ placeKey, capability, level })}`,
+    }),
+    setPlaceLevel: ({ connectionId, ...body }: AgentConnectionPlaceLevelArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "placeLevel"), body),
+    setApprover: ({ connectionId, approverRule }: AgentConnectionApproverArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "approver"), { approverRule }),
+    setOwnerRequest: ({ connectionId, isAllowed }: AgentConnectionOwnerRequestArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "ownerRequest"), { isAllowed }),
+    // without a needed level the cell is explained as it is
+    explainPermission: ({ connectionId, capability, placeKey, neededLevel }: AgentConnectionExplainArg): AgentConnectionsRequest => ({
+      url: `${connectionUrl(connectionId, "explain")}${agentConnectionsQueryStringOf({ capability, placeKey, neededLevel: neededLevel ?? undefined })}`,
+    }),
+    // every filter sent only with a value; the kinds as one list, the refusals left out only when asked
+    permissionChanges: (arg: AgentConnectionPermissionChangesArg | void): AgentConnectionsRequest => ({
+      url: `${prefix}/connections/permissionChanges${agentConnectionsQueryStringOf(permissionChangesFiltersOf(arg))}`,
+    }),
+    // the same filters as the history, the whole range as a CSV file (no page)
+    exportPermissionChanges: (arg: AgentConnectionPermissionChangesArg | void): AgentConnectionsRequest => ({
+      url: `${prefix}/connections/permissionChanges/export${agentConnectionsQueryStringOf({ ...permissionChangesFiltersOf(arg), limit: undefined, offset: undefined })}`,
+      method: "GET",
+      responseHandler: "text",
+    }),
+    presets: (): AgentConnectionsRequest => ({ url: `${prefix}/connections/presets` }),
+    connectionChoice: (arg: AgentConnectionChoiceArg | void): AgentConnectionsRequest => ({
+      url: `${prefix}/connections/choice${agentConnectionsQueryStringOf({ agentSpaceId: arg?.agentSpaceId ?? undefined })}`,
+    }),
+    setReadBoundary: ({ connectionId, placeKey, capability, values }: AgentConnectionReadBoundaryArg): AgentConnectionsRequest =>
+      post(connectionUrl(connectionId, "readBoundary"), { placeKey, capability, values: [...values] }),
+    readBoundaryChoices: ({ connectionId, capability }: AgentConnectionReadBoundaryChoicesArg): AgentConnectionsRequest => ({
+      url: `${connectionUrl(connectionId, "readBoundary/choices")}${agentConnectionsQueryStringOf({ capability })}`,
+    }),
+    revertPermissionChange: ({ permissionChangeId }: AgentConnectionPermissionChangeRevertArg): AgentConnectionsRequest =>
+      post(`${prefix}/connections/permissionChanges/${encodeURIComponent(String(permissionChangeId))}/revert`),
+    ceilings: (): AgentConnectionsRequest => ({ url: `${prefix}/connections/ceilings` }),
   };
 };
 

@@ -37,19 +37,42 @@ class AgentStepChatCard extends ValueObject
     /** @var string|null The outcome line the card was updated to; null while it waits */
     public ?string $outcomeLine = null;
 
+    /**
+     * @var bool The card goes to the step's owner alone, as a direct message (a step on the owner's explicit request in a
+     * chat thread others read, since the permissions release). Before it is posted the card holds only this mark (no message id yet).
+     */
+    public bool $isDirectMessage = false;
+
+    /** A card that waits to be posted as a direct message to the step's owner */
+    public static function pendingDirectMessage(): static
+    {
+        $agentStepChatCard = new static();
+        $agentStepChatCard->isDirectMessage = true;
+        return $agentStepChatCard;
+    }
+
+    /** Whether the card is posted (it has a message id) */
+    public function isPosted(): bool
+    {
+        return $this->messageId !== '';
+    }
+
     /** @return array<string, int|string|null> the stored value */
     public function toStoredValue(): array
     {
         return [
             'agentConnectionId' => $this->agentConnectionId, 'channelId' => $this->channelId, 'threadId' => $this->threadId,
             'messageId' => $this->messageId, 'token' => $this->token, 'bundleHash' => $this->bundleHash, 'action' => $this->action,
-            'outcomeLine' => $this->outcomeLine,
+            'outcomeLine' => $this->outcomeLine, 'isDirectMessage' => $this->isDirectMessage,
         ];
     }
 
     /** The card of a stored value; null for no value or one without a token or a message id */
     public static function fromStoredValue(mixed $storedValue): ?static
     {
+        if (is_array($storedValue) && ($storedValue['isDirectMessage'] ?? false) === true && ($storedValue['messageId'] ?? '') === '') {
+            return static::pendingDirectMessage();
+        }
         if (!is_array($storedValue) || !is_string($storedValue['token'] ?? null) || !preg_match('/^[0-9a-f]{32}$/', $storedValue['token'])
             || !is_string($storedValue['messageId'] ?? null) || $storedValue['messageId'] === ''
         ) {
@@ -64,6 +87,7 @@ class AgentStepChatCard extends ValueObject
         $agentStepChatCard->bundleHash = is_string($storedValue['bundleHash'] ?? null) ? $storedValue['bundleHash'] : null;
         $agentStepChatCard->action = (string)($storedValue['action'] ?? '');
         $agentStepChatCard->outcomeLine = is_string($storedValue['outcomeLine'] ?? null) ? $storedValue['outcomeLine'] : null;
+        $agentStepChatCard->isDirectMessage = ($storedValue['isDirectMessage'] ?? false) === true;
         return $agentStepChatCard;
     }
 

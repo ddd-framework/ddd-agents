@@ -22,6 +22,11 @@ use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionsShowMcpResponse
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionStatusConversationWidget;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionSummaryDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionPermissionProposeMcpResponseDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionPermissionProposeRequestDto;
+use DDD\Domain\AI\Services\Connections\AgentConnectionPermissionProposalsService;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Services\DDDService;
 
 /**
  * The overview of the connections (skill `Agent.Connections.Overview`, package id `agent.connections.overview`): which external
@@ -110,6 +115,34 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
             ? sprintf('The owner sees %d connection(s) as a live overview in the chat.', count($responseDto->shownConnectionIds))
             : 'The overview was not written into the chat.';
         return $responseDto;
+    }
+
+    /**
+     * Proposes the smallest permission that lets a refused step run, never changes one itself. Call it after a
+     * connection tool refused a step for a missing level or release, with the connection, capability and operation of
+     * that step. It names a connection "for the agent" that may do it here first (use that one); else the connection's
+     * owner gets the proposal: in the owner's own conversation a button to the setting, otherwise a direct message to
+     * the owner. The application's limit is never proposed (nobody raises it here).
+     *
+     * @example {"connection": "Alex Google", "capability": "MAIL", "operation": "SEND"}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE)]
+    #[MCPToolSummary('Proposes the smallest permission that lets a refused step run (to the connection\'s owner); never changes a permission itself.')]
+    public function proposeConnectionPermission(AgentConnectionPermissionProposeRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionPermissionProposeMcpResponseDto
+    {
+        $capability = strtoupper(trim($requestDto->capability));
+        $operation = strtoupper(trim($requestDto->operation));
+        if (!in_array($capability, AgentConnectionPermission::CAPABILITIES, true)) {
+            throw new BadRequestException('capability: MAIL, CALENDAR, CONTACTS, FILES or CHAT.');
+        }
+        $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection, $capability);
+        $accountId = $this->findActingAccountId($callProvenance);
+        $agentConnectionReach = AgentConnectionReach::ofCall($callProvenance);
+        $neededLevel = AgentConnectionPermission::levelNeededFor($operation, $operation === 'SEND');
+        /** @var AgentConnectionPermissionProposalsService $proposalsService */
+        $proposalsService = DDDService::instance()->getService(AgentConnectionPermissionProposalsService::class);
+        return $proposalsService->propose($agentConnection, $capability, $neededLevel, $accountId, $agentConnectionReach, $callProvenance);
     }
 
     /**

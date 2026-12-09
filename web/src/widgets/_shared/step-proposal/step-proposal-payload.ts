@@ -14,7 +14,31 @@ export interface StepProposalBinding {
   changeKind: string | null;
   /** When the preview's data was read (ISO 8601 with offset); null when not stated. */
   readAt: string | null;
+  /**
+   * The step runs on the connection owner's explicit request ("once through my own account", since the permissions
+   * release): only that owner confirms it, everybody else sees a waiting line. Null for every other step.
+   */
+  onOwnerRequest: StepProposalOwnerRequest | null;
 }
+
+/** A step on the connection owner's explicit request (`StepProposalConversationWidget::$onOwnerRequest`). */
+export interface StepProposalOwnerRequest {
+  /** The connection's owner: the only account that confirms the step. */
+  ownerAccountId: number;
+  /** The owner as people know them; null when not stated. */
+  ownerLabel: string | null;
+  /** The place the request was made in (the space's name); null when not stated. */
+  placeLabel: string | null;
+}
+
+/** The owner-request frame of a block, or null when the block carries none (or a broken one). */
+export const parseStepProposalOwnerRequest = (value: unknown): StepProposalOwnerRequest | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const fields = value as Record<string, unknown>;
+  const ownerAccountId = readPositiveInteger(fields.ownerAccountId);
+  if (ownerAccountId === null) return null;
+  return { ownerAccountId, ownerLabel: readTrimmedString(fields.ownerLabel), placeLabel: readTrimmedString(fields.placeLabel) };
+};
 
 const readPositiveInteger = (value: unknown): number | null => {
   const number = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
@@ -50,5 +74,6 @@ export const parseStepProposalBinding = (fields: Record<string, unknown>): StepP
     approvalRequestId: isBoundToStep ? null : approvalRequestId,
     changeKind: readTrimmedString(fields.changeKind),
     readAt: readTrimmedString(fields.readAt),
+    onOwnerRequest: parseStepProposalOwnerRequest(fields.onOwnerRequest),
   };
 };

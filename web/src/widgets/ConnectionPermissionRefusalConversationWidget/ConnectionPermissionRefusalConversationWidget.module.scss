@@ -1,0 +1,74 @@
+@import "../../styles/spacings";
+
+// The refusal: the head (capability mark, kicker, connection and place), the chain of the three limits, the
+// connection "for the agent", then the buttons, wrapping on a narrow pane.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: $x1;
+  min-width: 0;
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.chain {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// One limit: its icon, its name and level, its chip; the stopping one is marked by its border.
+.limit {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  padding: $x0_5 $x1;
+  border-left: $x0_5 solid var(--agents-divider-gl);
+  background: var(--agents-bg-var);
+  min-width: 0;
+}
+
+.limit[data-stops="true"] {
+  border-left-color: var(--agents-danger-500);
+}
+
+.limitText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x1;
+}
+
+.actions:empty {
+  display: none;
+}
+
+// The owner-only offer of a chat thread: one line and the button.
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1 $x1_5;
+}

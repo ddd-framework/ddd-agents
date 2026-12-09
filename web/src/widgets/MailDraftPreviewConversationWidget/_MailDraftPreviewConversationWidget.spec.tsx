@@ -95,6 +95,21 @@ describe("MailDraftPreview widget", () => {
     expect(screen.getByTestId("mail-draft-preview-widget-send")).toBeDisabled();
   });
 
+  it("frames a mail on the owner's own request for the owner and shows the others a waiting line (since the permissions release)", () => {
+    const ownerRequestPayload = JSON.stringify({ ...fields, onOwnerRequest: { ownerAccountId: 31, ownerLabel: "Anna", placeLabel: "Sales" } });
+    setAgentsEnvironment({ ...getAgentsEnvironment(), viewerAccountId: 31 });
+    renderWidget(ownerRequestPayload, [hostRow]);
+    expect(screen.getByTestId("mail-draft-preview-widget-owner-request")).toHaveTextContent("«Once through your own account»");
+    expect(screen.getByTestId("mail-draft-preview-widget-owner-request-consent")).toBeInTheDocument();
+    expect(screen.getByTestId("mail-draft-preview-widget-send")).toBeInTheDocument();
+    cleanup();
+    setAgentsEnvironment({ ...getAgentsEnvironment(), viewerAccountId: 32 });
+    renderWidget(ownerRequestPayload, [hostRow]);
+    expect(screen.queryByTestId("mail-draft-preview-widget-send")).toBeNull();
+    expect(screen.queryByTestId("mail-draft-preview-widget-owner-request")).toBeNull();
+    expect(screen.getByTestId("mail-draft-preview-widget-owner-request-waiting")).toHaveTextContent("Anna");
+  });
+
   it("stays usable when the host refuses the send", async () => {
     const sendMessageToChat = vi.fn(async () => false);
     renderWidget(draftPayload, [hostRow], sendMessageToChat);
@@ -158,6 +173,7 @@ describe("MailDraftPreview widget", () => {
       bodyText: "",
       contentHash: "",
       binding: null,
+      onOwnerRequest: null,
       fromAddress: null,
       attachments: [],
       signatureText: null,

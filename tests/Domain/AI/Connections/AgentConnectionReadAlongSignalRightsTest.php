@@ -19,6 +19,7 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionInboundService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionThreadMessagesService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTurnSignalsService;
 use DDD\Domain\Base\Repo\DB\DBEntity;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Tests\Agents\Support\Connections\RecordingChatPostsAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\Connections\RecordingThreadRepliesService;
@@ -29,7 +30,8 @@ use DDD\Tests\Agents\Support\IntegrationTestCase;
  * the first is read along in the second person's conversation. The turn that posts the answer runs with the rights of
  * the first person, who owns no row of the second conversation: the read-along signal is written past those rights
  * (that one write only), so the record of the post succeeds, the answer is not owed again (no double post) and the
- * rights are back on afterwards.
+ * rights are back on afterwards. The screening of the text runs with the rights on. The signal goes only into the
+ * conversation of the stored, running thread.
  */
 class AgentConnectionReadAlongSignalRightsTest extends IntegrationTestCase
 {
@@ -60,7 +62,8 @@ class AgentConnectionReadAlongSignalRightsTest extends IntegrationTestCase
         };
         $this->replaceService(AgentConnectionThreadMessagesService::class, $threadMessagesService);
         $secondPersonThread = $this->buildThread(6, self::SECOND_PERSON_CONVERSATION_ID, 77);
-        $this->replaceService(AgentConnectionInboundService::class, $this->buildInboundServiceWithRunningThreads($secondPersonThread));
+        $inboundService = $this->buildInboundServiceWithRunningThreads($secondPersonThread);
+        $this->replaceService(AgentConnectionInboundService::class, $inboundService);
         $chatAdapter = new RecordingChatPostsAgentConnectionAdapter();
         $threadRepliesService = new RecordingThreadRepliesService($chatAdapter);
         $threadRepliesService->boardConnectionsService->connectionsById[self::CONNECTION_ID] = $this->buildSlackConnection();
@@ -81,7 +84,24 @@ class AgentConnectionReadAlongSignalRightsTest extends IntegrationTestCase
         self::assertSame(3, $firstPersonThread->postedUpToMessageIndex);
         self::assertSame([self::SECOND_PERSON_CONVERSATION_ID], $turnSignalsService->signalConversationIds, 'the second person reads the answer along');
         self::assertSame([AgentConnectionThreadMessage::MARKER_AGENT_POST, AgentConnectionThreadMessage::MARKER_READ_SILENT], array_map(static fn (AgentConnectionThreadMessage $message): string => (string)$message->marker, $threadMessagesService->persistedMessages));
+        self::assertSame([true], $inboundService->rightsAppliedAtScreening, 'the screening runs with the rights on; only the signal write is lifted');
         self::assertTrue($rightsAppliedAfter, 'the rights apply again after the one signal write');
+    }
+
+    public function testAnEndedOrUnknownThreadGetsNoSignalAndTheConversationComesFromTheStoredThread(): void
+    {
+        $turnSignalsService = $this->buildRightsCheckingTurnSignalsService();
+        $this->replaceService(AIConversationTurnSignalsService::class, $turnSignalsService);
+        $storedThread = $this->buildThread(6, self::SECOND_PERSON_CONVERSATION_ID, 77);
+        $inboundService = $this->buildInboundServiceWithRunningThreads($storedThread);
+        $callersThread = $this->buildThread(6, 4711, 77);
+
+        $inboundService->injectReadAlongSignalIntoThread($callersThread, 'Agent: done.');
+        $inboundService->injectReadAlongSignalIntoThread($this->buildThread(99, 4712, 77), 'Agent: done.');
+        $storedThread->endedAt = new DateTime();
+        $inboundService->injectReadAlongSignalIntoThread($storedThread, 'Agent: done.');
+
+        self::assertSame([self::SECOND_PERSON_CONVERSATION_ID], $turnSignalsService->signalConversationIds, 'only the stored running thread, with its own conversation');
     }
 
     protected function buildRightsCheckingTurnSignalsService(): AIConversationTurnSignalsService
@@ -112,8 +132,15 @@ class AgentConnectionReadAlongSignalRightsTest extends IntegrationTestCase
     protected function buildInboundServiceWithRunningThreads(AgentConnectionThread $runningThread): AgentConnectionInboundService
     {
         return new class ($runningThread) extends AgentConnectionInboundService {
+            /** @var array<int, AgentConnectionThread> the stored threads by id (what a fresh read finds) */
+            public array $storedThreadsById = [];
+
+            /** @var bool[] whether the rights applied while the text was screened */
+            public array $rightsAppliedAtScreening = [];
+
             public function __construct(protected AgentConnectionThread $runningThread)
             {
+                $this->storedThreadsById[(int)$runningThread->id] = $runningThread;
             }
 
             public function findRunningThreadsOfExternalThread(AgentConnection $agentConnection, string $channelId, ?string $externalThreadKey, string $scope): AgentConnectionThreads
@@ -128,6 +155,11 @@ class AgentConnectionReadAlongSignalRightsTest extends IntegrationTestCase
                 return null;
             }
 
+            protected function findThreadByIdIgnoringRights(int $agentConnectionThreadId): ?AgentConnectionThread
+            {
+                return $this->storedThreadsById[$agentConnectionThreadId] ?? null;
+            }
+
             protected function findConversationIgnoringRights(int $aiConversationId): ?AIConversation
             {
                 $conversation = AIConversation::newInstance();
@@ -137,6 +169,7 @@ class AgentConnectionReadAlongSignalRightsTest extends IntegrationTestCase
 
             protected function screenReadAlongSignalText(string $signalText, AIConversation $conversation): string
             {
+                $this->rightsAppliedAtScreening[] = DBEntity::getApplyRightsRestrictions();
                 return $signalText;
             }
         };

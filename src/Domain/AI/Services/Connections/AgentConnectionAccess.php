@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Connections;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
@@ -23,9 +24,25 @@ class AgentConnectionAccess
     public const string KIND_RELEASE = 'RELEASE';
     /** A chat conversation (Slack) reaching the connection it runs on: only the CHAT capability, never more */
     public const string KIND_ORIGIN_CHAT = 'ORIGIN_CHAT';
+    /**
+     * The owner of a personal connection asked in a conversation others read for ONE creating or sending step with it
+     * ("schick das mit meinem Account"): no release, nothing that outlives the step. Only {@see $ownerRequestCapability}
+     * at the connection's own level (capped by the application), and only the operations of
+     * {@see OWNER_REQUEST_OPERATIONS}. Since 0.47.0.
+     */
+    public const string KIND_OWNER_REQUEST = 'OWNER_REQUEST';
+
+    /** @var string[] The operations an owner's request admits: create or send something new, never a read */
+    public const array OWNER_REQUEST_OPERATIONS = [AgentConnectionAction::OPERATION_DRAFT, AgentConnectionAction::OPERATION_SEND, AgentConnectionAction::OPERATION_CREATE];
 
     public string $kind = self::KIND_OWNER;
     public ?AgentConnectionRelease $agentConnectionRelease = null;
+
+    /** @var string|null {@see KIND_OWNER_REQUEST}: the capability of the one step */
+    public ?string $ownerRequestCapability = null;
+
+    /** @var string|null {@see KIND_OWNER_REQUEST}: the operation of the one step */
+    public ?string $ownerRequestOperation = null;
 
     public static function asOwner(): static
     {
@@ -47,12 +64,32 @@ class AgentConnectionAccess
         return $agentConnectionAccess;
     }
 
+    /** The owner's explicit request for one step of `$capability` and `$operation` with a personal connection */
+    public static function asOwnerRequest(string $capability, string $operation): static
+    {
+        $agentConnectionAccess = new static();
+        $agentConnectionAccess->kind = self::KIND_OWNER_REQUEST;
+        $agentConnectionAccess->ownerRequestCapability = $capability;
+        $agentConnectionAccess->ownerRequestOperation = $operation;
+        return $agentConnectionAccess;
+    }
+
+    /** Whether the access admits `$operation`: an owner's request only its one creating or sending operation */
+    public function admitsOperation(string $operation): bool
+    {
+        return $this->kind !== self::KIND_OWNER_REQUEST
+            || (in_array($operation, self::OWNER_REQUEST_OPERATIONS, true) && $operation === $this->ownerRequestOperation);
+    }
+
     /**
      * The ceiling of a capability for this reach: none for the owner, the release's per-capability ceiling for a
      * release, and for the conversation's own chat connection only CHAT (every other capability OFF)
      */
     public function getCeiling(string $capability): string
     {
+        if ($this->kind === self::KIND_OWNER_REQUEST) {
+            return $capability === $this->ownerRequestCapability ? AgentConnectionPermission::LEVEL_SEND_BY_RULE : AgentConnectionPermission::LEVEL_OFF;
+        }
         if ($this->kind === self::KIND_ORIGIN_CHAT) {
             return $capability === AgentConnectionPermission::CAPABILITY_CHAT ? AgentConnectionPermission::LEVEL_SEND_BY_RULE : AgentConnectionPermission::LEVEL_OFF;
         }
@@ -153,10 +190,15 @@ class AgentConnectionAccess
     /** A fingerprint of what this reach may see, for cache keys (connection + boundaries + level) */
     public function fingerprint(AgentConnection $agentConnection): string
     {
-        return hash('sha256', implode('|', [
+        $fingerprintParts = [
             $agentConnection->id, ($agentConnection->scopeBoundaries ?? null)?->fingerprintText(), $this->kind,
             $this->agentConnectionRelease?->id, ($this->agentConnectionRelease?->scopeBoundaries ?? null)?->fingerprintText(),
             ($this->agentConnectionRelease?->capabilityCeilings ?? null)?->fingerprintText(),
-        ]));
+        ];
+        // an owner's request names its one step (the other kinds keep the key of before)
+        if ($this->kind === self::KIND_OWNER_REQUEST) {
+            $fingerprintParts[] = $this->ownerRequestCapability . ':' . $this->ownerRequestOperation;
+        }
+        return hash('sha256', implode('|', $fingerprintParts));
     }
 }

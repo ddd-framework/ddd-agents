@@ -54,6 +54,7 @@ registers its cron line. Every row that names no package command is a duty of th
 | Strip the debug payloads of old request snapshots (`removeDebugPayloadsFromRequestSnapshots()`); rewrite legacy loaded-capability rows (`compactLoadedCapabilities()`); repair and complete embeddings | package commands (`app:agent:request-snapshot-debug-payloads-strip`, `app:agent:loaded-capabilities-compact`, `app:agent:repair-zero-embeddings`, `app:agent:backfill-message-embeddings`); the host adds a cron line for each it wants on a schedule | optional maintenance (the message table keeps the debug payloads otherwise) | the optional duties; `ddd-module-agents-observability-specialist` (snapshots), `ddd-module-agents-context-specialist` (capability rows, embeddings) |
 | Write the display summaries old conversations never got (`AIConversationsService::findConversationIdsForDisplaySummaryBackfill()` + `generateAndPersistSummary()`) | a package command (`app:agent:backfill-conversation-summaries`) | once after updating from a release before the reaper's missing-summary pass; afterwards on demand | the optional duties |
 | Stamp the environment on old conversations (`backfillEnvironmentOnUnstampedConversations()`) | a package command (`app:agent:backfill-conversation-environment`) | needed once, when a host starts running several environments on one database | the optional duties |
+| Store the purpose of every connection of before (`backfillPurposesFromOwnership()`, optional: such a row already reads the purpose of its ownership) | a package command (`app:agent:connections:backfill-purposes`) | once after the DDL of the permissions release, when the history should show where the purposes came from | the optional duties |
 | Prefetch the situation of spaces whose schedule fires soon (`findAgentSpacesWithRunDueBetween()`) | selector exists, no caller | optional | `ddd-module-agents-autonomy-specialist` (the selector), `ddd-module-agents-context-specialist` (what the situational context is, `DDD\Domain\AI\Services\Conversations\Situations\AgentSituationalContextService`) |
 | Regenerate the Doctrine models after every Composer install and update (a host with `DATABASE_TABLE_PREFIX` or `tableNames`) | the generation command exists, no package declares a Composer script | mandatory for a host with a table prefix or own table names | [installation.md](installation.md), [tables-and-persisted-names.md](tables-and-persisted-names.md) |
 | A test that reads the widgets' contract fixtures | the fixtures and the schema exist, no test for the host; the package command `app:agent:export-composed-view-node-schema` writes and checks the schema file | needed for a host with a frontend (wire contract) | `ddd-module-agents-widgets-specialist` |
@@ -391,6 +392,14 @@ The package ships no React component for the two widgets (the npm package render
   `app:agent:backfill-conversation-environment`, once (`--dryRun` counts; the command calls
   `AIConversationsService::backfillEnvironmentOnUnstampedConversations()` and `countConversationsWithoutEnvironment()`);
   until then production adopts every unstamped row.
+- **Permissions management of the connections (since 0.47.0).** Run the additive DDL (six columns on
+  `AgentConnections`, `accessKind` on `AgentConnectionActions`, the table `AgentConnectionPermissionChanges`; the code
+  runs before it and reads a missing column as the state of before), mount `AdminAgentConnectionPermissionsTrait` beside
+  `AdminAgentConnectionsTrait`, show the purpose dialog for a new connection (it is not used until its person chooses),
+  and name accounts and spaces through the hooks `AgentConnectionsService::describeAccount()`,
+  `AgentConnectionsService::describeAgentSpace()` and `AgentConnectionsService::describeAgentSpaceMembers()` (defaults
+  "Account #<id>", "Space #<id>", nothing). Rules and routes: `ddd-module-agents-tools-specialist` › agent-connections,
+  "Permissions management".
 - **A settled-turn listener's own recovery.** `DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener` swallows a throw; a listener
   whose work must not be lost needs a pass of its own (for example in the owed-work command).
 

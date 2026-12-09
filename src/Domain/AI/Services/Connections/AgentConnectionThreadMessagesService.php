@@ -80,6 +80,28 @@ class AgentConnectionThreadMessagesService extends EntitiesService
         return (int)$updateQuery->execute();
     }
 
+    /**
+     * Marks an open permission card answered: a conditional UPDATE, so of two clicks (two workers, a double click) only
+     * one acts. False when the card was answered already.
+     */
+    public function claimPermissionCardAnswer(AgentConnectionThreadMessage $cardMessage): bool
+    {
+        $updateQuery = EntityManagerFactory::getInstance()->createQuery(
+            'UPDATE ' . DBAgentConnectionThreadMessageModel::class . ' threadMessage SET threadMessage.marker = :answered'
+            . ' WHERE threadMessage.id = :messageId AND threadMessage.marker = :open'
+        );
+        $updateQuery->setParameters([
+            'answered' => AgentConnectionThreadMessage::MARKER_PERMISSION_CARD_ANSWERED,
+            'messageId' => (int)$cardMessage->id,
+            'open' => AgentConnectionThreadMessage::MARKER_PERMISSION_CARD,
+        ]);
+        if ((int)$updateQuery->execute() !== 1) {
+            return false;
+        }
+        $cardMessage->marker = AgentConnectionThreadMessage::MARKER_PERMISSION_CARD_ANSWERED;
+        return true;
+    }
+
     /** Stores which conversation row a message became */
     public function setConversationMessageIndex(AgentConnectionThreadMessage $agentConnectionThreadMessage, ?int $conversationMessageIndex): void
     {

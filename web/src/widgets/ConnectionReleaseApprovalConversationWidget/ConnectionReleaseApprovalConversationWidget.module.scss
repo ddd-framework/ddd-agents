@@ -1,0 +1,72 @@
+@import "../../styles/spacings";
+
+// The proposal: the head, before → after, the facts, the consent line and the buttons; one column on a phone.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: $x1;
+  min-width: 0;
+}
+
+.headText {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1 $x1_5;
+  padding: $x1 $x1_5;
+  background: var(--agents-bg-var);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.arrow {
+  color: var(--agents-fg-light);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+  gap: $x0_5 $x1_5;
+  margin: 0;
+
+  dt,
+  dd {
+    margin: 0;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: $x1;
+}

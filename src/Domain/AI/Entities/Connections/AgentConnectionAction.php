@@ -110,6 +110,14 @@ class AgentConnectionAction extends Entity
 
     public ?float $providerFeeUsd = null;
 
+    /**
+     * @var string|null How the acting account reached the connection for this step
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionAccess} kinds: OWNER, RELEASE, ORIGIN_CHAT,
+     * OWNER_REQUEST); null for rows of before 0.47.0 and for administration rows
+     */
+    #[Length(max: 20)]
+    public ?string $accessKind = null;
+
     public function uniqueKey(): string
     {
         return static::uniqueKeyStatic($this->id ?? spl_object_id($this));

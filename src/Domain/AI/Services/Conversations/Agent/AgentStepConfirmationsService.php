@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepChatCard;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
@@ -171,6 +172,9 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $agentStepConfirmation->linesHash = AgentStepConfirmation::computeLinesHash($request);
         $agentStepConfirmation->status = AgentStepConfirmation::STATUS_OPEN;
         $agentStepConfirmation->expiresAt = (new DateTime())->modify('+' . max(1, OwnerConsentSettings::current()->stepConfirmationOpenHours) . ' hours');
+        if ($request->confirmsInDirectMessage) {
+            $agentStepConfirmation->chatCard = AgentStepChatCard::pendingDirectMessage();
+        }
         $this->applyBundle($agentStepConfirmation, $callProvenance, $request);
         $this->persist($agentStepConfirmation);
         $this->replaceOpenStepsOfTheSameTargetInBundle($agentStepConfirmation);

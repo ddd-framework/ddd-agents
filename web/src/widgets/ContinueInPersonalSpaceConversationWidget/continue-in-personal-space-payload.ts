@@ -7,7 +7,15 @@ export interface ContinueInPersonalSpacePayload {
   request: string;
   /** The backend's reason in English; for logs and tests only — the widget shows its own translated text. */
   reason: string | null;
+  /** The deep link into the connection's permission (since the permissions release): "View the permission"; null without one. */
+  permissionLink: string | null;
 }
+
+const readPermissionLink = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const link = value.trim();
+  return link.startsWith("https://") || (link.startsWith("/") && !link.startsWith("//")) ? link : null;
+};
 
 /** The payload of a block, or null when it carries no request (nothing to continue with). */
 export const parseContinueInPersonalSpacePayload = (payload: string | undefined): ContinueInPersonalSpacePayload | null => {
@@ -22,5 +30,5 @@ export const parseContinueInPersonalSpacePayload = (payload: string | undefined)
   const fields = parsed as Record<string, unknown>;
   const request = typeof fields.request === "string" ? fields.request.trim() : "";
   if (request === "") return null;
-  return { request, reason: typeof fields.reason === "string" ? fields.reason : null };
+  return { request, reason: typeof fields.reason === "string" ? fields.reason : null, permissionLink: readPermissionLink(fields.permissionLink) };
 };

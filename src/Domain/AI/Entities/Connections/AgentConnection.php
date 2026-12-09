@@ -118,6 +118,34 @@ class AgentConnection extends Entity
     /** @var string any other failed provider call */
     public const string LAST_ERROR_KIND_PROVIDER_ERROR = 'PROVIDER_ERROR';
 
+    /** @var string A personal account of its owner: the agent uses it for that person; spaces get nothing unless the owner releases it */
+    public const string PURPOSE_PERSONAL = 'PERSONAL';
+
+    /** @var string An account set up for the agent itself: the agent works with it, also for others in a space */
+    public const string PURPOSE_AGENT = 'AGENT';
+
+    /** @var string The account of a space or team (a shared mailbox, a bot of the team): its members work with it through the agent */
+    public const string PURPOSE_TEAM = 'TEAM';
+
+    public const array PURPOSES = [self::PURPOSE_PERSONAL, self::PURPOSE_AGENT, self::PURPOSE_TEAM];
+
+    /**
+     * @var string The marker of a new connection whose person has not chosen the purpose yet: it is not used until they
+     * do. Only a connection created since the permissions release carries it; a stored null is a row of before.
+     */
+    public const string PURPOSE_PENDING = 'PENDING';
+
+    /** @var string[] What the purpose column may hold: a purpose or the pending marker */
+    public const array PURPOSE_COLUMN_VALUES = [...self::PURPOSES, self::PURPOSE_PENDING];
+
+    /** @var string The connection's owner approves a step another person asked for */
+    public const string APPROVER_OWNER = 'OWNER';
+
+    /** @var string The person who asks the agent approves their own request */
+    public const string APPROVER_ASKER = 'ASKER';
+
+    public const array APPROVER_RULES = [self::APPROVER_OWNER, self::APPROVER_ASKER];
+
     /** @var string mode 1 or mode 2 */
     #[Length(max: 20)]
     #[Choice(choices: [self::OWNERSHIP_ACCOUNT_GRANTED, self::OWNERSHIP_AGENT_OWNED])]
@@ -207,6 +235,43 @@ class AgentConnection extends Entity
 
     public ?DateTime $lastUsedAt = null;
 
+    /**
+     * @var string|null What the account is for, chosen by a person, never inferred ({@see PURPOSES}): PERSONAL, AGENT
+     * ("for the agent") or TEAM. {@see PURPOSE_PENDING}: a new connection of a personal sign-in (Google, Microsoft,
+     * IMAP) stays unused until its person chooses ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionsService::isPurposeChoicePending()}).
+     * Null = a row of before: its purpose follows the ownership (AGENT_OWNED: AGENT, else PERSONAL), exactly as before
+     * the column existed; the optional data step only stores that and writes the history. It never replaces
+     * {@see $ownership}, which says who owns and manages the row. Since 0.47.0 (additive DDL).
+     */
+    #[Length(max: 16)]
+    #[Choice(choices: self::PURPOSE_COLUMN_VALUES)]
+    public ?string $purpose = null;
+
+    /** @var DateTime|null When a person confirmed the purpose; null = "not sorted yet" (a row of before, a prefilled one) */
+    public ?DateTime $purposeConfirmedAt = null;
+
+    /** @var int|null Who confirmed the purpose */
+    public ?int $purposeConfirmedByAccountId = null;
+
+    /**
+     * @var string|null Who approves a step another person asked for in a space ({@see APPROVER_RULES}); null = the
+     * default of the purpose (PERSONAL: the owner; AGENT and TEAM: the asker)
+     */
+    #[Length(max: 16)]
+    #[Choice(choices: self::APPROVER_RULES)]
+    public ?string $approverRule = null;
+
+    /**
+     * @var bool|null "On your explicit request": the owner of a PERSONAL connection may have the agent use it for ONE
+     * creating or sending step in a conversation others read, where it is not released. Null = the preset's default of
+     * the purpose (PERSONAL: on).
+     */
+    public ?bool $ownerRequestAllowed = null;
+
+    /** @var string|null The purpose whose preset the profile last took (a set purpose, a reset); deviations are shown against it */
+    #[Length(max: 16)]
+    public ?string $presetPurpose = null;
+
     /** @var AgentConnectionPermissions|null The level per capability */
     #[LazyLoad(repoType: LazyLoadRepo::DB)]
     public ?AgentConnectionPermissions $permissions;
@@ -218,6 +283,15 @@ class AgentConnection extends Entity
     /** @var AgentConnectionAddresses|null What is reachable through it (a mailbox, Slack channels) */
     #[LazyLoad(repoType: LazyLoadRepo::DB)]
     public ?AgentConnectionAddresses $addresses;
+
+    /** The approver rule that holds: the stored one, else the default of the purpose (PERSONAL: the owner) */
+    public function getEffectiveApproverRule(?string $purpose): string
+    {
+        if ($this->approverRule !== null && in_array($this->approverRule, self::APPROVER_RULES, true)) {
+            return $this->approverRule;
+        }
+        return $purpose === self::PURPOSE_PERSONAL || $purpose === null ? self::APPROVER_OWNER : self::APPROVER_ASKER;
+    }
 
     public function isAgentOwned(): bool
     {

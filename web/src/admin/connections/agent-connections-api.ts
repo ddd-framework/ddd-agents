@@ -20,6 +20,27 @@ import type {
   AgentConnectionApprovalAnswerArg,
   AgentConnectionApprovalsArg,
   AgentConnectionApprovalsResponse,
+  AgentConnectionApproverArg,
+  AgentConnectionCeilingsResponse,
+  AgentConnectionChoiceArg,
+  AgentConnectionChoiceResponse,
+  AgentConnectionPresetsResponse,
+  AgentConnectionReadBoundaryArg,
+  AgentConnectionReadBoundaryChoicesArg,
+  AgentConnectionReadBoundaryChoicesResponse,
+  AgentConnectionExplainArg,
+  AgentConnectionExplanationResponse,
+  AgentConnectionOwnerRequestArg,
+  AgentConnectionPermissionChangePreviewResponse,
+  AgentConnectionPermissionChangeRevertArg,
+  AgentConnectionPermissionChangesArg,
+  AgentConnectionPermissionChangesResponse,
+  AgentConnectionPermissionProfileResponse,
+  AgentConnectionPermissionsArg,
+  AgentConnectionPermissionsResponse,
+  AgentConnectionPlaceLevelArg,
+  AgentConnectionPurposeArg,
+  AgentConnectionPurposePreviewArg,
   AgentConnectionChatChannelConversationsArg,
   AgentConnectionChatConversationArg,
   AgentConnectionChatConversationResponse,
@@ -53,7 +74,10 @@ import type {
   AgentConnectionsResponse,
 } from "./agent-connections-types";
 
-/** The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`, `SLACK`, `CHAT`). */
+/**
+ * The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`, `SLACK`, `CHAT`, and since
+ * the permissions release `PERMISSIONS` (profiles, previews, explanations, ceilings) and `PERMISSION_HISTORY`).
+ */
 export const AGENT_CONNECTIONS_TAG = "AdminUiAgentConnections";
 
 /**
@@ -153,6 +177,44 @@ export interface AgentConnectionsApi extends AgentConnectionMailSignaturesHooks 
   useAgentConnectionChatChannelConversationsQuery?: ApiQueryHook<AgentConnectionChatChannelConversationsArg, AgentConnectionChatConversationsResponse>;
   /** `GET /connections/{connectionId}/chatConversations/{conversationId}`: messages with markers and a trace per turn. */
   useAgentConnectionChatConversationQuery?: ApiQueryHook<AgentConnectionChatConversationArg, AgentConnectionChatConversationResponse>;
+  /**
+   * `GET /connections/permissions?connectionIds`: the permission profiles of the connections the account sees, or of the
+   * named ones (the comparison; `AdminAgentConnectionPermissionsTrait`, since the permissions release). Optional like every permission hook
+   * below: an api object without them shows no purpose groups, profile, comparison, history or ceilings.
+   */
+  useAgentConnectionPermissionsQuery?: ApiQueryHook<AgentConnectionPermissionsArg | void, AgentConnectionPermissionsResponse>;
+  /** `GET /connections/{connectionId}/profile`. */
+  useAgentConnectionPermissionProfileQuery?: ApiQueryHook<AgentConnectionIdArg, AgentConnectionPermissionProfileResponse>;
+  /** `GET /connections/{connectionId}/purpose/preview?purpose`: what a purpose (or the reset to its preset) would do, line by line. */
+  useAgentConnectionPurposePreviewQuery?: ApiQueryHook<AgentConnectionPurposePreviewArg, AgentConnectionPermissionChangePreviewResponse>;
+  /** `POST /connections/{connectionId}/purpose`: the purpose with the ticked raises (every lowering applies). */
+  useSetAgentConnectionPurposeMutation?: ApiMutationHook<AgentConnectionPurposeArg, AgentConnectionPermissionChangePreviewResponse>;
+  /** `GET /connections/{connectionId}/placeLevel/preview?placeKey&capability&level`: the approvals that lapse, the schedules that stop. */
+  useAgentConnectionPlaceLevelPreviewQuery?: ApiQueryHook<AgentConnectionPlaceLevelArg, AgentConnectionPermissionChangePreviewResponse>;
+  /** `POST /connections/{connectionId}/placeLevel`: one capability in one place. */
+  useSetAgentConnectionPlaceLevelMutation?: ApiMutationHook<AgentConnectionPlaceLevelArg, AgentConnectionPermissionProfileResponse>;
+  /** `POST /connections/{connectionId}/approver`. */
+  useSetAgentConnectionApproverMutation?: ApiMutationHook<AgentConnectionApproverArg, AgentConnectionPermissionProfileResponse>;
+  /** `POST /connections/{connectionId}/ownerRequest`: the switch "on your explicit request". */
+  useSetAgentConnectionOwnerRequestMutation?: ApiMutationHook<AgentConnectionOwnerRequestArg, AgentConnectionPermissionProfileResponse>;
+  /** `GET /connections/{connectionId}/explain?capability&placeKey&neededLevel`: the three limits, who changes it, the ways out. */
+  useAgentConnectionPermissionExplanationQuery?: ApiQueryHook<AgentConnectionExplainArg, AgentConnectionExplanationResponse>;
+  /** `GET /connections/permissionChanges?connectionId&kinds&capability&agentSpaceId&withoutRefusals&limit&offset`. */
+  useAgentConnectionPermissionChangesQuery?: ApiQueryHook<AgentConnectionPermissionChangesArg | void, AgentConnectionPermissionChangesResponse>;
+  /** `POST /connections/permissionChanges/{permissionChangeId}/revert`. */
+  useRevertAgentConnectionPermissionChangeMutation?: ApiMutationHook<AgentConnectionPermissionChangeRevertArg, AgentConnectionPermissionProfileResponse>;
+  /** `GET /connections/ceilings`: the application's ceilings and what they cap (read-only). */
+  useAgentConnectionCeilingsQuery?: ApiQueryHook<void, AgentConnectionCeilingsResponse>;
+  /** `GET /connections/permissionChanges/export?…`: the history with the same filters as a CSV text (a GET sent as a mutation: no cache). */
+  useExportAgentConnectionPermissionChangesMutation?: ApiMutationHook<AgentConnectionPermissionChangesArg | void, string>;
+  /** `GET /connections/presets`: the starting profile of every purpose and the level names per capability. */
+  useAgentConnectionPresetsQuery?: ApiQueryHook<void, AgentConnectionPresetsResponse>;
+  /** `GET /connections/choice?agentSpaceId`: which connection the agent takes per capability in one space. */
+  useAgentConnectionChoiceQuery?: ApiQueryHook<AgentConnectionChoiceArg | void, AgentConnectionChoiceResponse>;
+  /** `POST /connections/{connectionId}/readBoundary`: what the agent may read of one capability in one place. */
+  useSetAgentConnectionReadBoundaryMutation?: ApiMutationHook<AgentConnectionReadBoundaryArg, AgentConnectionPermissionProfileResponse>;
+  /** `GET /connections/{connectionId}/readBoundary/choices?capability`: what can be picked, with names. */
+  useAgentConnectionReadBoundaryChoicesQuery?: ApiQueryHook<AgentConnectionReadBoundaryChoicesArg, AgentConnectionReadBoundaryChoicesResponse>;
 }
 
 export interface CreateAgentConnectionsApiOptions {
@@ -170,21 +232,26 @@ const DRIVES = { type: AGENT_CONNECTIONS_TAG, id: "DRIVES" } as const;
 const APPROVALS = { type: AGENT_CONNECTIONS_TAG, id: "APPROVALS" } as const;
 const SLACK = { type: AGENT_CONNECTIONS_TAG, id: "SLACK" } as const;
 const CHAT = { type: AGENT_CONNECTIONS_TAG, id: "CHAT" } as const;
+const PERMISSIONS = { type: AGENT_CONNECTIONS_TAG, id: "PERMISSIONS" } as const;
+const PERMISSION_HISTORY = { type: AGENT_CONNECTIONS_TAG, id: "PERMISSION_HISTORY" } as const;
 
-/** The operations as injected. A write on a connection refreshes the list and every open detail; a drive write the roots. */
+/**
+ * The operations as injected. A write on a connection refreshes the list and every open detail; a drive write the roots;
+ * every write that can change what the agent may do also the permission profiles and their history.
+ */
 export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
   const requests = buildAgentConnectionsRequests(apiPrefix);
   return {
     adminUiAgentConnections: { kind: "query", request: requests.list, providesTags: [LIST] },
     adminUiAgentConnection: { kind: "query", request: requests.detail, providesTags: [DETAIL] },
-    adminUiAgentConnectionSetLevel: { kind: "mutation", request: requests.setLevel, invalidatesTags: [LIST, DETAIL] },
-    adminUiAgentConnectionUpdateSettings: { kind: "mutation", request: requests.updateSettings, invalidatesTags: [LIST, DETAIL] },
-    adminUiAgentConnectionSetMain: { kind: "mutation", request: requests.setMain, invalidatesTags: [LIST, DETAIL, DRIVES] },
-    adminUiAgentConnectionRelease: { kind: "mutation", request: requests.release, invalidatesTags: [LIST, DETAIL] },
-    adminUiAgentConnectionDisconnect: { kind: "mutation", request: requests.disconnect, invalidatesTags: [LIST, DETAIL, DRIVES] },
-    adminUiAgentConnectionStartOAuth: { kind: "mutation", request: requests.startOAuth, invalidatesTags: [LIST] },
-    adminUiAgentConnectionConnectImap: { kind: "mutation", request: requests.connectImap, invalidatesTags: [LIST] },
-    adminUiAgentConnectionConnectSlack: { kind: "mutation", request: requests.connectSlack, invalidatesTags: [LIST] },
+    adminUiAgentConnectionSetLevel: { kind: "mutation", request: requests.setLevel, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionUpdateSettings: { kind: "mutation", request: requests.updateSettings, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionSetMain: { kind: "mutation", request: requests.setMain, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionRelease: { kind: "mutation", request: requests.release, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionDisconnect: { kind: "mutation", request: requests.disconnect, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionStartOAuth: { kind: "mutation", request: requests.startOAuth, invalidatesTags: [LIST, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionConnectImap: { kind: "mutation", request: requests.connectImap, invalidatesTags: [LIST, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionConnectSlack: { kind: "mutation", request: requests.connectSlack, invalidatesTags: [LIST, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionUpsertAddress: { kind: "mutation", request: requests.upsertAddress, invalidatesTags: [LIST, DETAIL, SLACK, CHAT] },
     adminUiAgentConnectionLinkAccount: { kind: "mutation", request: requests.linkAccount, invalidatesTags: [DETAIL, SLACK] },
     adminUiAgentConnectionRemoveAddress: { kind: "mutation", request: requests.removeAddress, invalidatesTags: [LIST, DETAIL, SLACK] },
@@ -202,20 +269,37 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnectionAnswerApproval: { kind: "mutation", request: requests.answerApproval, invalidatesTags: [APPROVALS, DETAIL] },
     adminUiAgentConnectionDriveRoots: { kind: "query", request: requests.driveRoots, providesTags: [DRIVES] },
     adminUiAgentConnectionDriveItems: { kind: "query", request: requests.driveItems, providesTags: [DRIVES] },
-    adminUiAgentConnectionAddDriveRoot: { kind: "mutation", request: requests.addDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
-    adminUiAgentConnectionRemoveDriveRoot: { kind: "mutation", request: requests.removeDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
-    adminUiAgentConnectionAssignDriveRoot: { kind: "mutation", request: requests.assignDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
+    adminUiAgentConnectionAddDriveRoot: { kind: "mutation", request: requests.addDriveRoot, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionRemoveDriveRoot: { kind: "mutation", request: requests.removeDriveRoot, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionAssignDriveRoot: { kind: "mutation", request: requests.assignDriveRoot, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionDiscoverDriveItems: { kind: "mutation", request: requests.discoverDriveItems, invalidatesTags: [DRIVES] },
-    adminUiAgentConnectionReleaseDriveItemToAgent: { kind: "mutation", request: requests.releaseDriveItemToAgent, invalidatesTags: [DRIVES, DETAIL] },
-    adminUiAgentConnectionRevokeDriveRelease: { kind: "mutation", request: requests.revokeDriveRelease, invalidatesTags: [DRIVES, DETAIL] },
+    adminUiAgentConnectionReleaseDriveItemToAgent: { kind: "mutation", request: requests.releaseDriveItemToAgent, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionRevokeDriveRelease: { kind: "mutation", request: requests.revokeDriveRelease, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionSearchDriveItems: { kind: "query", request: requests.searchDriveItems, providesTags: [DRIVES] },
-    adminUiAgentConnectionCheckDriveRoots: { kind: "mutation", request: requests.checkDriveRoots, invalidatesTags: [DRIVES, DETAIL] },
+    adminUiAgentConnectionCheckDriveRoots: { kind: "mutation", request: requests.checkDriveRoots, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionDriveRootReleases: { kind: "query", request: requests.driveRootReleases, providesTags: [DRIVES] },
-    adminUiAgentConnectionReleaseDriveRootToAgentSpace: { kind: "mutation", request: requests.releaseDriveRootToAgentSpace, invalidatesTags: [DRIVES, DETAIL] },
-    adminUiAgentConnectionRevokeDriveRootRelease: { kind: "mutation", request: requests.revokeDriveRootRelease, invalidatesTags: [DRIVES, DETAIL] },
-    adminUiAgentConnectionRestrictDriveRoot: { kind: "mutation", request: requests.restrictDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
-    adminUiAgentConnectionFollowConnectionWithDriveRoot: { kind: "mutation", request: requests.followConnectionWithDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
-    adminUiAgentConnectionSetDriveRootFilesLevel: { kind: "mutation", request: requests.setDriveRootFilesLevel, invalidatesTags: [DRIVES] },
+    adminUiAgentConnectionReleaseDriveRootToAgentSpace: { kind: "mutation", request: requests.releaseDriveRootToAgentSpace, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionRevokeDriveRootRelease: { kind: "mutation", request: requests.revokeDriveRootRelease, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionRestrictDriveRoot: { kind: "mutation", request: requests.restrictDriveRoot, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionFollowConnectionWithDriveRoot: { kind: "mutation", request: requests.followConnectionWithDriveRoot, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionSetDriveRootFilesLevel: { kind: "mutation", request: requests.setDriveRootFilesLevel, invalidatesTags: [DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionPermissions: { kind: "query", request: requests.permissions, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionPermissionProfile: { kind: "query", request: requests.permissionProfile, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionPurposePreview: { kind: "query", request: requests.purposePreview, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionSetPurpose: { kind: "mutation", request: requests.setPurpose, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionPlaceLevelPreview: { kind: "query", request: requests.placeLevelPreview, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionSetPlaceLevel: { kind: "mutation", request: requests.setPlaceLevel, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionSetApprover: { kind: "mutation", request: requests.setApprover, invalidatesTags: [DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionSetOwnerRequest: { kind: "mutation", request: requests.setOwnerRequest, invalidatesTags: [DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionPermissionExplanation: { kind: "query", request: requests.explainPermission, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionPermissionChanges: { kind: "query", request: requests.permissionChanges, providesTags: [PERMISSION_HISTORY] },
+    adminUiAgentConnectionRevertPermissionChange: { kind: "mutation", request: requests.revertPermissionChange, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionCeilings: { kind: "query", request: requests.ceilings, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionExportPermissionChanges: { kind: "mutation", request: requests.exportPermissionChanges, invalidatesTags: [] },
+    adminUiAgentConnectionPresets: { kind: "query", request: requests.presets, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionChoice: { kind: "query", request: requests.connectionChoice, providesTags: [PERMISSIONS] },
+    adminUiAgentConnectionSetReadBoundary: { kind: "mutation", request: requests.setReadBoundary, invalidatesTags: [DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionReadBoundaryChoices: { kind: "query", request: requests.readBoundaryChoices, providesTags: [PERMISSIONS] },
     ...agentConnectionMailSignaturesEndpointDefinitions(apiPrefix, AGENT_CONNECTIONS_TAG),
   } as const satisfies Record<string, InjectedEndpointDefinition<never>>;
 };
@@ -264,6 +348,23 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
     useAgentConnectionChatConversationsQuery: hookOf("adminUiAgentConnectionChatConversations") as NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationsQuery"]>,
     useAgentConnectionChatChannelConversationsQuery: hookOf("adminUiAgentConnectionChatChannelConversations") as NonNullable<AgentConnectionsApi["useAgentConnectionChatChannelConversationsQuery"]>,
     useAgentConnectionChatConversationQuery: hookOf("adminUiAgentConnectionChatConversation") as NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationQuery"]>,
+    useAgentConnectionPermissionsQuery: hookOf("adminUiAgentConnectionPermissions") as NonNullable<AgentConnectionsApi["useAgentConnectionPermissionsQuery"]>,
+    useAgentConnectionPermissionProfileQuery: hookOf("adminUiAgentConnectionPermissionProfile") as NonNullable<AgentConnectionsApi["useAgentConnectionPermissionProfileQuery"]>,
+    useAgentConnectionPurposePreviewQuery: hookOf("adminUiAgentConnectionPurposePreview") as NonNullable<AgentConnectionsApi["useAgentConnectionPurposePreviewQuery"]>,
+    useSetAgentConnectionPurposeMutation: hookOf("adminUiAgentConnectionSetPurpose") as NonNullable<AgentConnectionsApi["useSetAgentConnectionPurposeMutation"]>,
+    useAgentConnectionPlaceLevelPreviewQuery: hookOf("adminUiAgentConnectionPlaceLevelPreview") as NonNullable<AgentConnectionsApi["useAgentConnectionPlaceLevelPreviewQuery"]>,
+    useSetAgentConnectionPlaceLevelMutation: hookOf("adminUiAgentConnectionSetPlaceLevel") as NonNullable<AgentConnectionsApi["useSetAgentConnectionPlaceLevelMutation"]>,
+    useSetAgentConnectionApproverMutation: hookOf("adminUiAgentConnectionSetApprover") as NonNullable<AgentConnectionsApi["useSetAgentConnectionApproverMutation"]>,
+    useSetAgentConnectionOwnerRequestMutation: hookOf("adminUiAgentConnectionSetOwnerRequest") as NonNullable<AgentConnectionsApi["useSetAgentConnectionOwnerRequestMutation"]>,
+    useAgentConnectionPermissionExplanationQuery: hookOf("adminUiAgentConnectionPermissionExplanation") as NonNullable<AgentConnectionsApi["useAgentConnectionPermissionExplanationQuery"]>,
+    useAgentConnectionPermissionChangesQuery: hookOf("adminUiAgentConnectionPermissionChanges") as NonNullable<AgentConnectionsApi["useAgentConnectionPermissionChangesQuery"]>,
+    useRevertAgentConnectionPermissionChangeMutation: hookOf("adminUiAgentConnectionRevertPermissionChange") as NonNullable<AgentConnectionsApi["useRevertAgentConnectionPermissionChangeMutation"]>,
+    useAgentConnectionCeilingsQuery: hookOf("adminUiAgentConnectionCeilings") as NonNullable<AgentConnectionsApi["useAgentConnectionCeilingsQuery"]>,
+    useExportAgentConnectionPermissionChangesMutation: hookOf("adminUiAgentConnectionExportPermissionChanges") as NonNullable<AgentConnectionsApi["useExportAgentConnectionPermissionChangesMutation"]>,
+    useAgentConnectionPresetsQuery: hookOf("adminUiAgentConnectionPresets") as NonNullable<AgentConnectionsApi["useAgentConnectionPresetsQuery"]>,
+    useAgentConnectionChoiceQuery: hookOf("adminUiAgentConnectionChoice") as NonNullable<AgentConnectionsApi["useAgentConnectionChoiceQuery"]>,
+    useSetAgentConnectionReadBoundaryMutation: hookOf("adminUiAgentConnectionSetReadBoundary") as NonNullable<AgentConnectionsApi["useSetAgentConnectionReadBoundaryMutation"]>,
+    useAgentConnectionReadBoundaryChoicesQuery: hookOf("adminUiAgentConnectionReadBoundaryChoices") as NonNullable<AgentConnectionsApi["useAgentConnectionReadBoundaryChoicesQuery"]>,
     ...agentConnectionMailSignaturesHooksOf(hookOf),
   }));
 
@@ -309,6 +410,24 @@ export interface StaticAgentConnectionsData {
   chatConversations?: (arg: AgentConnectionChatConversationsArg) => AgentConnectionChatConversationsResponse | StaticQueryFailure | undefined;
   chatChannelConversations?: (arg: AgentConnectionChatChannelConversationsArg) => AgentConnectionChatConversationsResponse | StaticQueryFailure | undefined;
   chatConversation?: (arg: AgentConnectionChatConversationArg) => AgentConnectionChatConversationResponse | StaticQueryFailure | undefined;
+  /** The profiles (`GET …/permissions`); with it the static api offers every permission hook, without it none. */
+  permissions?: (arg: AgentConnectionPermissionsArg) => AgentConnectionPermissionsResponse | StaticQueryFailure | undefined;
+  permissionProfile?: (arg: AgentConnectionIdArg) => AgentConnectionPermissionProfileResponse | StaticQueryFailure | undefined;
+  purposePreview?: (arg: AgentConnectionPurposePreviewArg) => AgentConnectionPermissionChangePreviewResponse | StaticQueryFailure | undefined;
+  setPurpose?: (arg: AgentConnectionPurposeArg) => Answer<AgentConnectionPermissionChangePreviewResponse>;
+  placeLevelPreview?: (arg: AgentConnectionPlaceLevelArg) => AgentConnectionPermissionChangePreviewResponse | StaticQueryFailure | undefined;
+  setPlaceLevel?: (arg: AgentConnectionPlaceLevelArg) => Answer<AgentConnectionPermissionProfileResponse>;
+  setApprover?: (arg: AgentConnectionApproverArg) => Answer<AgentConnectionPermissionProfileResponse>;
+  setOwnerRequest?: (arg: AgentConnectionOwnerRequestArg) => Answer<AgentConnectionPermissionProfileResponse>;
+  explainPermission?: (arg: AgentConnectionExplainArg) => AgentConnectionExplanationResponse | StaticQueryFailure | undefined;
+  permissionChanges?: (arg: AgentConnectionPermissionChangesArg) => AgentConnectionPermissionChangesResponse | StaticQueryFailure | undefined;
+  revertPermissionChange?: (arg: AgentConnectionPermissionChangeRevertArg) => Answer<AgentConnectionPermissionProfileResponse>;
+  ceilings?: () => AgentConnectionCeilingsResponse | StaticQueryFailure | undefined;
+  exportPermissionChanges?: (arg: AgentConnectionPermissionChangesArg) => Answer<string>;
+  presets?: () => AgentConnectionPresetsResponse | StaticQueryFailure | undefined;
+  connectionChoice?: (arg: AgentConnectionChoiceArg) => AgentConnectionChoiceResponse | StaticQueryFailure | undefined;
+  setReadBoundary?: (arg: AgentConnectionReadBoundaryArg) => Answer<AgentConnectionPermissionProfileResponse>;
+  readBoundaryChoices?: (arg: AgentConnectionReadBoundaryChoicesArg) => AgentConnectionReadBoundaryChoicesResponse | StaticQueryFailure | undefined;
 }
 
 const EMPTY_DETAIL = (connectionId: number): AgentConnectionDetailResponse => ({ connection: { connectionId } });
@@ -353,4 +472,26 @@ export const createStaticAgentConnectionsApi = (data: StaticAgentConnectionsData
   useAgentConnectionChatConversationsQuery: staticQueryHook((arg) => data.chatConversations?.(arg)),
   useAgentConnectionChatChannelConversationsQuery: staticQueryHook((arg) => data.chatChannelConversations?.(arg)),
   useAgentConnectionChatConversationQuery: staticQueryHook((arg) => data.chatConversation?.(arg)),
+  // the permission hooks only with permission data: without them the static api is a host without the permission routes
+  ...(data.permissions !== undefined
+    ? {
+      useAgentConnectionPermissionsQuery: staticQueryHook((arg) => data.permissions?.(arg ?? {})),
+      useAgentConnectionPermissionProfileQuery: staticQueryHook((arg) => data.permissionProfile?.(arg)),
+      useAgentConnectionPurposePreviewQuery: staticQueryHook((arg) => data.purposePreview?.(arg)),
+      useSetAgentConnectionPurposeMutation: staticMutationHook((arg) => data.setPurpose?.(arg) ?? {}),
+      useAgentConnectionPlaceLevelPreviewQuery: staticQueryHook((arg) => data.placeLevelPreview?.(arg)),
+      useSetAgentConnectionPlaceLevelMutation: staticMutationHook((arg) => data.setPlaceLevel?.(arg) ?? {}),
+      useSetAgentConnectionApproverMutation: staticMutationHook((arg) => data.setApprover?.(arg) ?? {}),
+      useSetAgentConnectionOwnerRequestMutation: staticMutationHook((arg) => data.setOwnerRequest?.(arg) ?? {}),
+      useAgentConnectionPermissionExplanationQuery: staticQueryHook((arg) => data.explainPermission?.(arg)),
+      useAgentConnectionPermissionChangesQuery: staticQueryHook((arg) => data.permissionChanges?.(arg ?? {})),
+      useRevertAgentConnectionPermissionChangeMutation: staticMutationHook((arg) => data.revertPermissionChange?.(arg) ?? {}),
+      useAgentConnectionCeilingsQuery: staticQueryHook(() => data.ceilings?.()),
+      useExportAgentConnectionPermissionChangesMutation: staticMutationHook((arg) => data.exportPermissionChanges?.(arg ?? {}) ?? ""),
+      useAgentConnectionPresetsQuery: staticQueryHook(() => data.presets?.()),
+      useAgentConnectionChoiceQuery: staticQueryHook((arg) => data.connectionChoice?.(arg ?? {})),
+      useSetAgentConnectionReadBoundaryMutation: staticMutationHook((arg) => data.setReadBoundary?.(arg) ?? {}),
+      useAgentConnectionReadBoundaryChoicesQuery: staticQueryHook((arg) => data.readBoundaryChoices?.(arg)),
+      }
+    : {}),
 });

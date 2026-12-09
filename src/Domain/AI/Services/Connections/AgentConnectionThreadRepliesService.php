@@ -20,6 +20,7 @@ use DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
+use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Infrastructure\Services\DDDService;
 use Throwable;
 
@@ -70,7 +71,8 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             return;
         }
         $messagesByIndex = [];
-        foreach ($this->findNewestMessagesOfConversation($conversation)->getElements() as $message) {
+        $newestMessages = $this->findNewestMessagesOfConversation($conversation);
+        foreach ($newestMessages->getElements() as $message) {
             $messagesByIndex[(int)$message->indexInConversation] = $message;
         }
         ksort($messagesByIndex);
@@ -122,7 +124,19 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
         // a step the turn stored for the owner's click gets its approval card under the answer (once per step)
         if (!$postFailed) {
             $this->getChatStepCardsService()->postCardsOfOpenSteps($conversation, $agentConnection, $agentConnectionThread, $chatAdapter);
+            // since the permissions release: a step refused for a permission reason gets its card with buttons (or,
+            // for the owner's own step, an offer only the owner sees) under the answer, once per refusal
+            if ($chatAdapter instanceof SlackAgentConnectionAdapter) {
+                $this->getChatPermissionCardsService()->postRefusalCardsOfMessages($newestMessages, $agentConnection, $agentConnectionThread, $chatAdapter);
+            }
         }
+    }
+
+    protected function getChatPermissionCardsService(): AgentConnectionChatPermissionCardsService
+    {
+        /** @var AgentConnectionChatPermissionCardsService $chatPermissionCardsService */
+        $chatPermissionCardsService = DDDService::instance()->getService(AgentConnectionChatPermissionCardsService::class);
+        return $chatPermissionCardsService;
     }
 
     protected function getChatStepCardsService(): AgentConnectionChatStepCardsService
@@ -210,17 +224,17 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             $agentPostMessage->postedAt = $postedAt;
             $agentConnectionThreadMessagesService->persistMessage($agentPostMessage);
             if ($index > 0 && !$readingThread->isEnded()) {
-                $this->injectAgentPostIntoOtherConversation((int)$readingThread->aiConversationId, AgentConnectionInboundService::buildSilentSignalText($agentPostMessage, $channelLabel));
+                $this->injectAgentPostIntoOtherThread($readingThread, AgentConnectionInboundService::buildSilentSignalText($agentPostMessage, $channelLabel));
             }
         }
     }
 
     /** The agent's post as a read-along signal of another person's conversation, screened like any read-along text */
-    protected function injectAgentPostIntoOtherConversation(int $aiConversationId, string $signalText): void
+    protected function injectAgentPostIntoOtherThread(AgentConnectionThread $readingThread, string $signalText): void
     {
         /** @var AgentConnectionInboundService $agentConnectionInboundService */
         $agentConnectionInboundService = DDDService::instance()->getService(AgentConnectionInboundService::class);
-        $agentConnectionInboundService->injectReadAlongSignal($aiConversationId, $signalText);
+        $agentConnectionInboundService->injectReadAlongSignalIntoThread($readingThread, $signalText);
     }
 
     /**

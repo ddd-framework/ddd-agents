@@ -26,6 +26,20 @@ export const AGENT_CONNECTION_LEVEL_LABEL: Readonly<Record<AgentConnectionLevel,
   SEND_BY_RULE: m("On its own", { context: "agent-connection-level" }),
 };
 
+/**
+ * The level names that differ per capability: what "… with approval" at the top means for a calendar
+ * (inviting), files (sharing) and chat (posting). Every other level keeps its name of `AGENT_CONNECTION_LEVEL_LABEL`.
+ */
+export const AGENT_CONNECTION_LEVEL_LABEL_BY_CAPABILITY: Readonly<Partial<Record<AgentConnectionCapability, Partial<Record<AgentConnectionLevel, string>>>>> = {
+  CALENDAR: { SEND_WITH_APPROVAL: m("Invite with approval", { context: "agent-connection-level" }) },
+  FILES: { SEND_WITH_APPROVAL: m("Share with approval", { context: "agent-connection-level" }) },
+  CHAT: { SEND_WITH_APPROVAL: m("Post with approval", { context: "agent-connection-level" }) },
+};
+
+/** The text key of a level's name, of the capability when it has its own (translated in the context `agent-connection-level`). */
+export const agentConnectionLevelLabelKeyOf = (level: AgentConnectionLevel, capability?: string | null): string =>
+  AGENT_CONNECTION_LEVEL_LABEL_BY_CAPABILITY[(capability ?? "") as AgentConnectionCapability]?.[level] ?? AGENT_CONNECTION_LEVEL_LABEL[level];
+
 /** The capability's name (English key, translated with its context). */
 export const AGENT_CONNECTION_CAPABILITY_LABEL: Readonly<Record<AgentConnectionCapability, string>> = {
   MAIL: m("Mail", { context: "agent-connection-capability" }),

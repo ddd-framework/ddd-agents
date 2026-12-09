@@ -50,7 +50,7 @@ class SlackChannelContextInboundService extends AgentConnectionInboundService
         return static::$maximumMessages ?? parent::getChannelContextMaximumMessages();
     }
 
-    public function injectReadAlongSignal(int $aiConversationId, string $signalText): ?AIConversationMessage
+    protected function injectReadAlongSignal(int $aiConversationId, string $signalText): ?AIConversationMessage
     {
         $this->injectedSignals[] = [$aiConversationId, $signalText];
         $signalMessage = AIConversationMessage::newInstance();

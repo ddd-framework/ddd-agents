@@ -1,0 +1,23 @@
+{
+  "wireName": "ConnectionStepOutcome",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "A mail sent through Anna's Google account on her own request, as a colleague reads it.",
+      "payload": {
+        "connectionId": 12,
+        "connectionName": "Anna (Google)",
+        "provider": "GOOGLE",
+        "capability": "MAIL",
+        "operation": "SEND",
+        "ownerAccountId": 31,
+        "ownerLabel": "Anna",
+        "targets": ["a.huber@example.com"],
+        "attachmentCount": 1
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 358
+    }
+  ]
+}

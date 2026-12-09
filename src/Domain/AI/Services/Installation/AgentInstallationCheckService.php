@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Installation;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignature;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersion;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentDeclaredAccountRight;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentRoleMappedAccountRights;
 use DDD\Domain\AI\Entities\Discovery\AgentSourceRoot;
@@ -820,6 +821,7 @@ class AgentInstallationCheckService extends Service
             AgentRuntimeSettingChange::class,
             AgentConnectionMailSignature::class,
             AgentConnectionMailSignatureVersion::class,
+            AgentConnectionPermissionChange::class,
         ];
     }
 

@@ -1,0 +1,31 @@
+{
+  "wireName": "ConnectionReleaseApproval",
+  "note": "The stored contract of the ConnectionReleaseApproval sentences: the web widget posts exactly these texts (connection-release-approval-payload.ts) and ConnectionReleaseApprovalConversationWidget::readAnswer() reads them. Never reword a sentence; add a new one.",
+  "exampleBlocks": [
+    "```widget\n{\"type\":\"ConnectionReleaseApproval\",\"connectionId\":12,\"connectionName\":\"Anna (Google)\",\"connectionAddress\":\"anna@example.com\",\"provider\":\"GOOGLE\",\"capability\":\"MAIL\",\"placeAgentSpaceId\":7,\"placeLabel\":\"Admin team\",\"audienceLabel\":\"all 7 admins, also in 9 Slack channels\",\"levelBefore\":\"OFF\",\"levelAfter\":\"SEND_WITH_APPROVAL\",\"approverRule\":\"OWNER\",\"approverLabel\":\"Anna\"}\n```"
+  ],
+  "exampleReactions": [
+    {
+      "exampleBlock": 0,
+      "isApproved": true,
+      "text": "User approved the release of MAIL at SEND_WITH_APPROVAL for the space 7 of connection 12 on the ConnectionReleaseApproval widget."
+    },
+    {
+      "exampleBlock": 0,
+      "isApproved": false,
+      "text": "User declined the release of connection 12 on the ConnectionReleaseApproval widget."
+    }
+  ],
+  "foreignReactions": [
+    {
+      "exampleBlock": 0,
+      "text": "User approved the release of MAIL at SEND_BY_RULE for the space 7 of connection 12 on the ConnectionReleaseApproval widget.",
+      "why": "another level than the block shows"
+    },
+    {
+      "exampleBlock": 0,
+      "text": "User declined the release of connection 99 on the ConnectionReleaseApproval widget.",
+      "why": "99 is not the block's connection"
+    }
+  ]
+}

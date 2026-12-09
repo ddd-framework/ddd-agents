@@ -47,9 +47,25 @@ describe("ContinueInPersonalSpace widget", () => {
     expect(screen.queryByTestId("continue-in-personal-space-widget")).toBeNull();
   });
 
+  it("opens the permission through the app's navigation when the block carries its link", () => {
+    const openedLinks: string[] = [];
+    setAgentsEnvironment({
+      startConversationInPersonalSpace: (ownerText) => startedTexts.push(ownerText),
+      onNavigate: (href) => {
+        openedLinks.push(href);
+        return true;
+      },
+    });
+    const linkedPayload = JSON.stringify({ request: "Send the offer", permissionLink: "/admin/connections?profile=12&capability=MAIL&place=space-7" });
+    render(<ContinueInPersonalSpaceConversationWidget payload={linkedPayload} interactive />);
+    fireEvent.click(screen.getByTestId("continue-in-personal-space-widget-permission"));
+    expect(openedLinks).toEqual(["/admin/connections?profile=12&capability=MAIL&place=space-7"]);
+    expect(parseContinueInPersonalSpacePayload(JSON.stringify({ request: "x", permissionLink: "javascript:alert(1)" }))?.permissionLink).toBeNull();
+  });
+
   it("parses the payload leniently", () => {
     expect(parseContinueInPersonalSpacePayload("not json")).toBeNull();
     expect(parseContinueInPersonalSpacePayload(undefined)).toBeNull();
-    expect(parseContinueInPersonalSpacePayload(JSON.stringify({ request: "x", reason: 3 }))).toEqual({ request: "x", reason: null });
+    expect(parseContinueInPersonalSpacePayload(JSON.stringify({ request: "x", reason: 3 }))).toEqual({ request: "x", reason: null, permissionLink: null });
   });
 });

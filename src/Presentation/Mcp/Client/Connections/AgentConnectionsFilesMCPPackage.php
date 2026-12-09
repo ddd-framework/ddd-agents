@@ -83,7 +83,8 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->stepArguments->parentFolderId = $requestDto->parentFolderId;
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
-        $responseDto->note = 'File created.';
+        $responseDto->note = $this->buildOwnerRequestOutcomeNote($agentConnectionOperation) ?? 'File created.';
+        $this->addAccountUsedNote($responseDto, $agentConnectionOperation);
         return $responseDto;
     }
 

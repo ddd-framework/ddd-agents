@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Connections;
 
+use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPurposePreset;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Libs\Config;
 
@@ -188,6 +189,73 @@ class AgentConnectionsConfiguration extends ValueObject
             $ceiling = AgentConnectionPermission::lowerLevel($ceiling, $adapterCeiling);
         }
         return $ceiling;
+    }
+
+    /**
+     * @var array<string, array<string, mixed>> The package's presets per purpose (`purposePresets` of
+     * `AI.agentConnections` replaces one purpose whole): levels per capability, places, whether a released space follows
+     * the connection, approver rule, main connection, the switch "on your explicit request". The
+     * defaults: the account "for the agent" is the standard way for spaces (wide,
+     * the asker approves, main connection once released); a personal account gives no space anything (its owner
+     * approves, the switch on); a team account its space (the asker approves).
+     */
+    public const array DEFAULT_PURPOSE_PRESETS = [
+        AgentConnection::PURPOSE_AGENT => [
+            'levels' => ['MAIL' => 'SEND_BY_RULE', 'CALENDAR' => 'SEND_WITH_APPROVAL', 'CONTACTS' => 'READ', 'FILES' => 'SEND_WITH_APPROVAL', 'CHAT' => 'SEND_WITH_APPROVAL'],
+            'places' => AgentConnectionPurposePreset::PLACES_SHAREABLE_SPACES,
+            'releaseFollowsConnection' => true,
+            'approverRule' => AgentConnection::APPROVER_ASKER,
+            'becomesMain' => AgentConnectionPurposePreset::MAIN_ALWAYS,
+            'ownerRequestAllowed' => false,
+        ],
+        AgentConnection::PURPOSE_PERSONAL => [
+            'levels' => ['MAIL' => 'SEND_WITH_APPROVAL', 'CALENDAR' => 'SEND_WITH_APPROVAL', 'CONTACTS' => 'READ', 'FILES' => 'READ', 'CHAT' => 'READ'],
+            'places' => AgentConnectionPurposePreset::PLACES_NONE,
+            'releaseFollowsConnection' => false,
+            'approverRule' => AgentConnection::APPROVER_OWNER,
+            'becomesMain' => AgentConnectionPurposePreset::MAIN_NEVER,
+            'ownerRequestAllowed' => true,
+        ],
+        AgentConnection::PURPOSE_TEAM => [
+            'levels' => ['MAIL' => 'SEND_WITH_APPROVAL', 'CALENDAR' => 'READ', 'CONTACTS' => 'READ', 'FILES' => 'READ', 'CHAT' => 'SEND_WITH_APPROVAL'],
+            'places' => AgentConnectionPurposePreset::PLACES_OWNING_SPACE,
+            'releaseFollowsConnection' => true,
+            'approverRule' => AgentConnection::APPROVER_ASKER,
+            'becomesMain' => AgentConnectionPurposePreset::MAIN_IF_NO_AGENT_MAIN,
+            'ownerRequestAllowed' => false,
+        ],
+    ];
+
+    /**
+     * The preset of one purpose: the configured one (`purposePresets.<PURPOSE>`, replaces the package's default of that
+     * purpose whole), else the package's default. An unknown level in a configured preset counts as READ (fail closed).
+     */
+    public function getPurposePreset(string $purpose): AgentConnectionPurposePreset
+    {
+        $configuredPresets = $this->configuration['purposePresets'] ?? [];
+        $presetConfiguration = is_array($configuredPresets) && is_array($configuredPresets[$purpose] ?? null)
+            ? $configuredPresets[$purpose]
+            : (static::DEFAULT_PURPOSE_PRESETS[$purpose] ?? static::DEFAULT_PURPOSE_PRESETS[AgentConnection::PURPOSE_PERSONAL]);
+        $purposePreset = AgentConnectionPurposePreset::newInstance();
+        $purposePreset->purpose = in_array($purpose, AgentConnection::PURPOSES, true) ? $purpose : AgentConnection::PURPOSE_PERSONAL;
+        $levelsByCapability = [];
+        foreach ((array)($presetConfiguration['levels'] ?? []) as $capability => $level) {
+            $level = strtoupper(trim((string)$level));
+            $levelsByCapability[(string)$capability] = in_array($level, AgentConnectionPermission::LEVELS, true) ? $level : AgentConnectionPermission::LEVEL_READ;
+        }
+        $purposePreset->levels = AgentConnectionCapabilityCeilings::fromLevelsByCapability($levelsByCapability);
+        $places = (string)($presetConfiguration['places'] ?? AgentConnectionPurposePreset::PLACES_NONE);
+        $purposePreset->places = in_array($places, [AgentConnectionPurposePreset::PLACES_NONE, AgentConnectionPurposePreset::PLACES_SHAREABLE_SPACES, AgentConnectionPurposePreset::PLACES_OWNING_SPACE], true)
+            ? $places : AgentConnectionPurposePreset::PLACES_NONE;
+        $purposePreset->releaseFollowsConnection = (bool)($presetConfiguration['releaseFollowsConnection'] ?? false);
+        $approverRule = (string)($presetConfiguration['approverRule'] ?? AgentConnection::APPROVER_OWNER);
+        $purposePreset->approverRule = in_array($approverRule, AgentConnection::APPROVER_RULES, true) ? $approverRule : AgentConnection::APPROVER_OWNER;
+        $becomesMain = (string)($presetConfiguration['becomesMain'] ?? AgentConnectionPurposePreset::MAIN_NEVER);
+        $purposePreset->becomesMain = in_array($becomesMain, [AgentConnectionPurposePreset::MAIN_NEVER, AgentConnectionPurposePreset::MAIN_ALWAYS, AgentConnectionPurposePreset::MAIN_IF_NO_AGENT_MAIN], true)
+            ? $becomesMain : AgentConnectionPurposePreset::MAIN_NEVER;
+        // the per-request path exists for personal connections only
+        $purposePreset->ownerRequestAllowed = $purposePreset->purpose === AgentConnection::PURPOSE_PERSONAL && (bool)($presetConfiguration['ownerRequestAllowed'] ?? false);
+        return $purposePreset;
     }
 
     /** @param mixed $capabilityLevelCeilings capability => level as configured */

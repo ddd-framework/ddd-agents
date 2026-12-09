@@ -234,6 +234,12 @@ export interface AgentsEnvironment {
   /** The name the owner knows the agent by, for the interface texts that name it. Default: `the assistant`. */
   agentDisplayName?: string;
   /**
+   * The account id of the person viewing the chat. A widget with a control only one person may use (the connection
+   * owner's "once through my own account") shows it to that account alone and a waiting line to everybody else.
+   * Default: unknown — the widget then trusts the backend, which writes such a control only for its owner.
+   */
+  viewerAccountId?: number;
+  /**
    * The timing of every chat's activity reads and working indicator, for the fields a chat's own `activityTiming`
    * leaves out (`AgentChatActivityTiming`). Default: the package's values (one activity read per 3 s, a line at least
    * 2.2 s beside the face). A host with a realtime push that writes `activityUpdatedAt` lowers the read window.
@@ -590,6 +596,18 @@ export const getAttachedFilesMax = (): number => {
 /** The canvases of the app's widgets (`AgentsEnvironment.furtherCanvasBehaviours`). */
 export const getFurtherCanvasBehaviours = (): Readonly<Record<string, CanvasBehaviour>> =>
   appEnvironment.furtherCanvasBehaviours ?? {};
+
+/** The account id of the person viewing the chat (`AgentsEnvironment.viewerAccountId`), or null when the app names none. */
+export const getViewerAccountId = (): number | null => (typeof appEnvironment.viewerAccountId === "number" ? appEnvironment.viewerAccountId : null);
+
+/**
+ * Whether the viewer may use a control that only `ownerAccountId` may use: true when the app names no viewer (the
+ * backend wrote the control for its owner only), else only for that account.
+ */
+export const isViewerTheAccount = (ownerAccountId: number | null): boolean => {
+  const viewerAccountId = getViewerAccountId();
+  return viewerAccountId === null || (ownerAccountId !== null && viewerAccountId === ownerAccountId);
+};
 
 /** The name the owner knows the agent by (`AgentsEnvironment.agentDisplayName`). */
 export const getAgentDisplayName = (): string => appEnvironment.agentDisplayName ?? translateText("the assistant");

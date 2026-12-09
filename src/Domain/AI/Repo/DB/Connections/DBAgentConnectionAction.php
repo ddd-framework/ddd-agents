@@ -19,6 +19,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionAction extends DBEntity
 {
+    use AgentConnectionPermissionsSchemaRepoTrait;
+
     public const string BASE_ENTITY_CLASS = AgentConnectionAction::class;
     public const string BASE_ORM_MODEL = DBAgentConnectionActionModel::class;
 

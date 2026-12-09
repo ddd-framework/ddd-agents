@@ -651,13 +651,32 @@ class AgentConnectionInboundService
     }
 
     /**
+     * The agent's own answer read along in another person's running thread of the same chat thread (the entry of the
+     * thread replies). The signal goes into the conversation of the STORED thread, read anew by its id: a caller never
+     * names a conversation, and an ended or unknown thread gets nothing (null). See {@see injectReadAlongSignal()}.
+     */
+    public function injectReadAlongSignalIntoThread(AgentConnectionThread $readingThread, string $signalText): ?AIConversationMessage
+    {
+        if (!isset($readingThread->id)) {
+            return null;
+        }
+        $storedThread = $this->findThreadByIdIgnoringRights((int)$readingThread->id);
+        if ($storedThread === null || $storedThread->isEnded() || ($storedThread->aiConversationId ?? null) === null
+            || (int)$storedThread->agentConnectionId !== (int)$readingThread->agentConnectionId
+        ) {
+            return null;
+        }
+        return $this->injectReadAlongSignal((int)$storedThread->aiConversationId, $signalText);
+    }
+
+    /**
      * Appends a read-along message (another person's message, or the agent's own answer in another person's
      * conversation of the thread) to a conversation as a silent `CHAT_MESSAGE_READ` signal. Its marked third-party text
      * is screened first like an untrusted tool result ({@see screenReadAlongSignalText()}); the conversation's next turn
      * counts it as an untrusted read ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentTurnUntrustedReadsService}).
      * Null when the conversation is gone.
      */
-    public function injectReadAlongSignal(int $aiConversationId, string $signalText): ?AIConversationMessage
+    protected function injectReadAlongSignal(int $aiConversationId, string $signalText): ?AIConversationMessage
     {
         $conversation = $this->findConversationIgnoringRights($aiConversationId);
         if (!$conversation instanceof AIConversation) {
@@ -883,6 +902,32 @@ class AgentConnectionInboundService
     }
 
     /** Dispatches the debounced turn of one author's conversation */
+    /**
+     * A card button that stands for the person's own words (since the permissions release): "send it from the agent's
+     * connection", the owner's "yes, through my own account". The message is recorded as the clicking person's turn
+     * message in the card's thread — their own text, so an owner's request counts as his — and the debounced turn is
+     * scheduled. The caller checked that `$accountId` may click it.
+     */
+    public function startTurnFromButton(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionInbound $inbound, int $accountId, string $messageText): AgentConnectionThreadMessage
+    {
+        $buttonInbound = clone $inbound;
+        $buttonInbound->text = $messageText;
+        $buttonInbound->files = null;
+        $agentConnectionThreadMessage = $this->recordTurnMessage(
+            $agentConnection,
+            $agentConnectionThread,
+            $buttonInbound,
+            $accountId,
+            AgentConnectionThreadMessage::MARKER_MENTION,
+            AgentConnectionThreadMessage::DECIDED_BY_BUTTON,
+            null,
+            new DateTime(),
+            false
+        );
+        $this->scheduleTurn($agentConnectionThread, $accountId);
+        return $agentConnectionThreadMessage;
+    }
+
     protected function scheduleTurn(AgentConnectionThread $agentConnectionThread, int $accountId): void
     {
         (new AgentConnectionThreadTurnMessage((int)$agentConnectionThread->id, $accountId))->dispatch([new DelayStamp($this->getTurnDebounceSeconds() * 1000)]);
@@ -1065,6 +1110,17 @@ class AgentConnectionInboundService
 
     protected function answerButton(AgentConnection $agentConnection, AgentConnectionInbound $inbound, int $accountId): string
     {
+        // a permission card's button (since the permissions release): `permission:<token>:<option>` arrives as `P_<option>`
+        if (str_starts_with((string)$inbound->optionKey, SlackAgentConnectionAdapter::PERMISSION_OPTION_PREFIX)) {
+            /** @var AgentConnectionChatPermissionCardsService $chatPermissionCardsService */
+            $chatPermissionCardsService = DDDService::instance()->getService(AgentConnectionChatPermissionCardsService::class);
+            $permissionCardOutcome = $chatPermissionCardsService->answerPermissionButton($agentConnection, $inbound, $accountId);
+            if ($permissionCardOutcome !== null) {
+                return $permissionCardOutcome;
+            }
+            $this->getChatStepCardsService()->answerUnknownCard($agentConnection, $inbound);
+            return 'unknown permission card';
+        }
         /** @var AgentConnectionApprovalRequestsService $agentConnectionApprovalRequestsService */
         $agentConnectionApprovalRequestsService = DDDService::instance()->getService(AgentConnectionApprovalRequestsService::class);
         $agentConnectionApprovalRequest = $agentConnectionApprovalRequestsService->findByToken((string)$inbound->approvalToken);
