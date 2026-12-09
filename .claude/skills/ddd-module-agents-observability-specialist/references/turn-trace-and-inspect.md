@@ -350,6 +350,57 @@ on a record beside those about it. The table is additive DDL (schema diff, then 
 it keeps working: nothing is bound, the reads answer empty (`isWorkedSubjectTableAvailable()`; the installation check
 reports the missing table as a WARNING). The rows go with their conversation (foreign key, cascade).
 
+## 10a. Outcomes, round summary and the workspace view
+
+**The outcome of a call** (`ToolCallOutcome`, folder `Messages/Outcomes`) is data beside the call's text: action key,
+target (`ToolCallOutcomeTarget`), status, counts, issues, notes, order facts, attempt key, phases, file references
+(at most `ToolCallOutcome::MAX_FILE_REFERENCES`, the rest counted). Keys only; shown texts go through
+`ToolCallOutcomeText::shorten()` (secrets shortened) and addresses through `ToolCallOutcomeText::shortenAddress()`
+(host and path). A tool reports it through its result DTO (`MCPToolResponseOutcomeProvider`) or
+`AgentToolCallProvenance::reportOutcome()`; a long tool reports phases with `startPhase()` / `endPhase()`, held live by
+`AgentToolCallLivePhasesService` while the call runs (`findLivePhases()` answers `ToolCallLivePhases`, one
+`ToolCallLivePhase` per running call, `findPhaseOfCall()`). It is stored on `ToolCall::$outcome` and reaches the step
+(`AgentTraceStep::$outcome`).
+
+**The round summary** (`AgentTurnSummaryService::applySummary()`) fills `AgentTurnTrace::$summary`: numbers the
+attempts of one attempt key (`AgentTraceStep::$attemptNumber`, groups of two or more), counts files and runs and
+derives the notable issues (`AgentTraceNotableIssue`: attempts without success once the round ended, a call over the
+detach window, a failed step outside a group, files the drive did not release). `AgentTraceChatFactsService` adds the
+chat origin of each turn (`AgentTraceChatOrigins`, one `AgentTraceChatOrigin` per round, `findOfTurnNumber()`) and `AgentTraceMessage::$chatDelivery` of each answer; the permalink only for a member of the
+channel (`isReaderMemberOfChannel()`, the one switch). The file-state rule asks the tagged
+`AgentConversationFileStatesProvider` once per trace (`AgentConversationFileStatesService`; switch
+`AI.conversationFiles.scanStateForEveryReader`, default true: a file outside the reader's drive rights gets ONLY its
+scan state through the provider's state-only read, the service strips node, space and reason, so preview and download
+stay bound to the reader's own drive rights; false: no state outside them). For such a file the server also removes
+node, space, versions and diff preview from the step (`AgentTraceFileChange::removeDriveFactsBeyondReaderRights()`,
+`ToolCallOutcomeFileReference::removeDriveFactsBeyondReaderRights()`); the workspace page does the same. Each tool
+step also carries `AgentTraceStep::$pendingScanFileCount` (the step's scan chip).
+
+**The workspace view** (`AgentConversationWorkspaceService`): `findConversationFiles()` lists one file per
+`AIConversationFileChange` (downloads included: change type `DOWNLOADED`, `sourceUrl`, `agentBackgroundJobId`,
+`fileRole`) plus each file only an outcome names, with round (`AgentConversationTraceService::buildRounds()`), step,
+folder, state for the reader, shown (a widget block names path or node) and posted (a `chat.posted` outcome carries
+it); filters in `AgentInspectConversationFilesQuery`; the files the calls did not store in
+`AgentInspectMissingFiles`; `stepOutcomes` carries the outcome of each step of the page's files without its file
+list (the group heads). `findRuns()` answers an `AgentInspectRunsPage`: every run of a `MCPToolRunsAsBackgroundJob`
+tool, detached (`AgentInspectRun::KIND_JOB`) or ended in its step (`KIND_IN_STEP`), and the counts per round. `applyLiveStripFacts()` adds to
+`AgentReaderActivity` the live phases, the turn's step count and start, the files waiting for the scan and the task
+plan's progress. Routes: `GET …/{id}/workspaceFiles` and `GET …/{id}/runs` of the inspect trait; both answer empty
+for a RESULT-only reader.
+
+**Downloads stored outside the call** (a job's slice, a browser sink) are recorded through the tagged
+`AgentConversationFilesRecorder` (`AgentConversationFilesRecorderService`, first recorder wins, fail-open) or
+`AIConversationFileChangesService::recordFileChangesOfOrigin()` with an `AgentConversationFileOrigin`.
+
+**Code before schema.** The download columns of `AIConversationFileChanges` (`sourceUrl`, `agentBackgroundJobId`,
+`fileRole`, one index) arrive by an additive DDL the host runs through its schema diff. Until then
+`AIConversationFileChangeSchemaService` (an `AgentConnectionAddedColumnsSchemaService`) reports them missing: the
+repositories (`DBAIConversationFileChange` with `AgentConnectionAddedColumnsRepoTrait`, the set with
+`AgentConnectionAddedColumnsRepoSetTrait`) select only the stored columns, so every reader (trace, sandbox chronicle,
+file-changes route, live strip, workspace files, runs) gets the rows with the three fields null instead of a 500, and
+the writer leaves them out (`AIConversationFileChangesService::findDownloadColumnsOfRows()`): a download is recorded
+without its address, job and role. A missing verdict is probed again after a minute, a complete one is cached.
+
 ## 11. For the package maintainer
 
 - **Only additions.** A field of a step, a turn or the trace keeps its name and meaning; clients read every field as
@@ -385,6 +436,10 @@ reports the missing table as a WARNING). The rows go with their conversation (fo
 `DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectWaitingWindow` ·
 `DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSqlStatement` ·
 `DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange` ·
+`DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangeSchemaService` ·
+`DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectRunsPage` ·
+`DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatOrigins` ·
+`DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallLivePhases` ·
 `DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationTraceTrait` ·
 `DDD\Presentation\Api\Admin\Conversations\AdminAgentConversationsInspectTrait` ·
 `DDD\Presentation\Api\Admin\Conversations\AdminAgentConversationsDriveTrait`

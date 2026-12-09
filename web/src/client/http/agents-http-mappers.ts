@@ -13,6 +13,7 @@ import {
   type ConversationActivityElement,
   type ConversationBackgroundJob,
   type ConversationBackgroundJobStop,
+  type ConversationLivePhase,
   CONVERSATION_STEP_CONFIRMATION_STATUSES,
   type ConversationStepConfirmation,
   type ConversationStepConfirmationLine,
@@ -52,6 +53,7 @@ import type {
   WireCustomerProgressStep,
   WireDelegationSubAgentRecord,
   WireErrorBody,
+  WireReaderLivePhase,
   WireSelectableModel,
   WireSemanticSearchHit,
   WireSet,
@@ -291,7 +293,41 @@ export const mapWireConversationActivity = (wireActivity: WireConversationActivi
   turnRunning: wireActivity.turnRunning === true,
   elements: readWireSetElements(wireActivity.elements).map(mapWireActivityLine),
   runningBackgroundJobs: mapWireRunningBackgroundJobs(wireActivity.runningBackgroundJobs),
+  // the facts of a reader's read (the inspection); absent from the owner's own read
+  livePhases:
+    wireActivity.livePhases == null
+      ? undefined
+      : readWireSetElements(wireActivity.livePhases)
+          .map(mapWireReaderLivePhase)
+          .filter((livePhase): livePhase is ConversationLivePhase => livePhase !== null),
+  turnStartedAt: readStringOrNull(wireActivity.turnStartedAt) ?? undefined,
+  stepCount: readNumberOrNull(wireActivity.stepCount) ?? undefined,
+  pendingScanFileCount: readNumberOrNull(wireActivity.pendingScanFileCount) ?? undefined,
+  taskPlanItemCount: readNumberOrNull(wireActivity.taskPlanItemCount) ?? undefined,
+  taskPlanDoneItemCount: readNumberOrNull(wireActivity.taskPlanDoneItemCount) ?? undefined,
+  taskPlanCurrentItemTitle: readStringOrNull(wireActivity.taskPlanCurrentItemTitle) ?? undefined,
 });
+
+/** The phase of a running call (`AgentReaderLivePhase`); null without the call's message id. */
+export const mapWireReaderLivePhase = (wireLivePhase: WireReaderLivePhase | null | undefined): ConversationLivePhase | null => {
+  if (wireLivePhase === null || typeof wireLivePhase !== "object") return null;
+  const toolCallMessageId = readNumberOrNull(wireLivePhase.toolCallMessageId);
+  if (toolCallMessageId === null) return null;
+  const wirePhase = wireLivePhase.phase !== null && typeof wireLivePhase.phase === "object" ? wireLivePhase.phase : null;
+  return {
+    toolCallMessageId,
+    toolName: readStringOrNull(wireLivePhase.toolName),
+    stepId: readStringOrNull(wireLivePhase.stepId),
+    phaseKey: readStringOrNull(wirePhase?.phaseKey) || null,
+    phaseStartedAt: readStringOrNull(wirePhase?.startedAt),
+    budgetSeconds: readNumberOrNull(wirePhase?.budgetSeconds),
+    inForeground: wirePhase?.inForeground !== false,
+    followedByKey: readStringOrNull(wirePhase?.followedByKey) || null,
+    detachWindowMs: readNumberOrNull(wireLivePhase.detachWindowMs),
+    callStartedAt: readStringOrNull(wireLivePhase.callStartedAt),
+    targetLabel: readStringOrNull(wireLivePhase.targetLabel) || null,
+  };
+};
 
 /** The answer of the owner's stop of one background job (`AIConversationBackgroundJobStopPostResponseDto`). */
 export const mapWireBackgroundJobStop = (response: WireBackgroundJobStopResponse | null | undefined): ConversationBackgroundJobStop => {

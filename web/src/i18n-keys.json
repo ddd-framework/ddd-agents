@@ -657,6 +657,19 @@
       ]
     },
     {
+      "key": "%cost% so far",
+      "defaultText": "%cost% so far",
+      "placeholders": [
+        "cost"
+      ],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
       "key": "%count% answers",
       "defaultText": "%count% answers",
       "placeholders": [
@@ -706,10 +719,13 @@
         "count"
       ],
       "contexts": [
+        "agent-workspace",
         "plan-progress-one",
         "plan-progress-other"
       ],
       "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/chat/trace/task-plan-counts.ts"
       ]
     },
@@ -1007,6 +1023,22 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "%count% in the scan",
+      "defaultText": "%count% in the scan",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx",
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -1309,6 +1341,20 @@
       ]
     },
     {
+      "key": "%count% released",
+      "defaultText": "%count% released",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "%count% retried",
       "defaultText": "%count% retried",
       "placeholders": [
@@ -1433,6 +1479,19 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "%count% stored",
+      "defaultText": "%count% stored",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -1610,6 +1669,19 @@
       ]
     },
     {
+      "key": "%count% without a state for you",
+      "defaultText": "%count% without a state for you",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "%count% written to the cache",
       "defaultText": "%count% written to the cache",
       "placeholders": [
@@ -1629,7 +1701,6 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/TaskPlanRow.tsx",
         "src/chat/trace/ToolStepGroup.tsx"
@@ -1684,6 +1755,46 @@
       ]
     },
     {
+      "key": "%duration% over it: the round stood",
+      "defaultText": "%duration% over it: the round stood",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [
+        "agent-step-wait"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
+      "key": "%duration% waited",
+      "defaultText": "%duration% waited",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "%elapsed% of at most %seconds% s",
+      "defaultText": "%elapsed% of at most %seconds% s",
+      "placeholders": [
+        "elapsed",
+        "seconds"
+      ],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
       "key": "%errored% of %turns% turns ended in an error",
       "defaultText": "%errored% of %turns% turns ended in an error",
       "placeholders": [
@@ -1717,6 +1828,21 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "%from%–%to% of %total%",
+      "defaultText": "%from%–%to% of %total%",
+      "placeholders": [
+        "from",
+        "to",
+        "total"
+      ],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -1793,6 +1919,34 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "%job% in the background",
+      "defaultText": "%job% in the background",
+      "placeholders": [
+        "job"
+      ],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
+      "key": "%job% in the background · %duration%",
+      "defaultText": "%job% in the background · %duration%",
+      "placeholders": [
+        "duration",
+        "job"
+      ],
+      "contexts": [
+        "agent-step-wait"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
       ]
     },
     {
@@ -2080,6 +2234,20 @@
       ]
     },
     {
+      "key": "%released% of %total% files are released",
+      "defaultText": "%released% of %total% files are released",
+      "placeholders": [
+        "released",
+        "total"
+      ],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
       "key": "%seconds% s",
       "defaultText": "%seconds% s",
       "placeholders": [
@@ -2271,6 +2439,17 @@
       "usedIn": [
         "src/chat/trace/trace-labels.ts",
         "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
+      ]
+    },
+    {
+      "key": ", then the rest runs on in the background",
+      "defaultText": ", then the rest runs on in the background",
+      "placeholders": [],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
       ]
     },
     {
@@ -2692,6 +2871,17 @@
       ]
     },
     {
+      "key": "A round runs",
+      "defaultText": "A round runs",
+      "placeholders": [],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
       "key": "A row opens what the model was sent at that call.",
       "defaultText": "A row opens what the model was sent at that call.",
       "placeholders": [],
@@ -2727,6 +2917,21 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
+      ]
+    },
+    {
+      "key": "A step held the round for %duration%",
+      "defaultText": "A step held the round for %duration%",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [
+        "",
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts",
+        "src/chat/trace/TurnNotableLine.tsx"
       ]
     },
     {
@@ -2815,8 +3020,10 @@
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
+        "src/admin/conversations/LiveRoundStrip.tsx",
         "src/admin/conversations/ReadOnlyTurnActivity.tsx",
-        "src/admin/conversations/RequestsPanel.tsx"
+        "src/admin/conversations/RequestsPanel.tsx",
+        "src/admin/conversations/RoundSummary.tsx"
       ]
     },
     {
@@ -3384,13 +3591,17 @@
         "agent-conversation-filter",
         "agent-conversation-segment",
         "agent-eval-filter",
+        "agent-run-filter",
         "agent-sandbox-filter",
         "agent-voice-call-filter",
+        "agent-workspace-filter",
         "skill-catalog"
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/conversations/SandboxPanel.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
         "src/admin/skills/AgentSkillCatalogScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
@@ -3456,6 +3667,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "All rounds",
+      "defaultText": "All rounds",
+      "placeholders": [],
+      "contexts": [
+        "agent-round-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundFilter.tsx"
       ]
     },
     {
@@ -3726,13 +3948,26 @@
       ]
     },
     {
+      "key": "Answer:",
+      "defaultText": "Answer:",
+      "placeholders": [],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx"
+      ]
+    },
+    {
       "key": "Answered",
       "defaultText": "Answered",
       "placeholders": [],
       "contexts": [
+        "agent-round-outcome",
         "agent-voice-call"
       ],
       "usedIn": [
+        "src/admin/conversations/outcome-words.ts",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx"
       ]
     },
@@ -4338,8 +4573,12 @@
       "key": "Background",
       "defaultText": "Background",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-runs-timeline"
+      ],
       "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx",
         "src/chat/parts/AgentSidePane.tsx"
       ]
     },
@@ -4354,6 +4593,9 @@
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/conversations/ReadOnlyTurnActivity.tsx",
+        "src/admin/conversations/RunsTimeline.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/chat/trace/RunningBackgroundJobLines.tsx",
         "src/chat/trace/trace-collect.ts",
         "src/chat/trace/trace-labels.ts"
@@ -4622,9 +4864,11 @@
       "defaultText": "Blocked",
       "placeholders": [],
       "contexts": [
+        "agent-workspace-filter",
         "plan-item-state"
       ],
       "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanPane.tsx"
       ]
@@ -4799,6 +5043,17 @@
       ]
     },
     {
+      "key": "By folder",
+      "defaultText": "By folder",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "By hand",
       "defaultText": "By hand",
       "placeholders": [],
@@ -4818,6 +5073,17 @@
       ],
       "usedIn": [
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "By step and job",
+      "defaultText": "By step and job",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -5064,12 +5330,14 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-round-outcome",
         "agent-run-state",
         "agent-schedule-status",
         "step-state"
       ],
       "usedIn": [
         "src/admin/conversations/inspect-format.ts",
+        "src/admin/conversations/outcome-words.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/trace-parts.tsx",
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
@@ -5453,6 +5721,32 @@
       ]
     },
     {
+      "key": "Checked the background command %target%",
+      "defaultText": "Checked the background command %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Checked the download of %target%",
+      "defaultText": "Checked the download of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Checking the login…",
       "defaultText": "Checking the login…",
       "placeholders": [],
@@ -5575,10 +5869,12 @@
       "contexts": [
         "",
         "agent-eval-draft",
+        "agent-workspace",
         "dialog-close-button"
       ],
       "usedIn": [
         "src/admin/blocks/DetailModal.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/admin/quality/SaveAsEvalCaseDialog.tsx",
         "src/chat/parts/AgentChatContextDialog.tsx",
         "src/chat/phone/AgentSheet.tsx",
@@ -6746,6 +7042,19 @@
       ]
     },
     {
+      "key": "Copied files to %target%",
+      "defaultText": "Copied files to %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Copy",
       "defaultText": "Copy",
       "placeholders": [],
@@ -6888,7 +7197,6 @@
         "",
         "agent-connection-chat",
         "agent-conversation-column",
-        "agent-conversation-fact",
         "agent-delegation",
         "agent-inspect-turn-facts",
         "agent-request-column",
@@ -6898,7 +7206,6 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/control-panel/StatisticsTab.tsx",
-        "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
@@ -7077,6 +7384,19 @@
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Created the folder %target%",
+      "defaultText": "Created the folder %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -7573,6 +7893,19 @@
       ]
     },
     {
+      "key": "Described %target%",
+      "defaultText": "Described %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Description",
       "defaultText": "Description",
       "placeholders": [],
@@ -7874,6 +8207,7 @@
         "",
         "agent-connection-drive-scope",
         "agent-connection-outcome",
+        "agent-outcome-status",
         "agent-run-state",
         "agent-schedule-status"
       ],
@@ -7881,6 +8215,7 @@
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx",
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/conversations/inspect-format.ts",
+        "src/admin/conversations/outcome-words.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanRow.tsx",
@@ -7939,6 +8274,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/SaveAsEvalCaseDialog.tsx"
+      ]
+    },
+    {
+      "key": "Downloaded",
+      "defaultText": "Downloaded",
+      "placeholders": [],
+      "contexts": [
+        "",
+        "agent-workspace-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx",
+        "src/chat/trace/trace-format.ts"
       ]
     },
     {
@@ -8149,6 +8497,19 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-format.ts"
+      ]
+    },
+    {
+      "key": "Edited %target%",
+      "defaultText": "Edited %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -8387,11 +8748,13 @@
         "",
         "agent-connection-status",
         "agent-eval-verdict",
+        "agent-round-outcome",
         "agent-step-kind"
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/outcome-words.ts",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/admin/quality/agent-quality-format.ts",
@@ -8594,6 +8957,17 @@
       ]
     },
     {
+      "key": "Every run of a background tool, newest first: detached as a job, or ended within its step.",
+      "defaultText": "Every run of a background tool, newest first: detached as a job, or ended within its step.",
+      "placeholders": [],
+      "contexts": [
+        "agent-run"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx"
+      ]
+    },
+    {
       "key": "Every shared drive of this account, new ones automatically. My Drive and what was shared with you stay out.",
       "defaultText": "Every shared drive of this account, new ones automatically. My Drive and what was shared with you stay out.",
       "placeholders": [],
@@ -8702,6 +9076,17 @@
       ]
     },
     {
+      "key": "Exit code",
+      "defaultText": "Exit code",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Exit full screen",
       "defaultText": "Exit full screen",
       "placeholders": [],
@@ -8746,6 +9131,19 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Exported the assets of %target%",
+      "defaultText": "Exported the assets of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -8832,6 +9230,17 @@
       ]
     },
     {
+      "key": "Facts of the job",
+      "defaultText": "Facts of the job",
+      "placeholders": [],
+      "contexts": [
+        "agent-run"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx"
+      ]
+    },
+    {
       "key": "Facts of the turn",
       "defaultText": "Facts of the turn",
       "placeholders": [],
@@ -8849,6 +9258,7 @@
         "agent-background-job-state",
         "agent-connection-outcome",
         "agent-eval-verdict",
+        "agent-outcome-status",
         "agent-run-state",
         "agent-statistics",
         "agent-voice-call-end-reason"
@@ -8859,6 +9269,7 @@
         "src/admin/control-panel/ToolResponseSamplesDrawer.tsx",
         "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/conversations/inspect-format.ts",
+        "src/admin/conversations/outcome-words.ts",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/admin/quality/agent-quality-format.ts",
@@ -8949,7 +9360,7 @@
         "agent-connection-capability",
         "agent-connection-chat-transcript",
         "agent-connection-drive",
-        "agent-conversation-tab",
+        "agent-conversation-fact",
         "agent-sandbox-filter"
       ],
       "usedIn": [
@@ -9021,6 +9432,7 @@
       "contexts": [
         "",
         "agent-background-job-state",
+        "agent-run-filter",
         "agent-run-state",
         "skill-catalog"
       ],
@@ -9135,6 +9547,17 @@
       ]
     },
     {
+      "key": "Fold the round",
+      "defaultText": "Fold the round",
+      "placeholders": [],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx"
+      ]
+    },
+    {
       "key": "Fold the subtasks",
       "defaultText": "Fold the subtasks",
       "placeholders": [],
@@ -9149,11 +9572,13 @@
       "placeholders": [],
       "contexts": [
         "",
-        "agent-connection-drive"
+        "agent-connection-drive",
+        "agent-step-outcome"
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-drive-scope.ts",
         "src/admin/connections/agent-connection-drives.ts",
+        "src/admin/conversations/StepDetailDialog.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
@@ -9312,6 +9737,41 @@
       ]
     },
     {
+      "key": "Foreground",
+      "defaultText": "Foreground",
+      "placeholders": [],
+      "contexts": [
+        "agent-runs-timeline"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx"
+      ]
+    },
+    {
+      "key": "Foreground over the detach window",
+      "defaultText": "Foreground over the detach window",
+      "placeholders": [],
+      "contexts": [
+        "agent-runs-timeline"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx"
+      ]
+    },
+    {
+      "key": "Foreground over the detach window (%duration%)",
+      "defaultText": "Foreground over the detach window (%duration%)",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [
+        "agent-runs-timeline"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx"
+      ]
+    },
+    {
       "key": "Form of address",
       "defaultText": "Form of address",
       "placeholders": [],
@@ -9338,6 +9798,19 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewExtras/MailDraftPreviewExtras.tsx"
+      ]
+    },
+    {
+      "key": "Found the logo of %target%",
+      "defaultText": "Found the logo of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -9545,6 +10018,32 @@
       ]
     },
     {
+      "key": "Goes on as background job #%job%",
+      "defaultText": "Goes on as background job #%job%",
+      "placeholders": [
+        "job"
+      ],
+      "contexts": [
+        "agent-outcome-note"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Goes on in background job #%job%",
+      "defaultText": "Goes on in background job #%job%",
+      "placeholders": [
+        "job"
+      ],
+      "contexts": [
+        "agent-outcome-note"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Google Doc",
       "defaultText": "Google Doc",
       "placeholders": [],
@@ -9665,6 +10164,17 @@
       ]
     },
     {
+      "key": "Group the files",
+      "defaultText": "Group the files",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "Grouped by kind and by the tool or model they happened with, each with its newest conversation.",
       "defaultText": "Grouped by kind and by the tool or model they happened with, each with its newest conversation.",
       "placeholders": [],
@@ -9705,14 +10215,42 @@
       ]
     },
     {
-      "key": "Heartbeat %duration% ago",
-      "defaultText": "Heartbeat %duration% ago",
+      "key": "Held the round for %duration%, longer than the detach window of %window%.",
+      "defaultText": "Held the round for %duration%, longer than the detach window of %window%.",
       "placeholders": [
-        "duration"
+        "duration",
+        "window"
       ],
-      "contexts": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
       "usedIn": [
-        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
+      "key": "Held the round for %duration%; only then did the rest run as %job% in the background.",
+      "defaultText": "Held the round for %duration%; only then did the rest run as %job% in the background.",
+      "placeholders": [
+        "duration",
+        "job"
+      ],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
+      "key": "Held the round longer than its detach window",
+      "defaultText": "Held the round longer than its detach window",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx"
       ]
     },
     {
@@ -9796,6 +10334,17 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Hints",
+      "defaultText": "Hints",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepDetailDialog.tsx"
       ]
     },
     {
@@ -9927,6 +10476,19 @@
       ]
     },
     {
+      "key": "In %provider%",
+      "defaultText": "In %provider%",
+      "placeholders": [
+        "provider"
+      ],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
+      ]
+    },
+    {
       "key": "In Gmail under “Send as” and here",
       "defaultText": "In Gmail under “Send as” and here",
       "placeholders": [],
@@ -9978,6 +10540,17 @@
       ]
     },
     {
+      "key": "In the scan",
+      "defaultText": "In the scan",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "In the text",
       "defaultText": "In the text",
       "placeholders": [],
@@ -9995,6 +10568,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "In the workspace",
+      "defaultText": "In the workspace",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepDetailDialog.tsx"
       ]
     },
     {
@@ -10250,6 +10834,36 @@
       ]
     },
     {
+      "key": "Job #%number%",
+      "defaultText": "Job #%number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx",
+        "src/admin/conversations/ConversationTurns.tsx",
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "Job #%number% in the background",
+      "defaultText": "Job #%number% in the background",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
       "key": "Job title",
       "defaultText": "Job title",
       "placeholders": [],
@@ -10459,17 +11073,6 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx"
-      ]
-    },
-    {
-      "key": "Last message %time%",
-      "defaultText": "Last message %time%",
-      "placeholders": [
-        "time"
-      ],
-      "contexts": [],
-      "usedIn": [
-        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -10761,6 +11364,32 @@
       ]
     },
     {
+      "key": "Listed logo candidates of %target%",
+      "defaultText": "Listed logo candidates of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Listed the assets of %target%",
+      "defaultText": "Listed the assets of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Live",
       "defaultText": "Live",
       "placeholders": [],
@@ -10770,7 +11399,8 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationView.tsx",
-        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+        "src/admin/conversations/AgentConversationDetailScreen.tsx",
+        "src/admin/conversations/LiveRoundStrip.tsx"
       ]
     },
     {
@@ -11143,6 +11773,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Looked for, not stored",
+      "defaultText": "Looked for, not stored",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -11868,6 +12509,19 @@
       ]
     },
     {
+      "key": "Moved %target%",
+      "defaultText": "Moved %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Mute",
       "defaultText": "Mute",
       "placeholders": [],
@@ -12154,9 +12808,11 @@
       "defaultText": "Next",
       "placeholders": [],
       "contexts": [
-        "agent-eval"
+        "agent-eval",
+        "agent-workspace"
       ],
       "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx"
       ]
     },
@@ -12196,17 +12852,6 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
-      ]
-    },
-    {
-      "key": "Next step: %step%",
-      "defaultText": "Next step: %step%",
-      "placeholders": [
-        "step"
-      ],
-      "contexts": [],
-      "usedIn": [
-        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -12611,6 +13256,17 @@
       ]
     },
     {
+      "key": "No file of the conversation matches the filter.",
+      "defaultText": "No file of the conversation matches the filter.",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "No file to show",
       "defaultText": "No file to show",
       "placeholders": [],
@@ -12626,6 +13282,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "No files",
+      "defaultText": "No files",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -12887,12 +13554,34 @@
       ]
     },
     {
+      "key": "No result",
+      "defaultText": "No result",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-status"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "No result yet",
       "defaultText": "No result yet",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/chat/trace/SubAgentStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "No run matches the filter.",
+      "defaultText": "No run matches the filter.",
+      "placeholders": [],
+      "contexts": [
+        "agent-run-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx"
       ]
     },
     {
@@ -13534,6 +14223,26 @@
       ]
     },
     {
+      "key": "Notable in the conversation",
+      "defaultText": "Notable in the conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "Notable in this round:",
+      "defaultText": "Notable in this round:",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TurnNotableLine.tsx"
+      ]
+    },
+    {
       "key": "Notes",
       "defaultText": "Notes",
       "placeholders": [],
@@ -13678,6 +14387,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Now:",
+      "defaultText": "Now:",
+      "placeholders": [],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx"
       ]
     },
     {
@@ -13904,6 +14624,30 @@
       ]
     },
     {
+      "key": "Only the files of job #%number%",
+      "defaultText": "Only the files of job #%number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "Only the files of one step",
+      "defaultText": "Only the files of one step",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "Only the first %count% events of this range are shown.",
       "defaultText": "Only the first %count% events of this range are shown.",
       "placeholders": [
@@ -14125,6 +14869,17 @@
       ]
     },
     {
+      "key": "Open in the file storage",
+      "defaultText": "Open in the file storage",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "Open in the mailbox",
       "defaultText": "Open in the mailbox",
       "placeholders": [],
@@ -14219,6 +14974,28 @@
       ]
     },
     {
+      "key": "Open the post",
+      "defaultText": "Open the post",
+      "placeholders": [],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
+      ]
+    },
+    {
+      "key": "Open the round",
+      "defaultText": "Open the round",
+      "placeholders": [],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx"
+      ]
+    },
+    {
       "key": "Open the sandbox of this conversation",
       "defaultText": "Open the sandbox of this conversation",
       "placeholders": [],
@@ -14303,6 +15080,18 @@
       ],
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "Order",
+      "defaultText": "Order",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx"
       ]
     },
     {
@@ -14695,6 +15484,17 @@
       ]
     },
     {
+      "key": "Partly",
+      "defaultText": "Partly",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-status"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Pass rate",
       "defaultText": "Pass rate",
       "placeholders": [],
@@ -14731,10 +15531,12 @@
       "defaultText": "Path",
       "placeholders": [],
       "contexts": [
-        "agent-file-change-column"
+        "agent-file-change-column",
+        "agent-workspace"
       ],
       "usedIn": [
-        "src/admin/conversations/SandboxPanel.tsx"
+        "src/admin/conversations/SandboxPanel.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -15232,6 +16034,30 @@
       ]
     },
     {
+      "key": "Posted",
+      "defaultText": "Posted",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "Posted in %target%",
+      "defaultText": "Posted in %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Posts nothing on its own",
       "defaultText": "Posts nothing on its own",
       "placeholders": [],
@@ -15390,9 +16216,11 @@
       "defaultText": "Previous",
       "placeholders": [],
       "contexts": [
-        "agent-eval"
+        "agent-eval",
+        "agent-workspace"
       ],
       "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx"
       ]
     },
@@ -15657,6 +16485,19 @@
       ]
     },
     {
+      "key": "Put in the trash %target%",
+      "defaultText": "Put in the trash %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Put it in effect, files only",
       "defaultText": "Put it in effect, files only",
       "placeholders": [],
@@ -15739,6 +16580,19 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/QueuedMessageChip.tsx"
+      ]
+    },
+    {
+      "key": "Ran %target%",
+      "defaultText": "Ran %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -16194,6 +17048,19 @@
       ]
     },
     {
+      "key": "Redirected to %target%",
+      "defaultText": "Redirected to %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-note"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Refresh",
       "defaultText": "Refresh",
       "placeholders": [],
@@ -16544,6 +17411,19 @@
       ]
     },
     {
+      "key": "Renamed %target%",
+      "defaultText": "Renamed %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Render report of the widgets",
       "defaultText": "Render report of the widgets",
       "placeholders": [],
@@ -16844,6 +17724,19 @@
       ]
     },
     {
+      "key": "Restored from the trash %target%",
+      "defaultText": "Restored from the trash %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Restricted for this user",
       "defaultText": "Restricted for this user",
       "placeholders": [],
@@ -16871,12 +17764,15 @@
         "",
         "agent-delegation",
         "agent-inspect",
-        "agent-statistics"
+        "agent-statistics",
+        "agent-step-outcome"
       ],
       "usedIn": [
         "src/admin/control-panel/ToolResponseSamplesDrawer.tsx",
         "src/admin/conversations/ConversationActions.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx",
         "src/chat/trace/SubAgentStepGroup.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/ToolStepDetail.tsx"
@@ -17033,6 +17929,17 @@
       ]
     },
     {
+      "key": "Role",
+      "defaultText": "Role",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "Role at the provider",
       "defaultText": "Role at the provider",
       "placeholders": [],
@@ -17050,6 +17957,85 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "Round",
+      "defaultText": "Round",
+      "placeholders": [],
+      "contexts": [
+        "agent-round-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundFilter.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "Round %number%",
+      "defaultText": "Round %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx",
+        "src/admin/conversations/BackgroundJobsPanel.tsx",
+        "src/admin/conversations/RoundFilter.tsx",
+        "src/admin/conversations/RoundSummary.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "Round %number% on a timeline",
+      "defaultText": "Round %number% on a timeline",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-runs-timeline"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx"
+      ]
+    },
+    {
+      "key": "Round %number% runs",
+      "defaultText": "Round %number% runs",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
+      "key": "Round %number%, to the step",
+      "defaultText": "Round %number%, to the step",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "Rounds",
+      "defaultText": "Rounds",
+      "placeholders": [],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -17284,12 +18270,15 @@
       "contexts": [
         "",
         "agent-background-job-state",
+        "agent-round-outcome",
+        "agent-run-filter",
         "agent-run-state",
         "agent-voice-call-state"
       ],
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/conversations/inspect-format.ts",
+        "src/admin/conversations/outcome-words.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/trace-parts.tsx",
         "src/voice/admin/agent-voice-admin-format.ts",
@@ -17538,6 +18527,32 @@
       ]
     },
     {
+      "key": "Saved %target%",
+      "defaultText": "Saved %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Saved a snapshot of %target%",
+      "defaultText": "Saved a snapshot of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Saved as draft",
       "defaultText": "Saved as draft",
       "placeholders": [],
@@ -17553,6 +18568,84 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Saved the assets of %target%",
+      "defaultText": "Saved the assets of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Saved the download of %target%",
+      "defaultText": "Saved the download of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Saved the files of %target%",
+      "defaultText": "Saved the files of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Saved the logo of %target%",
+      "defaultText": "Saved the logo of %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Saved the page %target%",
+      "defaultText": "Saved the page %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "Saved the site %target%",
+      "defaultText": "Saved the site %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -18503,6 +19596,17 @@
       ]
     },
     {
+      "key": "Show every file",
+      "defaultText": "Show every file",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "Show every step",
       "defaultText": "Show every step",
       "placeholders": [],
@@ -18796,6 +19900,17 @@
       ]
     },
     {
+      "key": "Shown",
+      "defaultText": "Shown",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "Shown columns",
       "defaultText": "Shown columns",
       "placeholders": [],
@@ -18951,10 +20066,12 @@
       "defaultText": "Size",
       "placeholders": [],
       "contexts": [
-        "agent-file-change-column"
+        "agent-file-change-column",
+        "agent-workspace"
       ],
       "usedIn": [
-        "src/admin/conversations/SandboxPanel.tsx"
+        "src/admin/conversations/SandboxPanel.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -19186,6 +20303,7 @@
       "placeholders": [],
       "contexts": [
         "agent-step-fact",
+        "agent-workspace",
         "mail-signature",
         "one",
         "other"
@@ -19193,6 +20311,7 @@
       "usedIn": [
         "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/kit/components/text/SourceRef.composed.tsx"
       ]
     },
@@ -19446,18 +20565,31 @@
       ]
     },
     {
+      "key": "Started the background command %target%",
+      "defaultText": "Started the background command %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "State",
       "defaultText": "State",
       "placeholders": [],
       "contexts": [
         "agent-conversation-column",
-        "agent-conversation-fact",
+        "agent-run-filter",
         "agent-schedule",
         "agent-voice-call"
       ],
       "usedIn": [
-        "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
@@ -19544,8 +20676,12 @@
       "placeholders": [
         "number"
       ],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-round"
+      ],
       "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
@@ -19556,6 +20692,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "Step in the foreground",
+      "defaultText": "Step in the foreground",
+      "placeholders": [],
+      "contexts": [
+        "agent-runs-timeline"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx"
       ]
     },
     {
@@ -19631,10 +20778,13 @@
       "defaultText": "Stopped",
       "placeholders": [],
       "contexts": [
-        "agent-background-job-state"
+        "agent-background-job-state",
+        "agent-outcome-status",
+        "agent-round-outcome"
       ],
       "usedIn": [
-        "src/admin/conversations/BackgroundJobsPanel.tsx"
+        "src/admin/conversations/BackgroundJobsPanel.tsx",
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -19655,6 +20805,19 @@
       ],
       "usedIn": [
         "src/admin/schedules/agent-schedules-format.ts"
+      ]
+    },
+    {
+      "key": "Stopped the background command %target%",
+      "defaultText": "Stopped the background command %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -20149,6 +21312,17 @@
       ]
     },
     {
+      "key": "Target",
+      "defaultText": "Target",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
       "key": "Task",
       "defaultText": "Task",
       "placeholders": [],
@@ -20199,6 +21373,17 @@
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/trace-labels.ts",
         "src/context-composition/context-segment-label-texts.ts"
+      ]
+    },
+    {
+      "key": "Task plan of the conversation",
+      "defaultText": "Task plan of the conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -20368,6 +21553,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SpacesTab.tsx"
+      ]
+    },
+    {
+      "key": "The agent stored no file in this conversation.",
+      "defaultText": "The agent stored no file in this conversation.",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "The agent stored no file.",
+      "defaultText": "The agent stored no file.",
+      "placeholders": [],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -21066,11 +22273,37 @@
       ]
     },
     {
+      "key": "The file storage released no content of this file.",
+      "defaultText": "The file storage released no content of this file.",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "The files could not be loaded",
+      "defaultText": "The files could not be loaded",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "The files could not be loaded.",
       "defaultText": "The files could not be loaded.",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-workspace"
+      ],
       "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ]
     },
@@ -21272,6 +22505,17 @@
       ]
     },
     {
+      "key": "The link to the post is shown to members of the channel only.",
+      "defaultText": "The link to the post is shown to members of the channel only.",
+      "placeholders": [],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
+      ]
+    },
+    {
       "key": "The list changed meanwhile. Review it again before you run it.",
       "defaultText": "The list changed meanwhile. Review it again before you run it.",
       "placeholders": [],
@@ -21339,6 +22583,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The malware scan still checks this file. Until then nobody can open it, the agent neither.",
+      "defaultText": "The malware scan still checks this file. Until then nobody can open it, the agent neither.",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -21522,6 +22777,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The picked file of the workspace",
+      "defaultText": "The picked file of the workspace",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -21863,6 +23129,17 @@
       ]
     },
     {
+      "key": "The running round",
+      "defaultText": "The running round",
+      "placeholders": [],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
       "key": "The runs could not be loaded.",
       "defaultText": "The runs could not be loaded.",
       "placeholders": [],
@@ -21878,6 +23155,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "The runs on a timeline",
+      "defaultText": "The runs on a timeline",
+      "placeholders": [],
+      "contexts": [
+        "agent-runs-timeline"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx"
       ]
     },
     {
@@ -22786,6 +24074,17 @@
       ]
     },
     {
+      "key": "Thinks about the next step",
+      "defaultText": "Thinks about the next step",
+      "placeholders": [],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
       "key": "Third-party text",
       "defaultText": "Third-party text",
       "placeholders": [],
@@ -23359,6 +24658,17 @@
       ]
     },
     {
+      "key": "Time in the foreground against the detach window",
+      "defaultText": "Time in the foreground against the detach window",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-wait"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
       "key": "Time rule",
       "defaultText": "Time rule",
       "placeholders": [],
@@ -23410,6 +24720,17 @@
       ],
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Timeline",
+      "defaultText": "Timeline",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepDetailDialog.tsx"
       ]
     },
     {
@@ -23501,6 +24822,18 @@
       ],
       "usedIn": [
         "src/admin/conversations/ReadOnlyViewNote.tsx"
+      ]
+    },
+    {
+      "key": "To the step",
+      "defaultText": "To the step",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -23863,6 +25196,7 @@
         "agent-read-only-activity"
       ],
       "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx",
         "src/admin/conversations/ReadOnlyTurnActivity.tsx"
       ]
     },
@@ -23939,6 +25273,17 @@
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "Total cost",
+      "defaultText": "Total cost",
+      "placeholders": [],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -24282,9 +25627,11 @@
       "defaultText": "Type",
       "placeholders": [],
       "contexts": [
+        "agent-workspace",
         "tool-schema"
       ],
       "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx",
         "src/admin/skills/ToolSchemaDrawer.tsx"
       ]
     },
@@ -25027,6 +26374,17 @@
       ]
     },
     {
+      "key": "Waits for approval",
+      "defaultText": "Waits for approval",
+      "placeholders": [],
+      "contexts": [
+        "agent-round-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "Waits for sub-agents",
       "defaultText": "Waits for sub-agents",
       "placeholders": [],
@@ -25670,6 +27028,17 @@
       ]
     },
     {
+      "key": "With a hint",
+      "defaultText": "With a hint",
+      "placeholders": [],
+      "contexts": [
+        "agent-run-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx"
+      ]
+    },
+    {
       "key": "With errors",
       "defaultText": "With errors",
       "placeholders": [],
@@ -25827,14 +27196,28 @@
       ]
     },
     {
+      "key": "Works on a step",
+      "defaultText": "Works on a step",
+      "placeholders": [],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
       "key": "Workspace",
       "defaultText": "Workspace",
       "placeholders": [],
       "contexts": [
-        "agent-connection-slack"
+        "agent-connection-slack",
+        "agent-conversation-tab"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
+        "src/admin/conversations/AgentConversationDetailScreen.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -26041,6 +27424,17 @@
       ]
     },
     {
+      "key": "Written by tools",
+      "defaultText": "Written by tools",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace-filter"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "Written to the cache",
       "defaultText": "Written to the cache",
       "placeholders": [],
@@ -26049,6 +27443,19 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Wrote %target%",
+      "defaultText": "Wrote %target%",
+      "placeholders": [
+        "target"
+      ],
+      "contexts": [
+        "agent-outcome-action"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -26260,6 +27667,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "You see the name, the source and the scan state. Preview and download need your own rights in the file storage.",
+      "defaultText": "You see the name, the source and the scan state. Preview and download need your own rights in the file storage.",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -26791,6 +28209,19 @@
       ]
     },
     {
+      "key": "at most %seconds% s",
+      "defaultText": "at most %seconds% s",
+      "placeholders": [
+        "seconds"
+      ],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
       "key": "base skill",
       "defaultText": "base skill",
       "placeholders": [],
@@ -26817,6 +28248,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "blocked",
+      "defaultText": "blocked",
+      "placeholders": [],
+      "contexts": [
+        "agent-file-state",
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx",
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -26908,6 +28352,17 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "captures the page",
+      "defaultText": "captures the page",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-phase"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -27193,6 +28648,30 @@
       ]
     },
     {
+      "key": "did not reach %place%",
+      "defaultText": "did not reach %place%",
+      "placeholders": [
+        "place"
+      ],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
+      ]
+    },
+    {
+      "key": "did not reach the channel",
+      "defaultText": "did not reach the channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
+      ]
+    },
+    {
       "key": "differs from the stored result",
       "defaultText": "differs from the stored result",
       "placeholders": [],
@@ -27212,6 +28691,28 @@
       "usedIn": [
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "downloaded",
+      "defaultText": "downloaded",
+      "placeholders": [],
+      "contexts": [
+        "agent-file-change"
+      ],
+      "usedIn": [
+        "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "downloads the files",
+      "defaultText": "downloads the files",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-phase"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -27263,6 +28764,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "empty",
+      "defaultText": "empty",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -27417,6 +28929,7 @@
       "defaultText": "failed",
       "placeholders": [],
       "contexts": [
+        "agent-outcome-reason",
         "agent-step-state",
         "agent-sub-agent-state",
         "agent-turn-outcome",
@@ -27426,6 +28939,7 @@
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/outcome-words.ts",
         "src/chat/trace/StepKindDetails.tsx"
       ]
     },
@@ -27544,6 +29058,17 @@
       ]
     },
     {
+      "key": "gone",
+      "defaultText": "gone",
+      "placeholders": [],
+      "contexts": [
+        "agent-file-state"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "has not run",
       "defaultText": "has not run",
       "placeholders": [],
@@ -27616,12 +29141,60 @@
       ]
     },
     {
+      "key": "in conflict with another change",
+      "defaultText": "in conflict with another change",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "in the background",
       "defaultText": "in the background",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-step-outcome"
+      ],
       "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx",
         "src/chat/trace/TerminalBlock.tsx"
+      ]
+    },
+    {
+      "key": "in the foreground",
+      "defaultText": "in the foreground",
+      "placeholders": [],
+      "contexts": [
+        "agent-run"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx"
+      ]
+    },
+    {
+      "key": "in the malware scan",
+      "defaultText": "in the malware scan",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "in the scan",
+      "defaultText": "in the scan",
+      "placeholders": [],
+      "contexts": [
+        "agent-file-state"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -27660,6 +29233,19 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "last %time%",
+      "defaultText": "last %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -27724,6 +29310,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "link for members of the channel",
+      "defaultText": "link for members of the channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
       ]
     },
     {
@@ -27940,6 +29537,17 @@
       ]
     },
     {
+      "key": "no preview",
+      "defaultText": "no preview",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "no purpose definition",
       "defaultText": "no purpose definition",
       "placeholders": [],
@@ -28001,8 +29609,12 @@
       "key": "not allowed",
       "defaultText": "not allowed",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-outcome-reason"
+      ],
       "usedIn": [
+        "src/admin/conversations/outcome-words.ts",
         "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
       ]
     },
@@ -28037,6 +29649,28 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "not fetched",
+      "defaultText": "not fetched",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "not found",
+      "defaultText": "not found",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -28150,6 +29784,28 @@
       ]
     },
     {
+      "key": "not saved",
+      "defaultText": "not saved",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "not supported",
+      "defaultText": "not supported",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "not told to the model",
       "defaultText": "not told to the model",
       "placeholders": [],
@@ -28166,6 +29822,19 @@
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx",
         "src/admin/skills/SkillPurposesPanel.tsx"
+      ]
+    },
+    {
+      "key": "now %time%",
+      "defaultText": "now %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-runs-timeline"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RunsTimeline.tsx"
       ]
     },
     {
@@ -28336,6 +30005,41 @@
       ]
     },
     {
+      "key": "posted",
+      "defaultText": "posted",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
+      "key": "posted in %place%",
+      "defaultText": "posted in %place%",
+      "placeholders": [
+        "place"
+      ],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
+      ]
+    },
+    {
+      "key": "posted in the channel",
+      "defaultText": "posted in the channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-chat-delivery"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ChatDeliveryLine.tsx"
+      ]
+    },
+    {
       "key": "preload candidate",
       "defaultText": "preload candidate",
       "placeholders": [],
@@ -28368,6 +30072,17 @@
       ]
     },
     {
+      "key": "quarantined",
+      "defaultText": "quarantined",
+      "placeholders": [],
+      "contexts": [
+        "agent-file-state"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "queued",
       "defaultText": "queued",
       "placeholders": [],
@@ -28387,6 +30102,40 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/DelegationPanel.tsx"
+      ]
+    },
+    {
+      "key": "ran in the step",
+      "defaultText": "ran in the step",
+      "placeholders": [],
+      "contexts": [
+        "agent-run"
+      ],
+      "usedIn": [
+        "src/admin/conversations/BackgroundJobsPanel.tsx"
+      ]
+    },
+    {
+      "key": "ran in the step, no background job",
+      "defaultText": "ran in the step, no background job",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
+      "key": "ran out of time",
+      "defaultText": "ran out of time",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -28489,6 +30238,17 @@
       ]
     },
     {
+      "key": "refused",
+      "defaultText": "refused",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "refused as an identical repeat",
       "defaultText": "refused as an identical repeat",
       "placeholders": [],
@@ -28513,6 +30273,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "released",
+      "defaultText": "released",
+      "placeholders": [],
+      "contexts": [
+        "agent-file-state"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
       ]
     },
     {
@@ -28645,6 +30416,30 @@
       ]
     },
     {
+      "key": "round runs for %time%",
+      "defaultText": "round runs for %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
+      "key": "round waits",
+      "defaultText": "round waits",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
       "key": "rule",
       "defaultText": "rule",
       "placeholders": [],
@@ -28706,6 +30501,19 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
+      "key": "running · %time%",
+      "defaultText": "running · %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx"
       ]
     },
     {
@@ -28800,6 +30608,17 @@
       ]
     },
     {
+      "key": "shown",
+      "defaultText": "shown",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "shown with Debug",
       "defaultText": "shown with Debug",
       "placeholders": [],
@@ -28881,6 +30700,19 @@
       ]
     },
     {
+      "key": "started %time% · still open",
+      "defaultText": "started %time% · still open",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
       "key": "started by %name%",
       "defaultText": "started by %name%",
       "placeholders": [
@@ -28932,6 +30764,19 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanPane.tsx"
+      ]
+    },
+    {
+      "key": "step %number%",
+      "defaultText": "step %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
       ]
     },
     {
@@ -29060,6 +30905,20 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/QueuedMessageChip.tsx"
+      ]
+    },
+    {
+      "key": "task %done% of %total%",
+      "defaultText": "task %done% of %total%",
+      "placeholders": [
+        "done",
+        "total"
+      ],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
       ]
     },
     {
@@ -29282,6 +31141,17 @@
       ]
     },
     {
+      "key": "too large",
+      "defaultText": "too large",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-reason"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "tool calls",
       "defaultText": "tool calls",
       "placeholders": [],
@@ -29343,6 +31213,19 @@
       ],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "up to %duration%: as planned",
+      "defaultText": "up to %duration%: as planned",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [
+        "agent-step-wait"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
       ]
     },
     {
@@ -29461,6 +31344,17 @@
       ]
     },
     {
+      "key": "without a folder",
+      "defaultText": "without a folder",
+      "placeholders": [],
+      "contexts": [
+        "agent-workspace"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkspacePanel.tsx"
+      ]
+    },
+    {
       "key": "without a signed-in account",
       "defaultText": "without a signed-in account",
       "placeholders": [],
@@ -29551,6 +31445,65 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# asset} other {# assets}}",
+      "defaultText": "{count, plural, one {# asset} other {# assets}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-unit"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# attempt for %subject% without a result} other {# attempts for %subject% without a result}}",
+      "defaultText": "{count, plural, one {# attempt for %subject% without a result} other {# attempts for %subject% without a result}}",
+      "placeholders": [
+        "subject"
+      ],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# attempt without %subject%} other {# attempts without %subject%}}",
+      "defaultText": "{count, plural, one {# attempt without %subject%} other {# attempts without %subject%}}",
+      "placeholders": [
+        "subject"
+      ],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# attempt without a result} other {# attempts without a result}}",
+      "defaultText": "{count, plural, one {# attempt without a result} other {# attempts without a result}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# candidate} other {# candidates}}",
+      "defaultText": "{count, plural, one {# candidate} other {# candidates}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-unit"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -29645,12 +31598,45 @@
       ]
     },
     {
+      "key": "{count, plural, one {# file in the malware scan} other {# files in the malware scan}}",
+      "defaultText": "{count, plural, one {# file in the malware scan} other {# files in the malware scan}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "{count, plural, one {# file} other {# files}}",
       "defaultText": "{count, plural, one {# file} other {# files}}",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-outcome-unit",
+        "agent-round",
+        "agent-step-outcome"
+      ],
       "usedIn": [
-        "src/admin/conversations/SandboxPanel.tsx"
+        "src/admin/conversations/BackgroundJobsPanel.tsx",
+        "src/admin/conversations/RoundSummary.tsx",
+        "src/admin/conversations/SandboxPanel.tsx",
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/conversations/StepOutcomeParts.tsx",
+        "src/admin/conversations/WorkspacePanel.tsx",
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# folder} other {# folders}}",
+      "defaultText": "{count, plural, one {# folder} other {# folders}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-unit"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -29662,6 +31648,17 @@
       ],
       "usedIn": [
         "src/admin/conversations/ReadOnlyTurnActivity.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# image} other {# images}}",
+      "defaultText": "{count, plural, one {# image} other {# images}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-unit"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -29712,12 +31709,34 @@
       ]
     },
     {
+      "key": "{count, plural, one {# page} other {# pages}}",
+      "defaultText": "{count, plural, one {# page} other {# pages}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-unit"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "{count, plural, one {# raw message} other {# raw messages}}",
       "defaultText": "{count, plural, one {# raw message} other {# raw messages}}",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# request} other {# requests}}",
+      "defaultText": "{count, plural, one {# request} other {# requests}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx"
       ]
     },
     {
@@ -29730,12 +31749,45 @@
       ]
     },
     {
+      "key": "{count, plural, one {# ride} other {# rides}}",
+      "defaultText": "{count, plural, one {# ride} other {# rides}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-outcome-unit"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
+      ]
+    },
+    {
       "key": "{count, plural, one {# root} other {# roots}}",
       "defaultText": "{count, plural, one {# root} other {# roots}}",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# round} other {# rounds}}",
+      "defaultText": "{count, plural, one {# round} other {# rounds}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# run} other {# runs}}",
+      "defaultText": "{count, plural, one {# run} other {# runs}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-round"
+      ],
+      "usedIn": [
+        "src/admin/conversations/RoundSummary.tsx"
       ]
     },
     {
@@ -29773,6 +31825,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {# step failed} other {# steps failed}}",
+      "defaultText": "{count, plural, one {# step failed} other {# steps failed}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-notable-issue"
+      ],
+      "usedIn": [
+        "src/admin/conversations/outcome-words.ts"
       ]
     },
     {
@@ -29823,21 +31886,25 @@
       ]
     },
     {
-      "key": "{count, plural, one {# turn} other {# turns}}",
-      "defaultText": "{count, plural, one {# turn} other {# turns}}",
-      "placeholders": [],
-      "contexts": [],
-      "usedIn": [
-        "src/admin/conversations/AgentConversationDetailScreen.tsx"
-      ]
-    },
-    {
       "key": "{count, plural, one {# unchanged line} other {# unchanged lines}}",
       "defaultText": "{count, plural, one {# unchanged line} other {# unchanged lines}}",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/blocks/LineDiffView.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {%done% of # task} other {%done% of # tasks}}",
+      "defaultText": "{count, plural, one {%done% of # task} other {%done% of # tasks}}",
+      "placeholders": [
+        "done"
+      ],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {
@@ -29912,6 +31979,17 @@
       ]
     },
     {
+      "key": "{count, plural, one {Show # file} other {Show # files}}",
+      "defaultText": "{count, plural, one {Show # file} other {Show # files}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
       "key": "{count, plural, one {Show all # skill} other {Show all # skills}}",
       "defaultText": "{count, plural, one {Show all # skill} other {Show all # skills}}",
       "placeholders": [],
@@ -29958,6 +32036,39 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/RequestsPanel.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {Waits for the malware scan · # file} other {Waits for the malware scan · # files}}",
+      "defaultText": "{count, plural, one {Waits for the malware scan · # file} other {Waits for the malware scan · # files}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-live-strip"
+      ],
+      "usedIn": [
+        "src/admin/conversations/LiveRoundStrip.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {and # more file} other {and # more files}}",
+      "defaultText": "{count, plural, one {and # more file} other {and # more files}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-step-outcome"
+      ],
+      "usedIn": [
+        "src/admin/conversations/StepOutcomeParts.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {answered} =2 {both answered} other {all answered}}",
+      "defaultText": "{count, plural, one {answered} =2 {both answered} other {all answered}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-conversation-fact"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
     },
     {

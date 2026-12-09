@@ -100,6 +100,12 @@ class AgentTraceMessage extends ValueObject
     public ?int $foldSignalMessageId = null;
 
     /**
+     * @var AgentTraceChatDelivery|null For an answer of a conversation that runs in a chat channel: whether and when it
+     *      reached the channel; null outside a channel
+     */
+    public ?AgentTraceChatDelivery $chatDelivery = null;
+
+    /**
      * The message as the trace carries it, without the author and the model (the caller knows them).
      *
      * @param AIConversationMessage $message

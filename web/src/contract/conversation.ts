@@ -732,6 +732,47 @@ export interface ConversationActivity {
    * (a job runs on after the turn that started it answered); empty without any
    */
   runningBackgroundJobs: ConversationBackgroundJob[];
+  /**
+   * generic — the phases of the running tool calls (what the agent does now, with its limit); empty without any or
+   * from a read that does not send them (the owner's own read)
+   */
+  livePhases?: ConversationLivePhase[];
+  /** generic — when the narrated turn started (server time); null when the read does not say */
+  turnStartedAt?: string | null;
+  /** generic — the steps of the turn so far */
+  stepCount?: number | null;
+  /** generic — files of the turn that wait for their malware scan; null when the read does not say */
+  pendingScanFileCount?: number | null;
+  /** generic — the task plan of the conversation: items, done items, the item being worked on */
+  taskPlanItemCount?: number | null;
+  taskPlanDoneItemCount?: number | null;
+  taskPlanCurrentItemTitle?: string | null;
+}
+
+/** The phase a running tool call is in, for the live strip of a reader (`AgentReaderLivePhase`). */
+export interface ConversationLivePhase {
+  /** generic */
+  toolCallMessageId: number;
+  /** generic */
+  toolName: string | null;
+  /** generic — the step id of the call in the trace (`m<id>.call`) */
+  stepId: string | null;
+  /** generic — the phase key of the tool's package (`capture`) */
+  phaseKey: string | null;
+  /** generic — server time (`Y-m-d H:i:s.v`, UTC) */
+  phaseStartedAt: string | null;
+  /** generic — the phase's limit in seconds */
+  budgetSeconds: number | null;
+  /** generic — the phase holds the turn */
+  inForeground: boolean;
+  /** generic — what follows the phase (in the background) */
+  followedByKey: string | null;
+  /** generic — the detach window of the call in milliseconds */
+  detachWindowMs: number | null;
+  /** generic — when the call started (server time) */
+  callStartedAt: string | null;
+  /** generic — what the call works on (an address as host and path, a path); null without one */
+  targetLabel?: string | null;
 }
 
 /** A model the owner (host application: an impersonating admin) may pick for the next turns (`AgentCustomerSelectableModel`). */

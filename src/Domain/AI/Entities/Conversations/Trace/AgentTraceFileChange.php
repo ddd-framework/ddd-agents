@@ -105,6 +105,30 @@ class AgentTraceFileChange extends ValueObject
     /** @var DateTime|null When the change was recorded */
     public ?DateTime $changedAt = null;
 
+    /** @var string|null Where a downloaded file came from: host and path */
+    public ?string $sourceUrl = null;
+
+    /** @var int|null The background job whose slice stored the file */
+    public ?int $agentBackgroundJobId = null;
+
+    /** @var string|null The browser's role of a downloaded file */
+    public ?string $fileRole = null;
+
+    /**
+     * Removes what only a reader with drive rights on the file may see: the drive node, space and versions (they open
+     * preview and download) and the diff preview. Name, path, source and counts stay: the conversation already shows
+     * them.
+     */
+    public function removeDriveFactsBeyondReaderRights(): void
+    {
+        $this->driveNodeId = null;
+        $this->driveSpaceId = null;
+        $this->driveFileVersionId = null;
+        $this->previousDriveFileVersionId = null;
+        $this->diffPreview = null;
+        $this->hasStoredDiff = false;
+    }
+
     /**
      * The projection of a recorded file change.
      *
@@ -145,6 +169,9 @@ class AgentTraceFileChange extends ValueObject
         $agentTraceFileChange->externalRevisionId = $fileChange->externalRevisionId ?? null;
         $agentTraceFileChange->previousExternalRevisionId = $fileChange->previousExternalRevisionId ?? null;
         $agentTraceFileChange->changedAt = $fileChange->getCreatedTime();
+        $agentTraceFileChange->sourceUrl = $fileChange->sourceUrl ?? null;
+        $agentTraceFileChange->agentBackgroundJobId = $fileChange->agentBackgroundJobId ?? null;
+        $agentTraceFileChange->fileRole = $fileChange->fileRole ?? null;
         return $agentTraceFileChange;
     }
 }

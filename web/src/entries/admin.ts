@@ -468,6 +468,9 @@ export {
   mapAgentInspectSubAgent,
   mapAgentInspectTrace,
   mapAgentInspectTurn,
+  mapAgentInspectRoundCounts,
+  mapAgentInspectRuns,
+  mapAgentInspectWorkspace,
 } from "../admin/conversations/agent-inspect-mappers";
 export {
   AGENT_INSPECT_ORIGINS,
@@ -529,6 +532,19 @@ export {
   type AgentInspectTruncateResponse,
   type AgentInspectTurn,
   type AgentInspectWaitingWindow,
+  AGENT_INSPECT_FILE_STATES,
+  type AgentInspectFileState,
+  type AgentInspectMissingFile,
+  type AgentInspectRoundCount,
+  type AgentInspectRun,
+  type AgentInspectRuns,
+  type AgentInspectRunsArg,
+  type AgentInspectRunsResponse,
+  type AgentInspectWorkspace,
+  type AgentInspectWorkspaceFile,
+  type AgentInspectStepOutcome,
+  type AgentInspectWorkspaceFilesArg,
+  type AgentInspectWorkspaceFilesResponse,
 } from "../admin/conversations/agent-inspect-types";
 export {
   AGENT_CONVERSATION_DETAIL_KEYS,
@@ -537,7 +553,43 @@ export {
   AgentConversationDetailScreen,
   type AgentConversationDetailScreenProps,
   type AgentConversationDetailTab,
+  type AgentInspectHeadTileWithTaskPlan,
 } from "../admin/conversations/AgentConversationDetailScreen";
+export { WorkspacePanel, type WorkspacePanelProps, AGENT_FILE_STATE, AGENT_FILE_STATE_CONTEXT, groupWorkspaceFiles, buildStepOutcomeMap } from "../admin/conversations/WorkspacePanel";
+export { RoundSummary, type RoundSummaryProps, NotableIssueChip, initialsOfName, describeRoundNow } from "../admin/conversations/RoundSummary";
+export { RoundFilter, type RoundFilterProps, ROUND_FILTER_MAX_CHIPS, filterChipClassName } from "../admin/conversations/RoundFilter";
+export { RunsTimeline, type RunsTimelineProps, layoutRunsTimeline, type RunsTimelineLayout, type RunsTimelineBar } from "../admin/conversations/RunsTimeline";
+export { useIsNarrowScreen, NARROW_SCREEN_MAX_WIDTH_PX } from "../admin/conversations/use-narrow-screen";
+export { LiveRoundFactsContext, useLiveRoundFacts } from "../admin/conversations/live-round-facts";
+export { LiveRoundStrip, type LiveRoundStripProps } from "../admin/conversations/LiveRoundStrip";
+export { ChatDeliveryLine } from "../admin/conversations/ChatDeliveryLine";
+export { convertChatLinkMarkup, convertChatLinkMarkupToPlain, hasChatLinkMarkup } from "../admin/conversations/chat-markup";
+export {
+  AGENT_OUTCOME_ACTION_TEXTS,
+  AGENT_OUTCOME_FACT_TEXTS,
+  AGENT_OUTCOME_NOTE_TEXTS,
+  AGENT_OUTCOME_PHASE_TEXTS,
+  AGENT_OUTCOME_UNIT_TEXTS,
+  AGENT_OUTCOME_REASON_LABELS,
+  AGENT_OUTCOME_STATUS,
+  AGENT_TURN_OUTCOME_STATE,
+  type AgentInspectStepWithRepeats,
+  composeOutcomeSentence,
+  describeNotableIssue,
+  describeNotableIssueShort,
+  describeOutcomeAction,
+  describeOutcomeCount,
+  describeOutcomeIssue,
+  describeOutcomeNote,
+  describeOutcomePhase,
+  type DetachWait,
+  foldRepeatedSteps,
+  formatByteSize,
+  type OutcomeTranslate,
+  readDetachWait,
+  wordsOfOutcomeKey,
+} from "../admin/conversations/outcome-words";
+export { DetachWaitBar, OutcomeFileList, OutcomePhaseTimeline, StepOutcomeFacts } from "../admin/conversations/StepOutcomeParts";
 export {
   AGENT_CONVERSATION_COLUMN_IDS,
   AGENT_CONVERSATIONS_MAX_PAGE_SIZE,
@@ -618,6 +670,9 @@ export {
   type AgentInspectFileSelection,
   type AgentInspectRenderFilePreview,
   type AgentInspectSubjectFilter,
+  type AgentInspectDriveFileReference,
+  type AgentInspectFilteredTab,
+  type AgentInspectTabFilter,
 } from "../admin/conversations/inspect-scope";
 export { readSubjectFilter, subjectKindLabelOf, writeSubjectFilter } from "../admin/conversations/WorkedRecordsPanel";
 export {
@@ -625,6 +680,9 @@ export {
   AGENT_BACKGROUND_JOB_REPORT_KIND_LABELS,
   AGENT_BACKGROUND_JOB_STATE,
   AGENT_BACKGROUND_JOB_STATE_CONTEXT,
+  type AgentRunStateFilter,
+  hasRunHint,
+  isRunRunning,
 } from "../admin/conversations/BackgroundJobsPanel";
 export {
   buildTouchedFilesNodes,

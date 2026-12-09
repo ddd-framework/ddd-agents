@@ -262,6 +262,34 @@ export interface WireConversationActivityResponse {
   turnRunning?: boolean | null;
   elements?: WireSet<WireActivityLine> | null;
   runningBackgroundJobs?: WireSet<WireBackgroundJob> | null;
+  livePhases?: WireSet<WireReaderLivePhase> | null;
+  turnStartedAt?: string | null;
+  stepCount?: number | null;
+  pendingScanFileCount?: number | null;
+  taskPlanItemCount?: number | null;
+  taskPlanDoneItemCount?: number | null;
+  taskPlanCurrentItemTitle?: string | null;
+}
+
+/** `ToolCallPhase`. */
+export interface WireToolCallPhase {
+  phaseKey?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  budgetSeconds?: number | null;
+  inForeground?: boolean | null;
+  followedByKey?: string | null;
+}
+
+/** `AgentReaderLivePhase`. */
+export interface WireReaderLivePhase {
+  toolCallMessageId?: number | null;
+  toolName?: string | null;
+  stepId?: string | null;
+  phase?: WireToolCallPhase | null;
+  detachWindowMs?: number | null;
+  callStartedAt?: string | null;
+  targetLabel?: string | null;
 }
 
 /** `AIConversationBackgroundJobStopPostResponseDto`. */

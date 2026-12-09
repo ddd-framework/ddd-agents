@@ -8,7 +8,9 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeSettings;
 use DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangesService;
+use DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangeSchemaService;
 use DDD\Domain\AI\Services\Files\AgentTextDiffService;
+use DDD\Tests\Agents\Support\Conversations\FixtureFileChangeSchemaService;
 use DDD\Infrastructure\ObjectStorage\BasicObjectStorage;
 use RuntimeException;
 use Throwable;
@@ -34,15 +36,30 @@ class AIConversationFileChangesServiceKeepingRowsDouble extends AIConversationFi
 
     protected int $lastInsertedId = 0;
 
+    /** The probe of the download columns: present unless a test says otherwise */
+    public FixtureFileChangeSchemaService $fileChangeSchemaService;
+
     public function __construct()
     {
         $this->settings = new AIConversationFileChangeSettings();
+        $this->fileChangeSchemaService = new FixtureFileChangeSchemaService();
+    }
+
+    protected function getFileChangeSchemaService(): AIConversationFileChangeSchemaService
+    {
+        return $this->fileChangeSchemaService;
     }
 
     /** Forgets that an earlier test of the process found no table. */
     public static function forgetMissingTable(): void
     {
         static::$isTableMissingInThisProcess = false;
+    }
+
+    /** @param AIConversationFileChange[] $fileChanges */
+    public function findDownloadColumnsOfRowsForTest(array $fileChanges): array
+    {
+        return $this->findDownloadColumnsOfRows($fileChanges);
     }
 
     public function getSettings(): AIConversationFileChangeSettings

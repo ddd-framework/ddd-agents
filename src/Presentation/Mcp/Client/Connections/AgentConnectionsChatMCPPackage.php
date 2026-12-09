@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeFileReference;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeTarget;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
 use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
@@ -159,12 +162,33 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
         $chatPost->labelledLinkUrls = $this->getChatLinksService()->findLabelledLinkUrlsOfText($chatPost->text, $callProvenance->conversationMessages ?? null);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
+        $callProvenance->reportOutcome($this->buildChatPostOutcome($chatPost, $channelLabel, $responseDto->sendResult !== null));
         $channelNameResolvedNote = static::buildChannelNameResolvedNote($requestDto->channelId, $channelId);
         $responseDto->note = ($chatPost->hasFiles() ? sprintf('Posted with %d file(s) in one message.', $chatPost->files->count()) : 'Posted.') . ($channelNameResolvedNote !== null ? ' ' . $channelNameResolvedNote : '');
         if ($agentConnectionOperation->isAnswerInOwnChatThread && !$chatPost->hasFiles()) {
             $responseDto->note .= ' This is the chat thread you talk in: your closing text of this turn is posted there too, so do not repeat this post; add only what is new (a link, a next step), or one short line.';
         }
         return $responseDto;
+    }
+
+    /**
+     * The outcome of a chat post for the conversation view: action `chat.posted`, the channel as target, the files the
+     * message carried (their references: `drive/<id>` names the drive node, a path names the file of the own drive).
+     */
+    protected function buildChatPostOutcome(AgentConnectionChatPost $chatPost, string $channelLabel, bool $isPosted): ToolCallOutcome
+    {
+        $toolCallOutcome = ToolCallOutcome::of('chat.posted', $isPosted ? ToolCallOutcome::STATUS_DONE : ToolCallOutcome::STATUS_NOTHING, ToolCallOutcomeTarget::of(ToolCallOutcomeTarget::KIND_CHANNEL, $channelLabel, $chatPost->channelId));
+        if (!$chatPost->hasFiles()) {
+            return $toolCallOutcome;
+        }
+        $toolCallOutcome->addCount('files', $chatPost->files->count());
+        foreach ($chatPost->files->getElements() as $chatPostFile) {
+            $driveNodeId = preg_match('#^drive/(\d+)$#', $chatPostFile->reference, $referenceMatch) === 1 ? (int)$referenceMatch[1] : null;
+            $path = $driveNodeId !== null || preg_match('#^[a-z]+/#', $chatPostFile->reference) === 1 ? $chatPostFile->name : $chatPostFile->reference;
+            $toolCallOutcomeFileReference = ToolCallOutcomeFileReference::of($path, 'posted', $chatPostFile->sizeBytes, $chatPostFile->contentType, $driveNodeId);
+            $toolCallOutcome->addFileReference($toolCallOutcomeFileReference);
+        }
+        return $toolCallOutcome;
     }
 
     protected function getChatLinksService(): AgentConnectionChatLinksService

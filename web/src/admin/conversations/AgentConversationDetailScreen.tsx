@@ -14,7 +14,7 @@ import type { ConversationTraceLevel } from "../../contract/conversation-trace";
 import type { AgentQualityApi } from "../quality/agent-quality-api";
 import { SaveAsEvalCaseDialog } from "../quality/SaveAsEvalCaseDialog";
 import type { AgentInspectApi } from "./agent-inspect-api";
-import { mapAgentInspectSandboxChronicle } from "./agent-inspect-mappers";
+import { mapAgentInspectRuns, mapAgentInspectSandboxChronicle } from "./agent-inspect-mappers";
 import type {
   AgentInspectConversationHeader,
   AgentInspectFileChange,
@@ -23,9 +23,20 @@ import type {
   AgentInspectStep,
   AgentInspectTrace,
   AgentInspectTurn,
+  AgentInspectWorkspace,
 } from "./agent-inspect-types";
 import { BackgroundJobsPanel } from "./BackgroundJobsPanel";
 import { ReadOnlyViewNote } from "./ReadOnlyViewNote";
+import { LiveRoundStrip } from "./LiveRoundStrip";
+import { LiveRoundFactsContext } from "./live-round-facts";
+import { buildStepOutcomeMap } from "./WorkspacePanel";
+import type { ActivityFacts } from "../../chat/controller/use-conversation-activity";
+import { mapAgentInspectWorkspace } from "./agent-inspect-mappers";
+import { useRunsRead, useWorkspaceFilesRead } from "./optional-reads";
+import { describeNotableIssue, formatByteSize } from "./outcome-words";
+import { useOutcomeWords } from "./StepOutcomeParts";
+import { WorkspacePanel } from "./WorkspacePanel";
+import type { ConversationTraceNotableIssue } from "../../contract/conversation-trace";
 import { ContextPanel } from "./ContextPanel";
 import { useConversationActions } from "./ConversationActions";
 import { ConversationTurns } from "./ConversationTurns";
@@ -50,7 +61,15 @@ import {
   isKnownAgentRunState,
 } from "./inspect-format";
 import { AgentTraceFrame, type AgentTraceFrameAttributes, InspectFactCard, InspectMeter, LiveDot } from "./inspect-parts";
-import { type AgentInspectFileSelection, type AgentInspectScope, AgentInspectScopeProvider, type AgentInspectSubjectFilter } from "./inspect-scope";
+import {
+  type AgentInspectDriveFileReference,
+  type AgentInspectFileSelection,
+  type AgentInspectFilteredTab,
+  type AgentInspectScope,
+  AgentInspectScopeProvider,
+  type AgentInspectSubjectFilter,
+  type AgentInspectTabFilter,
+} from "./inspect-scope";
 import { ModelContextDialog, type ModelContextView } from "./ModelContextDialog";
 import { RequestsPanel } from "./RequestsPanel";
 import { FilesPanel, SandboxPanel } from "./SandboxPanel";
@@ -73,7 +92,7 @@ export type AgentConversationDetailTab = (typeof AGENT_CONVERSATION_DETAIL_TABS)
  * the file of the sandbox and files tabs (`file` = its path, `change` = the id of one of its changes) and the record
  * whose steps the conversation tab shows (`subject` = `<class>#<id>`, from the worked records).
  */
-export const AGENT_CONVERSATION_DETAIL_KEYS = ["tab", "debug", "view", "switches", "truncated", "call", "callView", "message", "step", "file", "change", "subject"] as const;
+export const AGENT_CONVERSATION_DETAIL_KEYS = ["tab", "debug", "view", "switches", "truncated", "call", "callView", "message", "step", "file", "change", "subject", "round", "fileStep", "job"] as const;
 
 /**
  * The query of a link to a file of a conversation's sandbox tab: `tab=sandbox&file=<path>&change=<id>`. A host adds
@@ -92,7 +111,7 @@ const TAB_LABELS: Readonly<Record<AgentConversationDetailTab, string>> = {
   conversation: m("Conversation", { context: "agent-conversation-tab" }),
   delegation: m("Delegation", { context: "agent-conversation-tab" }),
   sandbox: m("Sandbox", { context: "agent-conversation-tab" }),
-  files: m("Files", { context: "agent-conversation-tab" }),
+  files: m("Workspace", { context: "agent-conversation-tab" }),
   records: m("Worked records", { context: "agent-conversation-tab" }),
   backgroundJobs: m("Background jobs", { context: "agent-conversation-tab" }),
   requests: m("Requests", { context: "agent-conversation-tab" }),
@@ -181,6 +200,16 @@ export interface AgentConversationDetailScreenProps {
    * read show that they cannot be read here.
    */
   transcriptClient?: AgentsConversationClient;
+  /**
+   * The link of a conversation's file into the host's file storage (the "Workspace" tab's "Open in the file storage");
+   * asked only for a file the reader may see in the drive. Without it the tab shows no link.
+   */
+  buildDriveFileHref?: (file: AgentInspectDriveFileReference) => string | null;
+  /**
+   * Which tile takes the head's fourth slot when the conversation has a task plan: the plan's sum ("PLAN", the
+   * default) or the files ("FILES"). Without a plan the files take it.
+   */
+  headTileWithTaskPlan?: AgentInspectHeadTileWithTaskPlan;
 }
 
 interface HeaderCardsProps {
@@ -191,14 +220,22 @@ interface HeaderCardsProps {
   isDebug: boolean;
   locale: string | undefined;
   formatCost: (costInUsd: number) => string;
+  /** The sums of the conversation's files (the tile "Files"); null without the workspace read. */
+  workspace: AgentInspectWorkspace | null;
+  /** Which tile takes the fourth slot when a task plan exists. */
+  headTileWithTaskPlan: AgentInspectHeadTileWithTaskPlan;
 }
 
-/** The facts of the conversation in five cards in one row: model, cost, state, progress, context. */
-const HeaderCards = ({ header, turns, isRunLive, isDebug, locale, formatCost }: HeaderCardsProps) => {
+/** The tile of the head's fourth slot when the conversation has a task plan: the plan's sum, or the files. */
+export type AgentInspectHeadTileWithTaskPlan = "PLAN" | "FILES";
+
+/**
+ * The head of the conversation (level 1 of the view): sums of the whole conversation in five tiles — model,
+ * total cost, rounds, the files (or the task plan as a calm sum), the context. Calm: no pulse, no buttons of the
+ * running round (they live in the live strip). On a phone the tiles scroll sideways.
+ */
+const HeaderCards = ({ header, turns, isRunLive, isDebug, locale, formatCost, workspace, headTileWithTaskPlan }: HeaderCardsProps) => {
   const { t } = useTranslate();
-  const format = useMemo(() => createTraceFormat(locale), [locale]);
-  const runState = header.runState ?? null;
-  const heartbeatAt = readTraceMoment(header.runHeartbeatAt);
   const lastInboundAt = readTraceMoment(header.lastInboundMessageAt);
   const tokens = (header.treeInputTokens ?? 0) + (header.treeOutputTokens ?? 0);
   const failedRowCount = header.failedRowCount ?? 0;
@@ -215,16 +252,30 @@ const HeaderCards = ({ header, turns, isRunLive, isDebug, locale, formatCost }: 
       ? localeShortForm
       : t("%count% thousand", { context: "agent-count-short", replacements: { count: formatAgentInspectCount(Math.round((value ?? 0) / 1000), locale) } });
   };
-  const runStateWords = isKnownAgentRunState(runState) ? t(AGENT_CONVERSATION_RUN_STATE[runState].label, { context: AGENT_CONVERSATION_RUN_STATE_CONTEXT }) : runState;
   const costParts: { value: number; label: string }[] = [
     { value: header.modelCallsCostInUSD, label: m("Model calls %cost%", { context: "agent-conversation-cost" }) },
     { value: header.toolExecutionCostInUSD, label: m("Tools %cost%", { context: "agent-conversation-cost" }) },
     { value: header.overheadCostInUSD, label: m("Overhead %cost%", { context: "agent-conversation-cost" }) },
     { value: header.subAgentsCostInUSD, label: m("Sub-agents %cost%", { context: "agent-conversation-cost" }) },
   ].flatMap((part) => (typeof part.value === "number" && part.value > 0 ? [{ value: part.value, label: part.label as string }] : []));
+  const turnCount = header.turnCount ?? turns.length;
+  const runningTurn = turns.find((turn) => turn.isRunning) ?? null;
+  const runningStartedAt = readTraceMoment(runningTurn?.startedAt ?? null);
+  const timeOf = (moment: number) => new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(moment);
+  const answeredTurnCount = turns.filter((turn) => turn.summary?.outcomeState === "ANSWERED").length;
+  const showsFilesTile = workspace !== null && (planProgress === null || headTileWithTaskPlan === "FILES");
+  const fileSums = workspace === null ? [] : [
+    workspace.allByteCount > 0 ? formatByteSize(workspace.allByteCount, locale) : null,
+    workspace.releasedCount > 0 ? t("%count% released", { context: "agent-workspace", replacements: { count: formatUiNumber(workspace.releasedCount) } }) : null,
+    workspace.pendingScanCount > 0 ? t("%count% in the scan", { context: "agent-notable-issue", replacements: { count: formatUiNumber(workspace.pendingScanCount) } }) : null,
+    workspace.blockedCount > 0 ? t("%count% blocked", { context: "agent-workspace", replacements: { count: formatUiNumber(workspace.blockedCount) } }) : null,
+  ].filter((part): part is string => part !== null);
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="agent-inspect-header-cards">
+    <div
+      className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 md:grid-cols-3 xl:grid-cols-5 [&>*]:w-[15rem] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-auto"
+      data-testid="agent-inspect-header-cards"
+    >
       <InspectFactCard
         caption={t("Model", { context: "agent-conversation-fact" })}
         value={
@@ -249,10 +300,9 @@ const HeaderCards = ({ header, turns, isRunLive, isDebug, locale, formatCost }: 
           .join(" · ")}
       />
       <InspectFactCard
-        caption={t("Cost", { context: "agent-conversation-fact" })}
+        caption={t("Total cost", { context: "agent-conversation-fact" })}
         value={header.treeCostInUSD != null ? formatCost(header.treeCostInUSD) : <EmptyValue />}
         detail={[
-          t("{count, plural, one {# turn} other {# turns}}", { count: header.turnCount ?? 0 }),
           t("{count, plural, one {# model call} other {# model calls}}", { count: header.modelCallCount ?? 0 }),
           t("%count% tokens", { replacements: { count: compactCount(tokens) } }),
         ].join(" · ")}
@@ -270,57 +320,68 @@ const HeaderCards = ({ header, turns, isRunLive, isDebug, locale, formatCost }: 
         ) : null}
       </InspectFactCard>
       <InspectFactCard
-        caption={t("State", { context: "agent-conversation-fact" })}
-        value={
-          <span className="inline-flex items-center gap-2">
-            {isRunLive ? <LiveDot label={t("A turn runs right now")} /> : null}
-            {runStateWords ?? <EmptyValue />}
-          </span>
-        }
+        caption={t("Rounds", { context: "agent-conversation-fact" })}
+        value={t("{count, plural, one {# round} other {# rounds}}", { context: "agent-conversation-fact", count: turnCount })}
         detail={[
-          isRunLive && heartbeatAt !== null
-            ? t("Heartbeat %duration% ago", { replacements: { duration: format.duration(Math.max(0, Date.now() - heartbeatAt)) } })
-            : lastInboundAt !== null
-              ? t("Last message %time%", { replacements: { time: new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(lastInboundAt) } })
+          isRunLive && runningStartedAt !== null
+            ? t("started %time% · still open", { context: "agent-conversation-fact", replacements: { time: timeOf(runningStartedAt) } })
+            : answeredTurnCount > 0 && answeredTurnCount === turns.length && turns.length === turnCount
+              ? t("{count, plural, one {answered} =2 {both answered} other {all answered}}", { context: "agent-conversation-fact", count: answeredTurnCount })
               : null,
+          !isRunLive && lastInboundAt !== null ? t("last %time%", { context: "agent-conversation-fact", replacements: { time: timeOf(lastInboundAt) } }) : null,
           (header.resumeAttempts ?? 0) > 0 ? t("{count, plural, one {resumed # time} other {resumed # times}}", { count: header.resumeAttempts ?? 0 }) : null,
         ]
           .filter(Boolean)
           .join(" · ")}
-        tone={runState === "FAILED" || failedRowCount > 0 ? "danger" : runState === "AWAITING_DELEGATES" ? "warning" : undefined}
+        tone={header.runState === "FAILED" || failedRowCount > 0 ? "danger" : header.runState === "AWAITING_DELEGATES" ? "warning" : undefined}
       >
         {failedRowCount > 0 ? (
           <span className="text-xs font-semibold text-destructive">{t("{count, plural, one {# failed step} other {# failed steps}}", { count: failedRowCount })}</span>
         ) : null}
       </InspectFactCard>
-      <InspectFactCard
-        caption={t("Progress", { context: "agent-conversation-fact" })}
-        value={
-          planProgress !== null ? (
-            t("%done% of %total%", { replacements: { done: planProgress.doneCount, total: planProgress.itemCount } })
-          ) : (
-            <span className="text-muted-foreground">{t("No task plan")}</span>
-          )
-        }
-        detail={
-          planProgress === null
-            ? t("The agent worked without a task plan.")
-            : planProgress.nextItemTitle !== null
-              ? t("Next step: %step%", { replacements: { step: planProgress.nextItemTitle } })
+      {showsFilesTile && workspace !== null ? (
+        <InspectFactCard
+          caption={t("Files", { context: "agent-conversation-fact" })}
+          value={t("%count% stored", { context: "agent-conversation-fact", replacements: { count: formatUiNumber(workspace.allFileCount) } })}
+          detail={fileSums.length > 0 ? fileSums.join(" · ") : workspace.allFileCount === 0 ? t("The agent stored no file.", { context: "agent-conversation-fact" }) : undefined}
+          tone={workspace.blockedCount > 0 ? "warning" : undefined}
+        >
+          {workspace.allFileCount > 0 && workspace.pendingScanCount + workspace.releasedCount + workspace.blockedCount > 0 ? (
+            <InspectMeter
+              percent={(workspace.releasedCount / workspace.allFileCount) * 100}
+              tone={workspace.pendingScanCount > 0 ? "warning" : undefined}
+              label={t("%released% of %total% files are released", { context: "agent-conversation-fact", replacements: { released: workspace.releasedCount, total: workspace.allFileCount } })}
+            />
+          ) : null}
+        </InspectFactCard>
+      ) : (
+        <InspectFactCard
+          caption={t("Progress", { context: "agent-conversation-fact" })}
+          value={
+            planProgress !== null ? (
+              t("{count, plural, one {%done% of # task} other {%done% of # tasks}}", { context: "agent-conversation-fact", count: planProgress.itemCount, replacements: { done: planProgress.doneCount } })
+            ) : (
+              <span className="text-muted-foreground">{t("No task plan")}</span>
+            )
+          }
+          detail={
+            planProgress === null
+              ? t("The agent worked without a task plan.")
               : planProgress.doneCount >= planProgress.itemCount
                 ? t("Every step is done.")
                 : planProgress.blockedCount > 0
                   ? t("{count, plural, one {# step is blocked.} other {# steps are blocked.}}", { count: planProgress.blockedCount })
-                  : (planProgress.title ?? undefined)
-        }
-      >
-        {planProgress !== null ? (
-          <InspectMeter
-            percent={(planProgress.doneCount / planProgress.itemCount) * 100}
-            label={t("%done% of %total% items of the task plan are done", { replacements: { done: planProgress.doneCount, total: planProgress.itemCount } })}
-          />
-        ) : null}
-      </InspectFactCard>
+                  : (planProgress.title ?? t("Task plan of the conversation", { context: "agent-conversation-fact" }))
+          }
+        >
+          {planProgress !== null ? (
+            <InspectMeter
+              percent={(planProgress.doneCount / planProgress.itemCount) * 100}
+              label={t("%done% of %total% items of the task plan are done", { replacements: { done: planProgress.doneCount, total: planProgress.itemCount } })}
+            />
+          ) : null}
+        </InspectFactCard>
+      )}
       <InspectFactCard
         caption={t("Context", { context: "agent-conversation-fact" })}
         value={
@@ -347,6 +408,33 @@ const HeaderCards = ({ header, turns, isRunLive, isDebug, locale, formatCost }: 
         ) : null}
       </InspectFactCard>
     </div>
+  );
+};
+
+/**
+ * "Notable in the conversation": the union of the rounds' notable issues, derived by fixed rules, each with
+ * its round and a jump to its place.
+ */
+const NotableInConversation = ({ issues, onOpen }: { issues: readonly ConversationTraceNotableIssue[]; onOpen: (issue: ConversationTraceNotableIssue) => void }) => {
+  const { t } = useTranslate();
+  const words = useOutcomeWords();
+  if (issues.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-1.5 rounded-2xl bg-card px-4 py-3 shadow-[inset_3px_0_0_var(--warning)] shadow-sm" data-testid="agent-inspect-notable">
+      <h2 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t("Notable in the conversation", { context: "agent-notable-issue" })}</h2>
+      <ul className="flex flex-col gap-1 text-sm md:flex-row md:flex-wrap md:gap-x-5">
+        {issues.map((issue, position) => (
+          <li key={`${issue.kind}-${issue.turnNumber ?? 0}-${issue.stepId ?? position}`} className="min-w-0">
+            <button type="button" onClick={() => onOpen(issue)} className="inline-flex min-w-0 max-w-full items-baseline gap-2 text-left hover:underline" data-testid="agent-inspect-notable-issue" data-kind={issue.kind}>
+              <span className={cn("font-semibold", issue.kind === "STEP_FAILED" ? "text-destructive" : "text-foreground")}>{describeNotableIssue(issue, words.translate, words.format.duration)}</span>
+              {issue.turnNumber !== null ? (
+                <span className="shrink-0 text-xs text-muted-foreground">{t("Round %number%", { context: "agent-round", replacements: { number: issue.turnNumber } })}</span>
+              ) : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 };
 
@@ -409,6 +497,8 @@ export const AgentConversationDetailScreen = ({
   debugSwitches: debugSwitchesOfHost,
   onDebugSwitchesChange,
   transcriptClient: transcriptClientOfHost,
+  buildDriveFileHref,
+  headTileWithTaskPlan = "PLAN",
 }: AgentConversationDetailScreenProps) => {
   const { t } = useTranslate();
   const locale = useFormatLocale();
@@ -439,6 +529,9 @@ export const AgentConversationDetailScreen = ({
   }, [signalCount, refetchHeader]);
   const header = conversationQuery.data?.header ?? null;
   const [trace, setTrace] = useState<AgentInspectTrace | null>(null);
+  const [liveRoundFacts, setLiveRoundFacts] = useState<ActivityFacts | null>(null);
+  // the outcomes of the loaded steps: the workspace's group heads word their step with them
+  const stepOutcomesOfTrace = useMemo(() => buildStepOutcomeMap(trace), [trace]);
   const isHeaderRunLive = header?.isRunLive === true || AGENT_LIVE_RUN_STATES.includes(header?.runState ?? "");
   useEffect(() => setIsRunLive(isHeaderRunLive || trace?.isRunLive === true), [isHeaderRunLive, trace]);
 
@@ -485,7 +578,35 @@ export const AgentConversationDetailScreen = ({
     [setValues],
   );
 
-  const openStepDetail = useCallback((stepId: string) => setValues({ step: stepId }), [setValues]);
+  // a step opens beside the conversation: from another tab (a run, a file) the conversation tab comes first
+  const openStepDetail = useCallback((stepId: string) => setValues({ tab: "", step: stepId }), [setValues]);
+  const roundFilter = /^\d+$/.test(url.values.round) ? Number(url.values.round) : null;
+  const fileStepFilter = url.values.fileStep === "" ? null : url.values.fileStep;
+  const jobFilter = /^\d+$/.test(url.values.job) ? Number(url.values.job) : null;
+  const tabFilter = useMemo(
+    (): AgentInspectTabFilter => ({ turnNumber: roundFilter ?? undefined, stepId: fileStepFilter ?? undefined, backgroundJobId: jobFilter ?? undefined }),
+    [roundFilter, fileStepFilter, jobFilter],
+  );
+  // a link of a round ("73 files") or a step ("Show 2 files") opens its tab with the filter set
+  const showInTab = useCallback(
+    (tab: AgentInspectFilteredTab, filter: AgentInspectTabFilter = {}) =>
+      setValues({
+        tab: tab === "conversation" ? "" : tab,
+        round: filter.turnNumber != null ? String(filter.turnNumber) : "",
+        fileStep: filter.stepId ?? "",
+        job: filter.backgroundJobId != null ? String(filter.backgroundJobId) : "",
+        step: "",
+      }),
+    [setValues],
+  );
+  const workspaceSumsQuery = useWorkspaceFilesRead(api, { conversationId, limit: 1 }, { skip: api.useWorkspaceFilesQuery === undefined });
+  const workspaceSums = useMemo(() => (workspaceSumsQuery.data ? mapAgentInspectWorkspace(workspaceSumsQuery.data) : null), [workspaceSumsQuery.data]);
+  const runsQuery = useRunsRead(api, { conversationId }, { skip: api.useRunsQuery === undefined });
+  const runCount = useMemo(() => (runsQuery.data ? mapAgentInspectRuns(runsQuery.data).runs.length : null), [runsQuery.data]);
+  const { refetch: refetchWorkspaceSums } = workspaceSumsQuery;
+  useEffect(() => {
+    if (signalCount > 0 && api.useWorkspaceFilesQuery !== undefined) void refetchWorkspaceSums();
+  }, [signalCount, refetchWorkspaceSums, api.useWorkspaceFilesQuery]);
   const [evalCaseMessageId, setEvalCaseMessageId] = useState<number | null>(null);
   const openEvalCase = useMemo(() => (qualityApi && isDebug ? (messageId: number) => setEvalCaseMessageId(messageId) : undefined), [qualityApi, isDebug]);
   const selectedFilePath = url.values.file === "" ? null : url.values.file;
@@ -551,6 +672,9 @@ export const AgentConversationDetailScreen = ({
       describeSubjectKind,
       onlySubject,
       showStepsOfSubject,
+      showInTab,
+      tabFilter,
+      buildDriveFileHref,
     }),
     [
       api,
@@ -582,6 +706,9 @@ export const AgentConversationDetailScreen = ({
       describeSubjectKind,
       onlySubject,
       showStepsOfSubject,
+      showInTab,
+      tabFilter,
+      buildDriveFileHref,
     ],
   );
 
@@ -593,7 +720,18 @@ export const AgentConversationDetailScreen = ({
     id: tab,
     label: TAB_LABELS[tab],
     context: TAB_CONTEXT,
-    count: tab === "delegation" && subAgentConversationCount > 0 ? subAgentConversationCount : tab === "context" && (header?.compactionNodeCount ?? 0) > 0 ? header?.compactionNodeCount : tab === "requests" && (header?.modelCallCount ?? 0) > 0 ? header?.modelCallCount : undefined,
+    count:
+      tab === "delegation" && subAgentConversationCount > 0
+        ? subAgentConversationCount
+        : tab === "context" && (header?.compactionNodeCount ?? 0) > 0
+          ? header?.compactionNodeCount
+          : tab === "requests" && (header?.modelCallCount ?? 0) > 0
+            ? header?.modelCallCount
+            : tab === "files" && (workspaceSums?.allFileCount ?? 0) > 0
+              ? workspaceSums?.allFileCount
+              : tab === "backgroundJobs" && (runCount ?? 0) > 0
+                ? (runCount ?? undefined)
+                : undefined,
   }));
 
   // With Debug on the steps always show verbose (the switches of the debug bar choose what); Short and Normal are the
@@ -635,6 +773,7 @@ export const AgentConversationDetailScreen = ({
   // The trace of the level just switched to is still on its way while the held one is of the level before.
   const isStepStillLoading = trace === null || trace.level !== level || switchesToDebugForStep || isSearchingFocus;
 
+  const runningTurn = useMemo(() => (trace?.turns ?? []).find((turn) => turn.isRunning) ?? null, [trace]);
   const accountLabel = conversationQuery.data?.accountLabel ?? null;
   const agentSpaceLabel = conversationQuery.data?.agentSpaceLabel ?? null;
   const origin = header ? agentOriginOf(header) : null;
@@ -708,7 +847,6 @@ export const AgentConversationDetailScreen = ({
         }
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {driveActions}
             {headerActions}
             {isLiveSubscribed ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-full bg-card px-3 text-xs shadow-sm" data-testid="agent-inspect-live" title={t("New steps and messages appear here without a refresh.")}>
@@ -743,8 +881,36 @@ export const AgentConversationDetailScreen = ({
       >
         {header ? (
           <div className="flex flex-col gap-4" data-testid="agent-conversation-detail" data-debug={isDebug ? "on" : "off"}>
-            <HeaderCards header={header} turns={trace?.turns ?? []} isRunLive={isRunLive} isDebug={isDebug} locale={locale} formatCost={costOf} />
-            <EntityTabs tabs={tabs} aria-label={t("Sections of the conversation")} activeId={activeTab} onSelect={(tab) => url.setValue("tab", tab === "conversation" ? "" : tab)} align="center" />
+            <HeaderCards
+              header={header}
+              turns={trace?.turns ?? []}
+              isRunLive={isRunLive}
+              isDebug={isDebug}
+              locale={locale}
+              formatCost={costOf}
+              workspace={workspaceSums}
+              headTileWithTaskPlan={headTileWithTaskPlan}
+            />
+            <NotableInConversation
+              issues={trace?.notableIssues ?? []}
+              onOpen={(issue) => (issue.kind === "FILES_NOT_RELEASED" ? showInTab("files", { turnNumber: issue.turnNumber ?? undefined }) : issue.stepId ? openStepDetail(issue.stepId) : undefined)}
+            />
+            {isRunLive ? (
+              <div className="sticky top-2 z-20" data-slot="agent-live-strip-anchor">
+                <LiveRoundStrip
+                  client={transcriptClient}
+                  conversationId={conversationId}
+                  turnNumber={runningTurn?.turnNumber ?? null}
+                  turnStartedAt={runningTurn?.startedAt ?? null}
+                  signalVersion={signalCount + refreshCount}
+                  isLiveSubscribed={isLiveSubscribed}
+                  costSoFar={header.treeCostInUSD != null ? costOf(header.treeCostInUSD) : null}
+                  actions={driveActions}
+                  onFactsChange={setLiveRoundFacts}
+                />
+              </div>
+            ) : null}
+            <EntityTabs tabs={tabs} aria-label={t("Sections of the conversation")} activeId={activeTab} onSelect={(tab) => url.setValues({ tab: tab === "conversation" ? "" : tab, fileStep: "", job: "" })} align="center" />
 
             {activeTab === "conversation" ? (
               <>
@@ -778,6 +944,7 @@ export const AgentConversationDetailScreen = ({
                   </div>
                 )}
                 {onlySubject !== null ? <SubjectFilterNote onlySubject={onlySubject} describeSubjectKind={describeSubjectKind} onClear={() => showStepsOfSubject(null)} /> : null}
+                <LiveRoundFactsContext.Provider value={isRunLive ? liveRoundFacts : null}>
                 <ConversationTurns
                   viewMode={viewMode}
                   debugSwitches={isDebug ? debugSwitches : null}
@@ -791,16 +958,42 @@ export const AgentConversationDetailScreen = ({
                   onTraceChange={setTrace}
                   focusMessageId={/^\d+$/.test(url.values.message) ? Number(url.values.message) : null}
                 />
+                </LiveRoundFactsContext.Provider>
                 <div ref={newestAnchorRef} aria-hidden />
                 <ReadOnlyViewNote ownerName={accountLabel?.label ?? null} isLive={isLiveSubscribed || isRunLive} newestAnchorRef={newestAnchorRef} />
               </>
             ) : null}
             {activeTab === "delegation" ? <DelegationPanel /> : null}
             {activeTab === "sandbox" ? <SandboxPanel /> : null}
-            {activeTab === "files" ? <FilesPanel /> : null}
+            {activeTab === "files" ? (
+              <WorkspacePanel
+                turnNumber={roundFilter}
+                stepId={fileStepFilter}
+                backgroundJobId={jobFilter}
+                onFilterChange={(filter) =>
+                  url.setValues({
+                    ...(filter.turnNumber !== undefined ? { round: filter.turnNumber === null ? "" : String(filter.turnNumber) } : {}),
+                    ...(filter.stepId !== undefined ? { fileStep: filter.stepId ?? "" } : {}),
+                    ...(filter.backgroundJobId !== undefined ? { job: filter.backgroundJobId === null ? "" : String(filter.backgroundJobId) } : {}),
+                  })
+                }
+                fallback={<FilesPanel />}
+                stepOutcomes={stepOutcomesOfTrace}
+              />
+            ) : null}
             {activeTab === "records" ? <WorkedRecordsPanel /> : null}
-            {activeTab === "backgroundJobs" ? <BackgroundJobsPanel /> : null}
-            {activeTab === "requests" ? <RequestsPanel conversationCosts={header} subAgentConversationCount={subAgentConversationCount} livePollingIntervalMs={livePollingIntervalMs} /> : null}
+            {activeTab === "backgroundJobs" ? (
+              <BackgroundJobsPanel turnNumber={roundFilter} onTurnNumberChange={(turnNumber) => url.setValue("round", turnNumber === null ? "" : String(turnNumber))} />
+            ) : null}
+            {activeTab === "requests" ? (
+              <RequestsPanel
+                conversationCosts={header}
+                subAgentConversationCount={subAgentConversationCount}
+                livePollingIntervalMs={livePollingIntervalMs}
+                turnNumber={roundFilter}
+                onTurnNumberChange={(turnNumber) => url.setValue("round", turnNumber === null ? "" : String(turnNumber))}
+              />
+            ) : null}
             {activeTab === "context" ? <ContextPanel turnPageSize={pageSize} /> : null}
           </div>
         ) : conversationQuery.isLoading ? null : (

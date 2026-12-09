@@ -220,6 +220,92 @@ export interface WireTraceFileChange {
   driveNodeId?: number | null;
   driveFileVersionId?: number | null;
   externalRevisionId?: string | null;
+  sourceUrl?: string | null;
+  agentBackgroundJobId?: number | null;
+  fileRole?: string | null;
+}
+
+/** `ToolCallOutcome` and its parts (lists arrive as arrays or as sets). */
+export interface WireToolCallOutcome {
+  actionKey?: string | null;
+  target?: { label?: string | null; kind?: string | null; reference?: string | null } | null;
+  status?: string | null;
+  counts?: WireSet<{ unitKey?: string | null; value?: number | null }> | null;
+  issues?: WireSet<{ subjectKey?: string | null; subjectLabel?: string | null; reasonCode?: string | null; severity?: string | null }> | null;
+  notes?: WireSet<{ noteKey?: string | null; parameters?: Record<string, unknown> | unknown[] | null }> | null;
+  attemptKey?: string | null;
+  phases?: WireSet<{
+    phaseKey?: string | null;
+    startedAt?: string | null;
+    endedAt?: string | null;
+    budgetSeconds?: number | null;
+    inForeground?: boolean | null;
+    followedByKey?: string | null;
+  }> | null;
+  order?: WireSet<{ labelKey?: string | null; value?: string | null }> | null;
+  fileReferences?: WireSet<{
+    path?: string | null;
+    mountName?: string | null;
+    driveNodeId?: number | null;
+    role?: string | null;
+    sizeBytes?: number | null;
+    contentType?: string | null;
+  }> | null;
+  omittedFileReferenceCount?: number | null;
+}
+
+/** `AgentTraceNotableIssue`. */
+export interface WireTraceNotableIssue {
+  kind?: string | null;
+  turnNumber?: number | null;
+  stepId?: string | null;
+  toolName?: string | null;
+  attemptKey?: string | null;
+  subjectKey?: string | null;
+  subjectLabel?: string | null;
+  reasonCode?: string | null;
+  count?: number | null;
+  limitMs?: number | null;
+  valueMs?: number | null;
+}
+
+/** `AgentTraceAttemptGroup`. */
+export interface WireTraceAttemptGroup {
+  attemptKey?: string | null;
+  attemptCount?: number | null;
+  hasDone?: boolean | null;
+  stepIds?: WireSet<string> | null;
+  subjectKey?: string | null;
+  subjectLabel?: string | null;
+  lastReasonCode?: string | null;
+}
+
+/** `AgentTurnSummary`. */
+export interface WireTurnSummary {
+  originAuthorKind?: string | null;
+  originAuthorName?: string | null;
+  originPlace?: string | null;
+  originProvider?: string | null;
+  outcomeState?: string | null;
+  answerExcerpt?: string | null;
+  durationMs?: number | null;
+  costInUSD?: number | null;
+  fileCount?: number | null;
+  runCount?: number | null;
+  requestCount?: number | null;
+  stepCount?: number | null;
+  attemptGroups?: WireSet<WireTraceAttemptGroup> | null;
+  notableIssues?: WireSet<WireTraceNotableIssue> | null;
+}
+
+/** `AgentTraceChatDelivery`. */
+export interface WireTraceChatDelivery {
+  state?: string | null;
+  postedAt?: string | null;
+  permalink?: string | null;
+  isPermalinkHidden?: boolean | null;
+  place?: string | null;
+  provider?: string | null;
 }
 
 /** `AgentTraceSubAgentRun`. */
@@ -299,6 +385,7 @@ export interface WireTraceMessage {
   arrivedDuringTurnNumber?: number | null;
   handledInTurnNumber?: number | null;
   foldSignalMessageId?: number | null;
+  chatDelivery?: WireTraceChatDelivery | null;
 }
 
 /** `AgentTraceStep`. */
@@ -370,6 +457,13 @@ export interface WireTraceStep {
   backgroundOperationName?: string | null;
   backgroundJobKey?: string | null;
   backgroundJob?: WireTraceBackgroundJob | null;
+  outcome?: WireToolCallOutcome | null;
+  attemptNumber?: number | null;
+  attemptCount?: number | null;
+  runsAsBackgroundJobTool?: boolean | null;
+  foregroundMs?: number | null;
+  detachWindowMs?: number | null;
+  pendingScanFileCount?: number | null;
   resultOfBackgroundJobId?: number | null;
   signalTag?: string | null;
 }
@@ -429,6 +523,7 @@ export interface WireTurnTrace extends WireTurnTraceTotals {
   queuedMessages?: WireSet<WireTraceMessage> | null;
   isStartedForQueuedOwnerMessage?: boolean | null;
   startedBySignalMessageId?: number | null;
+  summary?: WireTurnSummary | null;
 }
 
 /** `AgentTurnTraces`: an object set, its turns under `elements` and its paging facts beside them. */
@@ -447,6 +542,7 @@ export interface WireTurnTraces {
   hasNewerTurns?: boolean | null;
   newestMessageIndex?: number | null;
   isRunLive?: boolean | null;
+  notableIssues?: WireSet<WireTraceNotableIssue> | null;
 }
 
 /** The trace read: the traces themselves, or a response DTO that carries them in one of its fields. */

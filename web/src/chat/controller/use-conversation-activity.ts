@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAgentsConversationClient } from "../../client/AgentsConversationClientContext";
-import type { ConversationBackgroundJob } from "../../contract/conversation";
+import type { ConversationActivity, ConversationBackgroundJob } from "../../contract/conversation";
 import { ActivityElement, isDifferentTurn, mergeActivityElements } from "./merge-activity-elements";
 
 /** At most one activity request per this many milliseconds per conversation, whatever the tick rate. */
@@ -38,7 +38,18 @@ type Result = {
   runningBackgroundJobs: ConversationBackgroundJob[];
   /** Asks for the activity at once (after the owner stopped a job), past the throttle. */
   refresh: () => void;
+  /**
+   * The facts of the newest answer beside its lines (a reader's read: the phases of the running calls, the turn's
+   * start, its steps, the files in the scan, the task plan); null before the first answer.
+   */
+  facts: ActivityFacts | null;
 };
+
+/** The facts of an activity answer beside its lines and jobs. */
+export type ActivityFacts = Pick<
+  ConversationActivity,
+  "livePhases" | "turnStartedAt" | "stepCount" | "pendingScanFileCount" | "taskPlanItemCount" | "taskPlanDoneItemCount" | "taskPlanCurrentItemTitle"
+>;
 
 /**
  * What the agent is doing for the customer right now: pulls the conversation client's
@@ -70,6 +81,7 @@ export const useConversationActivity = ({
   const [running, setRunning] = useState(false);
   const [turnMessageId, setTurnMessageId] = useState<number | null>(null);
   const [runningBackgroundJobs, setRunningBackgroundJobs] = useState<ConversationBackgroundJob[]>([]);
+  const [facts, setFacts] = useState<ActivityFacts | null>(null);
   // Whether the newest answer named a background job: the requests go on while one runs, without a turn.
   const hasRunningBackgroundJobsRef = useRef(false);
   const turnMessageIdRef = useRef<number | null>(null);
@@ -121,6 +133,15 @@ export const useConversationActivity = ({
       const answeredBackgroundJobs = response.runningBackgroundJobs ?? [];
       hasRunningBackgroundJobsRef.current = answeredBackgroundJobs.length > 0;
       setRunningBackgroundJobs(answeredBackgroundJobs);
+      setFacts({
+        livePhases: response.livePhases ?? [],
+        turnStartedAt: response.turnStartedAt ?? null,
+        stepCount: response.stepCount ?? null,
+        pendingScanFileCount: response.pendingScanFileCount ?? null,
+        taskPlanItemCount: response.taskPlanItemCount ?? null,
+        taskPlanDoneItemCount: response.taskPlanDoneItemCount ?? null,
+        taskPlanCurrentItemTitle: response.taskPlanCurrentItemTitle ?? null,
+      });
       consecutiveFailedRequestsRef.current = 0;
       // A failed run has ended, whatever its steps say: a tool call the failure left open answers "running" forever.
       answeredRunningRef.current = response.turnRunning && runStatusRef.current !== "failed";
@@ -283,5 +304,5 @@ export const useConversationActivity = ({
 
   const refresh = useCallback(() => requestActivity(true), [requestActivity]);
 
-  return { elements, running, turnMessageId, runningBackgroundJobs, refresh };
+  return { elements, running, turnMessageId, runningBackgroundJobs, refresh, facts };
 };

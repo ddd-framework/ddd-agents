@@ -62,7 +62,7 @@ export type ConversationTraceRefusalReason = "turnAnswersOwner" | "ownerWroteDur
 /** What a sub-agent's task is (`subAgent.taskKind`): a task in words, a background job (one tool or operation, no model call), a run that exists already. */
 export type ConversationTraceSubAgentTaskKind = "agent" | "toolRun" | "awaitedRun";
 
-export type ConversationFileChangeType = "ADDED" | "MODIFIED" | "DELETED" | "RENAMED" | "DIRECTORY_CREATED";
+export type ConversationFileChangeType = "ADDED" | "MODIFIED" | "DELETED" | "RENAMED" | "DIRECTORY_CREATED" | "DOWNLOADED";
 
 /**
  * What a file change carries as its diff: none (not a content change), the whole diff inline (`diffPreview`), a
@@ -392,6 +392,12 @@ export interface ConversationFileChange {
   driveNodeId: number | null;
   driveFileVersionId: number | null;
   externalRevisionId: string | null;
+  /** A downloaded file (`DOWNLOADED`): the address it came from, host and path without the query; null otherwise. */
+  sourceUrl?: string | null;
+  /** The background job whose work stored the file; null for a file the step stored itself. */
+  agentBackgroundJobId?: number | null;
+  /** The role the file played for the tool that stored it (`image`, `stylesheet`, `manifest`, `pageText`, `logo` …). */
+  fileRole?: string | null;
 }
 
 export interface ConversationTraceSubAgentRun {
@@ -451,6 +457,158 @@ export interface ConversationTraceSubAgent {
   isResultTextCut?: boolean;
 }
 
+// ── Outcomes of tool calls, round summaries, chat delivery ───────────────────────────────────────────────────────
+
+/** How a call ended as its tool reports it (`ToolCallOutcome::STATUSES`). */
+export type ConversationToolCallOutcomeStatus = "DONE" | "PARTIAL" | "NOTHING" | "FAILED" | "STOPPED";
+
+/** What kind of thing an outcome's target is (`ToolCallOutcomeTarget::KINDS`). */
+export type ConversationToolCallOutcomeTargetKind = "URL" | "FILE" | "FOLDER" | "RECORD" | "CHANNEL" | "MAILBOX" | "COMMAND";
+
+/** What the call acted on: a label for reading (an address is host and path), its kind and an optional reference. */
+export interface ConversationToolCallOutcomeTarget {
+  label: string;
+  kind: ConversationToolCallOutcomeTargetKind | null;
+  reference: string | null;
+}
+
+/** A counted result: a unit key of the tool's package (`files`) and its value. */
+export interface ConversationToolCallOutcomeCount {
+  unitKey: string;
+  value: number;
+}
+
+/** Something the call looked for and did not get, or a hint: the subject, a reason code and how severe it is. */
+export interface ConversationToolCallOutcomeIssue {
+  subjectKey: string | null;
+  subjectLabel: string | null;
+  reasonCode: string;
+  /** `INFO`, `WARNING` or `ERROR`. */
+  severity: "INFO" | "WARNING" | "ERROR";
+}
+
+/** A fact worth a second line (`redirected` → `example.com/fi-fi`): a note key and its parameters. */
+export interface ConversationToolCallOutcomeNote {
+  noteKey: string;
+  parameters: Record<string, string>;
+}
+
+/** One readable argument of the call ("Address", "Looked for"): a label key and its value. */
+export interface ConversationToolCallOutcomeFact {
+  labelKey: string;
+  value: string;
+}
+
+/** A phase the call went through (`capture`, `download`), with its budget and whether it held the turn. */
+export interface ConversationToolCallPhase {
+  phaseKey: string;
+  /** Server time (`Y-m-d H:i:s.v`, UTC). */
+  startedAt: string | null;
+  endedAt: string | null;
+  budgetSeconds: number | null;
+  inForeground: boolean;
+  /** The phase that follows (in the background when this one ends in the foreground). */
+  followedByKey: string | null;
+}
+
+/** A file the call stored or changed. */
+export interface ConversationToolCallFileReference {
+  path: string;
+  mountName: string | null;
+  driveNodeId: number | null;
+  role: string | null;
+  sizeBytes: number | null;
+  contentType: string | null;
+}
+
+/** What a tool call did, as typed facts (`ToolCallOutcome`). */
+export interface ConversationToolCallOutcome {
+  /** What the tool did: a text key of the tool's package (`web.pageSaved`). */
+  actionKey: string;
+  target: ConversationToolCallOutcomeTarget | null;
+  status: ConversationToolCallOutcomeStatus;
+  counts: ConversationToolCallOutcomeCount[];
+  issues: ConversationToolCallOutcomeIssue[];
+  notes: ConversationToolCallOutcomeNote[];
+  /** What the call tried to get (`logo@example.com`); calls with the same key are attempts of one goal. */
+  attemptKey: string | null;
+  phases: ConversationToolCallPhase[];
+  order: ConversationToolCallOutcomeFact[];
+  fileReferences: ConversationToolCallFileReference[];
+  /** Files beyond the cap of the references. */
+  omittedFileReferenceCount: number;
+}
+
+/** How a round ended (`AgentTurnSummary::OUTCOMES`). */
+export type ConversationTurnOutcomeState = "ANSWERED" | "STOPPED" | "CANCELLED" | "FAILED" | "AWAITING_APPROVAL" | "RUNNING";
+
+/** Calls of a round that pursued one goal (the same attempt key). */
+export interface ConversationTraceAttemptGroup {
+  attemptKey: string;
+  attemptCount: number;
+  /** One of the attempts reached its goal. */
+  hasDone: boolean;
+  stepIds: string[];
+  subjectKey: string | null;
+  subjectLabel: string | null;
+  lastReasonCode: string | null;
+}
+
+/** What a notable issue is (`AgentTraceNotableIssue::KINDS`). */
+export type ConversationTraceNotableIssueKind = "ATTEMPTS_WITHOUT_SUCCESS" | "OVER_DETACH_WINDOW" | "FILES_NOT_RELEASED" | "STEP_FAILED";
+
+/** Something notable of a round, derived by fixed rules ("Auffällig"), with the place it points to. */
+export interface ConversationTraceNotableIssue {
+  kind: ConversationTraceNotableIssueKind;
+  turnNumber: number | null;
+  stepId: string | null;
+  toolName: string | null;
+  attemptKey: string | null;
+  subjectKey: string | null;
+  subjectLabel: string | null;
+  reasonCode: string | null;
+  /** Attempts, files or steps the issue counts. */
+  count: number;
+  /** For a wait: the limit and the value in milliseconds. */
+  limitMs: number | null;
+  valueMs: number | null;
+}
+
+/** The summary of one round (`AgentTurnSummary`): who asked where, how it ended and what it produced. */
+export interface ConversationTurnSummary {
+  /** `OWNER`, `SIGNAL`, … as the server names the author of the request. */
+  originAuthorKind: string | null;
+  originAuthorName: string | null;
+  /** Where the request came from (`int-support`); null outside a chat channel. */
+  originPlace: string | null;
+  /** The provider of that place (`SLACK`). */
+  originProvider: string | null;
+  outcomeState: ConversationTurnOutcomeState | null;
+  /** The first characters of the final answer. */
+  answerExcerpt: string | null;
+  durationMs: number | null;
+  costInUsd: number | null;
+  fileCount: number;
+  runCount: number;
+  requestCount: number;
+  stepCount: number;
+  attemptGroups: ConversationTraceAttemptGroup[];
+  notableIssues: ConversationTraceNotableIssue[];
+}
+
+/** Whether an answer reached its chat channel (`AgentTraceChatDelivery`). */
+export interface ConversationTraceChatDelivery {
+  /** `POSTED` or `NOT_POSTED`. */
+  state: "POSTED" | "NOT_POSTED";
+  postedAt: string | null;
+  /** The provider's link to the post: only for a member of the channel. */
+  permalink: string | null;
+  /** A link exists, the reader is no member of the channel. */
+  isPermalinkHidden: boolean;
+  place: string | null;
+  provider: string | null;
+}
+
 // ── Steps and turns ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -489,6 +647,8 @@ export interface ConversationTraceMessage {
   handledInTurnNumber?: number | null;
   /** Such a message: the platform note that handed it to the model. */
   foldSignalMessageId?: number | null;
+  /** An answer of a conversation that runs in a chat channel: whether and when it reached the channel; null outside one. */
+  chatDelivery?: ConversationTraceChatDelivery | null;
 }
 
 /**
@@ -601,6 +761,23 @@ export interface ConversationTraceStep {
   terminal: ConversationTraceTerminal | null;
   fileChanges: ConversationFileChange[];
   subAgent: ConversationTraceSubAgent | null;
+  /**
+   * What the call did as typed facts (`ToolCallOutcome`): the view composes the step's sentence from them in the
+   * reader's language. Null for a tool that reports none (its row keeps the name in words and the duration).
+   */
+  outcome?: ConversationToolCallOutcome | null;
+  /** The call's place among the turn's calls with the same attempt key ("Logo 2/3"), from 1; null without a group. */
+  attemptNumber?: number | null;
+  /** How many calls of the turn share that attempt key. */
+  attemptCount?: number | null;
+  /** The tool is declared to run as a background job (its foreground time is measured against the detach window). */
+  runsAsBackgroundJobTool?: boolean;
+  /** The milliseconds the call held the turn in the foreground; set for a background-job tool. */
+  foregroundMs?: number | null;
+  /** The detach window of the call in milliseconds; set for a background-job tool. */
+  detachWindowMs?: number | null;
+  /** Files the call stored that the malware scan still holds; null when none or unknown. */
+  pendingScanFileCount?: number | null;
   /** Debug level: the arguments of the call as JSON. */
   argumentsJson: string | null;
   isArgumentsCut: boolean;
@@ -670,6 +847,8 @@ export interface ConversationTurnTrace {
   startedBySignalMessageId?: number | null;
   steps: ConversationTraceStep[];
   totals: ConversationTurnTraceTotals;
+  /** The round's summary (request, outcome, figures, notable issues); null from a server that sends none. */
+  summary?: ConversationTurnSummary | null;
 }
 
 /**
@@ -703,6 +882,8 @@ export interface ConversationTurnTraces {
   isRunLive: boolean;
   /** Who may see which level in this conversation; null when the server sends none (an older server). */
   traceViewPolicy: ConversationTraceViewPolicy | null;
+  /** The union of the notable issues of the window's rounds, oldest round first; empty at RESULT and without any. */
+  notableIssues?: ConversationTraceNotableIssue[];
 }
 
 /** Which turns a trace read returns. Without options: the newest turns, as many as the server's default window holds. */

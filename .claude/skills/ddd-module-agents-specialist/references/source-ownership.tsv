@@ -31,6 +31,7 @@ src/Domain/AI/Entities/Conversations/Messages/ToolCallFieldChange.php	observabil
 src/Domain/AI/Repo/DB/Conversations/RecordChanges/**	observability
 config/app/AI/toolCallRecordChanges.php	observability
 src/Domain/AI/Services/Conversations/FileChanges/**	observability
+src/Domain/AI/Entities/Conversations/Messages/Outcomes/**	observability
 src/Domain/AI/Entities/Conversations/Trace/**	observability
 src/Domain/AI/Services/Conversations/Trace/**	observability
 src/Presentation/Api/Admin/Conversations/**	observability

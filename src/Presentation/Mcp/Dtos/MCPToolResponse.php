@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Dtos;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindableResultRecord;
 use DDD\Domain\Base\Entities\ValueObject;
 
@@ -155,6 +156,22 @@ class MCPToolResponse extends ValueObject
     public function getBindableResultRecord(): ?ComposedViewBindableResultRecord
     {
         return $this->bindableResultRecord;
+    }
+
+    /**
+     * What the call did as typed facts for a reader ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseOutcomeProvider}).
+     * PROTECTED like the platform note: the HTTP MCP response never carries it; the agent path stores it on the call.
+     */
+    protected ?ToolCallOutcome $toolCallOutcome = null;
+
+    public function setToolCallOutcome(?ToolCallOutcome $toolCallOutcome): void
+    {
+        $this->toolCallOutcome = $toolCallOutcome;
+    }
+
+    public function getToolCallOutcome(): ?ToolCallOutcome
+    {
+        return $this->toolCallOutcome;
     }
 
     /**

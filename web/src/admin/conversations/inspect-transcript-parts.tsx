@@ -8,6 +8,7 @@ import { type ConnectionEnvelopeMarker, type ConnectionEnvelopeMessage, type Con
 import { CodeBlock } from "../blocks/CodeBlock";
 import { Disclosure } from "../blocks/Disclosure";
 import { agentConnectionChatInitialsOf } from "../connections/agent-connection-chat";
+import { convertChatLinkMarkupToPlain } from "./chat-markup";
 
 
 /** How a message of a chat was meant for the agent, in words (the chip of its origin). */
@@ -99,7 +100,7 @@ export const InspectOwnerMessage = ({ text, messageId, agentDisplayName, isDebug
           <ConversationTranscriptMessage
             key={position}
             role="USER"
-            text={message.text}
+            text={convertChatLinkMarkupToPlain(message.text)}
             messageId={messageId}
             head={<ConnectionOriginChip place={envelope.place} message={message} agentDisplayName={agentDisplayName} />}
           />

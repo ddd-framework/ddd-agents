@@ -1,5 +1,75 @@
 # Changelog
 
+## Unreleased
+
+- **Added: what a tool call achieved, as data (`ToolCallOutcome`).** A call can report a structured outcome beside its
+  text: an action key (`files.copied`, `chat.posted`, `web.pageSaved`), a target (URL, file, folder, record, channel,
+  mailbox, command), a status (`DONE`, `PARTIAL`, `NOTHING`, `FAILED`, `STOPPED`), counts, issues (subject, reason code
+  in upper snake case, severity), notes (key and up to four parameters), the readable order facts, an attempt key
+  (`<what>@<host or record>`, `ToolCallOutcome::buildAttemptKey()`), phases with time budgets, and up to 50 file
+  references (more are counted). Keys only, no sentences; every shown text is shortened and passed through
+  `RequestSnapshot::shortenSecretsInText()`, an address keeps host and path only (`ToolCallOutcomeText`). A tool
+  reports it through its result DTO (`MCPToolResponseOutcomeProvider::buildToolCallOutcome()`) or through
+  `AgentToolCallProvenance::reportOutcome()`; phases through `startPhase()` / `endPhase()` (held live in the cache:
+  `AgentToolCallLivePhasesService`). Stored on the call (`ToolCall::$outcome`, the existing JSON column, no DDL),
+  carried over to a fork child and a background job's result (`adoptOutcomeOf()`). The model's text does not change.
+  Reported by `copyFiles` (`files.copied`, via `AgentDriveFilesMcpResponseDto::reportOutcomeAs()`) and
+  `postChatMessage` (`chat.posted`, its files with role `posted`).
+- **Added: the round summary and the "notable" rules in the trace.** Every turn of a trace carries
+  `AgentTurnTrace::$summary` (`AgentTurnSummary`: origin author, place and provider of a chat turn, outcome state,
+  answer excerpt, duration, cost, files, runs, requests, steps, attempt groups, notable issues), the trace
+  `AgentTurnTraces::$notableIssues` (attempts without success, a call over the detach window, files the drive did not
+  release, a failed step), each step `outcome`, `attemptNumber` / `attemptCount`, `foregroundMs`, `detachWindowMs`,
+  and each answer `AgentTraceMessage::$chatDelivery` (posted with time and, for a member of the channel, the
+  permalink; or not posted). `AgentTurnSummaryService`, `AgentTraceChatFactsService`. RESULT keeps the summary
+  without steps.
+- **Added: the files of a conversation, downloads included.** `AIConversationFileChange` gets the change type
+  `DOWNLOADED`, the source `WEB` and three nullable columns: `sourceUrl` (text, host and path), `agentBackgroundJobId`
+  (integer, indexed), `fileRole` (up to 32 characters). A package that stores downloaded files outside the call
+  reports them through the new tagged port `AgentConversationFilesRecorder` (`AgentConversationFileOrigin`,
+  `AgentConversationDownloadedFiles`) or directly through `AIConversationFileChangesService::recordFileChangesOfOrigin()`;
+  the drive's scan state of a page of files comes from the tagged port `AgentConversationFileStatesProvider`
+  (`AgentConversationFileStates`: RELEASED, PENDING_SCAN, BLOCKED, QUARANTINED, MISSING), under the reader's own drive
+  rights. One switch: `AI.conversationFiles.scanStateForEveryReader` (default true: everyone who may read the
+  conversation sees the scan state; a file outside the reader's drive rights gets ONLY the state, by the provider's
+  state-only read (`findFileStates(…, $withStateOutsideReaderRights)`), never node, space or reason, so no link,
+  preview or download; false: such a file shows name and source only). The server never sends node, space, versions
+  or diff preview of a file the reader may not see in the drive (workspace page and trace steps).
+- **DDL (additive): `AIConversationFileChanges` gets three nullable columns and one index** (`sourceUrl`,
+  `agentBackgroundJobId`, `fileRole`; index on `agentBackgroundJobId`). Run it through the schema diff of the
+  entities (`DatabaseModelsControllerTrait` or the diff command), on MariaDB and PostgreSQL alike; no data migration,
+  no backfill. **The code runs before the DDL:** `AIConversationFileChangeSchemaService` probes the three columns
+  (cached verdict, rechecked every minute while missing); until they exist every read of the file changes (trace,
+  sandbox chronicle, file-changes route, live strip, workspace files, runs) selects only the stored columns and leaves
+  the three null, and every write leaves them out (`findDownloadColumnsOfRows()`), so a download is still recorded,
+  without its address, job and role.
+- **Added: two inspect routes.** `GET …/{id}/workspaceFiles` (`AdminAgentConversationWorkspaceFilesGetRequestDto`:
+  round, change types, states, only posted, only shown, job, step, page) answers `AgentInspectConversationFilesPage`
+  (files with round, step, folder, state, shown and posted marks; counts per round; totals; the files the calls did
+  not store; `stepOutcomes`, the outcome of each step of the page's files without its file list, for the group
+  heads). `GET …/{id}/runs` answers the runs (every run of a background-job tool, detached with its job or ended in
+  its step, `KIND_IN_STEP`) and the counts per round; the services return them as one `AgentInspectRunsPage`. Both
+  empty for a RESULT-only reader. `AgentConversationWorkspaceService`,
+  `AgentConversationInspectService::findConversationFiles()` / `findRuns()`, `AgentConversationTraceService::buildRounds()`.
+- **Added: the live strip facts.** `AgentReaderActivity` gets `livePhases` (the phase each running call reported, with
+  budget and detach window; `AgentToolCallLivePhasesService::findLivePhases()` answers `ToolCallLivePhases` by call id), `turnStartedAt`, `stepCount`, `pendingScanFileCount` and the task plan's progress
+  (`taskPlanItemCount`, `taskPlanDoneItemCount`, `taskPlanCurrentItemTitle`).
+- **Added: the chat delivery in the trace.** A conversation the agent runs in a chat channel (AgentConnections, for
+  example Slack) shows per round who asked where (`AgentTraceChatOrigins`, one `AgentTraceChatOrigin` per round) and
+  per answer whether it reached the channel (`AgentTraceMessage::$chatDelivery`); the provider's permalink only for a
+  member of the channel.
+- **Added (web, `@mgamadeus/ddd-agents`): the conversation view of the agent's work.** The admin conversation screen
+  gets the round summary (origin, outcome, files, runs, requests, collapsible), the notable line per round and for
+  the conversation, the step sentences from the outcomes (action, target, counts, issues, notes, attempt `n/m`, scan
+  chip "N in scan"), the live strip of the running round (phase, time and limit, what it waits for), the workspace tab
+  (files by round and step with group heads, filters, state split, phone sheet) and the runs tab (timeline of the
+  background-job runs). New i18n keys in `i18n-keys.json`; the texts say "the agent", a host names it.
+- **Host steps.** Nothing is needed for the outcomes and the trace. For the files of downloads and their scan state:
+  run the DDL above (the code before it is safe), register a recorder (`AgentConversationFilesRecorder`, ddd-clouddrive
+  and ddd-agent-browser bring theirs) and a file-states provider (`AgentConversationFileStatesProvider`, ddd-clouddrive
+  brings it), decide `AI.conversationFiles.scanStateForEveryReader` (default true), mount the admin routes above
+  (`AdminAgentConversationsInspectTrait`) and the web screens, and translate the new web keys.
+
 ## 0.45.2
 
 - fix(files): a transparent PNG reaches the model on a background it can see (a light drawing on dark, anything else on

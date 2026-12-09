@@ -9,6 +9,11 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhase;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhases;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallLivePhasesService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
 use DDD\Domain\AI\Entities\MCPPackages\MCPServerProvidedInput;
@@ -319,6 +324,53 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     {
         $this->reportedWorkedSubjects ??= new AIConversationSubjects();
         $this->reportedWorkedSubjects->addSubjectOnce($aIConversationSubject);
+    }
+
+    /**
+     * The outcome the tool reported through its call context ({@see reportOutcome()}); the loop stores it on the call
+     * when the call ends, unless the result carried one of its own
+     * ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseOutcomeProvider}).
+     */
+    #[HideProperty]
+    public ?ToolCallOutcome $reportedOutcome = null;
+
+    /** The phases the tool reported through {@see startPhase()}, in order; the open one is ended when the call ends. */
+    #[HideProperty]
+    public ?ToolCallPhases $reportedPhases = null;
+
+    /**
+     * Reports what the call did as typed facts for the conversation view: action, target, status, counts, issues, notes, attempt key, files. A later report replaces an earlier
+     * one. The model's result text does not change; nothing is written here.
+     */
+    public function reportOutcome(ToolCallOutcome $toolCallOutcome): void
+    {
+        $this->reportedOutcome = $toolCallOutcome;
+    }
+
+    /**
+     * Starts a phase of the call ("captures the page", budget 190 s, followed by a background job): the phase before
+     * ends now, the new one is held for the live strip of the conversation view
+     * ({@see AgentToolCallLivePhasesService}) and lands in the call's outcome when the call ends. Never throws.
+     */
+    public function startPhase(string $phaseKey, ?int $budgetSeconds = null, bool $inForeground = true, ?string $followedByKey = null): ToolCallPhase
+    {
+        $this->reportedPhases ??= new ToolCallPhases();
+        $this->reportedPhases->findOpenPhase()?->end();
+        $toolCallPhase = ToolCallPhase::start($phaseKey, $budgetSeconds, $inForeground, $followedByKey);
+        $this->reportedPhases->add($toolCallPhase);
+        $conversationId = $this->conversationId;
+        if ($conversationId !== null && $this->toolCallId !== null) {
+            /** @var AgentToolCallLivePhasesService $agentToolCallLivePhasesService */
+            $agentToolCallLivePhasesService = DDDService::instance()->getService(AgentToolCallLivePhasesService::class);
+            $agentToolCallLivePhasesService->holdLivePhase($conversationId, $this->toolCallId, $toolCallPhase);
+        }
+        return $toolCallPhase;
+    }
+
+    /** Ends the open phase of the call (the call itself ending ends it too) */
+    public function endPhase(): void
+    {
+        $this->reportedPhases?->findOpenPhase()?->end();
     }
 
     public function getSourceUserMessageId(): ?int

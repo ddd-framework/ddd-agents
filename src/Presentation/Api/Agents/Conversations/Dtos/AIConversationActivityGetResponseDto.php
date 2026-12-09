@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Dtos;
 
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentReaderLivePhases;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLines;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
@@ -35,4 +37,35 @@ class AIConversationActivityGetResponseDto extends RestResponseDto
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentBackgroundJobs $runningBackgroundJobs;
+
+    /**
+     * @var AgentReaderLivePhases|null The inspection's live strip: the phase each running call of the turn
+     *      reported, with budget, detach window and target; null outside the inspection or without one
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?AgentReaderLivePhases $livePhases = null;
+
+    /** @var DateTime|null When the turn started (inspection only) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?DateTime $turnStartedAt = null;
+
+    /** @var int|null The tool calls of the turn so far (inspection only) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?int $stepCount = null;
+
+    /** @var int|null The files of the turn the drive has not released for the reader yet (inspection only) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?int $pendingScanFileCount = null;
+
+    /** @var int|null The top-level items of the task plan (inspection only) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?int $taskPlanItemCount = null;
+
+    /** @var int|null The done top-level items of the task plan (inspection only) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?int $taskPlanDoneItemCount = null;
+
+    /** @var string|null The title of the plan item in progress (inspection only) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?string $taskPlanCurrentItemTitle = null;
 }

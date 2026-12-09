@@ -678,6 +678,28 @@ a.entityChip {
   }
 }
 
+// "Notable in this round": a quiet line under a finished round's steps.
+.notableLine {
+  display: flex;
+  align-items: flex-start;
+  gap: px(6);
+  margin: 0;
+  color: var(--agents-fg-light);
+  font-size: px(12.5);
+  line-height: 1.45;
+
+  > :first-child {
+    flex: none;
+    margin-top: px(2);
+    color: var(--agents-warning-500);
+  }
+}
+
+.notableLineLead {
+  color: var(--agents-fg);
+  font-weight: 600;
+}
+
 // ── A running turn ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 .statusLine {

@@ -7,6 +7,8 @@ namespace DDD\Domain\AI\Services\Conversations\FileChanges;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
+use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileOrigin;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeText;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDraft;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDrafts;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChanges;
@@ -87,6 +89,13 @@ class AIConversationFileChangesService extends EntitiesService
         'diffState', 'diffPreview', 'diffStorageKey', 'driveNodeId', 'driveFileVersionId', 'previousDriveFileVersionId',
         'externalItemId', 'externalRevisionId', 'previousExternalRevisionId',
     ];
+
+    /**
+     * The columns of a downloaded file (`sourceUrl`, `agentBackgroundJobId`, `fileRole`): written only by a statement
+     * whose rows carry one of them and only once the table has them ({@see AIConversationFileChangeSchemaService}), so
+     * a host before the additive DDL keeps recording every change, the download without its address, job and role.
+     */
+    protected const array DOWNLOAD_COLUMNS = AIConversationFileChangeSchemaService::DOWNLOAD_COLUMNS;
 
     /**
      * The settings of the recording (`AI.fileChanges`).
@@ -197,6 +206,40 @@ class AIConversationFileChangesService extends EntitiesService
     }
 
     /**
+     * Records the files a download stored, outside the call's own process (a background job's slice, the browser's
+     * file sink): the origin names the conversation, the tool-call row and the job, the drafts carry change type
+     * `DOWNLOADED`, source `WEB` and the facts of each file. One bulk write as {@see recordFileChanges()}; fail-open.
+     *
+     * @return AIConversationFileChanges the stored rows
+     * @throws DBALException only inside an open claim-fenced write
+     */
+    public function recordFileChangesOfOrigin(AgentConversationFileOrigin $agentConversationFileOrigin, AIConversationFileChangeDrafts $fileChangeDrafts): AIConversationFileChanges
+    {
+        if ($agentConversationFileOrigin->aiConversationId === null) {
+            return AIConversationFileChanges::newInstance();
+        }
+        $toolCallOriginMessage = null;
+        if ($agentConversationFileOrigin->toolCallMessageId !== null) {
+            $toolCallOriginMessage = AIConversationMessage::newInstance();
+            $toolCallOriginMessage->id = $agentConversationFileOrigin->toolCallMessageId;
+        }
+        $callProvenance = new AgentToolCallProvenance(
+            toolCallOriginMessage: $toolCallOriginMessage,
+            conversationId: $agentConversationFileOrigin->aiConversationId,
+            rootConversationId: $agentConversationFileOrigin->rootConversationId ?? $agentConversationFileOrigin->aiConversationId,
+            toolName: $agentConversationFileOrigin->toolName
+        );
+        $callProvenance->toolCallId = $agentConversationFileOrigin->toolCallId;
+        $callProvenance->agentSpaceId = $agentConversationFileOrigin->agentSpaceId;
+        $callProvenance->conversationOwnerAccountId = $agentConversationFileOrigin->accountId;
+        foreach ($fileChangeDrafts->getElements() as $fileChangeDraft) {
+            $fileChangeDraft->agentBackgroundJobId ??= $agentConversationFileOrigin->agentBackgroundJobId;
+            $fileChangeDraft->sourceUrl ??= $agentConversationFileOrigin->sourceUrl;
+        }
+        return $this->recordFileChanges($callProvenance, $fileChangeDrafts);
+    }
+
+    /**
      * The row of a draft, not yet stored: the ids of the call, the descriptive fields and the diff (state, counts,
      * preview). `$fullDiff` receives the whole diff when it is longer than the preview, null otherwise. Null for a
      * draft without a path or a call without a conversation.
@@ -251,6 +294,9 @@ class AIConversationFileChangesService extends EntitiesService
         $fileChange->externalItemId = $fileChangeDraft->externalItemId;
         $fileChange->externalRevisionId = $fileChangeDraft->externalRevisionId;
         $fileChange->previousExternalRevisionId = $fileChangeDraft->previousExternalRevisionId;
+        $fileChange->sourceUrl = ToolCallOutcomeText::shortenAddress($fileChangeDraft->sourceUrl);
+        $fileChange->agentBackgroundJobId = $fileChangeDraft->agentBackgroundJobId;
+        $fileChange->fileRole = $fileChangeDraft->fileRole !== null ? mb_substr($fileChangeDraft->fileRole, 0, AIConversationFileChange::FILE_ROLE_MAX_CHARS) : null;
         if ($fileChangeDraft->diffState === null) {
             $fullDiff = $this->applyDiffOfDraft($fileChange, $fileChangeDraft, $settings);
         }
@@ -710,12 +756,13 @@ class AIConversationFileChangesService extends EntitiesService
             return;
         }
         $now = (new DateTime())->format('Y-m-d H:i:s');
-        $columnNames = [...static::INSERT_COLUMNS, 'created', 'updated'];
+        $downloadColumns = $this->findDownloadColumnsOfRows($fileChanges);
+        $columnNames = [...static::INSERT_COLUMNS, ...$downloadColumns, 'created', 'updated'];
         $rowPlaceholders = [];
         $parameters = [];
         foreach (array_values($fileChanges) as $rowIndex => $fileChange) {
             $placeholdersOfRow = [];
-            foreach ($this->buildColumnValues($fileChange, $now) as $columnName => $columnValue) {
+            foreach ($this->buildColumnValues($fileChange, $now, $downloadColumns) as $columnName => $columnValue) {
                 $placeholdersOfRow[] = ":{$columnName}_{$rowIndex}";
                 $parameters["{$columnName}_{$rowIndex}"] = $columnValue;
             }
@@ -730,22 +777,58 @@ class AIConversationFileChangesService extends EntitiesService
     }
 
     /**
-     * The column values of one row, in the order of {@see INSERT_COLUMNS} plus `created` and `updated`.
+     * The column values of one row, in the order of {@see INSERT_COLUMNS}, the download columns of the statement and
+     * `created` and `updated`.
      *
      * @param AIConversationFileChange $fileChange
      * @param string $now
+     * @param string[] $downloadColumns {@see findDownloadColumnsOfRows()}
      * @return array<string, int|string|null>
      */
-    protected function buildColumnValues(AIConversationFileChange $fileChange, string $now): array
+    protected function buildColumnValues(AIConversationFileChange $fileChange, string $now, array $downloadColumns = []): array
     {
         $columnValues = [];
-        foreach (static::INSERT_COLUMNS as $columnName) {
+        foreach ([...static::INSERT_COLUMNS, ...$downloadColumns] as $columnName) {
             $columnValue = $fileChange->$columnName ?? null;
             $columnValues[$columnName] = is_bool($columnValue) ? (int)$columnValue : $columnValue;
         }
         $columnValues['created'] = $now;
         $columnValues['updated'] = $now;
         return $columnValues;
+    }
+
+    /**
+     * The download columns the rows of one statement carry a value in: all three when one row is a download, none
+     * otherwise, and none while the table lacks them (a host before the additive DDL,
+     * {@see AIConversationFileChangeSchemaService}).
+     *
+     * @param AIConversationFileChange[] $fileChanges
+     * @return string[]
+     */
+    protected function findDownloadColumnsOfRows(array $fileChanges): array
+    {
+        if (!$this->carriesDownloadValue($fileChanges) || !$this->getFileChangeSchemaService()->areDownloadColumnsAvailable()) {
+            return [];
+        }
+        return static::DOWNLOAD_COLUMNS;
+    }
+
+    /**
+     * Whether one of the rows carries a value in a download column.
+     *
+     * @param AIConversationFileChange[] $fileChanges
+     * @return bool
+     */
+    protected function carriesDownloadValue(array $fileChanges): bool
+    {
+        foreach ($fileChanges as $fileChange) {
+            foreach (static::DOWNLOAD_COLUMNS as $downloadColumn) {
+                if (($fileChange->$downloadColumn ?? null) !== null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -763,6 +846,14 @@ class AIConversationFileChangesService extends EntitiesService
             "UPDATE `$tableName` SET `diffStorageKey` = :diffStorageKey WHERE `id` = :id",
             ['diffStorageKey' => $diffStorageKey, 'id' => (int)$fileChange->id]
         );
+    }
+
+    /** The probe of the download columns ({@see DOWNLOAD_COLUMNS}). */
+    protected function getFileChangeSchemaService(): AIConversationFileChangeSchemaService
+    {
+        /** @var AIConversationFileChangeSchemaService $aiConversationFileChangeSchemaService */
+        $aiConversationFileChangeSchemaService = DDDService::instance()->getService(AIConversationFileChangeSchemaService::class);
+        return $aiConversationFileChangeSchemaService;
     }
 
     /** The table of the file changes. */

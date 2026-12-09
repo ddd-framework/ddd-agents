@@ -10,6 +10,7 @@ import { mapAgentInspectTrace } from "./agent-inspect-mappers";
 import type { AgentInspectConversationHeader, AgentInspectTrace } from "./agent-inspect-types";
 import { formatAgentInspectCount } from "./inspect-format";
 import { LiveDot } from "./inspect-parts";
+import { RoundFilter } from "./RoundFilter";
 import { useAgentInspectScope } from "./inspect-scope";
 import {
   AGENT_INSPECT_REQUESTS_PAGE_SIZE,
@@ -77,6 +78,10 @@ export interface RequestsPanelProps {
   livePollingIntervalMs?: number;
   /** Turns read per page, at most 100. */
   pageSize?: number;
+  /** The round the table is narrowed to; null for every loaded round. */
+  turnNumber?: number | null;
+  /** Without it the table shows no round filter. */
+  onTurnNumberChange?: (turnNumber: number | null) => void;
 }
 
 /**
@@ -91,6 +96,8 @@ export const RequestsPanel = ({
   subAgentConversationCount = 0,
   livePollingIntervalMs = 0,
   pageSize = AGENT_INSPECT_REQUESTS_PAGE_SIZE,
+  turnNumber = null,
+  onTurnNumberChange,
 }: RequestsPanelProps) => {
   const { t } = useTranslate();
   const { api, conversationId, locale, formatCost, openModelContext } = useAgentInspectScope();
@@ -136,7 +143,14 @@ export const RequestsPanel = ({
     () => pages.reduce<AgentInspectTrace["turns"]>((merged, page) => mergeAgentInspectTurns(merged, page.turns), newestTurnsSeen),
     [pages, newestTurnsSeen],
   );
-  const rows = useMemo(() => buildAgentInspectModelCallRows(turns), [turns]);
+  const allRows = useMemo(() => buildAgentInspectModelCallRows(turns), [turns]);
+  // the round filter counts the loaded rounds' calls; the table and its sums follow the chosen round
+  const roundCounts = useMemo(() => {
+    const countsByTurnNumber = new Map<number, number>();
+    for (const row of allRows) countsByTurnNumber.set(row.turnNumber, (countsByTurnNumber.get(row.turnNumber) ?? 0) + 1);
+    return [...countsByTurnNumber.entries()].sort(([left], [right]) => left - right).map(([roundNumber, count]) => ({ turnNumber: roundNumber, count }));
+  }, [allRows]);
+  const rows = useMemo(() => (turnNumber === null ? allRows : allRows.filter((row) => row.turnNumber === turnNumber)), [allRows, turnNumber]);
   const totals = useMemo(() => summarizeAgentInspectModelCalls(rows), [rows]);
 
   const isReadingEarlier = windows.some((window) => !earlierPages.has(window.fromTurnNumber));
@@ -181,6 +195,7 @@ export const RequestsPanel = ({
 
   return (
     <div className="flex flex-col gap-3" data-testid="agent-requests-panel">
+      {onTurnNumberChange ? <RoundFilter roundCounts={roundCounts} allCount={allRows.length} value={turnNumber} onChange={onTurnNumberChange} /> : null}
       {windows.map((window) => (
         <EarlierPageLoader key={`${window.fromTurnNumber}:${window.limit}`} window={window} onLoaded={addEarlierPage} />
       ))}

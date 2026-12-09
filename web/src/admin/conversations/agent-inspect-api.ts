@@ -44,6 +44,10 @@ import type {
   AgentInspectTruncateResponse,
   AgentInspectWorkedSubjectsArg,
   AgentInspectWorkedSubjectsResponse,
+  AgentInspectRunsArg,
+  AgentInspectRunsResponse,
+  AgentInspectWorkspaceFilesArg,
+  AgentInspectWorkspaceFilesResponse,
 } from "./agent-inspect-types";
 
 /** The cache tag type of the inspection reads (ids `LIST`, `METRICS`, `CONVERSATION`). */
@@ -85,6 +89,14 @@ export interface AgentInspectApi {
   useStepConfirmationQuery: ApiQueryHook<AgentInspectStepConfirmationArg, AgentInspectStepConfirmationResponse>;
   /** `GET /{id}/realtimeToken`: the read grant of the conversation's change signal (404 without the host's transport). */
   useRealtimeTokenQuery: ApiQueryHook<AgentInspectConversationArg, AgentInspectRealtimeTokenResponse>;
+  /**
+   * `GET /{id}/workspaceFiles`: the files of the conversation for the tab "Workspace", downloads included, with the
+   * drive's state for the reader and the counts per round. Optional: a host whose server has no such route leaves it
+   * out and the tab shows the recorded file changes.
+   */
+  useWorkspaceFilesQuery?: ApiQueryHook<AgentInspectWorkspaceFilesArg, AgentInspectWorkspaceFilesResponse>;
+  /** `GET /{id}/runs`: every run of the background-job tools, detached or in its step; optional like the files. */
+  useRunsQuery?: ApiQueryHook<AgentInspectRunsArg, AgentInspectRunsResponse>;
   /** `POST /{id}/drive`: writes a message as admin and runs a turn. */
   useDriveMutation: ApiMutationHook<AgentInspectDriveArg, AgentInspectDriveResponse>;
   /** `POST /{id}/truncate`: truncates from a position. */
@@ -174,6 +186,20 @@ export const buildAgentInspectRequests = (apiPrefix: string) => {
       url: `${conversationPath(arg)}/stepConfirmations/${encodeURIComponent(String(arg.stepConfirmationId))}`,
     }),
     realtimeToken: (arg: AgentInspectConversationArg): InjectedRequest => ({ url: `${conversationPath(arg)}/realtimeToken` }),
+    workspaceFiles: (arg: AgentInspectWorkspaceFilesArg): InjectedRequest => ({
+      url: `${conversationPath(arg)}/workspaceFiles${toQueryString({
+        turnNumber: arg.turnNumber,
+        changeTypes: joined(arg.changeTypes),
+        states: joined(arg.states),
+        onlyPosted: arg.onlyPosted === true ? 1 : undefined,
+        onlyShown: arg.onlyShown === true ? 1 : undefined,
+        agentBackgroundJobId: arg.agentBackgroundJobId,
+        stepId: arg.stepId,
+        limit: arg.limit,
+        offset: arg.offset,
+      })}`,
+    }),
+    runs: (arg: AgentInspectRunsArg): InjectedRequest => ({ url: `${conversationPath(arg)}/runs${toQueryString({ turnNumber: arg.turnNumber })}` }),
     activity: (arg: AgentInspectActivityArg): InjectedRequest => ({
       url: `${conversationPath(arg)}/activity${arg.turnMessageId != null ? `?turnMessageId=${encodeURIComponent(String(arg.turnMessageId))}` : ""}`,
     }),
@@ -215,6 +241,8 @@ export const agentInspectEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentInspectStepConfirmation: { kind: "query", request: requests.stepConfirmation, providesTags: [CONVERSATION] },
     adminUiAgentInspectRealtimeToken: { kind: "query", request: requests.realtimeToken },
     adminUiAgentInspectActivity: { kind: "query", request: requests.activity },
+    adminUiAgentInspectWorkspaceFiles: { kind: "query", request: requests.workspaceFiles, providesTags: [CONVERSATION] },
+    adminUiAgentInspectRuns: { kind: "query", request: requests.runs, providesTags: [CONVERSATION] },
     adminUiAgentInspectDrive: { kind: "mutation", request: requests.drive, invalidatesTags: CHANGED_BY_AN_ACTION },
     adminUiAgentInspectTruncate: { kind: "mutation", request: requests.truncate, invalidatesTags: CHANGED_BY_AN_ACTION },
     adminUiAgentInspectRunSettings: { kind: "mutation", request: requests.runSettings, invalidatesTags: CHANGED_BY_AN_ACTION },
@@ -251,6 +279,8 @@ export const createAgentInspectApi = ({ baseApi, apiPrefix }: CreateAgentInspect
       useMessageTextQuery: hookOf("adminUiAgentInspectMessageText") as AgentInspectApi["useMessageTextQuery"],
       useStepConfirmationQuery: hookOf("adminUiAgentInspectStepConfirmation") as AgentInspectApi["useStepConfirmationQuery"],
       useRealtimeTokenQuery: hookOf("adminUiAgentInspectRealtimeToken") as AgentInspectApi["useRealtimeTokenQuery"],
+      useWorkspaceFilesQuery: hookOf("adminUiAgentInspectWorkspaceFiles") as AgentInspectApi["useWorkspaceFilesQuery"],
+      useRunsQuery: hookOf("adminUiAgentInspectRuns") as AgentInspectApi["useRunsQuery"],
       useDriveMutation: hookOf("adminUiAgentInspectDrive") as AgentInspectApi["useDriveMutation"],
       useTruncateMutation: hookOf("adminUiAgentInspectTruncate") as AgentInspectApi["useTruncateMutation"],
       useRunSettingsMutation: hookOf("adminUiAgentInspectRunSettings") as AgentInspectApi["useRunSettingsMutation"],
@@ -281,6 +311,10 @@ export interface StaticAgentInspectData extends StaticAgentInspectContextData {
   messageText?: StaticAnswer<AgentInspectMessageRouteArg, AgentInspectMessageTextResponse>;
   stepConfirmation?: StaticAnswer<AgentInspectStepConfirmationArg, AgentInspectStepConfirmationResponse>;
   realtimeToken?: StaticAnswer<AgentInspectConversationArg, AgentInspectRealtimeTokenResponse>;
+  /** Without it the static api has no workspace read (the tab shows the recorded file changes). */
+  workspaceFiles?: StaticAnswer<AgentInspectWorkspaceFilesArg, AgentInspectWorkspaceFilesResponse>;
+  /** Without it the static api has no runs read (the tab shows the background jobs). */
+  runs?: StaticAnswer<AgentInspectRunsArg, AgentInspectRunsResponse>;
   drive?: (arg: AgentInspectDriveArg) => AgentInspectDriveResponse;
   truncate?: (arg: AgentInspectTruncateArg) => AgentInspectTruncateResponse;
   runSettings?: (arg: AgentInspectRunSettingsArg) => AgentInspectRunSettingsResponse;
@@ -306,6 +340,8 @@ export const createStaticAgentInspectApi = (data: StaticAgentInspectData): Agent
   useMessageTextQuery: staticQueryHook((arg) => data.messageText?.(arg)),
   useStepConfirmationQuery: staticQueryHook((arg) => data.stepConfirmation?.(arg)),
   useRealtimeTokenQuery: staticQueryHook((arg) => data.realtimeToken?.(arg)),
+  ...(data.workspaceFiles ? { useWorkspaceFilesQuery: staticQueryHook((arg: AgentInspectWorkspaceFilesArg) => data.workspaceFiles?.(arg)) } : {}),
+  ...(data.runs ? { useRunsQuery: staticQueryHook((arg: AgentInspectRunsArg) => data.runs?.(arg)) } : {}),
   useDriveMutation: staticMutationHook((arg) => data.drive?.(arg) ?? {}),
   useTruncateMutation: staticMutationHook((arg) => data.truncate?.(arg) ?? {}),
   useRunSettingsMutation: staticMutationHook((arg) => data.runSettings?.(arg) ?? {}),

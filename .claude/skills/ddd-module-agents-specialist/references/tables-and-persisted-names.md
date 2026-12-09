@@ -89,6 +89,10 @@ apply with the foreign key checks off. There is no command that creates or migra
 release reach a host as a difference between the generated DDL and its database: the host applies them through its
 schema diff, and the changelog of the release names each one and whether the code runs before it is applied.
 
+`AIConversationFileChanges` gets three nullable columns for downloaded files (`sourceUrl`, `agentBackgroundJobId`
+with an index, `fileRole`) in the release after 0.45.0. The code runs before that DDL: the columns are probed
+(`AIConversationFileChangeSchemaService`), reads leave them null and writes leave them out until they exist.
+
 `agentSpaceId` carries a single-column index on `AgentBackgroundJobs`, `AIConversationWorkedSubjects` and
 `AIConversationFileChanges` since 0.22.2 (reads by space, such as a host's purge of one space).
 

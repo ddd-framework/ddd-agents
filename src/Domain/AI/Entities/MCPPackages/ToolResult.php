@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\MCPPackages;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
 use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\Base\Entities\ValueObject;
 
@@ -64,6 +65,12 @@ class ToolResult extends ValueObject
      * on the open recording instead, so the replayed tool call carries the costs the recorded one did.
      */
     public ?AIUsageBookedCosts $recordedBookedCosts = null;
+
+    /**
+     * What the call did as typed facts for a reader ({@see MCPToolResponseOutcomeProvider}); stored on the call as
+     * {@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$outcome}, never part of the model's text.
+     */
+    public ?ToolCallOutcome $outcome = null;
 
     public function __construct(
         string $content,

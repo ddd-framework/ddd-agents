@@ -8,6 +8,8 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusSentCallJournalEntries;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhases;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindablePathListing;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindableResultRecord;
@@ -610,6 +612,15 @@ class ToolCall extends ValueObject
      * bound, counted here so the trace says so; 0 when nothing was cut.
      */
     public int $workedSubjectsOmittedCount = 0;
+
+    /**
+     * What this call did as typed facts for a reader: reported by the tool
+     * through its result ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseOutcomeProvider}) or its call
+     * context ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance::reportOutcome()}), with
+     * the phases it reported, stored when the call ends ({@see applyOutcome()}). Stored inside the message's `toolCall`
+     * JSON; no DDL. Null for a tool that reports nothing and a call stored before the outcome existed. Never on the wire.
+     */
+    public ?ToolCallOutcome $outcome = null;
 
     /**
      * The background job of this call (`tool.call`): on the turn's row of a call that ran as a background job, and on
@@ -1353,6 +1364,23 @@ class ToolCall extends ValueObject
         $this->recordChanges = $outcomeToolCall->recordChanges;
         $this->workedSubjects = $outcomeToolCall->workedSubjects;
         $this->workedSubjectsOmittedCount = $outcomeToolCall->workedSubjectsOmittedCount;
+        $this->outcome = $outcomeToolCall->outcome;
+    }
+
+    /**
+     * Stores what the call did: the outcome of its result, else the one it reported through its context, with the
+     * phases it reported through its context (ended now). Phases alone make an outcome without an action, so the view
+     * still draws the call's wait. Null stays null.
+     */
+    public function applyOutcome(?ToolCallOutcome $resultOutcome, ?ToolCallOutcome $reportedOutcome, ?ToolCallPhases $reportedPhases): void
+    {
+        $toolCallOutcome = $resultOutcome ?? $reportedOutcome;
+        if ($toolCallOutcome === null && ($reportedPhases === null || $reportedPhases->count() === 0)) {
+            return;
+        }
+        $toolCallOutcome ??= ToolCallOutcome::of('');
+        $toolCallOutcome->adoptPhases($reportedPhases);
+        $this->outcome = $toolCallOutcome;
     }
 
     /** Whether the turn detached from this call's work: its result is the detached answer, not the work's result. */

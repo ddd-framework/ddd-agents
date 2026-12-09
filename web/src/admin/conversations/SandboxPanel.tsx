@@ -34,6 +34,7 @@ const CHANGE_LABELS: Readonly<Record<string, string>> = {
   DELETED: m("deleted", { context: "agent-file-change" }),
   RENAMED: m("renamed", { context: "agent-file-change" }),
   DIRECTORY_CREATED: m("new folder", { context: "agent-file-change" }),
+  DOWNLOADED: m("downloaded", { context: "agent-file-change" }),
 };
 
 const CHANGE_LETTER_CLASS_NAMES: Readonly<Record<string, string>> = {

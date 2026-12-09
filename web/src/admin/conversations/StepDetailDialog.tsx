@@ -21,6 +21,8 @@ import { formatAgentInspectCount } from "./inspect-format";
 import { AgentTraceFrame } from "./inspect-parts";
 import { useAgentInspectScope } from "./inspect-scope";
 import { describeAgentDecision, formatJsonForReading, wordsOfIdentifier } from "./step-descriptions";
+import { composeOutcomeSentence, describeOutcomeCount, describeOutcomeFactLabel, describeOutcomeIssue, describeOutcomeNote, readDetachWait } from "./outcome-words";
+import { describeStepAttempt, DetachWaitBar, OutcomeFileList, OutcomePhaseTimeline, readJobDurationMs, readOutcomeFolder, useOutcomeWords } from "./StepOutcomeParts";
 
 const KIND_CONTEXT = "agent-step-kind";
 
@@ -234,7 +236,8 @@ const ToolCallDetail = ({ step }: { step: AgentInspectStep }) => {
           [t("Not loaded", { context: "agent-step-fact" }), skillLoad?.notLoadedCount != null && skillLoad.notLoadedCount > 0 ? skillLoad.notLoadedCount : null],
         ]}
       />
-      {stepLine && stepLine !== step.toolName ? <p className="text-sm text-muted-foreground">{stepLine}</p> : null}
+      {stepLine && stepLine !== step.toolName && !step.outcome ? <p className="text-sm text-muted-foreground">{stepLine}</p> : null}
+      <OutcomeSections step={step} />
       {skillEntries.length > 0 ? (
         <DetailSection title={t("Skills of this load")}>
           <ul className="flex flex-col gap-1 text-xs" data-slot="agent-step-skill-load">
@@ -283,6 +286,94 @@ const ToolCallDetail = ({ step }: { step: AgentInspectStep }) => {
         errorText={step.errorText}
         formatCost={formatCost}
       />
+    </>
+  );
+};
+
+/**
+ * The facts of a call's outcome in sections: the order (the readable arguments), the result (counts, files,
+ * folder), the hints (issues and notes), the timeline of its phases with the wait against the detach window, and its
+ * files. Raw arguments and results stay behind Debug.
+ */
+const OutcomeSections = ({ step }: { step: AgentInspectStep }) => {
+  const { t } = useTranslate();
+  const words = useOutcomeWords();
+  const { showInTab } = useAgentInspectScope();
+  const outcome = step.outcome ?? null;
+  const wait = readDetachWait(step);
+  if (outcome === null && wait === null) return null;
+  const folder = outcome === null ? null : readOutcomeFolder(outcome);
+  const fileCount = outcome === null ? 0 : outcome.fileReferences.length + outcome.omittedFileReferenceCount;
+  const attempt = describeStepAttempt(step, words.translate);
+  const job = step.backgroundJob ?? null;
+  const jobLabel = job === null ? null : t("Job #%number%", { context: "agent-step-outcome", replacements: { number: job.id } });
+  return (
+    <>
+      {outcome !== null ? (
+        <p className="text-sm font-semibold" data-testid="agent-step-outcome-sentence">
+          {composeOutcomeSentence(outcome, words.translate, words.formatNumber)}
+        </p>
+      ) : null}
+      {outcome !== null && outcome.order.length > 0 ? (
+        <DetailSection title={t("Order", { context: "agent-step-outcome" })}>
+          <FactList facts={outcome.order.map((fact) => [describeOutcomeFactLabel(fact.labelKey, words.translate), fact.value] as const)} />
+        </DetailSection>
+      ) : null}
+      {outcome !== null && (outcome.counts.length > 0 || fileCount > 0 || outcome.target !== null) ? (
+        <DetailSection title={t("Result", { context: "agent-step-outcome" })} aside={attempt !== null ? <Tag size="sm">{attempt}</Tag> : undefined}>
+          <FactList
+            facts={[
+              ...outcome.counts.map((count) => [describeOutcomeFactLabel(count.unitKey, words.translate), describeOutcomeCount(count, words.translate, words.formatNumber)] as const),
+              [t("Target", { context: "agent-step-outcome" }), outcome.target?.label ?? null] as const,
+              [t("Folder", { context: "agent-step-outcome" }), folder !== null ? <span className="font-mono text-xs">{folder}</span> : null] as const,
+            ]}
+          />
+        </DetailSection>
+      ) : null}
+      {outcome !== null && (outcome.issues.length > 0 || outcome.notes.length > 0) ? (
+        <DetailSection title={t("Hints", { context: "agent-step-outcome" })}>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {outcome.issues.map((issue, position) => (
+              <li key={`issue-${position}`} className="flex flex-wrap items-baseline gap-x-2">
+                <span className={issue.severity === "ERROR" ? "font-semibold text-destructive" : "font-semibold"}>{describeOutcomeIssue(issue, words.translate)}</span>
+                <span className="font-mono text-[10.5px] text-muted-foreground">{issue.reasonCode}</span>
+              </li>
+            ))}
+            {outcome.notes.map((note, position) => (
+              <li key={`note-${position}`} className="text-muted-foreground">
+                {describeOutcomeNote(note, words.translate)}
+              </li>
+            ))}
+          </ul>
+        </DetailSection>
+      ) : null}
+      {(outcome !== null && outcome.phases.length > 0) || wait !== null ? (
+        <DetailSection title={t("Timeline", { context: "agent-step-outcome" })}>
+          {outcome !== null ? <OutcomePhaseTimeline outcome={outcome} /> : null}
+          {wait !== null ? <DetachWaitBar wait={wait} jobLabel={jobLabel} jobDurationMs={job === null ? null : readJobDurationMs(job.startedAt, job.endedAt)} /> : null}
+          {step.runsAsBackgroundJobTool ? (
+            <p className="text-xs text-muted-foreground">
+              {job !== null
+                ? t("%job% in the background", { context: "agent-step-outcome", replacements: { job: jobLabel ?? "" } })
+                : t("ran in the step, no background job", { context: "agent-step-outcome" })}
+            </p>
+          ) : null}
+        </DetailSection>
+      ) : null}
+      {outcome !== null && fileCount > 0 ? (
+        <DetailSection
+          title={t("{count, plural, one {# file} other {# files}}", { context: "agent-round", count: fileCount })}
+          aside={
+            showInTab && step.stepId ? (
+              <button type="button" className="text-xs font-semibold text-brand-emphasis hover:underline" onClick={() => showInTab("files", { stepId: step.stepId, turnNumber: step.turnNumber ?? undefined })}>
+                {t("In the workspace", { context: "agent-step-outcome" })}
+              </button>
+            ) : undefined
+          }
+        >
+          <OutcomeFileList outcome={outcome} />
+        </DetailSection>
+      ) : null}
     </>
   );
 };
@@ -534,7 +625,7 @@ export const StepDetailDialog = ({ stepId, step, isLoading, canSwitchToDebug = f
             </AgentTraceFrame>
           ) : null}
           {!isModelStep && !isToolStep && step.kind !== "DECISION" && step.kind !== "SUB_AGENT" ? <PlainStepDetail step={step} /> : null}
-          <InspectStepExtras step={step} showsDetailLink={false} showsModelCallFacts={false} />
+          <InspectStepExtras step={step} showsDetailLink={false} showsModelCallFacts={false} showsOutcome={false} />
         </div>
       )}
     </DetailModal>

@@ -159,3 +159,15 @@ command of the host (testing-a-tool-in-a-host.md) with realistic arguments, once
 conversations, `app:agent:tool-response-stats` ranks the tools by the size of their stored results and lists the
 largest results of one tool (`--tool`); `app:agent:skill-token-map` measures the schema tokens of every skill's
 tools on the wire schema the loop sends (`--tool` for one tool).
+
+## The outcome of a call (data beside the text)
+
+A tool may report what it achieved as data, for the conversation view of the inspection (never for the model):
+`ToolCallOutcome::of('<package>.<action>', <status>, <target>)` with counts, issues (reason codes in upper snake case),
+notes, an attempt key (`ToolCallOutcome::buildAttemptKey('logo', $url)`), phases and file references. Return it from
+the result DTO (`MCPToolResponseOutcomeProvider::buildToolCallOutcome()`; the drive DTO's
+`AgentDriveFilesMcpResponseDto::reportOutcomeAs()`) or report it on the call (`AgentToolCallProvenance::reportOutcome()`;
+phases with `startPhase()` / `endPhase()`). Keys only, never sentences; a key that is no key is dropped. The text the
+model reads does not change. A background job's result and a fork child carry the outcome of the call that started
+them. Files a download stores outside the call go through `AgentConversationFilesRecorder`. Reading the outcome:
+`ddd-module-agents-observability-specialist` › turn-trace-and-inspect.md, section 10a.

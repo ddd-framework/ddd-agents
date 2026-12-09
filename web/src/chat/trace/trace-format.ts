@@ -199,6 +199,8 @@ export const readTraceFileChangeIcon = (changeType: string | null): AgentsIconNa
       return "fileMove";
     case "DIRECTORY_CREATED":
       return "folderAdd";
+    case "DOWNLOADED":
+      return "fileAdd";
     default:
       return "fileEdit";
   }
@@ -215,6 +217,8 @@ export const readTraceFileChangeLetter = (changeType: string | null | undefined)
       return "R";
     case "DIRECTORY_CREATED":
       return "+";
+    case "DOWNLOADED":
+      return "↓";
     default:
       return "M";
   }
@@ -231,6 +235,8 @@ export const readTraceFileChangeWord = (changeType: string | null | undefined): 
       return translateText("Renamed");
     case "DIRECTORY_CREATED":
       return translateText("New folder");
+    case "DOWNLOADED":
+      return translateText("Downloaded");
     default:
       return translateText("Edited");
   }

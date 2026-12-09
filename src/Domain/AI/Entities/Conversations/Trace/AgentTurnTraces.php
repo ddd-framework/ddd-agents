@@ -71,6 +71,12 @@ class AgentTurnTraces extends ObjectSet
     public ?string $runState = null;
 
     /**
+     * @var AgentTraceNotableIssues|null The union of the notable issues of the window's rounds ("Auffällig im
+     *      Gespräch"), oldest round first; null at RESULT and when there is none
+     */
+    public ?AgentTraceNotableIssues $notableIssues = null;
+
+    /**
      * @param int $turnNumber
      * @return AgentTurnTrace|null
      */

@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\Conversations;
 
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationRunsGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationRunsGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationWorkspaceFilesGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationWorkspaceFilesGetRequestDto;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectRuns;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectRoundCounts;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectConversationFilesQuery;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectConversationFilesPage;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationWorkedSubjectEntries;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -451,6 +459,85 @@ trait AdminAgentConversationsInspectTrait
     }
 
     /**
+     * The files of one agent conversation for the tab "Arbeitsbereich":
+     * every recorded file change, downloads included, and the files the calls' outcomes name; each with its round,
+     * step, job and folder, the drive's state for the reader (under the reader's own drive rights) and the marks shown
+     * and posted; the counts per round for the filter chips; the files the calls looked for and did not store. Empty when
+     * the inspector reads the answers only.
+     *
+     * @param AdminAgentConversationWorkspaceFilesGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationWorkspaceFilesGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/workspaceFiles', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Workspace Files')]
+    public function getInspectedAgentConversationWorkspaceFiles(
+        AdminAgentConversationWorkspaceFilesGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationWorkspaceFilesGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationWorkspaceFilesGetResponseDto();
+        $responseDto->workspace = new AgentInspectConversationFilesPage();
+        if ($this->buildInspectTraceOptions($conversation)->isResultOnly()) {
+            return $responseDto;
+        }
+        $agentInspectConversationFilesQuery = new AgentInspectConversationFilesQuery();
+        $agentInspectConversationFilesQuery->turnNumber = $requestDto->turnNumber;
+        $agentInspectConversationFilesQuery->changeTypes = AgentInspectConversationFilesQuery::splitCodes($requestDto->changeTypes);
+        $agentInspectConversationFilesQuery->states = AgentInspectConversationFilesQuery::splitCodes($requestDto->states);
+        $agentInspectConversationFilesQuery->onlyPosted = (bool)($requestDto->onlyPosted ?? false);
+        $agentInspectConversationFilesQuery->onlyShown = (bool)($requestDto->onlyShown ?? false);
+        $agentInspectConversationFilesQuery->agentBackgroundJobId = $requestDto->agentBackgroundJobId;
+        $agentInspectConversationFilesQuery->stepId = $requestDto->stepId;
+        $agentInspectConversationFilesQuery->limit = $requestDto->limit;
+        $agentInspectConversationFilesQuery->offset = $requestDto->offset;
+        $responseDto->workspace = $agentConversationInspectService->findConversationFiles($conversation, $agentInspectConversationFilesQuery, true);
+        return $responseDto;
+    }
+
+    /**
+     * Every run of one agent conversation's background-job tools, newest first:
+     * detached runs with their job and runs that ended in their step ("lief im Schritt"), each with the outcome of the
+     * call that started it and its files; the counts per round. Empty when the inspector reads the answers only.
+     *
+     * @param AdminAgentConversationRunsGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationRunsGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/runs', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Runs')]
+    public function getInspectedAgentConversationRuns(
+        AdminAgentConversationRunsGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationRunsGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationRunsGetResponseDto();
+        $responseDto->runs = new AgentInspectRuns();
+        $responseDto->roundCounts = new AgentInspectRoundCounts();
+        if ($this->buildInspectTraceOptions($conversation)->isResultOnly()) {
+            return $responseDto;
+        }
+        $agentInspectRunsPage = $agentConversationInspectService->findRuns($conversation, $requestDto->turnNumber, true);
+        $responseDto->runs = $agentInspectRunsPage->runs;
+        $responseDto->roundCounts = $agentInspectRunsPage->roundCounts;
+        return $responseDto;
+    }
+
+    /**
      * The records one agent conversation (with its sub-agents when it is the root of a run) worked on, oldest first:
      * facts only — which record, how often changed or held, the first and the newest call, the record's name and link.
      * Empty when the inspector reads the answers only.
@@ -802,6 +889,16 @@ trait AdminAgentConversationsInspectTrait
         $isResultOnly = $this->buildInspectTraceOptions($conversation)->isResultOnly();
         $responseDto->elements = $isResultOnly ? new AgentActivityLines() : $readerActivity->elements;
         $responseDto->runningBackgroundJobs = $isResultOnly ? AgentBackgroundJobs::newInstance() : $readerActivity->runningBackgroundJobs;
+        if (!$isResultOnly) {
+            // the live strip of the conversation view
+            $responseDto->livePhases = $readerActivity->livePhases;
+            $responseDto->turnStartedAt = $readerActivity->turnStartedAt;
+            $responseDto->stepCount = $readerActivity->stepCount;
+            $responseDto->pendingScanFileCount = $readerActivity->pendingScanFileCount;
+            $responseDto->taskPlanItemCount = $readerActivity->taskPlanItemCount;
+            $responseDto->taskPlanDoneItemCount = $readerActivity->taskPlanDoneItemCount;
+            $responseDto->taskPlanCurrentItemTitle = $readerActivity->taskPlanCurrentItemTitle;
+        }
         return $responseDto;
     }
 

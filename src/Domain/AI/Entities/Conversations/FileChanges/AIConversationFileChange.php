@@ -55,8 +55,11 @@ class AIConversationFileChange extends Entity
     /** An edit of a document in a connected external drive (a provider's native document). */
     public const string SOURCE_EXTERNAL_DRIVE = 'EXTERNAL_DRIVE';
 
+    /** A file fetched from the web (a page download, an exported asset of the browser) into a drive. */
+    public const string SOURCE_WEB = 'WEB';
+
     /** @var string[] */
-    public const array SOURCES = [self::SOURCE_SANDBOX, self::SOURCE_CLOUDDRIVE, self::SOURCE_EXTERNAL_DRIVE];
+    public const array SOURCES = [self::SOURCE_SANDBOX, self::SOURCE_CLOUDDRIVE, self::SOURCE_EXTERNAL_DRIVE, self::SOURCE_WEB];
 
     /** The drive of the space (or account) the conversation works for. */
     public const string MOUNT_KIND_OWN_DRIVE = 'OWN_DRIVE';
@@ -83,10 +86,17 @@ class AIConversationFileChange extends Entity
     /** A folder that did not exist before: created by a tool, or new to the drive with the first file put into it. */
     public const string CHANGE_DIRECTORY_CREATED = 'DIRECTORY_CREATED';
 
+    /** A file fetched from outside (the web) and stored: {@see $sourceUrl} names where it came from. */
+    public const string CHANGE_DOWNLOADED = 'DOWNLOADED';
+
     /** @var string[] */
     public const array CHANGE_TYPES = [
         self::CHANGE_ADDED, self::CHANGE_MODIFIED, self::CHANGE_DELETED, self::CHANGE_RENAMED, self::CHANGE_DIRECTORY_CREATED,
+        self::CHANGE_DOWNLOADED,
     ];
+
+    /** The longest role key kept ({@see $fileRole}). */
+    public const int FILE_ROLE_MAX_CHARS = 32;
 
     /** The change has no text to compare (a folder, a move, a trash) or both sides are identical. */
     public const string DIFF_STATE_NONE = 'NONE';
@@ -263,6 +273,22 @@ class AIConversationFileChange extends Entity
     #[Length(max: 255)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $previousExternalRevisionId;
+
+    /**
+     * @var string|null Where a downloaded file came from: host and path, never the query string. Null for every other change.
+     */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $sourceUrl;
+
+    /** @var int|null The background job whose slice stored the file; null for a file the step stored itself. */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_INDEX)]
+    public ?int $agentBackgroundJobId;
+
+    /** @var string|null The browser's role of a downloaded file: `image`, `stylesheet`, `manifest`, `pageText`, `logo` … */
+    #[Length(max: self::FILE_ROLE_MAX_CHARS)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $fileRole;
 
     /** Whether the row has text to show: the whole diff inline, or a preview of a stored one. */
     public function hasDiff(): bool

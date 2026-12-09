@@ -39,6 +39,15 @@ import type {
   ConversationTurnTrace,
   ConversationTurnTraces,
   ConversationTurnTraceTotals,
+  ConversationToolCallOutcome,
+  ConversationToolCallOutcomeStatus,
+  ConversationToolCallOutcomeTargetKind,
+  ConversationTraceAttemptGroup,
+  ConversationTraceChatDelivery,
+  ConversationTraceNotableIssue,
+  ConversationTraceNotableIssueKind,
+  ConversationTurnOutcomeState,
+  ConversationTurnSummary,
 } from "../../contract/conversation-trace";
 import { CONVERSATION_TRACE_LEVELS } from "../../contract/conversation-trace";
 import type { AgentCompactionThreshold, AgentContextCompositionResponse, AgentContextSegment } from "../../context-composition/agent-inspect-context-types";
@@ -75,6 +84,10 @@ import type {
   WireTurnTraces,
   WireTurnTracesResponse,
   WireTurnTraceTotals,
+  WireToolCallOutcome,
+  WireTraceChatDelivery,
+  WireTraceNotableIssue,
+  WireTurnSummary,
 } from "./agents-http-trace-wire";
 
 // The mappers of the trace routes. They are tolerant on purpose: a field the server does not send reads as null (or
@@ -125,7 +138,12 @@ const STEP_STATUSES: readonly ConversationTraceStepStatus[] = [
 ];
 const REFUSAL_REASONS: readonly ConversationTraceRefusalReason[] = ["turnAnswersOwner", "ownerWroteDuringTurn", "noSubAgentRunning", "other"];
 const SUB_AGENT_TASK_KINDS: readonly ConversationTraceSubAgentTaskKind[] = ["agent", "toolRun", "awaitedRun"];
-const FILE_CHANGE_TYPES: readonly ConversationFileChangeType[] = ["ADDED", "MODIFIED", "DELETED", "RENAMED", "DIRECTORY_CREATED"];
+const FILE_CHANGE_TYPES: readonly ConversationFileChangeType[] = ["ADDED", "MODIFIED", "DELETED", "RENAMED", "DIRECTORY_CREATED", "DOWNLOADED"];
+const OUTCOME_STATUSES: readonly ConversationToolCallOutcomeStatus[] = ["DONE", "PARTIAL", "NOTHING", "FAILED", "STOPPED"];
+const OUTCOME_TARGET_KINDS: readonly ConversationToolCallOutcomeTargetKind[] = ["URL", "FILE", "FOLDER", "RECORD", "CHANNEL", "MAILBOX", "COMMAND"];
+const OUTCOME_ISSUE_SEVERITIES: readonly ("INFO" | "WARNING" | "ERROR")[] = ["INFO", "WARNING", "ERROR"];
+const NOTABLE_ISSUE_KINDS: readonly ConversationTraceNotableIssueKind[] = ["ATTEMPTS_WITHOUT_SUCCESS", "OVER_DETACH_WINDOW", "FILES_NOT_RELEASED", "STEP_FAILED"];
+const TURN_OUTCOME_STATES: readonly ConversationTurnOutcomeState[] = ["ANSWERED", "STOPPED", "CANCELLED", "FAILED", "AWAITING_APPROVAL", "RUNNING"];
 const DIFF_STATES: readonly ConversationFileChangeDiffState[] = ["NONE", "INLINE", "STORED", "BINARY", "TOO_LARGE", "UNAVAILABLE"];
 
 const readVocabularyValue = <Value extends string>(vocabulary: readonly Value[], value: unknown): Value | null =>
@@ -403,7 +421,184 @@ export const mapWireTraceFileChange = (wireFileChange: WireTraceFileChange): Con
   driveNodeId: readNumberOrNull(wireFileChange.driveNodeId),
   driveFileVersionId: readNumberOrNull(wireFileChange.driveFileVersionId),
   externalRevisionId: readStringOrNull(wireFileChange.externalRevisionId),
+  sourceUrl: readStringOrNull(wireFileChange.sourceUrl),
+  agentBackgroundJobId: readNumberOrNull(wireFileChange.agentBackgroundJobId),
+  fileRole: readStringOrNull(wireFileChange.fileRole),
 });
+
+/** The values of a note's parameters as texts (a number reads as its digits); an empty set may arrive as `[]`. */
+const readNoteParameters = (value: unknown): Record<string, string> => {
+  if (!isPlainObject(value)) return {};
+  const parameters: Record<string, string> = {};
+  for (const [name, parameterValue] of Object.entries(value)) {
+    if (typeof parameterValue === "string") parameters[name] = parameterValue;
+    else if (typeof parameterValue === "number" && Number.isFinite(parameterValue)) parameters[name] = String(parameterValue);
+  }
+  return parameters;
+};
+
+/**
+ * What a tool call did (`ToolCallOutcome`); null for anything that is no object or names no action. A part outside
+ * its vocabulary reads as null (a target kind) or is left out (a count without a unit, an issue without a reason).
+ */
+export const mapWireToolCallOutcome = (wireOutcome: WireToolCallOutcome | null | undefined): ConversationToolCallOutcome | null => {
+  if (!isWireObject(wireOutcome)) return null;
+  const actionKey = readStringOrNull(wireOutcome.actionKey) ?? "";
+  if (actionKey === "") return null;
+  const wireTarget = isPlainObject(wireOutcome.target) ? wireOutcome.target : null;
+  const targetLabel = readStringOrNull(wireTarget?.label) ?? "";
+  return {
+    actionKey,
+    target: wireTarget !== null && targetLabel !== "" ? { label: targetLabel, kind: readVocabularyValue(OUTCOME_TARGET_KINDS, wireTarget.kind), reference: readStringOrNull(wireTarget.reference) } : null,
+    status: readVocabularyValue(OUTCOME_STATUSES, wireOutcome.status) ?? "DONE",
+    counts: readWireSetElements(wireOutcome.counts)
+      .filter(isPlainObject)
+      .flatMap((wireCount) => {
+        const unitKey = readStringOrNull(wireCount.unitKey);
+        const value = readNumberOrNull(wireCount.value);
+        return unitKey && value !== null ? [{ unitKey, value }] : [];
+      }),
+    issues: readWireSetElements(wireOutcome.issues)
+      .filter(isPlainObject)
+      .flatMap((wireIssue) => {
+        const reasonCode = readStringOrNull(wireIssue.reasonCode);
+        if (!reasonCode) return [];
+        return [
+          {
+            subjectKey: readStringOrNull(wireIssue.subjectKey) || null,
+            subjectLabel: readStringOrNull(wireIssue.subjectLabel) || null,
+            reasonCode,
+            severity: readVocabularyValue(OUTCOME_ISSUE_SEVERITIES, wireIssue.severity) ?? "WARNING",
+          },
+        ];
+      }),
+    notes: readWireSetElements(wireOutcome.notes)
+      .filter(isPlainObject)
+      .flatMap((wireNote) => {
+        const noteKey = readStringOrNull(wireNote.noteKey);
+        return noteKey ? [{ noteKey, parameters: readNoteParameters(wireNote.parameters) }] : [];
+      }),
+    attemptKey: readStringOrNull(wireOutcome.attemptKey) || null,
+    phases: readWireSetElements(wireOutcome.phases)
+      .filter(isPlainObject)
+      .flatMap((wirePhase) => {
+        const phaseKey = readStringOrNull(wirePhase.phaseKey);
+        if (!phaseKey) return [];
+        return [
+          {
+            phaseKey,
+            startedAt: readStringOrNull(wirePhase.startedAt),
+            endedAt: readStringOrNull(wirePhase.endedAt),
+            budgetSeconds: readNumberOrNull(wirePhase.budgetSeconds),
+            inForeground: wirePhase.inForeground !== false,
+            followedByKey: readStringOrNull(wirePhase.followedByKey) || null,
+          },
+        ];
+      }),
+    order: readWireSetElements(wireOutcome.order)
+      .filter(isPlainObject)
+      .flatMap((wireFact) => {
+        const labelKey = readStringOrNull(wireFact.labelKey);
+        const value = readStringOrNull(wireFact.value);
+        return labelKey && value !== null && value !== "" ? [{ labelKey, value }] : [];
+      }),
+    fileReferences: readWireSetElements(wireOutcome.fileReferences)
+      .filter(isPlainObject)
+      .flatMap((wireReference) => {
+        const path = readStringOrNull(wireReference.path);
+        if (!path) return [];
+        return [
+          {
+            path,
+            mountName: readStringOrNull(wireReference.mountName),
+            driveNodeId: readNumberOrNull(wireReference.driveNodeId),
+            role: readStringOrNull(wireReference.role),
+            sizeBytes: readNumberOrNull(wireReference.sizeBytes),
+            contentType: readStringOrNull(wireReference.contentType),
+          },
+        ];
+      }),
+    omittedFileReferenceCount: readNumberOrNull(wireOutcome.omittedFileReferenceCount) ?? 0,
+  };
+};
+
+/** A notable issue of a round (`AgentTraceNotableIssue`); null for anything of an unknown kind. */
+export const mapWireTraceNotableIssue = (wireIssue: WireTraceNotableIssue | null | undefined): ConversationTraceNotableIssue | null => {
+  if (!isWireObject(wireIssue)) return null;
+  const kind = readVocabularyValue(NOTABLE_ISSUE_KINDS, wireIssue.kind);
+  if (kind === null) return null;
+  return {
+    kind,
+    turnNumber: readNumberOrNull(wireIssue.turnNumber),
+    stepId: typeof wireIssue.stepId === "number" ? String(wireIssue.stepId) : readStringOrNull(wireIssue.stepId) || null,
+    toolName: readStringOrNull(wireIssue.toolName),
+    attemptKey: readStringOrNull(wireIssue.attemptKey),
+    subjectKey: readStringOrNull(wireIssue.subjectKey),
+    subjectLabel: readStringOrNull(wireIssue.subjectLabel),
+    reasonCode: readStringOrNull(wireIssue.reasonCode),
+    count: readNumberOrNull(wireIssue.count) ?? 0,
+    limitMs: readNumberOrNull(wireIssue.limitMs),
+    valueMs: readNumberOrNull(wireIssue.valueMs),
+  };
+};
+
+/** The notable issues of a set; the ones of an unknown kind are left out. */
+export const mapWireTraceNotableIssues = (wireIssues: unknown): ConversationTraceNotableIssue[] =>
+  readWireSetElements(wireIssues as WireTraceNotableIssue[] | null | undefined)
+    .map((wireIssue) => mapWireTraceNotableIssue(wireIssue))
+    .filter((issue): issue is ConversationTraceNotableIssue => issue !== null);
+
+/** The summary of a round (`AgentTurnSummary`); null without one. */
+export const mapWireTurnSummary = (wireSummary: WireTurnSummary | null | undefined): ConversationTurnSummary | null => {
+  if (!isWireObject(wireSummary)) return null;
+  return {
+    originAuthorKind: readStringOrNull(wireSummary.originAuthorKind),
+    originAuthorName: readStringOrNull(wireSummary.originAuthorName),
+    originPlace: readStringOrNull(wireSummary.originPlace),
+    originProvider: readStringOrNull(wireSummary.originProvider),
+    outcomeState: readVocabularyValue(TURN_OUTCOME_STATES, wireSummary.outcomeState),
+    answerExcerpt: readStringOrNull(wireSummary.answerExcerpt) || null,
+    durationMs: readNumberOrNull(wireSummary.durationMs),
+    costInUsd: readNumberOrNull(wireSummary.costInUSD),
+    fileCount: readNumberOrNull(wireSummary.fileCount) ?? 0,
+    runCount: readNumberOrNull(wireSummary.runCount) ?? 0,
+    requestCount: readNumberOrNull(wireSummary.requestCount) ?? 0,
+    stepCount: readNumberOrNull(wireSummary.stepCount) ?? 0,
+    attemptGroups: readWireSetElements(wireSummary.attemptGroups)
+      .filter(isPlainObject)
+      .flatMap((wireGroup): ConversationTraceAttemptGroup[] => {
+        const attemptKey = readStringOrNull(wireGroup.attemptKey);
+        if (!attemptKey) return [];
+        return [
+          {
+            attemptKey,
+            attemptCount: readNumberOrNull(wireGroup.attemptCount) ?? 0,
+            hasDone: wireGroup.hasDone === true,
+            stepIds: readWireSetElements(wireGroup.stepIds as string[] | null | undefined).flatMap((stepId) =>
+              typeof stepId === "string" ? [stepId] : typeof stepId === "number" ? [String(stepId)] : [],
+            ),
+            subjectKey: readStringOrNull(wireGroup.subjectKey),
+            subjectLabel: readStringOrNull(wireGroup.subjectLabel),
+            lastReasonCode: readStringOrNull(wireGroup.lastReasonCode),
+          },
+        ];
+      }),
+    notableIssues: mapWireTraceNotableIssues(wireSummary.notableIssues),
+  };
+};
+
+/** Whether an answer reached its chat channel (`AgentTraceChatDelivery`); null outside a channel. */
+export const mapWireTraceChatDelivery = (wireDelivery: WireTraceChatDelivery | null | undefined): ConversationTraceChatDelivery | null => {
+  if (!isWireObject(wireDelivery)) return null;
+  return {
+    state: wireDelivery.state === "NOT_POSTED" ? "NOT_POSTED" : "POSTED",
+    postedAt: readStringOrNull(wireDelivery.postedAt),
+    permalink: readStringOrNull(wireDelivery.permalink) || null,
+    isPermalinkHidden: wireDelivery.isPermalinkHidden === true,
+    place: readStringOrNull(wireDelivery.place),
+    provider: readStringOrNull(wireDelivery.provider),
+  };
+};
 
 const mapWireTraceSubAgentRun = (wireRun: WireTraceSubAgentRun): ConversationTraceSubAgentRun => ({
   runNumber: readNumberOrNull(wireRun.runNumber),
@@ -603,6 +798,13 @@ export const mapWireTraceStep = (wireStep: WireTraceStep, position: number): Con
     assistantText: readStringOrNull(wireStep.assistantText) || null,
     assistantTextChars: readNumberOrNull(wireStep.assistantTextChars),
     isAssistantTextCut: wireStep.isAssistantTextCut === true,
+    outcome: mapWireToolCallOutcome(wireStep.outcome),
+    attemptNumber: readNumberOrNull(wireStep.attemptNumber),
+    attemptCount: readNumberOrNull(wireStep.attemptCount),
+    runsAsBackgroundJobTool: wireStep.runsAsBackgroundJobTool === true,
+    foregroundMs: readNumberOrNull(wireStep.foregroundMs),
+    detachWindowMs: readNumberOrNull(wireStep.detachWindowMs),
+    pendingScanFileCount: readNumberOrNull(wireStep.pendingScanFileCount) ?? undefined,
   };
 };
 
@@ -630,6 +832,7 @@ export const mapWireTraceMessage = (wireMessage: WireTraceMessage | null | undef
     arrivedDuringTurnNumber: readNumberOrNull(wireMessage.arrivedDuringTurnNumber),
     handledInTurnNumber: readNumberOrNull(wireMessage.handledInTurnNumber),
     foldSignalMessageId: readNumberOrNull(wireMessage.foldSignalMessageId),
+    chatDelivery: mapWireTraceChatDelivery(wireMessage.chatDelivery),
   };
 };
 
@@ -698,6 +901,7 @@ export const mapWireTurnTrace = (wireTurn: WireTurnTrace): ConversationTurnTrace
     startedBySignalMessageId: readNumberOrNull(wireTurn.startedBySignalMessageId),
     steps,
     totals: mapWireTurnTraceTotals(wireTurn, steps),
+    summary: mapWireTurnSummary(wireTurn.summary),
   };
 };
 
@@ -736,6 +940,8 @@ export const mapWireTurnTraces = (response: WireTurnTracesResponse | null | unde
     newestMessageIndex: readNumberOrNull(wireTraces.newestMessageIndex),
     isRunLive: wireTraces.isRunLive === true,
     // the policy sits beside the traces in the response DTO (or on the traces themselves)
+    // absent from a server that sends none (an older one, the level RESULT)
+    notableIssues: wireTraces.notableIssues == null ? undefined : mapWireTraceNotableIssues(wireTraces.notableIssues),
     traceViewPolicy: mapWireTraceViewPolicy(
       (response as Record<string, unknown> | null | undefined)?.traceViewPolicy ?? (wireTraces as Record<string, unknown>).traceViewPolicy,
     ),

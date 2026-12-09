@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseOutcomeProvider;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeFileReference;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeTarget;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
 use DDD\Domain\AI\Entities\Drives\AgentDriveCopyTargetResults;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
@@ -17,8 +21,15 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  * platform's own guidance (a compute hint, the places not mounted) goes beside the result ({@see buildPlatformNoteForModel()}):
  * inside it the injection screening reads it as an instruction to an assistant.
  */
-class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider
+class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider, MCPToolResponseOutcomeProvider
 {
+    /** The reason code of an entry a write left out (its line names path and reason in words) */
+    public const string OUTCOME_REASON_NOT_SAVED = 'NOT_SAVED';
+
+    /** @var string|null The action key of a writing tool (`files.copied`); null for a read: no outcome */
+    protected ?string $outcomeActionKey = null;
+
+    protected ?ToolCallOutcomeTarget $outcomeTarget = null;
     /** The platform note of a listing with more entries (the result names the cursor: `more: cursor "…"`). */
     public const string NEXT_PAGE_GUIDANCE_LINE = 'More entries exist: call the tool again with the same arguments and `cursor` set to the cursor of the "more:" line.';
 
@@ -86,6 +97,47 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
             $markdownLines[] = 'more: cursor "' . $this->nextCursor . '"';
         }
         return implode("\n", $markdownLines);
+    }
+
+    /**
+     * Marks the answer of a writing tool: the call's outcome for the conversation view names the action, the target,
+     * the stored files and each entry left out. The text the model reads does not change.
+     */
+    public function reportOutcomeAs(string $actionKey, ?ToolCallOutcomeTarget $toolCallOutcomeTarget = null): void
+    {
+        $this->outcomeActionKey = $actionKey;
+        $this->outcomeTarget = $toolCallOutcomeTarget;
+    }
+
+    public function buildToolCallOutcome(): ?ToolCallOutcome
+    {
+        if ($this->outcomeActionKey === null) {
+            return null;
+        }
+        $storedFiles = [];
+        foreach ($this->files?->getElements() ?? [] as $agentDriveFile) {
+            if (!$agentDriveFile->isFolder) {
+                $storedFiles[] = $agentDriveFile;
+            }
+        }
+        $status = match (true) {
+            $storedFiles !== [] && $this->refusedLines === [] => ToolCallOutcome::STATUS_DONE,
+            $storedFiles !== [] => ToolCallOutcome::STATUS_PARTIAL,
+            $this->refusedLines !== [] => ToolCallOutcome::STATUS_FAILED,
+            default => ToolCallOutcome::STATUS_NOTHING,
+        };
+        $toolCallOutcome = ToolCallOutcome::of($this->outcomeActionKey, $status, $this->outcomeTarget);
+        $toolCallOutcome->addCount('files', count($storedFiles));
+        foreach ($this->refusedLines as $refusedLine) {
+            $separatorPosition = strpos($refusedLine, ': ');
+            $toolCallOutcome->addIssue(null, $separatorPosition !== false ? substr($refusedLine, 0, $separatorPosition) : $refusedLine, self::OUTCOME_REASON_NOT_SAVED);
+        }
+        foreach ($storedFiles as $agentDriveFile) {
+            $driveNodeId = preg_match('#^drive/(\d+)$#', $agentDriveFile->reference, $referenceMatch) === 1 ? (int)$referenceMatch[1] : null;
+            $toolCallOutcomeFileReference = ToolCallOutcomeFileReference::of($agentDriveFile->path, null, $agentDriveFile->sizeBytes, $agentDriveFile->contentType, $driveNodeId, $agentDriveFile->storeName !== '' ? $agentDriveFile->storeName : null);
+            $toolCallOutcome->addFileReference($toolCallOutcomeFileReference);
+        }
+        return $toolCallOutcome;
     }
 
     public function addGuidanceLine(?string $guidanceLine): void

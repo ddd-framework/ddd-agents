@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Trace;
 
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTaskPlanItem;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectRunsPage;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectConversationFilesQuery;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectConversationFilesPage;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationResumeCondition;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
@@ -1466,6 +1470,18 @@ class AgentConversationInspectService extends Service
             $readerActivity->runningBackgroundJobs = $rootConversation !== null
                 ? $agentBackgroundJobsService->findUnreportedJobsOfRootConversation($rootConversation)
                 : AgentBackgroundJobs::newInstance();
+            // the live strip: phases, waits, the turn's step count and the plan's progress
+            $taskPlan = $conversation->getAgentWorkingState()?->taskPlan ?? null;
+            $hasTaskPlan = $taskPlan !== null && $taskPlan->hasItems();
+            $taskPlanItemStatusCounts = $hasTaskPlan ? $taskPlan->countTopLevelItemsByStatus() : null;
+            $this->getWorkspaceService()->applyLiveStripFacts(
+                $conversation,
+                $readerActivity,
+                $conversation->messages,
+                $hasTaskPlan ? count($taskPlan->getTopLevelItemKeys()) : null,
+                $taskPlanItemStatusCounts?->done,
+                $hasTaskPlan ? $this->findCurrentTaskPlanItemTitle($taskPlan) : null
+            );
         } finally {
             $this->endRead($liftRights);
         }
@@ -1473,6 +1489,54 @@ class AgentConversationInspectService extends Service
             $agentBackgroundJob->addPropertiesToHide('reference', 'workspaceKey', 'outcome', 'toolCallId');
         }
         return $readerActivity;
+    }
+
+    /** The title of the first open top-level item of a plan: the strip's "Aufgabe läuft" */
+    protected function findCurrentTaskPlanItemTitle(TaskPlan $taskPlan): ?string
+    {
+        foreach ($this->getTraceService()->buildTaskPlanItems($taskPlan)?->getElements() ?? [] as $agentTraceTaskPlanItem) {
+            if ($agentTraceTaskPlanItem->depth === 0 && $agentTraceTaskPlanItem->shownStatus === AgentTraceTaskPlanItem::SHOWN_STATUS_OPEN) {
+                return $agentTraceTaskPlanItem->title !== "" ? $agentTraceTaskPlanItem->title : null;
+            }
+        }
+        return null;
+    }
+
+    // ---- the workspace view: files, runs ----
+
+    /**
+     * The files of a conversation for the tab "Arbeitsbereich" ({@see AgentConversationWorkspaceService::findConversationFiles()}).
+     */
+    public function findConversationFiles(AIConversation $conversation, AgentInspectConversationFilesQuery $agentInspectConversationFilesQuery, bool $liftRights): AgentInspectConversationFilesPage
+    {
+        $this->beginRead($liftRights);
+        try {
+            return $this->getWorkspaceService()->findConversationFiles($conversation, $agentInspectConversationFilesQuery);
+        } finally {
+            $this->endRead($liftRights);
+        }
+    }
+
+    /**
+     * The runs of the conversation's background-job tools, detached or not, newest first
+     * ({@see AgentConversationWorkspaceService::findRuns()}), with the counts per round.
+     */
+    public function findRuns(AIConversation $conversation, ?int $turnNumber, bool $liftRights): AgentInspectRunsPage
+    {
+        $backgroundJobs = $this->findBackgroundJobs($conversation, $liftRights);
+        $this->beginRead($liftRights);
+        try {
+            return $this->getWorkspaceService()->findRuns($conversation, $backgroundJobs, $turnNumber);
+        } finally {
+            $this->endRead($liftRights);
+        }
+    }
+
+    protected function getWorkspaceService(): AgentConversationWorkspaceService
+    {
+        /** @var AgentConversationWorkspaceService $agentConversationWorkspaceService */
+        $agentConversationWorkspaceService = DDDService::instance()->getService(AgentConversationWorkspaceService::class);
+        return $agentConversationWorkspaceService;
     }
 
     // ---- compaction nodes, context composition, sent payload ----

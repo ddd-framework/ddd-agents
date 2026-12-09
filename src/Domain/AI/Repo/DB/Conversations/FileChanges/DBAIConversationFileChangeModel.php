@@ -115,6 +115,15 @@ class DBAIConversationFileChangeModel extends DoctrineModel
 	#[ORM\Column(type: 'string')]
 	public ?string $previousExternalRevisionId;
 
+	#[ORM\Column(type: 'string')]
+	public ?string $sourceUrl;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $agentBackgroundJobId;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $fileRole;
+
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column(type: 'integer')]

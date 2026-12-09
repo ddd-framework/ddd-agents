@@ -1,5 +1,5 @@
-import { mapWireTraceFileChange, mapWireTraceMessage, mapWireTraceStep, mapWireTurnTrace } from "../../client/http/agents-http-trace-mappers";
-import type { WireTraceFileChange, WireTraceMessage, WireTraceStep, WireTurnTrace } from "../../client/http/agents-http-trace-wire";
+import { mapWireToolCallOutcome, mapWireTraceFileChange, mapWireTraceMessage, mapWireTraceNotableIssues, mapWireTraceStep, mapWireTurnTrace } from "../../client/http/agents-http-trace-mappers";
+import type { WireToolCallOutcome, WireTraceFileChange, WireTraceMessage, WireTraceStep, WireTurnTrace } from "../../client/http/agents-http-trace-wire";
 import type { ConversationTraceLevel, ConversationTraceSubAgent, ConversationTraceWindowMode } from "../../contract/conversation-trace";
 import type {
   AgentInspectBackgroundJob,
@@ -9,6 +9,16 @@ import type {
   AgentInspectDelegationTree,
   AgentInspectFileChange,
   AgentInspectFileChangesResponse,
+  AgentInspectFileState,
+  AgentInspectMissingFile,
+  AgentInspectRoundCount,
+  AgentInspectRun,
+  AgentInspectRuns,
+  AgentInspectRunsResponse,
+  AgentInspectWorkspace,
+  AgentInspectStepOutcome,
+  AgentInspectWorkspaceFile,
+  AgentInspectWorkspaceFilesResponse,
   AgentInspectMessage,
   AgentInspectMessageTextResponse,
   AgentInspectSandboxChronicle,
@@ -273,6 +283,7 @@ export const mapAgentInspectTrace = (response: AgentInspectTraceResponse | null 
     newestMessageIndex: numberOrNull(wireTrace.newestMessageIndex),
     isRunLive: wireTrace.isRunLive === true,
     runState: stringOrNull(wireTrace.runState),
+    notableIssues: mapWireTraceNotableIssues(wireTrace.notableIssues),
   };
 };
 
@@ -339,3 +350,104 @@ export const mapAgentInspectSandboxChronicle = (response: AgentInspectSandboxRes
     linesRemoved: numberOrNull(wireChronicle?.linesRemoved) ?? 0,
   };
 };
+
+const FILE_STATES: readonly AgentInspectFileState[] = ["RELEASED", "PENDING_SCAN", "BLOCKED", "QUARANTINED", "MISSING"];
+
+/** The counts per round of a read (`AgentInspectRoundCounts`), oldest round first; a count without a round is left out. */
+export const mapAgentInspectRoundCounts = (wireCounts: unknown): AgentInspectRoundCount[] =>
+  objectsOf(wireCounts)
+    .flatMap((wireCount) => {
+      const turnNumber = numberOrNull(wireCount.turnNumber);
+      return turnNumber === null || turnNumber <= 0 ? [] : [{ turnNumber, count: numberOrNull(wireCount.count) ?? 0 }];
+    })
+    .sort((left, right) => left.turnNumber - right.turnNumber);
+
+const mapAgentInspectWorkspaceFile = (wireFile: WireObject): AgentInspectWorkspaceFile | null => {
+  const file = mapAgentInspectFileChange(wireFile.file);
+  if (file === null) return null;
+  const state = stringOrNull(wireFile.state);
+  return {
+    origin: wireFile.origin === "OUTCOME" ? "OUTCOME" : "FILE_CHANGE",
+    file,
+    turnNumber: numberOrNull(wireFile.turnNumber),
+    stepId: stringOrNull(wireFile.stepId) || null,
+    folder: stringOrNull(wireFile.folder) || null,
+    state: FILE_STATES.find((candidate) => candidate === state) ?? null,
+    isVisibleToReader: wireFile.isVisibleToReader === true,
+    refusalReason: stringOrNull(wireFile.refusalReason),
+    isShown: wireFile.isShown === true,
+    isPosted: wireFile.isPosted === true,
+  };
+};
+
+const mapAgentInspectMissingFile = (wireMissingFile: WireObject): AgentInspectMissingFile | null => {
+  const reasonCode = stringOrNull(wireMissingFile.reasonCode);
+  if (!reasonCode) return null;
+  return {
+    turnNumber: numberOrNull(wireMissingFile.turnNumber),
+    stepId: stringOrNull(wireMissingFile.stepId) || null,
+    toolName: stringOrNull(wireMissingFile.toolName),
+    subjectKey: stringOrNull(wireMissingFile.subjectKey) || null,
+    subjectLabel: stringOrNull(wireMissingFile.subjectLabel) || null,
+    reasonCode,
+    targetLabel: stringOrNull(wireMissingFile.targetLabel) || null,
+  };
+};
+
+/** `GET /{id}/workspaceFiles`: a page of the conversation's files; an answer without a page reads as an empty one. */
+export const mapAgentInspectWorkspace = (response: AgentInspectWorkspaceFilesResponse | null | undefined): AgentInspectWorkspace => {
+  const wirePage: WireObject = isWireObject(response?.workspace) ? response.workspace : {};
+  return {
+    files: objectsOf(wirePage.files)
+      .map(mapAgentInspectWorkspaceFile)
+      .filter((file): file is AgentInspectWorkspaceFile => file !== null),
+    totalCount: numberOrNull(wirePage.totalCount) ?? 0,
+    allFileCount: numberOrNull(wirePage.allFileCount) ?? 0,
+    allByteCount: numberOrNull(wirePage.allByteCount) ?? 0,
+    releasedCount: numberOrNull(wirePage.releasedCount) ?? 0,
+    pendingScanCount: numberOrNull(wirePage.pendingScanCount) ?? 0,
+    blockedCount: numberOrNull(wirePage.blockedCount) ?? 0,
+    withoutStateCount: numberOrNull(wirePage.withoutStateCount) ?? 0,
+    roundCounts: mapAgentInspectRoundCounts(wirePage.roundCounts),
+    missingFiles: objectsOf(wirePage.missingFiles)
+      .map(mapAgentInspectMissingFile)
+      .filter((missingFile): missingFile is AgentInspectMissingFile => missingFile !== null),
+    limit: numberOrNull(wirePage.limit) ?? 0,
+    offset: numberOrNull(wirePage.offset) ?? 0,
+    isScanStateShownToEveryReader: wirePage.isScanStateShownToEveryReader === true,
+    stepOutcomes: objectsOf(wirePage.stepOutcomes)
+      .map(mapAgentInspectStepOutcome)
+      .filter((stepOutcome): stepOutcome is AgentInspectStepOutcome => stepOutcome !== null),
+  };
+};
+
+/** A step's outcome of the workspace page; null without a step id or an outcome. */
+const mapAgentInspectStepOutcome = (wireStepOutcome: WireObject): AgentInspectStepOutcome | null => {
+  const stepId = stringOrNull(wireStepOutcome.stepId);
+  const outcome = mapWireToolCallOutcome(isWireObject(wireStepOutcome.outcome) ? (wireStepOutcome.outcome as WireToolCallOutcome) : null);
+  if (!stepId || outcome === null) return null;
+  return { stepId, toolName: stringOrNull(wireStepOutcome.toolName) || null, outcome };
+};
+
+const mapAgentInspectRun = (wireRun: WireObject): AgentInspectRun => ({
+  kind: wireRun.kind === "JOB" ? "JOB" : "IN_STEP",
+  turnNumber: numberOrNull(wireRun.turnNumber),
+  stepId: stringOrNull(wireRun.stepId) || null,
+  toolCallMessageId: numberOrNull(wireRun.toolCallMessageId),
+  toolName: stringOrNull(wireRun.toolName),
+  state: stringOrNull(wireRun.state),
+  startedAt: stringOrNull(wireRun.startedAt),
+  endedAt: stringOrNull(wireRun.endedAt),
+  durationMs: numberOrNull(wireRun.durationMs),
+  foregroundMs: numberOrNull(wireRun.foregroundMs),
+  detachWindowMs: numberOrNull(wireRun.detachWindowMs),
+  outcome: mapWireToolCallOutcome(isWireObject(wireRun.outcome) ? (wireRun.outcome as WireToolCallOutcome) : null),
+  fileCount: numberOrNull(wireRun.fileCount) ?? 0,
+  backgroundJob: isWireObject(wireRun.backgroundJob) ? mapAgentInspectBackgroundJob(wireRun.backgroundJob) : null,
+});
+
+/** `GET /{id}/runs`: every run of the conversation's background-job tools, newest first, with the counts per round. */
+export const mapAgentInspectRuns = (response: AgentInspectRunsResponse | null | undefined): AgentInspectRuns => ({
+  runs: objectsOf(response?.runs).map(mapAgentInspectRun),
+  roundCounts: mapAgentInspectRoundCounts(response?.roundCounts),
+});

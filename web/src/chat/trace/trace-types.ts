@@ -213,7 +213,7 @@ export interface TraceTerminal {
   timedOut?: boolean;
 }
 
-export type TraceFileChangeType = "ADDED" | "MODIFIED" | "DELETED" | "RENAMED" | "DIRECTORY_CREATED";
+export type TraceFileChangeType = "ADDED" | "MODIFIED" | "DELETED" | "RENAMED" | "DIRECTORY_CREATED" | "DOWNLOADED";
 
 export type TraceFileDiffState = "NONE" | "INLINE" | "STORED" | "BINARY" | "TOO_LARGE" | "UNAVAILABLE";
 
@@ -240,6 +240,12 @@ export interface TraceFileChange {
   driveNodeId?: number | null;
   driveFileVersionId?: number | null;
   externalRevisionId?: string | null;
+  /** A downloaded file: the address it came from (host and path). */
+  sourceUrl?: string | null;
+  /** The background job whose work stored the file. */
+  agentBackgroundJobId?: number | null;
+  /** The role of the file for its tool (`image`, `stylesheet`, `logo` …). */
+  fileRole?: string | null;
 }
 
 /** How a mount is named on a file block: its label and the tint of its chip. */
@@ -450,4 +456,9 @@ export interface TraceHostBindings {
    * show opens for it.
    */
   renderStepExtras?: (step: TraceStep, viewMode: TraceViewMode) => ReactNode;
+  /**
+   * The host's marks on the closed row of a step, before its duration (the outcome's chip, "Logo 2/3", "Job #7",
+   * "2×"); null or an empty list for none.
+   */
+  renderStepMeta?: (step: TraceStep, viewMode: TraceViewMode) => ReactNode[] | null;
 }

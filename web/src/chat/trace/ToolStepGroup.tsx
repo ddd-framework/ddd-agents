@@ -275,6 +275,7 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
   if (isVerbose && step.kind === "MODEL_CALL" && step.modelCall?.costInUsd != null) {
     metaParts.push(<span key="cost">{(host?.formatCost ?? format.cost)(step.modelCall.costInUsd)}</span>);
   }
+  for (const hostMeta of host?.renderStepMeta?.(step, viewMode) ?? []) metaParts.push(hostMeta);
   if (step.durationMs != null && state !== "running") metaParts.push(<span key="duration">{format.duration(step.durationMs)}</span>);
 
   const stepExtras = host?.renderStepExtras?.(step, viewMode) ?? null;

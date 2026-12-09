@@ -1,6 +1,8 @@
 import type {
   ConversationFileChange,
+  ConversationToolCallOutcome,
   ConversationTraceDecision,
+  ConversationTraceNotableIssue,
   ConversationTraceLevel,
   ConversationTraceMessage,
   ConversationTraceStep,
@@ -370,6 +372,8 @@ export interface AgentInspectTrace {
   newestMessageIndex: number | null;
   isRunLive: boolean;
   runState: string | null;
+  /** The union of the notable issues of the loaded rounds ("Notable in the conversation"); empty without any. */
+  notableIssues: ConversationTraceNotableIssue[];
 }
 
 // ── Delegation, sandbox, files ───────────────────────────────────────────────────────────────────────────────────
@@ -698,4 +702,135 @@ export interface AgentInspectToolCallReplayResponse {
 export interface AgentInspectRunControlResponse {
   runState?: string | null;
   [field: string]: unknown;
+}
+
+// ── Workspace files and runs ───────────────────────────────────
+
+/** The drive's state of a file for the reader (`AgentConversationFileState`); `UNKNOWN` filters the files without one. */
+export const AGENT_INSPECT_FILE_STATES = ["RELEASED", "PENDING_SCAN", "BLOCKED", "QUARANTINED", "MISSING"] as const;
+export type AgentInspectFileState = (typeof AGENT_INSPECT_FILE_STATES)[number];
+
+/** `GET /{id}/workspaceFiles`: the filters of the tab, lists comma-separated on the wire. */
+export interface AgentInspectWorkspaceFilesArg extends AgentInspectConversationArg {
+  /** Only the files of this round. */
+  turnNumber?: number;
+  /** Only these change types (`DOWNLOADED`, `ADDED`, `MODIFIED` …). */
+  changeTypes?: readonly string[];
+  /** Only these states; `UNKNOWN` = the files without a state. */
+  states?: readonly string[];
+  onlyPosted?: boolean;
+  onlyShown?: boolean;
+  /** Only the files a background job stored. */
+  agentBackgroundJobId?: number;
+  /** Only the files of one step. */
+  stepId?: string;
+  /** Default 200, at most 500. */
+  limit?: number;
+  offset?: number;
+}
+
+export interface AgentInspectWorkspaceFilesResponse {
+  workspace?: unknown;
+}
+
+/** One file of the conversation (`AgentInspectConversationFile`). */
+export interface AgentInspectWorkspaceFile {
+  /** `FILE_CHANGE`: a recorded change; `OUTCOME`: a file a call's outcome names without a change row. */
+  origin: "FILE_CHANGE" | "OUTCOME";
+  file: AgentInspectFileChange;
+  turnNumber: number | null;
+  stepId: string | null;
+  folder: string | null;
+  /** The drive's state for the reader; null when the reader may not see it in the drive or none is known. */
+  state: AgentInspectFileState | null;
+  /** The reader may see the file in the drive (preview, download, state). */
+  isVisibleToReader: boolean;
+  /** Why the reader may not see it (data, English). */
+  refusalReason: string | null;
+  /** A widget of the conversation shows the file. */
+  isShown: boolean;
+  /** An outbound chat message carried the file. */
+  isPosted: boolean;
+}
+
+/** A file a call looked for and did not store (`AgentInspectMissingFile`): an issue of its outcome. */
+export interface AgentInspectMissingFile {
+  turnNumber: number | null;
+  stepId: string | null;
+  toolName: string | null;
+  subjectKey: string | null;
+  subjectLabel: string | null;
+  reasonCode: string;
+  targetLabel: string | null;
+}
+
+/** A count per round, for the chips of the round filter. */
+export interface AgentInspectRoundCount {
+  turnNumber: number;
+  count: number;
+}
+
+/** A page of the conversation's files with the sums of all of them (`AgentInspectConversationFilesPage`). */
+export interface AgentInspectWorkspace {
+  files: AgentInspectWorkspaceFile[];
+  /** Files that match the filter. */
+  totalCount: number;
+  /** Files of the conversation, whatever the filter. */
+  allFileCount: number;
+  allByteCount: number;
+  releasedCount: number;
+  pendingScanCount: number;
+  blockedCount: number;
+  /** Files without a state for the reader (no drive right, no drive file). */
+  withoutStateCount: number;
+  roundCounts: AgentInspectRoundCount[];
+  missingFiles: AgentInspectMissingFile[];
+  limit: number;
+  offset: number;
+  /** The host shows the scan state to every reader of the conversation, not only to a reader with drive rights. */
+  isScanStateShownToEveryReader: boolean;
+  /** The outcomes of the steps the files of this page belong to, once per step (the group heads). */
+  stepOutcomes: AgentInspectStepOutcome[];
+}
+
+/** The outcome of a step of the workspace page (`AgentInspectStepOutcome`), without its file references. */
+export interface AgentInspectStepOutcome {
+  stepId: string;
+  toolName: string | null;
+  outcome: ConversationToolCallOutcome;
+}
+
+/** `GET /{id}/runs`. */
+export interface AgentInspectRunsArg extends AgentInspectConversationArg {
+  turnNumber?: number;
+}
+
+export interface AgentInspectRunsResponse {
+  runs?: unknown;
+  roundCounts?: unknown;
+}
+
+/** One run of a background-job tool (`AgentInspectRun`): detached as a job, or ended in its step. */
+export interface AgentInspectRun {
+  /** `JOB`: it ran as a background job; `IN_STEP`: it ended within the detach window ("ran in the step"). */
+  kind: "JOB" | "IN_STEP";
+  turnNumber: number | null;
+  stepId: string | null;
+  toolCallMessageId: number | null;
+  toolName: string | null;
+  state: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  durationMs: number | null;
+  foregroundMs: number | null;
+  detachWindowMs: number | null;
+  outcome: ConversationToolCallOutcome | null;
+  fileCount: number;
+  backgroundJob: AgentInspectBackgroundJob | null;
+}
+
+/** The runs of the conversation and their counts per round. */
+export interface AgentInspectRuns {
+  runs: AgentInspectRun[];
+  roundCounts: AgentInspectRoundCount[];
 }

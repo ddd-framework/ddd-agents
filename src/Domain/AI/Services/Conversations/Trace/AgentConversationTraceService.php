@@ -80,6 +80,10 @@ use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvents;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolRunsAsBackgroundJob;
+use DDD\Domain\AI\Services\Conversations\FileChanges\AgentConversationFileStatesService;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentConversationRound;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentConversationRounds;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolShowsNoActivityLine;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -161,6 +165,9 @@ class AgentConversationTraceService extends Service
 
     /** @var string[][]|null The skills that bring each MCP package, by package class; built on first use, never serialised */
     protected ?array $skillNamesByPackageClass = null;
+
+    /** @var int|null The detach window in milliseconds, read once ({@see findDetachWindowMs()}) */
+    protected ?int $detachWindowMs = null;
 
     /**
      * @param iterable<AgentTraceStepEnricher> $agentTraceStepEnrichers
@@ -301,6 +308,8 @@ class AgentConversationTraceService extends Service
             $runningLoadedCapabilities = $agentTraceTurnBuild->runningLoadedCapabilities;
             $this->applyQueuedOwnerMessages($agentTurnTrace, $conversation, $turnPosition, $turnMessageGroups->getTurnMessages($turnPosition), $queuedOwnerMessageFacts, $messages);
             $agentTurnTrace->isRunning = $agentTurnTraces->isRunLive && $turnPosition === $turnMessageGroups->count() - 1;
+            // the round's summary and its notable issues, from the steps before any filter or reduction
+            $this->getTurnSummaryService()->applySummary($agentTurnTrace);
             // never at RESULT: which turns the filter keeps would tell a reader of the answers which records the run changed
             if ($options->onlySubject !== null && !$options->isResultOnly() && !$this->keepOnlyStepsOfSubject($agentTurnTrace, $options->onlySubject)) {
                 continue;
@@ -310,7 +319,89 @@ class AgentConversationTraceService extends Service
             }
             $agentTurnTraces->add($agentTurnTrace);
         }
+        $this->applyRoundFacts($conversation, $agentTurnTraces, $options);
         return $agentTurnTraces;
+    }
+
+    /**
+     * The facts of the rounds beyond their own rows: where each request came from
+     * and whether each answer reached the chat channel ({@see AgentTraceChatFactsService}), the drive's state of the
+     * rounds' files for the reader ({@see AgentConversationFileStatesService}, one call per window; not at RESULT) and
+     * the union of the notable issues for the conversation head.
+     */
+    protected function applyRoundFacts(AIConversation $conversation, AgentTurnTraces $agentTurnTraces, AgentTraceOptions $options): void
+    {
+        if ($agentTurnTraces->count() === 0) {
+            return;
+        }
+        /** @var AgentTraceChatFactsService $agentTraceChatFactsService */
+        $agentTraceChatFactsService = DDDService::instance()->getService(AgentTraceChatFactsService::class);
+        $agentTraceChatOrigins = $agentTraceChatFactsService->applyChatFacts($conversation, $agentTurnTraces);
+        foreach ($agentTurnTraces->getElements() as $agentTurnTrace) {
+            $agentTraceChatOrigin = $agentTraceChatOrigins->findOfTurnNumber($agentTurnTrace->turnNumber);
+            if ($agentTraceChatOrigin !== null && $agentTurnTrace->summary !== null) {
+                $agentTurnTrace->summary->originAuthorName = $agentTraceChatOrigin->authorName;
+                $agentTurnTrace->summary->originPlace = $agentTraceChatOrigin->place;
+                $agentTurnTrace->summary->originProvider = $agentTraceChatOrigin->provider;
+            }
+        }
+        if ($options->isResultOnly()) {
+            return;
+        }
+        $agentTurnSummaryService = $this->getTurnSummaryService();
+        $fileReferences = $agentTurnSummaryService->collectFileReferencesOfTurns($agentTurnTraces);
+        if ($fileReferences->count() > 0) {
+            /** @var AgentConversationFileStatesService $agentConversationFileStatesService */
+            $agentConversationFileStatesService = DDDService::instance()->getService(AgentConversationFileStatesService::class);
+            $agentTurnSummaryService->applyFileStates($agentTurnTraces, $agentConversationFileStatesService->findFileStates($conversation, $fileReferences));
+        }
+        $notableIssues = $agentTurnSummaryService->collectNotableIssuesOfTurns($agentTurnTraces);
+        $agentTurnTraces->notableIssues = $notableIssues->count() > 0 ? $notableIssues : null;
+    }
+
+    /**
+     * The rounds of a conversation for the tabs' round filter: the stored rows in order cut into turns as the trace cuts
+     * them, each with its number, request row and tool-call rows. One read of the rows.
+     */
+    public function buildRounds(AIConversation $conversation): AgentConversationRounds
+    {
+        return $this->buildRoundsOfMessages($this->findMessagesOfConversationInOrder($conversation), $conversation);
+    }
+
+    /** The stored rows of a conversation in order, truncated ones left out (the reads of the tabs) */
+    public function findMessagesOfConversationInOrder(AIConversation $conversation): AIConversationMessages
+    {
+        return $this->findMessagesInOrder($conversation, false);
+    }
+
+    /** The rounds of rows already read ({@see buildRounds()}). Pure. */
+    public function buildRoundsOfMessages(AIConversationMessages $messages, AIConversation $conversation): AgentConversationRounds
+    {
+        $isRunLive = in_array($conversation->runState ?? null, [...AIConversationRunState::LIVE_TURN, AIConversationRunState::QUEUED], true);
+        $turnMessageGroups = $this->sliceMessagesIntoTurns($messages, $isRunLive);
+        $agentConversationRounds = new AgentConversationRounds();
+        foreach (array_values($turnMessageGroups->getElements()) as $turnPosition => $turnMessages) {
+            $agentConversationRound = new AgentConversationRound();
+            $agentConversationRound->turnNumber = $turnPosition + 1;
+            $firstMessage = $turnMessages->first();
+            $agentConversationRound->initiatorMessageId = $firstMessage !== null && AIConversationMessages::isTurnInitiatorMessage($firstMessage) ? ($firstMessage->id ?? null) : null;
+            $agentConversationRound->startedAt = $firstMessage?->getCreatedTime();
+            $agentConversationRound->isRunning = $isRunLive && $turnPosition === $turnMessageGroups->count() - 1;
+            foreach ($turnMessages->getElements() as $turnMessage) {
+                if (($turnMessage->messageType ?? null) === AIConversationMessage::MESSAGE_TOOL_CALL && isset($turnMessage->id)) {
+                    $agentConversationRound->toolCallMessageIds[] = (int)$turnMessage->id;
+                }
+            }
+            $agentConversationRounds->add($agentConversationRound);
+        }
+        return $agentConversationRounds;
+    }
+
+    protected function getTurnSummaryService(): AgentTurnSummaryService
+    {
+        /** @var AgentTurnSummaryService $agentTurnSummaryService */
+        $agentTurnSummaryService = DDDService::instance()->getService(AgentTurnSummaryService::class);
+        return $agentTurnSummaryService;
     }
 
     /**
@@ -351,6 +442,7 @@ class AgentConversationTraceService extends Service
         $agentTurnTrace->fileCount = 0;
         $agentTurnTrace->linesAdded = 0;
         $agentTurnTrace->linesRemoved = 0;
+        $agentTurnTrace->summary?->reduceToResult();
     }
 
     /**
@@ -1515,6 +1607,8 @@ class AgentConversationTraceService extends Service
         $agentTraceStep->recordChanges = $toolCall->recordChanges ?? null;
         $agentTraceStep->workedSubjects = $toolCall->workedSubjects ?? null;
         $agentTraceStep->workedSubjectsOmittedCount = $toolCall->workedSubjectsOmittedCount ?? 0;
+        $agentTraceStep->outcome = $toolCall->outcome ?? null;
+        $this->applyForegroundFacts($agentTraceStep, $toolCall, $toolName);
         // a step stored for the owner's click is asked by its widget: no approval card beside it
         $agentTraceStep->isAwaitingOwnerClick = (bool)($toolCall->wasHeldForOwnerClick ?? false);
         $agentTraceStep->wasHeldForOwnerConsent = (bool)($toolCall->wasHeldForOwnerConsent ?? false) && !$agentTraceStep->isAwaitingOwnerClick;
@@ -1544,6 +1638,37 @@ class AgentConversationTraceService extends Service
             $agentTraceStep->toolSkillNames = $toolCatalogEntry->skillNames;
         }
         return $agentTraceStep;
+    }
+
+    /**
+     * The foreground facts of a call of a background-job tool: how long
+     * the call held the turn (its duration; for a detached call the time until it detached; the foreground phases it
+     * reported when longer) against the detach window. A call of any other tool keeps both null.
+     */
+    protected function applyForegroundFacts(AgentTraceStep $agentTraceStep, ToolCall $toolCall, string $toolName): void
+    {
+        if ($toolName === '' || !MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolRunsAsBackgroundJob::class)) {
+            return;
+        }
+        $agentTraceStep->runsAsBackgroundJobTool = true;
+        if (($toolCall->isBackgroundJobResult ?? false) === true) {
+            // the row that carries a detached call's result: its time ran in the background
+            return;
+        }
+        $phaseForegroundMs = $toolCall->outcome?->findForegroundMs();
+        $agentTraceStep->foregroundMs = max($agentTraceStep->durationMs ?? 0, $phaseForegroundMs ?? 0) ?: $agentTraceStep->durationMs;
+        $agentTraceStep->detachWindowMs = $this->findDetachWindowMs();
+    }
+
+    /** `AI.backgroundJobs.detachWindowSeconds` in milliseconds, read once per trace service */
+    protected function findDetachWindowMs(): int
+    {
+        if ($this->detachWindowMs === null) {
+            /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+            $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+            $this->detachWindowMs = max(1, $agentBackgroundJobsService->getDetachWindowSeconds()) * 1000;
+        }
+        return $this->detachWindowMs;
     }
 
     /**

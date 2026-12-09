@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent\Activity;
 
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
  * What a reader who only looks sees of a running turn (an admin's inspection, the transcript of a chat connection):
@@ -26,4 +27,28 @@ class AgentReaderActivity extends ValueObject
 
     /** @var AgentBackgroundJobs The background jobs of the conversation's tree whose end is not reported yet, oldest first */
     public AgentBackgroundJobs $runningBackgroundJobs;
+
+    /**
+     * @var AgentReaderLivePhases|null What the running calls of the turn do now: the phase each reported with its budget
+     *      (the live strip of the conversation view); null when no call reported one
+     */
+    public ?AgentReaderLivePhases $livePhases = null;
+
+    /** @var DateTime|null When the read turn started (the strip's elapsed time) */
+    public ?DateTime $turnStartedAt = null;
+
+    /** @var int The tool calls of the read turn so far (the strip's "Schritt n") */
+    public int $stepCount = 0;
+
+    /** @var int|null The files of the read turn the drive has not released yet for the reader (the wait for the scan) */
+    public ?int $pendingScanFileCount = null;
+
+    /** @var int|null The items of the task plan, when the conversation has one */
+    public ?int $taskPlanItemCount = null;
+
+    /** @var int|null The done items of the task plan */
+    public ?int $taskPlanDoneItemCount = null;
+
+    /** @var string|null The title of the plan item in progress */
+    public ?string $taskPlanCurrentItemTitle = null;
 }

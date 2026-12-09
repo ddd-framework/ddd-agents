@@ -101,6 +101,37 @@ export interface AgentInspectScope {
   onlySubject: AgentInspectSubjectFilter | null;
   /** Shows the steps of one record in the conversation tab; null clears the filter. */
   showStepsOfSubject: (subject: AgentInspectSubjectFilter | null) => void;
+  /**
+   * Opens a tab of the conversation with a filter set ("73 files" of a round opens "Workspace" on that round; "Show 2
+   * files" of a step opens it on that step).
+   */
+  showInTab?: (tab: AgentInspectFilteredTab, filter?: AgentInspectTabFilter) => void;
+  /** The round filter and the step or job filter of the tabs, as the URL keeps them. */
+  tabFilter?: AgentInspectTabFilter;
+  /**
+   * The host's link of a file into its drive screen (the Dateispeicher); null or absent: the file shows no link.
+   * Asked only for a file the reader may see in the drive.
+   */
+  buildDriveFileHref?: (file: AgentInspectDriveFileReference) => string | null;
+}
+
+/** The tabs a link of a round or a step opens with a filter. */
+export type AgentInspectFilteredTab = "files" | "backgroundJobs" | "requests" | "conversation";
+
+/** The filter a link sets on a tab: the round, the step, the job. */
+export interface AgentInspectTabFilter {
+  turnNumber?: number;
+  stepId?: string;
+  backgroundJobId?: number;
+}
+
+/** A file of the conversation as the host's drive link reads it. */
+export interface AgentInspectDriveFileReference {
+  /** The drive's node of the file; null when the record names none. */
+  driveNodeId: number | null;
+  driveSpaceId: number | null;
+  mountName: string | null;
+  path: string;
 }
 
 /** A record whose steps the trace shows: its class and id. */

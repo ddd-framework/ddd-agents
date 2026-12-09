@@ -200,3 +200,4 @@ export {
   traceViewModesOfPolicy,
 } from "./trace-view-policy";
 export { TurnMetaLine, type TurnMetaLineProps } from "./TurnMetaLine";
+export { TurnNotableLine, type TurnNotableLineProps, describeTurnNotableIssue } from "./TurnNotableLine";

@@ -88,6 +88,15 @@ class AIConversationFileChangeDraft extends ValueObject
     /** @var string|null The provider's revision the change was applied to. */
     public ?string $previousExternalRevisionId = null;
 
+    /** @var string|null Where a downloaded file came from (host and path, shortened when the row is built) */
+    public ?string $sourceUrl = null;
+
+    /** @var int|null The background job whose slice stored the file */
+    public ?int $agentBackgroundJobId = null;
+
+    /** @var string|null The browser's role of a downloaded file */
+    public ?string $fileRole = null;
+
     /** @var string|null The text before the change (transient, never persisted); '' for a file that did not exist. */
     #[HideProperty]
     public ?string $textBefore = null;

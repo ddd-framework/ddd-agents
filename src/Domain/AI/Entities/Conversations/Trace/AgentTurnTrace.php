@@ -160,6 +160,13 @@ class AgentTurnTrace extends ValueObject
     /** @var AgentTraceSteps The steps of the turn, in order */
     public AgentTraceSteps $steps;
 
+    /**
+     * @var AgentTurnSummary|null The round's summary: request, outcome, duration, cost, files, runs, attempt groups and
+     *      notable issues ({@see \DDD\Domain\AI\Services\Conversations\Trace\AgentTurnSummaryService}); at RESULT only
+     *      the request, the outcome, the answer's start, duration and cost
+     */
+    public ?AgentTurnSummary $summary = null;
+
     public function __construct()
     {
         parent::__construct();

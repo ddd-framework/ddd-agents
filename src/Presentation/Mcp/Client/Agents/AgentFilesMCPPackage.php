@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeTarget;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
@@ -556,6 +557,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFilesMcpResponseDto->files = $agentDriveSaveResult->savedFiles ?? new AgentDriveFiles();
         $agentDriveFilesMcpResponseDto->refusedLines = $agentDriveSaveResult->refusedLines;
         $agentDriveFilesMcpResponseDto->note = AgentFileTransfersService::buildSummaryLine($agentFileTransferPlan, $agentDriveSaveResult);
+        $agentDriveFilesMcpResponseDto->reportOutcomeAs('files.copied', ToolCallOutcomeTarget::of(ToolCallOutcomeTarget::KIND_FOLDER, $requestDto->to));
         return $agentDriveFilesMcpResponseDto;
     }
 
@@ -1608,6 +1610,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             }
         }
         $agentDriveFilesMcpResponseDto->targets = $agentDriveCopyTargetResults;
+        $agentDriveFilesMcpResponseDto->reportOutcomeAs('files.copied', $agentDriveCopyTargetResults->count() === 1 ? ToolCallOutcomeTarget::of(ToolCallOutcomeTarget::KIND_FOLDER, (string)($agentDriveCopyTargetResults->first()?->targetPath ?? $agentDriveCopyTargetResults->first()?->to)) : null);
         $summaryLine = sprintf(
             'Copied %d file(s) in %d target(s): %d copied, %d with nothing copied, %d refused, %d waiting for the owner, %d failed.',
             $agentDriveCopyTargetResults->countCopiedFiles(),

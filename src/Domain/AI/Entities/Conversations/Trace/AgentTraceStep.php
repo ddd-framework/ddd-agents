@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Trace;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallRecordChanges;
+use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -318,6 +319,36 @@ class AgentTraceStep extends ValueObject
     public int $workedSubjectsOmittedCount = 0;
 
     /**
+     * @var ToolCallOutcome|null What the call did as typed facts ({@see ToolCall::$outcome}): the view composes the step's
+     *      sentence from it in the reader's language. Levels STEPS and DEBUG; free of secrets and raw arguments.
+     */
+    public ?ToolCallOutcome $outcome = null;
+
+    /** @var int|null The group position of the call among the turn's calls with the same attempt key ("Logo 2/3"), from 1 */
+    public ?int $attemptNumber = null;
+
+    /** @var int|null How many calls of the turn share the attempt key; set only with {@see $attemptNumber} */
+    public ?int $attemptCount = null;
+
+    /** @var bool The tool is declared to run as a background job ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolRunsAsBackgroundJob}) */
+    public bool $runsAsBackgroundJobTool = false;
+
+    /**
+     * @var int|null The milliseconds the call held the turn in the foreground: its own duration (for a detached call
+     *      the time until it detached), or the foreground phases it reported; set for a background-job tool
+     */
+    public ?int $foregroundMs = null;
+
+    /** @var int|null The detach window of the call (`AI.backgroundJobs.detachWindowSeconds` in ms); set for a background-job tool */
+    public ?int $detachWindowMs = null;
+
+    /** Whether the call held the turn longer than its detach window (the wait bar of the view, an "Auffällig" rule) */
+    public function exceedsDetachWindow(): bool
+    {
+        return $this->foregroundMs !== null && $this->detachWindowMs !== null && $this->foregroundMs > $this->detachWindowMs;
+    }
+
+    /**
      * @var bool Whether the owner-consent check held a write of the call back and the owner answers in the chat (the
      *      approval card); false for a step stored for the owner's click ({@see $isAwaitingOwnerClick})
      */
@@ -434,6 +465,9 @@ class AgentTraceStep extends ValueObject
      *      to be confused with {@see $backgroundJobKey}, the step of a background operation.
      */
     public ?AgentTraceBackgroundJob $backgroundJob = null;
+
+    /** @var int|null The files of the step the drive still scans for the reader (the chip "N in Prüfung"); null without */
+    public ?int $pendingScanFileCount = null;
 
     /**
      * @var int|null The job whose result this row carries: the platform-written result row of a detached call

@@ -237,6 +237,10 @@ class AgentToolCallExecutionService extends Service
                 ]);
             } finally {
                 $evalRunOutboundScope->close();
+                // the live phase of the call ends with it (the strip of the conversation view reads it)
+                if ($provenance->reportedPhases !== null && $provenance->conversationId !== null && $provenance->toolCallId !== null) {
+                    $this->findLivePhasesService()->forgetLivePhase($provenance->conversationId, $provenance->toolCallId);
+                }
                 // a throw or the tool ceiling's timeout must not leave the journal on for the rest of the process
                 $toolCall->durationSeconds = round(microtime(true) - $startedAt, 3);
                 $aIUsageEnvelopesService->stopRecordingBookedCosts($executionBookedCosts);
@@ -254,11 +258,20 @@ class AgentToolCallExecutionService extends Service
         // and the next worker invocation re-reads the same bytes (the frozen result stays byte-identical)
         $this->findToolCallImageStoreService()->storeInlineToolResultImages($toolResult, $conversation);
         $toolCall->applyExecutionOutcome($toolResult);
+        // what the call did as facts for a reader, with the phases it reported
+        $toolCall->applyOutcome($toolResult->outcome, $provenance->reportedOutcome, $provenance->reportedPhases);
         $toolCall->wasHeldForOwnerConsent = $provenance->isWriteHeldForOwnerConsent;
         $toolCall->wasHeldForOwnerClick = $provenance->isWriteAwaitingOwnerClick;
         // the records the call worked on: stamped on the call, one row per conversation and record (fail-open)
         $aIConversationWorkedSubjectsService->recordWorkedSubjectsOfToolCall($toolCall, $toolResult, $provenance);
         return $toolResult;
+    }
+
+    protected function findLivePhasesService(): AgentToolCallLivePhasesService
+    {
+        /** @var AgentToolCallLivePhasesService $agentToolCallLivePhasesService */
+        $agentToolCallLivePhasesService = DDDService::instance()->getService(AgentToolCallLivePhasesService::class);
+        return $agentToolCallLivePhasesService;
     }
 
     protected function findWorkedSubjectsService(): AIConversationWorkedSubjectsService

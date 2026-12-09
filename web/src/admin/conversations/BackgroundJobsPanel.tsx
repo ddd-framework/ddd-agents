@@ -3,13 +3,21 @@ import { formatUiNumber, m, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { defineStatusMap, EmptyValue, StatusBadge, Tag } from "@mgamadeus/ddd-admin-ui/list";
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Card, CardContent, Skeleton } from "@mgamadeus/ddd-admin-ui/primitives";
-import { Bot, Hourglass } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { Bot, FolderOpen, Hourglass, ListTree } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Disclosure } from "../blocks/Disclosure";
 import { readTraceMoment } from "../../chat/trace/trace-format";
+import { useTraceNow } from "../../chat/trace/trace-parts";
 import { UntrustedContentText } from "../../chat/trace/UntrustedContentText";
-import { mapAgentInspectBackgroundJobs } from "./agent-inspect-mappers";
-import type { AgentInspectBackgroundJob } from "./agent-inspect-types";
+import { mapAgentInspectBackgroundJobs, mapAgentInspectRuns } from "./agent-inspect-mappers";
+import type { AgentInspectBackgroundJob, AgentInspectRun } from "./agent-inspect-types";
+import { InspectActionButton } from "./inspect-parts";
 import { useAgentInspectScope } from "./inspect-scope";
+import { useRunsRead } from "./optional-reads";
+import { AGENT_OUTCOME_STATUS, AGENT_OUTCOME_STATUS_CONTEXT, composeOutcomeSentence, describeToolInWords, readDetachWait } from "./outcome-words";
+import { filterChipClassName, RoundFilter } from "./RoundFilter";
+import { RunsTimeline } from "./RunsTimeline";
+import { DetachWaitBar, readJobDurationMs, useOutcomeWords } from "./StepOutcomeParts";
 
 /** The translation context of the background job states. */
 export const AGENT_BACKGROUND_JOB_STATE_CONTEXT = "agent-background-job-state";
@@ -168,6 +176,188 @@ const BackgroundJobRow = ({ backgroundJob, formatMoment }: BackgroundJobRowProps
   );
 };
 
+/** The stored statuses of a call that ended in its step, as the job states read them. */
+const IN_STEP_STATES: Readonly<Record<string, AgentBackgroundJobStateValue>> = {
+  COMPLETED: "SUCCEEDED",
+  FAILED: "FAILED",
+  ERROR: "FAILED",
+  CANCELLED: "CANCELLED",
+  TIMED_OUT: "TIMED_OUT",
+  RUNNING: "RUNNING",
+};
+
+/**
+ * One run of a background-job tool: its sentence from the outcome of the call that started it (else the job's
+ * label, else the tool in words), "Job #7" or "ran in the step", its state, round, times and the wait against the
+ * detach window, its files as a link into "Workspace", the link to its step, and the job's stored facts folded below.
+ */
+const RunRow = ({ run, formatMoment }: { run: AgentInspectRun; formatMoment: (value: string | null) => string | null }) => {
+  const { t } = useTranslate();
+  const words = useOutcomeWords();
+  const { showInTab, openStepDetail } = useAgentInspectScope();
+  const job = run.backgroundJob;
+  const sentence = run.outcome
+    ? composeOutcomeSentence(run.outcome, words.translate, words.formatNumber)
+    : job?.label || describeToolInWords(run.toolName, null) || t("Background job", { context: "agent-background-jobs" });
+  const state: AgentBackgroundJobStateValue | null =
+    job !== null ? (isKnownBackgroundJobState(job.state) ? job.state : null) : run.state !== null && Object.hasOwn(IN_STEP_STATES, run.state) ? IN_STEP_STATES[run.state] : null;
+  const outcomeStatus = run.outcome?.status ?? null;
+  const wait = readDetachWait(run);
+  const startedAt = formatMoment(run.startedAt);
+  const endedAt = formatMoment(run.endedAt);
+  const jobLabel = job !== null ? t("Job #%number%", { context: "agent-step-outcome", replacements: { number: job.id } }) : null;
+  return (
+    <li className="flex flex-col gap-1.5 px-3 py-2.5" data-testid="agent-run" data-run-kind={run.kind} data-background-job-id={job?.id ?? undefined}>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1 text-sm font-semibold">{sentence}</span>
+        {jobLabel !== null ? (
+          <span className="rounded-full bg-info/15 px-1.5 py-px text-[11px] font-semibold text-info">{jobLabel}</span>
+        ) : (
+          <Tag size="sm">{t("ran in the step", { context: "agent-run" })}</Tag>
+        )}
+        {state !== null ? <StatusBadge tone={AGENT_BACKGROUND_JOB_STATE[state].tone} label={t(AGENT_BACKGROUND_JOB_STATE[state].label, { context: AGENT_BACKGROUND_JOB_STATE_CONTEXT })} /> : null}
+        {outcomeStatus !== null && outcomeStatus !== "DONE" ? (
+          <StatusBadge tone={AGENT_OUTCOME_STATUS[outcomeStatus].tone} label={t(AGENT_OUTCOME_STATUS[outcomeStatus].label, { context: AGENT_OUTCOME_STATUS_CONTEXT })} />
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+        {run.turnNumber !== null ? <span className="text-muted-foreground">{t("Round %number%", { context: "agent-round", replacements: { number: run.turnNumber } })}</span> : null}
+        <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
+          <Hourglass aria-hidden className="size-3.5 text-muted-foreground" />
+          {startedAt === null ? <EmptyValue /> : endedAt === null ? startedAt : `${startedAt} – ${endedAt}`}
+        </span>
+        {run.durationMs !== null ? <span className="tabular-nums">{words.format.duration(run.durationMs)}</span> : null}
+        <BackgroundJobFact
+          label={t("in the foreground", { context: "agent-run" })}
+          value={run.foregroundMs !== null && job !== null ? words.format.duration(run.foregroundMs) : null}
+        />
+      </div>
+      {wait !== null && (wait.exceeds || job !== null) ? (
+        <DetachWaitBar wait={wait} jobLabel={jobLabel} jobDurationMs={job === null ? null : readJobDurationMs(job.startedAt, job.endedAt)} />
+      ) : null}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {run.fileCount > 0 && showInTab ? (
+          <InspectActionButton
+            icon={<FolderOpen aria-hidden />}
+            onClick={() => showInTab("files", job !== null ? { backgroundJobId: job.id } : { stepId: run.stepId ?? undefined, turnNumber: run.turnNumber ?? undefined })}
+            testId="agent-run-files"
+          >
+            {t("{count, plural, one {# file} other {# files}}", { context: "agent-round", count: run.fileCount })}
+          </InspectActionButton>
+        ) : null}
+        {run.stepId !== null ? (
+          <InspectActionButton icon={<ListTree aria-hidden />} onClick={() => openStepDetail(run.stepId as string)} testId="agent-run-step">
+            {t("To the step", { context: "agent-workspace" })}
+          </InspectActionButton>
+        ) : null}
+      </div>
+      {job !== null ? (
+        <Disclosure size="sm" title={t("Facts of the job", { context: "agent-run" })}>
+          <ul>
+            <BackgroundJobRow backgroundJob={job} formatMoment={formatMoment} />
+          </ul>
+        </Disclosure>
+      ) : null}
+    </li>
+  );
+};
+
+/** The state filter of the runs: all, running, finished, with a hint. */
+export type AgentRunStateFilter = "ALL" | "RUNNING" | "FINISHED" | "WITH_HINT";
+
+/** A run still runs: its job runs, or the call that ended in no job has not ended. */
+export const isRunRunning = (run: AgentInspectRun): boolean =>
+  run.backgroundJob !== null ? run.backgroundJob.state === "RUNNING" : run.state === "RUNNING" || (run.endedAt === null && run.state === null);
+
+/** A run with a hint: an outcome other than done, an issue or a note, or a foreground over its detach window. */
+export const hasRunHint = (run: AgentInspectRun): boolean => {
+  const outcome = run.outcome;
+  if (outcome !== null && (outcome.status !== "DONE" || outcome.issues.length > 0 || outcome.notes.length > 0)) return true;
+  return readDetachWait(run)?.exceeds === true;
+};
+
+const matchesRunStateFilter = (run: AgentInspectRun, filter: AgentRunStateFilter): boolean =>
+  filter === "ALL" ? true : filter === "RUNNING" ? isRunRunning(run) : filter === "FINISHED" ? !isRunRunning(run) : hasRunHint(run);
+
+/**
+ * The runs of the conversation: every call of a background-job tool, detached or ended in
+ * its step, newest first, with a round filter. Read from `GET /{id}/runs`.
+ */
+const RunsList = ({ turnNumber, onTurnNumberChange, formatMoment }: { turnNumber: number | null; onTurnNumberChange: (turnNumber: number | null) => void; formatMoment: (value: string | null) => string | null }) => {
+  const { t } = useTranslate();
+  const { api, conversationId, openStepDetail, locale } = useAgentInspectScope();
+  const query = useRunsRead(api, { conversationId, turnNumber: turnNumber ?? undefined });
+  const words = useOutcomeWords();
+  const runs = useMemo(() => (query.data ? mapAgentInspectRuns(query.data) : null), [query.data]);
+  const [stateFilter, setStateFilter] = useState<AgentRunStateFilter>("ALL");
+  const nowMs = useTraceNow(runs?.runs.some(isRunRunning) ?? false);
+  if (query.isError) {
+    return (
+      <StatusCallout
+        tone="destructive"
+        title={t("The background jobs could not be loaded", { context: "agent-background-jobs" })}
+        description={normalizeDddError(query.error, t("The background jobs could not be loaded.", { context: "agent-background-jobs" })).message}
+      />
+    );
+  }
+  if (runs === null) return <Skeleton className="h-32 w-full rounded-2xl" />;
+  const allCount = runs.roundCounts.reduce((sum, roundCount) => sum + roundCount.count, 0);
+  const stateFilters: { value: AgentRunStateFilter; label: string; count: number }[] = [
+    { value: "ALL", label: t("All", { context: "agent-run-filter" }), count: runs.runs.length },
+    { value: "RUNNING", label: t("Running", { context: "agent-run-filter" }), count: runs.runs.filter(isRunRunning).length },
+    { value: "FINISHED", label: t("Finished", { context: "agent-run-filter" }), count: runs.runs.filter((run) => !isRunRunning(run)).length },
+    { value: "WITH_HINT", label: t("With a hint", { context: "agent-run-filter" }), count: runs.runs.filter(hasRunHint).length },
+  ];
+  const shownRuns = runs.runs.filter((run) => matchesRunStateFilter(run, stateFilter));
+  return (
+    <div className="flex flex-col gap-2" data-testid="agent-runs-panel">
+      <RunsTimeline runs={runs.runs} turnNumber={turnNumber} nowMs={nowMs} locale={locale} formatDuration={words.format.duration} onOpenStep={openStepDetail} />
+      <div className="flex flex-wrap items-center gap-2">
+        <RoundFilter roundCounts={runs.roundCounts} allCount={allCount} value={turnNumber} onChange={onTurnNumberChange} />
+        {runs.runs.length > 0 ? (
+          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label={t("State", { context: "agent-run-filter" })} data-testid="agent-run-state-filter">
+            {stateFilters.map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                className={filterChipClassName(stateFilter === filter.value)}
+                aria-pressed={stateFilter === filter.value}
+                onClick={() => setStateFilter(filter.value)}
+                data-state-filter={filter.value}
+              >
+                {filter.label}
+                <span className="tabular-nums opacity-70">{formatUiNumber(filter.count)}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {t("Every run of a background tool, newest first: detached as a job, or ended within its step.", { context: "agent-run" })}
+      </p>
+      {runs.runs.length === 0 ? (
+        <StatusCallout
+          tone="info"
+          title={t("No background jobs", { context: "agent-background-jobs" })}
+          description={t("No tool call of this conversation left work running in the background.", { context: "agent-background-jobs" })}
+        />
+      ) : shownRuns.length === 0 ? (
+        <p className="text-xs text-muted-foreground" data-testid="agent-runs-none-matching">{t("No run matches the filter.", { context: "agent-run-filter" })}</p>
+      ) : (
+        <Card className="gap-0 py-0">
+          <CardContent className="px-0">
+            <ul className="divide-y divide-border">
+              {shownRuns.map((run, position) => (
+                <RunRow key={`${run.kind}-${run.backgroundJob?.id ?? run.toolCallMessageId ?? position}`} run={run} formatMoment={formatMoment} />
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+};
+
 /**
  * "Background jobs": every background job of the conversation's tree (a command after the detach window, a wake-up),
  * newest first, at most 200 — its kind and label, its state (the hint while it waits for the host), when it ran, its
@@ -175,10 +365,11 @@ const BackgroundJobRow = ({ backgroundJob, formatMoment }: BackgroundJobRowProps
  * outcome (third-party passages set apart as in the trace), and the provider's reference and workspace the owner's
  * chat never reads. A job a sub-agent started links to that conversation. Empty at trace level RESULT.
  */
-export const BackgroundJobsPanel = () => {
+export const BackgroundJobsPanel = ({ turnNumber = null, onTurnNumberChange }: { turnNumber?: number | null; onTurnNumberChange?: (turnNumber: number | null) => void } = {}) => {
   const { t } = useTranslate();
   const { api, conversationId, locale } = useAgentInspectScope();
-  const query = api.useBackgroundJobsQuery({ conversationId });
+  const hasRuns = api.useRunsQuery !== undefined;
+  const query = api.useBackgroundJobsQuery({ conversationId }, { skip: hasRuns });
   const backgroundJobs = useMemo(() => (query.data ? mapAgentInspectBackgroundJobs(query.data) : null), [query.data]);
   const formatMoment = useMemo(() => {
     const format = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "medium" });
@@ -188,6 +379,7 @@ export const BackgroundJobsPanel = () => {
     };
   }, [locale]);
 
+  if (hasRuns) return <RunsList turnNumber={turnNumber} onTurnNumberChange={onTurnNumberChange ?? (() => undefined)} formatMoment={formatMoment} />;
   if (query.isError) {
     return (
       <StatusCallout

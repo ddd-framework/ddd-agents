@@ -12,6 +12,11 @@ import { createTraceFormat, describeTraceEffort, describeTraceModelName, readTra
 import type { TraceHostBindings, TraceLoadedSkill, TraceStep, TraceViewMode } from "../../chat/trace/trace-types";
 import { TurnMetaLine } from "../../chat/trace/TurnMetaLine";
 import { CodeBlock } from "../blocks/CodeBlock";
+import { convertChatLinkMarkup, convertChatLinkMarkupToPlain } from "./chat-markup";
+import { type AgentInspectStepWithRepeats, composeOutcomeSentence, foldRepeatedSteps, readDetachWait } from "./outcome-words";
+import { RoundSummary } from "./RoundSummary";
+import { ChatDeliveryLine } from "./ChatDeliveryLine";
+import { buildStepOutcomeMarks, StepOutcomeFacts, useOutcomeWords } from "./StepOutcomeParts";
 import { AdminConversationTranscriptMessage as ConversationTranscriptMessage, AdminConversationTranscriptScope as ConversationTranscriptScope } from "./lazy-transcript";
 import { InspectOwnerMessage } from "./inspect-transcript-parts";
 import { ReadOnlyTurnActivity } from "./ReadOnlyTurnActivity";
@@ -62,6 +67,7 @@ const TIMELINE_SEGMENT_CLASS_NAMES: Readonly<Record<TurnTimelineSegmentKind, str
 /** Whether the admin view adds facts or actions of its own to the open row of a step, beside the link to its detail. */
 const hasStepExtras = (step: AgentInspectStep, isDebug: boolean, canDrive: boolean): boolean => {
   if (step.kind === "MODEL_CALL") return step.messageId !== null;
+  if (step.outcome || readDetachWait(step)?.exceeds) return true;
   if (step.kind === "SIGNAL") return Boolean(step.signalText) || Boolean(step.signalSource);
   if (step.kind === "DECISION") return Boolean(step.eventKind) || Boolean(step.eventPayloadExcerpt);
   if (step.kind === "COMPACTION") return step.compactionNode !== null;
@@ -142,12 +148,15 @@ export const InspectStepExtras = ({
   step,
   showsDetailLink = true,
   showsModelCallFacts = true,
+  showsOutcome = true,
 }: {
   step: AgentInspectStep;
   /** The button that opens the step's detail (off inside that detail and for the steps of a sub-agent). */
   showsDetailLink?: boolean;
   /** The line of a model call's technical facts (off where they stand as a grid already). */
   showsModelCallFacts?: boolean;
+  /** The facts of the call's outcome (order, result, hints, wait); off where the detail shows them in sections. */
+  showsOutcome?: boolean;
 }) => {
   const { t } = useTranslate();
   const { isDebug, actions, openModelContext, openStepDetail, canReadModelContext, formatCost, locale } = useAgentInspectScope();
@@ -188,6 +197,7 @@ export const InspectStepExtras = ({
   const isReplayable = isDebug && actions !== null && step.effect === "READ" && messageId !== null && step.kind === "TOOL_CALL";
   return (
     <div className="flex flex-col gap-2 pt-1 font-sans" data-slot="agent-inspect-step-extras">
+      {showsOutcome ? <StepOutcomeFacts step={step} /> : null}
       {facts.length > 0 ? <p className="text-xs text-muted-foreground">{facts.join(" · ")}</p> : null}
       {step.signalText ? <p className="whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 text-xs leading-5">{step.signalText}</p> : null}
       {step.eventPayloadExcerpt && step.decision === null ? <CodeBlock code={step.eventPayloadExcerpt} language="json" aria-label={t("Payload of the decision")} /> : null}
@@ -256,9 +266,16 @@ export const InspectStepExtras = ({
  */
 const useStepHostBindings = (opensStepDetails: boolean): TraceHostBindings => {
   const { host, isDebug, actions } = useAgentInspectScope();
+  const { t } = useTranslate();
+  const words = useOutcomeWords();
   return useMemo(
     (): TraceHostBindings => ({
       ...host,
+      renderStepMeta: (step: TraceStep) =>
+        buildStepOutcomeMarks(step as AgentInspectStepWithRepeats, words, {
+          job: (id) => t("Job #%number%", { context: "agent-step-outcome", replacements: { number: id } }),
+          overWindow: t("Held the round longer than its detach window", { context: "agent-step-outcome" }),
+        }),
       renderChildTrace: (childConversationId) => <ChildConversationTrace conversationId={childConversationId} />,
       renderStepExtras: (step: TraceStep) => {
         const inspectStep = step as AgentInspectStep;
@@ -266,23 +283,32 @@ const useStepHostBindings = (opensStepDetails: boolean): TraceHostBindings => {
         return hasStepExtras(inspectStep, isDebug, actions !== null) ? <InspectStepExtras step={inspectStep} showsDetailLink={false} /> : null;
       },
     }),
-    [host, isDebug, actions, opensStepDetails],
+    [host, isDebug, actions, opensStepDetails, t, words],
   );
 };
 
-/** The steps of a turn with the lines the admin view words itself (a side decision, a signal). */
-const useStepsWithLines = (steps: AgentInspectStep[]): AgentInspectStep[] => {
+/**
+ * The steps of a turn with the lines the admin view words itself: a side decision, a signal, and a tool call by the
+ * sentence of its outcome ("Seite example.com gespeichert · 2 Dateien · Logo nicht gefunden"), which
+ * wins over a narrated line. Identical calls in a row fold into one row ("2×"); the focused step keeps its own.
+ */
+const useStepsWithLines = (steps: AgentInspectStep[], focusStepId: string | null = null): AgentInspectStepWithRepeats[] => {
   const { t } = useTranslate();
+  const words = useOutcomeWords();
   return useMemo(
     () =>
-      steps.map((step) =>
-        withInspectStepLine(
-          step,
-          (text, context) => t(text, { context }),
-          (text, replacements) => t(text, { replacements }),
-        ),
+      foldRepeatedSteps(
+        steps.map((step) => {
+          const withLine = withInspectStepLine(
+            step,
+            (text, context) => t(text, { context }),
+            (text, replacements) => t(text, { replacements }),
+          );
+          return withLine.kind === "TOOL_CALL" && withLine.outcome ? { ...withLine, line: composeOutcomeSentence(withLine.outcome, words.translate, words.formatNumber) } : withLine;
+        }),
+        focusStepId,
       ),
-    [steps, t],
+    [steps, t, words, focusStepId],
   );
 };
 
@@ -386,7 +412,9 @@ const MessageText = ({ messageId, text, textChars, isCut, asMarkdown }: MessageT
   const wholeTextQuery = api.useMessageTextQuery({ conversationId, messageId: messageId ?? 0 }, { skip: !showsWholeText || messageId === null });
   const wholeMessage = useMemo(() => (wholeTextQuery.data ? mapAgentInspectMessageText(wholeTextQuery.data) : null), [wholeTextQuery.data]);
   // An answer renders as the chat renders it: markdown and its widgets, read-only (the transcript's renderer).
-  const shownText = wholeMessage?.text || text;
+  // a chat channel's link markup (`<url|text>`, `<@U…>`) reads as links and names; the stored text stays as it is
+  const storedText = wholeMessage?.text || text;
+  const shownText = asMarkdown ? convertChatLinkMarkup(storedText) : convertChatLinkMarkupToPlain(storedText);
   const isStillCut = isCut && (wholeMessage === null || wholeMessage.isTextCut);
   return (
     <div className="min-w-0" data-slot="agent-inspect-message-text" data-cut={isStillCut ? "true" : undefined}>
@@ -439,15 +467,18 @@ interface InspectAnswerProps {
   isCut: boolean;
   /** Above the answer: who wrote it when it was the platform, an interim mark, the context of its model call. */
   meta?: ReactNode;
+  /** Under the answer: whether it reached its chat channel. */
+  footer?: ReactNode;
   children?: ReactNode;
 }
 
 /** An answer of the agent as the chat shows it (markdown and widgets, read-only), its marks above it. */
-const InspectAnswer = ({ messageId, text, textChars, isCut, meta, children }: InspectAnswerProps) => (
+const InspectAnswer = ({ messageId, text, textChars, isCut, meta, footer, children }: InspectAnswerProps) => (
   <div className="flex min-w-0 flex-col gap-1" data-slot="agent-inspect-answer" data-message-id={messageId ?? undefined}>
     {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
     <MessageText messageId={messageId} text={text} textChars={textChars} isCut={isCut} asMarkdown />
     {children}
+    {footer}
   </div>
 );
 
@@ -584,14 +615,20 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
   const { isDebug, locale, formatCost, frameAttributes, agentDisplayName, actions, openModelContext, openStepDetail, openEvalCase, canReadModelContext, linkComponent, transcriptClient, conversationId } =
     useAgentInspectScope();
   const stepHost = useStepHostBindings(true);
-  const steps = useStepsWithLines(turn.steps);
+  const steps = useStepsWithLines(turn.steps, focusStepId);
   const format = useMemo(() => createTraceFormat(locale), [locale]);
   // With Debug on, the switches of the debug bar choose what the turn shows; without it nothing is left out.
   const shows = (name: keyof AgentInspectDebugSwitches): boolean => debugSwitches === null || debugSwitches[name];
   const totals = useMemo(() => (debugSwitches === null ? turn.totals : applyAgentInspectDebugSwitchesToTotals(turn.totals, debugSwitches)), [debugSwitches, turn.totals]);
   const cardRef = useRef<HTMLDivElement>(null);
+  // a finished round folds as a whole to its summary line; the running one and a jump target stay open
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const isShownCollapsed = isCollapsed && !turn.isRunning && !isFocused;
   useEffect(() => {
-    if (isFocused) cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (isFocused) {
+      setIsCollapsed(false);
+      cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
   }, [isFocused]);
   const startedAt = readTraceMoment(turn.startedAt);
   // The owner's stop has its own quiet mark; a turn of an older server names it only as its outcome.
@@ -621,6 +658,11 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
     }
     return ids;
   }, [answers, turn]);
+  // whether a text of the assistant reached its chat channel: the answers carry it, an interim text is found by its id
+  const chatDeliveryOf = (messageId: number | null): ReactNode => {
+    const delivery = messageId === null ? null : (turn.answerMessages.find((message) => message.messageId === messageId)?.chatDelivery ?? null);
+    return delivery ? <ChatDeliveryLine delivery={delivery} /> : null;
+  };
   const answerIdsWithoutText = turn.answerMessageIds.filter((messageId) => !turn.answerMessages.some((message) => message.messageId === messageId));
 
   const author =
@@ -710,36 +752,55 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
   return (
     <Card
       ref={cardRef}
-      className={cn("scroll-mt-24 gap-0 py-0", turn.isTruncated && "opacity-60", isFocused && "shadow-[inset_0_0_0_2px_var(--brand-emphasis)]")}
+      className={cn(
+        "scroll-mt-24 gap-0 py-0",
+        turn.isTruncated && "opacity-60",
+        // the running round carries the outline of the live strip, so both read as one thing
+        turn.isRunning && !isFocused && "shadow-[inset_0_0_0_2px_color-mix(in_oklab,var(--info)_55%,transparent)]",
+        isFocused && "shadow-[inset_0_0_0_2px_var(--brand-emphasis)]",
+      )}
+      data-running={turn.isRunning ? "true" : undefined}
       data-testid="agent-inspect-turn"
       data-turn-number={turn.turnNumber}
       data-focused={isFocused ? "true" : undefined}
+      data-collapsed={isShownCollapsed ? "true" : undefined}
     >
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-4 py-3 text-xs text-muted-foreground sm:px-5" data-slot="agent-inspect-turn-head">
-        <span className="text-sm font-bold text-foreground">{t("Turn %number%", { replacements: { number: turn.turnNumber } })}</span>
-        {turn.isRunning ? <LiveDot label={t("A turn runs right now")} /> : null}
-        {startedAt !== null ? <span className="tabular-nums">{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(startedAt)}</span> : null}
+      <div className={cn("flex flex-col gap-1 px-4 py-3 sm:px-5", !isShownCollapsed && "border-b")} data-slot="agent-inspect-turn-head">
+        <RoundSummary
+          turn={turn}
+          authorLabel={author}
+          requestExcerpt={initiatorMessage?.text ? initiatorMessage.text.replace(/\s+/g, " ").slice(0, 160) : turn.initiatorTextExcerpt}
+          collapse={turn.isRunning ? null : { isCollapsed: isShownCollapsed, onToggle: () => setIsCollapsed(!isShownCollapsed) }}
+        />
+      {isShownCollapsed ? null : (
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground empty:hidden" data-slot="agent-inspect-turn-facts-line">
+        {startedAt !== null && isDebug ? <span className="tabular-nums">{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(startedAt)}</span> : null}
         {isDebug && modelLabel ? (
           <span title={totals.modelName ?? undefined}>
             {modelLabel}
             {totals.effort ? ` · ${describeTraceEffort(totals.effort) ?? totals.effort}` : ""}
           </span>
         ) : null}
-        {counts.length > 0 ? <span>{counts.join(" · ")}</span> : null}
+        {isDebug && counts.length > 0 ? <span>{counts.join(" · ")}</span> : null}
         {isStoppedByOwner ? (
           <span className="inline-flex items-center gap-1" data-testid="agent-inspect-turn-stopped">
             <CircleStop className="size-3.5" aria-hidden />
             {t("stopped by the owner")}
           </span>
         ) : null}
-        {outcome ? <StatusBadge tone={outcome.tone} label={t(outcome.label, { context: OUTCOME_CONTEXT })} /> : null}
+        {outcome && !turn.summary ? <StatusBadge tone={outcome.tone} label={t(outcome.label, { context: OUTCOME_CONTEXT })} /> : null}
         {turn.isTruncated ? <Tag size="sm">{t("truncated branch")}</Tag> : null}
-        <span className="ml-auto flex items-center gap-2 font-semibold text-foreground tabular-nums">
-          {totals.durationMs !== null && !turn.isRunning ? <span>{format.duration(totals.durationMs)}</span> : null}
-          {isDebug && totals.costInUsd !== null ? <span>{formatCost(totals.costInUsd)}</span> : null}
-          {isDebug && tokens > 0 ? <span>{t("%count% tokens", { replacements: { count: formatAgentInspectCount(tokens, locale) } })}</span> : null}
-        </span>
+        {isDebug ? (
+          <span className="ml-auto flex items-center gap-2 font-semibold text-foreground tabular-nums">
+            {!turn.summary && totals.durationMs !== null && !turn.isRunning ? <span>{format.duration(totals.durationMs)}</span> : null}
+            {!turn.summary && totals.costInUsd !== null ? <span>{formatCost(totals.costInUsd)}</span> : null}
+            {tokens > 0 ? <span>{t("%count% tokens", { replacements: { count: formatAgentInspectCount(tokens, locale) } })}</span> : null}
+          </span>
+        ) : null}
       </div>
+      )}
+      </div>
+      {isShownCollapsed ? null : (
       <CardContent className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(0,1fr)_13rem]">
         <div className="flex min-w-0 flex-col gap-3" data-slot="agent-inspect-turn-body">
           {timeline !== null && timeline.segments.length > 0 ? (
@@ -798,6 +859,7 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
                     text={interimStep.assistantText ?? ""}
                     textChars={interimStep.assistantTextChars}
                     isCut={interimStep.isAssistantTextCut}
+                    footer={chatDeliveryOf(interimStep.messageId)}
                     meta={
                       <>
                         <span className="text-[11px] text-muted-foreground" title={t("The assistant wrote this text and went on with the steps below.")}>
@@ -854,7 +916,8 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
             );
           })}
 
-          {isNewest && !turn.isTruncated ? (
+          {/* while the round runs the live strip says what it does; afterwards the jobs it left running show here */}
+          {isNewest && !turn.isTruncated && !turn.isRunning ? (
             <ReadOnlyTurnActivity
               client={transcriptClient}
               conversationId={conversationId}
@@ -893,6 +956,7 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
             >
               {/* the widgets render in the message itself; with Debug on their raw fields follow */}
               {isDebug && shows("widgets") ? <AnswerWidgets widgets={readAnswerWidgets(answer, isDebug)} /> : null}
+              {answer.chatDelivery ? <ChatDeliveryLine delivery={answer.chatDelivery} /> : null}
             </InspectAnswer>
           ))}
           {answerIdsWithoutText.map((messageId) => (
@@ -950,6 +1014,7 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
           </div>
         </aside>
       </CardContent>
+      )}
     </Card>
   );
 };

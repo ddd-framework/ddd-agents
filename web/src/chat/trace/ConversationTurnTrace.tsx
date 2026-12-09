@@ -20,6 +20,7 @@ import { useTraceFormat } from "./trace-format";
 import { useAgentAdminSettings, type AgentAdminSettings } from "../parts/agent-admin-settings";
 import type { TraceFileChange, TraceHostBindings, TraceViewMode } from "./trace-types";
 import { TurnMetaLine } from "./TurnMetaLine";
+import { TurnNotableLine } from "./TurnNotableLine";
 import { useConversationTurnTrace } from "./use-conversation-trace";
 import styles from "./trace-steps.module.scss";
 
@@ -305,6 +306,10 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
       <ConsentRequestCard conversationId={conversationId} turnMessageId={numericTurnMessageId} calls={consentCalls} isCompact={isCompact} />
     ) : null;
 
+  // The round's notable issues (from STEPS on; RESULT reduces the summary to none), once the round is over.
+  const notableLine =
+    !isLive && turn !== null ? <TurnNotableLine issues={turn.summary?.notableIssues} formatDuration={format.duration} formatNumber={format.number} /> : null;
+
   // Short: nothing of a turn without steps; one line that opens the steps of a turn with some.
   if (shownViewMode === "summary" && !isSummaryOpened) {
     if (isLive) {
@@ -332,6 +337,7 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
           <Icon name="steps" pixelSize={13} />
           {summaryParts.join(" · ")}
         </button>
+        {notableLine}
         {consentCard}
       </div>
     );
@@ -391,6 +397,7 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
       {queuedMessagesTakenUp.map((message) => (
         <QueuedMessageChip key={message.messageId ?? message.text} text={message.text} wasTakenUp isCompact={isCompact} />
       ))}
+      {notableLine}
       {consentCard}
       {statusLine}
     </div>

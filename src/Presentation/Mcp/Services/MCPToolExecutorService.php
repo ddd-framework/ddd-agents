@@ -63,6 +63,7 @@ use DDD\Domain\AI\Entities\UsageLogs\AIUsageEnvelopeContext;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseDictatedWidgetTypeProvider;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseOutcomeProvider;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResultDeclaresContentTrust;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolImageBudget;
 use DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference;
@@ -302,6 +303,8 @@ class MCPToolExecutorService extends Service
             $toolResult->returnedUntrustedContent === true || $this->isOwnerConfirmationRefusalOfUntrustedTool($toolName, $response, $packageClasses)
         );
         $toolResult->dictatedWidgetType = $response->isError ? null : $response->getDictatedWidgetType();
+        // what the call did as facts for a reader rides beside the result (also on a failed call: its issues)
+        $toolResult->outcome = $response->getToolCallOutcome();
         if ($toolResult->isError) {
             $this->logToolFailure($toolName, $arguments ?? [], $toolResult->content, null, $logContext);
         }
@@ -1613,6 +1616,9 @@ class MCPToolExecutorService extends Service
         }
         if ($result instanceof MCPToolResponseDictatedWidgetTypeProvider) {
             $response->setDictatedWidgetType($result->getDictatedWidgetType());
+        }
+        if ($result instanceof MCPToolResponseOutcomeProvider) {
+            $response->setToolCallOutcome($result->buildToolCallOutcome());
         }
         if ($result instanceof MCPToolResultDeclaresContentTrust) {
             $response->setDeclaredTrustedContent($this->readDeclaredTrustedContent($result));
