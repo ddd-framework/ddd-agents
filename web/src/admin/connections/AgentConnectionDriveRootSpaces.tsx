@@ -17,8 +17,9 @@ import {
   isAgentConnectionDriveTeamShareAsConnection,
   releasableAgentSpaceIdsOfDriveRoot,
 } from "./agent-connection-drives";
+import { AGENT_CONNECTION_LEVEL_CONTEXT, AGENT_CONNECTION_LEVEL_LABEL } from "./agent-connection-format";
 import { useAgentConnectionsContext } from "./agent-connections-context";
-import type { AgentConnectionDriveLabel, AgentConnectionDriveRoot, AgentConnectionDriveRootRelease, AgentConnectionSummary } from "./agent-connections-types";
+import type { AgentConnectionDriveLabel, AgentConnectionDriveRoot, AgentConnectionDriveRootRelease, AgentConnectionLevel, AgentConnectionSummary } from "./agent-connections-types";
 
 /** What a drive answer says about agent spaces: the releases of the roots, where the viewer may release to, what the connection is shared with, the host's names. */
 export interface AgentConnectionDriveSpaces {
@@ -37,6 +38,9 @@ const teamShareFilesLevelLabelOf = (t: ReturnType<typeof useTranslate>["t"], lev
   if (level === AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION) return t("As the connection", { context: "agent-connection-drive" });
   if (level === "WRITE_WITH_APPROVAL") return t("Read and write with approval", { context: "agent-connection-drive" });
   if (level === "DELETE_WITH_APPROVAL") return t("Also delete with approval", { context: "agent-connection-drive" });
+  if (level === "READ") return t("Read only", { context: "agent-connection-drive" });
+  // a fixed level the dialog does not offer (DRAFT, SEND_WITH_APPROVAL, … stored by an API client or before): its level name
+  if (level in AGENT_CONNECTION_LEVEL_LABEL) return t(AGENT_CONNECTION_LEVEL_LABEL[level as AgentConnectionLevel], { context: AGENT_CONNECTION_LEVEL_CONTEXT });
   return t("Read only", { context: "agent-connection-drive" });
 };
 

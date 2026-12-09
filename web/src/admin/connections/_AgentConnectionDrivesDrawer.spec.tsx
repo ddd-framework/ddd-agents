@@ -234,6 +234,16 @@ describe("released to", () => {
     expect(released.querySelector('[data-drive-root-release="61"] [data-team-files-level="READ"]')?.textContent).toContain("Read only");
   });
 
+  it("names a fixed team share level the dialog does not offer by its level name", () => {
+    const answer = driveAnswer({ driveRootsOnlyAgentSpaceIds: [9, 5] });
+    const releases = answer.driveRootReleases.elements;
+    releases[0] = { ...releases[0], teamFilesLevel: "DRAFT", effectiveTeamFilesLevel: "DRAFT" };
+    renderDrawer({ data: { driveRoots: () => answer } });
+    const fixedLevel = spacesOf(32).querySelector('[data-drive-root-release="61"] [data-team-files-level="DRAFT"]')?.textContent ?? "";
+    expect(fixedLevel).toContain("Drafts");
+    expect(fixedLevel).not.toContain("Read only");
+  });
+
   it("offers a team share as the connection and sends no level for it", async () => {
     const releaseDriveRootToAgentSpace = vi.fn(() => driveAnswer());
     renderDrawer({ data: { driveRoots: () => driveAnswer({ releasableAgentSpaceIds: [6], connectionFilesLevel: "READ" }), releaseDriveRootToAgentSpace } });
