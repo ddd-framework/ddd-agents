@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+- **Added: `showImages` (skill `Agent.Files`, `AgentFilesMCPPackage::showImages()`, `AgentDriveImagesShowRequestDto`)
+  shows pictures to the OWNER.** It writes the package widget `ImageGallery` with drive or file source references
+  (`files`, at most 12, `captions` by position, `title`; `selection` `none` / `one` / `many` with a `name` for a pick,
+  e.g. among logo candidates: the pick arrives as `ImageGallery <name>: the operator picked A (drive/812)`). Each file
+  is read as `showFiles` reads it, under the caller's rights; a folder, a file that is no picture, a picture without a
+  preview in the gallery (SVG, TIFF, camera raw: `hasGalleryPreview()`, protected; the result says to use `showFiles`)
+  and a picture of a connected drive (`external/<id>`: copy it into the own drive first) are left out with the reason.
+  The skill `Agent.Files` teaches it. Chosen as a tool of its own rather than a mode of `showFiles`: the confusion was
+  between seeing and showing, which two tool names (`viewImages` / `showImages`) carry in the catalog, and the picture
+  gallery has arguments a file card has not (captions, a pick, a name).
+- **Added: the optional `ImageGallery` field `layout: "large"`** (`ImageGalleryConversationWidget::LAYOUT_LARGE`,
+  `LARGE_VISIBLE_FILES` 4; web `ImageGalleryLayout`, `IMAGE_GALLERY_LARGE_VISIBLE_FILES`): in the message the first four
+  pictures large (read as PREVIEW), a "+N more" tile that shows the rest, kept inline; on the canvas every picture as a
+  tile. A renderer without the field shows the tiles as before. Example 3 of `image-gallery-widget-contract.json`.
+- **Changed: `viewImages` says that only the model sees its pictures.** Its description, summary, the first line of its
+  result (`VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE`) and its reading line (`VIEW_IMAGES_READING_LINE`): "only you see these
+  pictures; the owner sees nothing. To show pictures to the owner use showImages."
+- **Changed: `load_skills` answers.** "Already loaded" names the tools of the loaded sub-skills of the named skill and
+  each sub-skill not loaded yet with its tools (`LoadSkillsSubSkillTools`). A `load_skills` call on a step that holds
+  it back is answered with the loaded skills and their tools (`LoadSkillsTool::buildResultOfHeldBackCall()`), never
+  "available again on a later step".
+- **Added: the repeat guard counts unproductive skill loads.** A `load_skills` call that ran and loaded nothing, or whose
+  name a load gate refused (`ToolCall::$loadSkillsCallRefusedASkill`, `ToolCall::isUnproductiveSkillLoad()`), counts
+  per turn whatever its names (`AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN` 3,
+  `countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`): from the
+  third, its answer lists what is loaded with its tools and the skills still loadable here
+  (`LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`); one more that loaded nothing makes the next step answer
+  without tools. The flag rides the stored tool call JSON; a row stored before reads false.
+- **Added: the skill frontmatter key `minReasoningEffort`** (`low`, `medium`, `high`; `AISkill::$minReasoningEffort`,
+  `AISkills::findHighestMinReasoningEffort()`): while such a skill is loaded, every model call of the turn is sent with
+  at least that effort (`AgentReasoningEffortDecisionsService::resolveMinReasoningEffortOfLoadedSkills()`,
+  `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()`, trace `turn.reasoningEffort.skillMinimum`). It
+  raises, never lowers, is clamped to the model's ceiling, leaves a fixed effort alone and also applies with the
+  decision site `reasoningEffort` off; an effort reaches only a model and wire API that take one. The skill-file lint
+  reports any other value.
+- **Hosts:** no DDL. A host that registers its chat widgets explicitly (instead of the package's widget registry)
+  registers `ImageGallery` so the gallery `showImages` writes renders, and binds a `FilePreviewSource`. A host with its
+  own `Agent.Files` skill file names `showImages` there. A skill whose work needs careful thought may declare
+  `minReasoningEffort` in its frontmatter. The gallery previews raster pictures only (JPEG, PNG, GIF as its first frame,
+  WebP, HEIC): an SVG is sent to `showFiles` until the file route previews it.
+
 ## 0.39.0
 
 - **Changed (behaviour): a team share of a connected-drive place follows the connection.** The release of a connection
@@ -41,46 +84,6 @@
   the listed shares; run it with `--apply` when they should follow their connection (once; a second run changes
   nothing). A client that sends a team share `filesLevel` above the connection's level gets 400 now; one that relied on
   a release without `filesLevel` giving READ sends `READ`.
-- **Added: `showImages` (skill `Agent.Files`, `AgentFilesMCPPackage::showImages()`, `AgentDriveImagesShowRequestDto`)
-  shows pictures to the OWNER.** It writes the package widget `ImageGallery` with drive or file source references
-  (`files`, at most 12, `captions` by position, `title`; `selection` `none` / `one` / `many` with a `name` for a pick,
-  e.g. among logo candidates: the pick arrives as `ImageGallery <name>: the operator picked A (drive/812)`). Each file
-  is read as `showFiles` reads it, under the caller's rights; a folder, a file that is no picture, a picture without a
-  preview in the gallery (SVG, TIFF, camera raw: `hasGalleryPreview()`, protected; the result says to use `showFiles`)
-  and a picture of a connected drive (`external/<id>`: copy it into the own drive first) are left out with the reason.
-  The skill `Agent.Files` teaches it. Chosen as a tool of its own rather than a mode of `showFiles`: the confusion was
-  between seeing and showing, which two tool names (`viewImages` / `showImages`) carry in the catalog, and the picture
-  gallery has arguments a file card has not (captions, a pick, a name).
-- **Added: the optional `ImageGallery` field `layout: "large"`** (`ImageGalleryConversationWidget::LAYOUT_LARGE`,
-  `LARGE_VISIBLE_FILES` 4; web `ImageGalleryLayout`, `IMAGE_GALLERY_LARGE_VISIBLE_FILES`): in the message the first four
-  pictures large (read as PREVIEW), a "+N more" tile that shows the rest, kept inline; on the canvas every picture as a
-  tile. A renderer without the field shows the tiles as before. Example 3 of `image-gallery-widget-contract.json`.
-- **Changed: `viewImages` says that only the model sees its pictures.** Its description, summary, the first line of its
-  result (`VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE`) and its reading line (`VIEW_IMAGES_READING_LINE`): "only you see these
-  pictures; the owner sees nothing. To show pictures to the owner use showImages."
-- **Changed: `load_skills` answers.** "Already loaded" names the tools of the loaded sub-skills of the named skill and
-  each sub-skill not loaded yet with its tools (`LoadSkillsSubSkillTools`). A `load_skills` call on a step that holds
-  it back is answered with the loaded skills and their tools (`LoadSkillsTool::buildResultOfHeldBackCall()`), never
-  "available again on a later step".
-- **Added: the repeat guard counts unproductive skill loads.** A `load_skills` call that ran and loaded nothing, or whose
-  name a load gate refused (`ToolCall::$loadSkillsCallRefusedASkill`, `ToolCall::isUnproductiveSkillLoad()`), counts
-  per turn whatever its names (`AgentRepeatedToolCallCheck::MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN` 3,
-  `countUnproductiveSkillLoadsInTurn()`, `AIConversationTurnMessages::countUnproductiveSkillLoadCalls()`): from the
-  third, its answer lists what is loaded with its tools and the skills still loadable here
-  (`LoadSkillsTool::buildCorrectiveAfterUnproductiveLoads()`); one more that loaded nothing makes the next step answer
-  without tools. The flag rides the stored tool call JSON; a row stored before reads false.
-- **Added: the skill frontmatter key `minReasoningEffort`** (`low`, `medium`, `high`; `AISkill::$minReasoningEffort`,
-  `AISkills::findHighestMinReasoningEffort()`): while such a skill is loaded, every model call of the turn is sent with
-  at least that effort (`AgentReasoningEffortDecisionsService::resolveMinReasoningEffortOfLoadedSkills()`,
-  `AgentReasoningEffortLimits::raiseEffortToSendToSkillMinimum()`, trace `turn.reasoningEffort.skillMinimum`). It
-  raises, never lowers, is clamped to the model's ceiling, leaves a fixed effort alone and also applies with the
-  decision site `reasoningEffort` off; an effort reaches only a model and wire API that take one. The skill-file lint
-  reports any other value.
-- **Hosts:** no DDL. A host that registers its chat widgets explicitly (instead of the package's widget registry)
-  registers `ImageGallery` so the gallery `showImages` writes renders, and binds a `FilePreviewSource`. A host with its
-  own `Agent.Files` skill file names `showImages` there. A skill whose work needs careful thought may declare
-  `minReasoningEffort` in its frontmatter. The gallery previews raster pictures only (JPEG, PNG, GIF as its first frame,
-  WebP, HEIC): an SVG is sent to `showFiles` until the file route previews it.
 
 ## 0.38.4
 
