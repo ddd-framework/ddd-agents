@@ -55,6 +55,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   in a conversation others read (continue in the personal space, or the space-wide visibility), no release to this
   space, or the release's ceiling — in the application's names of the two visibility options (`getOwnerFacingText()`
   keys `visibility.ownerOnly`, `visibility.agentSpace`), so the agent never says "someone must switch access on".
+  A release that does not share the capability reads "shared with this space (…) without MAIL (it shares FILES at
+  READ there)"; each release reason adds that raising the connection's own level alone does not lift the limit. The
+  level gate of a step (`AgentConnectionOperationsService::requireLevel()`, `buildLevelGapGuidance()`) refuses with
+  the same reason whenever the connection's own level would suffice, and names "Its owner raises the level" only
+  when the connection's own level is below the step (both, when both hold).
   The note states facts only ("What helps: …"): `listConnections` is an untrusted read and its whole result is
   screened, so "tell the owner exactly this" sits in the platform note
   (`AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`, beside `STAGE_RECIPIENTS_GUIDANCE_LINE` for

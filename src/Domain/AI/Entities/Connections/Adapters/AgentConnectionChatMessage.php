@@ -20,4 +20,12 @@ class AgentConnectionChatMessage extends ValueObject
     public string $text = '';
     public ?DateTime $postedAt = null;
     public bool $isFromAgent = false;
+    /**
+     * @var bool No person wrote it: a bot or integration post, or a post of a bot user (on Slack
+     * `SlackAgentConnectionAdapter::isPureBotMessageOfEvent()`). A person's post through an app with their user token
+     * is `isFromAgent` but no pure bot post: it is that person's message.
+     */
+    public bool $isFromPureBot = false;
+    /** @var int The replies of a top-level message read from a channel's history (0: none, or read inside a thread); its thread is `threadId` */
+    public int $replyCount = 0;
 }

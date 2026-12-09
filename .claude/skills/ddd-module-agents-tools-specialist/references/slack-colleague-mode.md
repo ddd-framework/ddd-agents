@@ -99,6 +99,27 @@ the agent or a direct message; `AgentConnectionInbound::findExternalThreadKey()`
   the author's waiting messages and drives ONE turn under the author's rights with
   `AgentConnectionInboundService::buildTurnText()` (author, channel `AgentConnectionInboundService::buildChannelLabel()`,
   how it was addressed, the files as `AgentConnectionInboundService::buildAttachedFilesBlock()`).
+- **The channel before a new top-level conversation.** A conversation opened at the top level of a channel (scope
+  CHANNEL: a mention, a classifier verdict, an ALWAYS channel) first reads the channel's last messages before the
+  message that opened it (`AgentConnectionInboundService::addChannelContextToNewConversation()`, through
+  `ChatChannelHistoryAgentConnectionAdapter::readChatChannelHistory()`; Slack `conversations.history` with `latest` =
+  that message, exclusive). Each message is trusted or not (`AgentConnectionInboundService::isTrustedChannelContextAuthor()`,
+  a protected host hook; default: the agent's own earlier posts (its own chat user; another bot, also another agent, is
+  not the agent) and a person with a STORED account link, `findStoredLinkedAccountId()`, never a pure bot or integration
+  post (`AgentConnectionChatMessage::$isFromPureBot`; a person's post through an app with their user token is theirs)). `AgentConnectionInboundService::buildChatChannelContext()` builds two
+  parts in one budget (`AgentConnectionChatChannelContext`: `trustedText`, `untrustedText`, null when empty), each a header (channel and id, a pointer to the other part) and one line per message, oldest
+  first, with its time: the trusted messages as plain text in a signal
+  `ChatConnectionConversationSignalSource::CHAT_CONTEXT_READ_TRUSTED` (not screened, no untrusted read), the others
+  (unlinked people, other bots, foreign apps) marked untrusted in one read-along signal
+  `CHAT_MESSAGE_READ` (screened, taints the first turn). A context of linked people and the agent's own posts only leaves the first turn as
+  trusted as the owner's message. A message with replies names its `threadId`, so a short follow-up after an ended
+  conversation of the channel ("try again") has its context. Limits: `operationLimits.chatChannelContextMessages`
+  (default 8, 0 = off), `chatChannelContextMaxCharacters` (4,000; the oldest leave first),
+  `chatChannelContextMaxAgeMinutes` (1,440). A thread or a direct message gets none (the turn names the `threadId`;
+  the agent reads it with `readChatThread`). A failed read is recorded like a failed name lookup
+  (`recordLookupFailure()`) and the conversation opens without it.
+  More of the channel: `readChatThread` without `threadId` (the newest top-level messages,
+  `operationLimits.chatChannelHistoryMaxMessages`, default 30).
 - **Messages.** Every message a conversation handles is an `AgentConnectionThreadMessage` (set
   `AgentConnectionThreadMessages`; `AgentConnectionThreadMessagesService`) with a marker
   (`AgentConnectionThreadMessage::MARKER_MENTION`, `MARKER_ADDRESSED_SURE`, `MARKER_ADDRESSED_UNSURE`,
@@ -365,7 +386,8 @@ routing texts come from `whenToolsNotOffered`.
 - **Settings** (`config/app/AI/agentConnections.php`): `adapters.SLACK.hourlyLimitLine`, `limits.inboundRunsPerSenderPerHour`,
   `limits.chatTurnDebounceSeconds`, `publicBaseUrl` (links of host paths), `lockCacheGroup`.
 - **Slack app:** scopes files:read and files:write for files, users:read for names; the events `message.channels`
-  and `message.groups` for reading along.
+  and `message.groups` for reading along; channels:history and groups:history for a thread and for a channel's
+  history (`readChatThread`, the context of a new top-level conversation).
 - **Hooks:** `AgentConnectionInboundService::storeChatFileInDrive()`, `AgentConnectionInboundService::findAgentSpaceForInboundConversation()`,
   `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()`,
   `AgentTurnUntrustedReadsService::isUntrustedReadSignalSource()`.
@@ -477,4 +499,5 @@ lookup, schema check, links), `AgentConnectionSlackColleagueRulesTest` (delivery
 classifier, stand-down, mrkdwn, upload guard, file names, model switch), `AgentConnectionChatReplyTextTest` (the
 `{preCallMessage}` token), `AgentConnectionSlackStepCardTest` (the card, the click, the text answer, foreign and expired
 clicks, the signed delivery, a foreign workspace, replay and race, edits and the bot's messages, a yes before the card or
-in another thread, escaping of names and text). Doubles in `tests/Support/Connections/SlackColleague*`.
+in another thread, escaping of names and text), `AgentConnectionSlackChannelContextTest` (the channel's history read,
+`readChatThread` without `threadId`, the context of a new top-level conversation and its limits). Doubles in `tests/Support/Connections/SlackColleague*`.

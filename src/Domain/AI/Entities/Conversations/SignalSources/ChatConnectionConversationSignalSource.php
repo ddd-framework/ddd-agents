@@ -20,6 +20,14 @@ enum ChatConnectionConversationSignalSource: string implements ConversationSigna
      */
     case CHAT_MESSAGE_READ = 'CHAT_MESSAGE_READ';
 
+    /**
+     * The messages of a channel before a new top-level conversation started that people of the application wrote (a
+     * linked chat account, {@see \DDD\Domain\AI\Services\Connections\AgentConnectionInboundService::isTrustedChannelContextAuthor()}):
+     * plain text, not screened, NO untrusted read. The other messages of that context arrive as `CHAT_MESSAGE_READ`.
+     * NON-turn-owing like it.
+     */
+    case CHAT_CONTEXT_READ_TRUSTED = 'CHAT_CONTEXT_READ_TRUSTED';
+
     public function owesWork(): bool
     {
         return false;
@@ -28,6 +36,6 @@ enum ChatConnectionConversationSignalSource: string implements ConversationSigna
     /** The analysis shows the line as what was read in the channel. */
     public function getAnalysisTranscriptLabel(): ?string
     {
-        return 'CHAT MESSAGE READ';
+        return $this === self::CHAT_CONTEXT_READ_TRUSTED ? 'CHAT CONTEXT READ (TRUSTED)' : 'CHAT MESSAGE READ';
     }
 }

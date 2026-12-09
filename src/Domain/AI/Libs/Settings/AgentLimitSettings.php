@@ -67,6 +67,18 @@ class AgentLimitSettings
     /** @var string Files of one Slack message that are taken (default 10); every further file is reported, never silent */
     public const string SLACK_MAX_FILES_PER_MESSAGE = 'AI.agentConnections.operationLimits.slackMaxFilesPerMessage';
 
+    /** @var string Top-level messages one `readChatThread` without `threadId` reads of a channel's history (default 30, at most 100) */
+    public const string CHAT_CHANNEL_HISTORY_MAX_MESSAGES = 'AI.agentConnections.operationLimits.chatChannelHistoryMaxMessages';
+
+    /** @var string Channel messages before its first message a new top-level chat conversation reads as context (default 8, at most 30; 0 = none) */
+    public const string CHAT_CHANNEL_CONTEXT_MESSAGES = 'AI.agentConnections.operationLimits.chatChannelContextMessages';
+
+    /** @var string Characters of that context together (default 4,000, 500 … 20,000); the oldest messages leave first */
+    public const string CHAT_CHANNEL_CONTEXT_MAX_CHARACTERS = 'AI.agentConnections.operationLimits.chatChannelContextMaxCharacters';
+
+    /** @var string How far back that context reaches, in minutes (default 1,440 = one day, 5 … 10,080) */
+    public const string CHAT_CHANNEL_CONTEXT_MAX_AGE_MINUTES = 'AI.agentConnections.operationLimits.chatChannelContextMaxAgeMinutes';
+
     /** @var string Files one batch copy into or within a connected drive takes (default 50) */
     public const string CONNECTED_DRIVE_COPY_MAX_PARTS = 'AI.agentConnections.operationLimits.driveCopyMaxParts';
 

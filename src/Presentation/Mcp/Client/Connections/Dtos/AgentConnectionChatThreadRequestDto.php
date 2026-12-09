@@ -14,6 +14,7 @@ class AgentConnectionChatThreadRequestDto extends RequestDto
     public ?string $connection = null;
     #[Parameter(in: Parameter::BODY, required: true)]
     public string $channelId = '';
-    #[Parameter(in: Parameter::BODY, required: true)]
-    public string $threadId = '';
+    /** @var string|null The thread (the id of its first message); omitted = the channel's newest top-level messages */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $threadId = null;
 }

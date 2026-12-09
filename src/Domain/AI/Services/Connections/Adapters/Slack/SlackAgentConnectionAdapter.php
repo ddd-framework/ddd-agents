@@ -33,6 +33,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\ChatChannelHistoryAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\InboundAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\UnauthorizedException;
@@ -64,7 +65,7 @@ use Throwable;
  * delivery key, so the core reads it once.
  */
 #[Exclude]
-class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements ChatAgentConnectionAdapter, InboundAgentConnectionAdapter
+class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements ChatAgentConnectionAdapter, ChatChannelHistoryAgentConnectionAdapter, InboundAgentConnectionAdapter
 {
     public const string PROVIDER = AgentConnection::PROVIDER_SLACK;
 
@@ -112,6 +113,12 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
     /** @var string[] The subtypes of a human message that are read (a broadcast thread reply, a message with files) */
     public const array READ_MESSAGE_SUBTYPES = ['thread_broadcast', 'file_share'];
 
+    /**
+     * @var string[] The subtypes a channel history read keeps besides a plain message: a person's (as
+     * {@see READ_MESSAGE_SUBTYPES}), an app's post and a `/me` line; joins, topic changes and other housekeeping are left out
+     */
+    public const array HISTORY_MESSAGE_SUBTYPES = ['thread_broadcast', 'file_share', 'bot_message', 'me_message'];
+
     /** @var string The event type a dropped delivery is named by when its signed body is no JSON object */
     public const string UNPARSEABLE_PAYLOAD_TYPE = 'unparseable';
 
@@ -146,17 +153,75 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $answer = $this->callApi('conversations.replies', ['channel' => $channelId, 'ts' => $threadId, 'limit' => max(1, min(200, $maximumMessages))], 'GET');
         $chatMessages = new AgentConnectionChatMessages();
         foreach ($answer['messages'] ?? [] as $slackMessage) {
-            $chatMessage = new AgentConnectionChatMessage();
-            $chatMessage->channelId = $channelId;
+            if (!is_array($slackMessage)) {
+                continue;
+            }
+            $chatMessage = static::buildChatMessageOfSlackMessage($slackMessage, $channelId);
             $chatMessage->threadId = $threadId;
-            $chatMessage->messageId = (string)($slackMessage['ts'] ?? '');
-            $chatMessage->authorExternalUserId = $slackMessage['user'] ?? null;
-            $chatMessage->text = static::shorten((string)($slackMessage['text'] ?? ''), 4000);
-            $chatMessage->postedAt = isset($slackMessage['ts']) && is_numeric($slackMessage['ts']) ? DateTime::fromTimestamp((int)$slackMessage['ts']) : null;
-            $chatMessage->isFromAgent = isset($slackMessage['bot_id']);
             $chatMessages->add($chatMessage);
         }
         return $chatMessages;
+    }
+
+    /**
+     * The channel's history (`conversations.history`, scopes `channels:history` / `groups:history`, the same as a
+     * thread read): top-level messages only, newest first from Slack, returned oldest first. Housekeeping subtypes
+     * (joins, topic changes …) are left out ({@see HISTORY_MESSAGE_SUBTYPES}); a thread's replies are not read (the
+     * message names its thread and the reply count).
+     */
+    public function readChatChannelHistory(string $channelId, int $maximumMessages, ?string $beforeMessageId = null, ?DateTime $notBefore = null): AgentConnectionChatMessages
+    {
+        $parameters = ['channel' => $channelId, 'limit' => max(1, min(200, $maximumMessages))];
+        if ($beforeMessageId !== null && $beforeMessageId !== '') {
+            // `latest` is exclusive unless `inclusive` is set: the message itself is not read
+            $parameters['latest'] = $beforeMessageId;
+        }
+        if ($notBefore !== null) {
+            $parameters['oldest'] = (string)$notBefore->getTimestamp();
+        }
+        $answer = $this->callApi('conversations.history', $parameters, 'GET');
+        $newestFirst = [];
+        foreach ($answer['messages'] ?? [] as $slackMessage) {
+            if (!is_array($slackMessage)) {
+                continue;
+            }
+            $subtype = $slackMessage['subtype'] ?? null;
+            if ($subtype !== null && !in_array($subtype, static::HISTORY_MESSAGE_SUBTYPES, true)) {
+                continue;
+            }
+            $chatMessage = static::buildChatMessageOfSlackMessage($slackMessage, $channelId);
+            $replyCount = $slackMessage['reply_count'] ?? 0;
+            if (is_int($replyCount) && $replyCount > 0) {
+                $chatMessage->replyCount = $replyCount;
+                $chatMessage->threadId = (string)($slackMessage['thread_ts'] ?? $chatMessage->messageId);
+            }
+            $newestFirst[] = $chatMessage;
+        }
+        $chatMessages = new AgentConnectionChatMessages();
+        foreach (array_reverse(array_slice($newestFirst, 0, max(1, $maximumMessages))) as $chatMessage) {
+            $chatMessages->add($chatMessage);
+        }
+        return $chatMessages;
+    }
+
+    /**
+     * One message of a Slack read (thread or history): ids, author, text (cut to 4,000 characters), time. `isFromAgent`
+     * is true for every post through a bot or app (`bot_id`), as Slack does not tell the agent's own from another's here;
+     * `isFromPureBot` only for a post no person wrote ({@see isPureBotMessageOfEvent()}).
+     *
+     * @param array<string, mixed> $slackMessage
+     */
+    protected static function buildChatMessageOfSlackMessage(array $slackMessage, string $channelId): AgentConnectionChatMessage
+    {
+        $chatMessage = new AgentConnectionChatMessage();
+        $chatMessage->channelId = $channelId;
+        $chatMessage->messageId = (string)($slackMessage['ts'] ?? '');
+        $chatMessage->authorExternalUserId = isset($slackMessage['user']) && is_string($slackMessage['user']) ? $slackMessage['user'] : null;
+        $chatMessage->text = static::shorten((string)($slackMessage['text'] ?? ''), 4000);
+        $chatMessage->postedAt = isset($slackMessage['ts']) && is_numeric($slackMessage['ts']) ? DateTime::fromTimestamp((int)$slackMessage['ts']) : null;
+        $chatMessage->isFromAgent = isset($slackMessage['bot_id']);
+        $chatMessage->isFromPureBot = static::isPureBotMessageOfEvent($slackMessage);
+        return $chatMessage;
     }
 
     public function postChatMessage(AgentConnectionChatPost $chatPost): AgentConnectionSendResult

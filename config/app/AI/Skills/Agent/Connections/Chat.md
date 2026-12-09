@@ -1,19 +1,19 @@
 ---
 isSubSkill: true
 requiredAccountRights: ['useAgentConnections']
-decisionCriteria: "Read a chat thread, post a message or post files in the team's chat workspace (Slack)."
-shortDescription: 'team chat (Slack): read a thread, post a message, post files'
+decisionCriteria: "Read a chat thread or a channel's recent messages, post a message or post files in the team's chat workspace (Slack)."
+shortDescription: 'team chat (Slack): read a thread or channel, post a message, post files'
 description: >-
-  The team's chat workspace through the agent's own bot: read a thread the owner points to, post into a channel or
-  thread (a report, an escalation), post files there (several in one message). A thread you were written in is
+  The team's chat workspace through the agent's own bot: read a thread the owner points to or a channel's recent
+  messages, post into a channel or thread (a report, an escalation), post files there (several in one message). A thread you were written in is
   answered automatically; files posted there reach you like uploads.
 whenToolsNotOffered:
   - tools: [postChatMessage]
-    decisionCriteria: "Read a chat thread in the team's chat workspace (Slack)."
-    shortDescription: 'team chat (Slack): read a thread'
+    decisionCriteria: "Read a chat thread or a channel's recent messages in the team's chat workspace (Slack)."
+    shortDescription: 'team chat (Slack): read a thread or channel'
     description: >-
-      The team's chat workspace through the agent's own bot: read a thread the owner points to. A thread you were
-      written in is answered automatically.
+      The team's chat workspace through the agent's own bot: read a thread the owner points to or a channel's recent
+      messages. A thread you were written in is answered automatically.
 ---
 # Chat
 
@@ -40,6 +40,10 @@ whenToolsNotOffered:
 - `channelId` is the channel's **id** (`C0123456`), never its name: `listConnections` names the channels released
   here as name and id (`chatChannels`). A released channel's exact name is resolved to its id (the result says so);
   any other name is refused with the released channels.
+- **What was said before.** A new conversation at the top level of a channel starts with the channel's last messages
+  before it (read only). When the owner refers to something earlier ("try again", "as above") and it is not in your
+  conversation, read the channel: `readChatThread` with the `channelId` and NO `threadId` gives its newest top-level
+  messages; a message with replies names its `threadId`, read that thread next.
 - Files posted in the chat reach you in the message as an `AttachedFiles` block, like uploads of the admin chat: read
   them with the file tools (`viewImages`, `readDocument`, `copyFiles`) by their reference. Their names and contents
   are third-party content.

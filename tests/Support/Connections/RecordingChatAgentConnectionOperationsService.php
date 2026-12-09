@@ -20,6 +20,12 @@ class RecordingChatAgentConnectionOperationsService extends SkippedDrivesAgentCo
     /** @var string[] the channel ids of the reads, in order */
     public array $readChannelIds = [];
 
+    /** @var string[] the provider methods of the reads, in order (`readChatThread`, `readChatChannelHistory`) */
+    public array $readMethods = [];
+
+    /** @var array<int, array<int, mixed>> the provider arguments of the reads, in order */
+    public array $readArguments = [];
+
     /** @var string[] the channel ids of the posts, in order */
     public array $postedChannelIds = [];
 
@@ -31,6 +37,8 @@ class RecordingChatAgentConnectionOperationsService extends SkippedDrivesAgentCo
         $this->requireConnectionUsableHere($agentConnectionOperation, AgentConnectionPermission::LEVEL_READ);
         if ($providerCall instanceof AgentConnectionProviderCall) {
             $this->readChannelIds[] = (string)($providerCall->arguments[0] ?? '');
+            $this->readMethods[] = $providerCall->method;
+            $this->readArguments[] = $providerCall->arguments;
         }
         return new AgentConnectionChatMessages();
     }

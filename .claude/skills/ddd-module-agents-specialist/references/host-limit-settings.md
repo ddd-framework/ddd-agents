@@ -39,6 +39,10 @@ Defaults changed in 0.41.0 are marked with the old value.
 | `AI.agentConnections.operationLimits.mailFilesMaxBytes` | 26,214,400 (25 MB, new) | ≥ 1 | `AgentConnectionMailFilesService::getMaxTotalBytes()` |
 | `AI.agentConnections.operationLimits.mailSignatureDerivationMailCount` | 40 (new) | 5 … 100 | `AgentConnectionsMailMCPPackage::deriveMailSignature()` |
 | `AI.agentConnections.operationLimits.slackMaxFilesPerMessage` | 10 | ≥ 1 | `SlackAgentConnectionAdapter::getMaximumFilesPerMessage()` |
+| `AI.agentConnections.operationLimits.chatChannelHistoryMaxMessages` | 30 (new) | 1 … 100 | `AgentConnectionsChatMCPPackage::getChannelHistoryMaximumMessages()` |
+| `AI.agentConnections.operationLimits.chatChannelContextMessages` | 8 (new) | 0 … 30 (0 = off) | `AgentConnectionInboundService::getChannelContextMaximumMessages()` |
+| `AI.agentConnections.operationLimits.chatChannelContextMaxCharacters` | 4,000 (new) | 500 … 20,000 | `AgentConnectionInboundService::getChannelContextMaximumCharacters()` |
+| `AI.agentConnections.operationLimits.chatChannelContextMaxAgeMinutes` | 1,440 (new) | 5 … 10,080 | `AgentConnectionInboundService::getChannelContextMaximumAgeMinutes()` |
 | `AI.agentConnections.operationLimits.driveCopyMaxParts` | 50 | ≥ 1 | `AgentConnectionDriveStepsService::getMaximumCopyParts()` |
 | `AI.agentConnections.operationLimits.driveCopyMaxPartBytes` | 104,857,600 (100 MB) | ≥ 1 | `AgentConnectionDriveStepsService::getMaximumDownloadBytes()` |
 | `AI.agentConnections.operationLimits.driveShareRoles` | `reader, commenter, writer, fileOrganizer` | a subset of these four | `AgentConnectionDriveReleasesService::getReleaseRoles()` |

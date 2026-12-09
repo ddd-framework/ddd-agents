@@ -31,6 +31,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\MyDriveSearchingDriveAgentConnec
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\ChatChannelHistoryAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\InboundAgentConnectionAdapter;
@@ -49,7 +50,7 @@ use DDD\Domain\AI\Traits\Connections\FakeContactsAgentConnectionAdapterTrait;
  * the adapter refuses to work in the production stage.
  */
 #[Exclude]
-class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, ChatAgentConnectionAdapter, InboundAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
+class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, ChatAgentConnectionAdapter, ChatChannelHistoryAgentConnectionAdapter, InboundAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
 {
     use FakeDriveAgentConnectionAdapterTrait;
     use FakeMailAgentConnectionAdapterTrait;
@@ -159,12 +160,51 @@ class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailA
         return $chatMessages;
     }
 
+    /**
+     * The top-level messages of the channel in the world (no `threadId`, or the message's own id as `threadId`), in
+     * the world's order, before `$beforeMessageId` and not before `$notBefore`; the newest `$maximumMessages`. A
+     * message other messages of the world answer in its thread names their count.
+     */
+    public function readChatChannelHistory(string $channelId, int $maximumMessages, ?string $beforeMessageId = null, ?DateTime $notBefore = null): AgentConnectionChatMessages
+    {
+        $replyCounts = [];
+        foreach (static::world()['chat'] ?? [] as $chatMessage) {
+            $threadId = $chatMessage['threadId'] ?? null;
+            if (($chatMessage['channelId'] ?? '') === $channelId && $threadId !== null && $threadId !== ($chatMessage['messageId'] ?? null)) {
+                $replyCounts[$threadId] = ($replyCounts[$threadId] ?? 0) + 1;
+            }
+        }
+        $topLevelMessages = [];
+        foreach (static::world()['chat'] ?? [] as $chatMessage) {
+            $messageId = (string)($chatMessage['messageId'] ?? '');
+            if ($beforeMessageId !== null && $messageId === $beforeMessageId) {
+                break;
+            }
+            $threadId = $chatMessage['threadId'] ?? null;
+            if (($chatMessage['channelId'] ?? '') !== $channelId || ($threadId !== null && $threadId !== $messageId)) {
+                continue;
+            }
+            $readMessage = static::fill(new AgentConnectionChatMessage(), $chatMessage);
+            if ($notBefore !== null && $readMessage->postedAt !== null && $readMessage->postedAt < $notBefore) {
+                continue;
+            }
+            $readMessage->threadId = isset($replyCounts[$messageId]) ? $messageId : null;
+            $readMessage->replyCount = $replyCounts[$messageId] ?? 0;
+            $topLevelMessages[] = $readMessage;
+        }
+        $chatMessages = new AgentConnectionChatMessages();
+        foreach (array_slice($topLevelMessages, -max(1, $maximumMessages)) as $readMessage) {
+            $chatMessages->add($readMessage);
+        }
+        return $chatMessages;
+    }
+
     public function postChatMessage(AgentConnectionChatPost $chatPost): AgentConnectionSendResult
     {
         $sendResult = $this->recordStep('CHAT:SEND', $chatPost->toObject(false), 'post-');
         $sendResult->channelId = $chatPost->channelId;
         $sendResult->threadId = $chatPost->threadId ?? $sendResult->externalId;
-        static::$world['chat'][] = ['channelId' => $chatPost->channelId, 'threadId' => $sendResult->threadId, 'messageId' => $sendResult->externalId, 'text' => $chatPost->text, 'isFromAgent' => true];
+        static::$world['chat'][] = ['channelId' => $chatPost->channelId, 'threadId' => $sendResult->threadId, 'messageId' => $sendResult->externalId, 'text' => $chatPost->text, 'isFromAgent' => true, 'isFromPureBot' => true];
         return $sendResult;
     }
 

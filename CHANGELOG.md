@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+- **Added: a channel's recent messages.** `readChatThread` without `threadId` reads the channel's newest top-level
+  messages, oldest first (at most `AI.agentConnections.operationLimits.chatChannelHistoryMaxMessages`, default 30, at
+  most 100; `AgentLimitSettings::CHAT_CHANNEL_HISTORY_MAX_MESSAGES`). Same connection, channel and level gates as a
+  thread read (`resolveReleasedChannelId()`, `runRead()`). A message with replies names its `threadId` and
+  `replyCount` (`AgentConnectionChatMessage::$replyCount`). It reads through the new optional adapter interface
+  `ChatChannelHistoryAgentConnectionAdapter::readChatChannelHistory()` (Slack `conversations.history`, the same
+  scopes as a thread read; FAKE from its world). A chat adapter without the interface keeps reading threads and
+  refuses a read without `threadId` with that reason. `AgentConnectionChatThreadRequestDto::$threadId` is now
+  optional (`?string`, null).
+- **Added: context of a new top-level chat conversation.** When a mention, a classifier verdict or an ALWAYS channel
+  opens a new conversation at the TOP LEVEL of a channel (scope CHANNEL), it first reads the channel's last messages
+  before that message. Each message is trusted or not (`AgentConnectionInboundService::isTrustedChannelContextAuthor()`,
+  protected host hook; default: the agent's own earlier posts (its own chat user; another bot, also another agent,
+  is not the agent) and a person with a stored account link of the connection, `findStoredLinkedAccountId()`,
+  never a pure bot or integration post; a person's post through an app with their user token is
+  theirs, like an inbound message; new flag `AgentConnectionChatMessage::$isFromPureBot`). The trusted messages arrive as plain text in a signal of the new
+  source `ChatConnectionConversationSignalSource::CHAT_CONTEXT_READ_TRUSTED` (non-turn-owing, no untrusted read); the
+  others (unlinked people, other bots, foreign apps) as one read-along signal
+  `CHAT_MESSAGE_READ`, every text marked untrusted and screened, which counts as an untrusted read of the first turn
+  (outward steps need the owner's yes, writes held under the write gate). A context of linked people and the agent's own posts
+  only therefore leaves the first turn trusted. Before, "try again" after an ended conversation of the channel started with nothing.
+  Bounded by `operationLimits.chatChannelContextMessages` (default 8, at most 30, 0 = off),
+  `chatChannelContextMaxCharacters` (default 4,000 for both parts together; the oldest leave first; one message at
+  most 1,000) and `chatChannelContextMaxAgeMinutes` (default 1,440). Threads and direct messages get none. A failed
+  history read opens the conversation without it and is recorded like a failed name lookup (it never pauses the
+  connection). `AgentConnectionInboundService::addChannelContextToNewConversation()`,
+  `buildChatChannelContext()` (the two parts as `AgentConnectionChatChannelContext`); skill `Agent.Connections.Chat` names the read.
+- **Fixed: a step refused below its level names the real reason.** When the connection's own level is high enough
+  and only this conversation's reach lowers it (the connection is not released to the space, its release does not
+  share the capability, or the release caps it), the refusal of `requireLevel()` now names that reason
+  (`AgentConnectionsService::explainLowerLevel()`, the application's visibility wording) and says that raising the
+  connection's own level alone does not lift the limit. Before, it said "Its owner raises the level in the connection
+  settings", which the owner did without effect. Only a connection whose own level is below the step still names the
+  level; when both hold, both are named (`AgentConnectionOperationsService::buildLevelGapGuidance()`). The owner's
+  button to the connection settings is unchanged. `explainLowerLevel()` names a release without the capability as
+  "shared with this space (…) without MAIL (it shares FILES at READ there)", and the conversation's own chat
+  connection as CHAT only. The same text reaches a drive search's skipped connected drives and `listConnections`.
+  The refusal text now reads "only at level X here".
+
 ## 0.43.0
 
 - **Added: files on outgoing mails.** `draftMail` and `sendMail` take `files` (references or drive paths: a drive

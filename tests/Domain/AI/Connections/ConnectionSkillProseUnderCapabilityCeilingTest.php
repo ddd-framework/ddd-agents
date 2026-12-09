@@ -188,7 +188,7 @@ class ConnectionSkillProseUnderCapabilityCeilingTest extends UnitTestCase
         self::assertSame('Read or search e-mail in a connected mailbox.', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_MAIL)->decisionCriteria);
         self::assertSame('connected calendars: free/busy, events', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CALENDAR)->shortDescription);
         self::assertSame('contacts of the connected Google/Microsoft account: who a person is, e-mail address and phone, labels', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CONTACTS)->shortDescription);
-        self::assertSame('team chat (Slack): read a thread', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CHAT)->shortDescription);
+        self::assertSame('team chat (Slack): read a thread or channel', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CHAT)->shortDescription);
 
         $this->declareCapabilityLevelCeilings([
             AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_DRAFT,

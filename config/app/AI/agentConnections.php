@@ -111,6 +111,13 @@ return [
         'mailSignatureDerivationMailCount' => 40,
         // files of one Slack message that are taken; every further file is a WARNING of the issues log
         'slackMaxFilesPerMessage' => 10,
+        // top-level messages readChatThread reads of a channel's history when no threadId is given (at most 100)
+        'chatChannelHistoryMaxMessages' => 30,
+        // channel messages before its first message a new top-level chat conversation reads as context, as untrusted
+        // read-along text (at most 30; 0 = none), their characters together (500 … 20,000) and how far back, in minutes
+        'chatChannelContextMessages' => 8,
+        'chatChannelContextMaxCharacters' => 4000,
+        'chatChannelContextMaxAgeMinutes' => 1440,
         // files one batch copy into or within a connected drive takes
         'driveCopyMaxParts' => 50,
         // bytes of one file a connected-drive copy moves by download and upload
