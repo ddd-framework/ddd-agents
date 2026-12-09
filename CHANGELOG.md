@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.0
 
 - **Changed (behaviour): a team share of a connected-drive place follows the connection.** The release of a connection
   to a space for the drive roots released there (`POST driveRoots/{id}/releases`, the "files only" share) stored its
