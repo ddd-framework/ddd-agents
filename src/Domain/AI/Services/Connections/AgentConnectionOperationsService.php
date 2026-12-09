@@ -43,6 +43,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentReservation;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionPlaceReadOnlyException;
@@ -674,6 +675,11 @@ class AgentConnectionOperationsService
      * thread as a direct message only the owner sees), whatever the level, SEND_BY_RULE and a rule that covers the
      * step included: the request names the connection, and the model's choice of it is never the owner's yes. The
      * history gets an ON_REQUEST entry (target, how confirmed; never the content). Unattended runs are refused.
+     *
+     * Since 0.47.0 the confirmation is always the owner's click on the stored step (its card: the step widget of the
+     * conversation, in a chat thread others read a direct message), never a typed yes and whatever
+     * `byButtonInChat` says. Where no card can reach the owner ({@see findReasonWithoutOwnerClickCard()}) the step is
+     * refused up front; a consent that came any other way than the click is refused too.
      */
     protected function runOwnerRequestedStep(AgentConnectionOperation $agentConnectionOperation, string $target): AgentConnectionSendResult
     {
@@ -683,8 +689,14 @@ class AgentConnectionOperationsService
         }
         if ($agentConnectionOperation->operation === AgentConnectionAction::OPERATION_DRAFT) {
             $sendResult = $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
-            $this->getPermissionChangesService()->recordOwnerRequestUse($agentConnectionOperation, $target, $this->describePlaceOfOperation($agentConnectionOperation), 'DRAFT_NO_CLICK');
+            $this->getPermissionChangesService()->recordOwnerRequestUse($agentConnectionOperation, $target, $this->describePlaceOfOperation($agentConnectionOperation), static::OWNER_REQUEST_DRAFT_WITHOUT_CLICK);
             return $sendResult;
+        }
+        $reasonWithoutCard = $this->findReasonWithoutOwnerClickCard($agentConnectionOperation);
+        if ($reasonWithoutCard !== null) {
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+                'A step on the owner\'s explicit request runs only on the owner\'s click on its card, and ' . $reasonWithoutCard
+                . '; nothing was done. A typed yes never counts for it: the owner can ask for it again in a written chat with the agent, or ask for a draft.');
         }
         $ownerConsentsService = $this->getOwnerConsentsService();
         $ownerConsentRequest = OwnerConsentRequest::forAction(
@@ -709,17 +721,80 @@ class AgentConnectionOperationsService
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, 'waiting for the owner\'s yes (on the owner\'s request)');
             throw $this->buildMailConsentMissing($agentConnectionOperation, $consentMissing, $contentWasShown);
         }
+        $confirmedHow = $this->findOwnerRequestConfirmation($agentConnectionOperation, $ownerConsentReservation);
+        if ($confirmedHow === null) {
+            // never reached by the consent service; a consent that is not the click never sends on the owner's request
+            $ownerConsentsService->releaseConsent($agentConnectionOperation->callProvenance, $ownerConsentReservation);
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+                'A step on the owner\'s explicit request runs only on the owner\'s click on its card; nothing was done.');
+        }
         $sendResult = $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
         $ownerConsentsService->markConsentUsed($agentConnectionOperation->callProvenance, $ownerConsentReservation);
         $this->getPermissionChangesService()->recordOwnerRequestUse(
             $agentConnectionOperation,
             $target,
             $this->describePlaceOfOperation($agentConnectionOperation),
-            $this->getAgentConnectionsService()->isSharedChatThread((int)$agentConnectionOperation->getConversationId()) ? 'DIRECT_MESSAGE' : 'CONVERSATION'
+            $confirmedHow
         );
         // the conversation others read gets the outcome line only, never the mail itself
         $this->showOwnerRequestOutcome($agentConnectionOperation);
         return $sendResult;
+    }
+
+    /** @var string History value of a draft on the owner's request: it runs without a click */
+    public const string OWNER_REQUEST_DRAFT_WITHOUT_CLICK = 'DRAFT_NO_CLICK';
+
+    /** @var string History value of a send or create on the owner's request run by the owner's click on its card */
+    public const string OWNER_REQUEST_CONFIRMED_BY_CLICK = 'OWNER_CLICK';
+
+    /** @var string History value of a send or create on the owner's request in an evaluation harness step (no owner) */
+    public const string OWNER_REQUEST_EVALUATION_HARNESS = 'EVALUATION_HARNESS';
+
+    /**
+     * Why the card of a send or create on the owner's request cannot reach the owner here; null when it can (or the call
+     * is the owner's click on the stored step, or an evaluation harness step). No card: a conversation that cannot keep
+     * the step, the owner on the phone line, a chat thread others read that cannot send the owner a direct message
+     * with a button ({@see AgentConnectionChatStepCardsService::findReasonWithoutDirectMessageCard()}). Since 0.47.0.
+     */
+    protected function findReasonWithoutOwnerClickCard(AgentConnectionOperation $agentConnectionOperation): ?string
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        if ($callProvenance === null || $callProvenance->stepConfirmationId !== null || $callProvenance->isEvalHarnessCall) {
+            return null;
+        }
+        $conversation = $callProvenance->conversation;
+        if (!$conversation instanceof AIConversation || !isset($conversation->id)) {
+            return 'this conversation cannot keep the step for a click';
+        }
+        $messages = $callProvenance->conversationMessages ?? (isset($conversation->messages) ? $conversation->messages : null);
+        if ($messages instanceof AIConversationMessages && $conversation->isOwnerOnThePhoneLine($messages->getElements())) {
+            return 'the owner is on the phone line, where no card can be clicked';
+        }
+        return $this->getChatStepCardsService()->findReasonWithoutDirectMessageCard((int)$conversation->id, (int)$agentConnectionOperation->actingAccountId);
+    }
+
+    /**
+     * How a send or create on the owner's request was confirmed, for its history entry: the owner's click on the stored
+     * step, or an evaluation harness step. Null for any other consent (a decision model's verdict, a mandate): such a
+     * step is refused.
+     */
+    protected function findOwnerRequestConfirmation(AgentConnectionOperation $agentConnectionOperation, OwnerConsentReservation $ownerConsentReservation): ?string
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        if ($callProvenance === null || $ownerConsentReservation->outcome !== OwnerConsentReservation::OUTCOME_UNGATED) {
+            return null;
+        }
+        if ($callProvenance->stepConfirmationId !== null) {
+            return static::OWNER_REQUEST_CONFIRMED_BY_CLICK;
+        }
+        return $callProvenance->isEvalHarnessCall ? static::OWNER_REQUEST_EVALUATION_HARNESS : null;
+    }
+
+    protected function getChatStepCardsService(): AgentConnectionChatStepCardsService
+    {
+        /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */
+        $agentConnectionChatStepCardsService = DDDService::instance()->getService(AgentConnectionChatStepCardsService::class);
+        return $agentConnectionChatStepCardsService;
     }
 
     /**

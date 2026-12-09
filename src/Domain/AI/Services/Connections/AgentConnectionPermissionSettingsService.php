@@ -96,6 +96,7 @@ class AgentConnectionPermissionSettingsService
                 }
             }
         }
+        $this->addPersonalCapLiftedLines($agentConnection, $changePreview);
         $changePreview->canKeepReleases = $toPurpose === AgentConnection::PURPOSE_PERSONAL && $this->hasWholeReleases($agentConnection);
         $this->addLapsingApprovalsAndStoppingSchedules($agentConnection, $changePreview);
         return $changePreview;
@@ -489,6 +490,54 @@ class AgentConnectionPermissionSettingsService
             $changeLine = $this->buildLine(AgentConnectionPermissionChangeLine::FIELD_PLACE, null, (int)$agentSpaceId, $agentConnectionsService->describeAgentSpace((int)$agentSpaceId),
                 AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED, $purposePreset->releaseFollowsConnection ? self::PLACE_LEVEL_FOLLOWS : AgentConnectionPermission::LEVEL_READ, true);
             $changePreview->lines->add($changeLine);
+        }
+    }
+
+    /**
+     * A personal account that becomes a team account or one for the agent (also by a revert) leaves the cap of a
+     * personal account in a space: in every space it stays released to, a capability whose release stored more than
+     * "… with approval" holds that again. One {@see AgentConnectionPermissionChangeLine::FIELD_PERSONAL_CAP_LIFTED} line
+     * per such space and capability, with the level it then holds (after the lowerings of the change, before any
+     * ticked raise). Since 0.47.0.
+     */
+    protected function addPersonalCapLiftedLines(AgentConnection $agentConnection, AgentConnectionPermissionChangePreview $changePreview): void
+    {
+        if ($changePreview->fromPurpose !== AgentConnection::PURPOSE_PERSONAL || $changePreview->toPurpose === AgentConnection::PURPOSE_PERSONAL) {
+            return;
+        }
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $levelsByCapability = [];
+        foreach ($agentConnectionsService->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            $levelsByCapability[(string)$agentConnectionPermission->capability] = (string)$agentConnectionPermission->level;
+        }
+        $endingAgentSpaceIds = [];
+        foreach ($changePreview->lines->getElements() as $changeLine) {
+            if ($changeLine->field === AgentConnectionPermissionChangeLine::FIELD_LEVEL && !$changeLine->isRaise && $changeLine->capability !== null) {
+                $levelsByCapability[$changeLine->capability] = (string)$changeLine->toValue;
+            }
+            if ($changeLine->field === AgentConnectionPermissionChangeLine::FIELD_PLACE && $changeLine->toValue === AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED) {
+                $endingAgentSpaceIds[(int)$changeLine->agentSpaceId] = true;
+            }
+        }
+        $personalCapRank = AgentConnectionPermission::rankOfLevel(AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE);
+        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->isDriveRootsOnly() || $agentConnectionRelease->agentSpaceId === null || isset($endingAgentSpaceIds[(int)$agentConnectionRelease->agentSpaceId])) {
+                continue;
+            }
+            $agentSpaceId = (int)$agentConnectionRelease->agentSpaceId;
+            foreach ($levelsByCapability as $capability => $connectionLevel) {
+                $releaseCeiling = $agentConnectionRelease->getCeilingOfCapability((string)$capability);
+                $levelInSpace = AgentConnectionPermission::lowerLevel(
+                    AgentConnectionPermission::lowerLevel($connectionLevel, $agentConnectionsService->findHighestAllowedLevel($agentConnection, (string)$capability)),
+                    $releaseCeiling
+                );
+                if (AgentConnectionPermission::rankOfLevel($levelInSpace) <= $personalCapRank) {
+                    continue;
+                }
+                $changeLine = $this->buildLine(AgentConnectionPermissionChangeLine::FIELD_PERSONAL_CAP_LIFTED, (string)$capability, $agentSpaceId,
+                    $agentConnectionsService->describeAgentSpace($agentSpaceId), AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE, $levelInSpace, false);
+                $changePreview->lines->add($changeLine);
+            }
         }
     }
 

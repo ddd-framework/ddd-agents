@@ -269,7 +269,8 @@ class AgentConnectionChatStepCardsService
         }
         $agentStepConfirmation = $openHeads[0];
         $chatCard = $agentStepConfirmation->chatCard ?? null;
-        if (!$chatCard instanceof AgentStepChatCard || $chatCard->agentConnectionId !== (int)$agentConnection->id || $chatCard->channelId !== (string)$inbound->channelId
+        // the owner's direct message card of a step on their request takes the click only, never a typed yes
+        if (!$chatCard instanceof AgentStepChatCard || $chatCard->isDirectMessage || $chatCard->agentConnectionId !== (int)$agentConnection->id || $chatCard->channelId !== (string)$inbound->channelId
             || $chatCard->threadId !== ($ownThread->externalThreadId ?? null) || (int)($agentStepConfirmation->accountId ?? 0) !== $accountId
             || !static::isPostedAfter((string)$inbound->messageId, $chatCard->messageId)
         ) {
@@ -671,6 +672,65 @@ class AgentConnectionChatStepCardsService
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         return $cardMessage instanceof AgentConnectionThreadMessage ? $cardMessage : null;
+    }
+
+    /**
+     * Why the card of a step that only its owner's click confirms cannot reach the owner as a direct message from the
+     * chat thread this conversation answers in; null when it can, or when the conversation is no chat thread others
+     * read (its card is the step widget of the conversation). The card needs Block Kit buttons (Slack), step cards
+     * switched on for the provider and the owner's verified chat user. Since 0.47.0: such a step is refused up front,
+     * never left to a typed yes.
+     */
+    public function findReasonWithoutDirectMessageCard(int $aiConversationId, int $ownerAccountId): ?string
+    {
+        $sharedThread = $this->findSharedThreadOfConversation($aiConversationId);
+        if (!$sharedThread instanceof AgentConnectionThread) {
+            return null;
+        }
+        $chatConnection = $this->findConnectionIgnoringRights((int)$sharedThread->agentConnectionId);
+        if (!$chatConnection instanceof AgentConnection || $this->findSlackAdapter($chatConnection) === null) {
+            return 'this chat cannot send the owner a direct message with a button';
+        }
+        if (!$this->getStepApprovalSettings($chatConnection)->cardsEnabled) {
+            return 'step cards are switched off for this chat';
+        }
+        if ($this->findLinkedExternalUserId($chatConnection, $ownerAccountId) === null) {
+            return 'the owner has no linked chat user here to receive the direct message';
+        }
+        return null;
+    }
+
+    /** The running chat thread others read that this conversation answers in; null when there is none */
+    protected function findSharedThreadOfConversation(int $aiConversationId): ?AgentConnectionThread
+    {
+        if (!AgentConnectionsConfiguration::current()->isEnabled() || !$this->isChatSchemaComplete()) {
+            return null;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionThreads::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :conversationId")->setParameter('conversationId', $aiConversationId)
+                ->andWhere("$alias.readByOwnerOnly = :sharedThread")->setParameter('sharedThread', false)
+                ->orderBy("$alias.id", 'DESC')->setMaxResults(1);
+            $sharedThreads = $repository->find($queryBuilder, false) ?? AgentConnectionThreads::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        $sharedThread = $sharedThreads->first();
+        return $sharedThread instanceof AgentConnectionThread ? $sharedThread : null;
+    }
+
+    protected function findConnectionIgnoringRights(int $agentConnectionId): ?AgentConnection
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentConnection = AgentConnection::getService()->find($agentConnectionId, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $agentConnection instanceof AgentConnection ? $agentConnection : null;
     }
 
     /** The chat user linked to `$accountId` on the chat connection; null when the person has no verified link */

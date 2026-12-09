@@ -112,7 +112,8 @@ class OwnerConsentsService extends Service
             if ($this->isClickedStepChanged($callProvenance, $request)) {
                 return OwnerConsentReservation::notReserved($request, OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_STEP_CHANGED_SINCE_SHOWN));
             }
-            $mandateVerdict = $this->findMandateVerdictForStep($callProvenance, $request);
+            // a step only the owner's click confirms: no standing mandate replaces that click
+            $mandateVerdict = $request->confirmsInDirectMessage ? null : $this->findMandateVerdictForStep($callProvenance, $request);
             if ($mandateVerdict !== null) {
                 return $mandateVerdict->consented
                     ? OwnerConsentReservation::coveredByMandate($request, $mandateVerdict)
@@ -705,6 +706,10 @@ class OwnerConsentsService extends Service
         if ($conversation->isDelegation()) {
             return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_DELEGATION_CHILD));
         }
+        if ($request->confirmsInDirectMessage) {
+            // only the owner's click on the stored step's card confirms it: no decision model, no typed yes
+            return OwnerConsentDecisionResult::create($this->holdStepForCardClick($callProvenance, $conversation, $request));
+        }
         $decisionModelSettings = AgentDecisionModelSettings::current();
         $siteMode = $decisionModelSettings->siteModeForConversation(AgentDecisionModelSettings::SITE_OWNER_CONSENT, $conversation);
         // only `on` decides — `off` and `shadow` are no consent (there is no other mechanism any more)
@@ -773,6 +778,39 @@ class OwnerConsentsService extends Service
         if (!$this->isStepConfirmedByButton($callProvenance, $conversation, $messages)) {
             return null;
         }
+        return $this->storeStepForOwnerClick($callProvenance, $conversation, $request, $messages);
+    }
+
+    /**
+     * A step only the owner's click on its card confirms ({@see OwnerConsentRequest::$confirmsInDirectMessage}, since
+     * 0.47.0): it is always stored and its card shown (in a chat thread others read, as a direct message to the owner),
+     * whatever `AI.ownerConsent.stepConfirmation.byButtonInChat` says. Where no card is possible (no live owner, the
+     * phone line, a call without tool call or package, a conversation that is not stored) the step is refused
+     * ({@see OwnerConsentVerdict::FAILURE_NO_CLICK_CARD}); the decision model never reads a yes for it.
+     */
+    protected function holdStepForCardClick(AgentToolCallProvenance $callProvenance, AIConversation $conversation, OwnerConsentRequest $request): OwnerConsentVerdict
+    {
+        if (!$conversation->isUserPresentRun() || $conversation->findPurpose()?->usesSynthesizedOwnerText === true) {
+            return OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_LIVE_OWNER);
+        }
+        $messages = $callProvenance->conversationMessages ?? (isset($conversation->messages) ? $conversation->messages : null);
+        if (!$messages instanceof AIConversationMessages || !$this->isStepConfirmableByClick($callProvenance, $conversation, $messages)) {
+            return OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_CLICK_CARD);
+        }
+        return $this->storeStepForOwnerClick($callProvenance, $conversation, $request, $messages)
+            ?? OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_CLICK_CARD);
+    }
+
+    /**
+     * Stores the step as called and shows it for the owner's click ({@see holdStepForOwnerClick()}); null when it could
+     * not be stored.
+     */
+    protected function storeStepForOwnerClick(
+        AgentToolCallProvenance $callProvenance,
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        AIConversationMessages $messages
+    ): ?OwnerConsentVerdict {
         /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
         $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
         $agentStepConfirmation = $agentStepConfirmationsService->openForStep($callProvenance, $conversation, $request);
@@ -807,8 +845,16 @@ class OwnerConsentsService extends Service
     /** Hook: whether this step is confirmed by the owner's click instead of the decision model reading the chat. */
     protected function isStepConfirmedByButton(AgentToolCallProvenance $callProvenance, AIConversation $conversation, AIConversationMessages $messages): bool
     {
-        return OwnerConsentSettings::current()->confirmsStepsByButtonInChat
-            && isset($conversation->id)
+        return OwnerConsentSettings::current()->confirmsStepsByButtonInChat && $this->isStepConfirmableByClick($callProvenance, $conversation, $messages);
+    }
+
+    /**
+     * Whether a step of this call can be stored and shown for the owner's click at all: a stored conversation, a call
+     * that names its tool call and package, the owner not on the phone line. Since 0.47.0.
+     */
+    protected function isStepConfirmableByClick(AgentToolCallProvenance $callProvenance, AIConversation $conversation, AIConversationMessages $messages): bool
+    {
+        return isset($conversation->id)
             && $callProvenance->toolCallId !== null
             && $callProvenance->toolPackageClass !== null
             && !$conversation->isOwnerOnThePhoneLine($messages->getElements());

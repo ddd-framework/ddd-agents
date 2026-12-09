@@ -991,7 +991,9 @@ anything (its owner approves, the switch on); TEAM goes to its own space (the as
 
 A purpose change (`AgentConnectionPermissionSettingsService::previewPurposeChange()`, `setPurpose()`) applies every
 lowering at once and only the raises a person ticked; the preview names what lapses (open approvals, schedules that
-stop, main marks).
+stop, main marks). Leaving PERSONAL (also by a revert) ends the personal cap: a line
+`AgentConnectionPermissionChangeLine::FIELD_PERSONAL_CAP_LIFTED` per space and capability names the level the release's
+stored ceiling gives again (shown, never ticked).
 
 ### The personal cap
 
@@ -1023,6 +1025,7 @@ The owner of a personal connection asks, in a conversation others read, for ONE 
 | Invariant behind it: only the account a conversation belongs to writes its user TEXT rows; in a chat thread every person has a conversation of their own | `AgentConnectionOperation::isOwnerRequestCandidate()` |
 | Ownership, purpose and the switch (`AgentConnection::$ownerRequestAllowed`, null = the preset's default; `AgentConnectionsService::isOwnerRequestAllowed()`) are checked by the host hook `AgentConnectionsService::mayUseOnOwnerRequest()` | gate |
 | Only a DRAFT runs without a click. SEND and CREATE always wait for the owner's confirmation of exactly this step, at every level, SEND_BY_RULE and a covering rule included: the request goes through the owner consent with `OwnerConsentRequest::$confirmsInDirectMessage`, so in a chat thread the card is a direct message only the owner sees (`AgentStepChatCard::pendingDirectMessage()`, `AgentStepChatCard::$isDirectMessage`, `AgentStepChatCard::isPosted()`). Unattended runs are refused | `AgentConnectionOperationsService` |
+| The confirmation is always the owner's click on the stored step, whatever `AI.ownerConsent.stepConfirmation.byButtonInChat` says: the consent service stores every such step with its card and never asks the decision model; where no card is possible it answers `OwnerConsentVerdict::FAILURE_NO_CLICK_CARD`. The operations service refuses up front where no card can reach the owner (the phone line, a chat thread whose chat cannot send the owner a direct message with a button: `AgentConnectionChatStepCardsService::findReasonWithoutDirectMessageCard()`); a typed yes in the thread never answers such a card. History value: `AgentConnectionOperationsService::OWNER_REQUEST_CONFIRMED_BY_CLICK`, `AgentConnectionOperationsService::OWNER_REQUEST_DRAFT_WITHOUT_CLICK`, `AgentConnectionOperationsService::OWNER_REQUEST_EVALUATION_HARNESS` | `AgentConnectionOperationsService`, `OwnerConsentsService` |
 | The proposal shows the buttons to the owner alone (`StepProposalConversationWidget::markOnOwnerRequest()`); the others read only the outcome line (`ConnectionStepOutcomeConversationWidget`, the model note `AgentConnectionsBaseMCPPackage::OWNER_REQUEST_OUTCOME_NOTE`) | |
 | The audit row names how the account reached the connection: `AgentConnectionAction::$accessKind` (`AgentConnectionOperation::$accessKind`, `AgentConnectionOperation::$accessOfOperation`, `AgentConnectionOperationsService::findAccessOfOperation()`) | |
 

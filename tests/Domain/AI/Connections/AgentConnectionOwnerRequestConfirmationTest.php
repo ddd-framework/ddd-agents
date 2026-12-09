@@ -21,7 +21,8 @@ use RuntimeException;
 /**
  * A step on the owner's explicit request never sends or creates without the owner's click: at SEND_BY_RULE, with a
  * rule that covers the step and nothing untrusted read, the send still waits for the owner's confirmation as a direct
- * message. Only a draft runs without a click.
+ * message. Only a draft runs without a click. (The consent service is a stub here; the real one with the run button
+ * of the chat off is {@see AgentConnectionOwnerRequestCardClickTest}.)
  */
 class AgentConnectionOwnerRequestConfirmationTest extends UnitTestCase
 {
@@ -47,7 +48,7 @@ class AgentConnectionOwnerRequestConfirmationTest extends UnitTestCase
         $operationsService->runOwnerRequestedStepForTest($this->buildOperation(AgentConnectionAction::OPERATION_DRAFT), '');
         self::assertSame(1, $operationsService->providerCalls);
         self::assertSame([], $operationsService->consentsService->askedRequests);
-        self::assertSame(['DRAFT_NO_CLICK'], $operationsService->recordedUses);
+        self::assertSame([AgentConnectionOperationsService::OWNER_REQUEST_DRAFT_WITHOUT_CLICK], $operationsService->recordedUses);
     }
 
     /** An operations service whose rule covers every step at SEND_BY_RULE, whose provider counts calls and whose owner was asked */
@@ -101,6 +102,11 @@ class AgentConnectionOwnerRequestConfirmationTest extends UnitTestCase
             }
 
             public function findShownContentMessageIndex(AgentConnectionOperation $agentConnectionOperation): ?int
+            {
+                return null;
+            }
+
+            protected function findReasonWithoutOwnerClickCard(AgentConnectionOperation $agentConnectionOperation): ?string
             {
                 return null;
             }

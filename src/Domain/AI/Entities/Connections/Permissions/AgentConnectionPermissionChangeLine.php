@@ -18,6 +18,13 @@ class AgentConnectionPermissionChangeLine extends ValueObject
     public const string FIELD_MAIN = 'MAIN';
     public const string FIELD_OWNER_REQUEST = 'OWNER_REQUEST';
 
+    /**
+     * Not a choice, a consequence: a personal account leaves its purpose, so the cap of a personal account in a space
+     * ("… with approval") no longer holds there and the release's stored ceiling applies again (`fromValue` the cap,
+     * `toValue` the level it then holds). Neither raised nor optional: it comes with the purpose. Since 0.47.0.
+     */
+    public const string FIELD_PERSONAL_CAP_LIFTED = 'PERSONAL_CAP_LIFTED';
+
     /** @var string The key a request names to take the line: "<field>:<capability or space id>" */
     public string $lineKey = '';
 

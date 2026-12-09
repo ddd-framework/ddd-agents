@@ -47,6 +47,13 @@ class OwnerConsentVerdict extends ValueObject
     /** The owner clicked a stored step that the tool now describes differently: not run, shown anew */
     public const string FAILURE_STEP_CHANGED_SINCE_SHOWN = 'stepChangedSinceShown';
 
+    /**
+     * A step that only the owner's click on its card may confirm ({@see OwnerConsentRequest::$confirmsInDirectMessage})
+     * and no card can be stored or shown here (the owner is on the phone line, the call names no tool call): refused,
+     * never decided from a typed yes. Since 0.47.0.
+     */
+    public const string FAILURE_NO_CLICK_CARD = 'noClickCard';
+
     /** @var string[] The failures that mean "the confirmation could not be checked" — not "the owner did not agree". */
     public const array UNCHECKABLE_FAILURES = [self::FAILURE_SITE_OFF, self::FAILURE_BREAKER, self::FAILURE_TRANSPORT, self::FAILURE_REFUSED, self::FAILURE_UNPARSABLE, self::FAILURE_ERROR];
 
@@ -268,6 +275,11 @@ class OwnerConsentVerdict extends ValueObject
         if ($this->failure === self::FAILURE_STEP_CHANGED_SINCE_SHOWN) {
             return 'NOT DONE — nothing was changed. The step the owner clicked now reads differently: ' . $request->targetLine
                 . ' — ' . $request->consequenceLine . '. It needs the owner\'s click on the step as it reads now.';
+        }
+        if ($this->failure === self::FAILURE_NO_CLICK_CARD) {
+            return 'NOT DONE — nothing was changed. This step runs only on the owner\'s click on its card, and no card can '
+                . 'reach the owner here; a typed yes never counts for it. Tell the owner that this step — ' . $request->targetLine
+                . ' — needs their click and that they can ask for it again in a written chat. Do not retry it here.';
         }
         if ($this->failure === self::FAILURE_DELEGATION_CHILD) {
             return 'NOT DONE — this step needs the owner\'s explicit confirmation, which only the main conversation can obtain. '

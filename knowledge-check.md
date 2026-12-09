@@ -69,7 +69,7 @@ the existing `knowledge-check.json` patterns (request/response DTOs, props, API 
 
 ## Review findings
 
-- BLOCKING (b): the owner's explicit request does not always need the owner's direct-message click.
+- RESOLVED before the tag (was blocking, (b)) — the fix stores every owner-requested SEND/CREATE with its click card whatever `byButtonInChat` says, refuses where no card can reach the owner (`OwnerConsentVerdict::FAILURE_NO_CLICK_CARD`, `AgentConnectionChatStepCardsService::findReasonWithoutDirectMessageCard()`) and records `OWNER_CLICK` / `DRAFT_NO_CLICK` / `EVALUATION_HARNESS`; `AgentConnectionOwnerRequestCardClickTest` runs the real consent path with `byButtonInChat` off. Original finding: the owner's explicit request does not always need the owner's direct-message click.
   `AgentConnectionOperationsService::runOwnerRequestedStep()` (src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php:707)
   goes through `OwnerConsentsService::requireOwnerConsentForStep()`; the stored step with its direct-message card
   (`AgentStepChatCard::pendingDirectMessage()`, src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php:175)
@@ -96,7 +96,7 @@ the existing `knowledge-check.json` patterns (request/response DTOs, props, API 
 - (d) holds with one note: the purpose revert refuses a from-value outside `PURPOSES` (pending/null) and calls
   `setPurpose()` with no ticked lines, so raises in the preview are skipped (AgentConnectionPermissionSettingsService.php:446-452).
   It "raises" only as an `AgentConnectionRefusedException` (a 4xx refusal) for a non-revertible entry or missing
-  schema, by design. Note, not blocking: reverting PERSONAL → TEAM/AGENT lifts the personal cap itself, so a stored
+  schema, by design. Resolved: the preview now names it (`FIELD_PERSONAL_CAP_LIFTED`). Was: reverting PERSONAL → TEAM/AGENT lifts the personal cap itself, so a stored
   release ceiling above SEND_WITH_APPROVAL takes effect again without a preview line naming it.
 - (e) holds: `getEffectiveLevel()` caps every KIND_RELEASE access of a PERSONAL purpose (AgentConnectionsService.php:352),
   and the purpose reads the ownership without the columns; the cell editor and the refusal limit use the same purpose

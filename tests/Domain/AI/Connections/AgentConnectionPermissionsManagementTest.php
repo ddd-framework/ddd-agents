@@ -294,6 +294,28 @@ class AgentConnectionPermissionsManagementTest extends IntegrationTestCase
         self::assertNotNull($this->findWholeReleaseOrNull($this->personalConnection), 'the ticked place was released');
     }
 
+    public function testLeavingThePersonalPurposeNamesTheSpacesWhereTheCapOfAPersonalAccountEnds(): void
+    {
+        $this->addRelease($this->personalConnection, [AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_SEND_BY_RULE]);
+        $settingsService = $this->getSettingsService();
+        $isLiftedLine = static fn(AgentConnectionPermissionChangeLine $changeLine): bool => $changeLine->field === AgentConnectionPermissionChangeLine::FIELD_PERSONAL_CAP_LIFTED;
+        $agentPreview = $settingsService->previewPurposeChange($this->personalConnection, AgentConnection::PURPOSE_AGENT, self::OWNER_ACCOUNT_ID);
+        $liftedLines = array_values(array_filter($agentPreview->lines->getElements(), $isLiftedLine));
+        self::assertCount(1, $liftedLines, 'the space where the cap ends is named');
+        self::assertSame(AgentConnectionPermission::CAPABILITY_MAIL, $liftedLines[0]->capability);
+        self::assertSame(self::TEAM_SPACE_ID, $liftedLines[0]->agentSpaceId);
+        self::assertSame(AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE, $liftedLines[0]->fromValue);
+        self::assertSame(AgentConnectionPermission::LEVEL_SEND_BY_RULE, $liftedLines[0]->toValue, 'the stored ceiling of the release applies again');
+        self::assertFalse($liftedLines[0]->isRaise, 'not a choice: it comes with the purpose');
+        self::assertFalse($liftedLines[0]->isOptional);
+
+        // the team preset lowers the mail to "… with approval" at once: nothing rises above the cap there
+        $teamPreview = $settingsService->previewPurposeChange($this->personalConnection, AgentConnection::PURPOSE_TEAM, self::OWNER_ACCOUNT_ID);
+        self::assertSame([], array_values(array_filter($teamPreview->lines->getElements(), $isLiftedLine)));
+        $samePurposePreview = $settingsService->previewPurposeChange($this->personalConnection, AgentConnection::PURPOSE_PERSONAL, self::OWNER_ACCOUNT_ID);
+        self::assertSame([], array_values(array_filter($samePurposePreview->lines->getElements(), $isLiftedLine)));
+    }
+
     public function testRevertingAPurposeGoesThroughThePurposeFlowWithLoweringsOnlyAndNeverToNotChosen(): void
     {
         $settingsService = $this->getSettingsService();

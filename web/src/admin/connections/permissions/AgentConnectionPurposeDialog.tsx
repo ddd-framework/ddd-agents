@@ -38,6 +38,8 @@ const useLineLabel = () => {
         return t("%agentName% takes it first for %capability% in %place%", { context: "agent-connection-permissions", replacements: { agentName, capability: capabilityLabel(line.capability), place: line.placeLabel ?? "" } });
       case "OWNER_REQUEST":
         return t("On your explicit request", { context: "agent-connection-owner-request" });
+      case "PERSONAL_CAP_LIFTED":
+        return `${capabilityLabel(line.capability)} · ${line.placeLabel ?? ""}`;
       default:
         return line.field ?? "";
     }
@@ -84,8 +86,10 @@ export const AgentConnectionPurposeDialog = ({ profile, mode = "choose", onClose
   const preview = permissionsApi.usePurposePreviewQuery({ connectionId, purpose: chosenPurpose ?? "PERSONAL" }, { skip: profile === null || chosenPurpose === null || step !== "confirm" });
   const changePreview = preview.data?.preview ?? null;
   const lines = useMemo(() => wireElementsOf(changePreview?.lines), [changePreview]);
-  const raises = lines.filter((line) => line.isRaise === true);
-  const lowerings = lines.filter((line) => line.isRaise !== true);
+  // the cap of a personal account in a space ends with the purpose: shown, never ticked
+  const liftedCaps = lines.filter((line) => line.field === "PERSONAL_CAP_LIFTED");
+  const raises = lines.filter((line) => line.isRaise === true && line.field !== "PERSONAL_CAP_LIFTED");
+  const lowerings = lines.filter((line) => line.isRaise !== true && line.field !== "PERSONAL_CAP_LIFTED");
   const acceptedLineKeys = raises.map((line) => line.lineKey ?? "").filter((lineKey) => lineKey !== "" && !uncheckedLineKeys.includes(lineKey));
   const lapsingApprovals = wireElementsOf(changePreview?.lapsingApprovals);
   const stoppingSchedules = wireElementsOf(changePreview?.stoppingSchedules);
@@ -262,6 +266,21 @@ export const AgentConnectionPurposeDialog = ({ profile, mode = "choose", onClose
                     <li key={line.lineKey ?? lineLabel(line)} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2" data-line-key={line.lineKey ?? ""}>
                       <span className="w-40 shrink-0 text-sm font-semibold">{lineLabel(line)}</span>
                       <ChangeValues kindOrField={line.field} fromValue={line.fromValue} toValue={line.toValue} profile={profile} capability={line.capability} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {liftedCaps.length > 0 && (
+              <section className="grid gap-1" data-testid="purpose-lifted-caps">
+                <h3 className="text-sm font-semibold">
+                  {t("No longer capped at “… with approval” in these spaces (that cap holds for a personal account only):", { context: "agent-connection-purpose" })}
+                </h3>
+                <ul className="divide-y rounded-xl border bg-muted/30 px-3">
+                  {liftedCaps.map((line) => (
+                    <li key={line.lineKey ?? lineLabel(line)} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2" data-line-key={line.lineKey ?? ""}>
+                      <span className="w-40 shrink-0 text-sm font-semibold">{lineLabel(line)}</span>
+                      <ChangeValues kindOrField="LEVEL" fromValue={line.fromValue} toValue={line.toValue} profile={profile} capability={line.capability} />
                     </li>
                   ))}
                 </ul>

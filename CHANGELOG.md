@@ -83,6 +83,14 @@ visibility; see "Host duties" below).
 - The code runs before the DDL: missing columns read as before, the routes that set them answer 409, no history is
   written while the table is missing.
 
+- The owner's explicit request is always confirmed by the owner's click on its stored step (a direct message card in
+  a chat thread others read), whatever `AI.ownerConsent.stepConfirmation.byButtonInChat` says; the decision model never
+  reads a yes for it and a standing mandate never covers it. Where no card can reach the owner (the phone line, a chat
+  that cannot send a direct message with a button) the request is refused with the reason. History values
+  `OWNER_CLICK`, `DRAFT_NO_CLICK`, `EVALUATION_HARNESS`.
+- The purpose preview names the spaces where leaving PERSONAL ends the personal cap (`PERSONAL_CAP_LIFTED` lines, shown,
+  never ticked).
+
 ## 0.46.2
 
 - fix(connections): the agent's answer read along in another person's conversation of a chat thread

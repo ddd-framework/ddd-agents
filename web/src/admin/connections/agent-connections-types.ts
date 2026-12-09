@@ -1199,7 +1199,7 @@ export interface AgentConnectionPermissionProfile {
 export interface AgentConnectionPermissionChangeLine {
   /** The key a request names to take the line. */
   lineKey?: string;
-  /** `LEVEL`, `PLACE`, `APPROVER`, `MAIN`, `OWNER_REQUEST`. */
+  /** `LEVEL`, `PLACE`, `APPROVER`, `MAIN`, `OWNER_REQUEST`, `PERSONAL_CAP_LIFTED` (shown, never ticked: the cap of a personal account in a space ends with the purpose). */
   field?: string;
   capability?: string | null;
   agentSpaceId?: number | null;

@@ -15149,6 +15149,17 @@
       ]
     },
     {
+      "key": "No longer capped at “… with approval” in these spaces (that cap holds for a personal account only):",
+      "defaultText": "No longer capped at “… with approval” in these spaces (that cap holds for a personal account only):",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-purpose"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPurposeDialog.tsx"
+      ]
+    },
+    {
       "key": "No longer the main connection here",
       "defaultText": "No longer the main connection here",
       "placeholders": [],
