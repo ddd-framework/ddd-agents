@@ -429,7 +429,7 @@ setAgentsEnvironment({ ...environment, phoneLayout: {} });
   through `CanvasHeadContext`, a `CanvasHeadReport` the pane provides; all from `/renderer`), the actions bar `agent-canvas-actions`.
   One icon button of the body sits beside "…" (between the title and "…", at the row's end without "…"):
   `useCanvasActions(actions, { primaryIconAction })`, a `CanvasPrimaryIconAction` (`icon`, `label`, `onSelect`,
-  `testId`, `disabled?`; `CanvasActionsOptions`) drawn as the same 40 px round control in a 44 px target, `label` as
+  `testId`, the optional `disabled`; `CanvasActionsOptions`) drawn as the same 40 px round control in a 44 px target, `label` as
   accessible name and tooltip, the icon `aria-hidden`, `data-testid` = `testId`, `data-canvas-primary-icon-action`;
   pass a stable object, null shows none. Wider windows draw nothing new. `CanvasHeadReport.setPrimaryIconAction` is
   optional: a host's own provider without it ignores the button. It closes an open sheet, traps the focus, closes on Escape, and
