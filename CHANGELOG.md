@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- fix(connections): the agent's answer read along in another person's conversation of a chat thread
+  (`AgentConnectionInboundService::injectReadAlongSignal()`) is written past the rights of the account whose turn
+  posted it, for that one signal row only (snapshot and restore around `injectSignal()`). Before, a second person's
+  running thread in the same channel made the record of the posted answer fail ("no permission to update or create
+  AIConversationMessage"): the answer stayed owed and was posted again after the next turn, and the step card under it
+  was never posted.
+
 ## 0.46.1
 
 - **Added: the retention purge of the file changes** (`app:agent:file-changes-purge`, `AgentFileChangesPurgeCommand`,

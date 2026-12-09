@@ -663,14 +663,22 @@ class AgentConnectionInboundService
         if (!$conversation instanceof AIConversation) {
             return null;
         }
+        $screenedSignalText = $this->screenReadAlongSignalText($signalText, $conversation);
         /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
         $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
-        return $aIConversationTurnSignalsService->injectSignal(
-            $conversation,
-            $this->screenReadAlongSignalText($signalText, $conversation),
-            ChatConnectionConversationSignalSource::CHAT_MESSAGE_READ->value,
-            resumesConversation: false
-        );
+        // the conversation belongs to another person of the thread (the agent's answer to one person is read along in
+        // the others' conversations): the row is written past the rights of whoever's turn posted the answer
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            return $aIConversationTurnSignalsService->injectSignal(
+                $conversation,
+                $screenedSignalText,
+                ChatConnectionConversationSignalSource::CHAT_MESSAGE_READ->value,
+                resumesConversation: false
+            );
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
     }
 
     /** @var string What replaces a read-along text the injection screening flagged */
