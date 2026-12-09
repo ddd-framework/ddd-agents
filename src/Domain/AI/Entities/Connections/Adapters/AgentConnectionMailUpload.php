@@ -8,7 +8,7 @@ use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * The bytes of one file of a mail, read from its file source right before the provider call; never stored, never
- * serialized (the bytes are read with {@see getContent()}). Since 0.41.0.
+ * serialized (the bytes are read with {@see getContent()}). Since 0.43.0.
  */
 class AgentConnectionMailUpload extends ValueObject
 {

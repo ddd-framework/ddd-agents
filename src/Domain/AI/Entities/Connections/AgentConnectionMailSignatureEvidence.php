@@ -9,7 +9,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
  * What a signature derived from sent mails rests on: how many sent mails were read, how many carry this variant, when
- * it was first and last used, and up to three example mails (their subjects and ids). Since 0.41.0.
+ * it was first and last used, and up to three example mails (their subjects and ids). Since 0.43.0.
  */
 class AgentConnectionMailSignatureEvidence extends ValueObject
 {

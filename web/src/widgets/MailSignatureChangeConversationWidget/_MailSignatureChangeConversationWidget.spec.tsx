@@ -10,7 +10,7 @@ import { MailSignatureChangeConversationWidget } from "./MailSignatureChangeConv
 import { parseMailSignatureChangePayload } from "./mail-signature-change-payload";
 
 /**
- * The signature step as it will run (RB AV-30): before and after, where it is stored, when it is appended, the way
+ * The signature step as it will run: before and after, where it is stored, when it is appended, the way
  * back; Run goes through the step-confirmation port. The after-HTML only in a sandboxed frame. A block bound to nothing
  * renders nothing.
  */
@@ -67,7 +67,7 @@ describe("MailSignatureChange widget", () => {
     );
 
   const binding = { stepConfirmationId: 5530, contentHash: "hash-5530" };
-  const afterHtml = '<div style="font-family:Arial"><strong>Max Beispiel</strong><br>Radbonus GmbH</div>';
+  const afterHtml = '<div style="font-family:Arial"><strong>Max Beispiel</strong><br>Example GmbH</div>';
 
   it("shows none before, the after in a sandboxed frame and its text, only here, and runs the bound step", async () => {
     renderProposal({
@@ -78,7 +78,7 @@ describe("MailSignatureChange widget", () => {
       provider: "GOOGLE",
       address: "max@example.org",
       source: "MANAGED",
-      afterText: "Max Beispiel\nRadbonus GmbH",
+      afterText: "Max Beispiel\nExample GmbH",
       afterHtml,
     });
     const runButton = await screen.findByTestId("mail-signature-change-widget-run");
@@ -88,7 +88,7 @@ describe("MailSignatureChange widget", () => {
     expect(frame.tagName).toBe("IFRAME");
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(frame.getAttribute("srcdoc")).toContain("Content-Security-Policy");
-    expect(screen.getByTestId("mail-signature-change-widget-after-text").textContent).toBe("-- \nMax Beispiel\nRadbonus GmbH");
+    expect(screen.getByTestId("mail-signature-change-widget-after-text").textContent).toBe("-- \nMax Beispiel\nExample GmbH");
     expect(screen.getByTestId("mail-signature-change-widget-where").textContent).toContain("Only here");
     expect(screen.getByTestId("mail-signature-change-widget-address").textContent).toContain("max@example.org");
     await act(async () => {

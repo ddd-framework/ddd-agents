@@ -40,14 +40,14 @@ class AgentConnectionMailAttachment extends ValueObject
 
     /**
      * @var bool A picture in the text (disposition `inline`, or a picture part with a Content-ID inside
-     *     `multipart/related`), not a file the sender attached; the mail tools list it apart. Since 0.41.0
+     *     `multipart/related`), not a file the sender attached; the mail tools list it apart. Since 0.43.0
      */
     public bool $isInline = false;
 
     /** @var string|null The Content-ID of an inline part (without angle brackets), as the HTML's `cid:` names it; null without one */
     public ?string $contentId = null;
 
-    /** @var bool A mail inside the mail (`message/rfc822`): its bytes are the `.eml`, readDocument reads it as text. Since 0.41.0 */
+    /** @var bool A mail inside the mail (`message/rfc822`): its bytes are the `.eml`, readDocument reads it as text. Since 0.43.0 */
     public bool $isMessage = false;
 
     /** @var string The reason of an attachment whose ids (the part id, an empty message id) have a form a reference cannot carry */

@@ -8,7 +8,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 
 /**
  * A mailbox whose sent mails can be read with their text (the source of a derived signature). Optional beside
- * {@see MailAgentConnectionAdapter}. Since 0.41.0.
+ * {@see MailAgentConnectionAdapter}. Since 0.43.0.
  */
 interface SentMailsAgentConnectionAdapter
 {

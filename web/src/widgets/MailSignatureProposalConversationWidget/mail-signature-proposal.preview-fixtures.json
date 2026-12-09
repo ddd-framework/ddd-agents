@@ -15,9 +15,9 @@
           {
             "lines": [
               "Max Beispiel",
-              "Partnermanagement | Radbonus GmbH",
+              "Partnermanagement | Example GmbH",
               "+49 89 1234567",
-              "www.radbonus.com"
+              "www.example.com"
             ],
             "isProposed": true,
             "mailsCarryingIt": 2,
@@ -31,15 +31,15 @@
           {
             "lines": [
               "Max Beispiel",
-              "Radbonus GmbH"
+              "Example GmbH"
             ],
             "isProposed": false,
             "mailsCarryingIt": 1,
             "differences": [
-              "+ Radbonus GmbH",
-              "- Partnermanagement | Radbonus GmbH",
+              "+ Example GmbH",
+              "- Partnermanagement | Example GmbH",
               "- +49 89 1234567",
-              "- www.radbonus.com"
+              "- www.example.com"
             ],
             "exampleSubjects": [
               "Re: Termin Firmenaktion"

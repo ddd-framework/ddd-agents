@@ -29,28 +29,28 @@ class AgentConnectionMailDraft extends ValueObject
 
     /**
      * Every field below is null unless set (left out of the stored form, so the content hash of a mail without them
-     * stays what it was before 0.41.0).
+     * stays what it was before 0.43.0).
      */
 
-    /** @var string|null The send-as address the mail goes out from; null = the connection's own address. Since 0.41.0 */
+    /** @var string|null The send-as address the mail goes out from; null = the connection's own address. Since 0.43.0 */
     public ?string $fromAddress = null;
 
-    /** @var AgentConnectionMailDraftAttachments|null The files of the mail (facts only, never bytes). Since 0.41.0 */
+    /** @var AgentConnectionMailDraftAttachments|null The files of the mail (facts only, never bytes). Since 0.43.0 */
     public ?AgentConnectionMailDraftAttachments $attachments = null;
 
-    /** @var int|null The signature version appended (AgentConnectionMailSignatureVersion); null = none. Since 0.41.0 */
+    /** @var int|null The signature version appended (AgentConnectionMailSignatureVersion); null = none. Since 0.43.0 */
     public ?int $signatureVersionId = null;
 
-    /** @var string|null The text form of the appended signature, exactly as it is sent. Since 0.41.0 */
+    /** @var string|null The text form of the appended signature, exactly as it is sent. Since 0.43.0 */
     public ?string $signatureText = null;
 
-    /** @var string|null The HTML form of the appended signature (sanitised, built by the package). Since 0.41.0 */
+    /** @var string|null The HTML form of the appended signature (sanitised, built by the package). Since 0.43.0 */
     public ?string $signatureHtml = null;
 
-    /** @var string|null The mail this one forwards (its message id). Since 0.41.0 */
+    /** @var string|null The mail this one forwards (its message id). Since 0.43.0 */
     public ?string $forwardOfMessageId = null;
 
-    /** @var string|null The forwarded mail as quoted text below the signature (its head and text). Since 0.41.0 */
+    /** @var string|null The forwarded mail as quoted text below the signature (its head and text). Since 0.43.0 */
     public ?string $quotedText = null;
 
     /** @var AgentConnectionMailUploads|null The bytes of the files, set right before the provider call; never stored */

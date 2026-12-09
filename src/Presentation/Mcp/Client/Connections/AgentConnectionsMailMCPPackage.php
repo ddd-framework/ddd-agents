@@ -191,7 +191,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_DRAFT, 'draftMail', $callProvenance);
         $agentConnectionOperation->stepArguments->mailDraft = $mailDraft;
         $responseDto = $this->newResponse($agentConnection);
-        // the files' bytes are read inside the gate, right before the provider call (since 0.41.0)
+        // the files' bytes are read inside the gate, right before the provider call (since 0.43.0)
         $responseDto->sendResult = $this->getOperationsService()->runRead(
             $agentConnectionOperation,
             AgentConnectionProviderCall::of($this->getMailFilesService(), 'createDraftWithFiles', $mailAdapter, $mailDraft, $agentConnection),
@@ -373,12 +373,12 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     /**
      * Reads the closing blocks of the owner's sent mails (the last 40 by default; mails the agent composed are left
      * out) and returns the variants found IN CODE with their evidence (how many mails, when, examples), the proposed
-     * one (newest used at least twice), the differences, the provider's own signature (Gmail "Senden als") and the
+     * one (newest used at least twice), the differences, the provider's own signature (Gmail "Send mail as") and the
      * current one. Never invent: what no mail carries is listed in `notFound`. Name the differences to the owner and
      * propose the newest consistent variant.
      *
      * @example {}
-     * @example {"connection": "Marius Gmail", "address": "marius@example.org"}
+     * @example {"connection": "Team mailbox", "address": "anna@example.org"}
      */
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
@@ -414,7 +414,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      * pictures. Nothing is stored or sent. Every line must come from a sent mail, the provider's signature or
      * `ownerGivenLines`; no HTML is taken from you.
      *
-     * @example {"lines": ["Marius Gerdan", "Geschäftsführer", "Radbonus GmbH", "+49 30 1234567", "www.radbonus.com"], "accentColor": "#06d6e3"}
+     * @example {"lines": ["Anna Beispiel", "Geschäftsführer", "Example GmbH", "+49 30 1234567", "www.example.com"], "accentColor": "#06d6e3"}
      */
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
@@ -438,7 +438,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
             $responseDto->designs[] = $design;
         }
         $responseDto->note = count($responseDto->designs) . ' design(s); nothing was stored. setMailSignature sets one after the owner\'s yes.';
-        // the owner sees the variants light, dark and as text (RB AV-29)
+        // the owner sees the variants light, dark and as text
         $designWidget = MailSignatureDesignConversationWidget::forDesigns($agentConnection, $responseDto->address, $responseDto->designs);
         if ($responseDto->designs !== [] && $this->showMailWidget($callProvenance, $designWidget, ['connectionId' => (int)$agentConnection->id, 'address' => $responseDto->address, 'designCount' => count($responseDto->designs)])) {
             $responseDto->addPlatformNoteLine(static::SIGNATURE_DESIGNS_SHOWN);
@@ -453,7 +453,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      * permission; else MANAGED). From then on the package appends it once to every mail the agent writes from this
      * address; `withoutSignature` on a mail leaves it out.
      *
-     * @example {"lines": ["Marius Gerdan", "Radbonus GmbH", "+49 30 1234567"], "layout": "PLAIN"}
+     * @example {"lines": ["Anna Beispiel", "Example GmbH", "+49 30 1234567"], "layout": "PLAIN"}
      * @example {"revertToVersionNumber": 2}
      */
     #[MCPTool]
@@ -501,7 +501,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->approvalSummary = 'Set the mail signature of ' . $signatureChange->address;
         $agentConnectionOperation->approvalContent = $signatureChange->describeForApproval();
         $agentConnectionOperation->consentConsequenceLine = $signatureChange->describeForApproval();
-        // the step as the owner confirms it: before / after, where it is stored (RB AV-30)
+        // the step as the owner confirms it: before / after, where it is stored
         $agentConnectionOperation->stepProposalWidget = MailSignatureChangeConversationWidget::forChange($agentConnection, $signatureChange);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->source = $signatureChange->source;
@@ -681,7 +681,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     }
 
     /**
-     * The mail a call describes, ready for its step: recipients, subject, text; since 0.41.0 also the send-as address,
+     * The mail a call describes, ready for its step: recipients, subject, text; since 0.43.0 also the send-as address,
      * the forwarded mail (quoted below, its attachments taken unless `withoutOriginalAttachments`), the named files
      * (resolved under the caller's rights, facts only) and the signature of the address (once, above the forwarded mail;
      * its logo as a picture in the text).

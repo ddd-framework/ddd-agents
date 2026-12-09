@@ -85,19 +85,19 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
     /** @var string|null The saved draft on the provider's own page (https); SAVED only, null when the provider has none */
     public ?string $draftWebLink = null;
 
-    /** @var string|null The send-as address when it is not the connection's own. Since 0.41.0 */
+    /** @var string|null The send-as address when it is not the connection's own. Since 0.43.0 */
     public ?string $fromAddress = null;
 
     /**
      * @var array[] The files of the mail, each `{fileName, mimeType?, sizeBytes?, origin, originLabel?, fileReference}`
-     *     (a picture in the text of the signature is left out). Since 0.41.0
+     *     (a picture in the text of the signature is left out). Since 0.43.0
      */
     public array $attachments = [];
 
-    /** @var string|null The signature appended (its text form); null without one. Since 0.41.0 */
+    /** @var string|null The signature appended (its text form); null without one. Since 0.43.0 */
     public ?string $signatureText = null;
 
-    /** @var string|null The forwarded mail quoted below (its head and text); null for no forward. Since 0.41.0 */
+    /** @var string|null The forwarded mail quoted below (its head and text); null for no forward. Since 0.43.0 */
     public ?string $quotedText = null;
 
     /**

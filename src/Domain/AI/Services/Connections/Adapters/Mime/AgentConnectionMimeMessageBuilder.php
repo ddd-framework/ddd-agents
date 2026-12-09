@@ -29,7 +29,7 @@ class AgentConnectionMimeMessageBuilder
     public const int BASE64_LINE_LENGTH = 76;
 
     /**
-     * Since 0.41.0 the body is nested as `multipart/mixed` (attachments) › `multipart/related` (pictures in the text,
+     * Since 0.43.0 the body is nested as `multipart/mixed` (attachments) › `multipart/related` (pictures in the text,
      * referenced by `cid:`) › `multipart/alternative` (text, HTML); a level without parts is left out, so a mail without
      * files stays `multipart/alternative`. The text part carries the body, the signature once (`-- `) and a forwarded
      * mail ({@see AgentConnectionMailDraft::buildTextBody()}); the HTML part the same. The bytes come from

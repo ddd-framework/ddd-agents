@@ -9,7 +9,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 
 /**
  * A mailbox that keeps signatures per send-as address at the provider (Gmail `users.settings.sendAs`). Optional beside
- * {@see MailAgentConnectionAdapter}: a mailbox without it keeps its signatures MANAGED. Since 0.41.0.
+ * {@see MailAgentConnectionAdapter}: a mailbox without it keeps its signatures MANAGED. Since 0.43.0.
  */
 interface MailSignaturesAgentConnectionAdapter extends SentMailsAgentConnectionAdapter
 {

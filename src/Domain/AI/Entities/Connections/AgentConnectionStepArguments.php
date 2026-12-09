@@ -28,7 +28,7 @@ class AgentConnectionStepArguments extends ValueObject
 
     public ?AgentConnectionChatPost $chatPost = null;
 
-    /** @var AgentConnectionMailSignatureChange|null A MAIL UPDATE step: set or revert a signature. Since 0.41.0 */
+    /** @var AgentConnectionMailSignatureChange|null A MAIL UPDATE step: set or revert a signature. Since 0.43.0 */
     public ?AgentConnectionMailSignatureChange $mailSignatureChange = null;
 
     /** @var string[] The fields an update or a merge writes (a contact's, or an event's: AgentConnectionCalendarEvent::CHANGEABLE_FIELDS) */

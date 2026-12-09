@@ -9,7 +9,7 @@ use DDD\Domain\Base\Entities\ValueObject;
 /**
  * One signature filled into a fixed mail-safe layout by the package (no HTML from the model): its HTML and text form
  * and the checks a mail program needs (contrast of the accent colour on light and dark backgrounds, reading without
- * pictures). Since 0.41.0.
+ * pictures). Since 0.43.0.
  */
 class AgentConnectionMailSignatureDesign extends ValueObject
 {

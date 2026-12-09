@@ -69,7 +69,7 @@ class MimeTextExtractor
     /**
      * The decoded body of one part of a raw message by its part id: the children of a multipart are counted from
      * `$firstNumber` (Gmail 0, IMAP 1), nested ids joined by dots (`1.0`, `2.1`). A `message/rfc822` part is returned
-     * as it is (its bytes are the inner mail, the `.eml`). Null when there is no such part. Pure. Since 0.41.0
+     * as it is (its bytes are the inner mail, the `.eml`). Null when there is no such part. Pure. Since 0.43.0
      */
     public static function findDecodedPart(string $rawMessage, string $partId, int $firstNumber = 1): ?string
     {
@@ -100,7 +100,7 @@ class MimeTextExtractor
 
     /**
      * A mail as a person reads it, for readDocument of a `.eml`: its head (From, To, Cc, Date, Subject), its text and
-     * the names of its own attachments. Header values decoded; the text is the sender's (untrusted). Pure. Since 0.41.0
+     * the names of its own attachments. Header values decoded; the text is the sender's (untrusted). Pure. Since 0.43.0
      */
     public static function describeMessage(string $rawMessage): string
     {

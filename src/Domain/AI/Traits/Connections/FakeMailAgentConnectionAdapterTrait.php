@@ -82,7 +82,7 @@ trait FakeMailAgentConnectionAdapterTrait
 
     /**
      * The fixture's mails with the label SENT, newest first, with their text; `isComposedByAgent` of a fixture mail (or
-     * a mail this adapter sent) marks one the package composed. Since 0.41.0
+     * a mail this adapter sent) marks one the package composed. Since 0.43.0
      */
     public function readSentMails(int $maximumResults): AgentConnectionMailMessages
     {
@@ -102,7 +102,7 @@ trait FakeMailAgentConnectionAdapterTrait
 
     /**
      * The fixture's `sendAs` list (`address`, `displayName`, `isPrimary`, `isDefault`, `signatureHtml`); without one the
-     * connection's own address, primary and default, without a signature. Since 0.41.0
+     * connection's own address, primary and default, without a signature. Since 0.43.0
      */
     public function listSendAsAddresses(): AgentConnectionMailSendAsAddresses
     {
@@ -126,7 +126,7 @@ trait FakeMailAgentConnectionAdapterTrait
         return $sendAsAddresses;
     }
 
-    /** Records `MAIL:SIGNATURE` and keeps the signature in the world's `sendAs` list. Since 0.41.0 */
+    /** Records `MAIL:SIGNATURE` and keeps the signature in the world's `sendAs` list. Since 0.43.0 */
     public function updateSendAsSignature(string $address, string $signatureHtml): void
     {
         $address = mb_strtolower(trim($address));
@@ -202,7 +202,7 @@ trait FakeMailAgentConnectionAdapterTrait
     }
 
     /**
-     * Records the draft as the step `MAIL:DRAFT`. Since 0.41.0 the MIME text is built as the real adapters build it (a
+     * Records the draft as the step `MAIL:DRAFT`. Since 0.43.0 the MIME text is built as the real adapters build it (a
      * draft with files whose bytes were not read is refused there) and the files' bytes are recorded by name, type,
      * size and sha256 under `uploads`.
      */
@@ -317,7 +317,7 @@ trait FakeMailAgentConnectionAdapterTrait
             $contentId = isset($listedAttachment['contentId']) ? (string)$listedAttachment['contentId'] : null;
             $isInline = (bool)($listedAttachment['isInline'] ?? AgentConnectionMailAttachment::isInlinePart(null, $mimeType, $contentId));
             $fileName = static::chooseFixtureAttachmentFileName($listedAttachment);
-            // since 0.41.0: an unnamed picture in the text and an unnamed mail in the mail get a generated name, as in Gmail
+            // since 0.43.0: an unnamed picture in the text and an unnamed mail in the mail get a generated name, as in Gmail
             if ($fileName === '' && ($isInline || mb_strtolower((string)$mimeType) === 'message/rfc822')) {
                 $fileName = AgentConnectionMailAttachment::buildGeneratedFileName($attachmentId, $mimeType, isset($listedAttachment['innerSubject']) ? (string)$listedAttachment['innerSubject'] : null);
             }

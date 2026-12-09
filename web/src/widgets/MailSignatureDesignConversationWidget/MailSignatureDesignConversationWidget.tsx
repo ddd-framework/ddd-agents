@@ -25,7 +25,7 @@ const LAYOUT_NAMES: Readonly<Record<MailSignatureLayout, string>> = {
 const MINIMUM_ACCENT_CONTRAST = 3;
 
 /**
- * `MailSignatureDesign` (written by `proposeMailSignatureDesign`, never by the model; RB AV-29): the variants the agent
+ * `MailSignatureDesign` (written by `proposeMailSignatureDesign`, never by the model): the variants the agent
  * built from the owner's lines in the package's fixed layouts. A tab per variant (A, B, C with the layout's name); the
  * chosen one as a recipient sees it in a light and a dark mail program (sandboxed frames: no script, only https and
  * inline pictures) and as plain text, then its checks — contrast in light and dark, readable without pictures (the

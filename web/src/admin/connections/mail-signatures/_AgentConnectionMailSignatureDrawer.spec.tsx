@@ -33,7 +33,7 @@ const answer = (): AgentConnectionMailSignaturesResponse => ({
       versions: {
         elements: [
           { id: 11, versionNumber: 1, text: "Max B.", origin: "READ_FROM_PROVIDER" },
-          { id: 12, versionNumber: 2, html: "<b>Max Beispiel</b>", text: "Max Beispiel\nRadbonus", origin: "DERIVED_FROM_SENT_MAILS", evidence: { mailsRead: 3, mailsCarryingIt: 2 } },
+          { id: 12, versionNumber: 2, html: "<b>Max Beispiel</b>", text: "Max Beispiel\nExample", origin: "DERIVED_FROM_SENT_MAILS", evidence: { mailsRead: 3, mailsCarryingIt: 2 } },
         ],
       },
       canSetAtProvider: false,
@@ -67,7 +67,7 @@ describe("AgentConnectionMailSignatureDrawer", () => {
     const previews = await screen.findByTestId("agent-connection-mail-signature-previews");
     expect(previews.querySelectorAll("iframe")).toHaveLength(2);
     expect(previews.querySelector("iframe")?.getAttribute("sandbox")).toBe("");
-    expect(screen.getByTestId("agent-connection-mail-signature-text").textContent).toBe("-- \nMax Beispiel\nRadbonus");
+    expect(screen.getByTestId("agent-connection-mail-signature-text").textContent).toBe("-- \nMax Beispiel\nExample");
     expect(screen.getByTestId("agent-connection-mail-signature-facts").textContent).toContain("2 of 3 mails");
     fireEvent.click(screen.getByRole("button", { name: "Grant permission" }));
     expect(grant).toHaveBeenCalled();

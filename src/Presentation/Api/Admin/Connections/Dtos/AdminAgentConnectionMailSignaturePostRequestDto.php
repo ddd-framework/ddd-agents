@@ -8,8 +8,8 @@ use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 /**
- * A person's change of a mail signature in the admin section "Signatur": set (by hand or from a layout), revert,
- * switch auto-append, load from Gmail, send a test mail to the own address. Since 0.41.0.
+ * A person's change of a mail signature in the admin section "Signature": set (by hand or from a layout), revert,
+ * switch auto-append, load from Gmail, send a test mail to the own address. Since 0.43.0.
  */
 class AdminAgentConnectionMailSignaturePostRequestDto extends RequestDto
 {

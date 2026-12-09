@@ -103,7 +103,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
     /**
      * @var string[] The scope that sets a Gmail signature (`users.settings.sendAs.patch`). Not part of a MAIL level: an
      *     existing grant keeps every level; only a connection whose signature is set IN Gmail asks for it once more
-     *     (reconsent with `withMailSignaturePermission`). Without it the signature is MANAGED. Since 0.41.0
+     *     (reconsent with `withMailSignaturePermission`). Without it the signature is MANAGED. Since 0.43.0
      */
     public const array MAIL_SIGNATURE_SCOPES = ['https://www.googleapis.com/auth/gmail.settings.basic'];
 
@@ -159,7 +159,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
         return array_values(array_unique($scopes));
     }
 
-    /** @param string[] $grantedScopes Whether the grant may set Gmail signatures ({@see MAIL_SIGNATURE_SCOPES}). Since 0.41.0 */
+    /** @param string[] $grantedScopes Whether the grant may set Gmail signatures ({@see MAIL_SIGNATURE_SCOPES}). Since 0.43.0 */
     public static function isMailSignatureScopeGranted(array $grantedScopes): bool
     {
         return array_diff(static::MAIL_SIGNATURE_SCOPES, $grantedScopes) === [];

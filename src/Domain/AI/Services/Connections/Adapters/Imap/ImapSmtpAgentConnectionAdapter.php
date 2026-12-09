@@ -88,7 +88,7 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
     }
 
     /**
-     * The newest sent mails with their text, from the sent folder (the credentials' `sentFolder`, else `Sent`). Since 0.41.0
+     * The newest sent mails with their text, from the sent folder (the credentials' `sentFolder`, else `Sent`). Since 0.43.0
      */
     public function readSentMails(int $maximumResults): AgentConnectionMailMessages
     {

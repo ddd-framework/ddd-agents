@@ -21,7 +21,7 @@ use Symfony\Component\Validator\Constraints\Length;
 /**
  * One state of a mail signature ({@see AgentConnectionMailSignature}), append-only: a set, a revert, a read from the
  * provider and a change found at the provider each write a new version; none is ever changed or removed (a connection
- * removed takes its signatures along). Since 0.41.0.
+ * removed takes its signatures along). Since 0.43.0.
  *
  * @property AgentConnectionMailSignatureVersions $parent
  * @method AgentConnectionMailSignatureVersions getParent()

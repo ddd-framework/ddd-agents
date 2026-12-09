@@ -52,7 +52,7 @@ const FactRow = (props: { label: string; value: string; testId: string }) => (
 );
 
 /**
- * `MailSignatureChange` (written by `setMailSignature` for the owner's yes, never by the model; RB AV-30): the signature
+ * `MailSignatureChange` (written by `setMailSignature` for the owner's yes, never by the model): the signature
  * step exactly as it will run — before (text, or "none yet") and after (as a light mail program draws it, its text form
  * below), where it is stored (in Gmail and here, or only here), that it is appended once to the agent's mails above a
  * quote, and the way back (the earlier version, in the connection's "Signature" section). Inside the proposal frame

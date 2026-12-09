@@ -48,7 +48,7 @@ class MailWidgetsTestMCPPackage extends AgentConnectionsMailMCPPackage
         return 1;
     }
 
-    /** No database: signatures in memory (since 0.41.0 every draft asks for the address's signature) */
+    /** No database: signatures in memory (since 0.43.0 every draft asks for the address's signature) */
     public ?InMemoryMailSignatureService $testMailSignatureService = null;
 
     protected function getMailSignatureService(): AgentConnectionMailSignatureService

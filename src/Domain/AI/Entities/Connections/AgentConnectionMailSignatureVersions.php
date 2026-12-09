@@ -13,7 +13,7 @@ use DDD\Domain\Base\Entities\QueryOptions\QueryOptions;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsTrait;
 
 /**
- * A list of {@see AgentConnectionMailSignatureVersion}. Since 0.41.0.
+ * A list of {@see AgentConnectionMailSignatureVersion}. Since 0.43.0.
  *
  * @property AgentConnectionMailSignatureVersion[] $elements
  * @method AgentConnectionMailSignatureVersion getByUniqueKey(string $uniqueKey)

@@ -9,12 +9,12 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignature;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureChange;
 
 /**
- * The signature step as it will run (`setMailSignature`, RB AV-30): before and after, the address, where it is stored
+ * The signature step as it will run (`setMailSignature`): before and after, the address, where it is stored
  * (Gmail and here, or only here), that it is appended once to the agent's mails, the way back. A proposal
  * ({@see StepProposalConversationWidget}, kinds SET and REVERT): the connection gate binds it to the stored step that
  * waits for the owner's click (Run "Set the signature", Discard) or, unattended, to the approval request. Written by the
  * mail tool only. The after-HTML is the package's own layout or a sanitised version; the frontend shows it in a
- * sandboxed frame. Since 0.41.0.
+ * sandboxed frame. Since 0.43.0.
  */
 class MailSignatureChangeConversationWidget extends StepProposalConversationWidget
 {

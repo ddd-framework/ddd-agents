@@ -9,7 +9,7 @@ use DDD\Domain\Base\Entities\ValueObject;
 /**
  * One file a call names for an outward step (a chat post, a mail), resolved under the caller's rights by
  * {@see \DDD\Domain\AI\Services\Connections\AgentConnectionOutgoingFilesService}: its reference and the facts the
- * file source states, with the flow rule's decision for the step's target. Never the bytes. Since 0.41.0.
+ * file source states, with the flow rule's decision for the step's target. Never the bytes. Since 0.43.0.
  */
 class AgentConnectionOutgoingFile extends ValueObject
 {

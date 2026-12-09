@@ -61,7 +61,7 @@ export interface MailDraftPreviewBodyProps {
  * The mail itself, as a mail program heads it: the connection's chip (or, in an older block, the From row), the thread
  * a reply answers, To / Cc / Bcc / Subject with the state chip beside them ("Sent" with its moment, "Saved as draft",
  * "Awaiting approval"), a hairline, then the body as markdown (a long body folds with "Show more"). A saved draft ends
- * with the line that nothing was sent and the link to the draft. Since 0.41.0 the send-as address (when not the
+ * with the line that nothing was sent and the link to the draft. Since 0.43.0 the send-as address (when not the
  * connection's own), the signature appended once, the forwarded mail and the files follow the body
  * ({@link MailDraftPreviewExtras}). No button: the caller adds the send or the step's Run
  * and Discard. Inside a step that was discarded, expired, replaced or failed the mail is dimmed (the shell's state).

@@ -28,7 +28,7 @@ use DDD\Infrastructure\Services\Service;
 
 /**
  * Mail signatures of the agent connections ({@see AgentConnectionMailSignature}, versions
- * {@see AgentConnectionMailSignatureVersion}). Since 0.41.0.
+ * {@see AgentConnectionMailSignatureVersion}). Since 0.43.0.
  *
  * - Append ({@see applyToDraft()}): the current version of the draft's send-as address, once, after the body and above
  *   a forwarded mail; skipped when the address has none, auto-append is off, the call says `withoutSignature`, or the

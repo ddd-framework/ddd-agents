@@ -225,7 +225,7 @@ export interface AgentConnectionActionHandlers {
   onOpenDrives?: () => void;
   /** The channels and people of the agent's Slack bot (since 0.32.0); left out for any other connection or without the routes. */
   onOpenChannels?: () => void;
-  /** The mail signatures of the connection (since 0.41.0); left out for a connection without mail or without the routes. */
+  /** The mail signatures of the connection (since 0.43.0); left out for a connection without mail or without the routes. */
   onOpenSignature?: () => void;
   onDisconnect: () => void;
 }

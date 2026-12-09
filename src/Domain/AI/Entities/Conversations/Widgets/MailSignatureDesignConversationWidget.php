@@ -9,10 +9,10 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesign;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
- * The layouts `proposeMailSignatureDesign` built from the owner's lines (RB AV-29): each variant as a recipient sees it
+ * The layouts `proposeMailSignatureDesign` built from the owner's lines: each variant as a recipient sees it
  * in a light and a dark mail program and as plain text, with its contrast and notes. A snapshot: written by the mail
  * tool only, never by the model; nothing is stored. The HTML is the package's own layout (every value escaped), shown
- * by the frontend in a sandboxed frame. Since 0.41.0.
+ * by the frontend in a sandboxed frame. Since 0.43.0.
  */
 class MailSignatureDesignConversationWidget extends ConnectionSnapshotConversationWidget
 {

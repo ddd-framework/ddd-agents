@@ -10,7 +10,7 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
 /**
  * The step "set a mail signature" as the owner confirms it (the arguments of a MAIL UPDATE step,
  * {@see AgentConnectionStepArguments::$mailSignatureChange}): the address, where it is stored, the new HTML and text
- * form, or the older version a revert restores. Hashed with the step: a changed signature is a new question. Since 0.41.0.
+ * form, or the older version a revert restores. Hashed with the step: a changed signature is a new question. Since 0.43.0.
  */
 class AgentConnectionMailSignatureChange extends ValueObject
 {

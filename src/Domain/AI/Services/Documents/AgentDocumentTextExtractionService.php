@@ -81,7 +81,7 @@ class AgentDocumentTextExtractionService extends Service
     {
         $settings ??= $this->getSettings();
         $cacheKey = self::CACHE_KEY_PREFIX . $agentDriveFileContent->sha256 . '.' . $settings->maxExtractedPages . ($settings->ocrEnabled ? 'o' . $settings->maxOcrPages . ($settings->ocrLanguages !== [] ? '-' . implode('+', $settings->ocrLanguages) : '') : '')
-            // a mail file is read as a mail since 0.41.0: its own key, so an older "unsupported" entry is not reused
+            // a mail file is read as a mail since 0.43.0: its own key, so an older "unsupported" entry is not reused
             . ($this->isMailMessage($agentDriveFileContent) ? '.eml' : '');
         $cache = $this->resolveCacheGroupSafely($settings->cacheGroup);
         if ($cache !== null) {
@@ -153,7 +153,7 @@ class AgentDocumentTextExtractionService extends Service
             } elseif (str_starts_with($bytes, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) {
                 $agentDocumentText->failureReason = 'This is a legacy Office file (.doc, .xls or .ppt); only the current formats (.docx, .xlsx, .pptx) and OpenDocument are read. Ask the owner for the file in a current format or as a PDF.';
             } elseif ($this->isMailMessage($agentDriveFileContent)) {
-                // a mail in a mail (.eml, since 0.41.0): its head, its text and the names of its attachments
+                // a mail in a mail (.eml, since 0.43.0): its head, its text and the names of its attachments
                 $agentDocumentText->documentKind = AgentDocumentText::KIND_TEXT;
                 $this->setFlowPages($agentDocumentText, $this->splitTextIntoParagraphs(MimeTextExtractor::describeMessage($bytes)));
             } elseif ($this->isPlainText($bytes, $agentDriveFileContent)) {

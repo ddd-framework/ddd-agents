@@ -8,7 +8,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureOverview;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-/** The signatures of a mail connection, one per send-as address. Since 0.41.0 */
+/** The signatures of a mail connection, one per send-as address. Since 0.43.0 */
 class AdminAgentConnectionMailSignaturesGetResponseDto extends RestResponseDto
 {
     #[Parameter(in: Parameter::RESPONSE, required: true)]

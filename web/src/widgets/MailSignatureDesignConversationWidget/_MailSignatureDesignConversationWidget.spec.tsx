@@ -7,7 +7,7 @@ import { MailSignatureDesignConversationWidget } from "./MailSignatureDesignConv
 import { parseMailSignatureDesignPayload } from "./mail-signature-design-payload";
 
 /**
- * The signature variants (RB AV-29): a tab per variant, the chosen one light and dark in sandboxed frames and as text,
+ * The signature variants: a tab per variant, the chosen one light and dark in sandboxed frames and as text,
  * its checks. Nothing is stored. A block without a design renders nothing.
  */
 describe("MailSignatureDesign widget", () => {

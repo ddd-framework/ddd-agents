@@ -7,8 +7,8 @@ namespace DDD\Domain\AI\Entities\Connections\Adapters;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
- * One address a mailbox sends as (Gmail "Senden als": the primary address and its aliases) with the signature the
- * provider keeps for it. Since 0.41.0.
+ * One address a mailbox sends as (Gmail "Send mail as": the primary address and its aliases) with the signature the
+ * provider keeps for it. Since 0.43.0.
  */
 class AgentConnectionMailSendAsAddress extends ValueObject
 {

@@ -162,7 +162,7 @@ class AgentConnectionConnectsService
             $this->getAgentConnectionsService()->requireLevelAllowed($agentConnection, $levelRequest->capability, $levelRequest->level);
             $requestedScopes = [...$requestedScopes, ...$oAuthAdapter->getScopesFor($levelRequest->capability, $levelRequest->level)];
         }
-        // since 0.41.0: the permission to set the Gmail signature, asked only where a signature is set IN Gmail
+        // since 0.43.0: the permission to set the Gmail signature, asked only where a signature is set IN Gmail
         if ($withMailSignaturePermission && $oAuthAdapter instanceof GoogleAgentConnectionAdapter) {
             $requestedScopes = [...$requestedScopes, ...GoogleAgentConnectionAdapter::MAIL_SIGNATURE_SCOPES];
         }

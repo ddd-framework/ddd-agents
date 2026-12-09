@@ -7,8 +7,8 @@ namespace DDD\Domain\AI\Entities\Connections;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
- * One send-as address of a mail connection as the admin section "Signatur" shows it: where its signature lives, the
- * current version, every version (newest first) and the provider's own signature. Since 0.41.0.
+ * One send-as address of a mail connection as the admin section "Signature" shows it: where its signature lives, the
+ * current version, every version (newest first) and the provider's own signature. Since 0.43.0.
  */
 class AgentConnectionMailSignatureOverview extends ValueObject
 {

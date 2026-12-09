@@ -58,7 +58,7 @@ trait GoogleMailAgentConnectionAdapterTrait
     }
 
     /**
-     * The newest sent mails with their text (`in:sent`, format `full` per mail), newest first. Since 0.41.0
+     * The newest sent mails with their text (`in:sent`, format `full` per mail), newest first. Since 0.43.0
      */
     public function readSentMails(int $maximumResults): AgentConnectionMailMessages
     {
@@ -72,7 +72,7 @@ trait GoogleMailAgentConnectionAdapterTrait
         return $mailMessages;
     }
 
-    /** Gmail's "Senden als" addresses with their signatures (`users.settings.sendAs.list`, works with gmail.readonly). Since 0.41.0 */
+    /** Gmail's "Send mail as" addresses with their signatures (`users.settings.sendAs.list`, works with gmail.readonly). Since 0.43.0 */
     public function listSendAsAddresses(): AgentConnectionMailSendAsAddresses
     {
         $gmail = new GoogleGmail($this->getAuthorizedClient());
@@ -90,7 +90,7 @@ trait GoogleMailAgentConnectionAdapterTrait
         return $sendAsAddresses;
     }
 
-    /** Sets the signature of one send-as address (`users.settings.sendAs.patch`, needs gmail.settings.basic). Since 0.41.0 */
+    /** Sets the signature of one send-as address (`users.settings.sendAs.patch`, needs gmail.settings.basic). Since 0.43.0 */
     public function updateSendAsSignature(string $address, string $signatureHtml): void
     {
         $address = mb_strtolower(trim($address));
@@ -210,7 +210,7 @@ trait GoogleMailAgentConnectionAdapterTrait
         }
         $gmailDraft = new GoogleGmail\Draft();
         $gmailDraft->setMessage($gmailMessage);
-        // a mail with large files goes through the media upload (the JSON body of `raw` is limited), since 0.41.0
+        // a mail with large files goes through the media upload (the JSON body of `raw` is limited), since 0.43.0
         $createdDraft = $gmail->users_drafts->create('me', $gmailDraft, static::buildGmailUploadParameters($gmailMessage, $mimeText));
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->externalId = (string)$createdDraft->getId();
@@ -328,7 +328,7 @@ trait GoogleMailAgentConnectionAdapterTrait
         $contentId = $partHeaders['content-id'] ?? null;
         $isInline = AgentConnectionMailAttachment::isInlinePart($disposition, $mimeType, $contentId);
         $fileName = static::chooseFileNameOfPart($messagePart);
-        // since 0.41.0: an unnamed picture in the text and an unnamed mail in the mail are listed under a generated name
+        // since 0.43.0: an unnamed picture in the text and an unnamed mail in the mail are listed under a generated name
         if ($fileName === '' && $partId !== '' && ($isInline || $mimeType === 'message/rfc822')) {
             $fileName = AgentConnectionMailAttachment::buildGeneratedFileName($partId, $mimeType, static::findInnerSubjectOfMessagePart($messagePart));
         }

@@ -13,7 +13,7 @@ use DDD\Infrastructure\Services\AuthService;
 /**
  * Signatures of a connection, read through the connection's owner (as its other rows). The agent's work and the admin
  * routes read and write through {@see \DDD\Domain\AI\Services\Connections\AgentConnectionMailSignatureService} with
- * the rights restrictions switched off after their own checks. Since 0.41.0.
+ * the rights restrictions switched off after their own checks. Since 0.43.0.
  *
  * @method AgentConnectionMailSignature find(DoctrineQueryBuilder|string|int $idOrQueryBuilder, bool $useEntityRegistrCache = true, ?DoctrineModel &$loadedOrmInstance = null, bool $deferredCaching = false)
  * @method AgentConnectionMailSignature update(AgentConnectionMailSignature &$entity, int $depth = 1)

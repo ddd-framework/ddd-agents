@@ -25,7 +25,7 @@ use DDD\Tests\Agents\Support\Connections\MailWidgetTestMessages;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * Plan 07 (0.41.0): files on outgoing mails (MIME nesting, names, inline pictures, refused without bytes), the parts of
+ * Since 0.43.0: files on outgoing mails (MIME nesting, names, inline pictures, refused without bytes), the parts of
  * read mails (inline pictures, a mail in the mail), and signatures (closing block of a sent mail, variants, layouts and
  * contrast, appended once, never twice).
  */
@@ -45,8 +45,8 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
     public function testAMailWithFilesAndALogoIsMixedAroundRelatedAroundAlternative(): void
     {
         $mailDraft = $this->buildDraft();
-        $mailDraft->signatureText = "Marius Gerdan\nRadbonus";
-        $mailDraft->signatureHtml = '<p>Marius Gerdan<br>Radbonus</p><img src="cid:signature-logo">';
+        $mailDraft->signatureText = "Anna Beispiel\nExample";
+        $mailDraft->signatureHtml = '<p>Anna Beispiel<br>Example</p><img src="cid:signature-logo">';
         $mailUploads = new AgentConnectionMailUploads();
         $offerUpload = AgentConnectionMailUpload::fromNameContentAndType('Angebot März.pdf', '%PDF-1.4 offer', 'application/pdf');
         $logoUpload = AgentConnectionMailUpload::fromNameContentAndType('logo.png', "\x89PNG logo", 'image/png', 'signature-logo');
@@ -54,7 +54,7 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         $mailUploads->add($offerUpload, $logoUpload);
         $mailDraft->setUploads($mailUploads);
 
-        $rawMessage = AgentConnectionMimeMessageBuilder::build($mailDraft, 'marius@example.org');
+        $rawMessage = AgentConnectionMimeMessageBuilder::build($mailDraft, 'anna@example.org');
 
         self::assertStringContainsString('Content-Type: multipart/mixed;', $rawMessage);
         self::assertStringContainsString('Content-Type: multipart/related; type="multipart/alternative";', $rawMessage);
@@ -66,13 +66,13 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         self::assertStringContainsString(AgentConnectionMimeMessageBuilder::COMPOSED_BY_AGENT_HEADER . ': yes', $rawMessage);
         self::assertSame('%PDF-1.4 offer', MimeTextExtractor::findDecodedPart($rawMessage, '2'), 'the attachment is the second part of the outer level');
         $plainText = MimeTextExtractor::extractPlainText($rawMessage);
-        self::assertSame(1, substr_count($plainText, 'Marius Gerdan'), 'the signature once in the text part');
+        self::assertSame(1, substr_count($plainText, 'Anna Beispiel'), 'the signature once in the text part');
         self::assertStringContainsString("\n-- \n", $plainText);
     }
 
     public function testAMailWithoutFilesStaysAlternative(): void
     {
-        $rawMessage = AgentConnectionMimeMessageBuilder::build($this->buildDraft(), 'marius@example.org');
+        $rawMessage = AgentConnectionMimeMessageBuilder::build($this->buildDraft(), 'anna@example.org');
 
         self::assertStringNotContainsString('multipart/mixed', $rawMessage);
         self::assertStringNotContainsString('multipart/related', $rawMessage);
@@ -89,7 +89,7 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         $mailDraft->attachments->add($draftAttachment);
 
         $this->expectException(AgentConnectionRefusedException::class);
-        AgentConnectionMimeMessageBuilder::build($mailDraft, 'marius@example.org');
+        AgentConnectionMimeMessageBuilder::build($mailDraft, 'anna@example.org');
     }
 
     public function testTheSendAsAddressOfTheDraftIsTheSender(): void
@@ -97,7 +97,7 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         $mailDraft = $this->buildDraft();
         $mailDraft->fromAddress = 'team@example.org';
 
-        self::assertStringContainsString("From: team@example.org\r\n", AgentConnectionMimeMessageBuilder::build($mailDraft, 'marius@example.org'));
+        self::assertStringContainsString("From: team@example.org\r\n", AgentConnectionMimeMessageBuilder::build($mailDraft, 'anna@example.org'));
     }
 
     public function testInlinePartsAndMailsInTheMailAreTold(): void
@@ -125,8 +125,8 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
 
     public function testTheClosingBlockFollowsTheSignatureDelimiterOrTheClosingLine(): void
     {
-        self::assertSame(['Marius Gerdan', 'Radbonus GmbH', '+49 89 123'], AgentConnectionMailSignatureService::extractClosingBlock("Hallo,\n\nok.\n\n-- \nMarius Gerdan\nRadbonus GmbH\n+49 89 123\n"));
-        self::assertSame(['Marius', '', 'Radbonus GmbH'], AgentConnectionMailSignatureService::extractClosingBlock("Hallo,\n\npasst.\n\nViele Grüße\nMarius\n\n\nRadbonus GmbH\n\nAm 3. Dez. 2026 schrieb Anna <anna@example.org>:\n> Frage\n-- \nAnnas Signatur"), 'the quoted part is cut first');
+        self::assertSame(['Anna Beispiel', 'Example GmbH', '+49 89 123'], AgentConnectionMailSignatureService::extractClosingBlock("Hallo,\n\nok.\n\n-- \nAnna Beispiel\nExample GmbH\n+49 89 123\n"));
+        self::assertSame(['Anna', '', 'Example GmbH'], AgentConnectionMailSignatureService::extractClosingBlock("Hallo,\n\npasst.\n\nViele Grüße\nAnna\n\n\nExample GmbH\n\nAm 3. Dez. 2026 schrieb Ben <ben@example.org>:\n> Frage\n-- \nBens Signatur"), 'the quoted part is cut first');
         self::assertNull(AgentConnectionMailSignatureService::extractClosingBlock("Hallo,\n\nkurz: ja."), 'no closing line, no block');
     }
 
@@ -134,15 +134,17 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
     {
         $sentMails = new AgentConnectionMailMessages();
         $newest = self::buildMailMessage('s1', '2026-12-08T10:00:00+01:00');
-        $newest->bodyText = "ok\n\nBeste Grüße\nMarius\nRadbonus GmbH";
+        $newest->bodyText = "ok\n\nBeste Grüße\nAnna\nExample GmbH";
         $sentMails->add($newest);
         foreach (['s2' => '2026-12-05T10:00:00+01:00', 's3' => '2026-12-04T10:00:00+01:00'] as $messageId => $sentAt) {
             $sentMail = self::buildMailMessage($messageId, $sentAt);
-            $sentMail->bodyText = "ok\n\nViele Grüße\nMarius Gerdan\nRadbonus GmbH\n+49 89 123";
+            $sentMail->bodyText = "ok\n\nViele Grüße\nAnna Beispiel\nExample GmbH\n+49 89 123";
             $sentMails->add($sentMail);
         }
         $composedByAgent = self::buildMailMessage('s4', '2026-12-09T10:00:00+01:00');
-        $composedByAgent->bodyText = "ok\n\n-- \nRudi";
+        $composedByAgent->bodyText = "ok\n
+-- 
+Agent";
         $composedByAgent->isComposedByAgent = true;
         $sentMails->add($composedByAgent);
 
@@ -156,29 +158,29 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
             }
         }
         self::assertCount(1, $proposedVariants);
-        self::assertSame(['Marius Gerdan', 'Radbonus GmbH', '+49 89 123'], $proposedVariants[0]->lines, 'carried by two mails');
+        self::assertSame(['Anna Beispiel', 'Example GmbH', '+49 89 123'], $proposedVariants[0]->lines, 'carried by two mails');
     }
 
     public function testALayoutKeepsItsAccentReadableAndEscapesTheLines(): void
     {
-        $design = AgentConnectionMailSignatureService::buildDesign(AgentConnectionMailSignatureDesign::LAYOUT_COLOR_BAR, ['Marius <Gerdan>', 'Radbonus GmbH'], '#ffffff');
+        $design = AgentConnectionMailSignatureService::buildDesign(AgentConnectionMailSignatureDesign::LAYOUT_COLOR_BAR, ['Anna <Beispiel>', 'Example GmbH'], '#ffffff');
 
-        self::assertStringContainsString('Marius &lt;Gerdan&gt;', $design->html);
+        self::assertStringContainsString('Anna &lt;Beispiel&gt;', $design->html);
         self::assertStringNotContainsString('color:#ffffff', $design->html, 'white never colours the name: it reads on no light background');
         self::assertStringContainsString('border-left:3px solid #ffffff', $design->html, 'the bar keeps it');
         self::assertCount(1, $design->notes, 'and the design says so');
-        self::assertSame("Marius <Gerdan>\nRadbonus GmbH", $design->text);
+        self::assertSame("Anna <Beispiel>\nExample GmbH", $design->text);
         self::assertGreaterThan(20.0, AgentConnectionMailSignatureService::computeContrastRatio('#000000', '#ffffff'));
     }
 
     public function testForeignHtmlLosesScriptsAndHandlers(): void
     {
-        $html = AgentConnectionMailSignatureService::sanitizeForeignHtml('<p onclick="x()">Marius</p><script>alert(1)</script><a href="javascript:alert(1)">x</a>');
+        $html = AgentConnectionMailSignatureService::sanitizeForeignHtml('<p onclick="x()">Anna</p><script>alert(1)</script><a href="javascript:alert(1)">x</a>');
 
         self::assertStringNotContainsString('<script', $html);
         self::assertStringNotContainsString('onclick', $html);
         self::assertStringNotContainsString('javascript:', $html);
-        self::assertStringContainsString('Marius', $html);
+        self::assertStringContainsString('Anna', $html);
     }
 
     public function testTheSignatureIsAppendedOnceAndOnlyWhileOneIsSet(): void
@@ -188,13 +190,13 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         $mailDraft = $this->buildDraft();
         self::assertNull($signatureService->applyToDraft($agentConnection, $mailDraft), 'no signature set: nothing appended');
 
-        $this->storeSignature($signatureService, (int)$agentConnection->id, (string)$agentConnection->externalAddress, "Marius Gerdan\nRadbonus");
+        $this->storeSignature($signatureService, (int)$agentConnection->id, (string)$agentConnection->externalAddress, "Anna Beispiel\nExample");
         self::assertNotNull($signatureService->applyToDraft($agentConnection, $mailDraft));
-        self::assertSame("Marius Gerdan\nRadbonus", $mailDraft->signatureText);
-        self::assertSame(1, substr_count($mailDraft->buildTextBody(), 'Marius Gerdan'));
+        self::assertSame("Anna Beispiel\nExample", $mailDraft->signatureText);
+        self::assertSame(1, substr_count($mailDraft->buildTextBody(), 'Anna Beispiel'));
 
         $handSigned = $this->buildDraft();
-        $handSigned->bodyText .= "\n\nMarius Gerdan\nRadbonus";
+        $handSigned->bodyText .= "\n\nAnna Beispiel\nExample";
         self::assertNull($signatureService->applyToDraft($agentConnection, $handSigned), 'a body that already ends with it gets it not twice');
         self::assertNull($signatureService->applyToDraft($agentConnection, $this->buildDraft(), true), 'withoutSignature');
     }
@@ -205,13 +207,13 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         $sentMails = new AgentConnectionMailMessages();
         foreach (['s1' => '2026-12-05T10:00:00+01:00', 's2' => '2026-12-04T10:00:00+01:00'] as $messageId => $sentAt) {
             $sentMail = self::buildMailMessage($messageId, $sentAt);
-            $sentMail->bodyText = "ok\n\nViele Grüße\nAnna Beispiel\nRadbonus GmbH";
+            $sentMail->bodyText = "ok\n\nViele Grüße\nAnna Beispiel\nExample GmbH";
             $sentMails->add($sentMail);
         }
         $variants = AgentConnectionMailSignatureService::deriveVariants($sentMails);
         $proposalFields = self::readBlockFields(MailSignatureProposalConversationWidget::forDerivation($agentConnection, 'anna@example.org', $variants, ['phone'], null, null)->buildWidgetBlock());
         self::assertSame('MailSignatureProposal', $proposalFields['type']);
-        self::assertSame(['Anna Beispiel', 'Radbonus GmbH'], $proposalFields['variants'][0]['lines']);
+        self::assertSame(['Anna Beispiel', 'Example GmbH'], $proposalFields['variants'][0]['lines']);
         self::assertTrue($proposalFields['variants'][0]['isProposed']);
         self::assertSame(['phone'], $proposalFields['notFound']);
         self::assertArrayHasKey('readAt', $proposalFields);
@@ -223,7 +225,7 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
 
         $signatureChange = new AgentConnectionMailSignatureChange();
         $signatureChange->address = 'anna@example.org';
-        $signatureChange->text = "Anna Beispiel\nRadbonus GmbH";
+        $signatureChange->text = "Anna Beispiel\nExample GmbH";
         $signatureChange->html = $design->html;
         $signatureChange->previousText = '  ';
         $changeWidget = MailSignatureChangeConversationWidget::forChange($agentConnection, $signatureChange)->bindToStep(77, 'hash-77');

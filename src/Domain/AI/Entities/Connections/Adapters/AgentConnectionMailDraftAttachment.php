@@ -11,7 +11,7 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
  * One file a drafted or sent mail carries: the facts taken when the draft was built, never the bytes. Part of the
  * stored step arguments, so the content hash of the step covers every file (name, size, content hash): a changed file
  * is a new question. The bytes are read from {@see $fileReference} right before the provider call, under the caller's
- * rights; a file whose content no longer matches {@see $contentHash} is refused. Since 0.41.0.
+ * rights; a file whose content no longer matches {@see $contentHash} is refused. Since 0.43.0.
  */
 class AgentConnectionMailDraftAttachment extends ValueObject
 {

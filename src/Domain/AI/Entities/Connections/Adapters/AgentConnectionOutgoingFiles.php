@@ -8,7 +8,7 @@ use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
  * The resolved files of one outward step, in the order the call named them ({@see AgentConnectionOutgoingFile}).
- * Since 0.41.0.
+ * Since 0.43.0.
  *
  * @property AgentConnectionOutgoingFile[] $elements
  * @method AgentConnectionOutgoingFile[] getElements()

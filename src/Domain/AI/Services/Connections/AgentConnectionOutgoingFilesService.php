@@ -26,7 +26,7 @@ use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 /**
  * The one resolver of files an outward step carries: a chat post ({@see AgentConnectionChatPostFilesService}) and a
  * mail ({@see AgentConnectionMailFilesService}) name files the same way and are refused with the same lines. Since
- * 0.41.0 (before, the chat post resolved its files itself).
+ * 0.43.0 (before, the chat post resolved its files itself).
  *
  * - Resolve (at the tool call): an argument is a file reference of any file source (`drive/812`, `images/901`,
  *   `chatfile/…`, `mail/…`) or a path of the own drive (`drivespaces/<name>/…` too), resolved under the caller's

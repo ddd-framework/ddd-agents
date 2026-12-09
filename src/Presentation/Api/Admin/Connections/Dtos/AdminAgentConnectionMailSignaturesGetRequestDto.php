@@ -7,7 +7,7 @@ namespace DDD\Presentation\Api\Admin\Connections\Dtos;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-/** Since 0.41.0 */
+/** Since 0.43.0 */
 class AdminAgentConnectionMailSignaturesGetRequestDto extends RequestDto
 {
     #[Parameter(in: Parameter::PATH, required: true)]

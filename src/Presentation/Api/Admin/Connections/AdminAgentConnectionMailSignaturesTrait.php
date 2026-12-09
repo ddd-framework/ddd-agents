@@ -30,10 +30,10 @@ use DDD\Presentation\Base\Router\Routes\Get;
 use DDD\Presentation\Base\Router\Routes\Post;
 
 /**
- * The section "Signatur" of a mail connection (RB AV-31 / AV-33): per send-as address where its signature lives, the
+ * The section "Signature" of a mail connection: per send-as address where its signature lives, the
  * current one, every version with revert, auto-append, set by hand or from a layout, load from Gmail and a test mail to
  * the own address. Mounted together with {@see AdminAgentConnectionsTrait} in the same controller (it uses that
- * trait's gates). Since 0.41.0.
+ * trait's gates). Since 0.43.0.
  *
  * Who may what: reading needs a readable connection; every change a manageable one (the owner; a system connection:
  * the system right). A person's change is the person's own yes (no consent step); each is recorded as an
@@ -173,8 +173,8 @@ trait AdminAgentConnectionMailSignaturesTrait
         $mailDraft = AgentConnectionMailDraft::newInstance();
         $mailDraft->to = [$address];
         $mailDraft->fromAddress = $address !== mb_strtolower((string)$agentConnection->externalAddress) ? $address : null;
-        $mailDraft->subject = 'Signatur-Test / signature test';
-        $mailDraft->bodyText = 'Diese Mail zeigt die Signatur, wie Empfänger sie sehen. / This mail shows the signature as recipients see it.';
+        $mailDraft->subject = 'Signature test';
+        $mailDraft->bodyText = 'This mail shows the signature as recipients see it.';
         if ($this->getMailSignatureServiceOfEndpoints()->applyToDraft($agentConnection, $mailDraft) === null) {
             throw new AgentConnectionRefusedException('The address has no signature that is appended (none set, or auto-append is off).');
         }

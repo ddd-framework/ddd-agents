@@ -66,7 +66,7 @@ class AgentConnectionChatPostFilesService extends Service
         return AgentLimitSettings::readInt(AgentLimitSettings::CHAT_POST_MAX_TOTAL_BYTES, static::MAXIMUM_TOTAL_BYTES);
     }
 
-    /** @var string The refusal of a file the flow rule wants confirmed at the upload (the shared resolver's line since 0.41.0) */
+    /** @var string The refusal of a file the flow rule wants confirmed at the upload (the shared resolver's line since 0.43.0) */
     public const string FILE_FLOW_CONSENT_NOW_REQUIRED = AgentConnectionOutgoingFilesService::FILE_FLOW_CONSENT_NOW_REQUIRED;
 
     /** @var string The store name of a chat channel as a target of the flow rule */
@@ -91,7 +91,7 @@ class AgentConnectionChatPostFilesService extends Service
         $chatPostFiles = new AgentConnectionChatPostFiles();
         $totalBytes = 0;
         foreach ($fileArguments as $fileArgument) {
-            // the shared resolver of chat posts and mails (since 0.41.0)
+            // the shared resolver of chat posts and mails (since 0.43.0)
             $outgoingFile = $this->getOutgoingFilesService()->resolveFile($fileArgument, $callProvenance, $fileFlowTarget, $maxFileBytes, 'posted');
             $totalBytes += (int)($outgoingFile->sizeBytes ?? 0);
             $chatPostFile = new AgentConnectionChatPostFile();

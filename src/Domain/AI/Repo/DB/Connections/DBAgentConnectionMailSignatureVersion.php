@@ -12,7 +12,7 @@ use DDD\Infrastructure\Services\AuthService;
 
 /**
  * Versions of a signature, read through the owner of the signature's connection. Append-only: with the rights on,
- * nothing is created, changed or removed (the package's service writes with the rights switched off). Since 0.41.0.
+ * nothing is created, changed or removed (the package's service writes with the rights switched off). Since 0.43.0.
  *
  * @method AgentConnectionMailSignatureVersion find(DoctrineQueryBuilder|string|int $idOrQueryBuilder, bool $useEntityRegistrCache = true, ?DoctrineModel &$loadedOrmInstance = null, bool $deferredCaching = false)
  * @method AgentConnectionMailSignatureVersion update(AgentConnectionMailSignatureVersion &$entity, int $depth = 1)

@@ -1,4 +1,4 @@
-// The mail signatures of a connection (`AdminAgentConnectionMailSignaturesTrait`, since 0.41.0): wire types, the plain
+// The mail signatures of a connection (`AdminAgentConnectionMailSignaturesTrait`, since 0.43.0): wire types, the plain
 // requests and the endpoint definitions `createAgentConnectionsApi` injects. No React, no admin-ui.
 import type { ApiMutationHook, ApiQueryHook } from "@mgamadeus/ddd-admin-ui/logic/pure";
 import { type AdminWireSet, wireElementsOf } from "../../wire/admin-wire";

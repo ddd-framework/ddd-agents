@@ -46,7 +46,7 @@
   ports `SentMailsAgentConnectionAdapter` (`readSentMails`) and `MailSignaturesAgentConnectionAdapter`
   (`listSendAsAddresses`, `updateSendAsSignature`); IMAP reads sent mails (`sentFolder`, default `Sent`) and keeps
   MANAGED signatures only.
-- **Added: admin routes of the section "Signatur"** (`AdminAgentConnectionMailSignaturesTrait`, mount beside
+- **Added: admin routes of the section "Signature"** (`AdminAgentConnectionMailSignaturesTrait`, mount beside
   `AdminAgentConnectionsTrait`): `GET connections/{id}/mailSignatures`, `POST …/mailSignatures/set`, `…/revert`,
   `…/settings`, `…/loadFromProvider`, `…/testMail` (to the own address only). The OAuth reconsent takes
   `withMailSignaturePermission`.

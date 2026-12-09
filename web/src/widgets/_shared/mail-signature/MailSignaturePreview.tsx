@@ -55,7 +55,7 @@ export const MailSignaturePreviewLabel = (props: { mode: MailSignaturePreviewMod
 };
 
 /**
- * One signature as a recipient sees it (RB AV-29 / AV-31): in a sandboxed frame on a light or a dark mail program's
+ * One signature as a recipient sees it: in a sandboxed frame on a light or a dark mail program's
  * background, or as plain text under `-- `. The HTML never reaches the page itself.
  */
 export const MailSignaturePreview = (props: MailSignaturePreviewProps) => {

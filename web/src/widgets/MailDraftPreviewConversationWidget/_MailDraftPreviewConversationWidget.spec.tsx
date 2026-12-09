@@ -165,12 +165,12 @@ describe("MailDraftPreview widget", () => {
     });
   });
 
-  it("shows the files, the signature once and the forwarded mail (0.41.0)", () => {
+  it("shows the files, the signature once and the forwarded mail (0.43.0)", () => {
     const parsed = parseMailDraftPreviewPayload(
       JSON.stringify({
         to: ["anna@example.org"],
         fromAddress: "team@example.org",
-        signatureText: "Max Beispiel\nRadbonus GmbH",
+        signatureText: "Max Beispiel\nExample GmbH",
         quotedText: "---------- Forwarded message ---------\nFrom: presse@example.org\n\nHallo",
         attachments: [
           { fileName: "Angebot.pdf", mimeType: "application/pdf", sizeBytes: 19456, origin: "FILE", originLabel: "Meine Ablage > huber", fileReference: "drive/7" },

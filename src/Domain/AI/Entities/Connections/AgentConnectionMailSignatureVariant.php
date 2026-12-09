@@ -8,7 +8,7 @@ use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * One closing block the owner used in sent mails, found in code (never written by the model): its lines exactly as
- * sent, how often and when, and how it differs from the proposed variant. Since 0.41.0.
+ * sent, how often and when, and how it differs from the proposed variant. Since 0.43.0.
  */
 class AgentConnectionMailSignatureVariant extends ValueObject
 {

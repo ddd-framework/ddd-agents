@@ -10,7 +10,7 @@ description: Written by deriveMailSignature (never by the model), once per owner
 ## Description
 Written by deriveMailSignature (never by the model), once per owner message and address, in attended runs. Heads with "Signature proposal from %count% mails" and the connection chip with the send-as address; the proposed variant on a soft accent surface with its "Proposal" chip and "In %count% of %total% mails"; "Not found" for parts no mail carries (never filled in); the signature stored in the mailbox when there is one; the other variants fold under "%count% other variants", each with its + / - differences to the proposal. Every line is a line of a sent mail: plain text, never translated. The "as of" line closes it. A block without a variant renders nothing.
 
-Since ddd-agents 0.41.0 (plan 07, RB boards AV-28 to AV-30).
+Since ddd-agents 0.43.0.
 
 ## Data structure
 ```ts

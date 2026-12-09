@@ -173,12 +173,12 @@ class AgentConnectionsConfiguration extends ValueObject
     /** @var int The default of {@see getMailFilesMaxBytes()}: Gmail's 25 MB of files per message */
     public const int DEFAULT_MAIL_FILES_MAX_BYTES = 26214400;
 
-    /** @var int The default of {@see getMailSignatureDerivationMailCount()} (decision 2026-12-09: 40) */
+    /** @var int The default of {@see getMailSignatureDerivationMailCount()} */
     public const int DEFAULT_MAIL_SIGNATURE_DERIVATION_MAIL_COUNT = 40;
 
     /**
      * The most bytes of all files of ONE outgoing mail together (`mailFilesMaxBytes`, default 25 MB, Gmail's limit),
-     * measured as the files' stated sizes; the encoded message is about a third larger. Since 0.41.0
+     * measured as the files' stated sizes; the encoded message is about a third larger. Since 0.43.0
      */
     public function getMailFilesMaxBytes(): int
     {
@@ -186,7 +186,7 @@ class AgentConnectionsConfiguration extends ValueObject
         return is_int($configuredMaxBytes) && $configuredMaxBytes > 0 ? $configuredMaxBytes : self::DEFAULT_MAIL_FILES_MAX_BYTES;
     }
 
-    /** How many sent mails deriveMailSignature reads (`mailSignatureDerivationMailCount`, 5 to 100, default 40). Since 0.41.0 */
+    /** How many sent mails deriveMailSignature reads (`mailSignatureDerivationMailCount`, 5 to 100, default 40). Since 0.43.0 */
     public function getMailSignatureDerivationMailCount(): int
     {
         $configuredCount = $this->configuration['mailSignatureDerivationMailCount'] ?? null;

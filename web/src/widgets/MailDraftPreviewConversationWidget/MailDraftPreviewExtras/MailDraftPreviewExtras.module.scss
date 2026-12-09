@@ -1,6 +1,6 @@
 @import "../../../styles/spacings";
 
-// What the mail carries besides its text (AV-25 / AV-26): the signature appended once, the forwarded mail quoted below,
+// What the mail carries besides its text: the signature appended once, the forwarded mail quoted below,
 // the files as rows on a nested surface (a background of their own, no border, no shadow).
 .extras {
   display: flex;

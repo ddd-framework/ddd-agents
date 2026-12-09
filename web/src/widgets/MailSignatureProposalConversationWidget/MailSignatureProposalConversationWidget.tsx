@@ -44,7 +44,7 @@ const VariantBlock = (props: { variant: MailSignatureVariant; mailsRead: number;
 };
 
 /**
- * `MailSignatureProposal` (written by `deriveMailSignature`, never by the model; RB AV-28): the closing block found in
+ * `MailSignatureProposal` (written by `deriveMailSignature`, never by the model): the closing block found in
  * the owner's sent mails. The proposed variant line by line with how many mails carry it, then "not found" (what no
  * mail carries, never filled in) and the provider's own signature; the other variants fold under "Other variants" with
  * their differences (`+` / `-`). Every line is a line of a sent mail: plain text, never translated. The connection's

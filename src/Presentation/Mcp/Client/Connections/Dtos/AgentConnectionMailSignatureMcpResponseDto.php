@@ -10,7 +10,7 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 /**
  * The result of a signature tool: the address, where its signature lives, the current state, and per tool the derived
- * variants, the designs or the step's outcome. Since 0.41.0.
+ * variants, the designs or the step's outcome. Since 0.43.0.
  */
 class AgentConnectionMailSignatureMcpResponseDto extends AgentConnectionResultMcpResponseDto
 {
@@ -38,7 +38,7 @@ class AgentConnectionMailSignatureMcpResponseDto extends AgentConnectionResultMc
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public bool $isAutoAppendEnabled = false;
 
-    /** @var string|null The provider's own signature as text (Gmail "Senden als"); null: none or no provider signatures */
+    /** @var string|null The provider's own signature as text (Gmail "Send mail as"); null: none or no provider signatures */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $providerSignatureText = null;
 

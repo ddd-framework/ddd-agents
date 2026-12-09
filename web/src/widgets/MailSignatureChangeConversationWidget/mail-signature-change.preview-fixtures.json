@@ -14,8 +14,8 @@
         "provider": "GOOGLE",
         "address": "max@example.org",
         "source": "MANAGED",
-        "afterText": "Max Beispiel\nPartnermanagement | Radbonus GmbH\n+49 89 1234567\nwww.radbonus.com",
-        "afterHtml": "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45\"><strong>Max Beispiel</strong><br>Partnermanagement | Radbonus GmbH<br>+49 89 1234567<br><a href=\"https://www.radbonus.com\" style=\"color:inherit\">www.radbonus.com</a></div>",
+        "afterText": "Max Beispiel\nPartnermanagement | Example GmbH\n+49 89 1234567\nwww.example.com",
+        "afterHtml": "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45\"><strong>Max Beispiel</strong><br>Partnermanagement | Example GmbH<br>+49 89 1234567<br><a href=\"https://www.example.com\" style=\"color:inherit\">www.example.com</a></div>",
         "layout": "PLAIN"
       }
     },
@@ -32,9 +32,9 @@
         "provider": "GOOGLE",
         "address": "max@example.org",
         "source": "GMAIL",
-        "beforeText": "Max B.\nRadbonus",
-        "afterText": "Max Beispiel\nPartnermanagement | Radbonus GmbH\n+49 89 1234567\nwww.radbonus.com",
-        "afterHtml": "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45\"><strong>Max Beispiel</strong><br>Partnermanagement | Radbonus GmbH<br>+49 89 1234567<br><a href=\"https://www.radbonus.com\" style=\"color:inherit\">www.radbonus.com</a></div>"
+        "beforeText": "Max B.\nExample",
+        "afterText": "Max Beispiel\nPartnermanagement | Example GmbH\n+49 89 1234567\nwww.example.com",
+        "afterHtml": "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45\"><strong>Max Beispiel</strong><br>Partnermanagement | Example GmbH<br>+49 89 1234567<br><a href=\"https://www.example.com\" style=\"color:inherit\">www.example.com</a></div>"
       }
     }
   ]

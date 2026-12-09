@@ -9,10 +9,10 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariant;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
- * The signature found in the owner's sent mails (`deriveMailSignature`, RB AV-28): the proposed variant line by line
+ * The signature found in the owner's sent mails (`deriveMailSignature`): the proposed variant line by line
  * with how many mails carry it, the other variants with their differences, what no mail carries ("not found") and the
  * provider's own signature. A snapshot ({@see ConnectionSnapshotConversationWidget}): written by the mail tool only, once
- * per owner message and address, never by the model. Every line is a line of a sent mail: plain text. Since 0.41.0.
+ * per owner message and address, never by the model. Every line is a line of a sent mail: plain text. Since 0.43.0.
  */
 class MailSignatureProposalConversationWidget extends ConnectionSnapshotConversationWidget
 {

@@ -112,7 +112,7 @@ describe("MailThread widget", () => {
     expect(screen.getByTestId("mail-thread-widget-count")).toHaveTextContent(`${MAIL_THREAD_MAXIMUM_MESSAGES + 5} mail`);
   });
 
-  it("lists the attached files first, a picture in the text after them and a mail in the mail as Mail (0.41.0)", () => {
+  it("lists the attached files first, a picture in the text after them and a mail in the mail as Mail (0.43.0)", () => {
     renderWidget(
       payloadOf({
         messages: [

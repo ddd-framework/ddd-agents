@@ -8,7 +8,7 @@ use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 /**
- * The arguments of the signature tools (deriveMailSignature, proposeMailSignatureDesign, setMailSignature). Since 0.41.0.
+ * The arguments of the signature tools (deriveMailSignature, proposeMailSignatureDesign, setMailSignature). Since 0.43.0.
  */
 class AgentConnectionMailSignatureRequestDto extends RequestDto
 {

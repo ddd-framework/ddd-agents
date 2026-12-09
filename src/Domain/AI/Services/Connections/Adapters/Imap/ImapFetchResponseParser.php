@@ -201,7 +201,7 @@ class ImapFetchResponseParser
         $contentId = is_string($bodyPart[3] ?? null) ? $bodyPart[3] : null;
         $isInline = AgentConnectionMailAttachment::isInlinePart(static::readDispositionType($bodyPart, $mediaType, $mediaSubtype), $mimeType, $contentId);
         $attachmentId = $partNumber === '' ? '1' : $partNumber;
-        // since 0.41.0: an unnamed picture in the text and an unnamed mail in the mail are listed under a generated name
+        // since 0.43.0: an unnamed picture in the text and an unnamed mail in the mail are listed under a generated name
         if ($fileName === '' && ($isInline || $mimeType === 'message/rfc822')) {
             $envelope = $mimeType === 'message/rfc822' && is_array($bodyPart[7] ?? null) ? $bodyPart[7] : [];
             $fileName = AgentConnectionMailAttachment::buildGeneratedFileName($attachmentId, $mimeType, is_string($envelope[1] ?? null) ? static::decodeEncodedWords($envelope[1]) : null);

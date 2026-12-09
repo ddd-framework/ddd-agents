@@ -94,7 +94,7 @@ class MailThreadConversationWidget extends ConnectionSnapshotConversationWidget
             if (count($attachments) >= static::MAXIMUM_ATTACHMENTS) {
                 break;
             }
-            // since 0.41.0: the file reference (the package's file viewer opens it through the backend), a picture in the
+            // since 0.43.0: the file reference (the package's file viewer opens it through the backend), a picture in the
             // text and a mail in the mail marked apart
             $attachmentReference = $this->connectionId !== null
                 ? AgentConnectionMailAttachmentReference::fromParts($this->connectionId, $mailMessage->messageId, $mailAttachment->attachmentId)

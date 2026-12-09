@@ -51,7 +51,7 @@ const SignatureFrame = ({ html, mode, title }: { html: string; mode: "light" | "
   />
 );
 
-/** The signature light, dark and as text (RB AV-31). */
+/** The signature light, dark and as text. */
 const SignaturePreviews = ({ version }: { version: AgentConnectionMailSignatureVersionWire }) => {
   const { t } = useTranslate();
   const html = version.html?.trim() ? version.html : null;
@@ -79,7 +79,7 @@ const SignaturePreviews = ({ version }: { version: AgentConnectionMailSignatureV
 };
 
 /**
- * "Signature" of a mail connection (RB AV-31 / AV-32, since 0.41.0): per send-as address the signature the agent
+ * "Signature" of a mail connection (since 0.43.0): per send-as address the signature the agent
  * appends — light, dark and as text, its source and version and what it was built from; "Let the agent design it",
  * "Edit", "Load from Gmail", "Test mail"; the source (Gmail: in Gmail and here, the agent follows Gmail; or managed
  * here only); "Append automatically"; the versions newest first with View, Compare and Restore. A Google connection

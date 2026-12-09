@@ -57,7 +57,7 @@ const OriginLine = (props: { attachment: MailDraftPreviewAttachment; testId: str
 };
 
 /**
- * What the mail carries besides its text, in the order the recipient reads it (AV-25 / AV-26): the signature appended
+ * What the mail carries besides its text, in the order the recipient reads it: the signature appended
  * once (its text form, under its own line "Signature, once, above the quote"), the forwarded mail quoted below (folded
  * after a few lines), then the files as rows — icon, name, type and size, where each comes from — under the count and
  * the total size. Names and facts only: nothing is opened or loaded. Renders nothing for a mail without any of them.

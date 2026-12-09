@@ -23,7 +23,7 @@ use DDD\Infrastructure\Services\Service;
 
 /**
  * The files of a mail the agent drafts or sends (`draftMail` / `sendMail` `files`, the attachments of a forwarded mail,
- * the logo of a signature). Since 0.41.0.
+ * the logo of a signature). Since 0.43.0.
  *
  * - Resolve at the tool call through the shared resolver ({@see AgentConnectionOutgoingFilesService}, the same
  *   references and refusal lines as a chat post): at most {@see MAXIMUM_FILES} files, each under the attachment cap,

@@ -21,9 +21,9 @@ use Symfony\Component\Validator\Constraints\Length;
 /**
  * The signature of ONE send-as address of a mail connection: where it lives (`source`), whether the package appends it
  * to the mails the agent writes, and its current version ({@see AgentConnectionMailSignatureVersion}, append-only).
- * No row = no signature (nothing is appended). Since 0.41.0.
+ * No row = no signature (nothing is appended). Since 0.43.0.
  *
- * - GMAIL: the signature lives in Gmail ("Senden als", `users.settings.sendAs`); reading needs `gmail.readonly`,
+ * - GMAIL: the signature lives in Gmail ("Send mail as", `users.settings.sendAs`); reading needs `gmail.readonly`,
  *   setting `gmail.settings.basic`. Every state read or set is also kept as a version here; a state changed in Gmail
  *   becomes a version CHANGED_AT_PROVIDER at the next sync ({@see $providerContentHash}).
  * - MANAGED: stored here only (the one source for IMAP and for a Gmail connection without the settings permission).

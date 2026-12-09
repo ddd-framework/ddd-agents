@@ -129,7 +129,7 @@ export interface AgentConnectionsPanelProps {
   onReconnectRequestHandled?: () => void;
   /**
    * Opens the agent's chat with a prefilled request to draft the signature of `address` from the sent mails (the
-   * host's chat launcher; since 0.41.0). Left out: the signature drawer offers no "Let the agent design it".
+   * host's chat launcher; since 0.43.0). Left out: the signature drawer offers no "Let the agent design it".
    */
   onDraftSignatureWithAgent?: (connectionId: number, address: string) => void;
   /** False: no "Drives and folders" (a host that does not mount the drive routes). Default true. */

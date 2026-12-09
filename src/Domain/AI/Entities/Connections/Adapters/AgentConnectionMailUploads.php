@@ -7,7 +7,7 @@ namespace DDD\Domain\AI\Entities\Connections\Adapters;
 use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
- * The files of one mail with their bytes, in order, read right before the provider call; never stored. Since 0.41.0.
+ * The files of one mail with their bytes, in order, read right before the provider call; never stored. Since 0.43.0.
  *
  * @property AgentConnectionMailUpload[] $elements
  * @method AgentConnectionMailUpload[] getElements()
