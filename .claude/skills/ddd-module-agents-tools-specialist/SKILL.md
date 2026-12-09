@@ -172,8 +172,9 @@ only the rest.
 **Storage facts (`describeStorage`, skill `Agent.Storage`, package `agent.storage`).** Every module that keeps files
 states its places (`AgentStoragePlace`, `AgentStoragePlaces`) through `AgentStorageFactsProvider` (tag
 `ai.agent_storage_facts_provider`) from its LIVE configuration; `AgentStorageFactsService` collects them for
-`describeStorage` and for a storing tool's `Stored under X/: lives …`. Provider skeleton, the host's binding, the parts:
-[references/storage-facts.md](references/storage-facts.md).
+`describeStorage` and for a storing tool's `Stored under X/: lives …`; its `BULK_WORK_RULES` let the agent delete its
+own intermediate files of the conversation unasked and keep web work out of sub-agents. Provider skeleton, the host's
+binding, the parts, the cleanup rules: [references/storage-facts.md](references/storage-facts.md).
 
 File sources: every `DDD\Domain\Common\Services\Files\FileSource` of the application (Core port, tag
 `ddd.file_source`: a media library, the attachments of a ticket) is reachable by its reference `<source>/<id>`

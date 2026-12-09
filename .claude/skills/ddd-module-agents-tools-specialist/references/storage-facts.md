@@ -61,3 +61,18 @@ The answer of `describeStorage` (`AgentStorageFactsService::buildStorageDescript
 `AgentStoragePlaces::findPlaceOfDrivePath()` (longest `drivePathPrefix`, a leading `workspace/` dropped) and
 `AgentStoragePlaces::describeLines()` are the parts; `AgentStorageFactsService::hasProviders()` decides
 `AgentStorageMCPPackage::isAvailable()`.
+
+## Cleanup and bulk work rules (0.45.1)
+
+`AgentStorageFactsService::BULK_WORK_RULES` (the tail of `describeStorage`) and the runtime skill `Agent.Storage` say
+the same, in this order: plan from the places; web work (find the website, the logo) in the agent's own turn, item
+after item, never in sub-agents (they may not open a site without the owner's yes; sub-agents only for work without a
+browser); list first, fetch only what the task needs; what must stay goes into its record or a lasting folder the owner
+names; never fill the owner's visible folders with material only the agent needs; the agent's OWN intermediate files
+of this conversation (contact sheets, snapshots, scratch under `.agent/` or its `work/<conversation>/`) it deletes
+itself without asking once nothing depends on them (never a contact sheet the owner is still choosing from) and names
+them in one line; anything else (the owner's or other people's files, records, connected drives) only when the owner
+asked. The rule "never delete lasting files on your own" is gone. In the own drive the agent removes them with the
+shell; in a mounted space ddd-clouddrive 0.17.6 and later lets its trash tool take a file the conversation made
+without the consent step (its record of file changes decides; folders, others' files and read-only mounts keep the
+old rules). These texts are model-facing only: no tool of ddd-agents enforces "own" — the store that deletes does.
