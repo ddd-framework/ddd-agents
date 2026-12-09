@@ -19,3 +19,5 @@ mail/34-1a2507381b23a44f-1	an example reference of a mail attachment (file sourc
 mail/7-4211-2_1	an example reference of a mail attachment of an IMAP part 2.1 (file source mail), no path
 _XX	the escape form of a byte in an encoded mail message id (an underscore and two upper-case hex digits), no name
 mail/34-fixture_2Dmail_2D1-1	an example reference of a mail attachment whose message id holds escaped bytes (file source mail), no path
+file_comment	a Slack message subtype the adapter does not read (an example of a dropped subtype), no declaration of the package
+huddle_thread	a Slack message subtype the adapter does not read (an example of a dropped subtype), no declaration of the package
