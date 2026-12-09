@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.47.0
 
-BREAKING: the next release is the minor release 0.47.0 (new host duties, a changed wire shape and a changed method
+BREAKING (minor release 0.47.0) (new host duties, a changed wire shape and a changed method
 visibility; see "Host duties" below).
 
 - feat(connections)!: permissions management of the connections.
