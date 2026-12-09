@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\WebSearch\WebSearchHits;
 use DDD\Domain\AI\Entities\WebSearch\WebSearchMergedHits;
 use DDD\Domain\AI\Entities\WebSearch\WebSearchConfiguration;
 use DDD\Domain\AI\Entities\WebSearch\WebSearchPayer;
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Repo\Argus\WebSearch\ArgusWebPageExtract;
 use DDD\Domain\AI\Repo\Argus\WebSearch\ArgusWebPageExtracts;
 use DDD\Domain\AI\Repo\Argus\WebSearch\ArgusWebPageMarkdown;
@@ -115,11 +116,12 @@ class AIWebSearchService extends Service
 
     /**
      * The most hits one search query may ask for: `AI.webSearch.hits.maxHitsPerQueryCeiling` (default
-     * {@see WebSearchHitListFilters::MAX_HITS_PER_QUERY}); a host whose engine takes more raises it
+     * {@see WebSearchHitListFilters::MAX_HITS_PER_QUERY}), read per key through {@see AgentLimitSettings}; a host whose
+     * engine takes more raises it
      */
     public function getMaxHitsPerQueryCeiling(): int
     {
-        return $this->getConfiguredLimit('hits.maxHitsPerQueryCeiling', WebSearchHitListFilters::MAX_HITS_PER_QUERY);
+        return AgentLimitSettings::readInt(AgentLimitSettings::WEB_SEARCH_MAX_HITS_PER_QUERY_CEILING, WebSearchHitListFilters::MAX_HITS_PER_QUERY);
     }
 
     /** The application's side of the web research ({@see WebSearchHostService}, replaceable by a same-path subclass). */

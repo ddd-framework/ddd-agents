@@ -22,6 +22,7 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionChatPostFilesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveStepsService;
 use DDD\Domain\AI\Services\Drives\AgentFileTransfersService;
+use DDD\Domain\AI\Services\WebSearch\AIWebSearchService;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsCalendarMCPPackage;
@@ -116,6 +117,7 @@ class AgentLimitSettingsTest extends TestCase
         self::assertSame([24_000, 614_400, 4_000_000], [AgentClientToolRequest::getMaxAnswerTextChars(), AgentScreenPicture::getMaxBytes(), AgentScreenPicture::getMaxPixels()]);
         self::assertSame(2, AIConversationToolCallHistory::getMaxIdenticalFailedReads());
         self::assertSame(120, RunSettings::getMaxStepsPerTurnCeiling());
+        self::assertSame(20, (new \ReflectionClass(AIWebSearchService::class))->newInstanceWithoutConstructor()->getMaxHitsPerQueryCeiling());
     }
 
     public function testTheCeilingsStayWithTheirGuards(): void
