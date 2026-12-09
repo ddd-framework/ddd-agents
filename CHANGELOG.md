@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.44.0
 
 - **Added: a channel's recent messages.** `readChatThread` without `threadId` reads the channel's newest top-level
   messages, oldest first (at most `AI.agentConnections.operationLimits.chatChannelHistoryMaxMessages`, default 30, at
