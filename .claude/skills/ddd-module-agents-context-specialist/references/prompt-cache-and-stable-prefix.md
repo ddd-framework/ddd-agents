@@ -373,7 +373,7 @@ set a block is bound to nor the tools hash of the snapshot (`RequestSnapshot::wi
 `recordAppendedToolsHashOfDeferredTools()`).
 
 **Request shape.** Headers `anthropic-version` and the betas of `AgentMessagesRequestComposer::BETAS`; `thinking:
-adaptive`; `output_config.effort` from the step's effort; `max_tokens` from the catalog's maximum output; no
+adaptive`; `output_config.effort` from the step's effort (a change between two calls — a skill's `minReasoningEffort` after its load, a plan item's minimum — invalidates the cached messages once; tools and system stay cached); `max_tokens` from the catalog's maximum output; no
 temperature; a forced tool choice goes out as `auto` plus the `[SIGNAL:tool-expected]` line where the catalog says so.
 
 **Provider pin.** A Messages call is pinned to Anthropic (`ArgusAIAgentConversation::ANTHROPIC_PROVIDER_PIN`: `only`,
