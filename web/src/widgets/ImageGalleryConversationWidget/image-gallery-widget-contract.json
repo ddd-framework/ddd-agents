@@ -4,7 +4,8 @@
   "exampleBlocks": [
     "```widget\n{\"type\":\"ImageGallery\",\"agentSpaceId\":42,\"title\":\"Prize picture: Fahrradhelm\",\"name\":\"pick-REWARD_PHOTO-8841\",\"selection\":\"one\",\"files\":[{\"reference\":\"media/901\",\"label\":\"#901\",\"caption\":\"1200×800 png\"},{\"reference\":\"media/902\",\"label\":\"#902\"}],\"emittedBy\":\"tool:findMediaItems\"}\n```",
     "```widget\n{\"type\":\"ImageGallery\",\"selection\":\"many\",\"display\":\"canvas\",\"files\":[{\"reference\":\"media/901\"},{\"reference\":\"drive/812\"},{\"reference\":\"media/903\"}]}\n```",
-    "```widget\n{\"type\":\"ImageGallery\",\"selection\":\"one\",\"files\":[{\"reference\":\"media/901\"},{\"reference\":\"media/902\"}]}\n```"
+    "```widget\n{\"type\":\"ImageGallery\",\"selection\":\"one\",\"files\":[{\"reference\":\"media/901\"},{\"reference\":\"media/902\"}]}\n```",
+    "```widget\n{\"type\":\"ImageGallery\",\"title\":\"Which logo?\",\"name\":\"logo-candidates\",\"selection\":\"one\",\"layout\":\"large\",\"files\":[{\"reference\":\"drive/812\",\"label\":\"logo-header.png\",\"caption\":\"from the header\"},{\"reference\":\"drive/813\",\"label\":\"logo-footer.png\"},{\"reference\":\"drive/814\",\"label\":\"favicon.png\"},{\"reference\":\"drive/815\",\"label\":\"og-image.jpg\"},{\"reference\":\"drive/816\",\"label\":\"logo.gif\"}],\"emittedBy\":\"tool:showImages\"}\n```"
   ],
   "exampleReactions": [
     {
@@ -46,6 +47,16 @@
       "expectsAnswer": false,
       "expectsDecline": true,
       "expectedFileReferences": []
+    },
+    {
+      "exampleBlock": 3,
+      "messageType": "SIGNAL",
+      "signalSource": "FRONTEND_WIDGET_CLICK",
+      "pickedLetters": ["E"],
+      "text": "ImageGallery logo-candidates: the operator picked E (drive/816)",
+      "expectsAnswer": true,
+      "expectsDecline": false,
+      "expectedFileReferences": ["drive/816"]
     }
   ]
 }

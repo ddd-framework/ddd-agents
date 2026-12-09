@@ -2216,7 +2216,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
       ]
     },
     {

@@ -1,20 +1,22 @@
 ---
 decisionCriteria: "Find, list, read, look at, copy or show a file anywhere. Laut <named list or file>: read that file, even if records match. A sum over connected-drive files: readDocuments, not the sandbox."
-shortDescription: 'files in every place: find, list, read, look at, copy, show'
+shortDescription: 'files in every place: find, list, read, look at, copy, show files and pictures'
 baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]
 preloadOnWidgetTypes: [AttachedFiles]
 description: >-
   Reading files the owner means and handing them on: find, list, read (PDFs, totals over several documents), look at
-  pictures, copy between places, show as cards — own drive, library, a World's files, a connected Google Drive, any
-  source. Changing our drive (trash, rename, move, folders, versions) is CloudDrive.Management. A Google Doc or Sheet
-  read structured or edited: Agent.Connections.Documents. Computing or building files: Agent.Sandbox.Shell.
+  pictures, copy between places, show as cards or show pictures to the owner (logo candidates to pick from) — own
+  drive, library, a World's files, a connected Google Drive, any source. Changing our drive (trash, rename, move,
+  folders, versions) is CloudDrive.Management. A Google Doc or Sheet read structured or edited:
+  Agent.Connections.Documents. Computing or building files: Agent.Sandbox.Shell.
 whenToolsNotOffered:
   - tools: [editGoogleDoc, editSlides, updateSheetRange, appendSheetRows, createGoogleDocument]
     description: >-
       Reading files the owner means and handing them on: find, list, read (PDFs, totals over several documents), look at
-      pictures, copy between places, show as cards — own drive, library, a World's files, a connected Google Drive, any
-      source. Changing our drive (trash, rename, move, folders, versions) is CloudDrive.Management. A Google Doc or Sheet
-      read structured: Agent.Connections.Documents. Computing or building files: Agent.Sandbox.Shell.
+      pictures, copy between places, show as cards or show pictures to the owner (logo candidates to pick from) — own
+      drive, library, a World's files, a connected Google Drive, any source. Changing our drive (trash, rename, move,
+      folders, versions) is CloudDrive.Management. A Google Doc or Sheet read structured: Agent.Connections.Documents.
+      Computing or building files: Agent.Sandbox.Shell.
 ---
 # Files in every place
 
@@ -26,7 +28,8 @@ a mount ("der Drive-Ordner Vertrieb"): `listFiles drivespaces/<name>` at once, n
 **Tools, never `ls`/`find`/`grep`.** Find by name, topic or content, in every place at once: `findFiles`. By type:
 `{"query": "*.json"}`; all files of a place: `{"in": "drivespaces/<name>", "kinds": ["FILE"]}`. A folder:
 `listFiles`. Content: `readDocument`, several in ONE parallel round; layout or scans
-`viewDocumentPages`; pictures `viewImages`. Copy: `copyFiles`. The result for the owner: `showFiles`.
+`viewDocumentPages`; pictures `viewImages`. Copy: `copyFiles`. The result for the owner: `showFiles`, pictures
+`showImages`.
 One `findFiles`, then act; search again only with another term.
 
 **Several files named at once** ("Rahmenvertrag, Preisblatt 2027 und Angebot"): one `findFiles` per name, all in ONE
@@ -54,6 +57,15 @@ them with `searchWorkspaceFiles` (load Agent.Sandbox.Shell), never `findFiles`.
 fields, converting, decks, PDFs. A mount file lies below `drivespaces/<name>/`; "not local" → `drive get <path>`.
 Several files of a connected drive (`external/<id>`, a Google Drive mount) in ONE call: `readDocuments` with all their
 references, then compute from that answer; the sandbox does not reach a connected drive (no `drive get`/`drive pin`).
+
+**Pictures: who sees them.** `viewImages` shows pictures to YOU only — the owner sees nothing, so never say you
+showed them. "Show it here", "zeig mir das Logo", pictures to choose from → `showImages` with their references: up to 4
+large, the rest behind "more", a short caption each (`captions`, in the order of `files`). For a choice ("which logo?")
+add `"selection": "one"` (or `many`) and a `name` (`logo-candidates`), ask in one line and end your turn; the pick
+arrives as `ImageGallery logo-candidates: the operator picked A (drive/812)` — use that reference. A website's logo or
+a picture from a page: save it into the own drive first, then `showImages` the saved file. An SVG (or TIFF) has no
+preview in the gallery: show it with `showFiles`. A picture of a connected drive: `copyFiles` into the own drive, then
+`showImages` the copy.
 
 **Pictures of a connected drive** (photos for slides, a deck, a collage): look at them with `viewImages` by their
 `external/<id>` (a few per call) and choose. The sandbox and the deck tools do not reach a connected drive: copy the

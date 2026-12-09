@@ -10,6 +10,7 @@ import { useFilePictureUrl } from "../_shared/file-preview-source";
 import {
   buildImageGalleryDeclineSentence,
   buildImageGalleryPickSentence,
+  IMAGE_GALLERY_LARGE_VISIBLE_FILES,
   type ImageGalleryFile,
   type ImageGalleryPayload,
 } from "./shared/image-gallery-payload";
@@ -30,11 +31,14 @@ const ImageGalleryTile = ({
   isSelectable,
   isSelected,
   isDisabled,
+  isLarge,
   onToggle,
   onEnlarge,
   testId,
 }: {
   file: ImageGalleryFile;
+  /** A tile of the `large` layout: the PREVIEW picture, wider than tall */
+  isLarge: boolean;
   isSelectable: boolean;
   isSelected: boolean;
   isDisabled: boolean;
@@ -42,7 +46,7 @@ const ImageGalleryTile = ({
   onEnlarge: () => void;
   testId: string;
 }) => {
-  const picture = useFilePictureUrl(file.reference, "THUMBNAIL");
+  const picture = useFilePictureUrl(file.reference, isLarge ? "PREVIEW" : "THUMBNAIL");
   const enlargeLabel = translateText("Enlarge picture %letter%", { letter: file.letter });
   return (
     <div
@@ -50,7 +54,7 @@ const ImageGalleryTile = ({
       data-testid={`${testId}-tile-${file.letter}`}
       data-selected={isSelected ? "true" : undefined}
     >
-      <button type="button" className={styles.picture} onClick={onEnlarge} aria-label={enlargeLabel} title={file.reference}>
+      <button type="button" className={classNames(styles.picture, isLarge && styles.pictureLarge)} onClick={onEnlarge} aria-label={enlargeLabel} title={file.reference}>
         {picture.url !== null ? (
           <img src={picture.url} alt={file.label ?? file.reference} loading="lazy" />
         ) : (
@@ -103,7 +107,8 @@ const ImageGalleryTile = ({
 
 /**
  * The gallery itself, in the message and in the canvas: lettered tiles, the file viewer (`FileViewer`) over the page
- * for an enlarged picture, and with `selection` `one` or
+ * for an enlarged picture, the `large` layout in the message (the first four pictures large, a "more" tile with the
+ * count of the rest that shows them all), and with `selection` `one` or
  * `many` the pick. The pick and the decline post a FRONTEND_WIDGET_CLICK signal (`injectSignal`) whose sentence is the
  * stored contract of `image-gallery-widget-contract.json`; the gallery locks once the host confirms the send and shows
  * what was picked in its place.
@@ -114,7 +119,13 @@ export const ImageGallery = ({ gallery, interactive, surface, testId }: ImageGal
   const [lightboxPosition, setLightboxPosition] = useState<number | null>(null);
   const [sentAnswer, setSentAnswer] = useState<{ kind: "picked" | "declined"; letters: string[] } | null>(null);
   const [pending, setPending] = useState(false);
+  const [showsAllPictures, setShowsAllPictures] = useState(false);
   const pendingRef = useRef(false);
+
+  const isLargeLayout = gallery.layout === "large" && surface === "inline";
+  const visibleFiles =
+    isLargeLayout && !showsAllPictures ? gallery.files.slice(0, IMAGE_GALLERY_LARGE_VISIBLE_FILES) : gallery.files;
+  const hiddenPictureCount = gallery.files.length - visibleFiles.length;
 
   const isSelectable = gallery.selection !== "none";
   const isLocked = sentAnswer !== null;
@@ -149,7 +160,15 @@ export const ImageGallery = ({ gallery, interactive, surface, testId }: ImageGal
     }
   };
 
-  const columnsClass = surface === "canvas" ? styles.gridCanvas : gallery.files.length <= 2 ? styles.gridTwo : styles.gridInline;
+  const columnsClass = isLargeLayout
+    ? gallery.files.length === 1
+      ? styles.gridOne
+      : styles.gridTwo
+    : surface === "canvas"
+      ? styles.gridCanvas
+      : gallery.files.length <= 2
+        ? styles.gridTwo
+        : styles.gridInline;
 
   return (
     <div className={classNames(styles.gallery, surface === "canvas" && styles.galleryCanvas)} data-testid={testId}>
@@ -159,19 +178,34 @@ export const ImageGallery = ({ gallery, interactive, surface, testId }: ImageGal
         </Text>
       )}
       <div className={classNames(styles.grid, columnsClass)} role="list">
-        {gallery.files.map((file, position) => (
+        {visibleFiles.map((file, position) => (
           <div role="listitem" key={file.reference}>
             <ImageGalleryTile
               file={file}
               isSelectable={isSelectable && !isLocked}
               isSelected={(sentAnswer?.letters ?? selectedLetters).includes(file.letter)}
               isDisabled={isDisabled}
+              isLarge={isLargeLayout}
               onToggle={() => toggle(file.letter)}
               onEnlarge={() => setLightboxPosition(position)}
               testId={testId}
             />
           </div>
         ))}
+        {hiddenPictureCount > 0 && (
+          <div role="listitem">
+            <button
+              type="button"
+              className={styles.more}
+              onClick={() => setShowsAllPictures(true)}
+              data-testid={`${testId}-more`}
+            >
+              <Text role="body" weight="medium" replacements={{ count: hiddenPictureCount }}>
+                {textKey("+%count% more")}
+              </Text>
+            </button>
+          </div>
+        )}
       </div>
       <div aria-live="polite">
         {sentAnswer !== null ? (

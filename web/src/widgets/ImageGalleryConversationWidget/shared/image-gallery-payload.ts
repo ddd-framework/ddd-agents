@@ -7,6 +7,12 @@ export type ImageGallerySelection = "none" | "one" | "many";
 
 export type ImageGalleryDisplay = "inline" | "canvas";
 
+/** `large`: the first {@link IMAGE_GALLERY_LARGE_VISIBLE_FILES} pictures large, a "more" tile that shows the rest. */
+export type ImageGalleryLayout = "large";
+
+/** How many pictures the `large` layout shows before its "more" tile (`ImageGalleryConversationWidget::LARGE_VISIBLE_FILES`). */
+export const IMAGE_GALLERY_LARGE_VISIBLE_FILES = 4;
+
 export interface ImageGalleryFile {
   /** `<source>/<id>`: the file, never a URL */
   reference: string;
@@ -22,6 +28,8 @@ export interface ImageGalleryPayload {
   name?: string;
   selection: ImageGallerySelection;
   display?: ImageGalleryDisplay;
+  /** `large` (written by the tool `showImages`): four pictures large, the rest behind "more"; absent = tiles */
+  layout?: ImageGalleryLayout;
   files: ImageGalleryFile[];
 }
 
@@ -76,11 +84,13 @@ export const parseImageGalleryPayload = (raw: string): ImageGalleryPayload | nul
   const display: ImageGalleryDisplay | undefined =
     fields.display === "inline" || fields.display === "canvas" ? fields.display : undefined;
   const name = readText(fields.name);
+  const layout: ImageGalleryLayout | undefined = fields.layout === "large" ? "large" : undefined;
   return {
     title: readText(fields.title),
     name: name !== undefined && GALLERY_NAME_PATTERN.test(name) ? name : undefined,
     selection,
     display,
+    layout,
     files,
   };
 };

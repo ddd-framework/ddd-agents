@@ -52,7 +52,7 @@ class AgentFilesMCPPackageTest extends UnitTestCase
             $toolNames[] = $toolDocumentation->name;
         }
         sort($toolNames);
-        self::assertSame(['copyFiles', 'findFiles', 'listFiles', 'readDocument', 'readDocuments', 'showFiles', 'viewDocumentPages', 'viewImages'], $toolNames);
+        self::assertSame(['copyFiles', 'findFiles', 'listFiles', 'readDocument', 'readDocuments', 'showFiles', 'showImages', 'viewDocumentPages', 'viewImages'], $toolNames);
         self::assertSame('agent.files', $packageDocumentation->name);
         self::assertStringNotContainsString('array<', (string)json_encode($packageDocumentation->toObject(forPersistence: false)));
     }

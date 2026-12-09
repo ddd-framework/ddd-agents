@@ -15,7 +15,7 @@ Contents: [the two tool packages](#the-two-tool-packages) · [the ports a store 
 
 | Skill (package id, class) | Tools | What it is |
 |---|---|---|
-| `Agent.Files` (`agent.files`, `AgentFilesMCPPackage`) | `findFiles`, `listFiles`, `readDocument`, `readDocuments`, `viewDocumentPages`, `viewImages`, `copyFiles`, `showFiles` | the base of the file area: every place at once (own drive, mounted spaces, connected drives, file sources); available as soon as a drive store or a file source is installed (`isAvailable()`) |
+| `Agent.Files` (`agent.files`, `AgentFilesMCPPackage`) | `findFiles`, `listFiles`, `readDocument`, `readDocuments`, `viewDocumentPages`, `viewImages` (the model only), `copyFiles`, `showFiles`, `showImages` (pictures for the owner, `ImageGallery`) | the base of the file area: every place at once (own drive, mounted spaces, connected drives, file sources); available as soon as a drive store or a file source is installed (`isAvailable()`) |
 | `Agent.Connections.Files` (`agent.connections.files`, `AgentConnectionsFilesMCPPackage`) | `createFile`, `renameFile`, `moveItem`, `trashDriveItem` | the writes on a connected drive no base tool covers, each through the connection gate |
 | `Agent.Connections.Documents` (`agent.connections.documents`, `AgentConnectionsDocumentsMCPPackage`) | `readGoogleDoc`, `editGoogleDoc`, `describeSpreadsheet`, `readSheetRange`, `updateSheetRange`, `appendSheetRows`, `readSlides`, `editSlides`, `listGoogleComments`, `commentOnGoogleFile`, `replyToGoogleComment`, `resolveGoogleComment`, `createGoogleDocument` | native Google documents read structured or edited |
 

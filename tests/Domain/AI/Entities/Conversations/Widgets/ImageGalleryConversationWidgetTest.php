@@ -33,6 +33,15 @@ class ImageGalleryConversationWidgetTest extends UnitTestCase
         return ImageGalleryConversationWidget::fromWidgetBlock($widgetBlock);
     }
 
+    public function testTheLargeLayoutOfShowImagesIsRestoredFromItsBlockAndWrittenAgain(): void
+    {
+        $imageGallery = self::buildGalleryOfBlock(self::readContract()['exampleBlocks'][3]);
+        self::assertSame(ImageGalleryConversationWidget::LAYOUT_LARGE, $imageGallery->layout);
+        self::assertCount(5, $imageGallery->files);
+        self::assertStringContainsString('"selection":"one","layout":"large","files":', $imageGallery->buildWidgetBlock());
+        self::assertStringNotContainsString('"layout"', (new ImageGalleryConversationWidget())->buildWidgetBlock(), 'a gallery without the layout writes none');
+    }
+
     public function testEveryContractSentenceIsReadAsTheFixtureSays(): void
     {
         $contract = self::readContract();

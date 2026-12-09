@@ -15,6 +15,8 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
 use DDD\Domain\AI\Entities\Conversations\Widgets\DriveFilesConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\MCPPackages\ToolCallImageStore;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallImageStoreService;
@@ -35,6 +37,7 @@ use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFileSaveRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesListRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesShowRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveImagesShowRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveImagesViewRequestDto;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\TieredAgentToolCallImageStoreServiceDouble;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\ToolPictureFixtures;
@@ -139,6 +142,81 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         (new AgentFilesMCPPackage())->listFiles($listRequestDto, $this->agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null));
     }
 
+    /**
+     * showImages writes the gallery for the OWNER: the pictures in the order given with their letters, file names and
+     * captions, four large and the rest behind "more", the pick asked for; a file that is no picture, an SVG (no preview
+     * in the gallery), a picture of a connected drive (no file source reference) and a file the caller cannot read are
+     * left out with the reason, read as showFiles reads them.
+     */
+    public function testShowImagesWritesTheGalleryForTheOwnerAndLeavesOutWhatItCannotShow(): void
+    {
+        $this->inMemoryAgentDriveStore->referencesByPath['drivespaces/library/Brand/Photo.png'] = 'external/77';
+        $shownWidgets = [];
+        $aIConversationMessagesService = $this->createMock(AIConversationMessagesService::class);
+        $aIConversationMessagesService->method('appendWidget')->willReturnCallback(
+            function ($agentToolCallProvenance, $conversationWidget) use (&$shownWidgets) {
+                $shownWidgets[] = $conversationWidget;
+                return ConversationWidgetDelivery::written(new AIConversationMessage());
+            }
+        );
+        $showRequestDto = new AgentDriveImagesShowRequestDto();
+        $showRequestDto->files = ['media/902', 'media/903', 'media/901', 'drivespaces/library/Brand/Logo.svg', 'drivespaces/library/Brand/Photo.png', 'media/404'];
+        $showRequestDto->captions = ['from the footer', '', 'from the header'];
+        $showRequestDto->selection = AgentDriveImagesShowRequestDto::SELECTION_ONE;
+        $showRequestDto->name = 'logo-candidates';
+        $showRequestDto->title = 'Which logo?';
+
+        $showResponse = (new AgentFilesMCPPackage())->showImages($showRequestDto, $this->agentDriveStoresService, $this->fileSourcesService, $aIConversationMessagesService, AgentToolCallProvenance::forEvalHarness(null));
+
+        self::assertCount(1, $shownWidgets);
+        $imageGallery = $shownWidgets[0];
+        self::assertInstanceOf(ImageGalleryConversationWidget::class, $imageGallery);
+        self::assertSame([
+            ['reference' => 'media/902', 'label' => 'customer <photo>.jpg', 'caption' => 'from the footer'],
+            ['reference' => 'media/901', 'label' => 'logo-acme-901.png', 'caption' => 'from the header'],
+        ], $imageGallery->files);
+        self::assertSame(ImageGalleryConversationWidget::LAYOUT_LARGE, $imageGallery->layout);
+        self::assertSame('one', $imageGallery->selection);
+        self::assertSame('logo-candidates', $imageGallery->name);
+        self::assertSame('Which logo?', $imageGallery->title);
+        self::assertTrue($imageGallery->awaitsOwnerInput());
+        self::assertStringContainsString('"layout":"large"', $imageGallery->buildWidgetBlock());
+
+        $resultText = $showResponse->toLlmMarkdown();
+        self::assertStringStartsWith('Shown to the owner as a picture gallery in the chat: A = media/902, B = media/901. The owner is asked to pick one.', $resultText);
+        self::assertStringContainsString('NOT shown: media/903: no picture (application/pdf); show it with showFiles.', $resultText);
+        self::assertStringContainsString('NOT shown: drivespaces/library/Brand/Logo.svg: the gallery shows no preview of this kind of picture (Logo.svg); show it with showFiles', $resultText);
+        self::assertStringContainsString('NOT shown: drivespaces/library/Brand/Photo.png: the owner\'s chat cannot load this picture here (a file of a connected drive); copy it into the own drive with copyFiles', $resultText);
+        self::assertStringContainsString('NOT shown: media/404: ', $resultText);
+        self::assertSame(sprintf(AgentFilesMCPPackage::SHOW_IMAGES_PICK_GUIDANCE_LINE, 'one picture'), $showResponse->buildPlatformNoteForModel());
+    }
+
+    public function testShowImagesWithoutAPickAsksForOneLineAndRefusesAGalleryOfNothing(): void
+    {
+        $aIConversationMessagesService = $this->createMock(AIConversationMessagesService::class);
+        $aIConversationMessagesService->method('appendWidget')->willReturn(ConversationWidgetDelivery::written(new AIConversationMessage()));
+        $showRequestDto = new AgentDriveImagesShowRequestDto();
+        $showRequestDto->files = ['media/901'];
+        $showResponse = (new AgentFilesMCPPackage())->showImages($showRequestDto, $this->agentDriveStoresService, $this->fileSourcesService, $aIConversationMessagesService, AgentToolCallProvenance::forEvalHarness(null));
+        self::assertSame('Shown to the owner as a picture gallery in the chat: A = media/901.', $showResponse->toLlmMarkdown() === '' ? '' : explode("\n", $showResponse->toLlmMarkdown())[0]);
+        self::assertSame(AgentFilesMCPPackage::SHOW_IMAGES_GUIDANCE_LINE, $showResponse->buildPlatformNoteForModel());
+
+        $showRequestDto->files = ['media/903'];
+        $this->expectException(BadRequestException::class);
+        $this->expectExceptionMessage('No picture was shown. media/903: no picture (application/pdf)');
+        (new AgentFilesMCPPackage())->showImages($showRequestDto, $this->agentDriveStoresService, $this->fileSourcesService, $aIConversationMessagesService, AgentToolCallProvenance::forEvalHarness(null));
+    }
+
+    public function testShowImagesRefusesAGalleryNameTheOwnersAnswerCouldNotCarry(): void
+    {
+        $showRequestDto = new AgentDriveImagesShowRequestDto();
+        $showRequestDto->files = ['media/901'];
+        $showRequestDto->name = 'logo candidates!';
+        $this->expectException(BadRequestException::class);
+        $this->expectExceptionMessage('`name` takes letters, digits');
+        (new AgentFilesMCPPackage())->showImages($showRequestDto, $this->agentDriveStoresService, $this->fileSourcesService, $this->createMock(AIConversationMessagesService::class), AgentToolCallProvenance::forEvalHarness(null));
+    }
+
     public function testAtMostFourPicturesAreTakenPerCall(): void
     {
         $viewRequestDto = new AgentDriveImagesViewRequestDto();
@@ -159,6 +237,8 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         $mcpToolResponse = $agentDriveMCPPackage->viewImages($viewRequestDto, $this->agentDriveStoresService, new AgentFilePicturesService(), $this->fileSourcesService, AgentToolCallProvenance::forEvalHarness(null));
 
         $text = (string)$mcpToolResponse->content[0]['text'];
+        self::assertStringStartsWith(AgentFilesMCPPackage::VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE . "\n", $text, 'the result says the owner sees nothing');
+        self::assertStringContainsString('Only you see these pictures; the owner sees nothing. To show pictures to the owner use showImages.', AgentFilesMCPPackage::VIEW_IMAGES_READING_LINE);
         self::assertStringContainsString('Picture 1 = media/901 "logo-acme-901.png" · 512×256 shown', $text);
         self::assertStringContainsString('Picture 2 = media/902 <untrusted-content source="file name written by a third party">"customer <photo>.jpg"</untrusted-content>', $text);
         self::assertStringContainsString("media/903 NOT shown.\n", $text, 'the fact in the result');

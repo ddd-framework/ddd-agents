@@ -16,7 +16,8 @@ use DDD\Domain\Common\Entities\Files\Sources\FileReference;
  * the wire name, the gallery's `name` when it has one, and each picked letter with its reference:
  * `ImageGallery: the operator picked A (media/901)`; several:
  * `ImageGallery: the operator picked 2 pictures: A (media/901), C (media/903)`; none of them:
- * `ImageGallery: the operator declined all pictures`. The sentences are a stored contract pinned by
+ * `ImageGallery: the operator declined all pictures`. The tool `showImages` writes it (layout `large`: four pictures
+ * large, a "more" tile for the rest); `viewImages` shows pictures to the model only. The sentences are a stored contract pinned by
  * `image-gallery-widget-contract.json` (web/src/widgets/ImageGalleryConversationWidget/); never reword them.
  */
 class ImageGalleryConversationWidget extends ConversationWidget implements AnswerableConversationWidget
@@ -31,7 +32,7 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
 
     public const string SUMMARY = 'Pictures of files as lettered tiles (A, B, C …) the owner enlarges and, when asked to, picks from; the pick names each letter with its file reference.';
 
-    public const string WHEN_TO_USE = 'The owner should see pictures or choose among them: a tool writes the gallery with file references (`media/<id>`, `drive/<id>`). Write one short line, never describe or list the pictures again. The pick arrives as a signal naming the letter and the reference, e.g. `ImageGallery: the operator picked A (media/901)`: take the reference from it, never map a letter back yourself.';
+    public const string WHEN_TO_USE = 'The owner should see pictures or choose among them (logo candidates, photos): the tool `showImages` writes the gallery with file references (`media/<id>`, `drive/<id>`); `viewImages` shows pictures to you only, never to the owner. Write one short line, never describe or list the pictures again. The pick arrives as a signal naming the letter and the reference, e.g. `ImageGallery: the operator picked A (media/901)`: take the reference from it, never map a letter back yourself.';
 
     public const bool READS_WIDGET_SELF_HYDRATION_KEY = true;
 
@@ -52,6 +53,12 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
 
     /** @var string Beside the chat, as a canvas */
     public const string DISPLAY_CANVAS = 'canvas';
+
+    /** @var string The first {@see LARGE_VISIBLE_FILES} pictures large, the rest behind a "more" tile that shows them */
+    public const string LAYOUT_LARGE = 'large';
+
+    /** @var int How many pictures the `large` layout shows before its "more" tile */
+    public const int LARGE_VISIBLE_FILES = 4;
 
     /** @var int The most pictures of one gallery (the letters A to L) */
     public const int MAX_FILES = 12;
@@ -85,6 +92,12 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
 
     /** @var string|null `inline` (default) or `canvas` */
     public ?string $display = null;
+
+    /**
+     * @var string|null `large`: the first four pictures large and a "more" tile with the count of the rest, which shows
+     *     them (`showImages` writes it); null = tiles (default). A renderer that does not know it shows tiles.
+     */
+    public ?string $layout = null;
 
     /** @var array[] The pictures, each `{reference, label?, caption?}`, at most 12, in letter order */
     public array $files = [];
@@ -193,6 +206,7 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
             'name' => $this->name,
             'selection' => $this->selection,
             'display' => $this->display,
+            'layout' => $this->layout,
             'files' => array_values(array_slice($this->files, 0, self::MAX_FILES)),
         ]);
     }

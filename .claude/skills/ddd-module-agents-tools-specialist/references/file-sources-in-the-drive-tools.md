@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the find/view split · how an argument becomes a source file · mail attachments (`mail/<id>`) · `AI.fileSources` · `viewImages` and the picture tiers · a worked flow (find → view → copy → show) with refusals and consent.
+Contents: the find/view split · how an argument becomes a source file · mail attachments (`mail/<id>`) · `AI.fileSources` · `viewImages` and the picture tiers · `showImages` (pictures for the owner) · a worked flow (find → view → copy → show) with refusals and consent.
 
 Since ddd-agents 0.7.0 (needs mgamadeus/ddd ≥ 3.48.0). How a file source of the application (Core port `FileSource`,
 skill `ddd-files-specialist`) reaches the agent, and what a host configures.
@@ -14,7 +14,8 @@ skill `ddd-files-specialist`) reaches the agent, and what a host configures.
 | **Find** files (search, list, filter by the record they belong to) | one tool per source, written by the module or host that owns the source (a media library's search tool, a ticket's attachment list). It answers references `<source>/<id>`. |
 | **Show** a file card | `showFiles` (generic) |
 | **Read** a document | `readDocument`, `viewDocumentPages` (generic) |
-| **Look at** a picture | `viewImages` (generic) |
+| **Look at** a picture (the model only) | `viewImages` (generic) |
+| **Show** pictures to the owner, let the owner pick | `showImages` (generic, writes `ImageGallery`) |
 | **Copy** into a drive | `copyFiles` with the reference as source (generic; the target drive store imports) |
 
 **Why find lives in the host and view in `agent.files`:** finding is project-specific (a media library is searched by
@@ -164,6 +165,29 @@ return [
 ```
 
 An application replaces the file whole; a missing key keeps its default.
+
+## `showImages`: pictures for the owner
+
+`viewImages` hands pictures to the model only: its result line says "Shown to you only; the owner sees nothing of
+these pictures" (`VIEW_IMAGES_SHOWN_TO_YOU_ONLY_LINE`), its reading line (`VIEW_IMAGES_READING_LINE`) points at
+`showImages`. `showImages(files[], captions[], title, selection, name)` writes the package widget `ImageGallery` into
+the conversation (`AIConversationMessagesService::appendWidget()`) with the layout `large` (the first
+`ImageGalleryConversationWidget::LARGE_VISIBLE_FILES` (4) pictures large, a "more" tile with the count of the rest that
+shows them all; on the canvas every picture as a tile), at most 12 pictures (letters A–L), the file name as label and
+the caption of the same position. `selection` `one` / `many` asks the owner to pick (the widget then awaits the owner;
+the pick is the gallery's stored sentence `ImageGallery <name>: the operator picked A (drive/812)`, read by
+`ImageGalleryConversationWidget::readAnswer()`); `name` follows `GALLERY_NAME_PATTERN` or the call is refused, because
+the web and the reader must name the gallery alike.
+
+Each file is read the way `showFiles` reads it — `resolveDrivePath()`, then the store's `findDriveFiles()` under the
+caller's rights (`findDriveFileToShowAsPicture()`); no flow rule asks, since the owner is no model. A file is left out
+with its reason (`NOT shown: …` in the result; the call fails only when nothing is left): a folder, a file that is no
+picture (`AgentPictureFileKinds::isPictureFile()`), a picture without a gallery preview (`hasGalleryPreview()`,
+protected: the raster types of `GALLERY_PREVIEW_CONTENT_TYPES` that the file route renders; an SVG, TIFF or camera raw
+file is sent to `showFiles`, whose card offers it), and a file whose reference is no file source reference (a
+connected drive's `external/<id>`: the chat loads pictures through the application's file route only; copy it into the
+own drive first). A host whose file route previews more overrides `hasGalleryPreview()` in a same-path subclass of the
+package. The platform note says what to write next: one short line, or, with a pick, ask and end the turn.
 
 ## `viewImages` and `AgentFilePicturesService`
 

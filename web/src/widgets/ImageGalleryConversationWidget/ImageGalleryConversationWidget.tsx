@@ -16,7 +16,8 @@ export const IMAGE_GALLERY_INLINE_LIMIT = 6;
 
 /**
  * `ImageGallery`: pictures of files by reference as lettered tiles, the file viewer for an enlarged one, and the owner's pick. Inline in the
- * message for a few pictures, in the canvas (`imageGallery`) for many or when the block says `display: "canvas"`.
+ * message for a few pictures, in the canvas (`imageGallery`) for many or when the block says `display: "canvas"`; the
+ * `large` layout (the tool `showImages`) stays in the message with four large pictures and a "more" tile.
  * The pictures come through the host's `FilePreviewSource`; the block never holds a URL.
  *
  * Inert once a newer owner message exists past its host message (the conversation moved on), like the answer pills.
@@ -44,7 +45,7 @@ export const ImageGalleryConversationWidget = (props: PayloadConversationWidgetP
   return (
     <CanvasWidgetSwitch
       display={gallery.display}
-      exceedsInlineLimit={gallery.files.length > IMAGE_GALLERY_INLINE_LIMIT}
+      exceedsInlineLimit={gallery.layout !== "large" && gallery.files.length > IMAGE_GALLERY_INLINE_LIMIT}
       title={gallery.title ?? textKey("Pictures")}
       subtitle={gallery.files.length === 1 ? textKey("1 picture") : textKey("%count% pictures")}
       subtitleReplacements={{ count: gallery.files.length }}

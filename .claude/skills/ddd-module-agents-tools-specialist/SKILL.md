@@ -148,7 +148,7 @@ whole), e.g. `'Demo.Notes' => [DemoNotesMCPPackage::class]`, and write the skill
 
 A file store module (e.g. a cloud drive) implements `DDD\Domain\AI\Services\Drives\AgentDriveStore`; the package's
 `agent.files` tools (skill `Agent.Files`: `findFiles`, `listFiles`, `readDocument`, `readDocuments`,
-`viewDocumentPages`, `viewImages`, `copyFiles`, `showFiles`) and the file card `DriveFiles` reach it through
+`viewDocumentPages`, `viewImages`, `copyFiles`, `showFiles`, `showImages`) and the file card `DriveFiles` reach it through
 `AgentDriveStoresService`, which also resolves file arguments (a path of the own drive, `drivespaces/<name>/…`,
 `drive/<id>`, a resolver's reference such as `external/<id>`). Optional ports beside the store: `AgentDriveFileFinder`
 (`findFiles`), `AgentDriveReferenceResolver` with `AgentConnectionItemReferenceResolver` and
@@ -174,7 +174,7 @@ folders, read-only). `AgentDriveStoresService::findFileSourceReference()` takes 
 source other than `drive`; `/workspace/images/901` and `./images/901` stay paths. `copyFiles` with a reference as
 source copies across stores: the drive store of the target hands the reference to its own import (ddd-clouddrive:
 `DriveImportsService`), which asks the application's `FileFlowPolicyService` (same-path override of the Core class)
-before it reads a byte. `viewImages` shows up to four pictures (references or drive paths) to the model:
+before it reads a byte. `viewImages` shows up to four pictures (references or drive paths) to the model only — the owner sees nothing; `showImages` shows pictures to the OWNER as an `ImageGallery` (four large, "more", captions, an optional pick; SVG and connected-drive pictures refused with the move: [file sources](references/file-sources-in-the-drive-tools.md)). `viewImages`:
 `AgentFilePicturesService` asks the flow rule (target MODEL), renders through `FileSourcesService::renderImagePreview()`
 and keeps the picture in the tool picture store under the store `files` (id `<source>/<id>:<edge>:<fingerprint>`;
 durable only when the rule allows a durable copy). The package's own source `mail` makes every attachment of a

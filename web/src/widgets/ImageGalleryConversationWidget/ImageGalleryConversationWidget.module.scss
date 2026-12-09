@@ -19,6 +19,11 @@
   gap: $x1_5;
 }
 
+.gridOne {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 32rem;
+}
+
 .gridTwo {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -67,6 +72,33 @@
   &:focus-visible {
     outline: 2px solid var(--agents-fg-cta);
     outline-offset: -2px;
+  }
+}
+
+.pictureLarge {
+  aspect-ratio: 4 / 3;
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 6rem;
+  padding: $x1;
+  border: 1px dashed var(--agents-brd-gl);
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--agents-fg-cta);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: 2px;
   }
 }
 
