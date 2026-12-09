@@ -170,6 +170,12 @@ switches the package's canvas chrome off with `AgentsEnvironment.canvasLayout` (
 table in the package's web README, "A host that frames the canvas itself"). Trap: never hide package chrome by CSS on
 the hashed `agents_…` class names.
 
+A host replaces the body of a package canvas with `registerCanvasBodies({ imageGallery: MyGalleryBody })` (`/`); the
+registration overwrites the entry of `canvasBodies` in place. The package's original stays reachable: the frozen map
+`packageCanvasBodies` and `getPackageCanvasBody(canvasId)` (`/renderer`) answer the package's own body whatever was
+registered, and the gallery's body is exported by name as `ImageGalleryCanvasBody` (`/renderer`; not `/widgets`, which loads without window), so a host body can
+wrap the package's (`<MyFrame><ImageGalleryCanvasBody {...props} /></MyFrame>`) instead of copying it.
+
 ## Times in the chat and the host's look
 
 `AgentChat` shows when what was written only with `messageTimes` (`"turns"` | `"everyMessage"`; rules in the package's

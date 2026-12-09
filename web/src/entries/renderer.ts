@@ -54,7 +54,16 @@ export {
   type SplitComposerWidgetFencesResult,
 } from "../renderer/composer-widget-fence";
 export * from "../renderer/canvas/canvas-state";
-export { canvasBodies, canvasFeatureFlagOf, type CanvasBodyProps } from "../renderer/canvas/canvasBodies";
+export {
+  canvasBodies,
+  canvasFeatureFlagOf,
+  getPackageCanvasBody,
+  packageCanvasBodies,
+  type CanvasBodyProps,
+} from "../renderer/canvas/canvasBodies";
+// The gallery's canvas body by name, for a host that wraps or replaces it (`registerCanvasBodies({ imageGallery: … })`).
+// Here, not in `/widgets`: a canvas body reads the canvas store, and `/widgets` loads without window.
+export { ImageGalleryCanvasBody } from "../widgets/ImageGalleryConversationWidget/ImageGalleryCanvasBody";
 // The entity an `openEntity` action opens, for a host's own `onOpenEntity` of the composed-view renderer.
 export {
   readOpenEntityActionTarget,

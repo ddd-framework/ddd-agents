@@ -39,6 +39,9 @@
   the constants keep their names and hold the defaults. `WebSearchHitListFilters::fromToolArguments()` takes the hit
   ceiling as an optional last argument. The web client applies up to 20 screen filters and a drive files card up to
   100 references.
+- **Added (web): the package's canvas bodies stay reachable.** `/renderer` exports `ImageGalleryCanvasBody`, the frozen
+  map `packageCanvasBodies` and `getPackageCanvasBody(canvasId)`: a host that replaces a package body with
+  `registerCanvasBodies` can still wrap the original.
 - **Removed:** `FilesAgentConnectionAdapter::readFile()` and its Google implementation (no caller; reading a connected
   drive's file goes through `readDocument` / the drive content reader). A host adapter that implements it keeps an
   unused method.
