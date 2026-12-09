@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.46.2
 
 - fix(connections): the agent's answer read along in another person's conversation of a chat thread
   (`AgentConnectionInboundService::injectReadAlongSignal()`) is written past the rights of the account whose turn
