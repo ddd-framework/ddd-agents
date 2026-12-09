@@ -101,7 +101,7 @@ return [
         'chatPostMaxFiles' => 20,
         // bytes of all files of one chat post together
         'chatPostMaxTotalBytes' => 104_857_600,
-        // bytes of one IMAP message the mail reader fetches (attachments beyond are cut)
+        // bytes of one IMAP message the mail reader fetches (attachments beyond are cut; 64 KB … 50 MB)
         'imapMessageMaxBytes' => 10_485_760,
         // files of one Slack message that are taken; every further file is a WARNING of the issues log
         'slackMaxFilesPerMessage' => 10,

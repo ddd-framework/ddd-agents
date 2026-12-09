@@ -64,6 +64,7 @@ is removed. No schema change.
 | `DriveFilesConversationWidget::DEFAULT_MAX_FILES_PER_CARD` | src/Domain/AI/Entities/Conversations/Widgets/DriveFilesConversationWidget.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
 | `DriveFilesConversationWidget::getMaxFilesPerCard()` | src/Domain/AI/Entities/Conversations/Widgets/DriveFilesConversationWidget.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
 | `ImageGalleryCanvasBody` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/interaction-contracts.md |
+| `ImapClient::MAXIMUM_MESSAGE_BYTES_CEILING` | src/Domain/AI/Services/Connections/Adapters/Imap/ImapClient.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
 | `ImapClient::MESSAGE_FETCH_OVERHEAD_BYTES` | src/Domain/AI/Services/Connections/Adapters/Imap/ImapClient.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
 | `ImapClient::getMaximumMessageBytes()` | src/Domain/AI/Services/Connections/Adapters/Imap/ImapClient.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
 | `RunSettings::getMaxStepsPerTurnCeiling()` | src/Domain/AI/Entities/Conversations/Messages/RunSettings.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
@@ -80,7 +81,7 @@ after the rebase onto 0.40.2. `CHANGELOG.md`: only `## Unreleased` changed; the 
 
 - Review of the change:
   - Limits: every new key is read through `AgentLimitSettings` (`Config::getSetting()`, per key, never an environment
-    variable) and bounded (minimum 1, 0 for `minSecondsBetweenFirings`, 64 KB for the IMAP message; ceilings: 12
+    variable) and bounded (minimum 1, 0 for `minSecondsBetweenFirings`, 64 KB … 50 MB for the IMAP message; ceilings: 12
     pictures = the executor's flood guard, a contract test keeps both equal; 100 files per card and 50 calendars = what
     the web widgets render; 20 screen filters; screen pictures within the tool picture decoder's 5 MB / 20 MP; OCR pages
     within `maxExtractedPages`; SVG edge 16 … 4096 and below Core's own `maxEdgePixels`).
@@ -90,8 +91,10 @@ after the rebase onto 0.40.2. `CHANGELOG.md`: only `## Unreleased` changed; the 
   - No Core guard became a setting: the tool picture decoder, `SafeXml`, `ArchiveInspector`, `IsolatedProcess`,
     `ContainedPath`, the IMAP answer cap (`ImapClient::MAXIMUM_RESPONSE_BYTES`) and the MIME nesting and part caps stay
     constants; only the message fetch size moved, its frame bounded by `ImapClient::MESSAGE_FETCH_OVERHEAD_BYTES`.
-    Open for the owner: `imapMessageMaxBytes` has a floor but no ceiling, so a host can let one mail fill a worker's
-    memory; a ceiling (e.g. 50 MB) would be a design choice, not a defect.
+    Found: `imapMessageMaxBytes` had a floor but no ceiling, so a host could let one mail fill a worker's memory.
+    Decided and fixed (`fix(connections)`): at most 50 MB (`ImapClient::MAXIMUM_MESSAGE_BYTES_CEILING`); test
+    `AgentLimitSettingsTest::testTheImapMessageSizeStaysWithinItsCeilingWhateverTheHostSets()` (a host file of 1 GB
+    reads 50 MB).
   - `driveShareRoles`: `readStringList()` with the allowed list `RELEASE_ROLES`; a value outside it is dropped, a list
     that keeps nothing falls back to the default; `organizer` / `owner` never reach a grant. Narrows only.
   - SVG: the bytes reach only Core's `SvgRasterizer::rasterizeToPng()` (sanitised inside Core); the package never

@@ -34,7 +34,7 @@ Defaults changed in 0.41.0 are marked with the old value.
 | `AI.documents.textFileExtensions` | `txt, text, md, markdown, csv, tsv, json, xml, html, htm, log, yaml, yml, ini, rtf, tex, srt, vtt` | letters and digits | `AgentDocumentSettings::$textFileExtensions` |
 | `AI.agentConnections.operationLimits.chatPostMaxFiles` | **20** (was 10) | ≥ 1 | `AgentConnectionChatPostFilesService::getMaximumFiles()` |
 | `AI.agentConnections.operationLimits.chatPostMaxTotalBytes` | 104,857,600 (100 MB) | ≥ 1 | `AgentConnectionChatPostFilesService::getMaximumTotalBytes()` |
-| `AI.agentConnections.operationLimits.imapMessageMaxBytes` | **10,485,760** (was 2,000,000) | ≥ 64 KB | `ImapClient::getMaximumMessageBytes()` |
+| `AI.agentConnections.operationLimits.imapMessageMaxBytes` | **10,485,760** (was 2,000,000) | 64 KB … 50 MB (`ImapClient::MAXIMUM_MESSAGE_BYTES_CEILING`) | `ImapClient::getMaximumMessageBytes()` |
 | `AI.agentConnections.operationLimits.slackMaxFilesPerMessage` | 10 | ≥ 1 | `SlackAgentConnectionAdapter::getMaximumFilesPerMessage()` |
 | `AI.agentConnections.operationLimits.driveCopyMaxParts` | 50 | ≥ 1 | `AgentConnectionDriveStepsService::getMaximumCopyParts()` |
 | `AI.agentConnections.operationLimits.driveCopyMaxPartBytes` | 104,857,600 (100 MB) | ≥ 1 | `AgentConnectionDriveStepsService::getMaximumDownloadBytes()` |

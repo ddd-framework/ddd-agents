@@ -129,6 +129,35 @@ class AgentLimitSettingsTest extends TestCase
         self::assertSame(12, AgentFileSourceSettings::fromConfigNode(['viewImages' => ['maxPerCall' => 99]])->maxViewedImagesPerCall);
     }
 
+    public function testTheImapMessageSizeStaysWithinItsCeilingWhateverTheHostSets(): void
+    {
+        $imapClient = (new \ReflectionClass(ImapClient::class))->newInstanceWithoutConstructor();
+        self::assertSame(52_428_800, ImapClient::MAXIMUM_MESSAGE_BYTES_CEILING);
+        $hostConfigRootDirectory = sys_get_temp_dir() . '/agent-limit-settings-' . bin2hex(random_bytes(6));
+        $applicationRootDirectoriesProperty = new \ReflectionProperty(Config::class, 'appRootDirectories');
+        $applicationRootDirectoriesBefore = $applicationRootDirectoriesProperty->getValue();
+        try {
+            foreach (['1_073_741_824' => ImapClient::MAXIMUM_MESSAGE_BYTES_CEILING, '20_971_520' => 20_971_520, '1_000' => 65_536] as $hostValue => $expectedBytes) {
+                $settingDirectory = $hostConfigRootDirectory . '/' . md5((string)$hostValue);
+                mkdir($settingDirectory . '/AI', 0700, true);
+                file_put_contents($settingDirectory . '/AI/agentConnections.php', "<?php\nreturn ['operationLimits' => ['imapMessageMaxBytes' => " . $hostValue . "]];\n");
+                $applicationRootDirectoriesProperty->setValue(null, [$settingDirectory, ...$applicationRootDirectoriesBefore]);
+                self::assertSame($expectedBytes, $imapClient->getMaximumMessageBytes(), 'a host value of ' . $hostValue . ' bytes');
+            }
+        } finally {
+            $applicationRootDirectoriesProperty->setValue(null, $applicationRootDirectoriesBefore);
+            foreach (glob($hostConfigRootDirectory . '/*/AI/agentConnections.php') ?: [] as $settingFile) {
+                unlink($settingFile);
+                rmdir(dirname($settingFile));
+                rmdir(dirname($settingFile, 2));
+            }
+            if (is_dir($hostConfigRootDirectory)) {
+                rmdir($hostConfigRootDirectory);
+            }
+        }
+        self::assertSame(10_485_760, $imapClient->getMaximumMessageBytes(), 'the package default once the host file is gone');
+    }
+
     public function testAnIntegerSettingIsBoundedAndFallsBackOnAWrongType(): void
     {
         ScriptedAgentLimitSettings::$scriptedValuesByPath = ['a' => 500, 'b' => 0, 'c' => 'seven', 'd' => '15'];

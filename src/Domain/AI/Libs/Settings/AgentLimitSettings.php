@@ -52,7 +52,7 @@ class AgentLimitSettings
     /** @var string Bytes of all files of one chat post together (default 100 MB) */
     public const string CHAT_POST_MAX_TOTAL_BYTES = 'AI.agentConnections.operationLimits.chatPostMaxTotalBytes';
 
-    /** @var string Bytes of one IMAP message the mail reader fetches (default 10 MB) */
+    /** @var string Bytes of one IMAP message the mail reader fetches (default 10 MB, at most 50 MB) */
     public const string IMAP_MESSAGE_MAX_BYTES = 'AI.agentConnections.operationLimits.imapMessageMaxBytes';
 
     /** @var string Files of one Slack message that are taken (default 10); every further file is reported, never silent */

@@ -13,7 +13,7 @@
   `AI.drives.showFiles.maxFilesPerCard` (50, at most 100), `AI.drives.copyFiles.maxItems` (200), `.maxTargets` (10),
   `.maxFolderDepth` (12); `AI.documents.maxOcrPages` (50), `AI.documents.textFileExtensions`;
   `AI.agentConnections.operationLimits.` `chatPostMaxFiles` (20), `chatPostMaxTotalBytes` (100 MB),
-  `imapMessageMaxBytes` (10 MB), `slackMaxFilesPerMessage` (10), `driveCopyMaxParts` (50), `driveCopyMaxPartBytes`
+  `imapMessageMaxBytes` (10 MB, at most 50 MB), `slackMaxFilesPerMessage` (10), `driveCopyMaxParts` (50), `driveCopyMaxPartBytes`
   (100 MB), `driveShareRoles` (`reader`, `commenter`, `writer`, `fileOrganizer`; a subset narrows), `calendarFreeSlotsMaxDays`
   (62), `calendarAgendaMaxCalendars` (20, at most 50); `AI.agentTasks.schedules.` `maxActivePerAgentSpace` (20),
   `maxRecurringCreatedPerDay` (5), `maxCronFiringsPerDay` (4), `minSecondsBetweenFirings` (0),

@@ -38,6 +38,12 @@ class ImapClient
      */
     public const int MAXIMUM_MESSAGE_BYTES = 10_485_760;
 
+    /**
+     * @var int The most bytes of one message read whatever `operationLimits.imapMessageMaxBytes` says (50 MB): the whole
+     *      message is held in the worker's memory
+     */
+    public const int MAXIMUM_MESSAGE_BYTES_CEILING = 52_428_800;
+
     /** @var int What the answer of a message fetch may carry beyond the message itself (the FETCH line, flags, the tag) */
     public const int MESSAGE_FETCH_OVERHEAD_BYTES = 65_536;
 
@@ -233,10 +239,13 @@ class ImapClient
         return $this->readUntilTag($tag, $maximumResponseBytes);
     }
 
-    /** The most bytes of one message read: `AI.agentConnections.operationLimits.imapMessageMaxBytes` */
+    /**
+     * The most bytes of one message read: `AI.agentConnections.operationLimits.imapMessageMaxBytes`, 64 KB …
+     * {@see MAXIMUM_MESSAGE_BYTES_CEILING}
+     */
     public function getMaximumMessageBytes(): int
     {
-        return AgentLimitSettings::readInt(AgentLimitSettings::IMAP_MESSAGE_MAX_BYTES, static::MAXIMUM_MESSAGE_BYTES, 65_536);
+        return AgentLimitSettings::readInt(AgentLimitSettings::IMAP_MESSAGE_MAX_BYTES, static::MAXIMUM_MESSAGE_BYTES, 65_536, static::MAXIMUM_MESSAGE_BYTES_CEILING);
     }
 
     /**
