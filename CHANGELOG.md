@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.42.0
 
 - **Added: the admin conversation views render with the chat's own renderer, read-only, and follow a running turn
   live.** The inspection's tab "Conversation" (`AgentConversationDetailScreen`) and one Slack conversation
