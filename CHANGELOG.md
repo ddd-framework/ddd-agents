@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.41.2
 
 - **Added (web): one icon button of the canvas body beside "…" on the phone canvas's top row.**
   `useCanvasActions(actions, { primaryIconAction })` takes an optional `CanvasPrimaryIconAction` (`icon`, `label`,
