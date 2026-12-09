@@ -35,7 +35,10 @@ class AgentVoiceAIPromptNames
     /** @var string What the voice perceives (only the caller's audio, never a picture of them), after the speech delivery. */
     public const string APP_AI_VOICE_PERCEPTION = 'AI.Voice.Perception';
 
-    /** @var string The rule for words that name groups, the last line of the speech delivery. Placeholder: GERMAN_EXAMPLES. */
+    /**
+     * @var string The rule for words that name groups, after the speech delivery bullets and before the perception.
+     * Placeholder: GERMAN_EXAMPLES.
+     */
     public const string APP_AI_VOICE_GROUP_WORDS = 'AI.Voice.GroupWords';
 
     /** @var string The German examples of the group words rule; left out of a call in another language. */
