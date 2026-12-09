@@ -66,8 +66,8 @@ class AgentConnectionChatPostFilesService extends Service
         return AgentLimitSettings::readInt(AgentLimitSettings::CHAT_POST_MAX_TOTAL_BYTES, static::MAXIMUM_TOTAL_BYTES);
     }
 
-    /** @var string The refusal of a file the flow rule wants confirmed at the upload, not when its post was built */
-    public const string FILE_FLOW_CONSENT_NOW_REQUIRED = '%s needs a yes before it reaches this channel now: post it again, so the owner is asked.';
+    /** @var string The refusal of a file the flow rule wants confirmed at the upload (the shared resolver's line since 0.41.0) */
+    public const string FILE_FLOW_CONSENT_NOW_REQUIRED = AgentConnectionOutgoingFilesService::FILE_FLOW_CONSENT_NOW_REQUIRED;
 
     /** @var string The store name of a chat channel as a target of the flow rule */
     public const string FILE_FLOW_STORE_NAME = 'chat';
@@ -91,23 +91,15 @@ class AgentConnectionChatPostFilesService extends Service
         $chatPostFiles = new AgentConnectionChatPostFiles();
         $totalBytes = 0;
         foreach ($fileArguments as $fileArgument) {
-            try {
-                $fileReference = $this->resolveFileReference($fileArgument, $callProvenance);
-                $fileFacts = $this->getFileSourcesService()->requireFileFacts($fileReference);
-            } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
-                throw new AgentConnectionRefusedException(sprintf('%s cannot be posted: %s', mb_substr($fileArgument, 0, 120), $refusal->getMessage()), previous: $refusal);
-            }
-            if ($fileFacts->sizeBytes !== null && $fileFacts->sizeBytes > $maxFileBytes) {
-                throw new AgentConnectionRefusedException(sprintf('%s is larger than %d MB; it cannot be posted.', $fileArgument, intdiv($maxFileBytes, 1048576)));
-            }
-            $fileFlowDecision = $this->requireFileFlowAllowed($fileFacts, $fileFlowTarget);
-            $totalBytes += (int)($fileFacts->sizeBytes ?? 0);
+            // the shared resolver of chat posts and mails (since 0.41.0)
+            $outgoingFile = $this->getOutgoingFilesService()->resolveFile($fileArgument, $callProvenance, $fileFlowTarget, $maxFileBytes, 'posted');
+            $totalBytes += (int)($outgoingFile->sizeBytes ?? 0);
             $chatPostFile = new AgentConnectionChatPostFile();
-            $chatPostFile->reference = $fileReference->toString();
-            $chatPostFile->name = static::buildPostedFileName($fileFacts->name, $fileReference->id);
-            $chatPostFile->sizeBytes = $fileFacts->sizeBytes;
-            $chatPostFile->contentType = $fileFacts->contentType;
-            $chatPostFile->requiresOwnerConsent = $fileFlowDecision->requiresOwnerConsent;
+            $chatPostFile->reference = $outgoingFile->reference;
+            $chatPostFile->name = $outgoingFile->name;
+            $chatPostFile->sizeBytes = $outgoingFile->sizeBytes;
+            $chatPostFile->contentType = $outgoingFile->contentType;
+            $chatPostFile->requiresOwnerConsent = $outgoingFile->requiresOwnerConsent;
             $chatPostFiles->add($chatPostFile);
         }
         $maximumTotalBytes = $this->getMaximumTotalBytes();
@@ -140,31 +132,19 @@ class AgentConnectionChatPostFilesService extends Service
         $totalBytes = 0;
         $maximumTotalBytes = $this->getMaximumTotalBytes();
         foreach ($chatPost->files?->getElements() ?? [] as $chatPostFile) {
-            try {
-                $fileReference = FileReference::fromString($chatPostFile->reference);
-                $fileFlowDecision = $this->requireFileFlowAllowed($this->getFileSourcesService()->requireFileFacts($fileReference), $fileFlowTarget);
-                // the rule wants a yes now that it did not want when the post was built: that post had none
-                if ($fileFlowDecision->requiresOwnerConsent && !$chatPostFile->requiresOwnerConsent) {
-                    throw new AgentConnectionRefusedException(sprintf(static::FILE_FLOW_CONSENT_NOW_REQUIRED, $chatPostFile->reference));
-                }
-                $fileContent = $this->getFileSourcesService()->readFileContent($fileReference, $this->getMaxFileBytes());
-            } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
-                throw new AgentConnectionRefusedException(sprintf('%s could not be read for the post: %s', $chatPostFile->reference, $refusal->getMessage()), previous: $refusal);
-            }
+            $fileContent = $this->getOutgoingFilesService()->readFile($chatPostFile->reference, $fileFlowTarget, $this->getMaxFileBytes(), $chatPostFile->requiresOwnerConsent, 'posted', 'the post');
             $content = $fileContent->getContent();
             $contentType = (string)($fileContent->fileFacts->contentType ?? 'application/octet-stream');
-            if ($fileFlowDecision->stripsMetadata && $fileContent->fileFacts->isImage()) {
-                $content = $this->getFileSourcesService()->removeImageMetadata($content);
-            }
             $totalBytes += strlen($content);
             if ($totalBytes > $maximumTotalBytes) {
                 throw new AgentConnectionRefusedException('The files are too large together for one post.');
             }
-            $chatUploads->add(AgentConnectionChatUpload::fromNameContentAndType(
+            $chatUpload = AgentConnectionChatUpload::fromNameContentAndType(
                 static::buildPostedFileName($fileContent->fileFacts->name !== '' ? $fileContent->fileFacts->name : $chatPostFile->name, $fileContent->fileFacts->fileReference->id),
                 $content,
                 $contentType
-            ));
+            );
+            $chatUploads->add($chatUpload);
         }
         return $chatUploads;
     }
@@ -183,64 +163,21 @@ class AgentConnectionChatPostFilesService extends Service
         return FileFlowTarget::forStore(static::FILE_FLOW_STORE_NAME, $audience, $agentConnectionInboundService->buildChannelLabel($agentConnectionAddress, $channelId));
     }
 
-    /**
-     * The flow rule's decision for one file into the channel; refused with the rule's reason
-     *
-     * @throws AgentConnectionRefusedException
-     */
-    protected function requireFileFlowAllowed(FileFacts $fileFacts, FileFlowTarget $fileFlowTarget): FileFlowDecision
-    {
-        /** @var FileFlowPolicyService $fileFlowPolicyService */
-        $fileFlowPolicyService = DDDService::instance()->getService(FileFlowPolicyService::class);
-        $fileFlowDecision = $fileFlowPolicyService->decideFileFlow($fileFacts, $fileFlowTarget);
-        if (!$fileFlowDecision->isAllowed) {
-            throw new AgentConnectionRefusedException(sprintf(
-                '%s cannot be posted into %s: %s',
-                $fileFacts->fileReference->toString(),
-                (string)($fileFlowTarget->containerLabel ?? 'this channel'),
-                (string)($fileFlowDecision->refusalReason ?? 'the application\'s file rule refuses it.')
-            ));
-        }
-        return $fileFlowDecision;
-    }
     /** A plain file name (no folder), unsafe characters escaped, at most 255 characters */
     public static function buildPostedFileName(string $fileName, string $fallbackName): string
     {
-        $plainName = trim(basename(str_replace('\\', '/', $fileName)));
-        $plainName = $plainName !== '' && $plainName !== '.' && $plainName !== '..' ? $plainName : $fallbackName;
-        return mb_substr(UnsafeNameCharacters::escapeUnsafeNameCharacters($plainName), 0, 255);
-    }
-
-    /** A file source reference as it is, or a path of the own drive resolved to its file's reference */
-    protected function resolveFileReference(string $fileArgument, AgentToolCallProvenance $callProvenance): FileReference
-    {
-        $fileReference = $this->getFileSourcesService()->findFileReference($fileArgument);
-        if ($fileReference !== null) {
-            return $fileReference;
-        }
-        /** @var AgentDriveStoresService $agentDriveStoresService */
-        $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
-        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveStoresService->findMountsOfCall($callProvenance), $fileArgument, $callProvenance);
-        $agentDriveFile = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath)->findDriveFiles($callProvenance, [$agentDrivePath])->first();
-        if ($agentDriveFile === null || $agentDriveFile->isFolder) {
-            throw new NotFoundException('no such file (a folder cannot be posted).');
-        }
-        $driveFileReference = $this->getFileSourcesService()->findFileReference($agentDriveFile->reference);
-        if ($driveFileReference === null) {
-            throw new BadRequestException('this file has no reference a post can read.');
-        }
-        return $driveFileReference;
+        return AgentConnectionOutgoingFilesService::buildPlainFileName($fileName, $fallbackName);
     }
 
     public function getMaxFileBytes(): int
     {
-        return AgentConnectionsConfiguration::current()->getMailAttachmentMaxBytes();
+        return $this->getOutgoingFilesService()->getMaxFileBytes();
     }
 
-    protected function getFileSourcesService(): FileSourcesService
+    protected function getOutgoingFilesService(): AgentConnectionOutgoingFilesService
     {
-        /** @var FileSourcesService $fileSourcesService */
-        $fileSourcesService = DDDService::instance()->getService(FileSourcesService::class);
-        return $fileSourcesService;
+        /** @var AgentConnectionOutgoingFilesService $agentConnectionOutgoingFilesService */
+        $agentConnectionOutgoingFilesService = DDDService::instance()->getService(AgentConnectionOutgoingFilesService::class);
+        return $agentConnectionOutgoingFilesService;
     }
 }

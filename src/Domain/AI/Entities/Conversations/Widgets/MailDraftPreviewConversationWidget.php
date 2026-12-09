@@ -85,6 +85,21 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
     /** @var string|null The saved draft on the provider's own page (https); SAVED only, null when the provider has none */
     public ?string $draftWebLink = null;
 
+    /** @var string|null The send-as address when it is not the connection's own. Since 0.41.0 */
+    public ?string $fromAddress = null;
+
+    /**
+     * @var array[] The files of the mail, each `{fileName, mimeType?, sizeBytes?, origin, originLabel?, fileReference}`
+     *     (a picture in the text of the signature is left out). Since 0.41.0
+     */
+    public array $attachments = [];
+
+    /** @var string|null The signature appended (its text form); null without one. Since 0.41.0 */
+    public ?string $signatureText = null;
+
+    /** @var string|null The forwarded mail quoted below (its head and text); null for no forward. Since 0.41.0 */
+    public ?string $quotedText = null;
+
     /**
      * The preview of a mail step (`stepArguments->mailDraft`) in `$status`, from the operation's connection and content
      * hash; null for a step without a mail. The one place the gate and the mail tool build the preview: the connection's
@@ -131,7 +146,26 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
         $mailDraftPreviewWidget->subject = $mailDraft->subject;
         $mailDraftPreviewWidget->bodyText = $mailDraft->bodyText;
         $mailDraftPreviewWidget->contentHash = $contentHash;
+        $mailDraftPreviewWidget->fromAddress = $mailDraft->fromAddress;
+        $mailDraftPreviewWidget->signatureText = $mailDraft->signatureText;
+        $mailDraftPreviewWidget->quotedText = $mailDraft->quotedText !== null ? mb_substr($mailDraft->quotedText, 0, 4000) : null;
+        foreach ($mailDraft->attachments?->getAttachedFiles() ?? [] as $draftAttachment) {
+            $mailDraftPreviewWidget->attachments[] = array_filter([
+                'fileName' => $draftAttachment->fileName,
+                'mimeType' => $draftAttachment->mimeType,
+                'sizeBytes' => $draftAttachment->sizeBytes,
+                'origin' => $draftAttachment->origin,
+                'originLabel' => $draftAttachment->originLabel,
+                'fileReference' => $draftAttachment->fileReference,
+            ], [static::class, 'isFilledField']);
+        }
         return $mailDraftPreviewWidget;
+    }
+
+    /** A widget field that carries a value (array_filter callback: no closure) */
+    public static function isFilledField(mixed $value): bool
+    {
+        return $value !== null && $value !== '';
     }
 
     /** The preview as the owner reads it, for the consent decision's dialogue */
@@ -150,6 +184,20 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
         }
         $readableLines[] = 'Subject: ' . $this->subject;
         $readableLines[] = $this->bodyText;
+        if ($this->signatureText !== null) {
+            $readableLines[] = 'Signature: ' . str_replace("
+", ' | ', $this->signatureText);
+        }
+        if ($this->quotedText !== null) {
+            $readableLines[] = 'Forwarded mail below.';
+        }
+        if ($this->attachments !== []) {
+            $fileNames = [];
+            foreach ($this->attachments as $attachment) {
+                $fileNames[] = (string)($attachment['fileName'] ?? '');
+            }
+            $readableLines[] = count($this->attachments) . ' file(s) attached: ' . implode(', ', $fileNames);
+        }
         if ($this->status === self::STATUS_DRAFT) {
             $readableLines[] = 'Under it one send button: it sends exactly this mail to ' . implode(', ', array_merge($this->to, $this->cc, $this->bcc)) . '.';
         }
@@ -187,6 +235,10 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
             'inReplyToSubject' => $this->inReplyToSubject,
             'sentAt' => $this->sentAt,
             'draftWebLink' => $this->draftWebLink,
+            'fromAddress' => $this->fromAddress,
+            'attachments' => $this->attachments === [] ? null : $this->attachments,
+            'signatureText' => $this->signatureText,
+            'quotedText' => $this->quotedText,
         ];
     }
 }

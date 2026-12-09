@@ -166,6 +166,10 @@ export const countAgentConnectionsByStatusGroup = (connections: readonly Pick<Ag
 export const hasAgentConnectionDriveAccess = (connection: Pick<AgentConnectionSummary, "levels" | "status"> | null | undefined): boolean =>
   connection != null && connection.status !== "REVOKED" && parseAgentConnectionLevels(connection.levels).some((entry) => entry.capability === "FILES" && entry.level !== "OFF");
 
+/** The connection reads or writes mail (a level above OFF for MAIL): it has signatures (since 0.41.0). */
+export const hasAgentConnectionMailAccess = (connection: Pick<AgentConnectionSummary, "levels" | "status"> | null | undefined): boolean =>
+  connection != null && connection.status !== "REVOKED" && parseAgentConnectionLevels(connection.levels).some((entry) => entry.capability === "MAIL" && entry.level !== "OFF");
+
 /** The server refused a level whose scopes the provider has not granted (409, `consent_required: CAP at LEVEL`). */
 export const isAgentConnectionConsentRequiredMessage = (message: string | null | undefined): boolean => (message ?? "").startsWith("consent_required:");
 

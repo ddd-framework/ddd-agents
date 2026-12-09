@@ -9,6 +9,7 @@ import { useIsEmailWidgetRender } from "../../../renderer/ConversationWidgetRend
 import { WidgetStatusChip } from "../../_shared/modern";
 import { SnapshotAsOf } from "../../_shared/connections/SnapshotAsOf";
 import { MailDraftPreviewField } from "../MailDraftPreviewField/MailDraftPreviewField";
+import { MailDraftPreviewExtras } from "../MailDraftPreviewExtras/MailDraftPreviewExtras";
 import { MailDraftPreviewHead } from "../MailDraftPreviewHead/MailDraftPreviewHead";
 import type { MailDraftPreviewPayload } from "../mail-draft-preview-payload";
 import styles from "./MailDraftPreviewBody.module.scss";
@@ -60,7 +61,9 @@ export interface MailDraftPreviewBodyProps {
  * The mail itself, as a mail program heads it: the connection's chip (or, in an older block, the From row), the thread
  * a reply answers, To / Cc / Bcc / Subject with the state chip beside them ("Sent" with its moment, "Saved as draft",
  * "Awaiting approval"), a hairline, then the body as markdown (a long body folds with "Show more"). A saved draft ends
- * with the line that nothing was sent and the link to the draft. No button: the caller adds the send or the step's Run
+ * with the line that nothing was sent and the link to the draft. Since 0.41.0 the send-as address (when not the
+ * connection's own), the signature appended once, the forwarded mail and the files follow the body
+ * ({@link MailDraftPreviewExtras}). No button: the caller adds the send or the step's Run
  * and Discard. Inside a step that was discarded, expired, replaced or failed the mail is dimmed (the shell's state).
  */
 export const MailDraftPreviewBody = (props: MailDraftPreviewBodyProps) => {
@@ -79,6 +82,7 @@ export const MailDraftPreviewBody = (props: MailDraftPreviewBodyProps) => {
       <div className={styles.header}>
         <dl className={styles.fields}>
           {connectionName === null && from !== "" ? <MailDraftPreviewField label={textKey("From")} value={from} testId={`${testId}-from`} /> : null}
+          {preview.fromAddress !== null ? <MailDraftPreviewField label={textKey("Send as")} value={preview.fromAddress} testId={`${testId}-send-as`} /> : null}
           <MailDraftPreviewField label={textKey("To")} value={to.join(", ")} testId={`${testId}-to`} />
           {cc.length > 0 ? <MailDraftPreviewField label={textKey("Cc")} value={cc.join(", ")} testId={`${testId}-cc`} /> : null}
           {bcc.length > 0 ? <MailDraftPreviewField label={textKey("Bcc")} value={bcc.join(", ")} testId={`${testId}-bcc`} /> : null}
@@ -128,6 +132,7 @@ export const MailDraftPreviewBody = (props: MailDraftPreviewBodyProps) => {
           ) : null}
         </div>
       ) : null}
+      <MailDraftPreviewExtras preview={preview} testId={testId} />
       {isSaved ? (
         <div className={styles.savedFooter}>
           <Text role="caption" color="var(--agents-fg-light)" testId={`${testId}-saved-note`}>

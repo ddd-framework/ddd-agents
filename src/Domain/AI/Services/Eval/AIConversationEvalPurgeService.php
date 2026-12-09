@@ -9,6 +9,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadMessageModel;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionMailSignatureVersionModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionApprovalRequestModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionActionModel;
@@ -228,6 +229,7 @@ class AIConversationEvalPurgeService extends Service
             ...$this->getAgentGoalStoreService()->getColumnsNotPurgedByEvalPurge(),
             ...$this->getVoiceCallColumnsNotPurged(),
             ...$this->getAgentConnectionColumnsNotPurged(),
+            DBAgentConnectionMailSignatureVersionModel::getTableName() . '.aIConversationId' => 'a signature version is the history of a mailbox setting (append-only, the current version of an address may be one): it keeps the conversation that set it as a reference only',
             "{$conversationTableName}.rootConversationId" => 'inside the tree: the tree expansion follows it',
             "{$conversationTableName}.supervisedConversationId" => 'inside the tree: the tree expansion follows it',
             "{$conversationTableName}.delegatedFromMessageId" => 'inside the tree: the child conversation goes with it',

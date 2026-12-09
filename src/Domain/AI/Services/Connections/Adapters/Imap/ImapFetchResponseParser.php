@@ -197,19 +197,45 @@ class ImapFetchResponseParser
         $mediaType = mb_strtolower(is_string($bodyPart[0]) ? $bodyPart[0] : '');
         $mediaSubtype = mb_strtolower(is_string($bodyPart[1] ?? null) ? $bodyPart[1] : '');
         $fileName = static::readFileName($bodyPart, $mediaType, $mediaSubtype);
+        $mimeType = $mediaType !== '' ? $mediaType . '/' . $mediaSubtype : null;
+        $contentId = is_string($bodyPart[3] ?? null) ? $bodyPart[3] : null;
+        $isInline = AgentConnectionMailAttachment::isInlinePart(static::readDispositionType($bodyPart, $mediaType, $mediaSubtype), $mimeType, $contentId);
+        $attachmentId = $partNumber === '' ? '1' : $partNumber;
+        // since 0.41.0: an unnamed picture in the text and an unnamed mail in the mail are listed under a generated name
+        if ($fileName === '' && ($isInline || $mimeType === 'message/rfc822')) {
+            $envelope = $mimeType === 'message/rfc822' && is_array($bodyPart[7] ?? null) ? $bodyPart[7] : [];
+            $fileName = AgentConnectionMailAttachment::buildGeneratedFileName($attachmentId, $mimeType, is_string($envelope[1] ?? null) ? static::decodeEncodedWords($envelope[1]) : null);
+        }
         if ($fileName === '') {
             return;
         }
         $encodedSize = is_string($bodyPart[6] ?? null) && ctype_digit($bodyPart[6]) ? (int)$bodyPart[6] : null;
         $isBase64 = is_string($bodyPart[5] ?? null) && strcasecmp($bodyPart[5], 'BASE64') === 0;
         $addedAttachment = AgentConnectionMailAttachment::of(
-            $partNumber === '' ? '1' : $partNumber,
+            $attachmentId,
             $fileName,
-            $mediaType !== '' ? $mediaType . '/' . $mediaSubtype : null,
+            $mimeType,
             // the server states the encoded size: base64 carries 3 bytes in 4 characters
             $encodedSize !== null && $isBase64 ? intdiv($encodedSize * 3, 4) : $encodedSize
-        );
+        )->withPlacement($isInline, $contentId);
         $mailAttachments->add($addedAttachment);
+    }
+
+    /** The disposition type of a single part (`inline`, `attachment`), lower case; null without one */
+    protected static function readDispositionType(array $bodyPart, string $mediaType, string $mediaSubtype): ?string
+    {
+        $dispositionIndex = match (true) {
+            $mediaType === 'text' => 9,
+            $mediaType === 'message' && $mediaSubtype === 'rfc822' => 11,
+            default => 8,
+        };
+        $disposition = $bodyPart[$dispositionIndex] ?? null;
+        return is_array($disposition) && is_string($disposition[0] ?? null) ? mb_strtolower($disposition[0]) : null;
+    }
+
+    protected static function decodeEncodedWords(string $value): string
+    {
+        return function_exists('iconv_mime_decode') ? (string)iconv_mime_decode($value, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8') : $value;
     }
 
     /**

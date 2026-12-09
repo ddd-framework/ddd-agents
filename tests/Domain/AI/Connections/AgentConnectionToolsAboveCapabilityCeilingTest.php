@@ -77,7 +77,7 @@ class AgentConnectionToolsAboveCapabilityCeilingTest extends UnitTestCase
 
         self::assertSame([], $this->findOfferedToolNames(AgentConnectionsFilesMCPPackage::class));
         self::assertSame(self::DOCUMENTS_READ_TOOL_NAMES, $this->findOfferedToolNames(AgentConnectionsDocumentsMCPPackage::class));
-        self::assertSame(['searchMail', 'readMailThread', 'draftMail', 'sendMail'], $this->findOfferedToolNames(AgentConnectionsMailMCPPackage::class), 'another capability keeps its tools');
+        self::assertSame(['searchMail', 'readMailThread', 'draftMail', 'sendMail', 'deriveMailSignature', 'proposeMailSignatureDesign', 'setMailSignature'], $this->findOfferedToolNames(AgentConnectionsMailMCPPackage::class), 'another capability keeps its tools');
         self::assertSame(self::DOCUMENTS_READ_TOOL_NAMES, $this->buildSkill(AISkill::AGENT_CONNECTIONS_DOCUMENTS)->getToolNames(), 'the skill\'s tool line names only what is offered');
     }
 

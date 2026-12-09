@@ -25,3 +25,20 @@
   flex-direction: column;
   min-width: 0;
 }
+
+// A picture in the mail's text: muted, after the attached files, with its "In the text" mark.
+.attachmentInline {
+  opacity: 0.72;
+}
+
+.attachmentFacts {
+  display: inline-flex;
+  gap: $x0_5;
+}
+
+.inlineMark {
+  flex: none;
+  padding: 0 $x1;
+  border-radius: $x1;
+  background: var(--agents-bg-surface);
+}

@@ -18,6 +18,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Imap\ImapSmtpAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Libs\JWTPayload;
@@ -137,7 +138,7 @@ class AgentConnectionConnectsService
      *     level to ask for
      * @throws ConflictException a disconnected connection
      */
-    public function startOAuthReconsent(AgentConnection $agentConnection, int $accountId, AgentConnectionLevelRequests $levelRequests): AgentConnectionOAuthStart
+    public function startOAuthReconsent(AgentConnection $agentConnection, int $accountId, AgentConnectionLevelRequests $levelRequests, bool $withMailSignaturePermission = false): AgentConnectionOAuthStart
     {
         if ($agentConnection->status === AgentConnection::STATUS_REVOKED) {
             throw new ConflictException('connection_revoked: a disconnected connection is connected again with a new connect.');
@@ -160,6 +161,10 @@ class AgentConnectionConnectsService
             }
             $this->getAgentConnectionsService()->requireLevelAllowed($agentConnection, $levelRequest->capability, $levelRequest->level);
             $requestedScopes = [...$requestedScopes, ...$oAuthAdapter->getScopesFor($levelRequest->capability, $levelRequest->level)];
+        }
+        // since 0.41.0: the permission to set the Gmail signature, asked only where a signature is set IN Gmail
+        if ($withMailSignaturePermission && $oAuthAdapter instanceof GoogleAgentConnectionAdapter) {
+            $requestedScopes = [...$requestedScopes, ...GoogleAgentConnectionAdapter::MAIL_SIGNATURE_SCOPES];
         }
         $codeVerifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
         $codeChallenge = rtrim(strtr(base64_encode(hash('sha256', $codeVerifier, true)), '+/', '-_'), '=');

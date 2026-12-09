@@ -574,7 +574,12 @@ class AgentConnectionOperationsService
         $stepArguments = $agentConnectionOperation->stepArguments;
         $stepKey = $agentConnectionOperation->capability . ':' . $agentConnectionOperation->operation;
         return match (true) {
-            $stepKey === 'MAIL:SEND' && $adapter instanceof MailAgentConnectionAdapter && $stepArguments->mailDraft !== null => $adapter->sendMail($stepArguments->mailDraft),
+            // a mail with files: the bytes read right now from their sources, under the caller's rights (since 0.41.0)
+            $stepKey === 'MAIL:SEND' && $adapter instanceof MailAgentConnectionAdapter && $stepArguments->mailDraft !== null
+                => $adapter->sendMail(DDDService::instance()->getService(AgentConnectionMailFilesService::class)->attachUploads($stepArguments->mailDraft, $agentConnectionOperation->agentConnection)),
+            // set or revert a mail signature (since 0.41.0)
+            $stepKey === 'MAIL:UPDATE' && $stepArguments->mailSignatureChange !== null
+                => DDDService::instance()->getService(AgentConnectionMailSignatureService::class)->executeChange($agentConnectionOperation),
             $stepKey === 'CALENDAR:CREATE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->createCalendarEvent($stepArguments->calendarEvent),
             $stepKey === 'CALENDAR:UPDATE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->updateCalendarEvent($stepArguments->calendarEvent, $stepArguments->fieldNames),
             $stepKey === 'CALENDAR:DELETE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->cancelCalendarEvent($stepArguments->calendarEvent),
@@ -1734,6 +1739,10 @@ class AgentConnectionOperationsService
         }
         foreach ($mailDraft->getAllRecipients() as $recipient) {
             $requiredParts[] = static::normalizeShownText((string)$recipient);
+        }
+        // a mail with files: the text must name every file it carries (since 0.41.0)
+        foreach ($mailDraft->attachments?->getAttachedFiles() ?? [] as $draftAttachment) {
+            $requiredParts[] = static::normalizeShownText($draftAttachment->fileName);
         }
         $shownContentMessageIndex = null;
         foreach ($messages->getRowsSortedByIndex() as $row) {

@@ -34,4 +34,7 @@ class AdminAgentConnectionOAuthStartPostRequestDto extends RequestDto
     /** @var AgentConnectionLevelRequest[] with `connectionId`: the levels to set once the provider granted their scopes; empty = the connection's current levels above OFF again */
     #[Parameter(in: Parameter::BODY, required: false)]
     public array $requestedLevels = [];
+    /** @var bool with `connectionId` of a Google connection: also ask for the permission to set the Gmail signature (gmail.settings.basic). Since 0.41.0 */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public bool $withMailSignaturePermission = false;
 }

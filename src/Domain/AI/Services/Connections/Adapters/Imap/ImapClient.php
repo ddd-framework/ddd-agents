@@ -104,7 +104,7 @@ class ImapClient
     /** @return array<string, string> lower-case header => value */
     public function fetchHeaders(int $uid): array
     {
-        [, $lines] = $this->command("UID FETCH $uid (BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID AUTHENTICATION-RESULTS)])");
+        [, $lines] = $this->command("UID FETCH $uid (BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID AUTHENTICATION-RESULTS X-AGENT-COMPOSED)])");
         $headers = [];
         $currentName = null;
         foreach ($lines as $line) {

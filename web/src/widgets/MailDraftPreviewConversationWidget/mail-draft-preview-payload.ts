@@ -9,6 +9,25 @@ export const MAIL_DRAFT_PREVIEW_WIDGET_TYPE = "MailDraftPreview";
 /** DRAFT waits for the owner's yes, SENT went out, SAVED is a draft in the mailbox (nothing was sent). */
 export type MailDraftPreviewStatus = "DRAFT" | "SENT" | "SAVED";
 
+/** Where a file of the mail comes from (`AgentConnectionMailDraftAttachment::ORIGIN_*`). */
+export type MailDraftAttachmentOrigin = "FILE" | "FORWARDED" | "SIGNATURE";
+
+/** One file the mail carries: facts only (name, type, size, where it comes from), never its content. */
+export interface MailDraftPreviewAttachment {
+  fileName: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  origin: MailDraftAttachmentOrigin;
+  /** Where the file comes from as the owner reads it ("Meine Ablage > huber", "forwarded mail from …"); data. */
+  originLabel: string | null;
+  /** The reference the file tools read it by. */
+  fileReference: string | null;
+}
+
+/** The caps held again on read (the backend sends at most 10 files). */
+export const MAIL_DRAFT_PREVIEW_MAXIMUM_ATTACHMENTS = 10;
+export const MAIL_DRAFT_PREVIEW_MAXIMUM_QUOTED_CHARACTERS = 4000;
+
 /** The fields of a `MailDraftPreview` block. */
 export interface MailDraftPreviewPayload {
   status: MailDraftPreviewStatus;
@@ -42,6 +61,14 @@ export interface MailDraftPreviewPayload {
   bodyText: string;
   /** The hash of the exact send step; empty when the block carries none. */
   contentHash: string;
+  /** The send-as address when it is not the connection's own; null otherwise. */
+  fromAddress: string | null;
+  /** The files of the mail (a picture in the signature's text is left out by the backend). */
+  attachments: MailDraftPreviewAttachment[];
+  /** The signature appended once (its text form); null without one. */
+  signatureText: string | null;
+  /** The forwarded mail quoted below the text (its head and text); null when nothing is forwarded. */
+  quotedText: string | null;
 }
 
 const readText = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -73,6 +100,43 @@ const readConnectionId = (value: unknown): number | null => {
   return Number.isInteger(connectionId) && connectionId > 0 ? connectionId : null;
 };
 
+const readAttachmentOrigin = (value: unknown): MailDraftAttachmentOrigin =>
+  value === "FORWARDED" || value === "SIGNATURE" ? value : "FILE";
+
+/** One file of the block, or null without a name. */
+const readMailDraftPreviewAttachment = (value: unknown): MailDraftPreviewAttachment | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const fields = value as Record<string, unknown>;
+  const fileName = readText(fields.fileName).trim();
+  if (fileName === "") return null;
+  const sizeBytes = typeof fields.sizeBytes === "number" && Number.isFinite(fields.sizeBytes) && fields.sizeBytes >= 0 ? fields.sizeBytes : null;
+  return {
+    fileName,
+    mimeType: readOptionalText(fields.mimeType),
+    sizeBytes,
+    origin: readAttachmentOrigin(fields.origin),
+    originLabel: readOptionalText(fields.originLabel),
+    fileReference: readOptionalText(fields.fileReference),
+  };
+};
+
+const readMailDraftPreviewAttachments = (value: unknown): MailDraftPreviewAttachment[] => {
+  if (!Array.isArray(value)) return [];
+  const attachments: MailDraftPreviewAttachment[] = [];
+  for (const item of value) {
+    const attachment = readMailDraftPreviewAttachment(item);
+    if (attachment !== null && attachments.length < MAIL_DRAFT_PREVIEW_MAXIMUM_ATTACHMENTS) attachments.push(attachment);
+  }
+  return attachments;
+};
+
+/** A multi-line text of the block (its line breaks kept, its ends trimmed), or null when empty. */
+const readOptionalBlockText = (value: unknown, maximum: number): string | null => {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text === "" ? null : text.slice(0, maximum);
+};
+
 /** The fields of a decoded block, or null when it names no recipient. */
 const readMailDraftPreviewFields = (fields: Record<string, unknown>): MailDraftPreviewPayload | null => {
   const to = readAddresses(fields.to);
@@ -94,6 +158,10 @@ const readMailDraftPreviewFields = (fields: Record<string, unknown>): MailDraftP
     bodyText: readText(fields.bodyText),
     contentHash: readText(fields.contentHash),
     binding: parseStepProposalBinding(fields),
+    fromAddress: readOptionalText(fields.fromAddress),
+    attachments: readMailDraftPreviewAttachments(fields.attachments),
+    signatureText: readOptionalBlockText(fields.signatureText, 2000),
+    quotedText: readOptionalBlockText(fields.quotedText, MAIL_DRAFT_PREVIEW_MAXIMUM_QUOTED_CHARACTERS),
   };
 };
 

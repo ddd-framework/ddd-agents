@@ -11,6 +11,7 @@ import {
   ConversationWidgetContext,
   defaultConversationWidgetCallbacks,
 } from "../../renderer/ConversationWidgetCallbacksContext";
+import { MailDraftPreviewBody } from "./MailDraftPreviewBody/MailDraftPreviewBody";
 import { MailDraftPreviewConversationWidget } from "./MailDraftPreviewConversationWidget";
 import { isSentMailDraftPreviewOf, parseMailDraftPreviewPayload } from "./mail-draft-preview-payload";
 
@@ -157,7 +158,44 @@ describe("MailDraftPreview widget", () => {
       bodyText: "",
       contentHash: "",
       binding: null,
+      fromAddress: null,
+      attachments: [],
+      signatureText: null,
+      quotedText: null,
     });
+  });
+
+  it("shows the files, the signature once and the forwarded mail (0.41.0)", () => {
+    const parsed = parseMailDraftPreviewPayload(
+      JSON.stringify({
+        to: ["anna@example.org"],
+        fromAddress: "team@example.org",
+        signatureText: "Max Beispiel\nRadbonus GmbH",
+        quotedText: "---------- Forwarded message ---------\nFrom: presse@example.org\n\nHallo",
+        attachments: [
+          { fileName: "Angebot.pdf", mimeType: "application/pdf", sizeBytes: 19456, origin: "FILE", originLabel: "Meine Ablage > huber", fileReference: "drive/7" },
+          { fileName: "Rechnung.eml", mimeType: "message/rfc822", origin: "FORWARDED" },
+          { mimeType: "image/png" },
+        ],
+      }),
+    );
+    expect(parsed?.attachments.map((attachment) => attachment.origin)).toEqual(["FILE", "FORWARDED"]);
+    expect(parsed?.attachments[1]?.sizeBytes).toBeNull();
+    render(<MailDraftPreviewBody preview={parsed!} testId="draft" />);
+    expect(screen.getByTestId("draft-send-as")).toHaveTextContent("team@example.org");
+    expect(screen.getByTestId("draft-signature-text")).toHaveTextContent("Max Beispiel");
+    expect(screen.getByTestId("draft-signature")).toHaveTextContent("Appended once, above the quote");
+    expect(screen.getByTestId("draft-quote-text")).toHaveTextContent("presse@example.org");
+    expect(screen.getByTestId("draft-attachments-count")).toHaveTextContent("2 attachment");
+    expect(screen.getByTestId("draft-attachment-0-origin")).toHaveTextContent("Meine Ablage > huber");
+    expect(screen.getByTestId("draft-attachment-1-origin")).toHaveTextContent("From the forwarded mail");
+    expect(screen.getByTestId("draft-attachments").querySelector("a, img")).toBeNull();
+  });
+
+  it("adds nothing below a mail without files, signature or forward", () => {
+    const parsed = parseMailDraftPreviewPayload(JSON.stringify({ to: ["anna@example.org"], bodyText: "Hallo" }));
+    render(<MailDraftPreviewBody preview={parsed!} testId="plain" />);
+    expect(screen.queryByTestId("plain-extras")).toBeNull();
   });
 
   it("recognizes the SENT row of a step only by its hash", () => {

@@ -224,6 +224,11 @@ class AgentConnectionMailAttachmentFileSourceService extends Service implements 
             }
         }
         $fileFacts->name = static::buildFileName($mailAttachmentContent, $fileFacts->contentType);
+        if ($mailAttachmentContent->attachment->isMessage && $fileFacts->family !== FileFamily::IMAGE) {
+            // a mail in the mail (since 0.41.0): its bytes are text the measure calls plain; it stays an .eml, read as a mail
+            $fileFacts->contentType = 'message/rfc822';
+            $fileFacts->name = AgentConnectionMailAttachmentFileName::cleanFileName((string)preg_replace('/(\.eml)?(\.[A-Za-z0-9]{1,5})?$/', '', $fileFacts->name)) . '.eml';
+        }
         $fileFacts->family = FileFamily::fromContentType($fileFacts->contentType, $fileFacts->name);
         $fileFacts->audience = $this->findAudienceOfConnection($agentConnection);
         $fileFacts->isContentUntrusted = true;

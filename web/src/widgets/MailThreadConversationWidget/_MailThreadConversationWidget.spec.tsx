@@ -112,6 +112,27 @@ describe("MailThread widget", () => {
     expect(screen.getByTestId("mail-thread-widget-count")).toHaveTextContent(`${MAIL_THREAD_MAXIMUM_MESSAGES + 5} mail`);
   });
 
+  it("lists the attached files first, a picture in the text after them and a mail in the mail as Mail (0.41.0)", () => {
+    renderWidget(
+      payloadOf({
+        messages: [
+          message("m1", {
+            attachments: [
+              { fileName: "image-1.png", mimeType: "image/png", isInline: true, fileReference: "mail/6-m1-1" },
+              { fileName: "Rechnung.eml", mimeType: "message/rfc822", isMessage: true, sizeBytes: 12000 },
+              { fileName: "Freigabe.pdf", mimeType: "application/pdf", sizeBytes: 184000 },
+            ],
+          }),
+        ],
+      }),
+    );
+    const list = screen.getByTestId("mail-thread-widget-message-m1-attachments");
+    expect(Array.from(list.querySelectorAll("li")).map((item) => item.getAttribute("data-attachment-kind"))).toEqual(["message", "file", "inline"]);
+    expect(screen.getByTestId("mail-thread-widget-message-m1-attachments-0-message")).toHaveTextContent("Mail");
+    expect(screen.getByTestId("mail-thread-widget-message-m1-attachments-2-inline")).toHaveTextContent("In the text");
+    expect(list.querySelector("a, img")).toBeNull();
+  });
+
   it("renders nothing for a thread without mails", () => {
     renderWidget(payloadOf({ messages: [] }));
     renderWidget("{");
@@ -145,7 +166,7 @@ describe("MailThread widget", () => {
       JSON.stringify({ messages: [{ bodyText: "x" }, { messageId: "m1", attachments: [{ mimeType: "image/png" }, { fileName: "a.png", sizeBytes: -1 }] }] }),
     );
     expect(parsed?.messages).toHaveLength(1);
-    expect(parsed?.messages[0]?.attachments).toEqual([{ fileName: "a.png", mimeType: null, sizeBytes: null }]);
+    expect(parsed?.messages[0]?.attachments).toEqual([{ fileName: "a.png", mimeType: null, sizeBytes: null, fileReference: null, isInline: false, isMessage: false }]);
     expect(parsed?.omittedMessageCount).toBe(0);
   });
 

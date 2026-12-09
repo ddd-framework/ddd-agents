@@ -20,6 +20,7 @@ import {
   countAgentConnectionsByStatusGroup,
   filterAgentConnections,
   hasAgentConnectionDriveAccess,
+  hasAgentConnectionMailAccess,
   isAgentConnectionStatusGroup,
   parseAgentConnectionLevels,
 } from "./agent-connection-format";
@@ -43,6 +44,7 @@ import { AgentConnectionCard, AgentConnectionChannelsSummary } from "./AgentConn
 import { AgentConnectionDriveScopeDialog } from "./AgentConnectionDriveScopeDialog";
 import { AgentConnectionDrivesDrawer } from "./AgentConnectionDrivesDrawer";
 import { AgentConnectionLevelsDrawer } from "./AgentConnectionLevelsDrawer";
+import { AgentConnectionMailSignatureDrawer } from "./mail-signatures/AgentConnectionMailSignatureDrawer";
 import { AgentConnectionSharingDialog } from "./AgentConnectionSharingDialog";
 import { type AgentConnectionSlackChatView, AgentConnectionSlackDetail, type AgentConnectionSlackTab } from "./AgentConnectionSlackDetail";
 import { ConnectGoogleDialog, ConnectImapDialog, ConnectSlackDialog } from "./ConnectDialogs";
@@ -125,6 +127,11 @@ export interface AgentConnectionsPanelProps {
    */
   reconnectRequest?: AgentConnectionReconnectRequest | null;
   onReconnectRequestHandled?: () => void;
+  /**
+   * Opens the agent's chat with a prefilled request to draft the signature of `address` from the sent mails (the
+   * host's chat launcher; since 0.41.0). Left out: the signature drawer offers no "Let the agent design it".
+   */
+  onDraftSignatureWithAgent?: (connectionId: number, address: string) => void;
   /** False: no "Drives and folders" (a host that does not mount the drive routes). Default true. */
   driveRoots?: boolean;
   /** The connection whose drives and folders are open, when the host keeps it (the URL); with it pass the callback. */
@@ -193,7 +200,7 @@ const LastUsedCell = ({ lastUsedAt }: { lastUsedAt: string | null | undefined })
 
 interface PanelContentProps extends Pick<
   AgentConnectionsPanelProps,
-  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "slackChannels" | "selectedSlackConnectionId" | "onSelectedSlackConnectionChange" | "slackTab" | "onSlackTabChange" | "slackChatView" | "onSlackChatViewChange" | "renderFrame" | "className"
+  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "slackChannels" | "selectedSlackConnectionId" | "onSelectedSlackConnectionChange" | "slackTab" | "onSlackTabChange" | "slackChatView" | "onSlackChatViewChange" | "renderFrame" | "className" | "onDraftSignatureWithAgent"
 > {
   connections: AgentConnectionSummary[];
   channelsOverviews: AgentConnectionsResponse["channelsOverviews"];
@@ -234,6 +241,7 @@ const PanelContent = ({
   channelsOverviews,
   renderFrame,
   className,
+  onDraftSignatureWithAgent,
 }: PanelContentProps) => {
   const { t } = useTranslate();
   const confirm = useConfirm();
@@ -253,6 +261,7 @@ const PanelContent = ({
   const [levelsRequest, setLevelsRequest] = useState<AgentConnectionLevelsRequest | null>(null);
   const setLevelsId = (connectionId: number | null) => setLevelsRequest(connectionId === null ? null : { connectionId, preset: null });
   const [sharingId, setSharingId] = useState<number | null>(null);
+  const [signatureConnectionId, setSignatureConnectionId] = useState<number | null>(null);
   const [nameEditRequest, setNameEditRequest] = useState<NameEditRequest | null>(null);
   const [ownSelectedDrive, setOwnSelectedDrive] = useState<AgentConnectionDriveSelection | null>(null);
   const selectedDrive = !driveRoots ? null : hostSelectedDrive !== undefined ? hostSelectedDrive : ownSelectedDrive;
@@ -386,6 +395,7 @@ const PanelContent = ({
     onReconnect: connection.provider === "GOOGLE" && isOAuthAvailable ? () => void handleReconnect(connection) : undefined,
     onOpenDrives: driveRoots && hasAgentConnectionDriveAccess(connection) ? () => setSelectedDrive({ connectionId: connection.connectionId, driveRootId: null }) : undefined,
     onOpenChannels: isSlackAvailable && isAgentConnectionSlackBot(connection) ? () => setSelectedSlackConnectionId(connection.connectionId) : undefined,
+    onOpenSignature: api.useAgentConnectionMailSignaturesQuery !== undefined && hasAgentConnectionMailAccess(connection) ? () => setSignatureConnectionId(connection.connectionId) : undefined,
     onDisconnect: () => void handleDisconnect(connection),
   });
 
@@ -619,6 +629,15 @@ const PanelContent = ({
       <ConnectSlackDialog open={connectProvider === "SLACK"} onOpenChange={(open) => setConnectProvider(open ? "SLACK" : null)} />
       <AgentConnectionLevelsDrawer connection={findConnection(levelsRequest?.connectionId ?? null)} preset={levelsRequest?.preset ?? null} onClose={() => setLevelsRequest(null)} />
       <AgentConnectionSharingDialog connection={findConnection(sharingId)} onClose={() => setSharingId(null)} />
+      <AgentConnectionMailSignatureDrawer
+        connection={findConnection(signatureConnectionId)}
+        onClose={() => setSignatureConnectionId(null)}
+        onAskAgentToDesign={onDraftSignatureWithAgent}
+        onGrantSignaturePermission={(() => {
+          const signatureConnection = findConnection(signatureConnectionId);
+          return signatureConnection !== null && signatureConnection.provider === "GOOGLE" && isOAuthAvailable ? () => void handleReconnect(signatureConnection) : undefined;
+        })()}
+      />
       {driveRoots && (
         <AgentConnectionDrivesDrawer
           connection={drivesConnection}

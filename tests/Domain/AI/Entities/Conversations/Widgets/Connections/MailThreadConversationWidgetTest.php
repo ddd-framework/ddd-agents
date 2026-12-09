@@ -35,7 +35,7 @@ class MailThreadConversationWidgetTest extends UnitTestCase
         self::assertSame('thread-1', $fields['threadId']);
         self::assertSame('Wedding cake', $fields['subject'], 'the subject of the first mail');
         self::assertSame(['m1', 'm2'], array_column($fields['messages'], 'messageId'), 'the newest last');
-        self::assertSame([['fileName' => 'sketch.pdf', 'mimeType' => 'application/pdf', 'sizeBytes' => 245760]], $fields['messages'][1]['attachments']);
+        self::assertSame([['fileName' => 'sketch.pdf', 'mimeType' => 'application/pdf', 'sizeBytes' => 245760, 'fileReference' => 'mail/12-m2-2']], $fields['messages'][1]['attachments'], 'since 0.41.0 with the reference the file viewer opens');
         self::assertSame(['team@example.org'], $fields['messages'][1]['cc']);
         self::assertSame("Hello Anna,\n\nthank you for the offer.", $fields['messages'][1]['bodyText']);
         self::assertFalse($fields['messages'][1]['isTruncated']);

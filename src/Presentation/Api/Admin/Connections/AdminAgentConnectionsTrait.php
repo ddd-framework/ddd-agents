@@ -318,7 +318,7 @@ trait AdminAgentConnectionsTrait
         // the connection's own provider decides, not the one the request names
         $this->requireProviderOffered((string)$agentConnection->provider, $account);
         $connectsService = $this->getConnectsServiceOfEndpoints();
-        $agentConnectionOAuthStart = $connectsService->startOAuthReconsent($agentConnection, (int)$account->id, $this->resolveReconsentLevelRequests($requestDto, $agentConnection, $account));
+        $agentConnectionOAuthStart = $connectsService->startOAuthReconsent($agentConnection, (int)$account->id, $this->resolveReconsentLevelRequests($requestDto, $agentConnection, $account), $requestDto->withMailSignaturePermission);
         return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri((string)$agentConnection->provider));
     }
 

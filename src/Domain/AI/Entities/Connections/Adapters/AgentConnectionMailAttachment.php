@@ -38,6 +38,18 @@ class AgentConnectionMailAttachment extends ValueObject
      */
     public ?string $fileReferenceUnavailableReason = null;
 
+    /**
+     * @var bool A picture in the text (disposition `inline`, or a picture part with a Content-ID inside
+     *     `multipart/related`), not a file the sender attached; the mail tools list it apart. Since 0.41.0
+     */
+    public bool $isInline = false;
+
+    /** @var string|null The Content-ID of an inline part (without angle brackets), as the HTML's `cid:` names it; null without one */
+    public ?string $contentId = null;
+
+    /** @var bool A mail inside the mail (`message/rfc822`): its bytes are the `.eml`, readDocument reads it as text. Since 0.41.0 */
+    public bool $isMessage = false;
+
     /** @var string The reason of an attachment whose ids (the part id, an empty message id) have a form a reference cannot carry */
     public const string FILE_REFERENCE_UNAVAILABLE_FORM = 'its ids in the mail have a form a file reference cannot carry';
 
@@ -52,6 +64,59 @@ class AgentConnectionMailAttachment extends ValueObject
         $mailAttachment->mimeType = $mimeType !== null && trim($mimeType) !== '' ? mb_strtolower(trim($mimeType)) : null;
         $mailAttachment->sizeBytes = $sizeBytes !== null && $sizeBytes >= 0 ? $sizeBytes : null;
         return $mailAttachment;
+    }
+
+    /**
+     * Marks the attachment as a picture in the text (`$isInline`) with its Content-ID (angle brackets and unsafe
+     * characters dropped, at most 200 characters), or as a mail in the mail (`$isMessage`, its type message/rfc822)
+     */
+    public function withPlacement(bool $isInline, ?string $contentId): static
+    {
+        $cleanContentId = $contentId !== null ? mb_substr(trim((string)preg_replace('/[^\x21-\x7E]/', '', $contentId), '<> '), 0, 200) : '';
+        $this->contentId = $cleanContentId !== '' ? $cleanContentId : null;
+        $this->isInline = $isInline;
+        $this->isMessage = $this->mimeType === 'message/rfc822';
+        return $this;
+    }
+
+    /**
+     * Whether a part counts as a picture in the text: its disposition says `inline`, or it is a picture with a
+     * Content-ID and no disposition `attachment`. Pure.
+     */
+    public static function isInlinePart(?string $disposition, ?string $mimeType, ?string $contentId): bool
+    {
+        $disposition = mb_strtolower(trim((string)$disposition));
+        if ($disposition === 'attachment') {
+            return false;
+        }
+        $isPicture = str_starts_with(mb_strtolower((string)$mimeType), 'image/');
+        return ($disposition === 'inline' && $isPicture) || ($isPicture && $contentId !== null && trim($contentId, '<> ') !== '');
+    }
+
+    /**
+     * The generated name of an unnamed part that is still listed: a picture in the text (`image-<part>.<ext>`) or a
+     * mail in the mail (`<subject or "message">.eml`); empty for any other unnamed part. Pure.
+     */
+    public static function buildGeneratedFileName(string $partId, ?string $mimeType, ?string $messageSubject = null): string
+    {
+        $mimeType = mb_strtolower(trim((string)$mimeType));
+        $partLabel = trim((string)preg_replace('/[^0-9.]/', '', $partId), '.');
+        if ($mimeType === 'message/rfc822') {
+            $subjectName = trim((string)preg_replace('/[\\\\\/:*?"<>|\x00-\x1F]+/u', ' ', (string)$messageSubject));
+            return ($subjectName !== '' ? mb_substr($subjectName, 0, 120) : 'message' . ($partLabel !== '' ? '-' . $partLabel : '')) . '.eml';
+        }
+        if (str_starts_with($mimeType, 'image/')) {
+            $extension = match ($mimeType) {
+                'image/jpeg', 'image/jpg', 'image/pjpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/gif' => 'gif',
+                'image/webp' => 'webp',
+                'image/svg+xml' => 'svg',
+                default => 'img',
+            };
+            return 'image' . ($partLabel !== '' ? '-' . $partLabel : '') . '.' . $extension;
+        }
+        return '';
     }
 
     /** Whether the size the provider states is above `$maximumBytes` (an unknown size is not) */

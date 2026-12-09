@@ -27,6 +27,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\MailSignaturesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionLockCacheService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionSecretPayload;
@@ -53,7 +54,7 @@ use DDD\Domain\AI\Traits\Connections\GoogleContactsAgentConnectionAdapterTrait;
  * token EXPIRED; a transient failure of the refresh changes no status.
  */
 #[Exclude]
-class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
+class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
 {
     use GoogleDriveAgentConnectionAdapterTrait;
     use GoogleMailAgentConnectionAdapterTrait;
@@ -98,6 +99,13 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL => ['https://www.googleapis.com/auth/drive'],
         ],
     ];
+
+    /**
+     * @var string[] The scope that sets a Gmail signature (`users.settings.sendAs.patch`). Not part of a MAIL level: an
+     *     existing grant keeps every level; only a connection whose signature is set IN Gmail asks for it once more
+     *     (reconsent with `withMailSignaturePermission`). Without it the signature is MANAGED. Since 0.41.0
+     */
+    public const array MAIL_SIGNATURE_SCOPES = ['https://www.googleapis.com/auth/gmail.settings.basic'];
 
     /** @var array<string, string[]> a granted scope => the narrower scopes it covers */
     public const array SCOPE_IMPLICATIONS = [
@@ -149,6 +157,12 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             }
         }
         return array_values(array_unique($scopes));
+    }
+
+    /** @param string[] $grantedScopes Whether the grant may set Gmail signatures ({@see MAIL_SIGNATURE_SCOPES}). Since 0.41.0 */
+    public static function isMailSignatureScopeGranted(array $grantedScopes): bool
+    {
+        return array_diff(static::MAIL_SIGNATURE_SCOPES, $grantedScopes) === [];
     }
 
     public function findMissingScopes(array $grantedScopes, string $capability, string $level): array

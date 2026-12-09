@@ -1,0 +1,99 @@
+@import "../../../styles/spacings";
+
+// What the mail carries besides its text (AV-25 / AV-26): the signature appended once, the forwarded mail quoted below,
+// the files as rows on a nested surface (a background of their own, no border, no shadow).
+.extras {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+}
+
+.signature {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  padding: $x1 $x1_5;
+  border-radius: $x1_5;
+  background: color-mix(in srgb, var(--agents-accent) 10%, var(--agents-bg-surface));
+}
+
+.signatureHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5;
+}
+
+.signatureText,
+.quoteText {
+  margin: 0;
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  padding-left: $x1_5;
+  border-left: $x0_25 solid var(--agents-divider-gl);
+  color: var(--agents-fg-light);
+}
+
+.quoteToggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+.attachments {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  padding: $x1 $x1_5;
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+}
+
+.attachmentsHead {
+  display: flex;
+  align-items: center;
+  gap: $x0_5;
+}
+
+.attachmentList {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $x1;
+}
+
+.attachmentText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.attachmentOrigin {
+  max-width: 45%;
+  min-width: 0;
+  padding: 0 $x1;
+  border-radius: $x1;
+  background: var(--agents-bg-surface);
+}

@@ -1,0 +1,71 @@
+@import "../../styles/spacings";
+
+// RB AV-29: the head, a tab per variant, the chosen one light and dark side by side and as text below, its checks.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x1;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x1;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  padding: $x0_5 $x1_5;
+  border: $x0_125 solid var(--agents-divider-gl);
+  border-radius: $x2;
+  background: var(--agents-bg-surface);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-focus-ring, var(--agents-fg));
+    outline-offset: $x0_25;
+  }
+}
+
+.tabChosen {
+  border-color: var(--agents-accent);
+  background: color-mix(in srgb, var(--agents-accent) 12%, var(--agents-bg-surface));
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $x1;
+
+  @container (max-width: 30rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mode {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.modeWide {
+  grid-column: 1 / -1;
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x1;
+}

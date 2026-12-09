@@ -3,7 +3,7 @@ import { useFormatLocale, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusBadge } from "@mgamadeus/ddd-admin-ui/list";
 import { formatRelativeTime, notify, toFormSubmitError } from "@mgamadeus/ddd-admin-ui/logic";
 import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Input } from "@mgamadeus/ddd-admin-ui/primitives";
-import { ChevronDown, FolderTree, Hash, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SlidersHorizontal, Unplug, Users } from "lucide-react";
+import { ChevronDown, FolderTree, Hash, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Signature, SlidersHorizontal, Unplug, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   AGENT_CONNECTION_CAPABILITY_CONTEXT,
@@ -225,6 +225,8 @@ export interface AgentConnectionActionHandlers {
   onOpenDrives?: () => void;
   /** The channels and people of the agent's Slack bot (since 0.32.0); left out for any other connection or without the routes. */
   onOpenChannels?: () => void;
+  /** The mail signatures of the connection (since 0.41.0); left out for a connection without mail or without the routes. */
+  onOpenSignature?: () => void;
   onDisconnect: () => void;
 }
 
@@ -236,7 +238,7 @@ interface AgentConnectionActionsMenuProps extends AgentConnectionActionHandlers 
  * The actions of one connection: change levels, sharing, drives and folders, rename, reconnect, and disconnect last
  * (destructive, confirmed). One ghost "…" button on the tile and in the table row.
  */
-export const AgentConnectionActionsMenu = ({ name, onChangeLevels, onChangeSharing, onRename, onReconnect, onOpenDrives, onOpenChannels, onDisconnect }: AgentConnectionActionsMenuProps) => {
+export const AgentConnectionActionsMenu = ({ name, onChangeLevels, onChangeSharing, onRename, onReconnect, onOpenDrives, onOpenChannels, onOpenSignature, onDisconnect }: AgentConnectionActionsMenuProps) => {
   const { t } = useTranslate();
   const { writesAllowed } = useAgentConnectionsContext();
   return (
@@ -265,6 +267,12 @@ export const AgentConnectionActionsMenu = ({ name, onChangeLevels, onChangeShari
           <DropdownMenuItem onSelect={onOpenDrives}>
             <FolderTree aria-hidden />
             {t("Drives and folders", { context: "agent-connection" })}
+          </DropdownMenuItem>
+        )}
+        {onOpenSignature && (
+          <DropdownMenuItem onSelect={onOpenSignature}>
+            <Signature aria-hidden />
+            {t("Signature", { context: "mail-signature" })}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={onRename} disabled={!writesAllowed}>

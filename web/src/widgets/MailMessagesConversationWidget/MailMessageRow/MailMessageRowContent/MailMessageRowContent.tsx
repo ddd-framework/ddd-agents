@@ -1,4 +1,5 @@
 import { useAgentsOwnerSettings, useAgentsTexts } from "../../../../provider/AgentsProvider";
+import { textKey } from "../../../../provider/text-key";
 import { Icon, Text } from "../../../../provider/components";
 import { escapePlainTextForText } from "../../../../provider/environment";
 import { readServerMoment } from "../../../_shared/step-proposal/step-confirmation-state";
@@ -40,7 +41,7 @@ export const MailMessageRowContent = (props: MailMessageRowContentProps) => {
           {!message.senderAuthenticated ? (
             <span className={styles.mark} data-testid={`${testId}-unverified`}>
               <WidgetStatusChip tone="warning" compact>
-                Sender not verified
+                {textKey("Sender not verified")}
               </WidgetStatusChip>
             </span>
           ) : null}

@@ -66,6 +66,109 @@ class MimeTextExtractor
         return stripos($contentType, 'text/') === 0 ? trim($decoded) : '';
     }
 
+    /**
+     * The decoded body of one part of a raw message by its part id: the children of a multipart are counted from
+     * `$firstNumber` (Gmail 0, IMAP 1), nested ids joined by dots (`1.0`, `2.1`). A `message/rfc822` part is returned
+     * as it is (its bytes are the inner mail, the `.eml`). Null when there is no such part. Pure. Since 0.41.0
+     */
+    public static function findDecodedPart(string $rawMessage, string $partId, int $firstNumber = 1): ?string
+    {
+        $partNumbers = $partId === '' ? [] : explode('.', $partId);
+        if (count($partNumbers) > static::MAXIMUM_DEPTH) {
+            return null;
+        }
+        $currentPart = $rawMessage;
+        foreach ($partNumbers as $partNumber) {
+            if (!ctype_digit($partNumber)) {
+                return null;
+            }
+            $childParts = static::splitMultipart($currentPart);
+            $childIndex = (int)$partNumber - $firstNumber;
+            if ($childParts === null || !isset($childParts[$childIndex])) {
+                return null;
+            }
+            $currentPart = $childParts[$childIndex];
+        }
+        [$headerBlock, $body] = static::splitHeaderAndBody($currentPart);
+        $headers = static::parseHeaders($headerBlock);
+        return match (strtolower(trim($headers['content-transfer-encoding'] ?? ''))) {
+            'base64' => (string)base64_decode((string)preg_replace('/\s+/', '', $body)),
+            'quoted-printable' => quoted_printable_decode($body),
+            default => $body,
+        };
+    }
+
+    /**
+     * A mail as a person reads it, for readDocument of a `.eml`: its head (From, To, Cc, Date, Subject), its text and
+     * the names of its own attachments. Header values decoded; the text is the sender's (untrusted). Pure. Since 0.41.0
+     */
+    public static function describeMessage(string $rawMessage): string
+    {
+        [$headerBlock] = static::splitHeaderAndBody($rawMessage);
+        $headers = static::parseHeaders($headerBlock);
+        $lines = [];
+        foreach (['from' => 'From', 'to' => 'To', 'cc' => 'Cc', 'date' => 'Date', 'subject' => 'Subject'] as $headerName => $label) {
+            if (isset($headers[$headerName]) && trim($headers[$headerName]) !== '') {
+                $lines[] = $label . ': ' . static::decodeHeaderValue($headers[$headerName]);
+            }
+        }
+        $lines[] = '';
+        $lines[] = static::extractPlainText($rawMessage);
+        $attachmentNames = static::findAttachmentNames($rawMessage);
+        if ($attachmentNames !== []) {
+            $lines[] = '';
+            $lines[] = 'Attachments of this mail: ' . implode(', ', $attachmentNames);
+        }
+        return trim(implode("\n", $lines));
+    }
+
+    /** @return string[] the declared file names of the parts of a raw message (depth- and count-limited). Pure. */
+    public static function findAttachmentNames(string $rawMessage, int $depth = 0): array
+    {
+        if ($depth > static::MAXIMUM_DEPTH) {
+            return [];
+        }
+        $attachmentNames = [];
+        foreach (static::splitMultipart($rawMessage) ?? [] as $childPart) {
+            [$partHeaderBlock] = static::splitHeaderAndBody($childPart);
+            $partHeaders = static::parseHeaders($partHeaderBlock);
+            if (preg_match('/(?:file)?name\*?="?([^";]+)"?/i', ($partHeaders['content-disposition'] ?? '') . ';' . ($partHeaders['content-type'] ?? ''), $nameMatch) === 1) {
+                $attachmentNames[] = static::decodeHeaderValue(trim($nameMatch[1]));
+                continue;
+            }
+            $attachmentNames = [...$attachmentNames, ...static::findAttachmentNames($childPart, $depth + 1)];
+            if (count($attachmentNames) >= static::MAXIMUM_PARTS) {
+                break;
+            }
+        }
+        return $attachmentNames;
+    }
+
+    /** @return string[]|null the raw child parts of a multipart (headers and body each), null for a single part */
+    protected static function splitMultipart(string $rawPart): ?array
+    {
+        [$headerBlock, $body] = static::splitHeaderAndBody($rawPart);
+        $contentType = static::parseHeaders($headerBlock)['content-type'] ?? 'text/plain';
+        if (stripos($contentType, 'multipart/') !== 0 || preg_match('/boundary="?([^";]+)"?/i', $contentType, $matches) !== 1) {
+            return null;
+        }
+        $childParts = [];
+        $sections = explode('--' . $matches[1], $body);
+        array_shift($sections);
+        foreach ($sections as $section) {
+            if (str_starts_with($section, '--') || count($childParts) >= static::MAXIMUM_PARTS) {
+                break;
+            }
+            $childParts[] = rtrim(ltrim($section, "\r\n"), "\r\n");
+        }
+        return $childParts;
+    }
+
+    protected static function decodeHeaderValue(string $value): string
+    {
+        return function_exists('iconv_mime_decode') ? (string)iconv_mime_decode($value, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8') : $value;
+    }
+
     /** Converts from a charset the message names; an unknown one leaves the text as it is (never an exception) */
     public static function convertToUtf8(string $text, string $charset): string
     {

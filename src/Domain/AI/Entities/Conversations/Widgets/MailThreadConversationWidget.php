@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Widgets;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailAttachmentReference;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -40,7 +41,8 @@ class MailThreadConversationWidget extends ConnectionSnapshotConversationWidget
 
     /**
      * @var array[] The mails, oldest first, each `{messageId, from, fromName?, to, cc, sentAt?, bodyText, isTruncated,
-     *     attachments: [{fileName, mimeType?, sizeBytes?}], senderAuthenticated}`, at most {@see MAXIMUM_MESSAGES}
+     *     attachments: [{fileName, mimeType?, sizeBytes?, fileReference?, isInline?, isMessage?}], senderAuthenticated}`, at
+     *     most {@see MAXIMUM_MESSAGES}
      */
     public array $messages = [];
 
@@ -92,10 +94,18 @@ class MailThreadConversationWidget extends ConnectionSnapshotConversationWidget
             if (count($attachments) >= static::MAXIMUM_ATTACHMENTS) {
                 break;
             }
+            // since 0.41.0: the file reference (the package's file viewer opens it through the backend), a picture in the
+            // text and a mail in the mail marked apart
+            $attachmentReference = $this->connectionId !== null
+                ? AgentConnectionMailAttachmentReference::fromParts($this->connectionId, $mailMessage->messageId, $mailAttachment->attachmentId)
+                : null;
             $attachments[] = static::withoutNullWidgetFields([
                 'fileName' => $mailAttachment->fileName,
                 'mimeType' => $mailAttachment->mimeType,
                 'sizeBytes' => $mailAttachment->sizeBytes,
+                'fileReference' => $attachmentReference?->toString(),
+                'isInline' => $mailAttachment->isInline ? true : null,
+                'isMessage' => $mailAttachment->isMessage ? true : null,
             ]);
         }
         $this->messages[] = static::withoutNullWidgetFields([

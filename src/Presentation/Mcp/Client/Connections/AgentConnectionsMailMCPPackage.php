@@ -21,6 +21,9 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailMessagesConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailThreadConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\MailSignatureChangeConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\MailSignatureDesignConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\MailSignatureProposalConversationWidget;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
@@ -32,6 +35,25 @@ use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdap
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailComposeRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailSignatureMcpResponseDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailSignatureRequestDto;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraftAttachment;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignature;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureChange;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesign;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariant;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersion;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Services\Connections\AgentConnectionMailFilesService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionMailSignatureService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionOutgoingFilesService;
+use DDD\Domain\AI\Services\Connections\Adapters\SentMailsAgentConnectionAdapter;
+use DDD\Domain\Common\Services\Files\FileSourcesService;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailSearchRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailThreadRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionResultMcpResponseDto;
@@ -165,16 +187,17 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
         $mailAdapter = $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class);
         $this->requireThreadWithinLabels($agentConnection, $callProvenance, $mailAdapter, $requestDto->threadId);
-        $mailDraft = $this->buildDraft($requestDto);
+        $mailDraft = $this->buildDraft($requestDto, $agentConnection, $callProvenance, 'draftMail');
         $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_DRAFT, 'draftMail', $callProvenance);
         $agentConnectionOperation->stepArguments->mailDraft = $mailDraft;
         $responseDto = $this->newResponse($agentConnection);
+        // the files' bytes are read inside the gate, right before the provider call (since 0.41.0)
         $responseDto->sendResult = $this->getOperationsService()->runRead(
             $agentConnectionOperation,
-            AgentConnectionProviderCall::of($mailAdapter, 'createMailDraft', $mailDraft),
+            AgentConnectionProviderCall::of($this->getMailFilesService(), 'createDraftWithFiles', $mailAdapter, $mailDraft, $agentConnection),
             implode(', ', $mailDraft->getAllRecipients())
         );
-        $responseDto->note = 'Draft saved; nothing was sent.';
+        $responseDto->note = 'Draft saved; nothing was sent.' . static::describeDraftExtras($mailDraft);
         if ($this->showSavedDraft($agentConnectionOperation, $mailAdapter, $responseDto->sendResult?->threadId ?? $mailDraft->threadId)) {
             $responseDto->note = static::MAIL_DRAFT_SAVED_SHOWN;
         }
@@ -196,7 +219,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
         $this->requireThreadWithinLabels($agentConnection, $callProvenance, $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class), $requestDto->threadId);
-        $mailDraft = $this->buildDraft($requestDto);
+        $mailDraft = $this->buildDraft($requestDto, $agentConnection, $callProvenance, 'sendMail');
         $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_SEND, 'sendMail', $callProvenance);
         $agentConnectionOperation->recipients = $mailDraft->getAllRecipients();
         $agentConnectionOperation->approvalSummary = 'Send mail "' . mb_substr($mailDraft->subject, 0, 120) . '" to ' . implode(', ', $mailDraft->getAllRecipients());
@@ -210,7 +233,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         }
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
-        $responseDto->note = 'Sent. The sent mail is shown to the owner as a preview: say in one short line that it went out; do not repeat the mail.';
+        $responseDto->note = 'Sent. The sent mail is shown to the owner as a preview: say in one short line that it went out; do not repeat the mail.' . static::describeDraftExtras($mailDraft);
         return $responseDto;
     }
 
@@ -347,7 +370,325 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         }
     }
 
-    protected function buildDraft(AgentConnectionMailComposeRequestDto $requestDto): AgentConnectionMailDraft
+    /**
+     * Reads the closing blocks of the owner's sent mails (the last 40 by default; mails the agent composed are left
+     * out) and returns the variants found IN CODE with their evidence (how many mails, when, examples), the proposed
+     * one (newest used at least twice), the differences, the provider's own signature (Gmail "Senden als") and the
+     * current one. Never invent: what no mail carries is listed in `notFound`. Name the differences to the owner and
+     * propose the newest consistent variant.
+     *
+     * @example {}
+     * @example {"connection": "Marius Gmail", "address": "marius@example.org"}
+     */
+    #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
+    #[MCPToolEffect(MCPToolEffect::READ)]
+    #[MCPToolReturnsUntrustedContent('sent mails quote what others wrote', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
+    #[MCPToolSummary('Derive the owner\'s mail signature from sent mails: variants with evidence, differences, the provider\'s and the current one.')]
+    public function deriveMailSignature(AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionMailSignatureMcpResponseDto
+    {
+        $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
+        $responseDto = $this->newSignatureResponse($agentConnection, $requestDto->address, $callProvenance, 'deriveMailSignature');
+        $variants = $this->deriveVariantsOfCall($agentConnection, $responseDto->address, $callProvenance, 'deriveMailSignature', $requestDto->maximumMails);
+        $responseDto->variants = $variants;
+        foreach ($variants as $variant) {
+            if ($variant->isProposed) {
+                $responseDto->notFound = AgentConnectionMailSignatureService::findMissingParts($variant->lines);
+            }
+        }
+        $responseDto->note = $variants === []
+            ? 'No closing block was found in the sent mails the owner wrote from ' . $responseDto->address . '.'
+            : count($variants) . ' variant(s) found in ' . $variants[0]->evidence->mailsRead . ' sent mail(s) the owner wrote.';
+        $responseDto->addPlatformNoteLine(static::SIGNATURE_DERIVED_NOTE);
+        // the owner sees the proposal with its evidence (attended runs, once per owner message and address)
+        $proposalWidget = MailSignatureProposalConversationWidget::forDerivation($agentConnection, $responseDto->address, $variants, $responseDto->notFound, $responseDto->providerSignatureText, $responseDto->currentSignatureText);
+        if ($variants !== [] && $this->showMailWidget($callProvenance, $proposalWidget, ['connectionId' => (int)$agentConnection->id, 'address' => $responseDto->address])) {
+            $responseDto->addPlatformNoteLine(static::SIGNATURE_PROPOSAL_SHOWN);
+        }
+        return $responseDto;
+    }
+
+    /**
+     * Fills the package's fixed mail-safe layouts (PLAIN, LOGO_LEFT, COLOR_BAR) with the given lines, the brand colour
+     * and an optional logo, and checks each for contrast in light and dark mail programs and for reading without
+     * pictures. Nothing is stored or sent. Every line must come from a sent mail, the provider's signature or
+     * `ownerGivenLines`; no HTML is taken from you.
+     *
+     * @example {"lines": ["Marius Gerdan", "Geschäftsführer", "Radbonus GmbH", "+49 30 1234567", "www.radbonus.com"], "accentColor": "#06d6e3"}
+     */
+    #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
+    #[MCPToolEffect(MCPToolEffect::READ)]
+    #[MCPToolSummary('Design mail signature variants from given lines in fixed mail-safe layouts (preview only).')]
+    public function proposeMailSignatureDesign(AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionMailSignatureMcpResponseDto
+    {
+        $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
+        $responseDto = $this->newSignatureResponse($agentConnection, $requestDto->address, $callProvenance, 'proposeMailSignatureDesign');
+        $lines = $this->requireKnownSignatureLines($agentConnection, $responseDto, $requestDto, $callProvenance, 'proposeMailSignatureDesign');
+        $logoSource = $this->resolveLogoSource($requestDto, $callProvenance);
+        $layouts = $requestDto->layouts !== [] ? array_values(array_map('strval', $requestDto->layouts)) : AgentConnectionMailSignatureDesign::LAYOUTS;
+        foreach ($layouts as $layout) {
+            if ($layout === AgentConnectionMailSignatureDesign::LAYOUT_LOGO_LEFT && $logoSource === null && $requestDto->layouts === []) {
+                continue;
+            }
+            $design = AgentConnectionMailSignatureService::buildDesign($layout, $lines, $requestDto->accentColor, $logoSource);
+            if ($logoSource !== null && $requestDto->logoPublicUrl === null) {
+                $design->notes[] = 'Stored in Gmail, this signature has no logo (Gmail needs a public picture address, logoPublicUrl); the agent\'s own mails embed it.';
+            }
+            $responseDto->designs[] = $design;
+        }
+        $responseDto->note = count($responseDto->designs) . ' design(s); nothing was stored. setMailSignature sets one after the owner\'s yes.';
+        // the owner sees the variants light, dark and as text (RB AV-29)
+        $designWidget = MailSignatureDesignConversationWidget::forDesigns($agentConnection, $responseDto->address, $responseDto->designs);
+        if ($responseDto->designs !== [] && $this->showMailWidget($callProvenance, $designWidget, ['connectionId' => (int)$agentConnection->id, 'address' => $responseDto->address, 'designCount' => count($responseDto->designs)])) {
+            $responseDto->addPlatformNoteLine(static::SIGNATURE_DESIGNS_SHOWN);
+        }
+        return $responseDto;
+    }
+
+    /**
+     * SETS the mail signature of an address (owner consent: a step with before / after). Either `lines` (+ `layout`,
+     * `accentColor`, logo; every line from a sent mail, the provider's signature or `ownerGivenLines`) or
+     * `revertToVersionNumber` (restores an earlier version). `source` GMAIL stores it in Gmail too (needs the signature
+     * permission; else MANAGED). From then on the package appends it once to every mail the agent writes from this
+     * address; `withoutSignature` on a mail leaves it out.
+     *
+     * @example {"lines": ["Marius Gerdan", "Radbonus GmbH", "+49 30 1234567"], "layout": "PLAIN"}
+     * @example {"revertToVersionNumber": 2}
+     */
+    #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
+    #[MCPToolEffect(MCPToolEffect::WRITE)]
+    #[MCPToolSummary('Set or revert the mail signature of an address (owner consent, before / after, versioned).')]
+    public function setMailSignature(AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionMailSignatureMcpResponseDto
+    {
+        $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
+        $responseDto = $this->newSignatureResponse($agentConnection, $requestDto->address, $callProvenance, 'setMailSignature');
+        $signatureService = $this->getMailSignatureService();
+        $signatureChange = new AgentConnectionMailSignatureChange();
+        $signatureChange->address = $responseDto->address;
+        $signatureChange->source = $this->chooseSignatureSource($agentConnection, $requestDto->source);
+        $signatureChange->previousText = $responseDto->currentSignatureText;
+        if ($requestDto->revertToVersionNumber !== null) {
+            $agentConnectionMailSignature = $signatureService->findSignature($agentConnection, $responseDto->address);
+            $revertedVersion = null;
+            foreach ($agentConnectionMailSignature !== null ? $signatureService->findVersionsOfSignature($agentConnectionMailSignature)->getElements() : [] as $version) {
+                if ((int)$version->versionNumber === $requestDto->revertToVersionNumber) {
+                    $revertedVersion = $version;
+                }
+            }
+            if ($revertedVersion === null) {
+                throw new AgentConnectionRefusedException("The signature of {$responseDto->address} has no version {$requestDto->revertToVersionNumber}.");
+            }
+            $signatureChange->revertToVersionId = (int)$revertedVersion->id;
+            $signatureChange->html = (string)$revertedVersion->html;
+            $signatureChange->text = (string)$revertedVersion->text;
+            $signatureChange->origin = AgentConnectionMailSignatureVersion::ORIGIN_REVERTED;
+        } else {
+            $lines = $this->requireKnownSignatureLines($agentConnection, $responseDto, $requestDto, $callProvenance, 'setMailSignature');
+            $design = AgentConnectionMailSignatureService::buildDesign($requestDto->layout ?? AgentConnectionMailSignatureDesign::LAYOUT_PLAIN, $lines, $requestDto->accentColor, $this->resolveLogoSource($requestDto, $callProvenance));
+            $signatureChange->html = $design->html;
+            $signatureChange->text = $design->text;
+            $signatureChange->layout = $design->layout;
+            $signatureChange->logoFileReference = $requestDto->logoFileReference !== null ? $this->resolveLogoReference($requestDto->logoFileReference, $callProvenance) : null;
+            $signatureChange->logoPublicUrl = $requestDto->logoPublicUrl;
+            $signatureChange->origin = $requestDto->layout === null && $requestDto->accentColor === null && $requestDto->logoFileReference === null && $requestDto->logoPublicUrl === null
+                ? AgentConnectionMailSignatureVersion::ORIGIN_DERIVED_FROM_SENT_MAILS
+                : AgentConnectionMailSignatureVersion::ORIGIN_DESIGNED;
+        }
+        $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_UPDATE, 'setMailSignature', $callProvenance);
+        $agentConnectionOperation->stepArguments->mailSignatureChange = $signatureChange;
+        $agentConnectionOperation->approvalSummary = 'Set the mail signature of ' . $signatureChange->address;
+        $agentConnectionOperation->approvalContent = $signatureChange->describeForApproval();
+        $agentConnectionOperation->consentConsequenceLine = $signatureChange->describeForApproval();
+        // the step as the owner confirms it: before / after, where it is stored (RB AV-30)
+        $agentConnectionOperation->stepProposalWidget = MailSignatureChangeConversationWidget::forChange($agentConnection, $signatureChange);
+        $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
+        $responseDto->source = $signatureChange->source;
+        $responseDto->currentSignatureText = $signatureChange->text;
+        $responseDto->isAutoAppendEnabled = $signatureService->findSignature($agentConnection, $signatureChange->address)?->isAutoAppendEnabled ?? true;
+        $responseDto->currentVersionNumber = $signatureService->findCurrentVersion($agentConnection, $signatureChange->address)?->versionNumber;
+        $responseDto->note = 'Signature set (' . ($signatureChange->source === AgentConnectionMailSignature::SOURCE_GMAIL ? 'in Gmail and here' : 'stored with the connection')
+            . ', version ' . (string)$responseDto->currentVersionNumber . '). It is appended once to every mail the agent writes from ' . $signatureChange->address . '.';
+        return $responseDto;
+    }
+
+    /** @var string The platform note of a derivation */
+    public const string SIGNATURE_DERIVED_NOTE = 'Every line of a variant is a line of a sent mail. Name the differences between the variants in a few words and propose the variant marked isProposed; list what is in notFound as missing (ask the owner), never fill it in. Use only these lines, the provider\'s signature or lines the owner gives for proposeMailSignatureDesign or setMailSignature.';
+
+    /** @var string The platform note when the derivation was shown to the owner */
+    public const string SIGNATURE_PROPOSAL_SHOWN = 'The owner sees the proposal with its evidence (MailSignatureProposal): name the differences in one or two lines; do not repeat the lines.';
+
+    /** @var string The platform note when the designs were shown to the owner */
+    public const string SIGNATURE_DESIGNS_SHOWN = 'The owner sees the variants light, dark and as text (MailSignatureDesign): name them in one line and ask which one to set; do not describe them again.';
+
+    /** @var string The refusal of lines no sent mail, provider signature or owner line carries */
+    public const string SIGNATURE_LINES_UNKNOWN = 'These lines are in no sent mail, not in the provider\'s signature and not in ownerGivenLines: %s. Use the lines of deriveMailSignature, or ask the owner and pass the owner\'s lines in ownerGivenLines.';
+
+    /** The signature result head: the address (the connection's own when none is named), source, current state, provider's signature */
+    protected function newSignatureResponse(AgentConnection $agentConnection, ?string $address, AgentToolCallProvenance $callProvenance, string $toolName): AgentConnectionMailSignatureMcpResponseDto
+    {
+        $signatureService = $this->getMailSignatureService();
+        $responseDto = new AgentConnectionMailSignatureMcpResponseDto();
+        $responseDto->connection = $agentConnection->getLabel();
+        $responseDto->connectionId = (int)$agentConnection->id;
+        $responseDto->address = AgentConnectionMailSignature::normalizeAddress((string)($address ?? $agentConnection->externalAddress ?? ''));
+        if ($responseDto->address === '') {
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" names no address: pass `address`.");
+        }
+        $providerSignatures = $signatureService->findProviderSignatures($agentConnection);
+        if ($providerSignatures !== null) {
+            $sendAsAddresses = $this->getOperationsService()->runRead(
+                $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_READ, $toolName, $callProvenance),
+                AgentConnectionProviderCall::of($providerSignatures, 'listSendAsAddresses')->cachedAs('listSendAsAddresses')
+            );
+            if ($sendAsAddresses->findByAddress($responseDto->address) === null && $responseDto->address !== mb_strtolower((string)$agentConnection->externalAddress)) {
+                throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" does not send as {$responseDto->address}.");
+            }
+            $providerSignatureHtml = $sendAsAddresses->findByAddress($responseDto->address)?->signatureHtml;
+            $responseDto->providerSignatureText = $providerSignatureHtml !== null ? AgentConnectionMailSignatureService::buildTextOfHtml(AgentConnectionMailSignatureService::sanitizeForeignHtml($providerSignatureHtml)) : null;
+            // a state changed in Gmail since the last read becomes a version (never made current over a MANAGED one)
+            $signatureService->syncFromProvider($agentConnection, $responseDto->address, $sendAsAddresses);
+        } elseif ($responseDto->address !== mb_strtolower((string)$agentConnection->externalAddress)) {
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" sends only as {$agentConnection->externalAddress}.");
+        }
+        $responseDto->canSetAtProvider = $signatureService->canSetAtProvider($agentConnection);
+        $agentConnectionMailSignature = $signatureService->findSignature($agentConnection, $responseDto->address);
+        $responseDto->source = $agentConnectionMailSignature?->source;
+        $responseDto->isAutoAppendEnabled = $agentConnectionMailSignature?->isAutoAppendEnabled ?? false;
+        $currentVersion = $signatureService->findCurrentVersion($agentConnection, $responseDto->address);
+        $responseDto->currentSignatureText = $currentVersion?->text;
+        $responseDto->currentVersionNumber = $currentVersion?->versionNumber;
+        return $responseDto;
+    }
+
+    /**
+     * The variants of the sent mails of `$address`, read through the gate (a cached read, so a design or a set right
+     * after the derivation reads no mail again) and kept within the reach's labels
+     *
+     * @return AgentConnectionMailSignatureVariant[]
+     */
+    protected function deriveVariantsOfCall(AgentConnection $agentConnection, string $address, AgentToolCallProvenance $callProvenance, string $toolName, int $maximumMails = 0): array
+    {
+        $mailAdapter = $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class);
+        if (!$mailAdapter instanceof SentMailsAgentConnectionAdapter) {
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" cannot read its sent mails.");
+        }
+        $mailCount = $maximumMails > 0 ? max(5, min(100, $maximumMails)) : AgentConnectionsConfiguration::current()->getMailSignatureDerivationMailCount();
+        $sentMails = $this->getOperationsService()->runRead(
+            $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_READ, $toolName, $callProvenance),
+            AgentConnectionProviderCall::of($mailAdapter, 'readSentMails', $mailCount)->cachedAs('readSentMails:' . $mailCount)
+        );
+        $sentMails = $this->keepMessagesWithinLabels($sentMails, $this->findAllowedBoundaryValues($agentConnection, $callProvenance, static::BOUNDARY_LABEL));
+        return AgentConnectionMailSignatureService::deriveVariants($sentMails, $address);
+    }
+
+    /**
+     * The lines of a design or a set: each must be a line of a derived variant, of the provider's or the current
+     * signature, or of `ownerGivenLines` (compared normalised); otherwise refused with the unknown lines
+     *
+     * @return string[]
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requireKnownSignatureLines(AgentConnection $agentConnection, AgentConnectionMailSignatureMcpResponseDto $responseDto, AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance, string $toolName): array
+    {
+        $lines = array_values(array_filter(array_map('trim', array_map('strval', $requestDto->lines)), 'strlen'));
+        if ($lines === []) {
+            throw new AgentConnectionRefusedException('Pass the signature `lines` (from deriveMailSignature or the owner).');
+        }
+        $knownLineKeys = [];
+        $knownTexts = [...array_map('strval', $requestDto->ownerGivenLines), (string)$responseDto->providerSignatureText, (string)$responseDto->currentSignatureText];
+        foreach ($knownTexts as $knownText) {
+            foreach (explode("\n", $knownText) as $knownLine) {
+                $knownLineKeys[AgentConnectionMailSignatureService::normalizeForCompare($knownLine)] = true;
+            }
+        }
+        $unknownLines = [];
+        foreach ($lines as $line) {
+            if (!isset($knownLineKeys[AgentConnectionMailSignatureService::normalizeForCompare($line)])) {
+                $unknownLines[] = $line;
+            }
+        }
+        if ($unknownLines !== []) {
+            foreach ($this->deriveVariantsOfCall($agentConnection, $responseDto->address, $callProvenance, $toolName) as $variant) {
+                foreach ($variant->lines as $variantLine) {
+                    $knownLineKeys[AgentConnectionMailSignatureService::normalizeForCompare($variantLine)] = true;
+                }
+            }
+            $stillUnknownLines = [];
+            foreach ($unknownLines as $unknownLine) {
+                if (!isset($knownLineKeys[AgentConnectionMailSignatureService::normalizeForCompare($unknownLine)])) {
+                    $stillUnknownLines[] = $unknownLine;
+                }
+            }
+            if ($stillUnknownLines !== []) {
+                throw new AgentConnectionRefusedException(sprintf(static::SIGNATURE_LINES_UNKNOWN, '"' . implode('", "', $stillUnknownLines) . '"'));
+            }
+        }
+        return $lines;
+    }
+
+    /** GMAIL where the signature can be set there (asked or by default), else MANAGED; GMAIL asked where it cannot be set is refused */
+    protected function chooseSignatureSource(AgentConnection $agentConnection, ?string $requestedSource): string
+    {
+        $canSetAtProvider = $this->getMailSignatureService()->canSetAtProvider($agentConnection);
+        $requestedSource = $requestedSource !== null ? strtoupper(trim($requestedSource)) : null;
+        if ($requestedSource === AgentConnectionMailSignature::SOURCE_MANAGED) {
+            return AgentConnectionMailSignature::SOURCE_MANAGED;
+        }
+        if ($requestedSource === AgentConnectionMailSignature::SOURCE_GMAIL && !$canSetAtProvider) {
+            throw new AgentConnectionRefusedException($agentConnection->provider === AgentConnection::PROVIDER_GOOGLE
+                ? "Gmail has not granted \"{$agentConnection->getLabel()}\" the permission to set signatures: its owner consents once more in the connection settings (Signature, \"store in Gmail\"). Until then set it as MANAGED."
+                : "The connection \"{$agentConnection->getLabel()}\" keeps no signature at its provider: set it as MANAGED.");
+        }
+        return $canSetAtProvider ? AgentConnectionMailSignature::SOURCE_GMAIL : AgentConnectionMailSignature::SOURCE_MANAGED;
+    }
+
+    /** The logo of a design: `cid:signature-logo` for a picture file (embedded in the agent's mails), else the public https address */
+    protected function resolveLogoSource(AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance): ?string
+    {
+        if ($requestDto->logoFileReference !== null && trim($requestDto->logoFileReference) !== '') {
+            $this->resolveLogoReference($requestDto->logoFileReference, $callProvenance);
+            return 'cid:' . AgentConnectionMailSignatureService::LOGO_CONTENT_ID;
+        }
+        return $requestDto->logoPublicUrl !== null && trim($requestDto->logoPublicUrl) !== '' ? trim($requestDto->logoPublicUrl) : null;
+    }
+
+    /**
+     * The reference of a logo file, resolved under the caller's rights; a file that is no raster picture is refused
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function resolveLogoReference(string $logoArgument, AgentToolCallProvenance $callProvenance): string
+    {
+        /** @var AgentConnectionOutgoingFilesService $outgoingFilesService */
+        $outgoingFilesService = DDDService::instance()->getService(AgentConnectionOutgoingFilesService::class);
+        /** @var FileSourcesService $fileSourcesService */
+        $fileSourcesService = DDDService::instance()->getService(FileSourcesService::class);
+        try {
+            $fileReference = $outgoingFilesService->resolveFileReference(trim($logoArgument), $callProvenance);
+            $fileFacts = $fileSourcesService->requireFileFacts($fileReference);
+        } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
+            throw new AgentConnectionRefusedException('The logo cannot be used: ' . $refusal->getMessage(), previous: $refusal);
+        }
+        if (!$fileFacts->isImage() || in_array($fileFacts->contentType, ['image/svg+xml'], true)) {
+            throw new AgentConnectionRefusedException('The logo must be a PNG, JPEG or GIF picture (many mail programs show no SVG).');
+        }
+        if ($fileFacts->sizeBytes !== null && $fileFacts->sizeBytes > 512000) {
+            throw new AgentConnectionRefusedException('The logo is larger than 500 KB; a signature logo should be small (a few KB).');
+        }
+        return $fileReference->toString();
+    }
+
+    /**
+     * The mail a call describes, ready for its step: recipients, subject, text; since 0.41.0 also the send-as address,
+     * the forwarded mail (quoted below, its attachments taken unless `withoutOriginalAttachments`), the named files
+     * (resolved under the caller's rights, facts only) and the signature of the address (once, above the forwarded mail;
+     * its logo as a picture in the text).
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function buildDraft(AgentConnectionMailComposeRequestDto $requestDto, ?AgentConnection $agentConnection = null, ?AgentToolCallProvenance $callProvenance = null, string $toolName = 'sendMail'): AgentConnectionMailDraft
     {
         $mailDraft = AgentConnectionMailDraft::newInstance();
         $mailDraft->to = array_values(array_map('trim', $requestDto->to));
@@ -357,6 +698,145 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         $mailDraft->bodyText = $requestDto->bodyText;
         $mailDraft->threadId = $requestDto->threadId;
         $mailDraft->inReplyToInternetMessageId = $requestDto->inReplyToInternetMessageId;
+        if ($agentConnection === null || $callProvenance === null) {
+            return $mailDraft;
+        }
+        if ($requestDto->fromAddress !== null && trim($requestDto->fromAddress) !== '') {
+            $mailDraft->fromAddress = $this->requireSendAsAddress($agentConnection, $requestDto->fromAddress, $callProvenance, $toolName);
+        }
+        $forwardedAttachmentReferences = [];
+        $forwardedOriginLabels = [];
+        if ($requestDto->forwardOfMessageId !== null && trim($requestDto->forwardOfMessageId) !== '') {
+            $forwardedMessage = $this->requireForwardedMessage($agentConnection, $callProvenance, trim($requestDto->forwardOfMessageId), $requestDto->forwardOfThreadId, $toolName);
+            $mailDraft->forwardOfMessageId = $forwardedMessage->messageId;
+            $mailDraft->quotedText = static::buildForwardedText($forwardedMessage);
+            // no subject or the original's: "Fwd: <original>"; a subject of its own stays as written
+            if (trim($mailDraft->subject) === '' || mb_strtolower(trim($mailDraft->subject)) === mb_strtolower(trim((string)$forwardedMessage->subject))) {
+                $mailDraft->subject = 'Fwd: ' . $forwardedMessage->subject;
+            }
+            if (!$requestDto->withoutOriginalAttachments) {
+                foreach (isset($forwardedMessage->attachments) ? $forwardedMessage->attachments->getElements() : [] as $originalAttachment) {
+                    if ($originalAttachment->isInline) {
+                        continue;
+                    }
+                    $attachmentReference = AgentConnectionMailAttachmentReference::fromParts((int)$agentConnection->id, $forwardedMessage->messageId, $originalAttachment->attachmentId);
+                    if ($attachmentReference === null) {
+                        throw new AgentConnectionRefusedException(sprintf('The attachment %s of the forwarded mail cannot be addressed (%s); forward without it (withoutOriginalAttachments) and name the other files.', $originalAttachment->fileName, (string)AgentConnectionMailAttachmentReference::findReasonWithoutReference((int)$agentConnection->id, $forwardedMessage->messageId, $originalAttachment->attachmentId)));
+                    }
+                    $forwardedAttachmentReferences[] = $attachmentReference->toString();
+                    $forwardedOriginLabels[$attachmentReference->toString()] = 'forwarded mail from ' . mb_substr($forwardedMessage->getFromAddress(), 0, 120);
+                }
+            }
+        }
+        $mailFilesService = $this->getMailFilesService();
+        $mailFilesService->addFilesToDraft($mailDraft, $forwardedAttachmentReferences, $callProvenance, $agentConnection, AgentConnectionMailDraftAttachment::ORIGIN_FORWARDED, $forwardedOriginLabels);
+        $mailFilesService->addFilesToDraft($mailDraft, $requestDto->files, $callProvenance, $agentConnection);
+        $signatureVersion = $this->getMailSignatureService()->applyToDraft($agentConnection, $mailDraft, $requestDto->withoutSignature);
+        if ($signatureVersion !== null && $signatureVersion->logoFileReference !== null && str_contains((string)$mailDraft->signatureHtml, 'cid:' . AgentConnectionMailSignatureService::LOGO_CONTENT_ID)) {
+            try {
+                $mailFilesService->addFilesToDraft($mailDraft, [$signatureVersion->logoFileReference], $callProvenance, $agentConnection, AgentConnectionMailDraftAttachment::ORIGIN_SIGNATURE);
+            } catch (AgentConnectionRefusedException) {
+                // the logo cannot be read here (a right, the rule): the signature goes without it, never the mail
+                $mailDraft->signatureHtml = AgentConnectionMailSignatureService::buildProviderHtml((string)$mailDraft->signatureHtml, null);
+            }
+        }
+        if ($mailDraft->attachments !== null && $mailDraft->attachments->count() === 0) {
+            $mailDraft->attachments = null;
+        }
         return $mailDraft;
+    }
+
+    /**
+     * A send-as address of the connection, lower case: its own address, or one the provider lists as send-as
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requireSendAsAddress(AgentConnection $agentConnection, string $fromAddress, AgentToolCallProvenance $callProvenance, string $toolName): string
+    {
+        $fromAddress = mb_strtolower(trim($fromAddress));
+        if ($fromAddress === mb_strtolower((string)$agentConnection->externalAddress)) {
+            return $fromAddress;
+        }
+        $providerSignatures = $this->getMailSignatureService()->findProviderSignatures($agentConnection);
+        $sendAsAddresses = $providerSignatures !== null ? $this->getOperationsService()->runRead(
+            $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_READ, $toolName, $callProvenance),
+            AgentConnectionProviderCall::of($providerSignatures, 'listSendAsAddresses')->cachedAs('listSendAsAddresses')
+        ) : null;
+        if ($sendAsAddresses?->findByAddress($fromAddress) === null) {
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" does not send as $fromAddress.");
+        }
+        return $fromAddress;
+    }
+
+    /**
+     * The mail a forward names, read through the gate within the reach's labels
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requireForwardedMessage(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, string $messageId, ?string $threadId, string $toolName): AgentConnectionMailMessage
+    {
+        $mailAdapter = $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class);
+        $threadMessages = $this->getOperationsService()->runRead(
+            $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_READ, $toolName, $callProvenance),
+            AgentConnectionProviderCall::of($mailAdapter, 'readMailThread', $threadId !== null && trim($threadId) !== '' ? trim($threadId) : $messageId)
+        );
+        $keptMessages = $this->keepMessagesWithinLabels($threadMessages, $this->findAllowedBoundaryValues($agentConnection, $callProvenance, static::BOUNDARY_LABEL));
+        foreach ($keptMessages->getElements() as $mailMessage) {
+            if ($mailMessage->messageId === $messageId) {
+                return $mailMessage;
+            }
+        }
+        throw new AgentConnectionRefusedException("No mail $messageId in that thread (pass forwardOfThreadId from readMailThread), or it is outside the labels \"{$agentConnection->getLabel()}\" is released for.");
+    }
+
+    /** The forwarded mail as quoted text: the usual head (from, date, subject, to) and its text. Pure. */
+    public static function buildForwardedText(AgentConnectionMailMessage $mailMessage): string
+    {
+        $lines = ['---------- Forwarded message ---------', 'From: ' . $mailMessage->from];
+        if ($mailMessage->sentAt !== null) {
+            $lines[] = 'Date: ' . $mailMessage->sentAt->format(DATE_RFC2822);
+        }
+        $lines[] = 'Subject: ' . $mailMessage->subject;
+        if ($mailMessage->to !== []) {
+            $lines[] = 'To: ' . implode(', ', $mailMessage->to);
+        }
+        $lines[] = '';
+        $lines[] = trim((string)$mailMessage->bodyText);
+        return implode("\n", $lines);
+    }
+
+    /** The note's addition for a mail with files, a signature or a forwarded mail (what the model may tell the owner) */
+    public static function describeDraftExtras(AgentConnectionMailDraft $mailDraft): string
+    {
+        $extras = [];
+        $attachedFiles = $mailDraft->attachments?->getAttachedFiles() ?? [];
+        if ($attachedFiles !== []) {
+            $fileNames = [];
+            foreach ($attachedFiles as $attachedFile) {
+                $fileNames[] = $attachedFile->describeForApproval();
+            }
+            $extras[] = count($attachedFiles) . ' file(s) attached: ' . implode('; ', $fileNames);
+        }
+        if ($mailDraft->quotedText !== null) {
+            $extras[] = 'the original mail is quoted below';
+        }
+        if ($mailDraft->signatureVersionId !== null) {
+            $extras[] = 'the signature is appended';
+        }
+        return $extras !== [] ? ' ' . ucfirst(implode('; ', $extras)) . '.' : '';
+    }
+
+    protected function getMailFilesService(): AgentConnectionMailFilesService
+    {
+        /** @var AgentConnectionMailFilesService $agentConnectionMailFilesService */
+        $agentConnectionMailFilesService = DDDService::instance()->getService(AgentConnectionMailFilesService::class);
+        return $agentConnectionMailFilesService;
+    }
+
+    protected function getMailSignatureService(): AgentConnectionMailSignatureService
+    {
+        /** @var AgentConnectionMailSignatureService $agentConnectionMailSignatureService */
+        $agentConnectionMailSignatureService = DDDService::instance()->getService(AgentConnectionMailSignatureService::class);
+        return $agentConnectionMailSignatureService;
     }
 }

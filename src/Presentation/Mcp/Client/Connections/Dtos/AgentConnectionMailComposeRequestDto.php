@@ -32,4 +32,25 @@ class AgentConnectionMailComposeRequestDto extends RequestDto
     /** @var string|null The Message-ID header of the mail answered */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $inReplyToInternetMessageId = null;
+    /**
+     * @var string[] Files to attach (at most 10, 25 MB together): a drive path, `drivespaces/<name>/…`, `drive/<id>`, a
+     *     `chatfile/…`, an attachment's `fileReference` (`mail/…`) or any file reference the file tools print
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public array $files = [];
+    /** @var string|null Forward this mail (its `messageId` from readMailThread): quoted below, its attachments attached */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $forwardOfMessageId = null;
+    /** @var string|null The thread of the forwarded mail (its `threadId`); omitted = the message id */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $forwardOfThreadId = null;
+    /** @var bool Forward without the original attachments */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public bool $withoutOriginalAttachments = false;
+    /** @var string|null Send as this address of the connection (a send-as alias); omitted = the connection's address */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $fromAddress = null;
+    /** @var bool Leave the signature out of this mail */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public bool $withoutSignature = false;
 }

@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased
+
+- **Added: mail signature widgets and the admin "Signature" drawer.** New widgets `MailSignatureProposal`
+  (`deriveMailSignature`), `MailSignatureDesign` (`proposeMailSignatureDesign`; light, dark in sandboxed frames, text)
+  and `MailSignatureChange` (step proposal of `setMailSignature`, kinds SET/REVERT). `MailThread` marks inline
+  pictures and forwarded mails; `MailDraftPreview` shows the send-as address, the signature, the forwarded mail and the
+  attachments with their origin. Admin: "Signature" in the connection menu (mail connections) with previews, source,
+  auto-append, versions (view, compare, restore), test mail and the Gmail permission hint; hooks on
+  `AgentConnectionsApi` (`useAgentConnectionMailSignaturesQuery` …), `hasAgentConnectionMailAccess`.
+  `AgentConnectionsPanel` / `AgentConnectionsScreen` take `onDraftSignatureWithAgent(connectionId, address)`: the host
+  opens its chat with a prefilled request; without it the drawer offers no "Let the agent design it".
+- **Fixed: untranslated mail widget texts.** "Sender not verified" (mail list, thread) and the origin of a draft's
+  file ("Mail attachment, …", "Chat file, …") are text keys now.
+- **Added: files on outgoing mails.** `draftMail` and `sendMail` take `files` (up to 10 references or drive paths: a
+  drive file, a mail attachment `mail/…`, a chat file; sum at most `AI.agentConnections.mailFilesMaxBytes`, default
+  25 MB). Each file is resolved and asked to the file flow rule (`FileFlowPolicyService`, target store `mail`,
+  audience INTERNAL when every recipient is internal, else SHARED) before its bytes are read; the draft keeps name,
+  type, size and sha256 (`AgentConnectionMailDraft::$attachments`, part of the step content hash), the send reads the
+  bytes again and refuses a file that changed since the owner's yes (`AgentConnectionMailFilesService::attachUploads()`).
+  Shared resolver with the Slack post files: `AgentConnectionOutgoingFilesService` (`AgentConnectionChatPostFilesService`
+  delegates; its texts are unchanged).
+- **Added: forward.** `forwardOfMessageId` / `forwardOfThreadId` quote a read mail below the text ("Fwd:" subject) and
+  attach its files (`withoutOriginalAttachments`; pictures in its text are left out). `fromAddress` sends as a listed
+  send-as address.
+- **Added: MIME with files for Gmail, SMTP and FAKE.** `AgentConnectionMimeMessageBuilder::build()` nests
+  `multipart/mixed` › `multipart/related` (pictures by `cid:`) › `multipart/alternative` only where parts exist (a mail
+  without files is unchanged), names files in ASCII and RFC 2231 form, marks every mail `X-Agent-Composed: yes`, and
+  refuses a draft whose files were not read. Gmail uploads a message above 4 MB as `uploadType=multipart`; above 35 MB
+  it is refused.
+- **Added: reading the parts of a mail.** Attachments carry `isInline`, `contentId` and `isMessage`; a part without a
+  name gets one (`image-<part>.<ext>`, `<subject>.eml`); a forwarded mail (`message/rfc822`) is one attachment whose
+  text `readDocument` reads (`MimeTextExtractor::describeMessage()`). Gmail, IMAP and FAKE. `MailThread` rows carry
+  `fileReference`, `isInline`, `isMessage`; `MailDraftPreview` carries `fromAddress`, `attachments`, `signatureText`,
+  `quotedText`.
+- **Added: mail signatures.** Tables `AgentConnectionMailSignatures` (one row per connection and send-as address:
+  source GMAIL or MANAGED, auto-append, current version) and `AgentConnectionMailSignatureVersions` (append-only
+  versions with origin, evidence, layout, logo). Tools `deriveMailSignature` (READ: the closing blocks of the last
+  `AI.agentConnections.mailSignatureDerivationMailCount` sent mails, default 40, as variants with the proposed one),
+  `proposeMailSignatureDesign` (READ: PLAIN, LOGO_LEFT, COLOR_BAR; accent contrast checked on light and dark) and
+  `setMailSignature` (MAIL:UPDATE, consent with before/after; GMAIL writes Gmail's `sendAs` signature and needs
+  `gmail.settings.basic`, asked only by a reconsent with `withMailSignaturePermission`, never part of a level). Once an
+  address has a signature, `draftMail`/`sendMail` append it once (text `-- ` block and HTML; not when the body already
+  ends with it; `withoutSignature`). Gmail changes made elsewhere become a version `READ_FROM_PROVIDER`. New adapter
+  ports `SentMailsAgentConnectionAdapter` (`readSentMails`) and `MailSignaturesAgentConnectionAdapter`
+  (`listSendAsAddresses`, `updateSendAsSignature`); IMAP reads sent mails (`sentFolder`, default `Sent`) and keeps
+  MANAGED signatures only.
+- **Added: admin routes of the section "Signatur"** (`AdminAgentConnectionMailSignaturesTrait`, mount beside
+  `AdminAgentConnectionsTrait`): `GET connections/{id}/mailSignatures`, `POST …/mailSignatures/set`, `…/revert`,
+  `…/settings`, `…/loadFromProvider`, `…/testMail` (to the own address only). The OAuth reconsent takes
+  `withMailSignaturePermission`.
+- **Host steps:** DDL for the two tables (additive), generate the Doctrine models, mount the trait, regenerate the web
+  SDK. The two tables are feature tables of AgentConnections; `AgentConnectionMailSignatureVersions.aIConversationId`
+  is kept by the eval purge (a reference only).
+
 ## 0.42.0
 
 - **Added: the admin conversation views render with the chat's own renderer, read-only, and follow a running turn

@@ -1,0 +1,57 @@
+{
+  "wireName": "MailSignatureProposal",
+  "fixtures": [
+    {
+      "name": "two-variants",
+      "description": "The proposed block carried by two of three sent mails, an older variant with its differences folded below, what no mail carries and the as-of line.",
+      "payload": {
+        "connectionId": 6,
+        "connection": "Max · Mail & Kalender",
+        "connectionAddress": "max@example.org",
+        "provider": "GOOGLE",
+        "address": "max@example.org",
+        "mailsRead": 3,
+        "variants": [
+          {
+            "lines": [
+              "Max Beispiel",
+              "Partnermanagement | Radbonus GmbH",
+              "+49 89 1234567",
+              "www.radbonus.com"
+            ],
+            "isProposed": true,
+            "mailsCarryingIt": 2,
+            "firstUsedAt": "2026-12-08T18:00:00+01:00",
+            "lastUsedAt": "2026-12-08T19:00:00+01:00",
+            "differences": [],
+            "exampleSubjects": [
+              "Unterlagen Aktionstag"
+            ]
+          },
+          {
+            "lines": [
+              "Max Beispiel",
+              "Radbonus GmbH"
+            ],
+            "isProposed": false,
+            "mailsCarryingIt": 1,
+            "differences": [
+              "+ Radbonus GmbH",
+              "- Partnermanagement | Radbonus GmbH",
+              "- +49 89 1234567",
+              "- www.radbonus.com"
+            ],
+            "exampleSubjects": [
+              "Re: Termin Firmenaktion"
+            ]
+          }
+        ],
+        "notFound": [
+          "address",
+          "legal notice"
+        ],
+        "readAt": "2026-12-09T10:00:00+01:00"
+      }
+    }
+  ]
+}

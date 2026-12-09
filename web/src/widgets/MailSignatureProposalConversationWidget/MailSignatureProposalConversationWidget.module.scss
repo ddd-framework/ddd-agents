@@ -1,0 +1,97 @@
+@import "../../styles/spacings";
+
+// RB AV-28: the head (label, connection chip), the proposed lines on a nested surface, "not found", the mailbox's own
+// signature, the other variants folded with their differences.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x1;
+}
+
+.variant {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  padding: $x1 $x1_5;
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+}
+
+.variantProposed {
+  background: color-mix(in srgb, var(--agents-accent) 10%, var(--agents-bg-surface));
+}
+
+.variantHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1;
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.differences {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  margin: 0;
+  padding: 0;
+}
+
+.added {
+  color: var(--agents-success-900);
+}
+
+.removed {
+  color: var(--agents-fg-light);
+  text-decoration: line-through;
+}
+
+.notFound {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1;
+}
+
+.provider {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+}
+
+.others {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+}
+
+.toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}

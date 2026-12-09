@@ -1,0 +1,30 @@
+@import "../../../styles/spacings";
+
+// A signature as a recipient sees it: a sandboxed frame on the mail program's own background, or the plain text form.
+.frame {
+  display: block;
+  width: 100%;
+  border: $x0_125 solid var(--agents-divider-gl);
+  border-radius: $x1_5;
+  background: transparent;
+}
+
+.text {
+  margin: 0;
+  border: 0;
+  color: inherit;
+  padding: $x1 $x1_5;
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+}

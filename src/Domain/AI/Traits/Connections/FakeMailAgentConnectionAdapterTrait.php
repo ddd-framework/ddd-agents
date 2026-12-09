@@ -9,6 +9,8 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachmentCon
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailSendAsAddress;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailSendAsAddresses;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
@@ -16,6 +18,7 @@ use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeMailSearchQuery;
 use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
+use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -78,6 +81,74 @@ trait FakeMailAgentConnectionAdapterTrait
     }
 
     /**
+     * The fixture's mails with the label SENT, newest first, with their text; `isComposedByAgent` of a fixture mail (or
+     * a mail this adapter sent) marks one the package composed. Since 0.41.0
+     */
+    public function readSentMails(int $maximumResults): AgentConnectionMailMessages
+    {
+        $mailMessages = new AgentConnectionMailMessages();
+        foreach (array_reverse($this->findFixtureMailsWithSentAt()) as $mail) {
+            if (!in_array('SENT', (array)($mail['labels'] ?? []), true)) {
+                continue;
+            }
+            $sentMail = $this->toMailMessage($mail);
+            $mailMessages->add($sentMail);
+            if ($mailMessages->count() >= $maximumResults) {
+                break;
+            }
+        }
+        return $mailMessages;
+    }
+
+    /**
+     * The fixture's `sendAs` list (`address`, `displayName`, `isPrimary`, `isDefault`, `signatureHtml`); without one the
+     * connection's own address, primary and default, without a signature. Since 0.41.0
+     */
+    public function listSendAsAddresses(): AgentConnectionMailSendAsAddresses
+    {
+        $sendAsAddresses = new AgentConnectionMailSendAsAddresses();
+        foreach ((array)(static::world()['sendAs'] ?? []) as $sendAs) {
+            if (is_array($sendAs) && trim((string)($sendAs['address'] ?? '')) !== '') {
+                $sendAsAddress = AgentConnectionMailSendAsAddress::of(
+                    (string)$sendAs['address'],
+                    isset($sendAs['displayName']) ? (string)$sendAs['displayName'] : null,
+                    (bool)($sendAs['isPrimary'] ?? false),
+                    (bool)($sendAs['isDefault'] ?? false),
+                    isset($sendAs['signatureHtml']) ? (string)$sendAs['signatureHtml'] : null
+                );
+                $sendAsAddresses->add($sendAsAddress);
+            }
+        }
+        if ($sendAsAddresses->count() === 0 && trim((string)($this->agentConnection?->externalAddress ?? '')) !== '') {
+            $ownAddress = AgentConnectionMailSendAsAddress::of((string)$this->agentConnection->externalAddress, null, true, true);
+            $sendAsAddresses->add($ownAddress);
+        }
+        return $sendAsAddresses;
+    }
+
+    /** Records `MAIL:SIGNATURE` and keeps the signature in the world's `sendAs` list. Since 0.41.0 */
+    public function updateSendAsSignature(string $address, string $signatureHtml): void
+    {
+        $address = mb_strtolower(trim($address));
+        if ($this->listSendAsAddresses()->findByAddress($address) === null) {
+            throw new AgentConnectionRefusedException("The mailbox does not send as $address.");
+        }
+        $this->recordStep('MAIL:SIGNATURE', (object)['address' => $address, 'signatureHtml' => $signatureHtml], 'signature-');
+        $sendAsList = array_values(array_filter((array)(static::world()['sendAs'] ?? []), 'is_array'));
+        $isKnown = false;
+        foreach ($sendAsList as $sendAsIndex => $sendAs) {
+            if (mb_strtolower(trim((string)($sendAs['address'] ?? ''))) === $address) {
+                $sendAsList[$sendAsIndex]['signatureHtml'] = $signatureHtml;
+                $isKnown = true;
+            }
+        }
+        if (!$isKnown) {
+            $sendAsList[] = ['address' => $address, 'isPrimary' => true, 'isDefault' => true, 'signatureHtml' => $signatureHtml];
+        }
+        static::$world['sendAs'] = $sendAsList;
+    }
+
+    /**
      * The bytes of one fixture attachment (`content` or `contentBase64`), looked up by the mail's `messageId` and the
      * attachment's id in its listing; null when the mail, the attachment or its bytes are missing. The cap is checked
      * against the fixture's `sizeBytes` before and against the bytes after.
@@ -130,20 +201,59 @@ trait FakeMailAgentConnectionAdapterTrait
         };
     }
 
+    /**
+     * Records the draft as the step `MAIL:DRAFT`. Since 0.41.0 the MIME text is built as the real adapters build it (a
+     * draft with files whose bytes were not read is refused there) and the files' bytes are recorded by name, type,
+     * size and sha256 under `uploads`.
+     */
     public function createMailDraft(AgentConnectionMailDraft $mailDraft): AgentConnectionSendResult
     {
-        return $this->recordStep('MAIL:DRAFT', $mailDraft->toObject(false), 'draft-');
+        AgentConnectionMimeMessageBuilder::build($mailDraft, (string)($this->agentConnection?->externalAddress ?? ''), null, true);
+        return $this->recordStep('MAIL:DRAFT', $this->buildRecordedMailPayload($mailDraft), 'draft-');
     }
 
     public function sendMail(AgentConnectionMailDraft $mailDraft): AgentConnectionSendResult
     {
-        $sendResult = $this->recordStep('MAIL:SEND', $mailDraft->toObject(false), 'sent-');
+        AgentConnectionMimeMessageBuilder::build($mailDraft, (string)($this->agentConnection?->externalAddress ?? ''));
+        $sendResult = $this->recordStep('MAIL:SEND', $this->buildRecordedMailPayload($mailDraft), 'sent-');
+        $sentAttachments = [];
+        foreach ($mailDraft->getUploads()?->getElements() ?? [] as $uploadIndex => $mailUpload) {
+            $sentAttachments[] = [
+                'attachmentId' => (string)($uploadIndex + 1), 'fileName' => $mailUpload->fileName, 'mimeType' => $mailUpload->contentType,
+                'contentBase64' => base64_encode($mailUpload->getContent()), 'isInline' => $mailUpload->isInlinePicture(), 'contentId' => $mailUpload->contentId,
+            ];
+        }
         static::$world['mails'][] = [
             'messageId' => $sendResult->externalId, 'threadId' => $mailDraft->threadId ?? $sendResult->externalId,
-            'from' => (string)($this->agentConnection?->externalAddress ?? 'me'), 'to' => $mailDraft->to, 'subject' => $mailDraft->subject,
-            'bodyText' => $mailDraft->bodyText, 'labels' => ['SENT'], 'sentAt' => RecordedRunClockAndIdSources::readNow()->format(DATE_ATOM),
+            'from' => (string)($mailDraft->fromAddress ?? $this->agentConnection?->externalAddress ?? 'me'), 'to' => $mailDraft->to, 'subject' => $mailDraft->subject,
+            'bodyText' => $mailDraft->buildTextBody(), 'labels' => ['SENT'], 'sentAt' => RecordedRunClockAndIdSources::readNow()->format(DATE_ATOM),
+            'attachments' => $sentAttachments, 'isComposedByAgent' => true,
         ];
         return $sendResult;
+    }
+
+    /**
+     * The recorded form of a draft or send: the draft's stored form and, when it carries files, their bytes as facts
+     * (name, type, size, sha256, Content-ID), never the bytes
+     *
+     * @return mixed
+     */
+    protected function buildRecordedMailPayload(AgentConnectionMailDraft $mailDraft): mixed
+    {
+        $payload = $mailDraft->toObject(false);
+        $mailUploads = $mailDraft->getUploads();
+        if ($mailUploads === null || $mailUploads->count() === 0 || !is_object($payload)) {
+            return $payload;
+        }
+        $uploadFacts = [];
+        foreach ($mailUploads->getElements() as $mailUpload) {
+            $uploadFacts[] = (object)[
+                'fileName' => $mailUpload->fileName, 'contentType' => $mailUpload->contentType, 'sizeBytes' => $mailUpload->getSizeBytes(),
+                'sha256' => hash('sha256', $mailUpload->getContent()), 'contentId' => $mailUpload->contentId,
+            ];
+        }
+        $payload->uploads = $uploadFacts;
+        return $payload;
     }
 
     /**
@@ -199,16 +309,23 @@ trait FakeMailAgentConnectionAdapterTrait
             $mailMessage->isUnread = in_array('UNREAD', $mailMessage->labels, true);
         }
         foreach (array_values($listedAttachments) as $attachmentIndex => $listedAttachment) {
-            $fileName = is_array($listedAttachment) ? static::chooseFixtureAttachmentFileName($listedAttachment) : '';
+            if (!is_array($listedAttachment)) {
+                continue;
+            }
+            $attachmentId = (string)($listedAttachment['attachmentId'] ?? (string)($attachmentIndex + 1));
+            $mimeType = isset($listedAttachment['mimeType']) ? (string)$listedAttachment['mimeType'] : null;
+            $contentId = isset($listedAttachment['contentId']) ? (string)$listedAttachment['contentId'] : null;
+            $isInline = (bool)($listedAttachment['isInline'] ?? AgentConnectionMailAttachment::isInlinePart(null, $mimeType, $contentId));
+            $fileName = static::chooseFixtureAttachmentFileName($listedAttachment);
+            // since 0.41.0: an unnamed picture in the text and an unnamed mail in the mail get a generated name, as in Gmail
+            if ($fileName === '' && ($isInline || mb_strtolower((string)$mimeType) === 'message/rfc822')) {
+                $fileName = AgentConnectionMailAttachment::buildGeneratedFileName($attachmentId, $mimeType, isset($listedAttachment['innerSubject']) ? (string)$listedAttachment['innerSubject'] : null);
+            }
             if ($fileName === '') {
                 continue;
             }
-            $mailMessage->addAttachment(AgentConnectionMailAttachment::of(
-                (string)($listedAttachment['attachmentId'] ?? (string)($attachmentIndex + 1)),
-                $fileName,
-                isset($listedAttachment['mimeType']) ? (string)$listedAttachment['mimeType'] : null,
-                isset($listedAttachment['sizeBytes']) ? (int)$listedAttachment['sizeBytes'] : null
-            ));
+            $sizeBytes = isset($listedAttachment['sizeBytes']) ? (int)$listedAttachment['sizeBytes'] : null;
+            $mailMessage->addAttachment(AgentConnectionMailAttachment::of($attachmentId, $fileName, $mimeType, $sizeBytes)->withPlacement($isInline, $contentId));
         }
         if ($mailMessage->bodyText !== null) {
             $mailMessage->bodyText = static::shorten($mailMessage->bodyText, GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS);

@@ -19,6 +19,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionResponseTooLargeException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\SentMailsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
@@ -32,7 +33,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * page of its own for a mail, so `webLink` stays null.
  */
 #[Exclude]
-class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements MailAgentConnectionAdapter
+class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements MailAgentConnectionAdapter, SentMailsAgentConnectionAdapter
 {
     public const string PROVIDER = AgentConnection::PROVIDER_IMAP;
 
@@ -80,6 +81,25 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
             $mailMessages = new AgentConnectionMailMessages();
             $addedElement = $this->toMailMessage((int)$threadId, $imapClient->fetchHeaders((int)$threadId), $imapClient->fetchPlainBody((int)$threadId), $imapClient->fetchFlagsAndBodyStructure((int)$threadId));
             $mailMessages->add($addedElement);
+            return $mailMessages;
+        } finally {
+            $imapClient->logout();
+        }
+    }
+
+    /**
+     * The newest sent mails with their text, from the sent folder (the credentials' `sentFolder`, else `Sent`). Since 0.41.0
+     */
+    public function readSentMails(int $maximumResults): AgentConnectionMailMessages
+    {
+        $imapClient = $this->openImap();
+        try {
+            $imapClient->select((string)($this->readSecrets()->get('sentFolder') ?: 'Sent'));
+            $mailMessages = new AgentConnectionMailMessages();
+            foreach (array_slice(array_reverse($imapClient->searchUids('')), 0, max(1, min(100, $maximumResults))) as $uid) {
+                $sentMail = $this->toMailMessage($uid, $imapClient->fetchHeaders($uid), $imapClient->fetchPlainBody($uid), $imapClient->fetchFlagsAndBodyStructure($uid));
+                $mailMessages->add($sentMail);
+            }
             return $mailMessages;
         } finally {
             $imapClient->logout();
@@ -200,6 +220,7 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
         $mailMessage->sentAt = static::parseProviderTime($headers['date'] ?? null);
         $mailMessage->senderAuthenticated = static::isSenderAuthenticated(isset($headers['authentication-results']) ? [$headers['authentication-results']] : [], $mailMessage->from, $this->getSettings()->trustedAuthenticationServerIds);
         $mailMessage->isUnread = ImapFetchResponseParser::isUnread($flagsAndStructure);
+        $mailMessage->isComposedByAgent = isset($headers[mb_strtolower(AgentConnectionMimeMessageBuilder::COMPOSED_BY_AGENT_HEADER)]);
         foreach (ImapFetchResponseParser::readAttachments($flagsAndStructure)->getElements() as $mailAttachment) {
             $mailMessage->addAttachment($mailAttachment);
         }

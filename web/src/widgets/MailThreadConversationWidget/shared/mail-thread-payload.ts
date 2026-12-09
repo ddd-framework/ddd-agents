@@ -23,6 +23,12 @@ export interface MailThreadAttachment {
   fileName: string;
   mimeType: string | null;
   sizeBytes: number | null;
+  /** The file reference (`mail/<connection>-<message>-<part>`) the file tools read it by; null in an older block. */
+  fileReference: string | null;
+  /** A picture in the mail's text (a logo, a photo placed in the body), not a file the sender attached. */
+  isInline: boolean;
+  /** A mail attached to the mail (`message/rfc822`, named `<subject>.eml`). */
+  isMessage: boolean;
 }
 
 /** One mail of the thread. Every text is the sender's: plain text. */
@@ -63,7 +69,14 @@ const readMailThreadAttachment = (value: unknown): MailThreadAttachment | null =
   const fileName = readMailText(fields.fileName);
   if (fileName === "") return null;
   const sizeBytes = typeof fields.sizeBytes === "number" && Number.isFinite(fields.sizeBytes) && fields.sizeBytes >= 0 ? fields.sizeBytes : null;
-  return { fileName, mimeType: readOptionalMailText(fields.mimeType), sizeBytes };
+  return {
+    fileName,
+    mimeType: readOptionalMailText(fields.mimeType),
+    sizeBytes,
+    fileReference: readOptionalMailText(fields.fileReference),
+    isInline: fields.isInline === true,
+    isMessage: fields.isMessage === true,
+  };
 };
 
 const readMailThreadItem = (value: unknown): MailThreadItem | null => {

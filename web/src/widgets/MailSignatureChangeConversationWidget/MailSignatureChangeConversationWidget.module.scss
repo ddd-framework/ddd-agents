@@ -1,0 +1,86 @@
+@import "../../styles/spacings";
+
+// RB AV-30: the head beside the state chip, before → after side by side (stacked on a narrow chat), the facts below.
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: $x1;
+
+  @container (max-width: 30rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.before,
+.after {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+  padding: $x1 $x1_5;
+  border-radius: $x1_5;
+}
+
+.before {
+  background: var(--agents-bg-var);
+}
+
+.after {
+  background: color-mix(in srgb, var(--agents-accent) 10%, var(--agents-bg-surface));
+}
+
+.beforeText {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.arrow {
+  display: flex;
+  align-items: center;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: $x1_5;
+  row-gap: $x0_5;
+  margin: 0;
+}
+
+.fact {
+  display: contents;
+
+  & dd {
+    margin: 0;
+  }
+}

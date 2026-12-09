@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Services\Connections\AgentConnectionMailSignatureService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsMailMCPPackage;
 
@@ -45,5 +46,13 @@ class MailWidgetsTestMCPPackage extends AgentConnectionsMailMCPPackage
     protected function findActingAccountId(AgentToolCallProvenance $callProvenance): int
     {
         return 1;
+    }
+
+    /** No database: signatures in memory (since 0.41.0 every draft asks for the address's signature) */
+    public ?InMemoryMailSignatureService $testMailSignatureService = null;
+
+    protected function getMailSignatureService(): AgentConnectionMailSignatureService
+    {
+        return $this->testMailSignatureService ??= new InMemoryMailSignatureService();
     }
 }

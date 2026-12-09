@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Connections\Adapters\Mime;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailUpload;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Libs\Datafilter;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -20,9 +22,28 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 class AgentConnectionMimeMessageBuilder
 {
+    /** @var string The header that marks a mail the package composed (a signature derivation leaves such mails out) */
+    public const string COMPOSED_BY_AGENT_HEADER = 'X-Agent-Composed';
+
+    /** @var int The line length of base64 bodies */
+    public const int BASE64_LINE_LENGTH = 76;
+
+    /**
+     * Since 0.41.0 the body is nested as `multipart/mixed` (attachments) › `multipart/related` (pictures in the text,
+     * referenced by `cid:`) › `multipart/alternative` (text, HTML); a level without parts is left out, so a mail without
+     * files stays `multipart/alternative`. The text part carries the body, the signature once (`-- `) and a forwarded
+     * mail ({@see AgentConnectionMailDraft::buildTextBody()}); the HTML part the same. The bytes come from
+     * {@see AgentConnectionMailDraft::getUploads()}: a draft with files whose bytes were not read is refused, never sent
+     * without them. A send-as address of the draft (`fromAddress`) replaces `$fromAddress`.
+     *
+     * @throws AgentConnectionRefusedException files named, bytes not read
+     */
     public static function build(AgentConnectionMailDraft $mailDraft, string $fromAddress, ?string $messageIdDomain = null, bool $withBccHeader = false): string
     {
         $headers = [];
+        if ($mailDraft->fromAddress !== null && trim($mailDraft->fromAddress) !== '') {
+            $fromAddress = $mailDraft->fromAddress;
+        }
         if ($fromAddress !== '') {
             $headers[] = 'From: ' . static::cleanHeaderValue($fromAddress);
         }
@@ -41,15 +62,108 @@ class AgentConnectionMimeMessageBuilder
             $headers[] = 'In-Reply-To: ' . static::cleanHeaderValue($mailDraft->inReplyToInternetMessageId);
             $headers[] = 'References: ' . static::cleanHeaderValue($mailDraft->inReplyToInternetMessageId);
         }
+        $headers[] = static::COMPOSED_BY_AGENT_HEADER . ': yes';
         $headers[] = 'MIME-Version: 1.0';
-        $bodyText = str_replace(["\r\n", "\r"], "\n", $mailDraft->bodyText);
-        $boundary = 'alt-' . bin2hex(random_bytes(12));
-        $headers[] = 'Content-Type: multipart/alternative; boundary="' . $boundary . '"';
-        $parts = [
-            "--$boundary\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode($bodyText),
-            "--$boundary\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode(static::buildHtmlBody($bodyText)),
+        $mailUploads = $mailDraft->getUploads();
+        if ($mailDraft->hasAttachments() && ($mailUploads === null || $mailUploads->count() === 0)) {
+            throw new AgentConnectionRefusedException('The files of this mail were not read; nothing was sent.');
+        }
+        $inlineUploads = [];
+        $attachedUploads = [];
+        foreach ($mailUploads?->getElements() ?? [] as $mailUpload) {
+            if ($mailUpload->isInlinePicture()) {
+                $inlineUploads[] = $mailUpload;
+            } else {
+                $attachedUploads[] = $mailUpload;
+            }
+        }
+        $bodyText = str_replace(["\r\n", "\r"], "\n", $mailDraft->buildTextBody());
+        $alternativeBoundary = 'alt-' . bin2hex(random_bytes(12));
+        $bodyEntity = [
+            'Content-Type: multipart/alternative; boundary="' . $alternativeBoundary . '"',
+            "--$alternativeBoundary\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode($bodyText)
+            . "\r\n--$alternativeBoundary\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode(static::buildHtmlDocument($mailDraft))
+            . "\r\n--$alternativeBoundary--",
         ];
-        return implode("\r\n", $headers) . "\r\n\r\n" . implode("\r\n", $parts) . "\r\n--$boundary--\r\n";
+        if ($inlineUploads !== []) {
+            $bodyEntity = static::wrapInMultipart('related', $bodyEntity, $inlineUploads, true);
+        }
+        if ($attachedUploads !== []) {
+            $bodyEntity = static::wrapInMultipart('mixed', $bodyEntity, $attachedUploads, false);
+        }
+        $headers[] = $bodyEntity[0];
+        return implode("\r\n", $headers) . "\r\n\r\n" . $bodyEntity[1] . "\r\n";
+    }
+
+    /**
+     * One multipart level around `$innerEntity` (its Content-Type header line and its body) with the files after it
+     *
+     * @param array{0: string, 1: string} $innerEntity
+     * @param AgentConnectionMailUpload[] $mailUploads
+     * @return array{0: string, 1: string}
+     */
+    protected static function wrapInMultipart(string $subtype, array $innerEntity, array $mailUploads, bool $isInline): array
+    {
+        $boundary = $subtype . '-' . bin2hex(random_bytes(12));
+        $body = "--$boundary\r\n" . $innerEntity[0] . "\r\n\r\n" . $innerEntity[1];
+        foreach ($mailUploads as $mailUpload) {
+            $body .= "\r\n--$boundary\r\n" . static::buildFilePart($mailUpload, $isInline);
+        }
+        $body .= "\r\n--$boundary--";
+        $typeParameters = $subtype === 'related' ? '; type="multipart/alternative"' : '';
+        return ['Content-Type: multipart/' . $subtype . $typeParameters . '; boundary="' . $boundary . '"', $body];
+    }
+
+    /** The headers and the base64 body of one file: its name in ASCII and RFC 2231 form, its Content-ID when inline */
+    protected static function buildFilePart(AgentConnectionMailUpload $mailUpload, bool $isInline): string
+    {
+        $contentType = preg_match('#^[a-z0-9][a-z0-9!\#$&^_.+-]*/[a-z0-9][a-z0-9!\#$&^_.+-]*$#i', $mailUpload->contentType) === 1
+            ? strtolower($mailUpload->contentType)
+            : 'application/octet-stream';
+        $nameParameters = static::buildFileNameParameters($mailUpload->fileName);
+        $lines = [
+            'Content-Type: ' . $contentType . '; name="' . $nameParameters[0] . '"',
+            'Content-Transfer-Encoding: base64',
+            'Content-Disposition: ' . ($isInline ? 'inline' : 'attachment') . '; filename="' . $nameParameters[0] . '"; filename*=' . $nameParameters[1],
+        ];
+        if ($isInline && $mailUpload->contentId !== null) {
+            $lines[] = 'Content-ID: <' . static::cleanHeaderValue(trim($mailUpload->contentId, '<> ')) . '>';
+        }
+        return implode("\r\n", $lines) . "\r\n\r\n" . rtrim(chunk_split(base64_encode($mailUpload->getContent()), static::BASE64_LINE_LENGTH, "\r\n"), "\r\n");
+    }
+
+    /**
+     * A file name as two header parameter values: an ASCII fallback (non-ASCII, quotes, backslashes and controls as
+     * `_`) and the RFC 2231 form (`UTF-8''…`, percent-encoded). Pure.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function buildFileNameParameters(string $fileName): array
+    {
+        $fileName = static::cleanHeaderValue($fileName);
+        $fileName = $fileName !== '' ? $fileName : 'attachment';
+        $asciiName = (string)preg_replace('/[^\x20-\x7E]|["\\\\]/u', '_', $fileName);
+        return [$asciiName, "UTF-8''" . rawurlencode($fileName)];
+    }
+
+    /**
+     * The HTML part: the body's markdown ({@see buildHtmlBody()}), then the signature's HTML form (built and sanitised
+     * by the package, never model text), then the forwarded mail as an escaped quote.
+     */
+    public static function buildHtmlDocument(AgentConnectionMailDraft $mailDraft): string
+    {
+        $htmlDocument = static::buildHtmlBody(str_replace(["\r\n", "\r"], "\n", $mailDraft->bodyText));
+        $appendedHtml = '';
+        if ($mailDraft->signatureHtml !== null && trim($mailDraft->signatureHtml) !== '') {
+            $appendedHtml .= '<div class="signature" style="margin-top:16px">' . $mailDraft->signatureHtml . '</div>';
+        } elseif ($mailDraft->signatureText !== null && trim($mailDraft->signatureText) !== '') {
+            $appendedHtml .= '<div class="signature" style="margin-top:16px">-- <br>' . nl2br(htmlspecialchars(trim($mailDraft->signatureText), ENT_QUOTES | ENT_HTML5, 'UTF-8')) . '</div>';
+        }
+        if ($mailDraft->quotedText !== null && trim($mailDraft->quotedText) !== '') {
+            $appendedHtml .= '<blockquote style="margin:16px 0 0 0;padding-left:12px;border-left:3px solid #ccc;color:#555">'
+                . nl2br(htmlspecialchars($mailDraft->quotedText, ENT_QUOTES | ENT_HTML5, 'UTF-8')) . '</blockquote>';
+        }
+        return $appendedHtml === '' ? $htmlDocument : str_replace('</body></html>', $appendedHtml . '</body></html>', $htmlDocument);
     }
 
     /** The body's markdown as a small HTML document (safe mode, line breaks kept, tables with borders, no images, sanitised) */

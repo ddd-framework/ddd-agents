@@ -9,9 +9,12 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachmentCon
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailSendAsAddress;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailSendAsAddresses;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Services\Connections\Adapters\Imap\MimeTextExtractor;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionHtmlTextExtractor;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
@@ -35,7 +38,7 @@ trait GoogleMailAgentConnectionAdapterTrait
         $mailMessages = new AgentConnectionMailMessages();
         $listAnswer = $gmail->users_messages->listUsersMessages('me', ['q' => $query, 'maxResults' => max(1, min(50, $maximumResults))]);
         foreach ($listAnswer->getMessages() ?? [] as $listedMessage) {
-            $gmailMessage = $gmail->users_messages->get('me', $listedMessage->getId(), ['format' => 'metadata', 'metadataHeaders' => ['From', 'To', 'Cc', 'Subject', 'Date', 'Message-ID', 'Authentication-Results', 'Content-Type']]);
+            $gmailMessage = $gmail->users_messages->get('me', $listedMessage->getId(), ['format' => 'metadata', 'metadataHeaders' => ['From', 'To', 'Cc', 'Subject', 'Date', 'Message-ID', 'Authentication-Results', 'Content-Type', 'X-Agent-Composed']]);
             $addedElement = $this->toMailMessage($gmailMessage, false);
             $mailMessages->add($addedElement);
         }
@@ -52,6 +55,52 @@ trait GoogleMailAgentConnectionAdapterTrait
             $mailMessages->add($addedElement);
         }
         return $mailMessages;
+    }
+
+    /**
+     * The newest sent mails with their text (`in:sent`, format `full` per mail), newest first. Since 0.41.0
+     */
+    public function readSentMails(int $maximumResults): AgentConnectionMailMessages
+    {
+        $gmail = new GoogleGmail($this->getAuthorizedClient());
+        $mailMessages = new AgentConnectionMailMessages();
+        $listAnswer = $gmail->users_messages->listUsersMessages('me', ['q' => 'in:sent', 'maxResults' => max(1, min(100, $maximumResults))]);
+        foreach ($listAnswer->getMessages() ?? [] as $listedMessage) {
+            $sentMail = $this->toMailMessage($gmail->users_messages->get('me', $listedMessage->getId(), ['format' => 'full']), true);
+            $mailMessages->add($sentMail);
+        }
+        return $mailMessages;
+    }
+
+    /** Gmail's "Senden als" addresses with their signatures (`users.settings.sendAs.list`, works with gmail.readonly). Since 0.41.0 */
+    public function listSendAsAddresses(): AgentConnectionMailSendAsAddresses
+    {
+        $gmail = new GoogleGmail($this->getAuthorizedClient());
+        $sendAsAddresses = new AgentConnectionMailSendAsAddresses();
+        foreach ($gmail->users_settings_sendAs->listUsersSettingsSendAs('me')->getSendAs() ?? [] as $gmailSendAs) {
+            $sendAsAddress = AgentConnectionMailSendAsAddress::of(
+                (string)$gmailSendAs->getSendAsEmail(),
+                $gmailSendAs->getDisplayName(),
+                (bool)$gmailSendAs->getIsPrimary(),
+                (bool)$gmailSendAs->getIsDefault(),
+                $gmailSendAs->getSignature()
+            );
+            $sendAsAddresses->add($sendAsAddress);
+        }
+        return $sendAsAddresses;
+    }
+
+    /** Sets the signature of one send-as address (`users.settings.sendAs.patch`, needs gmail.settings.basic). Since 0.41.0 */
+    public function updateSendAsSignature(string $address, string $signatureHtml): void
+    {
+        $address = mb_strtolower(trim($address));
+        if ($this->listSendAsAddresses()->findByAddress($address) === null) {
+            throw new AgentConnectionRefusedException("The mailbox does not send as $address.");
+        }
+        $gmail = new GoogleGmail($this->getAuthorizedClient());
+        $gmailSendAs = new GoogleGmail\SendAs();
+        $gmailSendAs->setSignature($signatureHtml);
+        $gmail->users_settings_sendAs->patch('me', $address, $gmailSendAs);
     }
 
     /**
@@ -76,31 +125,36 @@ trait GoogleMailAgentConnectionAdapterTrait
             throw $googleServiceException;
         }
         $messagePart = static::findMessagePartById($gmailMessage->getPayload(), $attachmentId);
-        $fileName = $messagePart !== null ? static::chooseFileNameOfPart($messagePart) : '';
-        if ($messagePart === null || $fileName === '') {
+        $mailMessageListing = new AgentConnectionMailMessage();
+        static::addAttachmentsOfPart($mailMessageListing, $messagePart);
+        // the listing of the part itself decides (a named part, a picture in the text, a mail in the mail), as in a read
+        $listedAttachment = $mailMessageListing->attachments->getByUniqueKey(AgentConnectionMailAttachment::uniqueKeyStatic($attachmentId));
+        if ($messagePart === null || !$listedAttachment instanceof AgentConnectionMailAttachment) {
             return null;
         }
-        $mailAttachment = AgentConnectionMailAttachment::of(
-            $attachmentId,
-            $fileName,
-            (string)$messagePart->getMimeType(),
-            $messagePart->getBody()?->getSize() !== null ? (int)$messagePart->getBody()->getSize() : null
-        );
+        $mailAttachment = $listedAttachment;
         if ($mailAttachment->isKnownToBeLargerThan($maximumBytes)) {
             throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
         }
         $gmailAttachmentId = (string)$messagePart->getBody()?->getAttachmentId();
         try {
-            $encodedData = $gmailAttachmentId !== ''
-                ? (string)$gmail->users_messages_attachments->get('me', $messageId, $gmailAttachmentId)->getData()
-                : (string)$messagePart->getBody()?->getData();
+            if ($gmailAttachmentId === '' && $mailAttachment->isMessage) {
+                // Gmail splits a mail in the mail into its parts: its .eml is cut from the raw message
+                $content = static::readMessagePartFromRawMessage($gmail, $messageId, $attachmentId, $maximumBytes);
+            } else {
+                $content = static::base64UrlDecode($gmailAttachmentId !== ''
+                    ? (string)$gmail->users_messages_attachments->get('me', $messageId, $gmailAttachmentId)->getData()
+                    : (string)$messagePart->getBody()?->getData());
+            }
         } catch (GoogleServiceException $googleServiceException) {
             if (in_array($googleServiceException->getCode(), static::GMAIL_UNKNOWN_ID_STATUSES, true)) {
                 return null;   // deleted between the two reads
             }
             throw $googleServiceException;
         }
-        $content = static::base64UrlDecode($encodedData);
+        if ($content === null) {
+            return null;
+        }
         if (strlen($content) > $maximumBytes) {
             throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
         }
@@ -111,6 +165,21 @@ trait GoogleMailAgentConnectionAdapterTrait
             }
         }
         return AgentConnectionMailAttachmentContent::fromAttachmentAndContent($mailAttachment, $messageId, $content, $gmailMessage->getLabelIds() ?? [], $subject);
+    }
+
+    /**
+     * The bytes of one part cut from the raw message (`users.messages.get` format `raw`): Gmail's part ids count from 0
+     * below the top part. Null when the part is not there; over the cap refused, never cut.
+     */
+    protected static function readMessagePartFromRawMessage(GoogleGmail $gmail, string $messageId, string $partId, int $maximumBytes): ?string
+    {
+        $rawGmailMessage = $gmail->users_messages->get('me', $messageId, ['format' => 'raw']);
+        $rawMessage = static::base64UrlDecode((string)$rawGmailMessage->getRaw());
+        $partContent = MimeTextExtractor::findDecodedPart($rawMessage, $partId, 0);
+        if ($partContent !== null && strlen($partContent) > $maximumBytes) {
+            throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($partId . '.eml', $maximumBytes));
+        }
+        return $partContent;
     }
 
     /** The part with the part id `$partId` below `$messagePart`; depth-limited like the listing */
@@ -134,14 +203,15 @@ trait GoogleMailAgentConnectionAdapterTrait
     public function createMailDraft(AgentConnectionMailDraft $mailDraft): AgentConnectionSendResult
     {
         $gmail = new GoogleGmail($this->getAuthorizedClient());
+        $mimeText = AgentConnectionMimeMessageBuilder::build($mailDraft, (string)$this->requireConnection()->externalAddress, null, true);
         $gmailMessage = new GoogleGmail\Message();
-        $gmailMessage->setRaw(static::base64UrlEncode(AgentConnectionMimeMessageBuilder::build($mailDraft, (string)$this->requireConnection()->externalAddress, null, true)));
         if ($mailDraft->threadId !== null) {
             $gmailMessage->setThreadId($mailDraft->threadId);
         }
         $gmailDraft = new GoogleGmail\Draft();
         $gmailDraft->setMessage($gmailMessage);
-        $createdDraft = $gmail->users_drafts->create('me', $gmailDraft);
+        // a mail with large files goes through the media upload (the JSON body of `raw` is limited), since 0.41.0
+        $createdDraft = $gmail->users_drafts->create('me', $gmailDraft, static::buildGmailUploadParameters($gmailMessage, $mimeText));
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->externalId = (string)$createdDraft->getId();
         $sendResult->threadId = $createdDraft->getMessage()?->getThreadId();
@@ -151,16 +221,41 @@ trait GoogleMailAgentConnectionAdapterTrait
     public function sendMail(AgentConnectionMailDraft $mailDraft): AgentConnectionSendResult
     {
         $gmail = new GoogleGmail($this->getAuthorizedClient());
+        $mimeText = AgentConnectionMimeMessageBuilder::build($mailDraft, (string)$this->requireConnection()->externalAddress, null, true);
         $gmailMessage = new GoogleGmail\Message();
-        $gmailMessage->setRaw(static::base64UrlEncode(AgentConnectionMimeMessageBuilder::build($mailDraft, (string)$this->requireConnection()->externalAddress, null, true)));
         if ($mailDraft->threadId !== null) {
             $gmailMessage->setThreadId($mailDraft->threadId);
         }
-        $sentMessage = $gmail->users_messages->send('me', $gmailMessage);
+        $sentMessage = $gmail->users_messages->send('me', $gmailMessage, static::buildGmailUploadParameters($gmailMessage, $mimeText));
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->externalId = (string)$sentMessage->getId();
         $sendResult->threadId = $sentMessage->getThreadId();
         return $sendResult;
+    }
+
+    /** @var int Above this many bytes of MIME text a draft or send goes through the media upload endpoint */
+    public const int GMAIL_RAW_UPLOAD_THRESHOLD_BYTES = 4194304;
+
+    /** @var int Gmail's limit of one message (25 MB of files; the encoded message may take up to 35 MB) */
+    public const int GMAIL_MAXIMUM_MESSAGE_BYTES = 36700160;
+
+    /**
+     * The optional parameters of a draft or send: a small message as `raw` on the message (no parameters), a larger one
+     * through the media upload (`uploadType` multipart, the MIME text as `data`), so a mail with 25 MB of files fits.
+     *
+     * @return array<string, string>
+     * @throws AgentConnectionRefusedException above Gmail's limit of one message
+     */
+    protected static function buildGmailUploadParameters(GoogleGmail\Message $gmailMessage, string $mimeText): array
+    {
+        if (strlen($mimeText) > static::GMAIL_MAXIMUM_MESSAGE_BYTES) {
+            throw new AgentConnectionRefusedException('The mail with its files is larger than Gmail takes (25 MB of files); nothing was sent. Share the large files as a drive link instead.');
+        }
+        if (strlen($mimeText) <= static::GMAIL_RAW_UPLOAD_THRESHOLD_BYTES) {
+            $gmailMessage->setRaw(static::base64UrlEncode($mimeText));
+            return [];
+        }
+        return ['data' => $mimeText, 'mimeType' => 'message/rfc822', 'uploadType' => 'multipart'];
     }
 
     protected function toMailMessage(GoogleGmail\Message $gmailMessage, bool $withBody): AgentConnectionMailMessage
@@ -186,6 +281,7 @@ trait GoogleMailAgentConnectionAdapterTrait
         $mailMessage->snippet = html_entity_decode((string)$gmailMessage->getSnippet(), ENT_QUOTES);
         $mailMessage->sentAt = static::parseProviderTime($headers['date'] ?? null);
         $mailMessage->senderAuthenticated = static::isSenderAuthenticated($authenticationResultsHeaders, $mailMessage->from, static::TRUSTED_AUTHENTICATION_SERVER_IDS);
+        $mailMessage->isComposedByAgent = isset($headers[mb_strtolower(AgentConnectionMimeMessageBuilder::COMPOSED_BY_AGENT_HEADER)]);
         $mailMessage->labels = $gmailMessage->getLabelIds() ?? [];
         $mailMessage->isDraft = in_array('DRAFT', $mailMessage->labels, true);
         $mailMessage->isUnread = in_array('UNREAD', $mailMessage->labels, true);
@@ -225,19 +321,54 @@ trait GoogleMailAgentConnectionAdapterTrait
         if ($messagePart === null || $depth > static::MAXIMUM_MIME_DEPTH) {
             return;
         }
+        $mimeType = mb_strtolower((string)$messagePart->getMimeType());
+        $partId = (string)$messagePart->getPartId();
+        $partHeaders = static::readPartHeaders($messagePart);
+        $disposition = isset($partHeaders['content-disposition']) ? trim(explode(';', $partHeaders['content-disposition'])[0]) : null;
+        $contentId = $partHeaders['content-id'] ?? null;
+        $isInline = AgentConnectionMailAttachment::isInlinePart($disposition, $mimeType, $contentId);
         $fileName = static::chooseFileNameOfPart($messagePart);
+        // since 0.41.0: an unnamed picture in the text and an unnamed mail in the mail are listed under a generated name
+        if ($fileName === '' && $partId !== '' && ($isInline || $mimeType === 'message/rfc822')) {
+            $fileName = AgentConnectionMailAttachment::buildGeneratedFileName($partId, $mimeType, static::findInnerSubjectOfMessagePart($messagePart));
+        }
         if ($fileName !== '') {
-            $partId = (string)$messagePart->getPartId();
             $mailMessage->addAttachment(AgentConnectionMailAttachment::of(
                 $partId !== '' ? $partId : $fileName,
                 $fileName,
-                (string)$messagePart->getMimeType(),
+                $mimeType,
                 $messagePart->getBody()?->getSize() !== null ? (int)$messagePart->getBody()->getSize() : null
-            ));
+            )->withPlacement($isInline, $contentId));
+        }
+        // a mail in the mail is ONE file (its .eml); its own parts are not attachments of this mail
+        if ($mimeType === 'message/rfc822') {
+            return;
         }
         foreach ($messagePart->getParts() ?? [] as $childPart) {
             static::addAttachmentsOfPart($mailMessage, $childPart, $depth + 1);
         }
+    }
+
+    /** @return array<string, string> the part's own headers, lower-case names, the first of each */
+    protected static function readPartHeaders(GoogleGmail\MessagePart $messagePart): array
+    {
+        $partHeaders = [];
+        foreach ($messagePart->getHeaders() ?? [] as $header) {
+            $partHeaders[mb_strtolower(trim((string)$header->getName()))] ??= (string)$header->getValue();
+        }
+        return $partHeaders;
+    }
+
+    /** The Subject of a mail in the mail (Gmail lists the inner message's headers on its first child part); null without one */
+    protected static function findInnerSubjectOfMessagePart(GoogleGmail\MessagePart $messagePart): ?string
+    {
+        foreach ([$messagePart, ...($messagePart->getParts() ?? [])] as $candidatePart) {
+            $subject = static::readPartHeaders($candidatePart)['subject'] ?? null;
+            if ($subject !== null && trim($subject) !== '') {
+                return $subject;
+            }
+        }
+        return null;
     }
 
     /**

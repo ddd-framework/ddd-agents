@@ -104,12 +104,13 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnectionDriveItems",
       "adminUiAgentConnectionDriveRootReleases",
       "adminUiAgentConnectionDriveRoots",
+      "adminUiAgentConnectionMailSignatures",
       "adminUiAgentConnectionSearchDriveItems",
       "adminUiAgentConnectionSlackChannels",
       "adminUiAgentConnectionSlackUsers",
       "adminUiAgentConnections",
     ].sort());
-    expect(Object.keys(definitions)).toHaveLength(41);
+    expect(Object.keys(definitions)).toHaveLength(47);
   });
 
   it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {

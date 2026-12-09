@@ -55,6 +55,13 @@ class AgentConnectionMailMessage extends ValueObject
      */
     public bool $senderAuthenticated = false;
 
+    /**
+     * @var bool The mail carries the header the package writes into every mail it composes
+     *     ({@see \DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder::COMPOSED_BY_AGENT_HEADER}):
+     *     a signature derivation leaves it out (the owner did not write it). Since 0.41.0
+     */
+    public bool $isComposedByAgent = false;
+
     public function __construct()
     {
         $this->attachments = new AgentConnectionMailAttachments();

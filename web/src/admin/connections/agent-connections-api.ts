@@ -10,6 +10,7 @@ import {
   trimApiPrefix,
 } from "@mgamadeus/ddd-admin-ui/logic/pure";
 import { buildAgentConnectionsRequests } from "./agent-connections-requests";
+import { type AgentConnectionMailSignaturesHooks, agentConnectionMailSignaturesEndpointDefinitions, agentConnectionMailSignaturesHooksOf } from "./mail-signatures/agent-connection-mail-signatures";
 import type {
   AgentConnectionAccountLinkArg,
   AgentConnectionAccountLinkRemoveArg,
@@ -61,7 +62,7 @@ export const AGENT_CONNECTIONS_TAG = "AdminUiAgentConnections";
  * 404 there: the panel then shows no drive section, see `AgentConnectionsPanelProps.driveRoots`). The OAuth callback
  * (`GET /oauth/{provider}/callback`) is opened by the provider's redirect, never by a hook.
  */
-export interface AgentConnectionsApi {
+export interface AgentConnectionsApi extends AgentConnectionMailSignaturesHooks {
   /** `GET /connections`: the connections the account sees, the connectable providers, the system right, the share targets. */
   useAgentConnectionsQuery: ApiQueryHook<void, AgentConnectionsResponse>;
   /** `GET /connections/{connectionId}`: levels, releases, channels, account links, granted scopes and levels, audit rows. */
@@ -215,6 +216,7 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnectionRestrictDriveRoot: { kind: "mutation", request: requests.restrictDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
     adminUiAgentConnectionFollowConnectionWithDriveRoot: { kind: "mutation", request: requests.followConnectionWithDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
     adminUiAgentConnectionSetDriveRootFilesLevel: { kind: "mutation", request: requests.setDriveRootFilesLevel, invalidatesTags: [DRIVES] },
+    ...agentConnectionMailSignaturesEndpointDefinitions(apiPrefix, AGENT_CONNECTIONS_TAG),
   } as const satisfies Record<string, InjectedEndpointDefinition<never>>;
 };
 
@@ -262,6 +264,7 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
     useAgentConnectionChatConversationsQuery: hookOf("adminUiAgentConnectionChatConversations") as NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationsQuery"]>,
     useAgentConnectionChatChannelConversationsQuery: hookOf("adminUiAgentConnectionChatChannelConversations") as NonNullable<AgentConnectionsApi["useAgentConnectionChatChannelConversationsQuery"]>,
     useAgentConnectionChatConversationQuery: hookOf("adminUiAgentConnectionChatConversation") as NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationQuery"]>,
+    ...agentConnectionMailSignaturesHooksOf(hookOf),
   }));
 
 type Answer<TResponse> = TResponse | Promise<TResponse>;

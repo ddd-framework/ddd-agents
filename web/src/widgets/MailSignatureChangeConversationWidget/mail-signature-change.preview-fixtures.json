@@ -1,0 +1,41 @@
+{
+  "wireName": "MailSignatureChange",
+  "fixtures": [
+    {
+      "name": "set-managed",
+      "description": "The first signature of an address, kept only here: no signature before, the designed one after (light frame and text), where, when it is appended, the way back. The preview has no conversation client, so the frame says the step cannot be confirmed here.",
+      "payload": {
+        "stepConfirmationId": 600,
+        "contentHash": "preview-signature",
+        "changeKind": "SET",
+        "connectionId": 6,
+        "connection": "Max · Mail & Kalender",
+        "connectionAddress": "max@example.org",
+        "provider": "GOOGLE",
+        "address": "max@example.org",
+        "source": "MANAGED",
+        "afterText": "Max Beispiel\nPartnermanagement | Radbonus GmbH\n+49 89 1234567\nwww.radbonus.com",
+        "afterHtml": "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45\"><strong>Max Beispiel</strong><br>Partnermanagement | Radbonus GmbH<br>+49 89 1234567<br><a href=\"https://www.radbonus.com\" style=\"color:inherit\">www.radbonus.com</a></div>",
+        "layout": "PLAIN"
+      }
+    },
+    {
+      "name": "revert-gmail",
+      "description": "Back to an earlier version, stored in Gmail too.",
+      "payload": {
+        "stepConfirmationId": 601,
+        "contentHash": "preview-revert",
+        "changeKind": "REVERT",
+        "connectionId": 6,
+        "connection": "Max · Mail & Kalender",
+        "connectionAddress": "max@example.org",
+        "provider": "GOOGLE",
+        "address": "max@example.org",
+        "source": "GMAIL",
+        "beforeText": "Max B.\nRadbonus",
+        "afterText": "Max Beispiel\nPartnermanagement | Radbonus GmbH\n+49 89 1234567\nwww.radbonus.com",
+        "afterHtml": "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45\"><strong>Max Beispiel</strong><br>Partnermanagement | Radbonus GmbH<br>+49 89 1234567<br><a href=\"https://www.radbonus.com\" style=\"color:inherit\">www.radbonus.com</a></div>"
+      }
+    }
+  ]
+}
