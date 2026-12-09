@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.44.1
 
 - **Fixed: the voice never claims to see the caller.** Every voice briefing now ends with the new prompt
   `AI.Voice.Perception` (`AgentVoiceAIPromptNames::APP_AI_VOICE_PERCEPTION`,
