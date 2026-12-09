@@ -89,7 +89,9 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
 
         self::assertSame([], $operationsService->appendedWidgets);
         self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here); ask again on its own to get the button.'], $skippedConnectionDrives->buildResultLines());
-        self::assertStringContainsString('Its owner raises the level in the connection settings.', $skippedConnectionDrives->buildGuidanceLines()[0]);
+        // the connection's own FILES level is high enough: the release decides, so the reason names the release, never a level raise
+        self::assertStringContainsString('shared with this space ("For the space") without FILES', $skippedConnectionDrives->buildGuidanceLines()[0]);
+        self::assertStringNotContainsString('Its owner raises the level in the connection settings.', $skippedConnectionDrives->buildGuidanceLines()[0]);
     }
 
     public function testAParallelCallNamesNoHintWhereACallOnItsOwnWouldWriteNoButtonEither(): void
@@ -128,7 +130,8 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
         $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::MEMBER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID));
 
         self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here).'], $skippedConnectionDrives->buildResultLines());
-        self::assertStringContainsString('Its owner raises the level in the connection settings.', $skippedConnectionDrives->first()?->refusalText ?? '');
+        self::assertStringContainsString('its owner also shares FILES with the space in the connection settings', $skippedConnectionDrives->first()?->refusalText ?? '');
+        self::assertStringContainsString('raising the connection\'s own level alone does not lift this limit', $skippedConnectionDrives->first()?->refusalText ?? '');
         self::assertSame([], $operationsService->appendedWidgets, 'no button for anyone but the connection\'s owner');
     }
 

@@ -645,10 +645,8 @@ class AgentConnectionOperationsService
             $this->refuse(
                 $agentConnectionOperation,
                 AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
-                "The connection \"$connectionLabel\" allows {$agentConnectionOperation->capability} only at level $level; this step needs $neededLevel. "
-                . ($offerWritten
-                    ? 'A button that opens the connection settings is already shown below; tell the owner the permission is missing and point to the button below without quoting its label.'
-                    : 'Its owner raises the level in the connection settings.')
+                "The connection \"$connectionLabel\" allows {$agentConnectionOperation->capability} only at level $level here; this step needs $neededLevel. "
+                . $this->buildLevelGapGuidance($agentConnectionOperation, $neededLevel, $offerWritten)
             );
         }
         if ($agentConnectionsService->findMissingScopes($agentConnection, $agentConnectionOperation->capability, $neededLevel) !== []) {
@@ -663,6 +661,37 @@ class AgentConnectionOperationsService
             );
         }
         return $level;
+    }
+
+    /**
+     * What the refusal of a step below its level says helps. The connection's own level is the answer only when IT is
+     * below the step: when it is high enough and only this conversation's reach lowers it (the connection is not
+     * released to the space, or the release does not share the capability or caps it, or the application's limit),
+     * the reason is {@see AgentConnectionsService::explainLowerLevel()} and raising the connection's level is named as
+     * no help. When both hold, both are named.
+     */
+    protected function buildLevelGapGuidance(AgentConnectionOperation $agentConnectionOperation, string $neededLevel, bool $offerWritten): string
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $capability = $agentConnectionOperation->capability;
+        $configuredLevel = AgentConnectionPermission::LEVEL_OFF;
+        foreach ($agentConnectionsService->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === $capability) {
+                $configuredLevel = (string)$agentConnectionPermission->level;
+            }
+        }
+        $lowerLevelReason = $agentConnectionsService->explainLowerLevel($agentConnection, $capability, (int)$agentConnectionOperation->actingAccountId, $agentConnectionOperation->getReach());
+        $buttonLine = $offerWritten
+            ? 'A button that opens the connection settings is already shown below; tell the owner the reason and point to the button below without quoting its label.'
+            : '';
+        if (AgentConnectionPermission::rankOfLevel($configuredLevel) >= AgentConnectionPermission::rankOfLevel($neededLevel) && $lowerLevelReason !== null) {
+            return trim($lowerLevelReason . ' ' . $buttonLine);
+        }
+        $levelLine = $offerWritten
+            ? 'A button that opens the connection settings is already shown below; tell the owner the permission is missing and point to the button below without quoting its label.'
+            : 'Its owner raises the level in the connection settings.';
+        return $lowerLevelReason !== null ? $levelLine . ' Besides: ' . $lowerLevelReason : $levelLine;
     }
 
     /**

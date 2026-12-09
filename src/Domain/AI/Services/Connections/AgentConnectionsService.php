@@ -414,11 +414,44 @@ class AgentConnectionsService extends EntitiesService
                 $highestAllowedLevel
             );
         }
+        if ($agentConnectionAccess->kind === AgentConnectionAccess::KIND_ORIGIN_CHAT) {
+            // the conversation came in through this chat connection and reaches it only as such: CHAT, nothing else
+            return $gapText . sprintf(
+                'this conversation reaches the connection only as the chat connection it came in through, which gives CHAT only. What helps: its owner shares %s with this conversation\'s space ("%s") in the connection settings; raising the connection\'s own level alone does not lift this limit.',
+                $capability,
+                $agentSpaceName
+            );
+        }
+        $releaseCeiling = $agentConnectionAccess->getCeiling($capability);
+        if ($releaseCeiling === AgentConnectionPermission::LEVEL_OFF) {
+            // released to the space, but not for this capability: the release decides, not the connection's level
+            $sharedCapabilities = static::describeSharedCapabilitiesOfRelease($agentConnectionAccess->agentConnectionRelease);
+            return $gapText . sprintf(
+                'the connection is shared with this space ("%s") without %s%s. What helps: its owner also shares %s with the space in the connection settings; raising the connection\'s own level alone does not lift this limit.',
+                $agentSpaceName,
+                $capability,
+                $sharedCapabilities !== '' ? ' (it shares ' . $sharedCapabilities . ' there)' : '',
+                $capability
+            );
+        }
         return $gapText . sprintf(
-            'the release of the connection to this space allows %s at most %s. What helps: the connection\'s owner raises that limit of the release in the connection settings.',
+            'the release of the connection to this space ("%s") allows %s at most %s. What helps: the connection\'s owner raises that limit of the release in the connection settings; raising the connection\'s own level alone does not lift this limit.',
+            $agentSpaceName,
             $capability,
-            $agentConnectionAccess->getCeiling($capability)
+            $releaseCeiling
         );
+    }
+
+    /** What a release shares, as "FILES at READ, CHAT at SEND_BY_RULE" (capabilities at OFF left out); empty without a release */
+    protected static function describeSharedCapabilitiesOfRelease(?AgentConnectionRelease $agentConnectionRelease): string
+    {
+        $sharedCapabilities = [];
+        foreach (($agentConnectionRelease?->capabilityCeilings ?? null)?->getElements() ?? [] as $capabilityCeiling) {
+            if ($capabilityCeiling->level !== AgentConnectionPermission::LEVEL_OFF) {
+                $sharedCapabilities[] = $capabilityCeiling->capability . ' at ' . $capabilityCeiling->level;
+            }
+        }
+        return implode(', ', $sharedCapabilities);
     }
 
     public function findActiveReleasesOfConnection(AgentConnection $agentConnection): AgentConnectionReleases
