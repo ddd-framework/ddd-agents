@@ -58,7 +58,7 @@ return [
     AISkill::AGENT_MODEL => [AgentModelMCPPackage::class, AgentModelInfoMCPPackage::class],
     // where the tools keep files, how long they live, who cleans up (describeStorage, live from every package's
     // AgentStorageFactsProvider); offered only while a package states its storage (AgentStorageMCPPackage::isAvailable())
-    'Agent.Storage' => [AgentStorageMCPPackage::class],
+    AISkill::AGENT_STORAGE => [AgentStorageMCPPackage::class],
     // offered only while the web research is switched on (AI.webSearch) and its capability has an endpoint
     AISkill::AGENT_WEB_SEARCH => [AgentWebSearchMCPPackage::class],
     // AgentConnections (switched off unless AI.agentConnections.enabled; each package hides itself otherwise)

@@ -85,6 +85,10 @@ class AISkill extends Entity
     // `switchConversationModel`. Offered only to accounts that may pick the model.
     public const string AGENT_MODEL = 'Agent.Model';
 
+    // Where the agent's tools keep files, how long each lives, what is scanned and who cleans up (`describeStorage`,
+    // live from every package's AgentStorageFactsProvider). Offered only while a package states its storage.
+    public const string AGENT_STORAGE = 'Agent.Storage';
+
     // The agent's window onto the LIVE web: search, page reads, fast-model readings. The page screenshots are the
     // sibling `Agent.Web.Pages` of `mgamadeus/ddd-agent-browser`; a host with that package names it as a sub-skill in
     // its own copy of this skill file (the package's file names no skill of a package it does not require).
