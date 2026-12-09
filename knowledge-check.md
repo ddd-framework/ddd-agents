@@ -1,73 +1,107 @@
-# Knowledge check 0.38.3
+# Knowledge check 0.38.4
 
-Version: 0.38.3
-Since: v0.38.2
+Version: 0.38.4
+Since: v0.38.3
 
-A patch release of additive web work on the composer's files: one stable order of files and uploads, the host's
-upload preview, `data-key` / `data-slot` hooks and two room roles, and a file of an owner's message not stored yet
-opens again (anchored on the page). Nothing breaking (checked below).
+A patch release: Slack inbound events the dispatch drops that may have cost a person's message become an issues-log
+WARNING and an entry of a list of recent drops (new command `app:agent:connections:inbound-drops`); the stage of the
+connections is also read from `$_SERVER`; a signed body that is no JSON object is a drop of its own; one docs fix in
+chat-window-parts.md. Additive only (`dispatchInbounds()` gains an optional third argument), so a patch.
 
 ## Changelog entries
 
-- **Changed (web): the composer's files and uploads are one ordered list.** `AttachedFilesComposerTiles` drew the stored files before the uploads, so a tile jumped when its upload finished. Each tile now keeps the place it first appeared at, and a file takes the place of the upload it came from: the file named by the upload's new optional `fileReference`, else a new file of the gone upload's name (`orderAttachedFilesComposerTiles`, `AttachedFilesComposerTile`, `AttachedFilesComposerSlot`, `AttachedFilesComposerOrder`). New tiles go to the end, new files before new uploads, so a first render is unchanged. The chips without the design language keep their order. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, order"); web/README.md (the composer's tiles paragraph); this pass: an upload that named its file never takes another by name (fix commit, changelog, both docs)
-- **Added (web): `AttachedFileUpload.previewUrl`,** the host's preview of a picture upload (e.g. an object URL): the composer tile's thumbnail instead of the type mark. Drawn only as the `src` of an `<img>`, only for `blob:`, `data:image/…`, `https:`, `http:` or a same-origin path (`attachedFileUploadPreviewUrlOf`); a picture that does not load falls back to the type mark. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host state", `previewUrl`); web/README.md (same paragraph); this pass: the same-origin path rule tightened (`/\` and tab or line break refused) in code, changelog, both docs
-- **Added (web): `data-key` on every composer tile and chip** (the file's reference or the upload's key), e.g. for the host to move the focus after a removal. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host hooks"); web/README.md (`data-key` example)
-- **Added (web): `data-slot="attached-files-composer-tiles"` on the composer's tile list** (`ATTACHED_FILES_COMPOSER_TILES_SLOT`) and the optional roles `--agents-composer-tiles-padding` (default 8 px 8 px 0) and `--agents-composer-tiles-gap` (default 10 px). → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host hooks"), references/interaction-contracts.md (design-language roles table); web/README.md (paragraph and roles table)
-- **Fixed (web): a file of an owner's message that is not stored yet opens again.** The default opening of `AttachedFilesStrip` needed the message id, so right after sending a file opened nothing. Without a message id it now opens the store's canvas by the reference alone, anchored on the page of the chat's agent space (`driveFileCanvasTargetOf` takes an optional fourth argument `pageAnchorAgentSpaceKey`); with the id it stays anchored on the message. Without an agent space it still opens nothing. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Opening"); web/README.md (attached-files opening, `pageAnchorAgentSpaceKey`); the `AttachedFilesStrip` `messageId` docblock and the `driveFileCanvasTargetOf` docblock
-- **Hosts:** nothing to change; set `fileReference` on an upload once its file's reference is known, and `previewUrl` for picture uploads, to use the new parts. → the rows above (each names the host's part); no host action required
+- **Added: a dropped inbound event that may have cost a person's message is visible in production.** Before, every event the inbound dispatch dropped was one debug line, so on a stage that logs from `error` a Slack mention that Slack delivered with 200 vanished without a trace. Now every NO_SYSTEM_CONNECTION, the adapter's reasons SUBTYPE, NO_USER and PAYLOAD_TYPE_NOT_HANDLED, and any other drop of a `message` or `app_mention` event (`AgentConnectionDroppedInbound::isReportedAsWarning()`) is reported by the new `AgentConnectionDroppedInboundsService`: a WARNING of the issues log (`AgentConnectionInboundDroppedException`, one error group per reason and workspace, at most one line per group every 10 minutes) and an entry of the list of recent drops (the newest 100 for a week, in the connections' lock cache). A bot's or the agent's own message, also an edit of one, stays a debug line (`AgentConnectionInbound::$isAuthoredByBotOrAgent`). A drop now names the app (`api_app_id`, `AgentConnectionInbound::$providerAppId`), how it arrived and the configured inbound mode, the stage the connections are matched against beside Core's stage, and for NO_SYSTEM_CONNECTION the lookup keys and the workspaces of the stage's system connections; never text, author or channel. `dispatchInbounds()` takes the inbound mode as an optional third argument. → `ddd-module-agents-tools-specialist` › references/slack-colleague-mode.md, section "Why the agent does not answer in a channel" (what is reported, the warning, the list, every field, the reading table); references/agent-connections.md (dropped events, how the system connection of an event is found); the tools skill's routing row for Slack colleague mode names the symptom
+- **Added: `app:agent:connections:inbound-drops`** (`--limit`, default 20; `--format=json`): the recent drops for a person without access to the logs. It names the cache it reads and says so when that cache (APCu) does not reach the web processes. → `ddd-module-agents-observability-specialist` › references/console-commands.md (connections table: options, defaults, exit codes); `ddd-module-agents-specialist` SKILL.md command table ("on demand: the agent does not answer in a channel"); slack-colleague-mode.md (the list)
+- **Fixed: the stage of the connections is also read from the server variables.** `AgentConnectionsConfiguration::getCurrentStage()` read the process environment and the env files only, Core's `Config::getStage()` also `$_SERVER`: a web process with the stage variable only there matched its events against the stage `local` and dropped every one as NO_SYSTEM_CONNECTION. → references/agent-connections.md ("The system connection of an event": process environment, env files, then `$_SERVER`); slack-colleague-mode.md reading table (row `stage` other than the connection's `environment`)
+- **Fixed: a signed Slack delivery whose body is no JSON object is a drop** (event type `unparseable`, PAYLOAD_TYPE_NOT_HANDLED) instead of nothing at all. → slack-colleague-mode.md (`SlackAgentConnectionAdapter::UNPARSEABLE_PAYLOAD_TYPE`, reading table row PAYLOAD_TYPE_NOT_HANDLED)
+- **Hosts:** nothing to change. To read the drops from the console while the web server receives the events, the connections' lock cache must be shared (`AI.agentConnections.lockCacheGroup`, or a configured `redis` group). → slack-colleague-mode.md (the list lives in the lock cache; APCu note); console-commands.md (the command's note); no host action required
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `ATTACHED_FILES_COMPOSER_TILES_SLOT` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AttachedFilesComposerOrder` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AttachedFilesComposerSlot` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AttachedFilesComposerTile` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `attachedFileUploadPreviewUrlOf` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `orderAttachedFilesComposerTiles` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AgentConnectionDroppedInbound::$candidateExternalAccountIds` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$configStage` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$configuredInboundMode` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$droppedAt` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$inboundMode` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$isAuthoredByBotOrAgent` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$lookupKeys` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$providerAppId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::$stage` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::REPORTED_EVENT_TYPES` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::buildIssuesGroupKey()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::fromStoredArray()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::getBaseEventType()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::getEventSubtype()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::isReportedAsWarning()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInbound::toStoredArray()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionDroppedInboundsService` | src/Domain/AI/Services/Connections/AgentConnectionDroppedInboundsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `AgentConnectionInbound::$isAuthoredByBotOrAgent` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionInbound::$providerAppId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AgentConnectionInboundDroppedException` | src/Domain/AI/Exceptions/Connections/AgentConnectionInboundDroppedException.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `SlackAgentConnectionAdapter::UNPARSEABLE_PAYLOAD_TYPE` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `SlackAgentConnectionAdapter::findAppIdOfPayload()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `app:agent:connections:inbound-drops` | src/Symfony/Commands/Agents/AgentConnectionsInboundDropsCommand.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.2..HEAD`).
-`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.38.2` section is as tagged. Additive only, so a patch: 0.38.3.
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.3..HEAD`).
+`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.38.3` section is as tagged.
 
-- Review of the change (fixed in this pass, `fix(web)` commit with tests that fail without it):
-  - `attachedFileUploadPreviewUrlOf` took `/\other.example/…` and a path with a tab or line break inside as a
-    same-origin path; the browser's URL parser reads both as `//other.example/…`. Now refused. `http:` stays taken:
-    on an https page an `<img>` is passive mixed content (auto-upgraded or blocked by the browser, then the type mark
-    via `onError`), and the URL is the host's own. `data:image/svg+xml` in an `<img>` is script-inert (SVG as an image
-    runs no script and loads no sub-resource); `data:text/html` and `javascript:` stay refused.
-  - `orderAttachedFilesComposerTiles`: a gone upload that carried `fileReference` but whose file was not there yet
-    fell back to the name and could take the file (and slot) of another upload of the same name. An upload that named
-    its file no longer matches by name.
-- Reviewed, no defect: the order is stable across re-renders (a second call with the slots of the first returns the
-  same slots, so StrictMode's double render is idempotent), duplicate references and keys are dropped, React keys are
-  `file:` / `upload:` prefixed so a file and an upload of one key never collide. The first render is files, then
-  uploads, as before; test ids unchanged, `data-key` / `data-slot` and the roles additive. The page-anchor fallback
-  only applies without a message id and only anchors: the agent space is the chat's (`chatAgentSpaceKey`, else the
-  active one), the canvas body reads the file by its reference through the store with the server's rights, so no
-  file of another space or owner becomes readable. The composer is not affected: its tiles and chips have no opening,
-  only the message's gallery uses the default opening.
-- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-widgets-specialist`'s
-  description is at the 1,024-character limit and already routes these questions ("binds a chat-window part",
-  "shows upload progress", "a sent file opens nothing"); left unchanged.
-- References and READMEs updated: chat-window-parts.md (rows "Composer tiles, host state", "Composer tiles, order",
-  "Composer tiles, host hooks", "Opening"), interaction-contracts.md (the two roles), web/README.md; this pass
-  sharpened the preview-path and name-match rules in both and in the changelog.
-- Stale knowledge removed: searched skills, references, READMEs and docblocks for "uploads after files", "a file opens
-  nothing by default" and "the composer) a file opens nothing"; the old docblocks of `AttachedFilesComposerTiles` and
-  `AttachedFilesStrip.messageId` were rewritten with the change, no other hit. No symbol renamed or removed.
-- Standards (`ddd-standards`): no token, signed link, secret, setting or env variable. Foreign input: `previewUrl` is
-  the host's own value, drawn only as an `<img>` `src` after the scheme check, never as markup. Nothing to send back.
+- Review of the change:
+  - No message text, author or channel reaches the log or the list: `toStoredArray()` (the list document, the JSON
+    and the warning's context) carries names and keys only, each provider value filtered to `[A-Za-z0-9_.:-]` and cut;
+    the warning's message is `describe()` (event type, reason, workspace). `AgentConnectionDroppedInboundWarningsTest`
+    asserts it with a text and a user id in the delivery.
+  - No cache configured: Core falls back to the Apc group; with APCu missing every cache call throws and is caught —
+    the list stays empty, the throttle lets every drop warn (less dedup, no lost warning), the command says
+    "unavailable" and "not shared". Added in this pass: `testWithoutAUsableCacheEveryDropIsWarnedAndNothingThrows`
+    (`test(connections)` commit, `UnavailableCacheAgentConnectionDroppedInboundsService`). The throttle is
+    check-then-set, not atomic: two processes may both write the first line of a group; acceptable for a diagnosis aid.
+  - Stage precedence: kept as built, `getenv()` > env files / `$_ENV` (`Config::getEnv()`) > `$_SERVER` > `local`.
+    Core's `Config::getStage()` reads env files / `$_ENV` > `$_SERVER` > `getenv()`. The orders differ only when the
+    real process environment and an env file disagree; then the real environment should win (Symfony's Dotenv never
+    overrides a variable the process already has), so the package's order is the more correct one, and the drop
+    records both (`stage` beside `configStage`), which makes such a disagreement visible. The fix's actual case (the
+    variable only in `$_SERVER`) now agrees with Core. Not changed.
+  - The command follows the CLI rules: `app:agent:<area>:<action>` name, `#[AsCommand]` with a description, options as
+    constants, base `AgentConsoleCommand`, read-only, `Command::INVALID` (2) for a bad `--format` or `--limit`, JSON
+    mode prints only the JSON document on stdout.
+  - A bot's or the agent's own message never warns: `isReportedAsWarning()` returns false for `isAuthoredByBotOrAgent`
+    (a `bot_id`, `bot_message`, the agent's user id, also on the `message` / `previous_message` an edit or deletion
+    names) and for `IGNORED_BOT_MESSAGE`; tested.
+  - Issues log per the standard (`ddd-standards` › errors → `IssuesLogService`): `logThrowable()` at WARNING (an
+    expected degradation), never-thrown carrier implementing `IssuesGroupDiscriminatorInterface` like Core's
+    `CronFailedException`, discriminator free of volatile parts (reason, adapter reason, workspace), context ids only,
+    section HTTP or CLI by the way the event arrived; a failing log falls back to `error_log` and never stops the
+    dispatch.
+  - Observation, not changed: every edit or link unfurl (`message_changed`) and every join note of a person is a
+    SUBTYPE drop and so a warning group per workspace, at most one line per 10 minutes. Intended by the change
+    (an edit is a person's message the agent does not read) but it will keep that group warm in an active workspace.
+- Skills new or updated, their `description` triggers: no new skill, no description changed.
+  `ddd-module-agents-tools-specialist` (description at the limit) already routes "the agent in a Slack channel"; its
+  routing row now names "the agent does not answer in a channel although Slack got 200".
+  `ddd-module-agents-specialist`'s command table names the command with that symptom. `ddd-module-agents-observability-specialist`
+  documents every package console command ("a console command is looked up").
+- References and READMEs updated: slack-colleague-mode.md (new section and tests list), agent-connections.md
+  (dropped events, the system connection lookup and stage order), console-commands.md (the command row),
+  chat-window-parts.md (`data-slot` named by its attribute selector).
+- Stale knowledge removed: searched skills and references for "debug level" drops, `getCurrentStage`, "env files
+  only" and the drop line; agent-connections.md still says the Events API path writes a debug line, which stays true
+  (the warning is in addition). No symbol renamed or removed.
+- Standards (`ddd-standards`): no token, signed link, secret or new setting; errors through `IssuesLogService`;
+  the Slack body is foreign input only parsed as JSON, values filtered before log and cache. Nothing to send back.
 - Trigger questions (a fresh session picks the right skill):
-  - "The composer's tile jumps to the front when its upload finishes — how do I keep it in place?" →
-    `ddd-module-agents-widgets-specialist` ("binds a chat-window part", "shows upload progress") → chat-window-parts.md,
-    "Composer tiles, order": set `fileReference` on the upload.
-  - "How do I show a thumbnail of the picked picture while it uploads?" → same skill → "Composer tiles, host state":
-    `previewUrl` (object URL, revoked by the host).
-  - "After removing a file from the composer, how do I move the focus to its neighbour, and change the tiles' gap?" →
-    same skill ("takes the host's look (--agents-* roles)") → "Composer tiles, host hooks": `data-key`,
-    `--agents-composer-tiles-gap`.
-  - "The file I just sent opens nothing until I reload." → same skill ("a sent file opens nothing") → "Opening": page
-    anchor via `pageAnchorAgentSpaceKey`, needs an agent space.
+  - "The agent does not answer in a Slack channel, although Slack shows the delivery with 200." →
+    `ddd-module-agents-tools-specialist` ("the agent in a Slack channel") or `ddd-module-agents-specialist`
+    ("adding the agent to … a Slack channel", routes on) → slack-colleague-mode.md "Why the agent does not answer in a
+    channel": `app:agent:connections:inbound-drops`, the reading table.
+  - "Every Slack event is dropped as NO_SYSTEM_CONNECTION in the web process but works in Socket Mode." → same skill →
+    the reading table row `stage` other than the connection's `environment`; agent-connections.md "The system
+    connection of an event".
+  - "Which console command shows the dropped Slack events, and why does it see none from the web server?" →
+    `ddd-module-agents-observability-specialist` (console command reference) → console-commands.md: APCu is per
+    process family, set `AI.agentConnections.lockCacheGroup` or a `redis` group.
