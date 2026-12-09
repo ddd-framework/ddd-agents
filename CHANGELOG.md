@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.43.0
 
 - **Added: files on outgoing mails.** `draftMail` and `sendMail` take `files` (references or drive paths: a drive
   file, a mail attachment `mail/…`, a chat file; at most `AI.agentConnections.operationLimits.mailMaxFiles`, default
