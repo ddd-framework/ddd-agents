@@ -91,12 +91,23 @@ class AgentVoiceSessionContext extends ValueObject
     /**
      * HOW the voice sounds: labeled bullets, the CAPITALIZED variety rule, the timing of filler words, broken written
      * grammar, a calm baseline, natural clarification, the call language. English (the prompt language); the same
-     * rules in every phase of a call, so that the voice never changes mid-call.
+     * rules in every phase of a call, so that the voice never changes mid-call. Ends with what the voice perceives
+     * ({@see buildPerceptionInstructions()}), so every briefing carries it exactly once.
      */
     public static function buildSpokenDeliveryInstructions(?string $callLanguageCode = null): string
     {
         return AgentVoicePromptText::forName(static::getSpeechDeliveryPromptName())
-            . "\n" . static::buildGroupWordsRule($callLanguageCode);
+            . "\n" . static::buildGroupWordsRule($callLanguageCode)
+            . "\n" . static::buildPerceptionInstructions();
+    }
+
+    /**
+     * What the voice perceives: only the caller's audio. It has no camera and no view of the caller's screen or room,
+     * knows a picture or a page only from a tool result, and never describes the caller or their surroundings.
+     */
+    public static function buildPerceptionInstructions(): string
+    {
+        return AgentVoicePromptText::forName(static::getPerceptionPromptName());
     }
 
     /**
@@ -321,6 +332,12 @@ class AgentVoiceSessionContext extends ValueObject
     protected static function getSpeechDeliveryPromptName(): string
     {
         return AgentVoiceAIPromptNames::APP_AI_VOICE_SPEECH_DELIVERY;
+    }
+
+    /** The prompt of what the voice perceives. */
+    protected static function getPerceptionPromptName(): string
+    {
+        return AgentVoiceAIPromptNames::APP_AI_VOICE_PERCEPTION;
     }
 
     /** The prompt of the rule for words that name groups. */

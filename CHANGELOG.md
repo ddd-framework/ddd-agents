@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the voice never claims to see the caller.** Every voice briefing now ends with the new prompt
+  `AI.Voice.Perception` (`AgentVoiceAIPromptNames::APP_AI_VOICE_PERCEPTION`,
+  `AgentVoiceSessionContext::buildPerceptionInstructions()`, appended by `buildSpokenDeliveryInstructions()`): the voice
+  only hears the caller, has no camera and no view of the screen or room, knows a picture or a page only from a tool
+  result, never describes the caller or their surroundings, and says plainly no when asked whether it sees them.
+  `AI.Voice.SpeechDelivery` no longer says "Silence is yours to fill"; small talk and filling a pause stay with what was
+  said or what a tool returned. Seen on a live call: after a pause nudge the model described "a poster behind you" and
+  claimed access to the camera. An application that copied `SpeechDelivery.md` or overrode
+  `buildSpokenDeliveryInstructions()` for this can drop the copy; a note it sends as a per-response instruction (which
+  replaces the briefing on the OpenAI Realtime API) should carry the perception sentence itself.
+
 ## 0.44.0
 
 - **Added: a channel's recent messages.** `readChatThread` without `threadId` reads the channel's newest top-level

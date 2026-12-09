@@ -64,6 +64,7 @@ class AgentVoiceSessionContextTest extends AgentVoiceUnitTestCase
             'Address the owner as Sam.',
             AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_SPEECH_DELIVERY)
             . "\n" . AgentVoiceSessionContext::buildGroupWordsRule('de')
+            . "\n" . AgentVoiceSessionContext::buildPerceptionInstructions()
             . "\n" . static::MIRRORED_GERMAN . ' Speaking style set by the owner: calm and matter-of-fact.',
             AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_DELEGATION_RULES),
         ]), $liveInstructions);
@@ -95,6 +96,7 @@ class AgentVoiceSessionContextTest extends AgentVoiceUnitTestCase
             AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_BRIEFING, ['ACCOUNT_ID' => 7]),
             AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_SPEECH_DELIVERY)
             . "\n" . AgentVoiceSessionContext::buildGroupWordsRule(null)
+            . "\n" . AgentVoiceSessionContext::buildPerceptionInstructions()
             . "\nAnswer in the language the caller speaks, and stay in it for the whole call.",
             AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_DELEGATION_RULES),
         ]), $agentVoiceSessionContext->composeLiveInstructions());
@@ -138,9 +140,21 @@ class AgentVoiceSessionContextTest extends AgentVoiceUnitTestCase
         );
         static::assertStringNotContainsString('{%', $groupWordsRule);
         static::assertSame(
-            AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_SPEECH_DELIVERY) . "\n" . $groupWordsRule,
+            AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_SPEECH_DELIVERY) . "\n" . $groupWordsRule
+            . "\n" . AgentVoiceSessionContext::buildPerceptionInstructions(),
             AgentVoiceSessionContext::buildSpokenDeliveryInstructions($callLanguageCode)
         );
+    }
+
+    public function testEveryBriefingSaysOnceThatTheVoiceOnlyHearsTheCaller(): void
+    {
+        $perceptionInstructions = AgentVoiceSessionContext::buildPerceptionInstructions();
+
+        static::assertStringStartsWith('# What you perceive', $perceptionInstructions);
+        static::assertStringContainsString('You have no camera', $perceptionInstructions);
+        static::assertStringContainsString('Never describe the caller or their surroundings', $perceptionInstructions);
+        static::assertSame(1, substr_count(static::buildFullContext(AgentVoiceCall::DIRECTION_INBOUND)->composeLiveInstructions(), $perceptionInstructions));
+        static::assertStringNotContainsString('Silence is yours to fill', AgentVoicePromptText::forName(AgentVoiceAIPromptNames::APP_AI_VOICE_SPEECH_DELIVERY));
     }
 
     public function testTheSeedOpensWithTheOpeningRowThenTheBriefingBlocksInOrder(): void

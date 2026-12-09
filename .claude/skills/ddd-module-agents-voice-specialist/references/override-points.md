@@ -143,6 +143,16 @@ The standing directives are read through the chat's memory port
 application whose memories sit behind its own service binds that port, and both channels follow; it overrides
 `findMemoryDirectivesBlockOfConversation()` only when the call's directives must differ from the chat's.
 
+Every briefing (the doorman, the instructions of a live call) carries the speech delivery
+(`AgentVoiceSessionContext::buildSpokenDeliveryInstructions()`: `AI.Voice.SpeechDelivery`, the group words rule) and,
+at its end, what the voice perceives (`AgentVoiceSessionContext::buildPerceptionInstructions()`, prompt
+`AgentVoiceAIPromptNames::APP_AI_VOICE_PERCEPTION` = `AI.Voice.Perception`): it only hears the caller, has no camera and
+no view of the screen or room, knows a picture or a page only from a tool result and never describes the caller or
+their surroundings. Without it a voice model asked to fill a pause described "a poster behind you". A note an
+application sends as a per-response instruction (which replaces the briefing for that response on a provider such as
+the OpenAI Realtime API) repeats that sentence itself; the package's own notes are appended to the session
+instructions and keep the briefing.
+
 Further seed rows of the application are `buildApplicationSeedInputMessages()` of its subclass of
 `AgentVoiceSessionContext`: it returns the set `AgentVoiceSeedInputMessages` (built with
 `AgentVoiceSeedInputMessages::fromMessages()`, an empty set for none), placed after the package's own rows.

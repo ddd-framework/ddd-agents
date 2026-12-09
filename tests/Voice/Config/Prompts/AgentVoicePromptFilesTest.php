@@ -30,6 +30,7 @@ class AgentVoicePromptFilesTest extends AgentVoiceUnitTestCase
         AgentVoiceAIPromptNames::APP_AI_VOICE_BRIEFING_WITHOUT_CONVERSATION => [],
         AgentVoiceAIPromptNames::APP_AI_VOICE_CALL_TASK => ['CALL_TASK'],
         AgentVoiceAIPromptNames::APP_AI_VOICE_SPEECH_DELIVERY => [],
+        AgentVoiceAIPromptNames::APP_AI_VOICE_PERCEPTION => [],
         AgentVoiceAIPromptNames::APP_AI_VOICE_GROUP_WORDS => ['GERMAN_EXAMPLES'],
         AgentVoiceAIPromptNames::APP_AI_VOICE_GROUP_WORDS_GERMAN_EXAMPLES => [],
         AgentVoiceAIPromptNames::APP_AI_VOICE_LANGUAGE_FIXED => ['LANGUAGE_NAME'],
@@ -114,7 +115,7 @@ class AgentVoicePromptFilesTest extends AgentVoiceUnitTestCase
         sort($promptNames);
 
         static::assertSame($promptNames, $promptNamesOfTheFiles);
-        static::assertCount(32, $promptNames);
+        static::assertCount(33, $promptNames);
     }
 
     public function testEveryReaderIsKnownForEveryPromptName(): void

@@ -32,6 +32,9 @@ class AgentVoiceAIPromptNames
     /** @var string How the voice sounds: the speech delivery rules of every call. */
     public const string APP_AI_VOICE_SPEECH_DELIVERY = 'AI.Voice.SpeechDelivery';
 
+    /** @var string What the voice perceives (only the caller's audio, never a picture of them), after the speech delivery. */
+    public const string APP_AI_VOICE_PERCEPTION = 'AI.Voice.Perception';
+
     /** @var string The rule for words that name groups, the last line of the speech delivery. Placeholder: GERMAN_EXAMPLES. */
     public const string APP_AI_VOICE_GROUP_WORDS = 'AI.Voice.GroupWords';
 
