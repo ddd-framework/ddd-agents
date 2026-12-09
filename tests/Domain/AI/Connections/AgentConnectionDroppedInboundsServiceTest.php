@@ -11,6 +11,7 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionDroppedInboundsService;
 use DDD\Infrastructure\Logging\IssuesFingerprintBuilder;
 use DDD\Infrastructure\Services\IssuesLogService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDroppedInboundsService;
+use DDD\Tests\Agents\Support\Connections\UnavailableCacheAgentConnectionDroppedInboundsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -101,5 +102,17 @@ class AgentConnectionDroppedInboundsServiceTest extends UnitTestCase
         self::assertSame($storedDrop, AgentConnectionDroppedInbound::fromStoredArray($storedDrop)->toStoredArray());
         self::assertSame('message', $storedDrop['eventType']);
         self::assertSame('message_deleted', $storedDrop['eventSubtype']);
+    }
+
+    public function testWithoutAUsableCacheEveryDropIsWarnedAndNothingThrows(): void
+    {
+        $agentConnectionDroppedInboundsService = new UnavailableCacheAgentConnectionDroppedInboundsService();
+        $agentConnectionDroppedInboundsService->reportDroppedInbound(self::buildDrop(AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION, null, 'T9'));
+        $agentConnectionDroppedInboundsService->reportDroppedInbound(self::buildDrop(AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION, null, 'T9'));
+
+        self::assertCount(2, $agentConnectionDroppedInboundsService->loggedWarnings, 'no throttle without a cache: less dedup, never a lost warning');
+        self::assertSame(0, $agentConnectionDroppedInboundsService->findRecentDroppedInbounds(20)->count());
+        self::assertFalse($agentConnectionDroppedInboundsService->isCacheSharedWithWebProcesses());
+        self::assertStringStartsWith('unavailable (', $agentConnectionDroppedInboundsService->describeCacheBackend());
     }
 }
