@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.41.1
 
 - **Added (web): the role `--agents-gallery-tile-edge` and `data-slot="image-gallery-tile"` on every `ImageGallery`
   tile** (`IMAGE_GALLERY_TILE_SLOT`, `/widgets`). The role is the tile's 1 px edge; unset it is `--agents-brd-gl` as
