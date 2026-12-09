@@ -1,5 +1,65 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the admin conversation views render with the chat's own renderer, read-only, and follow a running turn
+  live.** The inspection's tab "Conversation" (`AgentConversationDetailScreen`) and one Slack conversation
+  (`AgentConnectionChatConversationView`) show markdown, every widget of the registry (no window of older widgets),
+  the person's files as `AttachedFiles` tiles through the host's `FilePreviewSource` (under the reader's drive rights)
+  and an `OwnerStepConfirmation` with its stored outcome ("Run by %name% · %time%", "View only" in place of Run and
+  Discard). The Slack envelope of a chat turn shows as a chip of its origin; the raw envelope only with debug. A
+  running turn shows "%agentName% is working", its step lines (the owner's narrated line, else "Tool: %name%"; never a
+  narrator call, so looking costs no model call) and the open background jobs. No write is reachable: the widgets read
+  through a read-only conversation client that refuses every write (`READ_ONLY_TRANSCRIPT`).
+- **Added: read routes, all GET, behind the view's access hook (called first).**
+  `AdminAgentConversationsInspectTrait`: `/{aiConversationId}/stepConfirmations/{stepConfirmationId}`,
+  `/{aiConversationId}/activity` (lines and background jobs empty at the trace level RESULT),
+  `/{aiConversationId}/realtimeToken`. `AdminAgentConnectionChatConversationsTrait`:
+  `connections/{connectionId}/chatConversations/{conversationId}/stepConfirmations/{stepConfirmationId}`, `…/activity`,
+  `…/realtimeToken`; a DIRECT conversation of another person answers 404. One Slack conversation also answers
+  `renderings` (`AgentConnectionChatMessageRenderings`), `aiConversationId` and `isRunning`;
+  `AIConversationStepConfirmationGetResponseDto` gains `answeredByName` and `answeredVia` (null in the owner's read).
+  New: `AgentConversationInspectService::findReaderActivity()` (`AgentReaderActivity`),
+  `AgentActivityLinesService::findLinesForTurnWithoutNarrating()`, `AgentActivityLine::$stepName` (null on the owner's
+  wire), `AgentStepConfirmationsService::findStepOfConversation()`, `findStepOfChatCard()`,
+  `findNewestStepsOfConversationIgnoringRights()`, `AgentConnectionChatConversationsService::buildMessageRenderings()`,
+  `findAnswerWayOfStep()`.
+- **Added: hooks** (all refuse or supply nothing by default): `buildInspectRealtimeTokenResponse()` and
+  `buildChatConversationRealtimeTokenResponse()` (404: the views read at an interval),
+  `findChatConversationAccountLabels()` (no name on a Slack card's outcome line).
+- **Added: `AgentConnectionThreadMessage::$stepConfirmationId` (DDL, additive, nullable).** A chat answer row
+  (`STEP_APPROVED` / `STEP_CANCELLED`, click or text) names the step it answered; the admin's view takes it first and
+  falls back to the step's stored answer (author and time within 120 s) only for rows without it. The code runs before
+  the DDL (`AgentConnectionThreadMessageStepSchemaService`, `AgentConnectionThreadMessageStepSchemaRepoTrait`): the
+  repositories leave the column out while it is missing. An agent post now also stores `conversationMessageIndex`
+  (column of 0.33). DDL, with the host's table prefix:
+
+  ```sql
+  -- PostgreSQL
+  ALTER TABLE "AgentConnectionThreadMessages" ADD COLUMN "stepConfirmationId" integer;
+  -- MariaDB
+  ALTER TABLE `AgentConnectionThreadMessages` ADD COLUMN `stepConfirmationId` INT DEFAULT NULL;
+  ```
+- **Added (web):** from `./chat` `ConversationTranscriptScope`, `ConversationTranscriptMessage`,
+  `createReadOnlyConversationClient`, `parseConnectionEnvelope`, `useIsReadOnlyTranscript`; from `./admin`
+  `createAgentInspectReadClient`, `createAgentConnectionChatReadClient`, `readAgentInspectRealtimeToken`,
+  `readAgentConnectionChatRealtimeToken`, `readAgentInspectRunState`, `readInjectedQuery`, `useInspectLiveSignal`,
+  `ReadOnlyTurnActivity`, `ReadOnlyViewNote`, `ConnectionOriginChip`, `InspectOwnerMessage`,
+  `isAgentConnectionChatAnswerFoldedIntoCard`, and their types. New props: `transcriptClient` of
+  `AgentConversationDetailScreen`, `buildTranscriptClient` and `transcriptFrameAttributes` of `AgentConnectionsPanel`.
+  New role `--agents-read-only-note-bottom`. New text keys (`i18n-keys.json`).
+- **Host, to adopt:** run the DDL above (the code works before it); override the two realtime grants with a read-only
+  grant of the conversation's change-signal node alone (never the typed channel's listener credential or a mailbox)
+  and pass `subscribeToConversationChanges` to the read-only clients; bind `findChatConversationAccountLabels()` to
+  the labels of `findInspectAccountLabels()`; pass `transcriptClient` / `buildTranscriptClient`; translate the new keys;
+  set `--agents-read-only-note-bottom` above a floating composer of its own.
+- **Open (not built):** the English pause footer at the step limit (`AgentRunReport::toPauseFooterText()`) cannot be
+  translated by a host while `AgentEvalAnalyzeCase::STEP_BUDGET_STOP_TEXT` recognises the stop by its English text; the
+  evaluation should read the stored stop reason first. Tool names in the step lines stay English ("Tool: find worlds"):
+  the package has no localized label per tool. A person's Slack text goes into the envelope as written, so a line of
+  it shaped like a message start of the same channel parses as a message of its own in the admin's chip (the model
+  reads the same text).
+
 ## 0.41.2
 
 - **Added (web): one icon button of the canvas body beside "…" on the phone canvas's top row.**

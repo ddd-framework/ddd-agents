@@ -46,13 +46,14 @@ mounted trait without the override answers 403 on every route. The hook compleme
 | Trait | Routes (below the host's prefix) | Access hook (default) |
 |---|---|---|
 | `AdminAgentControlPanelTrait` | `GET /statistics`, `GET /statistics/toolResponseSamples`, `GET /settings`, `POST /settings`, `GET /spaces`, `GET /budgets` | `throwForbiddenUnlessAgentControlPanelAllowed()` (refuses); storing settings also `throwForbiddenUnlessAgentRuntimeSettingsChangeAllowed()` (empty: whoever reads may change) |
-| `AdminAgentConversationsInspectTrait` | `GET /list`, `GET /metrics`, one conversation, its trace, delegations, background jobs (`GET /{aiConversationId}/backgroundJobs`, newest first, at most 200; empty at the trace level RESULT), file changes and their diff, sandbox, compaction nodes, a message's context composition, sent payload, text, a tool call's result | `throwForbiddenUnlessAgentInspectAllowed()`; the debug level `throwForbiddenUnlessInspectDebugLevel()` |
+| `AdminAgentConversationsInspectTrait` | `GET /list`, `GET /metrics`, one conversation, its trace, delegations, background jobs (`GET /{aiConversationId}/backgroundJobs`, newest first, at most 200; empty at the trace level RESULT), file changes and their diff, sandbox, compaction nodes, a message's context composition, sent payload, text, a tool call's result; for the read-only transcript a stored step, the running turn's activity and the realtime grant (section "Read-only conversation views and the live view") | `throwForbiddenUnlessAgentInspectAllowed()`; the debug level `throwForbiddenUnlessInspectDebugLevel()`; the realtime grant `buildInspectRealtimeTokenResponse()` (404) |
 | `AdminAgentConversationsDriveTrait` | `POST /{id}/drive`, `/truncate`, `/runSettings`, `/toolCalls/{messageId}/replay`, `/stop`, `/cancel` | `throwForbiddenUnlessAgentDriveAllowed()` |
 | `AdminAgentQualityTrait` | `GET /summary`, `GET /failures`, `GET /evalRuns`, `GET /evalRuns/{evalRunId}`, `POST /evalCases` | `throwForbiddenUnlessAgentQualityAllowed()` (refuses) |
 | `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `POST /create`, `GET /runPurposes`, `GET /{scheduleId}/runs`, `GET /{scheduleId}/draft`, `POST /{scheduleId}/draftOrder`, `POST /{scheduleId}/approve`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false); a new schedule's agent space `findAgentSpaceIdOfNewAgentSchedule()` (null = none), its last word `prepareAgentScheduleCreation()` |
 | `AdminAgentMandatesTrait` | `GET /list` (`scope=all`, QueryOptions `filters`/`orderBy`), `POST /{mandateId}/revoke` | `throwForbiddenUnlessAgentMandatesAllowed()` (refuses); fleet view `isAgentMandatesFleetViewAllowed()` (false) |
 | `AdminAgentSkillCatalogTrait` | `GET /skills`, `GET /tools/{toolName}`, `GET /sharedBlocks`, `GET /purposes`, `GET /skillLoadCounts`, `GET /skillLoadSources` | `throwForbiddenUnlessAgentSkillCatalogAllowed()` (refuses) |
 | `AdminAgentConnectionsTrait`, `AdminAgentConnectionDrivesTrait` | the connections, connect flows, approvals; drive roots, their releases and the FILES level of each root (`POST /driveRoots/{driveRootId}/filesLevel`) | `throwForbiddenUnlessConnectionsAccessAllowed()`; details: `ddd-module-agents-tools-specialist`, agent-connections reference |
+| `AdminAgentConnectionChatConversationsTrait` | the chat conversations of a connection, one conversation with its renderings; for the read-only transcript a stored step, the running turn's activity and the realtime grant (section "Read-only conversation views and the live view") | `throwForbiddenUnlessConnectionsAccessAllowed()` (through `requireConnectionsAccount()`); the realtime grant `buildChatConversationRealtimeTokenResponse()` (404); the answerer's name `findChatConversationAccountLabels()` (none) |
 | `AdminAgentVoiceCallsTrait`, `AdminAgentVoiceSamplesTrait` | the calls and the voice samples | `ddd-module-agents-voice-specialist` |
 
 The trace, inspect and drive routes are explained in `ddd-module-agents-observability-specialist`
@@ -87,6 +88,60 @@ url with query string, method, body), the wire types, the values, the team-share
 `agent-connection-team-share.ts`) and the OAuth return helpers, and imports no package
 at all, type-only imports included (`_connections-pure-entry.spec.ts` walks its import graph). A host that installs no
 admin-ui sends the requests with its own client. The three entries hand out the same bindings.
+
+## Read-only conversation views and the live view
+
+The inspection's tab "Conversation" (`AgentConversationDetailScreen`) and one Slack conversation
+(`AgentConnectionChatConversationView`) show their messages with the agent chat's own renderer, read-only: markdown,
+every widget of the registry (no "older content is hidden" window), the person's files as `AttachedFiles` tiles through
+the host's `FilePreviewSource` (under the reader's own drive rights), an `OwnerStepConfirmation` with its stored
+outcome ("Run by Ann · 09.12. 10:42", "View only" in place of Run and Discard), the Slack envelope of a chat turn as a
+chip of its origin (the raw envelope only with debug on). A running turn is followed live: "Rudi is working · running
+for 0:42", its step lines and the background jobs whose end is not reported yet. No write is reachable from these
+views: the widgets read through a read-only conversation client that refuses every write.
+
+**Routes (all GET, read-only).** Every route calls the view's access hook first, then resolves the conversation inside
+the reader's scope; a conversation outside it, a step of another conversation and a DIRECT chat conversation of another
+person answer 404.
+
+| Trait method | Route | Answer |
+|---|---|---|
+| `AdminAgentConversationsInspectTrait::getInspectedAgentConversationStepConfirmation()` | `GET /{aiConversationId}/stepConfirmations/{stepConfirmationId}` | `AIConversationStepConfirmationGetResponseDto` with `answeredByName` (the host's label of `findInspectAccountLabels()`) |
+| `AdminAgentConversationsInspectTrait::getInspectedAgentConversationActivity()` | `GET /{aiConversationId}/activity` (`turnMessageId`) | `AIConversationActivityGetResponseDto`: step lines without a narrator call, run state, open background jobs; lines and jobs empty at the trace level RESULT |
+| `AdminAgentConversationsInspectTrait::getInspectedAgentConversationRealtimeToken()` | `GET /{aiConversationId}/realtimeToken` | `AdminAgentConversationRealtimeTokenGetResponseDto` from `buildInspectRealtimeTokenResponse()`; 404 by default |
+| `AdminAgentConnectionChatConversationsTrait::getAgentConnectionChatConversationStepConfirmation()` | `GET connections/{connectionId}/chatConversations/{conversationId}/stepConfirmations/{stepConfirmationId}` | the step with `answeredByName` (`findChatConversationAccountLabels()`) and `answeredVia` (`BUTTON` / `TEXT` of the chat's answer, `AgentConnectionChatConversationsService::findAnswerWayOfStep()`) |
+| `AdminAgentConnectionChatConversationsTrait::getAgentConnectionChatConversationActivity()` | `GET connections/{connectionId}/chatConversations/{conversationId}/activity` (`turnMessageId`) | as the inspection's activity |
+| `AdminAgentConnectionChatConversationsTrait::getAgentConnectionChatConversationRealtimeToken()` | `GET connections/{connectionId}/chatConversations/{conversationId}/realtimeToken` | from `buildChatConversationRealtimeTokenResponse()`; 404 by default |
+
+One Slack conversation (`GET connections/{id}/chatConversations/{conversationId}`) also answers `renderings`
+(`AgentConnectionChatMessageRenderings`, built by `AgentConnectionChatConversationsService::buildMessageRenderings()`;
+empty where the text is hidden), `aiConversationId` and `isRunning`. The activity is
+`AgentConversationInspectService::findReaderActivity()` (an `AgentReaderActivity`): looking costs no model call and
+stamps no reader, so the turn narrates nothing for an admin (`ddd-module-agents-observability-specialist`,
+turn-trace-and-inspect, section 9).
+
+**What the host provides.**
+
+| Part | Without it |
+|---|---|
+| `throwForbiddenUnlessAgentInspectAllowed()` / `throwForbiddenUnlessConnectionsAccessAllowed()` (already needed for the screens) | 403 |
+| `buildInspectRealtimeTokenResponse(AIConversation)` and `buildChatConversationRealtimeTokenResponse(int $aiConversationId)`: a short-lived READ grant of the conversation's change-signal node in the host's realtime transport (e.g. a custom token of a realtime database), `token`, `path`, `conversationId` (the root of the delegation tree), `expiresInSeconds` | 404: the views read at an interval while a turn runs |
+| on the web, `subscribeToConversationChanges` of the read-only client (`createAgentInspectReadClient`, `createAgentConnectionChatReadClient`) over `readAgentInspectRealtimeToken()` / `readAgentConnectionChatRealtimeToken()` | no "Live" mark, polling |
+| `findChatConversationAccountLabels(int[])`: the same labels as `findInspectAccountLabels()` | the Slack card says that the step was answered, without a name |
+| `describeAnswerVia` of `createAgentConnectionChatReadClient` (words for `BUTTON` / `TEXT`) | the card names no way |
+| the `--agents-*` mapping around the transcript (`transcriptFrameAttributes`) and `--agents-read-only-note-bottom` above a floating composer of its own | the package defaults |
+
+**The realtime grant is the change signal only.** It carries ids and a status (`ddd-module-agents-widgets-specialist`,
+realtime-and-push); the content is read through the routes above and their rights. The grant must name the
+change-signal node of that conversation alone, read-only, never a node an owner's client writes or reads payloads from:
+never the listener credential of the typed realtime channel (`AgentRealtimeChannelService::issueListenerCredential()`),
+never an account's or a conversation's mailbox (client tool requests and rings travel there). The package's defaults
+refuse; the grant is the host's code.
+
+**Names.** `answeredByName` comes with text-direction and invisible characters written as code points
+(`UnsafeNameCharacters::escapeUnsafeNameCharacters()`); Slack author names are escaped the same way in the envelope.
+The envelope chip is a reading aid: a person's text is written into the envelope as it is, so a line of it shaped like
+a message start of the same channel still parses as a message (the model reads the same text).
 
 ## The control panel and the runtime settings
 
@@ -333,6 +388,8 @@ is never invalidated, it expires. Fail-open: an unreachable cache is logged once
 | The load sources card shows no preload use | no `preloadOutcome` events in the period (a shadow decision, a skipped preload or a turn without an owner initiator writes none) |
 | The load sources card shows preloads but no model loads | the generated tool columns of the message table are missing |
 | A reconnect starts again after a reload | the host does not drop the parameters in `onReconnectRequestHandled` |
+| The inspection or a Slack conversation reads at an interval and never shows "Live" | `buildInspectRealtimeTokenResponse()` / `buildChatConversationRealtimeTokenResponse()` not overridden (404), or the read-only client has no `subscribeToConversationChanges` |
+| A step card in the admin transcript says it cannot be read | the screen got no read-only client (`transcriptClient`, `buildTranscriptClient`) |
 
 ## Full class names
 

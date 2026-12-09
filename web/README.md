@@ -1223,6 +1223,78 @@ texts `AGENT_CONNECTION_CHAT_SCOPE_LABEL`, `AGENT_CONNECTION_CHAT_SCOPE_HEAD_LAB
 the guards `isAgentConnectionChatScope()`, `isAgentConnectionChatState()`, `isAgentConnectionChatRange()`. The text of a
 direct conversation is shown to its own person only (the backend sends none to others).
 
+### Read-only transcripts and the live view (`/admin`, `/chat`, since 0.42.0)
+
+The inspection's tab "Conversation" and one Slack conversation render their messages with the chat's own renderer,
+read-only, and follow a running turn live. The renderer loads lazily with the first transcript (the `./admin` entry
+stays loadable without `window`); until then a message shows as plain text.
+
+```tsx
+import {
+  AgentConversationDetailScreen,
+  AgentConnectionsPanel,
+  createAgentConnectionChatReadClient,
+  createAgentInspectReadClient,
+  readAgentConnectionChatRealtimeToken,
+  readAgentInspectRealtimeToken,
+} from "@mgamadeus/ddd-agents/admin";
+
+const transcriptClient = useMemo(
+  () =>
+    createAgentInspectReadClient({
+      baseApi: adminApi,
+      apiPrefix: "/api/admin/ai/agentInspect",
+      dispatch,
+      // subscribeWithGrant: the host's own transport over the inspector's grant; leave out to read at an interval
+      subscribeToConversationChanges: (conversationId, onSignal, onEnd) =>
+        subscribeWithGrant(() => readAgentInspectRealtimeToken({ baseApi: adminApi, apiPrefix: "/api/admin/ai/agentInspect", dispatch }, conversationId), onSignal, onEnd),
+    }),
+  [dispatch],
+);
+
+<AgentConversationDetailScreen api={agentInspectApi} conversationId={conversationId} transcriptClient={transcriptClient} />;
+
+<AgentConnectionsPanel
+  api={agentConnectionsApi}
+  accountId={accountId}
+  buildTranscriptClient={({ connectionId, conversationId, describeAnswerVia }) =>
+    createAgentConnectionChatReadClient({ baseApi: adminApi, apiPrefix: "/api/admin/agent-connections", dispatch, connectionId, conversationId, describeAnswerVia })
+  }
+  transcriptFrameAttributes={{ "data-agents-theme": "admin" }}
+/>;
+```
+
+- **Read-only client.** `createReadOnlyConversationClient(reads)` (`./chat`, `ReadOnlyConversationReads`) answers only
+  the reads it is given and rejects every write and every other read with `AgentsClientError` `forbidden`, code
+  `READ_ONLY_TRANSCRIPT`; no write-only member exists on it, so no widget offers an action.
+  `createAgentInspectReadClient` (`CreateAgentInspectReadClientOptions`) and `createAgentConnectionChatReadClient`
+  (`CreateAgentConnectionChatReadClientOptions`, with `describeAnswerVia` for the words of `BUTTON` / `TEXT`) build it on
+  the view's own routes (`GET …/stepConfirmations/{id}`, `GET …/activity`), run through the host's base query
+  (`readInjectedQuery`, `InjectedQueryDispatch`). `readAgentInspectRunState` reads the run state from the inspection's
+  header for a transport's fallback.
+- **Grants of the change signal.** `readAgentInspectRealtimeToken` and `readAgentConnectionChatRealtimeToken` read the
+  host's grant (`AgentInspectRealtimeTokenResponse`: `token`, `path`, `conversationId`, `expiresInSeconds`); 404 until
+  the host implements it on the backend. The host signs in to its transport with it and passes
+  `subscribeToConversationChanges`; `useInspectLiveSignal` (`InspectLiveState`: `off`, `live`, `disconnected`) turns
+  signals into re-reads, at most one per 1.2 s. The signal carries ids and a status only.
+- **Rendering parts.** `ConversationTranscriptScope` (the frame: providers, the read-only context) and
+  `ConversationTranscriptMessage` (`ConversationTranscriptMessageRole`: `USER`, `PERSON`, `ASSISTANT`) from `./chat`;
+  `useIsReadOnlyTranscript()` tells a widget it is inside one (contract: skill `ddd-module-agents-widgets-specialist`,
+  interaction-contracts). `parseConnectionEnvelope` takes a chat turn's envelope apart (`ConnectionEnvelope`,
+  `ConnectionEnvelopePlace`, `ConnectionEnvelopeMessage`, `ConnectionEnvelopeMarker`); `ConnectionOriginChip` shows
+  one message's origin and `InspectOwnerMessage` the message that started a turn (the raw envelope only with debug).
+  A line of a person's text shaped like a message start of another channel stays text.
+- **Stored step.** `AgentInspectStepConfirmationResponse` carries `answeredByName` and `answeredVia`; the card shows
+  "Run by %name% · %time%" / "Discarded by %name% · %time%" and "View only". In a Slack conversation an answer row
+  without an author folds into its card (`isAgentConnectionChatAnswerFoldedIntoCard`).
+- **Live view.** `ReadOnlyTurnActivity` (`ReadOnlyTurnActivityProps`) shows "%agentName% is working · running for
+  0:42", the turn's step lines (the owner's narrated line, else "Tool: %name%"; a delegation "{count} helpers started")
+  and the open background jobs by label with their clock; no Stop. `ReadOnlyViewNote` (`ReadOnlyViewNoteProps`) is the
+  sticky bar under a transcript ("View only. …", "To the newest"); `--agents-read-only-note-bottom` (default 0.5rem)
+  lifts it above a floating composer of the host.
+- **Texts.** New keys in the contexts `agent-read-only-activity`, `agent-read-only-view`, `agent-inspect-live`,
+  `agent-connection-origin`, `agent-inspect-turn-facts`, `agent-connection-chat-step-answer` (`i18n-keys.json`).
+
 ## Stylesheet and theme
 
 - The package's root rules (`:root` variables, the image render's `html, body` reset) sit in the cascade layer

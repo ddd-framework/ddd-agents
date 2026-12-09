@@ -213,6 +213,7 @@ entity rights lifted and restores them in a `finally`. The caller's gate has run
 | its compaction nodes | `findCompactionNodes()` |
 | the context composition and the sent payload of a model call | `buildContextComposition()`, `buildSentPayload()` |
 | the whole result of a tool call, the whole text of a message | `readToolCallResult()`, `readMessageWithWholeText()` |
+| what the running turn does, for a reader who only looks: the step lines without a narrator call (`AgentActivityLinesService::findLinesForTurnWithoutNarrating()`, each with `AgentActivityLine::$stepName`), whether the turn runs, the background jobs of the root whose end is not reported (without `reference`, `workspaceKey`, `outcome`, `toolCallId`) | `findReaderActivity()` → `AgentReaderActivity` |
 
 The list is set-based: one statement selects the page, one aggregate reads the figures of the page's trees, and one
 statement reads the two text excerpts of every listed conversation
@@ -263,7 +264,20 @@ GET /{aiConversationId}/messages/{messageId}/contextComposition   DEBUG
 GET /{aiConversationId}/messages/{messageId}/sentPayload          DEBUG
 GET /{aiConversationId}/toolCalls/{messageId}/result              DEBUG
 GET /{aiConversationId}/messages/{messageId}/text
+GET /{aiConversationId}/stepConfirmations/{stepConfirmationId}       a stored step, with who answered it
+GET /{aiConversationId}/activity                                    lines and jobs empty at RESULT
+GET /{aiConversationId}/realtimeToken                               404 unless the host grants it
 ```
+
+The last three serve the read-only transcript of the tab "Conversation" (the chat's renderer, no write reachable) and
+its live view: `getInspectedAgentConversationStepConfirmation()` reads a step of that conversation only
+(`AgentStepConfirmationsService::findStepOfConversation()`: nothing claimed, expired or run; `answeredByName` from
+`findInspectAccountLabels()`, hidden characters as code points); `getInspectedAgentConversationActivity()` answers like
+the owner's activity read but never narrates and follows the reader's level (RESULT: no lines, no background jobs, as
+`backgroundJobs`); `getInspectedAgentConversationRealtimeToken()` hands out the host's grant of the change signal
+(`buildInspectRealtimeTokenResponse()`). Each calls `throwForbiddenUnlessAgentInspectAllowed()` first. The host's part
+and the grant's limits: `ddd-module-agents-specialist` › admin-views.md, "Read-only conversation views and the live
+view".
 
 `AdminAgentConversationsDriveTrait` (a gate of its own, every action recorded):
 

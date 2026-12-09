@@ -158,8 +158,29 @@ These are the web half's (not released yet); the backend does not see them.
 | interactive | a message delivered live, or the newest reply after a reload | enabling controls |
 | justDelivered | delivered live right now; never after a reload or on replay | one-shot side effects (open a canvas, create a draft) |
 | openedByPage | a page mounted the widget by name, without a message | no creation side effects |
+| `useIsReadOnlyTranscript()` | the widget renders inside a read-only transcript (section "Widgets in a read-only transcript") | showing the stored answer, never a control |
 
 A widget that acts on mount without checking justDelivered acts again on every replay.
+
+## Widgets in a read-only transcript
+
+An admin who only looks at a conversation (the inspection, the transcript of a Slack conversation) sees the
+messages through the chat's renderer inside `ConversationTranscriptScope` (`./chat`). Every widget renders there too,
+so a widget author keeps this contract:
+
+| Rule | How |
+|---|---|
+| Know where you are | `useIsReadOnlyTranscript()` (`./chat`, `ConversationTranscriptReadOnlyContext`): true inside the scope, false in every chat. `interactive` is false and `justDelivered` false for every message there |
+| No action | show no control that writes, answers, sends a signal or starts a turn; show the stored answer instead (who, when, how) and a quiet "View only" mark. Reading stays: open a picture, sort a table, download a file |
+| Read through the given client | the scope's `AgentsConversationClient` is a read-only client (`createReadOnlyConversationClient()`, `ReadOnlyConversationReads`): only the reads the view hands it (a stored step, the activity, the change signal) answer, through the reader's own routes; every write and every read it was not given rejects with `forbidden`, code `READ_ONLY_TRANSCRIPT`. A widget that reads catches that and says it cannot be read here |
+| Every widget shows | no `WindowedWidget` window in the scope: an older widget is mounted as the newest |
+| Foreign text | a name or label from the server goes through `escapePlainTextForText` before it becomes a replacement |
+| No one-shot effects | nothing on mount that creates, opens a canvas or reports to the server |
+
+`OwnerStepConfirmation` is the reference: in the scope it reads its stored step through `getStepConfirmation` of the
+reader's route and shows "Run by %name% · %time%" / "Discarded by %name% · %time%" (`answeredByName`, `answeredVia`
+of the step, filled only by those reads) and "View only" in place of Run and Discard. The views and their routes:
+`ddd-module-agents-specialist` › admin-views.md, "Read-only conversation views and the live view".
 
 ## A canvas inside a host's frame
 

@@ -229,6 +229,18 @@ Without a reader nothing is narrated: console, eval, scheduled and replay runs n
 leaves the lines null; the client shows the states and the next read tries again. The narrator class names a fixed
 model and endpoint; a host that uses another provider replaces it like any Argus repository of the package.
 
+### Lines for a reader who only looks
+
+`AgentActivityLinesService::findLinesForTurnWithoutNarrating()` builds the same elements for an admin's inspection or
+a Slack conversation's transcript: each element carries the line the owner's chat already narrated (the shared cache)
+and its step in words (`AgentActivityLine::$stepName`, e.g. "find worlds"; null on the owner's wire). It never asks the
+narrator and stamps no reader, so looking costs no model call and makes the turn narrate nothing. The admin routes
+answer it as `AIConversationActivityGetResponseDto` (`ddd-module-agents-specialist` › admin-views.md); the web view
+`ReadOnlyTurnActivity` frames a line without narration as "Tool: %name%", a delegation as "{count} helpers started".
+The admin views follow the conversation through the same change signal, granted per view by the host
+(`buildInspectRealtimeTokenResponse()`, `buildChatConversationRealtimeTokenResponse()`): a grant of the change-signal
+node only, never of the typed channel's credential or a mailbox.
+
 ## Traps
 
 - Content in the ping bypasses the rights of the REST read. Send ids and a status only (a typed realtime message carries

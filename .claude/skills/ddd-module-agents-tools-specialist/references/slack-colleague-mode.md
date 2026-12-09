@@ -228,8 +228,10 @@ called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `
   "Cancelled by …" (an account without a linked chat user is `ownerLabel`, never its number) (`AgentConnectionChatStepCardsService::buildOutcomeMrkdwn()`, `updateCardToOutcome()`;
   `afterStepAnsweredInAdmin()` from `AgentConversationStepConfirmationsTrait`). The trace row is
   `AgentConnectionThreadMessage::MARKER_STEP_APPROVED` / `AgentConnectionThreadMessage::MARKER_STEP_CANCELLED`, decided
-  by `AgentConnectionThreadMessage::DECIDED_BY_BUTTON` / `AgentConnectionThreadMessage::DECIDED_BY_TEXT` (the admin's conversation view shows
-  "approved in Slack (text)" with the person).
+  by `AgentConnectionThreadMessage::DECIDED_BY_BUTTON` / `AgentConnectionThreadMessage::DECIDED_BY_TEXT`; the row names the step it
+  answered (`AgentConnectionThreadMessage::$stepConfirmationId`, written by `recordAnswerMessage()` for a click and a
+  text answer). The admin's conversation view shows the card with its stored outcome (who, when, `BUTTON` / `TEXT`)
+  and folds an answer row without an author into it.
 - **The step's own gates stay**: a turn with read-along text needs the owner's answer (a button, the strict text yes, or the admin) for every
   outward step; the flow rule of
   files is asked again right before the upload.
@@ -348,6 +350,16 @@ routing texts come from `whenToolsNotOffered`.
 
   After the DDL, `AgentConnectionChatSchemaService::forgetProbedSchema()` (or a worker restart) makes a running process
   see it at once; otherwise it does within the recheck interval.
+- **The answered step (host DDL of 0.42; the code runs before it):** `AgentConnectionThreadMessages` gains the
+  nullable integer `stepConfirmationId` (no default, no index). Until it exists
+  (`AgentConnectionThreadMessageStepSchemaService::canAnswerRowsNameTheirStep()`, the probe and cache of
+  `AgentConnectionAddedColumnsSchemaService`) the repositories (`AgentConnectionThreadMessageStepSchemaRepoTrait`,
+  `AgentConnectionAddedColumnsRepoSetTrait`) read and write the other columns, an answer row is stored without its step
+  and reads null. The admin's view then finds the step of such a row (and of every row written before) from the
+  step's stored answer: the card step its author answered closest to the row's time, within
+  `AgentConnectionChatConversationsService::ANSWER_MATCH_SECONDS` (120 s); a row that names its step wins. An agent
+  post also stores the index of the conversation row it came from (`conversationMessageIndex`, column of 0.33), so the
+  view renders the post through that row; older posts are matched by their text.
 - **Transport:** `AgentConnectionThreadTurnMessage` on `agent_connections_inbound` (the commented line of the Messenger
   template).
 - **Settings** (`config/app/AI/agentConnections.php`): `adapters.SLACK.hourlyLimitLine`, `limits.inboundRunsPerSenderPerHour`,
@@ -368,10 +380,18 @@ routing texts come from `whenToolsNotOffered`.
 |---|---|
 | `GET connections/{id}/chatConversations` (`channelId`, `scope`, `state`, `accountId`, `aiModelName`, `from`, `to`, `limit`) | `AgentConnectionChatConversationSummaries` of `AgentConnectionChatConversationSummary` and `AgentConnectionChatConversationMetrics` (filter `AgentConnectionChatConversationFilter`); before the DDL empty with `schemaMissingNote` |
 | `GET connections/{id}/chatChannels/{channelId}/conversations` | one channel's conversations |
-| `GET connections/{id}/chatConversations/{conversationId}` | one conversation: its messages with markers and `AgentConnectionChatTurnTraces` of `AgentConnectionChatTurnTrace` per turn |
+| `GET connections/{id}/chatConversations/{conversationId}` | one conversation: its messages with markers and `AgentConnectionChatTurnTraces` of `AgentConnectionChatTurnTrace` per turn; `renderings` (`AgentConnectionChatMessageRenderings` of `AgentConnectionChatMessageRendering`: the person's files as `AttachedFiles`, the agent's post as its conversation row with the turn's unposted widgets, a card as the `OwnerStepConfirmation` block of its step, an answer with `answersStepConfirmationId`; `AgentConnectionChatConversationsService::buildMessageRenderings()`), `aiConversationId`, `isRunning` |
+| `GET …/chatConversations/{conversationId}/stepConfirmations/{stepConfirmationId}` | one stored step of the conversation, read-only, with `answeredByName` (hook `findChatConversationAccountLabels()`, none by default) and `answeredVia` |
+| `GET …/chatConversations/{conversationId}/activity` | the running turn's step lines without a narrator call, its run state, open background jobs |
+| `GET …/chatConversations/{conversationId}/realtimeToken` | the host's grant of the change signal (`buildChatConversationRealtimeTokenResponse()`; 404 by default) |
 
-The text of a DIRECT conversation is shown to its own person only. The service is
-`AgentConnectionChatConversationsService`. The screens: web README, "The Slack bot's conversations".
+The text of a DIRECT conversation is shown to its own person only: its renderings are empty, and the step, activity
+and realtime routes answer 404 for anyone else (`requireReadableChatConversationText()`). The card rows find their
+steps among the conversation's newest steps, read once per transcript
+(`AgentStepConfirmationsService::findNewestStepsOfConversationIgnoringRights()`, at most
+`AgentStepConfirmationsService::MAXIMUM_CHAT_CARD_STEPS`, then `AgentStepConfirmationsService::findStepOfChatCard()`).
+The service is `AgentConnectionChatConversationsService`. The read-only transcript and its live view:
+`ddd-module-agents-specialist` › admin-views.md, "Read-only conversation views and the live view". The screens: web README, "The Slack bot's conversations".
 
 ## Why the agent does not answer in a channel
 
