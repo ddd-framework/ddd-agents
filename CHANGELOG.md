@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+- **Changed (behaviour): a team share of a connected-drive place follows the connection.** The release of a connection
+  to a space for the drive roots released there (`POST driveRoots/{id}/releases`, the "files only" share) stored its
+  FILES level as a snapshot capped at write time, so a later change of the connection's FILES level was not followed.
+  Now (`AgentConnectionsService::buildTeamShareFilesCeiling()`):
+  - a `filesLevel` equal to the connection's own FILES level, or none for the space's first root, is stored "as the
+    connection": the agent works in the space with the connection's FILES level of the moment, up and down
+    (lowered by a place's own level as before);
+  - a `filesLevel` below the connection's level is a fixed cap that stays (capped at read time while the connection is
+    lower);
+  - a `filesLevel` above the connection's level is **refused with 400** (`AgentConnectionRefusedException`), as a
+    place's own level is; it was clamped before;
+  - **a release without `filesLevel` for a space's first root gets the connection's level, no longer READ.** A
+    release without it for a space that has a share keeps the stored level; the share restored when "only for me" ends
+    a whole share stays at READ.
+  Stored in the existing JSON column `capabilityCeilings` of the releases: "as the connection" is the ceiling that caps
+  nothing (`AgentConnectionRelease::CEILING_AS_CONNECTION`, `SEND_BY_RULE`, as a system connection's release to its own
+  space has always been stored). **No DDL.** An older version reads such a row the same way.
+- **Added: `teamFilesLevel` and `effectiveTeamFilesLevel`** on every root release of the drives answer
+  (`AgentConnectionDriveRootRelease`, not stored, `AgentConnectionDriveReleasesService::fillTeamFilesLevels()`): the
+  share as stored (null = as the connection, else the fixed level) and what the agent works with in that space on that
+  root (the lowest of the connection's FILES level, `teamFilesLevel` and the root's `filesLevel`; `OFF` while no
+  release of the connection stands there). New: `AgentConnectionRelease::findExplicitCeilingOfCapability()`,
+  `AgentConnectionsService::findOwnLevelOfCapability()`, `findActiveReleasesOfEveryConnection()`.
+- **Added: `app:agent:connections:team-shares-follow-connection`** (`AgentConnectionsTeamSharesFollowConnectionCommand`).
+  A share stored before reads as a fixed cap and never changes by itself: a stored level equal to the connection's
+  level of now may be a snapshot or an explicit choice. The command lists those shares (a dry run, the default;
+  `--connectionId=<id>` for one connection; `findTeamSharesAtTheirConnectionsLevel()`), and with `--apply` lets each
+  follow its connection (`makeTeamShareFollowConnection()`, audited on the connection, main mark kept). Idempotent.
+- **Changed (web): the drives drawer shows a files-only share "· as the connection" or its fixed level**, and the
+  release dialog offers the fixed levels below the connection's FILES level and "As the connection" (which sends no
+  `filesLevel`). New from `/admin`: `agentConnectionDriveTeamShareFilesLevelChoicesUnder`,
+  `isAgentConnectionDriveTeamShareAsConnection`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS`,
+  `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION`; `AgentConnectionDriveRootRelease.teamFilesLevel` /
+  `effectiveTeamFilesLevel`, `AgentConnectionDriveSpaces.connectionFilesLevel`.
+- **Hosts:** no DDL. After the update, run `app:agent:connections:team-shares-follow-connection` (dry run) and look at
+  the listed shares; run it with `--apply` when they should follow their connection (once; a second run changes
+  nothing). A client that sends a team share `filesLevel` above the connection's level gets 400 now; one that relied on
+  a release without `filesLevel` giving READ sends `READ`.
+
 ## 0.38.4
 
 - **Added: a dropped inbound event that may have cost a person's message is visible in production.** Before, every

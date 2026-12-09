@@ -517,21 +517,67 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   `syncDriveRootsOnlyRelease()` keeps one `AgentConnectionRelease` of the connection to that space for its released
   roots only (`AgentConnectionRelease::isDriveRootsOnly()`, marker line `KIND_DRIVE_ROOTS_ONLY`, written by
   `AgentConnectionsService::writeDriveRootsOnlyRelease()`): FILES alone at `filesLevel` (`POST driveRoots/{id}/releases`;
-  default READ, a later release without it keeps the stored level, never above the connection's own FILES level nor
-  the application's FILES limit, `findHighestAllowedLevel()`; OFF or an unknown level is refused), no mail, calendar or contacts, one FOLDER line per released root. It follows the
+  this release is the space's **team share** of its roots, and its level follows the connection, see [the level of a
+  team share](#the-level-of-a-team-share)), no mail, calendar or contacts, one FOLDER line per released root. It follows the
   roots (taken back, following the connection again, ended: the line goes; with the last root the release is revoked).
   A share of the whole connection to the space (`POST connections/{id}/settings` or `POST connections/{id}/release`)
   replaces it and is never changed by a root release; when OWNER_ONLY ends that share, the release for the roots
-  released there is written again (FILES READ). A connection whose own FILES level is OFF gets no such release (it
+  released there is written again (FILES fixed at READ: the owner just narrowed the sharing). A connection whose own FILES level is OFF gets no such release (it
   would grant nothing): its roots show "not in effect yet". It does not count as sharing:
   `getVisibility()` stays OWNER_ONLY, and OWNER_ONLY ends whole shares only
   (`revokeReleases(..., keepDriveRootsOnly: true)`). The connection detail lists it among `releases` (its marker line
   tells it apart). The drive answer lists such spaces in `driveRootsOnlyAgentSpaceIds` (not in
   `connectionAgentSpaceIds`); the screen marks a root's release "files only", or "not in effect yet" with "Put it in
-  effect, files only", which releases the root to the space again (FILES READ). The release dialog asks for the FILES
+  effect, files only", which releases the root to the space again without a level (FILES as the connection). The release dialog asks for the FILES
   level only where the space does not have the whole connection. A root released before 0.20.0 to a space without the
   connection is in that state until it is released again; nothing changes by itself. Stored in the existing release
   columns (JSON): no schema change.
+
+## The level of a team share
+
+The team share of drive roots (the release above, `AgentConnectionRelease::isDriveRootsOnly()`) **follows the
+connection**: its FILES level is not a snapshot of the connection's level of the day it was written.
+
+| `filesLevel` of `POST driveRoots/{id}/releases` | Stored | In the space the agent works with |
+|---|---|---|
+| equal to the connection's own FILES level | "as the connection" | the connection's FILES level of the moment, up and down |
+| none, for the space's first root | "as the connection" | the same |
+| none, for a space that has a share already | the stored level, unchanged | as stored |
+| below the connection's level | a fixed cap | the lower of the cap and the connection's level |
+| above the connection's level | refused, 400 (`AgentConnectionRefusedException`, as a place's own level) | — |
+
+- **Effective level** at read time, in `AgentConnectionsService::getEffectiveLevel()`: the lower of the connection's
+  own FILES level (`AgentConnectionsService::findOwnLevelOfCapability()`: its permission lowered to the application's limit) and the share's
+  ceiling; in a place with a level of its own the place lowers it further ([the level of a
+  place](#the-level-of-a-place)). A fixed cap above the connection's level of now (the connection was lowered) stays
+  stored and is capped at read time; it applies again once the connection rises.
+- **Storage:** in the release's JSON column `capabilityCeilings`; no column of its own, no DDL. "As the connection" is
+  the ceiling that caps nothing, `AgentConnectionRelease::CEILING_AS_CONNECTION` (the highest level,
+  `SEND_BY_RULE`), as the release of a system connection to its own space has always been stored; an older package
+  version reads such a row the same way. `AgentConnectionRelease::findExplicitCeilingOfCapability()` gives null for
+  "as the connection", else the fixed level. The write rule is
+  `AgentConnectionsService::buildTeamShareFilesCeiling()`.
+- **While the connection's own FILES level is OFF** no team share is written (it would grant nothing; the roots show
+  "not in effect yet"); a share that stands when the connection is set to OFF stays and grants nothing until the
+  level rises again. A root released while the level was OFF gets its share at the next write of the space's
+  releases (e.g. "Put it in effect, files only").
+- **The drives answer** carries per root release `AgentConnectionDriveRootRelease::$teamFilesLevel` (the share as stored: null = as the connection, else
+  the fixed level; null for a release taken back or a space without a release of the connection) and
+  `AgentConnectionDriveRootRelease::$effectiveTeamFilesLevel` (the lowest of the connection's level, `teamFilesLevel` and the root's `filesLevel`; `OFF`
+  while no release of the connection stands in the space), filled by
+  `AgentConnectionDriveReleasesService::fillTeamFilesLevels()`; in a space the whole connection is shared with they
+  read the FILES ceiling of that share.
+- **The screen:** a files-only release shows "· as the connection" or its fixed level; the release dialog offers the
+  fixed levels below the connection's (`AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS`) and "As the connection"
+  (`AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION`, which sends no `filesLevel`; choices from
+  `agentConnectionDriveTeamShareFilesLevelChoicesUnder()`, the chip from `isAgentConnectionDriveTeamShareAsConnection()`).
+- **Shares stored before** (a fixed snapshot of the connection's level of that day) are read as fixed caps and never
+  changed by themselves: a stored level equal to the connection's level of now may be a snapshot or an explicit
+  choice. `app:agent:connections:team-shares-follow-connection` lists them (a dry run, the default; `--connectionId`
+  narrows to one connection; `AgentConnectionsService::findTeamSharesAtTheirConnectionsLevel()` over
+  `AgentConnectionsService::findActiveReleasesOfEveryConnection()`) and with `--apply` lets each follow
+  (`AgentConnectionsService::makeTeamShareFollowConnection()`, audited on the connection, main mark kept). Idempotent; a share
+  below its connection's level and a share of the whole connection are never listed.
 
 ## The level of a place
 
@@ -623,8 +669,9 @@ connection.
   ("Ada writes without asking, asks before deleting", "… writes and deletes without asking", "… asks before every write
   and delete"; context `agent-connection-drive`), nothing where the agent does not write or the server sends no facts.
 - **The release of a root to a space keeps its own ceiling.** `filesLevel` of `POST /driveRoots/{id}/releases` is the
-  FILES ceiling of the space's release for its released roots and never writes the place level; in that space the
-  agent works with the lowest of the connection's level, that ceiling and the place's level.
+  FILES ceiling of the space's release for its released roots (as the connection, or fixed below it: [the level of a
+  team share](#the-level-of-a-team-share)) and never writes the place level; in that space the agent works with the
+  lowest of the connection's level, that ceiling and the place's level (`effectiveTeamFilesLevel`).
 - **Before the DDL** (code before schema, like the chat schema of 0.33): `AgentConnectionDriveRootSchemaService`
   (`arePlaceFilesLevelsAvailable()`, `DRIVE_ROOT_COLUMNS`) probes the column once and keeps the complete verdict in the
   cache (`ddd-agents.driveRootSchema.complete.`, base `AgentConnectionAddedColumnsSchemaService`); without the column
