@@ -13,8 +13,11 @@ use Throwable;
  * the log line of the inbound dispatch ({@see describe()}), the issues log warning and the list of recent drops
  * (`app:agent:connections:inbound-drops`); it carries no message text and no user content.
  *
- * A drop that may have been a person's message ({@see isReportedAsWarning()}) is a WARNING of the issues log and kept in
- * the list of recent drops; a bot's or the agent's own message, and an event no person writes, stays a debug line.
+ * Every drop is kept in the list of recent drops with its {@see $level}: `warning` for a drop that may have cost a
+ * person's message ({@see isReportedAsWarning()}; also a WARNING of the issues log), `debug` for the rest (a bot's or
+ * the agent's own message, a housekeeping subtype, an event no person writes). The author facts ({@see $hasBotId},
+ * {@see $appId}, {@see $hasUser}, {@see $isOwnApp}, {@see $isOwnBotUser}, {@see $subtype}) say who posted it without
+ * naming the author.
  */
 class AgentConnectionDroppedInbound extends ValueObject
 {
@@ -25,6 +28,11 @@ class AgentConnectionDroppedInbound extends ValueObject
     /** @var string The Socket Mode envelope is of a type the loop does not hand on */
     public const string REASON_ENVELOPE_TYPE_NOT_HANDLED = 'ENVELOPE_TYPE_NOT_HANDLED';
 
+    /** @var string The drop may have cost a person's message: a WARNING of the issues log, kept before debug drops */
+    public const string LEVEL_WARNING = 'warning';
+    /** @var string Any other drop: kept in the list of recent drops only */
+    public const string LEVEL_DEBUG = 'debug';
+
     /** @var int The longest event type and workspace id a line shows */
     public const int MAXIMUM_NAME_LENGTH = 64;
 
@@ -33,6 +41,7 @@ class AgentConnectionDroppedInbound extends ValueObject
         AgentConnectionInbound::IGNORED_SUBTYPE,
         AgentConnectionInbound::IGNORED_NO_USER,
         AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED,
+        AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON,
     ];
 
     /**
@@ -96,6 +105,20 @@ class AgentConnectionDroppedInbound extends ValueObject
     public array $candidateExternalAccountIds = [];
     /** @var bool A bot or the agent itself wrote the event ({@see AgentConnectionInbound::$isAuthoredByBotOrAgent}) */
     public bool $isAuthoredByBotOrAgent = false;
+    /** @var string|null LEVEL_*: set by the dispatch; null = derived from {@see isReportedAsWarning()} when kept */
+    public ?string $level = null;
+    /** @var bool The event carries a `bot_id` (posted through an app) */
+    public bool $hasBotId = false;
+    /** @var string|null The app the event was posted through (Slack `app_id`); compare with {@see $providerAppId} */
+    public ?string $appId = null;
+    /** @var bool The event names a user as its author (the id itself is never kept) */
+    public bool $hasUser = false;
+    /** @var bool The event was posted through the app the delivery was sent to (the agent's app) */
+    public bool $isOwnApp = false;
+    /** @var bool The event's user is the agent's own bot user (`authorizations` of the delivery) */
+    public bool $isOwnBotUser = false;
+    /** @var string|null The provider's subtype of the event as sent (`bot_message`, `message_changed`), also when the adapter dropped it for another reason */
+    public ?string $subtype = null;
     /** @var DateTime|null When the dispatch dropped it */
     public ?DateTime $droppedAt = null;
 
@@ -109,6 +132,13 @@ class AgentConnectionDroppedInbound extends ValueObject
         $agentConnectionDroppedInbound->externalAccountId = $inbound->externalAccountId;
         $agentConnectionDroppedInbound->providerAppId = $inbound->providerAppId;
         $agentConnectionDroppedInbound->isAuthoredByBotOrAgent = $inbound->isAuthoredByBotOrAgent;
+        $agentConnectionDroppedInbound->hasBotId = $inbound->hasBotId;
+        $agentConnectionDroppedInbound->appId = $inbound->authorAppId;
+        $agentConnectionDroppedInbound->hasUser = $inbound->externalUserId !== null;
+        $agentConnectionDroppedInbound->isOwnApp = $inbound->authorAppId !== null && $inbound->authorAppId === $inbound->providerAppId;
+        $agentConnectionDroppedInbound->isOwnBotUser = $inbound->externalUserId !== null && $inbound->agentUserId !== null
+            && $inbound->externalUserId === $inbound->agentUserId;
+        $agentConnectionDroppedInbound->subtype = $inbound->providerEventSubtype;
         $agentConnectionDroppedInbound->droppedAt = new DateTime();
         return $agentConnectionDroppedInbound;
     }
@@ -117,6 +147,15 @@ class AgentConnectionDroppedInbound extends ValueObject
     public function uniqueKey(): string
     {
         return static::uniqueKeyStatic((string)spl_object_id($this));
+    }
+
+    /** The level of the drop: {@see $level} when set, else derived from {@see isReportedAsWarning()} */
+    public function getLevel(): string
+    {
+        if ($this->level === static::LEVEL_WARNING || $this->level === static::LEVEL_DEBUG) {
+            return $this->level;
+        }
+        return $this->isReportedAsWarning() ? static::LEVEL_WARNING : static::LEVEL_DEBUG;
     }
 
     /** The provider's event type without its subtype (`message` of `message:message_changed`) */
@@ -140,13 +179,16 @@ class AgentConnectionDroppedInbound extends ValueObject
     }
 
     /**
-     * Whether the drop may have cost a person's message, so it is a WARNING and kept in the list of recent drops: never
-     * for a bot's or the agent's own message, nor for a SUBTYPE drop of a housekeeping subtype
-     * ({@see isUnreportedMessageSubtype()}); always for NO_SYSTEM_CONNECTION and for the adapter's reasons
-     * {@see REPORTED_IGNORED_REASONS}; else for a `message` or `app_mention` event.
+     * Whether the drop may have cost a person's message, so it is a WARNING: always for a message a person posted
+     * through another app (`BOT_MESSAGE_WITH_PERSON`); never for any other bot's or the agent's own message, nor for a
+     * SUBTYPE drop of a housekeeping subtype ({@see isUnreportedMessageSubtype()}); always for NO_SYSTEM_CONNECTION and
+     * for the adapter's reasons {@see REPORTED_IGNORED_REASONS}; else for a `message` or `app_mention` event.
      */
     public function isReportedAsWarning(): bool
     {
+        if ($this->ignoredReason === AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON) {
+            return true;
+        }
         if ($this->isAuthoredByBotOrAgent || $this->ignoredReason === AgentConnectionInbound::IGNORED_BOT_MESSAGE) {
             return false;
         }
@@ -187,6 +229,7 @@ class AgentConnectionDroppedInbound extends ValueObject
     {
         return [
             'droppedAt' => $this->droppedAt?->format('Y-m-d H:i:s'),
+            'level' => $this->getLevel(),
             'provider' => static::toLogName($this->provider),
             'reason' => $this->reason,
             'ignoredReason' => $this->ignoredReason !== null ? static::toLogName($this->ignoredReason) : null,
@@ -200,6 +243,12 @@ class AgentConnectionDroppedInbound extends ValueObject
             'configStage' => $this->configStage !== null ? static::toLogName($this->configStage) : null,
             'lookupKeys' => array_values(array_map(static::toLogKey(...), $this->lookupKeys)),
             'candidateExternalAccountIds' => array_values(array_map(static::toLogName(...), $this->candidateExternalAccountIds)),
+            'hasBotId' => $this->hasBotId,
+            'appId' => $this->appId !== null ? static::toLogName($this->appId) : null,
+            'hasUser' => $this->hasUser,
+            'isOwnApp' => $this->isOwnApp,
+            'isOwnBotUser' => $this->isOwnBotUser,
+            'subtype' => $this->subtype !== null ? static::toLogName($this->subtype) : null,
         ];
     }
 
@@ -220,6 +269,15 @@ class AgentConnectionDroppedInbound extends ValueObject
         $agentConnectionDroppedInbound->configStage = static::readStoredString($storedDrop, 'configStage');
         $agentConnectionDroppedInbound->lookupKeys = array_values(array_map('strval', is_array($storedDrop['lookupKeys'] ?? null) ? $storedDrop['lookupKeys'] : []));
         $agentConnectionDroppedInbound->candidateExternalAccountIds = array_values(array_map('strval', is_array($storedDrop['candidateExternalAccountIds'] ?? null) ? $storedDrop['candidateExternalAccountIds'] : []));
+        // a document written before levels existed was a warning: only warnings were kept then
+        $storedLevel = static::readStoredString($storedDrop, 'level');
+        $agentConnectionDroppedInbound->level = in_array($storedLevel, [static::LEVEL_WARNING, static::LEVEL_DEBUG], true) ? $storedLevel : static::LEVEL_WARNING;
+        $agentConnectionDroppedInbound->hasBotId = ($storedDrop['hasBotId'] ?? false) === true;
+        $agentConnectionDroppedInbound->appId = static::readStoredString($storedDrop, 'appId');
+        $agentConnectionDroppedInbound->hasUser = ($storedDrop['hasUser'] ?? false) === true;
+        $agentConnectionDroppedInbound->isOwnApp = ($storedDrop['isOwnApp'] ?? false) === true;
+        $agentConnectionDroppedInbound->isOwnBotUser = ($storedDrop['isOwnBotUser'] ?? false) === true;
+        $agentConnectionDroppedInbound->subtype = static::readStoredString($storedDrop, 'subtype');
         $droppedAt = static::readStoredString($storedDrop, 'droppedAt');
         if ($droppedAt !== null) {
             try {

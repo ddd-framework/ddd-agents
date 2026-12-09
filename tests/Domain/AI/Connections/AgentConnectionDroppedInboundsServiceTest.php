@@ -97,6 +97,13 @@ class AgentConnectionDroppedInboundsServiceTest extends UnitTestCase
         $agentConnectionDroppedInbound->configuredInboundMode = 'EVENTS_API';
         $agentConnectionDroppedInbound->lookupKeys = ['environment=prod'];
         $agentConnectionDroppedInbound->candidateExternalAccountIds = ['T1'];
+        $agentConnectionDroppedInbound->level = AgentConnectionDroppedInbound::LEVEL_DEBUG;
+        $agentConnectionDroppedInbound->hasBotId = true;
+        $agentConnectionDroppedInbound->appId = 'A9';
+        $agentConnectionDroppedInbound->hasUser = true;
+        $agentConnectionDroppedInbound->isOwnApp = true;
+        $agentConnectionDroppedInbound->isOwnBotUser = true;
+        $agentConnectionDroppedInbound->subtype = 'message_deleted';
 
         $storedDrop = $agentConnectionDroppedInbound->toStoredArray();
         self::assertSame($storedDrop, AgentConnectionDroppedInbound::fromStoredArray($storedDrop)->toStoredArray());

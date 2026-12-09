@@ -57,7 +57,8 @@ class AgentConnectionsInboundDropsCommandTest extends UnitTestCase
         $asCommandAttributes = (new ReflectionClass(AgentConnectionsInboundDropsCommand::class))->getAttributes(AsCommand::class);
         self::assertSame('app:agent:connections:inbound-drops', $asCommandAttributes[0]->newInstance()->name);
         $commandDefinition = (new AgentConnectionsInboundDropsCommand())->getDefinition();
-        self::assertSame(['limit', 'format'], array_keys($commandDefinition->getOptions()));
+        self::assertSame(['limit', 'format', 'level'], array_keys($commandDefinition->getOptions()));
+        self::assertSame('all', $commandDefinition->getOption('level')->getDefault());
         self::assertSame('20', $commandDefinition->getOption('limit')->getDefault());
         self::assertSame('text', $commandDefinition->getOption('format')->getDefault());
     }
@@ -126,6 +127,59 @@ class AgentConnectionsInboundDropsCommandTest extends UnitTestCase
 
         self::assertSame(Command::SUCCESS, $commandTester->execute(['--format' => 'json']));
         self::assertSame(['cacheGroup' => null, 'cacheBackend' => 'Apc', 'sharedWithWebProcesses' => false, 'count' => 0, 'drops' => []], json_decode($commandTester->getDisplay(), true));
+    }
+
+    /** The two drops (both warnings, the older written before levels existed) and a newer debug drop of a bot through app A7 */
+    protected static function buildServiceWithAWarningAndADebugDrop(): InMemoryAgentConnectionDroppedInboundsService
+    {
+        $agentConnectionDroppedInboundsService = self::buildServiceWithTwoDrops();
+        unset($agentConnectionDroppedInboundsService->storedDrops[1]['level']);
+        $debugDrop = new AgentConnectionDroppedInbound();
+        $debugDrop->provider = 'SLACK';
+        $debugDrop->reason = AgentConnectionDroppedInbound::REASON_IGNORED;
+        $debugDrop->ignoredReason = AgentConnectionInbound::IGNORED_BOT_MESSAGE;
+        $debugDrop->eventType = 'message';
+        $debugDrop->externalAccountId = 'T1';
+        $debugDrop->providerAppId = 'A1';
+        $debugDrop->hasBotId = true;
+        $debugDrop->appId = 'A7';
+        $debugDrop->subtype = 'bot_message';
+        $debugDrop->level = AgentConnectionDroppedInbound::LEVEL_DEBUG;
+        $debugDrop->droppedAt = DateTime::fromString('2026-12-01 10:10:00');
+        $agentConnectionDroppedInboundsService->rememberDroppedInbound($debugDrop);
+        return $agentConnectionDroppedInboundsService;
+    }
+
+    public function testTheLevelFiltersTheDrops(): void
+    {
+        $commandTester = new CommandTester(new AgentConnectionsInboundDropsProbeCommand(self::buildServiceWithAWarningAndADebugDrop()));
+
+        self::assertSame(Command::SUCCESS, $commandTester->execute([]));
+        $display = $commandTester->getDisplay();
+        self::assertStringContainsString('2026-12-01 10:10:00', $display, 'all by default');
+        self::assertStringContainsString('2026-12-01 10:00:00', $display);
+        self::assertStringContainsString('bot_id, app A7, no user', $display);
+        self::assertStringContainsString('bot_message', $display);
+
+        self::assertSame(Command::SUCCESS, $commandTester->execute(['--level' => 'warning', '--format' => 'json']));
+        $warningDocument = json_decode($commandTester->getDisplay(), true);
+        self::assertSame(2, $warningDocument['count']);
+        self::assertSame(['warning', 'warning'], array_column($warningDocument['drops'], 'level'), 'a document without a level was a warning');
+
+        self::assertSame(Command::SUCCESS, $commandTester->execute(['--level' => 'debug', '--format' => 'json']));
+        $debugDocument = json_decode($commandTester->getDisplay(), true);
+        self::assertSame(1, $debugDocument['count']);
+        $debugDrop = $debugDocument['drops'][0];
+        self::assertSame('debug', $debugDrop['level']);
+        self::assertTrue($debugDrop['hasBotId']);
+        self::assertSame('A7', $debugDrop['appId']);
+        self::assertFalse($debugDrop['hasUser']);
+        self::assertFalse($debugDrop['isOwnApp']);
+        self::assertFalse($debugDrop['isOwnBotUser']);
+        self::assertSame('bot_message', $debugDrop['subtype']);
+        self::assertSame('A1', $debugDrop['providerAppId'], 'the earlier fields stay');
+
+        self::assertSame(Command::INVALID, $commandTester->execute(['--level' => 'error']));
     }
 
     public function testABadOptionIsInvalid(): void

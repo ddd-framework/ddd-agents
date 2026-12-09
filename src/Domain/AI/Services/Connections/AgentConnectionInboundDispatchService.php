@@ -27,9 +27,11 @@ use Throwable;
  * An event no worker gets (IGNORED by the adapter, no system connection for its workspace) is logged as one line at
  * debug level ({@see logDroppedInbound()}: reason, event type, workspace id; never text or user content) and kept for
  * the caller of the last dispatch ({@see getDroppedInboundsOfLastDispatch()}; the Socket Mode command prints them with
- * `-v`). A drop that may have cost a person's message ({@see AgentConnectionDroppedInbound::isReportedAsWarning()})
- * is also reported ({@see reportDroppedInbound()}): a WARNING of the issues log and an entry of the list of recent drops
- * (`app:agent:connections:inbound-drops`), with how it arrived, the stage, and the keys the connection was looked up by.
+ * `-v`). Every drop is kept in the list of recent drops (`app:agent:connections:inbound-drops`) with its level, how it
+ * arrived, the stage, the keys the connection was looked up by and the author facts (bot id, app, own app, own bot
+ * user; never the author's id). A drop that may have cost a person's message
+ * ({@see AgentConnectionDroppedInbound::isReportedAsWarning()}) is level `warning` and also a WARNING of the issues log
+ * ({@see reportDroppedInbound()}); every other drop is level `debug` ({@see keepDebugDroppedInbound()}).
  *
  * The system connection of an event: the connections of the provider with `ownership` AGENT_OWNED, `environment` equal
  * to the current stage ({@see AgentConnectionsConfiguration::getCurrentStage()}) and a status other than REVOKED
@@ -111,15 +113,18 @@ class AgentConnectionInboundDispatchService
     protected function recordDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
     {
         $isReportedAsWarning = $this->isDroppedInboundReportedAsWarning($agentConnectionDroppedInbound);
+        $agentConnectionDroppedInbound->level = $isReportedAsWarning ? AgentConnectionDroppedInbound::LEVEL_WARNING : AgentConnectionDroppedInbound::LEVEL_DEBUG;
         $this->logDroppedInbound($agentConnectionDroppedInbound);
         if ($isReportedAsWarning) {
             $this->reportDroppedInbound($agentConnectionDroppedInbound);
+        } else {
+            $this->keepDebugDroppedInbound($agentConnectionDroppedInbound);
         }
         $this->droppedInboundsOfLastDispatch?->add($agentConnectionDroppedInbound);
     }
 
     /**
-     * Whether the drop is a WARNING and kept in the list of recent drops ({@see AgentConnectionDroppedInbound::isReportedAsWarning()}).
+     * Whether the drop is a WARNING (level `warning` in the list of recent drops, else `debug`) ({@see AgentConnectionDroppedInbound::isReportedAsWarning()}).
      * The hook of a host that reports other subtypes than {@see AgentConnectionDroppedInbound::UNREPORTED_MESSAGE_SUBTYPES}
      * (a subclass of this service, e.g. one that checks `getEventSubtype()` against its own list).
      */
@@ -170,6 +175,18 @@ class AgentConnectionInboundDispatchService
             $agentConnectionDroppedInboundsService->reportDroppedInbound($agentConnectionDroppedInbound);
         } catch (Throwable) {
             // a report that cannot be written never stops the dispatch
+        }
+    }
+
+    /** A debug drop: kept in the list of recent drops only, never in the issues log */
+    protected function keepDebugDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
+    {
+        try {
+            /** @var AgentConnectionDroppedInboundsService $agentConnectionDroppedInboundsService */
+            $agentConnectionDroppedInboundsService = DDDService::instance()->getService(AgentConnectionDroppedInboundsService::class);
+            $agentConnectionDroppedInboundsService->rememberDroppedInbound($agentConnectionDroppedInbound);
+        } catch (Throwable) {
+            // a list that cannot be written never stops the dispatch
         }
     }
 

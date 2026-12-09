@@ -110,7 +110,10 @@ class AgentConnectionDroppedInboundWarningsTest extends UnitTestCase
     {
         $dispatchService = self::buildDispatchWithSystemConnectionOfT1();
         $payloads = [
-            'a bot' => self::buildEventCallback(['type' => 'message', 'channel' => 'C1', 'channel_type' => 'channel', 'bot_id' => 'B1', 'user' => 'U7', 'text' => 'x', 'ts' => '3.1']),
+            'a bot' => self::buildEventCallback(['type' => 'message', 'subtype' => 'bot_message', 'channel' => 'C1', 'channel_type' => 'channel', 'bot_id' => 'B1', 'text' => 'x', 'ts' => '3.1']),
+            'a bot posting as its bot user' => self::buildEventCallback(['type' => 'message', 'subtype' => 'bot_message', 'channel' => 'C1', 'channel_type' => 'channel', 'bot_id' => 'B1', 'app_id' => 'A7', 'user' => 'U7', 'text' => 'x', 'ts' => '3.5']),
+            'the agent through its app' => self::buildEventCallback(['type' => 'message', 'channel' => 'C1', 'channel_type' => 'channel', 'bot_id' => 'BAGENT', 'app_id' => 'A1', 'user' => self::AGENT_USER_ID, 'text' => 'x', 'ts' => '3.6']),
+            'a person through the agent\'s own app' => self::buildEventCallback(['type' => 'message', 'channel' => 'C1', 'channel_type' => 'channel', 'bot_id' => 'BAGENT', 'app_id' => 'A1', 'user' => 'U5', 'text' => 'x', 'ts' => '3.7']),
             'the agent' => self::buildEventCallback(['type' => 'message', 'channel' => 'C1', 'channel_type' => 'channel', 'user' => self::AGENT_USER_ID, 'text' => 'x', 'ts' => '3.2']),
             'an edit of the agent\'s post' => self::buildEventCallback(['type' => 'message', 'subtype' => 'message_changed', 'channel' => 'C1', 'ts' => '3.3',
                 'message' => ['user' => self::AGENT_USER_ID, 'text' => 'x', 'ts' => '3.0']]),
@@ -123,7 +126,8 @@ class AgentConnectionDroppedInboundWarningsTest extends UnitTestCase
         }
 
         self::assertSame([], $dispatchService->reportedDrops);
-        self::assertCount(5, $dispatchService->loggedLines);
+        self::assertCount(8, $dispatchService->loggedLines);
+        self::assertCount(8, $dispatchService->keptDebugDrops, 'every debug drop still reaches the list of recent drops');
     }
 
     public function testNoTextAndNoAuthorReachTheReport(): void

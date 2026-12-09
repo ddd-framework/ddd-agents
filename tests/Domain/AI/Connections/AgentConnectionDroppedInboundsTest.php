@@ -32,7 +32,7 @@ class AgentConnectionDroppedInboundsTest extends UnitTestCase
     {
         $dispatchService = new RecordingDroppedInboundDispatchService();
         $payloads = [
-            ['type' => 'event_callback', 'team_id' => 'T1', 'event' => ['type' => 'message', 'bot_id' => 'B1', 'user' => 'U1', 'text' => 'hi', 'ts' => '1']],
+            ['type' => 'event_callback', 'team_id' => 'T1', 'event' => ['type' => 'message', 'subtype' => 'bot_message', 'bot_id' => 'B1', 'text' => 'hi', 'ts' => '1']],
             ['type' => 'event_callback', 'team_id' => 'T1', 'event' => ['type' => 'message', 'channel' => 'C1', 'user' => 'U1', 'text' => 'hello there', 'ts' => '2']],
             ['type' => 'event_callback', 'team_id' => 'T1', 'event' => ['type' => 'member_joined_channel', 'user' => 'U1']],
             ['type' => 'shortcut', 'team' => ['id' => 'T1']],

@@ -39,6 +39,11 @@ class AgentConnectionInbound extends ValueObject
 
     /** @var string IGNORED: a bot's message (the agent's own among them) */
     public const string IGNORED_BOT_MESSAGE = 'BOT_MESSAGE';
+    /**
+     * @var string IGNORED: a message with a `bot_id` that names a person as its author through another app (a user token
+     * of a person used by an app that is not the agent's): dropped like a bot's message, but its drop is a WARNING
+     */
+    public const string IGNORED_BOT_MESSAGE_WITH_PERSON = 'BOT_MESSAGE_WITH_PERSON';
     /** @var string IGNORED: a message of a subtype (an edit, a join note, a deletion); `providerEventType` names it */
     public const string IGNORED_SUBTYPE = 'SUBTYPE';
     /** @var string IGNORED: an event without a user id */
@@ -69,6 +74,12 @@ class AgentConnectionInbound extends ValueObject
      * message an edit or a deletion names): its drop stays a debug line
      */
     public bool $isAuthoredByBotOrAgent = false;
+    /** @var bool The event carries a `bot_id` (posted through an app: by a bot, or with a person's user token) */
+    public bool $hasBotId = false;
+    /** @var string|null The app the event was posted through (Slack `app_id`, else `bot_profile.app_id`); not the app the delivery was sent to */
+    public ?string $authorAppId = null;
+    /** @var string|null The provider's subtype of the event as sent (Slack `subtype`: `bot_message`, `message_changed`), whatever the adapter did with it */
+    public ?string $providerEventSubtype = null;
     public ?string $channelId = null;
     /** @var string|null The thread the event belongs to; a new top-level message opens its own (its message id) */
     public ?string $threadId = null;

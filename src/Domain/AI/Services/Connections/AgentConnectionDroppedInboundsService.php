@@ -16,13 +16,17 @@ use Psr\Log\LogLevel;
 use Throwable;
 
 /**
- * The inbound events that may have cost a person's message ({@see AgentConnectionDroppedInbound::isReportedAsWarning()}):
+ * Every inbound event that no worker got, and for those that may have cost a person's message
+ * ({@see AgentConnectionDroppedInbound::isReportedAsWarning()}, level `warning`) also the issues log:
  *
- * - a WARNING of the issues log ({@see AgentConnectionInboundDroppedException}), one error group per reason, adapter
+ * - a WARNING of the issues log (warning drops only, {@see reportDroppedInbound()}) ({@see AgentConnectionInboundDroppedException}), one error group per reason, adapter
  *   reason and workspace, at most one line per group every {@see WARNING_INTERVAL_SECONDS} (a channel full of edits
  *   is not a flood of lines);
- * - the list of recent drops ({@see findRecentDroppedInbounds()}, `app:agent:connections:inbound-drops`): the newest
- *   {@see MAXIMUM_KEPT_DROPS} in the cache of the connections' locks and counters ({@see AgentConnectionLockCacheService}:
+ * - the list of recent drops of both levels ({@see rememberDroppedInbound()}, {@see findRecentDroppedInbounds()},
+ *   `app:agent:connections:inbound-drops`): at most {@see MAXIMUM_KEPT_DROPS}, newest first, in ONE cache document. When
+ *   the list is full, the oldest debug drop goes first; a warning goes only when the list holds nothing but warnings.
+ *   So a flood of debug drops (housekeeping subtypes, bots) never pushes a warning out, and debug drops take whatever
+ *   room the warnings leave. Kept in the cache of the connections' locks and counters ({@see AgentConnectionLockCacheService}:
  *   `lockCacheGroup`, else Redis or Valkey when configured), kept {@see KEPT_DROPS_TTL_SECONDS}. Two drops of the same
  *   moment may overwrite each other's entry: a diagnosis aid, never a record.
  *
@@ -38,29 +42,37 @@ class AgentConnectionDroppedInboundsService
     public const int KEPT_DROPS_TTL_SECONDS = Cache::CACHE_TTL_ONE_WEEK;
     public const int WARNING_INTERVAL_SECONDS = Cache::CACHE_TTL_TEN_MINUTES;
 
-    /** Keeps the drop in the list of recent drops and writes its warning when its group's interval has passed */
+    /** A warning drop: kept in the list of recent drops (level `warning`) and written as its group's warning when the group's interval has passed */
     public function reportDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
     {
+        $agentConnectionDroppedInbound->level = AgentConnectionDroppedInbound::LEVEL_WARNING;
         $this->rememberDroppedInbound($agentConnectionDroppedInbound);
         if ($this->claimWarningOfGroup($agentConnectionDroppedInbound)) {
             $this->writeIssuesLogWarning($agentConnectionDroppedInbound);
         }
     }
 
-    /** Puts the drop in front of the list of recent drops, cut at {@see MAXIMUM_KEPT_DROPS} */
+    /**
+     * Puts the drop (of either level; a drop without a level gets {@see AgentConnectionDroppedInbound::getLevel()}) in
+     * front of the list of recent drops, cut at {@see MAXIMUM_KEPT_DROPS} by {@see trimStoredDrops()}
+     */
     public function rememberDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
     {
         try {
             $storedDrops = $this->readStoredDrops();
             array_unshift($storedDrops, $agentConnectionDroppedInbound->toStoredArray());
-            $this->writeStoredDrops(array_slice($storedDrops, 0, static::MAXIMUM_KEPT_DROPS));
+            $this->writeStoredDrops($this->trimStoredDrops($storedDrops));
         } catch (Throwable) {
             // a cache that fails costs the entry, never the dispatch
         }
     }
 
-    /** The newest drops first, at most `$limit` (1 to {@see MAXIMUM_KEPT_DROPS}) */
-    public function findRecentDroppedInbounds(int $limit): AgentConnectionDroppedInbounds
+    /**
+     * The newest drops first, at most `$limit` (1 to {@see MAXIMUM_KEPT_DROPS}) of the level asked for
+     *
+     * @param string|null $level {@see AgentConnectionDroppedInbound::LEVEL_WARNING} or `LEVEL_DEBUG`; null = both
+     */
+    public function findRecentDroppedInbounds(int $limit, ?string $level = null): AgentConnectionDroppedInbounds
     {
         $agentConnectionDroppedInbounds = new AgentConnectionDroppedInbounds();
         $limit = max(1, min($limit, static::MAXIMUM_KEPT_DROPS));
@@ -69,13 +81,44 @@ class AgentConnectionDroppedInboundsService
         } catch (Throwable) {
             return $agentConnectionDroppedInbounds;
         }
-        foreach (array_slice($storedDrops, 0, $limit) as $storedDrop) {
-            if (is_array($storedDrop)) {
-                $agentConnectionDroppedInbound = AgentConnectionDroppedInbound::fromStoredArray($storedDrop);
-                $agentConnectionDroppedInbounds->add($agentConnectionDroppedInbound);
+        foreach ($storedDrops as $storedDrop) {
+            if ($agentConnectionDroppedInbounds->count() >= $limit) {
+                break;
             }
+            if (!is_array($storedDrop)) {
+                continue;
+            }
+            $agentConnectionDroppedInbound = AgentConnectionDroppedInbound::fromStoredArray($storedDrop);
+            if ($level !== null && $agentConnectionDroppedInbound->getLevel() !== $level) {
+                continue;
+            }
+            $agentConnectionDroppedInbounds->add($agentConnectionDroppedInbound);
         }
         return $agentConnectionDroppedInbounds;
+    }
+
+    /**
+     * The list cut to {@see MAXIMUM_KEPT_DROPS}: the oldest debug drop leaves first, a warning only when no debug drop is
+     * left (a document without a level was written when only warnings were kept)
+     *
+     * @param array<int, mixed> $storedDrops newest first
+     * @return array<int, mixed> newest first
+     */
+    protected function trimStoredDrops(array $storedDrops): array
+    {
+        $storedDrops = array_values($storedDrops);
+        while (count($storedDrops) > static::MAXIMUM_KEPT_DROPS) {
+            $removedIndex = array_key_last($storedDrops);
+            for ($dropIndex = count($storedDrops) - 1; $dropIndex >= 0; $dropIndex--) {
+                $storedDrop = $storedDrops[$dropIndex];
+                if (!is_array($storedDrop) || ($storedDrop['level'] ?? null) === AgentConnectionDroppedInbound::LEVEL_DEBUG) {
+                    $removedIndex = $dropIndex;
+                    break;
+                }
+            }
+            array_splice($storedDrops, (int)$removedIndex, 1);
+        }
+        return $storedDrops;
     }
 
     /** The cache group of the list ({@see AgentConnectionLockCacheService::resolveLockAndCounterCacheGroup()}); null = Core's default group */

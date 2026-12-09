@@ -612,10 +612,15 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             : (string)($payload['event_id'] ?? '');
         $subtype = isset($event['subtype']) ? (string)$event['subtype'] : null;
         $inbound->isAuthoredByBotOrAgent = static::isEventAuthoredByBotOrAgent($event, $inbound->agentUserId);
+        $inbound->hasBotId = isset($event['bot_id']);
+        $inbound->authorAppId = static::findAuthorAppIdOfEvent($event);
+        $inbound->providerEventSubtype = $subtype;
         if (isset($event['bot_id']) || ($subtype !== null && !in_array($subtype, static::READ_MESSAGE_SUBTYPES, true)) || $inbound->externalUserId === null
             || ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId)) {
             $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
-            if (isset($event['bot_id']) || ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId)) {
+            if (static::isBotMessageWithPerson($inbound)) {
+                $inbound->ignoredReason = AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON;
+            } elseif (isset($event['bot_id']) || ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId)) {
                 $inbound->ignoredReason = AgentConnectionInbound::IGNORED_BOT_MESSAGE;
             } elseif ($subtype !== null && !in_array($subtype, static::READ_MESSAGE_SUBTYPES, true)) {
                 $inbound->ignoredReason = AgentConnectionInbound::IGNORED_SUBTYPE;
@@ -660,6 +665,30 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $inbound->ignoredReason = $ignoredReason;
         $inbound->externalAccountId = $externalAccountId;
         return $inbound;
+    }
+
+    /** The app a message was posted through (`app_id`, else `bot_profile.app_id`), else null */
+    public static function findAuthorAppIdOfEvent(array $event): ?string
+    {
+        $appId = $event['app_id'] ?? (is_array($event['bot_profile'] ?? null) ? ($event['bot_profile']['app_id'] ?? null) : null);
+        return is_string($appId) && $appId !== '' ? $appId : null;
+    }
+
+    /**
+     * Whether a message with a `bot_id` names a person as its author through another app (a person's user token used by
+     * an app): a `user` that is not the agent's bot user, no `bot_message` subtype, and an app other than the one the
+     * delivery was sent to (the agent's). Another app's own bot user matches too; Slack does not tell the two apart in
+     * the event. Stays dropped; only its drop is a WARNING.
+     */
+    public static function isBotMessageWithPerson(AgentConnectionInbound $inbound): bool
+    {
+        if (!$inbound->hasBotId || $inbound->externalUserId === null || $inbound->providerEventSubtype === 'bot_message') {
+            return false;
+        }
+        if ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId) {
+            return false;
+        }
+        return $inbound->authorAppId === null || $inbound->authorAppId !== $inbound->providerAppId;
     }
 
     /** The app the delivery was sent to (`api_app_id`), else null */
