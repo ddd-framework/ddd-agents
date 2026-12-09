@@ -36,7 +36,10 @@ class AgentConnectionDroppedInbound extends ValueObject
     /** @var int The longest event type and workspace id a line shows */
     public const int MAXIMUM_NAME_LENGTH = 64;
 
-    /** @var string[] The adapter's reasons whose drop is a WARNING (a person's message may be lost) */
+    /**
+     * @var string[] The adapter's reasons whose drop is a WARNING (a person's message may be lost);
+     * `BOT_MESSAGE_WITH_PERSON` only in records written by 0.40.1 (the adapter no longer drops such a message)
+     */
     public const array REPORTED_IGNORED_REASONS = [
         AgentConnectionInbound::IGNORED_SUBTYPE,
         AgentConnectionInbound::IGNORED_NO_USER,
@@ -179,8 +182,9 @@ class AgentConnectionDroppedInbound extends ValueObject
     }
 
     /**
-     * Whether the drop may have cost a person's message, so it is a WARNING: always for a message a person posted
-     * through another app (`BOT_MESSAGE_WITH_PERSON`); never for any other bot's or the agent's own message, nor for a
+     * Whether the drop may have cost a person's message, so it is a WARNING: always for a record of 0.40.1 with the
+     * reason `BOT_MESSAGE_WITH_PERSON` (since 0.40.2 such a message is read, never dropped); never for a bot's or the
+     * agent's own message, nor for a
      * SUBTYPE drop of a housekeeping subtype ({@see isUnreportedMessageSubtype()}); always for NO_SYSTEM_CONNECTION and
      * for the adapter's reasons {@see REPORTED_IGNORED_REASONS}; else for a `message` or `app_mention` event.
      */
@@ -208,7 +212,7 @@ class AgentConnectionDroppedInbound extends ValueObject
     /**
      * What tells two drops apart for the issues log's error group and its rate limit: reason, adapter reason and
      * workspace (never an id of the moment), so one cause in one workspace is one group. A `BOT_MESSAGE_WITH_PERSON`
-     * drop adds the app it was posted through ({@see $appId}, `none` without one): one chatty app is one group and never
+     * drop (a record of 0.40.1 only) adds the app it was posted through ({@see $appId}, `none` without one): one chatty app is one group and never
      * hides the warning of another app.
      */
     public function buildIssuesGroupKey(): string

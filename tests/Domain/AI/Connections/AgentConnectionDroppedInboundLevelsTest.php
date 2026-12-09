@@ -15,11 +15,12 @@ use DDD\Tests\Agents\Support\Connections\InMemoryListDroppedInboundDispatchServi
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * Every drop reaches the list of recent drops with its level: a bot's message and the agent's own post as `debug`, a
- * message a person posted through another app (a `bot_id` with a user that is not the agent's bot user, an app that
- * is not the agent's) as `warning` with the adapter reason BOT_MESSAGE_WITH_PERSON, still dropped. The record says who
- * posted it (bot id, app, own app, user present, own bot user, subtype) and never the text, the author's id or the
- * channel. A flood of debug drops never pushes a warning out of the list.
+ * Every drop reaches the list of recent drops with its level: a pure bot post and the agent's own post as `debug`
+ * (BOT_MESSAGE). A message a person posted through another app (a `bot_id` with a user that is a person, an app that
+ * is not the agent's) is no drop since 0.40.2: it is read as that person's message. A record of 0.40.1 with the reason
+ * BOT_MESSAGE_WITH_PERSON still reads as a warning. The record says who posted it (bot id, app, own app, user present,
+ * own bot user, subtype) and never the text, the author's id or the channel. A flood of debug drops never pushes a
+ * warning out of the list.
  */
 class AgentConnectionDroppedInboundLevelsTest extends UnitTestCase
 {
@@ -81,29 +82,63 @@ class AgentConnectionDroppedInboundLevelsTest extends UnitTestCase
         self::assertSame('bot_message', $storedDrop['subtype']);
     }
 
-    public function testAPersonPostingThroughAnotherAppWarnsAndStaysDropped(): void
+    public function testAPersonPostingThroughAnotherAppIsReadAsThatPerson(): void
     {
         $dispatchService = self::buildDispatch();
         self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A9', '2.1'));
 
-        self::assertCount(1, $dispatchService->reportedDrops);
+        self::assertSame([], $dispatchService->reportedDrops);
         self::assertSame([], $dispatchService->keptDebugDrops);
-        $droppedInboundsService = $dispatchService->inMemoryAgentConnectionDroppedInboundsService;
-        self::assertCount(1, $droppedInboundsService->loggedWarnings);
-        self::assertStringContainsString('(BOT_MESSAGE_WITH_PERSON)', $droppedInboundsService->loggedWarnings[0]->getMessage());
-        $storedDrop = $droppedInboundsService->storedDrops[0];
-        self::assertSame(AgentConnectionDroppedInbound::LEVEL_WARNING, $storedDrop['level']);
-        self::assertSame(AgentConnectionDroppedInbound::REASON_IGNORED, $storedDrop['reason']);
-        self::assertSame(AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON, $storedDrop['ignoredReason']);
-        self::assertTrue($storedDrop['hasBotId']);
-        self::assertSame('A9', $storedDrop['appId']);
-        self::assertSame('A1', $storedDrop['providerAppId']);
-        self::assertTrue($storedDrop['hasUser']);
-        self::assertFalse($storedDrop['isOwnApp']);
-        self::assertFalse($storedDrop['isOwnBotUser']);
+        self::assertSame([], $dispatchService->inMemoryAgentConnectionDroppedInboundsService->storedDrops, 'no drop at all');
 
         $inbound = SlackAgentConnectionAdapter::parsePayload(self::buildEventCallback(self::buildPersonThroughAppEvent('A9', '2.2')))->first();
-        self::assertSame(AgentConnectionInbound::KIND_IGNORED, $inbound?->kind, 'still dropped: only its visibility changes');
+        self::assertSame(AgentConnectionInbound::KIND_MESSAGE, $inbound?->kind);
+        self::assertNull($inbound->ignoredReason);
+        self::assertSame(self::PERSON_USER_ID, $inbound->externalUserId, 'the person is the author: the same account link');
+        self::assertFalse($inbound->isAuthoredByBotOrAgent);
+        self::assertTrue($inbound->hasBotId);
+        self::assertSame('A9', $inbound->authorAppId);
+        self::assertSame(self::SECRET_TEXT, $inbound->text);
+
+        // with the app's bot profile (its own bot user is not the person) and a mention: a mention of that person
+        $mentionEvent = self::buildPersonThroughAppEvent('A9', '2.3');
+        $mentionEvent['bot_profile'] = ['id' => 'B9', 'app_id' => 'A9', 'user_id' => 'UAPPBOT9', 'name' => 'integration'];
+        $mentionEvent['text'] = '<@' . self::AGENT_USER_ID . '> please look';
+        $mention = SlackAgentConnectionAdapter::parsePayload(self::buildEventCallback($mentionEvent))->first();
+        self::assertSame(AgentConnectionInbound::KIND_MENTION, $mention?->kind);
+        self::assertSame(self::PERSON_USER_ID, $mention->externalUserId);
+        self::assertSame('please look', $mention->text);
+    }
+
+    public function testPostsWithoutAPersonStayDebugBotMessages(): void
+    {
+        $dispatchService = self::buildDispatch();
+        $pureBotPosts = [
+            'bot_message' => ['type' => 'message', 'subtype' => 'bot_message', 'channel' => self::CHANNEL_ID, 'channel_type' => 'channel',
+                'bot_id' => 'B1', 'app_id' => 'A7', 'username' => 'deploys', 'text' => self::SECRET_TEXT, 'ts' => '8.1'],
+            'a bot_id without a user' => ['type' => 'message', 'channel' => self::CHANNEL_ID, 'channel_type' => 'channel',
+                'bot_id' => 'B2', 'app_id' => 'A7', 'text' => self::SECRET_TEXT, 'ts' => '8.2'],
+            'a bot posting as its own bot user' => ['type' => 'message', 'channel' => self::CHANNEL_ID, 'channel_type' => 'channel',
+                'bot_id' => 'B3', 'app_id' => 'A7', 'user' => 'UBOT7', 'bot_profile' => ['id' => 'B3', 'app_id' => 'A7', 'user_id' => 'UBOT7', 'name' => 'tracker'],
+                'text' => '<@' . self::AGENT_USER_ID . '> hello', 'ts' => '8.3'],
+        ];
+        foreach ($pureBotPosts as $pureBotPost) {
+            self::dispatchEvent($dispatchService, $pureBotPost);
+            self::assertTrue(SlackAgentConnectionAdapter::isPureBotMessageOfEvent($pureBotPost));
+        }
+
+        $droppedInboundsService = $dispatchService->inMemoryAgentConnectionDroppedInboundsService;
+        self::assertSame([], $droppedInboundsService->loggedWarnings);
+        self::assertCount(3, $droppedInboundsService->storedDrops);
+        foreach ($droppedInboundsService->storedDrops as $storedDrop) {
+            self::assertSame(AgentConnectionDroppedInbound::LEVEL_DEBUG, $storedDrop['level']);
+            self::assertSame(AgentConnectionInbound::IGNORED_BOT_MESSAGE, $storedDrop['ignoredReason']);
+            self::assertFalse($storedDrop['isOwnApp']);
+            self::assertFalse($storedDrop['isOwnBotUser']);
+        }
+        self::assertTrue($droppedInboundsService->storedDrops[0]['hasUser'], 'newest first: the bot user post names a user');
+        self::assertFalse($droppedInboundsService->storedDrops[1]['hasUser']);
+        self::assertFalse(SlackAgentConnectionAdapter::isPureBotMessageOfEvent(self::buildPersonThroughAppEvent('A9', '8.4')));
     }
 
     public function testTheAgentsOwnPostStaysDebugAndNeverWarns(): void
@@ -119,7 +154,11 @@ class AgentConnectionDroppedInboundLevelsTest extends UnitTestCase
         ];
         foreach ($ownPosts as $ownPost) {
             self::dispatchEvent($dispatchService, $ownPost);
+            self::assertTrue(SlackAgentConnectionAdapter::isOwnMessageOfEvent($ownPost, self::AGENT_USER_ID, 'A1'));
         }
+        // the agent's bot by its bot profile (no app id, no user): own
+        self::assertTrue(SlackAgentConnectionAdapter::isOwnMessageOfEvent(['bot_id' => 'BAGENT', 'bot_profile' => ['user_id' => self::AGENT_USER_ID]], self::AGENT_USER_ID, null));
+        self::assertFalse(SlackAgentConnectionAdapter::isOwnMessageOfEvent(self::buildPersonThroughAppEvent('A9', '3.5'), self::AGENT_USER_ID, 'A1'));
 
         $droppedInboundsService = $dispatchService->inMemoryAgentConnectionDroppedInboundsService;
         self::assertSame([], $droppedInboundsService->loggedWarnings);
@@ -137,22 +176,49 @@ class AgentConnectionDroppedInboundLevelsTest extends UnitTestCase
         self::assertTrue($droppedInboundsService->storedDrops[1]['isOwnBotUser']);
     }
 
-    public function testTheRateLimitGroupsByTheAppThePostCameThrough(): void
+    public function testEditsOfTheAgentsOwnPostsAreItsOwnByTheNestedMessage(): void
     {
+        $nestedOwnMessages = [
+            'by its user' => ['user' => self::AGENT_USER_ID, 'text' => 'x', 'ts' => '9.0'],
+            'by its app' => ['bot_id' => 'BAGENT', 'app_id' => 'A1', 'user' => self::PERSON_USER_ID, 'text' => 'x', 'ts' => '9.0'],
+            'by its bot profile' => ['bot_id' => 'BAGENT', 'bot_profile' => ['user_id' => self::AGENT_USER_ID], 'text' => 'x', 'ts' => '9.0'],
+        ];
+        foreach ($nestedOwnMessages as $label => $nestedOwnMessage) {
+            foreach (['message_changed' => 'message', 'message_deleted' => 'previous_message'] as $subtype => $nestedKey) {
+                $inbound = SlackAgentConnectionAdapter::parsePayload(self::buildEventCallback(['type' => 'message', 'subtype' => $subtype,
+                    'channel' => self::CHANNEL_ID, 'channel_type' => 'channel', 'ts' => '9.1', $nestedKey => $nestedOwnMessage]))->first();
+                self::assertSame(AgentConnectionInbound::KIND_IGNORED, $inbound?->kind, $label);
+                self::assertTrue($inbound->isAuthoredByBotOrAgent, $label . ' ' . $subtype);
+            }
+        }
+
+        $editOfAPersonsPostThroughAnApp = SlackAgentConnectionAdapter::parsePayload(self::buildEventCallback(['type' => 'message', 'subtype' => 'message_changed',
+            'channel' => self::CHANNEL_ID, 'channel_type' => 'channel', 'ts' => '9.2', 'message' => self::buildPersonThroughAppEvent('A9', '9.0')]))->first();
+        self::assertSame(AgentConnectionInbound::KIND_IGNORED, $editOfAPersonsPostThroughAnApp?->kind, 'an edit stays a SUBTYPE drop');
+        self::assertFalse($editOfAPersonsPostThroughAnApp->isAuthoredByBotOrAgent, 'the person wrote it, not a bot');
+
         $dispatchService = self::buildDispatch();
-        self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A9', '6.1'));
-        self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A9', '6.2'));
-        self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A8', '6.3'));
+        self::dispatchEvent($dispatchService, ['type' => 'message', 'subtype' => 'message_changed', 'channel' => self::CHANNEL_ID, 'ts' => '9.3',
+            'message' => $nestedOwnMessages['by its app']]);
+        $storedDrop = $dispatchService->inMemoryAgentConnectionDroppedInboundsService->storedDrops[0];
+        self::assertSame(AgentConnectionDroppedInbound::LEVEL_DEBUG, $storedDrop['level']);
+    }
 
-        $droppedInboundsService = $dispatchService->inMemoryAgentConnectionDroppedInboundsService;
-        self::assertCount(3, $dispatchService->reportedDrops);
-        self::assertCount(2, $droppedInboundsService->loggedWarnings, 'one chatty app is one group; another app still warns');
-        self::assertCount(3, $droppedInboundsService->storedDrops, 'every drop stays in the list');
+    public function testARecordOf0401WithBotMessageWithPersonStillReadsAsAWarningGroupedByApp(): void
+    {
+        $droppedInboundsService = new InMemoryAgentConnectionDroppedInboundsService();
+        $droppedInboundsService->storedDrops = [['droppedAt' => '2026-12-08 10:00:00', 'provider' => 'SLACK', 'reason' => 'IGNORED',
+            'ignoredReason' => AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON, 'eventType' => 'message', 'appId' => 'A9', 'hasBotId' => true, 'hasUser' => true]];
+        $oldDrop = $droppedInboundsService->findRecentDroppedInbounds(5, AgentConnectionDroppedInbound::LEVEL_WARNING)->first();
+        self::assertSame(AgentConnectionDroppedInbound::LEVEL_WARNING, $oldDrop?->getLevel());
+        self::assertSame(AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON, $oldDrop->ignoredReason);
 
-        $firstDrop = $dispatchService->reportedDrops[0];
-        self::assertSame($firstDrop->buildIssuesGroupKey(), $dispatchService->reportedDrops[1]->buildIssuesGroupKey());
-        self::assertNotSame($firstDrop->buildIssuesGroupKey(), $dispatchService->reportedDrops[2]->buildIssuesGroupKey());
-        self::assertStringEndsWith('|app=A9', $firstDrop->buildIssuesGroupKey());
+        $unleveledOldDrop = AgentConnectionDroppedInbound::fromStoredArray(['provider' => 'SLACK', 'reason' => 'IGNORED', 'ignoredReason' => AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON]);
+        $unleveledOldDrop->level = null;
+        $unleveledOldDrop->externalAccountId = 'T1';
+        $unleveledOldDrop->appId = 'A9';
+        self::assertTrue($unleveledOldDrop->isReportedAsWarning());
+        self::assertSame('SLACK|IGNORED|BOT_MESSAGE_WITH_PERSON|T1|app=A9', $unleveledOldDrop->buildIssuesGroupKey());
 
         $otherDrop = new AgentConnectionDroppedInbound();
         $otherDrop->provider = 'SLACK';
@@ -222,7 +288,8 @@ class AgentConnectionDroppedInboundLevelsTest extends UnitTestCase
     public function testNoTextNoUserIdAndNoChannelReachTheRecords(): void
     {
         $dispatchService = self::buildDispatch();
-        self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A9', '5.1'));
+        self::dispatchEvent($dispatchService, ['type' => 'message', 'channel' => self::CHANNEL_ID, 'channel_type' => 'channel', 'bot_id' => 'B9', 'app_id' => 'A9',
+            'user' => self::PERSON_USER_ID, 'bot_profile' => ['user_id' => self::PERSON_USER_ID], 'text' => self::SECRET_TEXT, 'ts' => '5.1']);
         self::dispatchEvent($dispatchService, self::buildPersonThroughAppEvent('A1', '5.2'));
         self::dispatchEvent($dispatchService, ['type' => 'message', 'subtype' => 'message_changed', 'channel' => self::CHANNEL_ID, 'ts' => '5.3',
             'message' => ['user' => self::PERSON_USER_ID, 'text' => self::SECRET_TEXT, 'ts' => '5.0']]);

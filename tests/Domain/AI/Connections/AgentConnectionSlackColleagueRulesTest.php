@@ -87,10 +87,15 @@ class AgentConnectionSlackColleagueRulesTest extends UnitTestCase
 
     public function testTheBotsOwnMessagesEditsAndJoinsAreIgnoredButABroadcastAndADirectMessageAreRead(): void
     {
-        foreach ([['bot_id' => 'B1', 'user' => self::HUMAN], ['user' => self::BOT], ['subtype' => 'message_changed', 'user' => self::HUMAN], ['subtype' => 'channel_join', 'user' => self::HUMAN], []] as $extraFields) {
+        foreach ([['bot_id' => 'B1'], ['subtype' => 'bot_message', 'bot_id' => 'B1', 'user' => 'U0OTHERBOT'], ['bot_id' => 'B1', 'user' => 'U0OTHERBOT', 'bot_profile' => ['user_id' => 'U0OTHERBOT']],
+            ['user' => self::BOT], ['bot_id' => 'B0OWN', 'user' => self::BOT], ['subtype' => 'message_changed', 'user' => self::HUMAN], ['subtype' => 'channel_join', 'user' => self::HUMAN], []] as $extraFields) {
             $inbound = $this->parse(['type' => 'message', 'channel_type' => 'channel', 'channel' => self::CHANNEL, 'ts' => '14.1', 'text' => 'x'] + $extraFields);
             self::assertSame(AgentConnectionInbound::KIND_IGNORED, $inbound->kind, (string)json_encode($extraFields));
         }
+        // a person's post through another app (a user token): the person's message
+        $throughApp = $this->parse(['type' => 'message', 'channel_type' => 'channel', 'channel' => self::CHANNEL, 'ts' => '14.5', 'text' => 'x', 'bot_id' => 'B1', 'app_id' => 'A0OTHER', 'user' => self::HUMAN]);
+        self::assertSame(AgentConnectionInbound::KIND_MESSAGE, $throughApp->kind);
+        self::assertSame(self::HUMAN, $throughApp->externalUserId);
         $broadcast = $this->parse(['type' => 'message', 'subtype' => 'thread_broadcast', 'channel_type' => 'channel', 'user' => self::HUMAN, 'channel' => self::CHANNEL, 'ts' => '14.3', 'thread_ts' => '14.2', 'text' => 'auch hier']);
         self::assertSame(AgentConnectionInbound::KIND_MESSAGE, $broadcast->kind);
         $directMessage = $this->parse(['type' => 'message', 'channel_type' => 'im', 'user' => self::HUMAN, 'channel' => 'D1', 'ts' => '14.4', 'text' => 'hi']);

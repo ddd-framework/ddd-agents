@@ -37,11 +37,15 @@ class AgentConnectionInbound extends ValueObject
     /** @var string `channel_unarchive`, `group_unarchive` */
     public const string WORKSPACE_CHANGE_CHANNEL_UNARCHIVED = 'CHANNEL_UNARCHIVED';
 
-    /** @var string IGNORED: a bot's message (the agent's own among them) */
+    /**
+     * @var string IGNORED: the agent's own message (its user, its app or bot) or a post without a person (a `bot_message`,
+     * a `bot_id` without a `user`, a bot's own bot user); a person's post through another app is read, never this
+     */
     public const string IGNORED_BOT_MESSAGE = 'BOT_MESSAGE';
     /**
-     * @var string IGNORED: a message with a `bot_id` that names a person as its author through another app (a user token
-     * of a person used by an app that is not the agent's): dropped like a bot's message, but its drop is a WARNING
+     * @var string IGNORED (until 0.40.1): a message with a `bot_id` that names a person as its author through another
+     * app. Since 0.40.2 such a message is read as the person's message and never dropped; the constant stays only so
+     * that drop records written by 0.40.1 still read (as a warning)
      */
     public const string IGNORED_BOT_MESSAGE_WITH_PERSON = 'BOT_MESSAGE_WITH_PERSON';
     /** @var string IGNORED: a message of a subtype (an edit, a join note, a deletion); `providerEventType` names it */
@@ -70,9 +74,9 @@ class AgentConnectionInbound extends ValueObject
     /** @var string|null The provider's id of the app the delivery was sent to (Slack `api_app_id`): for the log of dropped events */
     public ?string $providerAppId = null;
     /**
-     * @var bool The event was written by a bot or by the agent itself (a `bot_id`, the agent's own user id, also on the
-     * message an edit or a deletion names): its drop is level `debug` (listed, no issues log warning), unless it is
-     * {@see IGNORED_BOT_MESSAGE_WITH_PERSON}
+     * @var bool The event was written by the agent itself or by a bot without a person (also on the message an edit or a
+     * deletion names): its drop is level `debug` (listed, no issues log warning). A person's post through another app
+     * is not (`SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`)
      */
     public bool $isAuthoredByBotOrAgent = false;
     /** @var bool The event carries a `bot_id` (posted through an app: by a bot, or with a person's user token) */

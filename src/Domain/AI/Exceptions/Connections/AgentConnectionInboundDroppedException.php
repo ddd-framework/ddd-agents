@@ -12,8 +12,8 @@ use RuntimeException;
  * Never thrown: the carrier of one dropped inbound event that may have been a person's message, written to the issues
  * log as a WARNING ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionDroppedInboundsService}). Its message is
  * {@see AgentConnectionDroppedInbound::describe()}; its error group is the reason, the adapter's reason and the
- * workspace ({@see AgentConnectionDroppedInbound::buildIssuesGroupKey()}; for BOT_MESSAGE_WITH_PERSON also the app it
- * was posted through), so one cause in one workspace is one group.
+ * workspace ({@see AgentConnectionDroppedInbound::buildIssuesGroupKey()}; for a BOT_MESSAGE_WITH_PERSON record of
+ * 0.40.1 also the app it was posted through), so one cause in one workspace is one group.
  */
 class AgentConnectionInboundDroppedException extends RuntimeException implements IssuesGroupDiscriminatorInterface
 {
