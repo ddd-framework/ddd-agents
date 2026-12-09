@@ -1,91 +1,80 @@
-# Knowledge check 0.40.1
+# Knowledge check 0.40.2
 
-Version: 0.40.1
-Since: v0.40.0
+Version: 0.40.2
+Since: v0.40.1
 
-A patch release without a breaking change: every dropped Slack inbound event reaches the list of recent drops with a
-level (`warning` / `debug`; warnings outlive debug drops in the one list of 100), the drop record says who posted it
-without naming the author, a message a person posted through another app (`BOT_MESSAGE_WITH_PERSON`) warns and stays
-dropped, and `app:agent:connections:inbound-drops --level`. No DDL, the command's JSON is additive.
+A patch release without a schema change: a person's Slack post through another app (a user token) is read as that
+person's message; only the agent's own messages and posts without a person stay bot messages (`BOT_MESSAGE`, debug);
+`BOT_MESSAGE_WITH_PERSON` is retired (kept for 0.40.1 records). A yes posted through an app never answers a step card,
+and the unknown-author line answers a post through an app once per hour.
 
 ## Changelog entries
 
-- **Changed: every dropped inbound event reaches the list of recent drops** (`app:agent:connections:inbound-drops`), each with a level (`AgentConnectionDroppedInbound::$level`: `warning` or `debug`). Before, only drops that may have cost a person's message were kept; a bot's message, the agent's own post and housekeeping subtypes were a debug log line only. The issues log still receives only warnings, with the same rate limit. The list keeps its cap of 100 (`MAXIMUM_KEPT_DROPS`); when it is full the oldest debug drop leaves first, so a flood of debug drops never pushes a warning out (`AgentConnectionDroppedInboundsService::trimStoredDrops()`). A list written by an earlier version reads as warnings. A host subclass of `AgentConnectionInboundDispatchService` gets the new protected `keepDebugDroppedInbound()`. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md "Why the agent does not answer in a channel"; agent-connections.md (dropped events)
-- **Added: who posted a dropped event, without naming the author.** Each drop record (and the command's JSON, additive) carries `hasBotId`, `appId` (the app it was posted through: Slack `app_id`), `hasUser`, `isOwnApp` (`appId` is the agent's app, `api_app_id`), `isOwnBotUser` (the user is the agent's bot user from `authorizations`) and `subtype`. Never text, the author's id or the channel. `AgentConnectionInbound` gains `hasBotId`, `authorAppId` and `providerEventSubtype`. — tools skill › slack-colleague-mode.md "Why the agent does not answer in a channel" (record fields, "posted by" row); observability › console-commands.md (JSON fields)
-- **Added: a message a person posted through another app warns.** A message with a `bot_id`, a `user` that is not the agent's bot user, no `bot_message` subtype and an app other than the agent's (a person's user token used by an integration) is still dropped, now with the adapter reason `BOT_MESSAGE_WITH_PERSON` (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON`, `SlackAgentConnectionAdapter::isBotMessageWithPerson()`) and as a WARNING of the issues log (its own error group). Before, it was a debug line: Slack answered 200 and nothing was recorded. Another app's own bot user looks the same in the event and warns too (one line per group every ten minutes; its error group and rate limit are per app it was posted through, so one chatty app never hides another app's warning). A delivery that names neither the agent's bot user nor its app never warns (its own post cannot be ruled out). — tools skill › slack-colleague-mode.md "Why the agent does not answer in a channel" (BOT_MESSAGE_WITH_PERSON row, rate limit per app); agent-connections.md (reason list)
-- **Changed: `app:agent:connections:inbound-drops`** shows the level and a "posted by" column and takes `--level=warning|debug|all` (default `all`); `AgentConnectionDroppedInboundsService::findRecentDroppedInbounds()` takes the level as an optional second argument. — `ddd-module-agents-observability-specialist` › console-commands.md; `ddd-module-agents-specialist` command table
+- **Changed (behaviour): a person's post through another app is read as that person's message.** In the channels the agent is in, a Slack message whose `user` is a person and that another app posted with the person's user token (`bot_id` and a foreign `app_id`) now reaches the agent with that person as author: the same account link, the same channel behaviour (READ_WHEN_ASKED answers only a mention or a reply to the agent; WATCH and ALWAYS ask the classifier as for any person). 0.40.1 dropped it with the warning `BOT_MESSAGE_WITH_PERSON`; the adapter no longer sets that reason (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON` stays so that drop records of 0.40.1 still read as warnings; `SlackAgentConnectionAdapter::isBotMessageWithPerson()` is deprecated and no longer called). An application whose people post through integrations in such channels now sees those posts read and, per channel mode, answered. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md (table "Which messages are a person's", routing row in SKILL.md), agent-connections.md (reason list)
+- **Changed: only the agent's own messages and posts without a person are bot messages** (`BOT_MESSAGE`, level `debug`, as before). Own (`SlackAgentConnectionAdapter::isOwnMessageOfEvent()`): `user` or `bot_profile.user_id` is the agent's user from `authorizations`, or `app_id` / `bot_profile.app_id` is the agent's app (`api_app_id`), also with a person as `user`; a `bot_id` in a delivery that names neither stays own. Without a person (`SlackAgentConnectionAdapter::isPureBotMessageOfEvent()`): the subtype `bot_message`, a `bot_id` without `user`, or a `user` that is the posting bot's own bot user (`bot_profile.user_id`). Both rules also apply to the `message` / `previous_message` of an edit or a deletion (`SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`, which takes the delivery's app as an optional third argument). The drop facts (`hasBotId`, `appId`, `hasUser`, `isOwnApp`, `isOwnBotUser`) are unchanged. No schema change. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md (same table: own, without a person, edits and deletions; drop levels and "posted by" rows)
+- **Changed: a yes posted through an app never answers a step card.** A plain-text yes or no in the thread answers an open step only when the person wrote it in Slack itself; a message with a `bot_id` or an `app_id` (an integration posting with the owner's user token) is routed as a normal message, the step waits for the click (`AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`, protected hook). Without `AI.ownerConsent.stepConfirmation.byButtonInChat` the decision model still reads such a message as an owner row; a host whose people let automations post with their token sets `byButtonInChat` true. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md "The approval card in the thread"; `ddd-module-agents-decisions-and-guards-specialist` › owner-consent.md "Confirmation by the owner's click (chat)"
+- **Changed: the unknown-author line answers a post through an app once per hour.** Another app's bot user looks like a person posting through that app when the event carries no `bot_profile.user_id`; such a post is now read. Its author is never linked, so a mention of the agent gets the unknown-author line at most once per hour, connection and author (`AgentConnectionInboundService::claimUnknownAuthorLineOfAppPost()`, protected), so two bots never answer each other. A person writing in Slack itself gets the line every time, as before. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md (limit paragraph below the table)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionDroppedInbound::$appId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$hasBotId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$hasUser` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$isOwnApp` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$isOwnBotUser` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$level` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::$subtype` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::LEVEL_DEBUG` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::LEVEL_WARNING` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionDroppedInbound::getLevel()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionDroppedInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionInbound::$authorAppId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionInbound::$hasBotId` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionInbound::$providerEventSubtype` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionInbound.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
-| `SlackAgentConnectionAdapter::findAuthorAppIdOfEvent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `SlackAgentConnectionAdapter::isBotMessageWithPerson()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `SlackAgentConnectionAdapter::isOwnMessageOfEvent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `SlackAgentConnectionAdapter::isPureBotMessageOfEvent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.40.0..HEAD`).
-`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.40.0` section is as tagged.
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.40.1..HEAD`).
+`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.40.1` section is as tagged.
 
 - Review of the change:
-  - No message text, author id or channel is stored: `toStoredArray()` carries names, keys and booleans only (`appId`,
-    `subtype` through `toLogName()`); `AgentConnectionDroppedInboundLevelsTest::testNoTextNoUserIdAndNoChannelReachTheRecords()`
-    checks the list, the warning contexts and the warning messages.
-  - Trim: `trimStoredDrops()` removes the oldest debug (or unreadable) entry first and a warning only when no debug
-    entry is left; a new debug drop into a list of 100 warnings removes itself. Tested with a flood of 300.
-  - An entry written before levels reads as `warning` (`fromStoredArray()`), and the trim treats an entry without a
-    level as a warning. Right: before 0.40.1 only warnings were kept.
-  - The agent's own posts: excluded by its bot user (`authorizations`) or its app (`api_app_id`). Found in this pass: a
-    delivery that names neither could not rule out the agent's own post and would have warned. Fixed:
-    `isBotMessageWithPerson()` answers false then (stays `BOT_MESSAGE`, debug). Test
-    `testADeliveryThatNamesNeitherTheAgentsBotUserNorItsAppNeverWarns()`.
-  - Noise: the rate limit (`claimWarningOfGroup()`) keys on `buildIssuesGroupKey()` = provider, reason, adapter reason,
-    workspace. Too coarse for BOT_MESSAGE_WITH_PERSON: one chatty app's bot user posting every few minutes held the
-    workspace's only group, so a second app (a real person through an integration) never warned. Fixed: for that
-    reason the key adds `app=<appId>` (`none` without one); one app is one group and one issues group, at most one line
-    per app every ten minutes. The keys of the other reasons are unchanged (existing issues groups stay). Test
-    `testTheRateLimitGroupsByTheAppThePostCameThrough()`.
-  - Changed existing fixtures: `AgentConnectionDroppedInboundWarningsTest` "a bot" and `AgentConnectionDroppedInboundsTest`
-    used `bot_id` + `user` without a subtype, which is now the warning case by the owner's decision; they became a
-    real bot message (`subtype: bot_message`) and the person-through-app case is covered in the levels test. The
-    three new no-warning cases (bot user with `bot_message`, the agent through its app, a person through the agent's
-    own app) widen the old assertion. Legitimate.
-  - Fixes: `fix(connections)` commit with both changes, the reference and the changelog entry; this commit also
-    updates three docblocks that still said "stays a debug line" and the exception's group description.
+  - Spoofing a person: the event is signed by Slack, so `user` is the identity of the token that posted. A bot token
+    posts as its own bot user; `chat:write.customize` changes only the shown name and icon, never `user`. A post with
+    a person's `user` therefore needs that person's user token, which the owner's rule counts as the person's message.
+  - The agent's own posts: by its user (`authorizations`, also `bot_profile.user_id`) or its app (`api_app_id`, also
+    with a person as `user`). A `bot_id` in a delivery that names neither stays own (`isOwnMessageOfEvent()`): fail
+    safe against answering itself; documented in the changelog and the reference table.
+  - Edits and deletions: always dropped as SUBTYPE; the same two rules on `message` / `previous_message` set only the
+    drop's level (`isEventAuthoredByBotOrAgent()`). Correct.
+  - Found: another app's own bot post (bot token) carries `bot_id`, its `app_id` and `user` = its bot user; Slack's
+    `bot_profile` usually has no `user_id`, so `isPureBotMessageOfEvent()` cannot tell it from a person's user-token
+    post and it is now read. Its author is not linked (the people lists offered for linking leave out bot users): no turn, no classifier,
+    but read along in WATCH / ALWAYS, and every mention got the unknown-author line, so two bots could answer each
+    other without end. Fixed: for a post through an app (`bot_id` or `app_id`) of an unlinked author that line goes
+    out once per hour, connection and author (`AgentConnectionInboundService::claimUnknownAuthorLineOfAppPost()`,
+    `claimLineOncePerHour()` shared with the hourly-limit line). Test
+    `AgentConnectionSlackPersonThroughAppRoutingTest::testTheFixedLineAnswersAnUnlinkedAuthorThroughAnAppOncePerHourSoTwoBotsNeverAnswerEachOther()`.
+    Open for the owner: reading such bot posts along at all (telling a bot user apart needs `users.info` / `is_bot`).
+  - Found (the builder's flagged risk): the plain-text yes of a step card (`answerStepByText()`) accepted any message
+    of the linked owner, also one an automation posted with the owner's user token, and ran the stored write step.
+    Fixed: a message with `bot_id` or `app_id` never answers by text (`AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`,
+    protected hook); it is routed as a normal message and the step waits for the click. Buttons are clicks of a person
+    and unchanged; approval requests (`AgentConnectionApprovalRequestsService`) are answered only by button or admin.
+    Test `AgentConnectionSlackStepCardTest::testAYesPostedThroughAnAppWithTheOwnersUserTokenNeverApproves()`.
+    Remaining, documented: without `AI.ownerConsent.stepConfirmation.byButtonInChat` the consent decision model reads
+    such a message like any owner row; owner-consent.md tells such hosts to set it true.
+  - The text guard reads `hasBotId` / `authorAppId` of the delivery that won the shared key (`message` and
+    `app_mention` share it). Not verified against a live workspace that an `app_mention` of a user-token post carries
+    `bot_id` / `app_id` as the `message` event does; a thread reply that is only a yes is a `message` event in practice.
 - Skills new or updated, their `description` triggers: no new skill, no description change (the tools skill's
-  description is at 1,024 characters; its routing row "the agent does not answer in a channel although Slack got
-  200" names the levels and BOT_MESSAGE_WITH_PERSON). `ddd-module-agents-specialist` command table updated.
-- References and READMEs updated: tools › slack-colleague-mode.md (levels, author facts, the BOT_MESSAGE_WITH_PERSON
-  row; in this pass: rate limit per app), agent-connections.md (reason list, every drop listed), observability ›
-  console-commands.md (`--level`, JSON fields).
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched `src`,
-  skills, `config`, `web/src`, README for "may have been a person's message", "stays a debug line", "only drops that
-  may": the command description and docblocks updated by the change; three docblocks fixed in this pass; the
-  exception's "may have been a person's message" still holds (warnings only). No symbol renamed or removed.
-- Standards (`ddd-standards`): no token, signed link, secret or new setting; the foreign event is read for ids and
-  flags only, names cut to safe characters. Nothing to send back.
+  description routes "the agent in Slack"; its routing row now names "which posts count as a person's").
+- References and READMEs updated: tools › slack-colleague-mode.md (the table of whose messages are read, the limit
+  for another app's bot user, the text answer guard, drop rows), agent-connections.md (reason list); decisions ›
+  owner-consent.md (a yes through an app, `byButtonInChat`).
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched skills,
+  `src`, `config`, README for `BOT_MESSAGE_WITH_PERSON`, `isBotMessageWithPerson`, "stays dropped", "user token":
+  every hit says "records of 0.40.1 only" or deprecated; no symbol removed.
+- Standards (`ddd-standards`): no token, signed link, secret or setting; the once-per-hour claim uses the connections'
+  lock cache. Nothing to send back.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Slack answers 200 but the agent never replies in the channel." → `ddd-module-agents-tools-specialist` (routing
-    row "the agent does not answer in a channel although Slack got 200") › slack-colleague-mode.md "Why the agent
-    does not answer in a channel": `app:agent:connections:inbound-drops`, levels, reasons.
-  - "A message posted through an app (a workflow, an integration with a user token) is ignored by the agent." → same
-    section, BOT_MESSAGE_WITH_PERSON row: stays dropped by design; post as the person in Slack or through a bot that
-    mentions the agent.
-  - "Our issues log shows a BOT_MESSAGE_WITH_PERSON warning every ten minutes." → same section: another app's own bot
-    user looks the same; one group per app, compare `appId` with the workspace's apps.
-  - "How do I see only the drops that may have cost a person's message?" → `ddd-module-agents-observability-specialist`
-    › console-commands.md (`--level=warning`); the entry skill's command table.
+  - "The agent ignores a message posted through an app on my behalf." → `ddd-module-agents-tools-specialist` (routing
+    row "the agent does not answer in a channel although Slack got 200 … which posts count as a person's") ›
+    slack-colleague-mode.md table: read since 0.40.2 as the person's; check the channel mode and the account link.
+  - "Slack bot posts trigger the agent." → same skill and table: a `bot_message`, a `bot_id` without `user` or a bot's
+    own bot user is BOT_MESSAGE; another app's bot user without `bot_profile.user_id` looks like a person, is never
+    linked, starts no turn and gets the unknown-author line at most once per hour.
+  - "An automation posting with my token answered yes to the agent's approval card." → slack-colleague-mode.md "The
+    approval card in the thread" and `ddd-module-agents-decisions-and-guards-specialist` › owner-consent.md: a yes
+    through an app never answers the card; set `byButtonInChat` true so the decision model cannot read it either.
+  - "Our list of drops still shows BOT_MESSAGE_WITH_PERSON warnings." → slack-colleague-mode.md drop rows: records
+    written by 0.40.1 only.
