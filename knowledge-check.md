@@ -1,80 +1,147 @@
-# Knowledge check 0.40.2
+# Knowledge check 0.41.0
 
-Version: 0.40.2
-Since: v0.40.1
+Version: 0.41.0
+Since: v0.40.2
 
-A patch release without a schema change: a person's Slack post through another app (a user token) is read as that
-person's message; only the agent's own messages and posts without a person stay bot messages (`BOT_MESSAGE`, debug);
-`BOT_MESSAGE_WITH_PERSON` is retired (kept for 0.40.1 records). A yes posted through an app never answers a step card,
-and the unknown-author line answers a post through an app once per hour.
+A minor release (breaking in a 0.x package): every limit a host may move is a setting read per key through
+`AgentLimitSettings`, with raised defaults; `viewImages` draws an SVG through Core's `SvgRasterizer`; Slack posts with
+more than 10 files complete in groups of 10 and dropped inbound files are logged; the package's canvas bodies stay
+reachable after a host replaces one; the team-share rules are pure exports; `FilesAgentConnectionAdapter::readFile()`
+is removed. No schema change.
 
 ## Changelog entries
 
-- **Changed (behaviour): a person's post through another app is read as that person's message.** In the channels the agent is in, a Slack message whose `user` is a person and that another app posted with the person's user token (`bot_id` and a foreign `app_id`) now reaches the agent with that person as author: the same account link, the same channel behaviour (READ_WHEN_ASKED answers only a mention or a reply to the agent; WATCH and ALWAYS ask the classifier as for any person). 0.40.1 dropped it with the warning `BOT_MESSAGE_WITH_PERSON`; the adapter no longer sets that reason (`AgentConnectionInbound::IGNORED_BOT_MESSAGE_WITH_PERSON` stays so that drop records of 0.40.1 still read as warnings; `SlackAgentConnectionAdapter::isBotMessageWithPerson()` is deprecated and no longer called). An application whose people post through integrations in such channels now sees those posts read and, per channel mode, answered. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md (table "Which messages are a person's", routing row in SKILL.md), agent-connections.md (reason list)
-- **Changed: only the agent's own messages and posts without a person are bot messages** (`BOT_MESSAGE`, level `debug`, as before). Own (`SlackAgentConnectionAdapter::isOwnMessageOfEvent()`): `user` or `bot_profile.user_id` is the agent's user from `authorizations`, or `app_id` / `bot_profile.app_id` is the agent's app (`api_app_id`), also with a person as `user`; a `bot_id` in a delivery that names neither stays own. Without a person (`SlackAgentConnectionAdapter::isPureBotMessageOfEvent()`): the subtype `bot_message`, a `bot_id` without `user`, or a `user` that is the posting bot's own bot user (`bot_profile.user_id`). Both rules also apply to the `message` / `previous_message` of an edit or a deletion (`SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`, which takes the delivery's app as an optional third argument). The drop facts (`hasBotId`, `appId`, `hasUser`, `isOwnApp`, `isOwnBotUser`) are unchanged. No schema change. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md (same table: own, without a person, edits and deletions; drop levels and "posted by" rows)
-- **Changed: a yes posted through an app never answers a step card.** A plain-text yes or no in the thread answers an open step only when the person wrote it in Slack itself; a message with a `bot_id` or an `app_id` (an integration posting with the owner's user token) is routed as a normal message, the step waits for the click (`AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`, protected hook). Without `AI.ownerConsent.stepConfirmation.byButtonInChat` the decision model still reads such a message as an owner row; a host whose people let automations post with their token sets `byButtonInChat` true. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md "The approval card in the thread"; `ddd-module-agents-decisions-and-guards-specialist` › owner-consent.md "Confirmation by the owner's click (chat)"
-- **Changed: the unknown-author line answers a post through an app once per hour.** Another app's bot user looks like a person posting through that app when the event carries no `bot_profile.user_id`; such a post is now read. Its author is never linked, so a mention of the agent gets the unknown-author line at most once per hour, connection and author (`AgentConnectionInboundService::claimUnknownAuthorLineOfAppPost()`, protected), so two bots never answer each other. A person writing in Slack itself gets the line every time, as before. — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md (limit paragraph below the table)
+- **Changed defaults (behaviour change for every host that sets nothing):** `viewImages` shows up to 8 pictures per call (was 4); a `showFiles` card up to 50 files (was 20); `copyFiles` up to 200 files and empty folders per call (was 50); a chat post up to 20 files (was 10); the OCR fallback of `readDocument` up to 50 pages (was 20); the mail reader fetches IMAP messages up to 10 MB (was 2 MB). A host that wants the old values sets the keys below. — `ddd-module-agents-specialist` › host-limit-settings.md (table, old values marked), routing row in SKILL.md; tools SKILL.md (viewImages eight, at most 12)
+- **Added: host limit settings.** Every hard-coded limit a host may raise or lower is a key in the package's config files, read per key with `Config::getSetting()` through `DDD\Domain\AI\Libs\Settings\AgentLimitSettings` (a host file that leaves a key out keeps the package default; never an environment variable). New keys: `AI.fileSources.viewImages.maxPerCall` (8, at most 12) and `.svgMaxEdgePixels` (1024); `AI.drives.showFiles.maxFilesPerCard` (50, at most 100), `AI.drives.copyFiles.maxItems` (200), `.maxTargets` (10), `.maxFolderDepth` (12); `AI.documents.maxOcrPages` (50), `AI.documents.textFileExtensions`; `AI.agentConnections.operationLimits.` `chatPostMaxFiles` (20), `chatPostMaxTotalBytes` (100 MB), `imapMessageMaxBytes` (10 MB), `slackMaxFilesPerMessage` (10), `driveCopyMaxParts` (50), `driveCopyMaxPartBytes` (100 MB), `driveShareRoles` (`reader`, `commenter`, `writer`, `fileOrganizer`; a subset narrows), `calendarFreeSlotsMaxDays` (62), `calendarAgendaMaxCalendars` (20, at most 50); `AI.agentTasks.schedules.` `maxActivePerAgentSpace` (20), `maxRecurringCreatedPerDay` (5), `maxCronFiringsPerDay` (4), `minSecondsBetweenFirings` (0), `scheduleToolsInScheduledRuns` (false); `AI.agentGoals.maxTreeDepth` (3); `AI.agentUI.maxScreenFilters` (6, at most 20), `clientToolAnswerMaxCharacters` (24,000), `screenPictureMaxBytes` (614,400, at most 5 MB), `screenPictureMaxPixels` (4,000,000, at most 20 MP); `AI.webSearch.hits.maxHitsPerQueryCeiling` (20); `AI.contextRetention.maxIdenticalFailedReads` (2), `.maxStepsPerTurnCeiling` (120). The table with the getters: skill `ddd-module-agents-specialist`, reference `host-limit-settings.md`. Fixed and no setting: the tool picture decoder (PNG/JPEG/WebP, 5 MB, 20 MP), the executor's 12 pictures per result, Core's untrusted-input helpers, the safe outbound links, the IMAP and MIME protocol caps. — `ddd-module-agents-specialist` › host-limit-settings.md (every key, bound, getter; what stays fixed), config-map.md; the package's config files under `config/app/AI/` carry each key with its default
+- **Added: `viewImages` shows an SVG** as the PNG Core's `SvgRasterizer` draws (Core 3.64.0; sanitised, `rsvg-convert` under a memory cap), fitted into `svgMaxEdgePixels`. Where Core cannot render, the SVG is refused before a byte is read with Core's reason (`cannot rasterise SVG here: <reason>`). **Host action for SVG:** install `librsvg2-bin` (Debian / Ubuntu; `librsvg` on Alpine) and `prlimit` (util-linux) in the image of the workers; without them nothing changes but the refusal names why. `showImages` still refuses an SVG without a gallery preview. `AgentFilePicturesService::requireNoSvgPicture()` is replaced by `requireSvgPictureRasterisable()`; new `findSvgRasterizerUnavailabilityReason()`, `rasterizeSvgToPng()`, `isSvgContent()`. — `ddd-module-agents-tools-specialist` › file-sources-in-the-drive-tools.md "SVG (0.41.0)", SKILL.md; host-limit-settings.md (svgMaxEdgePixels, host packages)
+- **Changed: Slack.** A chat post with more than 10 files completes its uploads in groups of 10 (the first carries the text). Files of an inbound message beyond `slackMaxFilesPerMessage` are no longer dropped silently: each such message is a WARNING of the issues log (error group `agentConnectionChatFilesDropped`). — `ddd-module-agents-tools-specialist` › slack-colleague-mode.md; host-limit-settings.md "Chat post files", "Slack files per message"
+- **Changed: limit constants are defaults.** Code that compares against a limit asks the getter (`RunSettings::getMaxStepsPerTurnCeiling()`, `AgentGoal::getMaxTreeDepth()`, `AgentUIMCPPackage::getMaxFilters()`, …); the constants keep their names and hold the defaults. `WebSearchHitListFilters::fromToolArguments()` takes the hit ceiling as an optional last argument. The web client applies up to 20 screen filters and a drive files card up to 100 references. — host-limit-settings.md (constants paragraph); autonomy › delegation-and-sub-agents.md, schedules-and-unattended-runs.md; context › goals.md; tools › agent-ui-and-system-tools.md
+- **Added (web): the package's canvas bodies stay reachable.** `/renderer` exports `ImageGalleryCanvasBody`, the frozen map `packageCanvasBodies` and `getPackageCanvasBody(canvasId)`: a host that replaces a package body with `registerCanvasBodies` can still wrap the original. — `ddd-module-agents-widgets-specialist` › interaction-contracts.md (canvas section), routing row in SKILL.md
+- **Added (web): the team-share rules of released drive roots are pure.** `agentConnectionDriveTeamShareFilesLevelChoicesUnder`, `isAgentConnectionDriveTeamShareAsConnection`, `AGENT_CONNECTION_DRIVE_TEAM_SHARE_FILES_LEVELS` and `AGENT_CONNECTION_DRIVE_TEAM_SHARE_AS_CONNECTION` are exported by `./connections/pure` and `./admin/connections-api` too (the same bindings as `./admin`). — `ddd-module-agents-specialist` › admin-views.md; web/README.md
+- **Added: a contract test that every tool of the package declares its effect** (`EveryPackageToolDeclaresAnEffectTest`), the 42 connection tools named on their own; all already carried `MCPToolEffect`. — `ddd-module-agents-tools-specialist` › SKILL.md rule 2
+- **Removed:** `FilesAgentConnectionAdapter::readFile()` and its Google implementation (no caller; reading a connected drive's file goes through `readDocument` / the drive content reader). A host adapter that implements it keeps an unused method. — no skill named the method; agent-files-and-connected-drives.md names the drive content reader
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `SlackAgentConnectionAdapter::isOwnMessageOfEvent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
-| `SlackAgentConnectionAdapter::isPureBotMessageOfEvent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
+| `AIConversationScheduleCreationLimits::areScheduleToolsAllowedInScheduledRuns()` | src/Domain/AI/Entities/Conversations/Schedules/AIConversationScheduleCreationLimits.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AIConversationScheduleCreationLimits::getDefaultMaxCronFiringsPerDay()` | src/Domain/AI/Entities/Conversations/Schedules/AIConversationScheduleCreationLimits.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/schedules-and-unattended-runs.md |
+| `AIConversationScheduleCreationLimits::getDefaultMinSecondsBetweenFirings()` | src/Domain/AI/Entities/Conversations/Schedules/AIConversationScheduleCreationLimits.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AIConversationScheduleCreationLimits::getMaxActiveSchedulesPerAgentSpace()` | src/Domain/AI/Entities/Conversations/Schedules/AIConversationScheduleCreationLimits.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AIConversationScheduleCreationLimits::getMaxRecurringSchedulesCreatedPerDay()` | src/Domain/AI/Entities/Conversations/Schedules/AIConversationScheduleCreationLimits.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AIConversationToolCallHistory::getMaxIdenticalFailedReads()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationToolCallHistory.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AIWebSearchService::getMaxHitsPerQueryCeiling()` | src/Domain/AI/Services/WebSearch/AIWebSearchService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentClientToolRequest::getMaxAnswerTextChars()` | src/Domain/AI/Entities/ClientTools/AgentClientToolRequest.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentClientToolRequestsService::getMaxPictureBase64Chars()` | src/Domain/AI/Services/ClientTools/AgentClientToolRequestsService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionCalendarFreeSlotsService::getMaximumDays()` | src/Domain/AI/Services/Connections/AgentConnectionCalendarFreeSlotsService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionChatFilesDroppedException` | src/Domain/AI/Exceptions/Connections/AgentConnectionChatFilesDroppedException.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionChatPostFilesService::getMaximumFiles()` | src/Domain/AI/Services/Connections/AgentConnectionChatPostFilesService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionChatPostFilesService::getMaximumTotalBytes()` | src/Domain/AI/Services/Connections/AgentConnectionChatPostFilesService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionDriveReleasesService::getReleaseRoles()` | src/Domain/AI/Services/Connections/AgentConnectionDriveReleasesService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionDriveStepsService::getMaximumCopyParts()` | src/Domain/AI/Services/Connections/AgentConnectionDriveStepsService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionDriveStepsService::getMaximumDownloadBytes()` | src/Domain/AI/Services/Connections/AgentConnectionDriveStepsService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentConnectionsCalendarMCPPackage::getMaxAgendaCalendars()` | src/Presentation/Mcp/Client/Connections/AgentConnectionsCalendarMCPPackage.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentDocumentSettings::$maxOcrPages` | src/Domain/AI/Entities/Documents/AgentDocumentSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentDocumentSettings::$textFileExtensions` | src/Domain/AI/Entities/Documents/AgentDocumentSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentDocumentSettings::DEFAULT_MAX_OCR_PAGES` | src/Domain/AI/Entities/Documents/AgentDocumentSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentDocumentSettings::DEFAULT_TEXT_FILE_EXTENSIONS` | src/Domain/AI/Entities/Documents/AgentDocumentSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentFilePicturesService::SVG_RASTERISATION_FAILED_REASON` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::findSvgRasterizerUnavailabilityReason()` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::isSvgContent()` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/file-sources-in-the-drive-tools.md |
+| `AgentFileSourceSettings::$svgMaxEdgePixels` | src/Domain/AI/Entities/Drives/AgentFileSourceSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentFileSourceSettings::DEFAULT_MAX_VIEWED_IMAGES_PER_CALL` | src/Domain/AI/Entities/Drives/AgentFileSourceSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentFileSourceSettings::DEFAULT_SVG_MAX_EDGE_PIXELS` | src/Domain/AI/Entities/Drives/AgentFileSourceSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentFileTransfersService::getMaximumCopyTargets()` | src/Domain/AI/Services/Drives/AgentFileTransfersService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentFileTransfersService::getMaximumFolderDepth()` | src/Domain/AI/Services/Drives/AgentFileTransfersService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentFileTransfersService::getMaximumInlineParts()` | src/Domain/AI/Services/Drives/AgentFileTransfersService.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentGoal::getMaxTreeDepth()` | src/Domain/AI/Entities/Conversations/Goals/AgentGoal.php | .claude/skills/ddd-module-agents-context-specialist/references/goals.md |
+| `AgentLimitSettings` | src/Domain/AI/Libs/Settings/AgentLimitSettings.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentScreenPicture::getMaxBytes()` | src/Domain/AI/Entities/ClientTools/AgentScreenPicture.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentScreenPicture::getMaxPixels()` | src/Domain/AI/Entities/ClientTools/AgentScreenPicture.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `AgentUIMCPPackage::getMaxFilters()` | src/Presentation/Mcp/Client/Agents/AgentUIMCPPackage.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `CalendarAgendaConversationWidget::DEFAULT_MAX_AGENDA_CALENDARS` | src/Domain/AI/Entities/Conversations/Widgets/CalendarAgendaConversationWidget.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `DriveFilesConversationWidget::DEFAULT_MAX_FILES_PER_CARD` | src/Domain/AI/Entities/Conversations/Widgets/DriveFilesConversationWidget.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `DriveFilesConversationWidget::getMaxFilesPerCard()` | src/Domain/AI/Entities/Conversations/Widgets/DriveFilesConversationWidget.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `ImageGalleryCanvasBody` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/interaction-contracts.md |
+| `ImapClient::MESSAGE_FETCH_OVERHEAD_BYTES` | src/Domain/AI/Services/Connections/Adapters/Imap/ImapClient.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `ImapClient::getMaximumMessageBytes()` | src/Domain/AI/Services/Connections/Adapters/Imap/ImapClient.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `RunSettings::getMaxStepsPerTurnCeiling()` | src/Domain/AI/Entities/Conversations/Messages/RunSettings.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `SlackAgentConnectionAdapter::MAXIMUM_FILES_PER_UPLOAD_MESSAGE` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `SlackAgentConnectionAdapter::getMaximumFilesPerMessage()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `SlackAgentConnectionAdapter::reportDroppedFilesOfEvent()` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | .claude/skills/ddd-module-agents-specialist/references/host-limit-settings.md |
+| `getPackageCanvasBody` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/interaction-contracts.md |
+| `packageCanvasBodies` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/interaction-contracts.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.40.1..HEAD`).
-`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.40.1` section is as tagged.
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.40.2..HEAD`)
+after the rebase onto 0.40.2. `CHANGELOG.md`: only `## Unreleased` changed; the `## 0.40.2` section is as tagged.
 
 - Review of the change:
-  - Spoofing a person: the event is signed by Slack, so `user` is the identity of the token that posted. A bot token
-    posts as its own bot user; `chat:write.customize` changes only the shown name and icon, never `user`. A post with
-    a person's `user` therefore needs that person's user token, which the owner's rule counts as the person's message.
-  - The agent's own posts: by its user (`authorizations`, also `bot_profile.user_id`) or its app (`api_app_id`, also
-    with a person as `user`). A `bot_id` in a delivery that names neither stays own (`isOwnMessageOfEvent()`): fail
-    safe against answering itself; documented in the changelog and the reference table.
-  - Edits and deletions: always dropped as SUBTYPE; the same two rules on `message` / `previous_message` set only the
-    drop's level (`isEventAuthoredByBotOrAgent()`). Correct.
-  - Found: another app's own bot post (bot token) carries `bot_id`, its `app_id` and `user` = its bot user; Slack's
-    `bot_profile` usually has no `user_id`, so `isPureBotMessageOfEvent()` cannot tell it from a person's user-token
-    post and it is now read. Its author is not linked (the people lists offered for linking leave out bot users): no turn, no classifier,
-    but read along in WATCH / ALWAYS, and every mention got the unknown-author line, so two bots could answer each
-    other without end. Fixed: for a post through an app (`bot_id` or `app_id`) of an unlinked author that line goes
-    out once per hour, connection and author (`AgentConnectionInboundService::claimUnknownAuthorLineOfAppPost()`,
-    `claimLineOncePerHour()` shared with the hourly-limit line). Test
-    `AgentConnectionSlackPersonThroughAppRoutingTest::testTheFixedLineAnswersAnUnlinkedAuthorThroughAnAppOncePerHourSoTwoBotsNeverAnswerEachOther()`.
-    Open for the owner: reading such bot posts along at all (telling a bot user apart needs `users.info` / `is_bot`).
-  - Found (the builder's flagged risk): the plain-text yes of a step card (`answerStepByText()`) accepted any message
-    of the linked owner, also one an automation posted with the owner's user token, and ran the stored write step.
-    Fixed: a message with `bot_id` or `app_id` never answers by text (`AgentConnectionChatStepCardsService::isAcceptedAsTextAnswer()`,
-    protected hook); it is routed as a normal message and the step waits for the click. Buttons are clicks of a person
-    and unchanged; approval requests (`AgentConnectionApprovalRequestsService`) are answered only by button or admin.
-    Test `AgentConnectionSlackStepCardTest::testAYesPostedThroughAnAppWithTheOwnersUserTokenNeverApproves()`.
-    Remaining, documented: without `AI.ownerConsent.stepConfirmation.byButtonInChat` the consent decision model reads
-    such a message like any owner row; owner-consent.md tells such hosts to set it true.
-  - The text guard reads `hasBotId` / `authorAppId` of the delivery that won the shared key (`message` and
-    `app_mention` share it). Not verified against a live workspace that an `app_mention` of a user-token post carries
-    `bot_id` / `app_id` as the `message` event does; a thread reply that is only a yes is a `message` event in practice.
-- Skills new or updated, their `description` triggers: no new skill, no description change (the tools skill's
-  description routes "the agent in Slack"; its routing row now names "which posts count as a person's").
-- References and READMEs updated: tools › slack-colleague-mode.md (the table of whose messages are read, the limit
-  for another app's bot user, the text answer guard, drop rows), agent-connections.md (reason list); decisions ›
-  owner-consent.md (a yes through an app, `byButtonInChat`).
+  - Limits: every new key is read through `AgentLimitSettings` (`Config::getSetting()`, per key, never an environment
+    variable) and bounded (minimum 1, 0 for `minSecondsBetweenFirings`, 64 KB for the IMAP message; ceilings: 12
+    pictures = the executor's flood guard, a contract test keeps both equal; 100 files per card and 50 calendars = what
+    the web widgets render; 20 screen filters; screen pictures within the tool picture decoder's 5 MB / 20 MP; OCR pages
+    within `maxExtractedPages`; SVG edge 16 … 4096 and below Core's own `maxEdgePixels`).
+    Found: `AIWebSearchService::getMaxHitsPerQueryCeiling()` read its key from the whole web search file, the only one
+    outside `AgentLimitSettings`. Fixed (`fix(web-search)`): read per key through `AgentLimitSettings`; asserted in
+    `AgentLimitSettingsTest`.
+  - No Core guard became a setting: the tool picture decoder, `SafeXml`, `ArchiveInspector`, `IsolatedProcess`,
+    `ContainedPath`, the IMAP answer cap (`ImapClient::MAXIMUM_RESPONSE_BYTES`) and the MIME nesting and part caps stay
+    constants; only the message fetch size moved, its frame bounded by `ImapClient::MESSAGE_FETCH_OVERHEAD_BYTES`.
+    Open for the owner: `imapMessageMaxBytes` has a floor but no ceiling, so a host can let one mail fill a worker's
+    memory; a ceiling (e.g. 50 MB) would be a design choice, not a defect.
+  - `driveShareRoles`: `readStringList()` with the allowed list `RELEASE_ROLES`; a value outside it is dropped, a list
+    that keeps nothing falls back to the default; `organizer` / `owner` never reach a grant. Narrows only.
+  - SVG: the bytes reach only Core's `SvgRasterizer::rasterizeToPng()` (sanitised inside Core); the package never
+    parses them (libmagic type only). Refused unread where Core cannot render, on the file-source path and on the
+    connected-drive path. Found: `resolvePicture()` (a kept picture read again after a turn or resume) read the SVG's
+    bytes before asking whether the rasteriser runs. Fixed (`fix(files)`): it asks `requireSvgPictureRasterisable()`
+    first; test `AgentSvgPicturesTest::testAKeptSvgPictureIsNotReadAgainWhereNoRasteriserRuns()` (fails without the fix).
+  - Slack: all files are uploaded, then completed with `array_chunk` in groups of
+    `SlackAgentConnectionAdapter::MAXIMUM_FILES_PER_UPLOAD_MESSAGE`; channel and thread on every group, the text only on
+    the first, the result's id from the first answer. Correct; it had no test. Added
+    `AgentConnectionSlackColleagueRulesTest::testMoreThanTenFilesAreCompletedInGroupsOfTenAndOnlyTheFirstCarriesTheText()`
+    (23 files → 10, 10, 3). The 0.40.2 bot rules and the 0.41.0 file changes merged without conflict; both kept.
+  - `readFile()` removal: the commit carries `BREAKING CHANGE`; the changelog entry now says "Removed (breaking)" and
+    what a caller changes.
+  - Web: `packageCanvasBodies` is frozen and built before `canvasBodies` copies it, so a registration never reaches it;
+    `getPackageCanvasBody()` answers undefined for a host canvas. The team-share helpers moved to
+    `agent-connection-team-share.ts` and are re-exported by `agent-connection-drives.ts` (`./admin` keeps the same
+    bindings; the entry spec compares identity).
+  - `EveryPackageToolDeclaresAnEffectTest` scans every concrete `*MCPPackage` below `src/`, requires a known effect on
+    every `#[MCPTool]` method and names the connection tools on their own (≥ 42).
+- Skills new or updated, their `description` triggers: no new skill, no description change. `ddd-module-agents-specialist`
+  gets a routing row "Raise or lower a limit"; `ddd-module-agents-widgets-specialist` gets the canvas-body replacement in
+  its interaction-contracts row (pass); its description is at the length limit and already routes "a host frames the
+  canvas".
+- References and READMEs updated: specialist › host-limit-settings.md (new), config-map.md, admin-views.md,
+  source-ownership.tsv; tools › file-sources-in-the-drive-tools.md (SVG, and the re-read refusal, pass),
+  agent-files-and-connected-drives.md, slack-colleague-mode.md, agent-ui-and-system-tools.md,
+  loop-control-fields-and-tool-written-messages.md; autonomy › delegation-and-sub-agents.md,
+  schedules-and-unattended-runs.md; context › goals.md; loop › architecture-of-a-turn.md; widgets ›
+  interaction-contracts.md; web/README.md; the config files' doc blocks.
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): searched skills,
-  `src`, `config`, README for `BOT_MESSAGE_WITH_PERSON`, `isBotMessageWithPerson`, "stays dropped", "user token":
-  every hit says "records of 0.40.1 only" or deprecated; no symbol removed.
-- Standards (`ddd-standards`): no token, signed link, secret or setting; the once-per-hour claim uses the connections'
-  lock cache. Nothing to send back.
+  `src`, `config`, READMEs for `requireNoSvgPicture`, `readFile(`, "four pictures", "maxPerCall ≤ 4", "at most 20
+  pages", "2 MB" / `2_000_000`: no stale hit (the gallery's "four large" is `showImages`, unchanged).
+- Standards (`ddd-standards`): settings in config files read with `Config::getSetting()`, no environment variable, no
+  token or secret; SVG only through Core's untrusted-input helpers; the dropped-files report goes to `IssuesLogService`.
+  Nothing to send back.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "The agent ignores a message posted through an app on my behalf." → `ddd-module-agents-tools-specialist` (routing
-    row "the agent does not answer in a channel although Slack got 200 … which posts count as a person's") ›
-    slack-colleague-mode.md table: read since 0.40.2 as the person's; check the channel mode and the account link.
-  - "Slack bot posts trigger the agent." → same skill and table: a `bot_message`, a `bot_id` without `user` or a bot's
-    own bot user is BOT_MESSAGE; another app's bot user without `bot_profile.user_id` looks like a person, is never
-    linked, starts no turn and gets the unknown-author line at most once per hour.
-  - "An automation posting with my token answered yes to the agent's approval card." → slack-colleague-mode.md "The
-    approval card in the thread" and `ddd-module-agents-decisions-and-guards-specialist` › owner-consent.md: a yes
-    through an app never answers the card; set `byButtonInChat` true so the decision model cannot read it either.
-  - "Our list of drops still shows BOT_MESSAGE_WITH_PERSON warnings." → slack-colleague-mode.md drop rows: records
-    written by 0.40.1 only.
+  - "Raise the number of pictures viewImages takes per call." → `ddd-module-agents-tools-specialist` (viewImages in its
+    description; SKILL.md names `AI.fileSources.viewImages.maxPerCall`, at most 12) and `ddd-module-agents-specialist`
+    routing row "Raise or lower a limit" › host-limit-settings.md.
+  - "Our agent should be able to post 30 files to Slack / copy 500 files / OCR 100 pages." → `ddd-module-agents-specialist`
+    › host-limit-settings.md (`chatPostMaxFiles`, `copyFiles.maxItems`, `maxOcrPages` within `maxExtractedPages`).
+  - "The agent should see an SVG." / "viewImages says cannot rasterise SVG here." → `ddd-module-agents-tools-specialist`
+    › file-sources-in-the-drive-tools.md "SVG (0.41.0)": install `librsvg2-bin` and `prlimit` in the worker image;
+    Core's reason names what is missing; `svgMaxEdgePixels`.
+  - "Replace the ImageGallery body but keep the package one." → `ddd-module-agents-widgets-specialist` (description:
+    "a host frames the canvas"; routing row › interaction-contracts.md): `registerCanvasBodies({ imageGallery: … })`,
+    wrap `ImageGalleryCanvasBody` or `getPackageCanvasBody("imageGallery")` from `/renderer`.
+  - "Slack files of a message went missing." → `ddd-module-agents-tools-specialist` › slack-colleague-mode.md and
+    host-limit-settings.md: beyond `slackMaxFilesPerMessage` they are a WARNING in the issues log
+    (`agentConnectionChatFilesDropped`).
+  - "Only let the agent share drive roots read-only." → host-limit-settings.md › `driveShareRoles` `['reader']`.
+  - "Use the team-share rules without the admin bundle." → specialist › admin-views.md: `./connections/pure`.

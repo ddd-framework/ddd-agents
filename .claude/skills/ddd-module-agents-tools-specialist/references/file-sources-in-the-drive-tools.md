@@ -256,7 +256,8 @@ the rasteriser refuses (a DOCTYPE with entities, active content left) gets the r
 listing named neither from the type libmagic measures on the bytes (`RasterImageDecoder::describeContentType()`, no
 XML parser) BEFORE the decoder (`requireSvgPictureRasterisable()`, protected). The markup is never parsed, fetched from
 or decoded in the package: the raw bytes go only to Core's rasteriser (`rasterizeSvgToPng()`, protected, the seam a
-test double replaces), which sanitises them first. `showImages` still refuses an SVG unless the source has a gallery
+test double replaces), which sanitises them first. A kept SVG picture read again after a turn or a resume
+(`AgentFilePicturesService::resolvePicture()`) on a worker without the rasteriser is refused unread the same way. `showImages` still refuses an SVG unless the source has a gallery
 preview (`hasGalleryPreview()`, overridable).
 
 A host tool that showed pictures of its own store through an own `ToolCallImageStore` can drop tool and store: make the

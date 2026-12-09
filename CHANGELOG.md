@@ -48,9 +48,10 @@
   too (the same bindings as `./admin`).
 - **Added: a contract test that every tool of the package declares its effect** (`EveryPackageToolDeclaresAnEffectTest`),
   the 42 connection tools named on their own; all already carried `MCPToolEffect`.
-- **Removed:** `FilesAgentConnectionAdapter::readFile()` and its Google implementation (no caller; reading a connected
-  drive's file goes through `readDocument` / the drive content reader). A host adapter that implements it keeps an
-  unused method.
+- **Removed (breaking):** `FilesAgentConnectionAdapter::readFile()` and its Google implementation
+  `GoogleAgentConnectionAdapter::readFile()` (no caller in the package; reading a connected drive's file goes through
+  `readDocument` / the drive content reader). Host code that calls `readFile()` on an adapter reads through
+  `readDocument` / the drive content reader instead; a host adapter that implements it keeps an unused method.
 
 ## 0.40.2
 
