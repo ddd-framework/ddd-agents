@@ -21,7 +21,8 @@ this page is what the colleague mode adds.
 10. [The model switch](#the-model-switch)
 11. [Schema, transport, settings, hooks](#schema-transport-settings-hooks)
 12. [Admin endpoints](#admin-endpoints)
-13. [Tests](#tests)
+13. [Why the agent does not answer in a channel](#why-the-agent-does-not-answer-in-a-channel)
+14. [Tests](#tests)
 
 ## A channel's release
 
@@ -349,9 +350,61 @@ routing texts come from `whenToolsNotOffered`.
 The text of a DIRECT conversation is shown to its own person only. The service is
 `AgentConnectionChatConversationsService`. The screens: web README, "The Slack bot's conversations".
 
+## Why the agent does not answer in a channel
+
+Slack answers 200 to every delivery the signature passes, also when the dispatch drops it; nothing then reaches the
+queue `agent_connections_inbound`. A drop that may have cost a person's message
+(`AgentConnectionDroppedInbound::isReportedAsWarning()`: every `REASON_NO_SYSTEM_CONNECTION`, the adapter's reasons in
+`AgentConnectionDroppedInbound::REPORTED_IGNORED_REASONS` — SUBTYPE, NO_USER, PAYLOAD_TYPE_NOT_HANDLED — and any other
+drop of a `message` or `app_mention` event; never a bot's or the agent's own message, also not an edit of one:
+`AgentConnectionInbound::$isAuthoredByBotOrAgent`) is reported by `AgentConnectionDroppedInboundsService`:
+
+- **a WARNING of the issues log** (`AgentConnectionInboundDroppedException`, never thrown): one error group per reason,
+  adapter reason and workspace (`AgentConnectionDroppedInbound::buildIssuesGroupKey()`), at most one line per group
+  every `AgentConnectionDroppedInboundsService::WARNING_INTERVAL_SECONDS` (10 minutes), section HTTP (Events API) or
+  CLI (Socket Mode), context `agentConnectionInboundDrop`;
+- **the list of recent drops**, read by `app:agent:connections:inbound-drops` (`--limit`, default 20;
+  `--format=json`), for a person without access to the logs: the newest
+  `AgentConnectionDroppedInboundsService::MAXIMUM_KEPT_DROPS` (100) for a week, in the cache of the connections'
+  locks and counters (`lockCacheGroup`, else Redis or Valkey when configured). With APCu the console does not see the
+  web server's drops; the command says so.
+
+A drop names reason and adapter reason, event type and subtype (`AgentConnectionDroppedInbound::getBaseEventType()`,
+`AgentConnectionDroppedInbound::getEventSubtype()`), the workspace (`team_id`), the app
+(`AgentConnectionDroppedInbound::$providerAppId` from `AgentConnectionInbound::$providerAppId`, read by
+`SlackAgentConnectionAdapter::findAppIdOfPayload()` from `api_app_id`), how it arrived
+(`AgentConnectionDroppedInbound::$inboundMode`: `EVENTS_API` or `SOCKET_MODE`) and the configured inbound mode
+(`AgentConnectionDroppedInbound::$configuredInboundMode`), the stage the connections are matched against
+(`AgentConnectionDroppedInbound::$stage`) beside Core's `Config::getStage()` (`AgentConnectionDroppedInbound::$configStage`),
+when (`AgentConnectionDroppedInbound::$droppedAt`), whether a bot or the agent wrote it
+(`AgentConnectionDroppedInbound::$isAuthoredByBotOrAgent`, set by `SlackAgentConnectionAdapter::isEventAuthoredByBotOrAgent()`),
+and for NO_SYSTEM_CONNECTION the lookup keys (`AgentConnectionDroppedInbound::$lookupKeys`) and the workspaces of the
+stage's system connections (`AgentConnectionDroppedInbound::$candidateExternalAccountIds`). Never text, author or
+channel. The event types besides the listed reasons: `AgentConnectionDroppedInbound::REPORTED_EVENT_TYPES`. The list
+keeps each drop as a document (`AgentConnectionDroppedInbound::toStoredArray()`, read back with
+`AgentConnectionDroppedInbound::fromStoredArray()`; the same document is the command's JSON and the warning's
+context). A signed body that is no JSON object is a drop of the event type `unparseable`
+(`SlackAgentConnectionAdapter::UNPARSEABLE_PAYLOAD_TYPE`).
+
+Reading it:
+
+| The list shows | Cause, way out |
+|---|---|
+| NO_SYSTEM_CONNECTION, `stage` other than the connection's `environment` | the web process reads another stage than the process that connected the bot (the stage variable missing in PHP-FPM, whose pool clears the environment by default, or a different `.env`): give FPM the same `APP_STAGE` |
+| NO_SYSTEM_CONNECTION, `candidateExternalAccountIds` empty | no `AGENT_OWNED` SLACK connection of this stage that is not REVOKED |
+| NO_SYSTEM_CONNECTION, another workspace in `candidateExternalAccountIds` | the event comes from another workspace than the bot's connection (another app, an organisation-wide install) |
+| IGNORED (EVENT_TYPE_NOT_HANDLED) on `message` | a channel type the adapter does not hand on (`SlackAgentConnectionAdapter::READ_CHANNEL_TYPES`: channel, group) |
+| IGNORED (SUBTYPE) | an edit, a deletion or a join note; only `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES` are read |
+| IGNORED (PAYLOAD_TYPE_NOT_HANDLED) | an interactivity payload that is no approval button, or `unparseable` |
+| nothing, but no answer | the drop list is empty: the event reached the worker; see the transport and its worker in [AgentConnections](agent-connections.md) |
+
+The configured `inboundMode` decides nothing at the Events API route: the route dispatches whatever arrives signed.
+
 ## Tests
 
-`AgentConnectionSlackColleagueTest` (space guard, own thread, taint and screening, sub-task taint, flow rule, origin
+`AgentConnectionDroppedInboundWarningsTest` (which drops are reported, the lookup, no content),
+`AgentConnectionDroppedInboundsServiceTest` (one warning per group, the list), `AgentConnectionsInboundDropsCommandTest`,
+`AgentConnectionsCurrentStageTest`, `AgentConnectionSlackColleagueTest` (space guard, own thread, taint and screening, sub-task taint, flow rule, origin
 lookup, schema check, links), `AgentConnectionSlackColleagueRulesTest` (delivery parsing, behaviours, cooldown,
 classifier, stand-down, mrkdwn, upload guard, file names, model switch), `AgentConnectionChatReplyTextTest` (the
 `{preCallMessage}` token), `AgentConnectionSlackStepCardTest` (the card, the click, the text answer, foreign and expired

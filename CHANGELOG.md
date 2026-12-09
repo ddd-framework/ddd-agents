@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **Added: a dropped inbound event that may have cost a person's message is visible in production.** Before, every
+  event the inbound dispatch dropped was one debug line, so on a stage that logs from `error` a Slack mention that
+  Slack delivered with 200 vanished without a trace. Now every NO_SYSTEM_CONNECTION, the adapter's reasons SUBTYPE,
+  NO_USER and PAYLOAD_TYPE_NOT_HANDLED, and any other drop of a `message` or `app_mention` event
+  (`AgentConnectionDroppedInbound::isReportedAsWarning()`) is reported by the new `AgentConnectionDroppedInboundsService`:
+  a WARNING of the issues log (`AgentConnectionInboundDroppedException`, one error group per reason and workspace, at
+  most one line per group every 10 minutes) and an entry of the list of recent drops (the newest 100 for a week, in the
+  connections' lock cache). A bot's or the agent's own message, also an edit of one, stays a debug line
+  (`AgentConnectionInbound::$isAuthoredByBotOrAgent`). A drop now names the app (`api_app_id`,
+  `AgentConnectionInbound::$providerAppId`), how it arrived and the configured inbound mode, the stage the connections
+  are matched against beside Core's stage, and for NO_SYSTEM_CONNECTION the lookup keys and the workspaces of the
+  stage's system connections; never text, author or channel. `dispatchInbounds()` takes the inbound mode as an optional
+  third argument.
+- **Added: `app:agent:connections:inbound-drops`** (`--limit`, default 20; `--format=json`): the recent drops for a
+  person without access to the logs. It names the cache it reads and says so when that cache (APCu) does not reach the
+  web processes.
+- **Fixed: the stage of the connections is also read from the server variables.**
+  `AgentConnectionsConfiguration::getCurrentStage()` read the process environment and the env files only, Core's
+  `Config::getStage()` also `$_SERVER`: a web process with the stage variable only there matched its events against
+  the stage `local` and dropped every one as NO_SYSTEM_CONNECTION.
+- **Fixed: a signed Slack delivery whose body is no JSON object is a drop** (event type `unparseable`,
+  PAYLOAD_TYPE_NOT_HANDLED) instead of nothing at all.
+- **Hosts:** nothing to change. To read the drops from the console while the web server receives the events, the
+  connections' lock cache must be shared (`AI.agentConnections.lockCacheGroup`, or a configured `redis` group).
+
 ## 0.38.3
 
 - **Changed (web): the composer's files and uploads are one ordered list.** `AttachedFilesComposerTiles` drew the

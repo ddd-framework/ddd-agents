@@ -816,7 +816,14 @@ Mode, `AgentConnectionDroppedInbound::REASON_ENVELOPE_TYPE_NOT_HANDLED` (the soc
 `AgentConnectionInbound::$providerEventType` (`message:<subtype>` for a subtype). The Events API path writes the line at
 debug level to the application logger (`AgentConnectionInboundDispatchService::logDroppedInbound()`, protected); the
 Socket Mode command prints it with `-v` (`AgentConnectionInboundDispatchService::getDroppedInboundsOfLastDispatch()`,
-`AgentConnectionDroppedInbounds`).
+`AgentConnectionDroppedInbounds`). A drop that may have cost a person's message is also a WARNING of the issues log and
+an entry of `app:agent:connections:inbound-drops`:
+[the Slack colleague mode](slack-colleague-mode.md#why-the-agent-does-not-answer-in-a-channel).
+
+**The system connection of an event:** the provider's connections with ownership `AGENT_OWNED`, `environment` equal to
+`AgentConnectionsConfiguration::getCurrentStage()` (the stage variable from the process environment, the env files,
+then `$_SERVER`) and a status other than REVOKED (`AgentConnectionsService::findOfStage()`), and of those the one whose
+`externalAccountId` equals the event's workspace (Slack `team_id`). The app id and the inbound mode take no part.
 
 ## Firewall
 
