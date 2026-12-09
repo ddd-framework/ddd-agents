@@ -15,6 +15,7 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use Throwable;
 
@@ -26,7 +27,14 @@ use Throwable;
  * An event no worker gets (IGNORED by the adapter, no system connection for its workspace) is logged as one line at
  * debug level ({@see logDroppedInbound()}: reason, event type, workspace id; never text or user content) and kept for
  * the caller of the last dispatch ({@see getDroppedInboundsOfLastDispatch()}; the Socket Mode command prints them with
- * `-v`).
+ * `-v`). A drop that may have cost a person's message ({@see AgentConnectionDroppedInbound::isReportedAsWarning()})
+ * is also reported ({@see reportDroppedInbound()}): a WARNING of the issues log and an entry of the list of recent drops
+ * (`app:agent:connections:inbound-drops`), with how it arrived, the stage, and the keys the connection was looked up by.
+ *
+ * The system connection of an event: the connections of the provider with `ownership` AGENT_OWNED, `environment` equal
+ * to the current stage ({@see AgentConnectionsConfiguration::getCurrentStage()}) and a status other than REVOKED
+ * ({@see AgentConnectionsService::findOfStage()}), and of those the one whose `externalAccountId` equals the event's
+ * workspace (Slack `team_id`). The app id (`api_app_id`) and the inbound mode take no part in the match.
  */
 class AgentConnectionInboundDispatchService
 {
@@ -46,7 +54,7 @@ class AgentConnectionInboundDispatchService
             throw new NotFoundException('No inbound for this provider.');
         }
         $inbounds = $inboundAdapter->verifyAndParseDelivery($headers, $rawBody, new DateTime());
-        return $this->dispatchInbounds($provider, $inbounds);
+        return $this->dispatchInbounds($provider, $inbounds, AgentConnectionsConfiguration::SLACK_INBOUND_EVENTS_API);
     }
 
     /**
@@ -66,10 +74,14 @@ class AgentConnectionInboundDispatchService
         if (!$slackAdapter instanceof SlackAgentConnectionAdapter) {
             throw new NotFoundException('No Socket Mode for this provider.');
         }
-        return $this->dispatchInbounds($provider, SlackAgentConnectionAdapter::parsePayload($payload));
+        return $this->dispatchInbounds($provider, SlackAgentConnectionAdapter::parsePayload($payload), AgentConnectionsConfiguration::SLACK_INBOUND_SOCKET_MODE);
     }
 
-    public function dispatchInbounds(string $provider, AgentConnectionInbounds $inbounds): ?string
+    /**
+     * @param string|null $inboundMode how the events arrived (`EVENTS_API`, `SOCKET_MODE`), for the record of a drop
+     * @return string|null the handshake challenge to echo, else null
+     */
+    public function dispatchInbounds(string $provider, AgentConnectionInbounds $inbounds, ?string $inboundMode = null): ?string
     {
         $this->droppedInboundsOfLastDispatch = new AgentConnectionDroppedInbounds();
         foreach ($inbounds as $inbound) {
@@ -77,12 +89,12 @@ class AgentConnectionInboundDispatchService
                 return $inbound->handshakeChallenge;
             }
             if ($inbound->kind === AgentConnectionInbound::KIND_IGNORED) {
-                $this->recordDroppedInbound(AgentConnectionDroppedInbound::ofInbound($provider, AgentConnectionDroppedInbound::REASON_IGNORED, $inbound));
+                $this->recordDroppedInbound($this->buildDroppedInbound($provider, AgentConnectionDroppedInbound::REASON_IGNORED, $inbound, $inboundMode));
                 continue;
             }
             $agentConnection = $this->findSystemConnectionOfInbound($provider, $inbound);
             if (!$agentConnection instanceof AgentConnection) {
-                $this->recordDroppedInbound(AgentConnectionDroppedInbound::ofInbound($provider, AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION, $inbound));
+                $this->recordDroppedInbound($this->buildDroppedInbound($provider, AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION, $inbound, $inboundMode));
                 continue;
             }
             (new AgentConnectionInboundMessage((int)$agentConnection->id, (string)json_encode($inbound->toObject(false))))->dispatch();
@@ -98,8 +110,73 @@ class AgentConnectionInboundDispatchService
 
     protected function recordDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
     {
-        $this->droppedInboundsOfLastDispatch?->add($agentConnectionDroppedInbound);
+        $isReportedAsWarning = $agentConnectionDroppedInbound->isReportedAsWarning();
         $this->logDroppedInbound($agentConnectionDroppedInbound);
+        if ($isReportedAsWarning) {
+            $this->reportDroppedInbound($agentConnectionDroppedInbound);
+        }
+        $this->droppedInboundsOfLastDispatch?->add($agentConnectionDroppedInbound);
+    }
+
+    /**
+     * The drop with what the dispatch knew: how it arrived, the configured inbound mode, both stages, and for
+     * NO_SYSTEM_CONNECTION the keys of the lookup and the workspaces of the stage's system connections
+     */
+    protected function buildDroppedInbound(string $provider, string $reason, AgentConnectionInbound $inbound, ?string $inboundMode): AgentConnectionDroppedInbound
+    {
+        $agentConnectionDroppedInbound = AgentConnectionDroppedInbound::ofInbound($provider, $reason, $inbound);
+        $agentConnectionDroppedInbound->inboundMode = $inboundMode;
+        try {
+            $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
+            $agentConnectionDroppedInbound->stage = $agentConnectionsConfiguration->getCurrentStage();
+            $agentConnectionDroppedInbound->configuredInboundMode = $agentConnectionsConfiguration->getAdapterSettings($provider)->inboundMode;
+            $agentConnectionDroppedInbound->configStage = Config::getStage();
+        } catch (Throwable) {
+            // the record keeps what it has
+        }
+        if ($reason === AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION) {
+            $agentConnectionDroppedInbound->lookupKeys = [
+                'provider=' . $provider,
+                'ownership=' . AgentConnection::OWNERSHIP_AGENT_OWNED,
+                'environment=' . (string)$agentConnectionDroppedInbound->stage,
+                'status!=' . AgentConnection::STATUS_REVOKED,
+                'externalAccountId=' . ($inbound->externalAccountId ?? 'none'),
+            ];
+            try {
+                $agentConnectionDroppedInbound->candidateExternalAccountIds = $this->findSystemConnectionWorkspacesOfStage($provider);
+            } catch (Throwable) {
+                $agentConnectionDroppedInbound->candidateExternalAccountIds = [];
+            }
+        }
+        return $agentConnectionDroppedInbound;
+    }
+
+    /** A drop that may have cost a person's message: the issues log warning and the list of recent drops */
+    protected function reportDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
+    {
+        try {
+            /** @var AgentConnectionDroppedInboundsService $agentConnectionDroppedInboundsService */
+            $agentConnectionDroppedInboundsService = DDDService::instance()->getService(AgentConnectionDroppedInboundsService::class);
+            $agentConnectionDroppedInboundsService->reportDroppedInbound($agentConnectionDroppedInbound);
+        } catch (Throwable) {
+            // a report that cannot be written never stops the dispatch
+        }
+    }
+
+    /**
+     * The workspaces of the system connections of this stage and provider (`none` for a connection without one)
+     *
+     * @return string[]
+     */
+    protected function findSystemConnectionWorkspacesOfStage(string $provider): array
+    {
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        $externalAccountIds = [];
+        foreach ($agentConnectionsService->findOfStage(null, true, $provider)->getElements() as $agentConnection) {
+            $externalAccountIds[] = $agentConnection->externalAccountId ?? 'none';
+        }
+        return $externalAccountIds;
     }
 
     /** One debug line per dropped event: reason, event type, workspace id; never text or user content */

@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Connections\Adapters;
 
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use Throwable;
 
 /**
- * One received event that no worker gets: why, which event type, which workspace. For the log line of the inbound
- * dispatch ({@see describe()}); it carries no message text and no user content.
+ * One received event that no worker gets: why, which event type, which workspace, and what the dispatch looked for. For
+ * the log line of the inbound dispatch ({@see describe()}), the issues log warning and the list of recent drops
+ * (`app:agent:connections:inbound-drops`); it carries no message text and no user content.
+ *
+ * A drop that may have been a person's message ({@see isReportedAsWarning()}) is a WARNING of the issues log and kept in
+ * the list of recent drops; a bot's or the agent's own message, and an event no person writes, stays a debug line.
  */
 class AgentConnectionDroppedInbound extends ValueObject
 {
@@ -22,6 +28,16 @@ class AgentConnectionDroppedInbound extends ValueObject
     /** @var int The longest event type and workspace id a line shows */
     public const int MAXIMUM_NAME_LENGTH = 64;
 
+    /** @var string[] The adapter's reasons whose drop is a WARNING (a person's message may be lost) */
+    public const array REPORTED_IGNORED_REASONS = [
+        AgentConnectionInbound::IGNORED_SUBTYPE,
+        AgentConnectionInbound::IGNORED_NO_USER,
+        AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED,
+    ];
+
+    /** @var string[] The event types whose every other drop is a WARNING too (unless a bot or the agent wrote them) */
+    public const array REPORTED_EVENT_TYPES = ['message', 'app_mention'];
+
     public string $provider = '';
     /** @var string REASON_* */
     public string $reason = '';
@@ -31,6 +47,24 @@ class AgentConnectionDroppedInbound extends ValueObject
     public string $eventType = '';
     /** @var string|null The workspace the event names (Slack team id) */
     public ?string $externalAccountId = null;
+    /** @var string|null The app the delivery was sent to (Slack `api_app_id`) */
+    public ?string $providerAppId = null;
+    /** @var string|null How the event arrived: `EVENTS_API` (the HTTPS route) or `SOCKET_MODE`; null when the caller did not say */
+    public ?string $inboundMode = null;
+    /** @var string|null The inbound mode the configuration of the provider names (`inboundMode` of the adapter) */
+    public ?string $configuredInboundMode = null;
+    /** @var string|null The stage the connections are matched against (`AgentConnectionsConfiguration::getCurrentStage()`) */
+    public ?string $stage = null;
+    /** @var string|null The stage of Core's stage files in this process (`Config::getStage()`); differs when the process reads another variable */
+    public ?string $configStage = null;
+    /** @var string[] The keys the system connection was looked up by (`provider=SLACK`, `environment=prod`, …); empty for an IGNORED event */
+    public array $lookupKeys = [];
+    /** @var string[] NO_SYSTEM_CONNECTION: the workspaces of the system connections of this stage and provider (none = no such connection) */
+    public array $candidateExternalAccountIds = [];
+    /** @var bool A bot or the agent itself wrote the event ({@see AgentConnectionInbound::$isAuthoredByBotOrAgent}) */
+    public bool $isAuthoredByBotOrAgent = false;
+    /** @var DateTime|null When the dispatch dropped it */
+    public ?DateTime $droppedAt = null;
 
     public static function ofInbound(string $provider, string $reason, AgentConnectionInbound $inbound): static
     {
@@ -40,7 +74,123 @@ class AgentConnectionDroppedInbound extends ValueObject
         $agentConnectionDroppedInbound->ignoredReason = $reason === static::REASON_IGNORED ? $inbound->ignoredReason : null;
         $agentConnectionDroppedInbound->eventType = $inbound->providerEventType;
         $agentConnectionDroppedInbound->externalAccountId = $inbound->externalAccountId;
+        $agentConnectionDroppedInbound->providerAppId = $inbound->providerAppId;
+        $agentConnectionDroppedInbound->isAuthoredByBotOrAgent = $inbound->isAuthoredByBotOrAgent;
+        $agentConnectionDroppedInbound->droppedAt = new DateTime();
         return $agentConnectionDroppedInbound;
+    }
+
+    /** The object itself: two equal drops of one delivery are two drops, and the order counts */
+    public function uniqueKey(): string
+    {
+        return static::uniqueKeyStatic((string)spl_object_id($this));
+    }
+
+    /** The provider's event type without its subtype (`message` of `message:message_changed`) */
+    public function getBaseEventType(): string
+    {
+        return explode(':', $this->eventType, 2)[0];
+    }
+
+    /** The subtype the event type carries (`message_changed` of `message:message_changed`), else null */
+    public function getEventSubtype(): ?string
+    {
+        $eventTypeParts = explode(':', $this->eventType, 2);
+        return isset($eventTypeParts[1]) && $eventTypeParts[1] !== '' ? $eventTypeParts[1] : null;
+    }
+
+    /**
+     * Whether the drop may have cost a person's message, so it is a WARNING and kept in the list of recent drops: never
+     * for a bot's or the agent's own message; always for NO_SYSTEM_CONNECTION and for the adapter's reasons
+     * {@see REPORTED_IGNORED_REASONS}; else for a `message` or `app_mention` event.
+     */
+    public function isReportedAsWarning(): bool
+    {
+        if ($this->isAuthoredByBotOrAgent || $this->ignoredReason === AgentConnectionInbound::IGNORED_BOT_MESSAGE) {
+            return false;
+        }
+        if ($this->reason === static::REASON_NO_SYSTEM_CONNECTION) {
+            return true;
+        }
+        if ($this->reason === static::REASON_IGNORED && in_array($this->ignoredReason, static::REPORTED_IGNORED_REASONS, true)) {
+            return true;
+        }
+        return in_array($this->getBaseEventType(), static::REPORTED_EVENT_TYPES, true);
+    }
+
+    /**
+     * What tells two drops apart for the issues log's error group: reason, adapter reason and workspace (never an id of
+     * the moment), so one cause in one workspace is one group
+     */
+    public function buildIssuesGroupKey(): string
+    {
+        return implode('|', [
+            static::toLogName($this->provider),
+            $this->reason,
+            static::toLogName((string)$this->ignoredReason),
+            static::toLogName((string)$this->externalAccountId),
+        ]);
+    }
+
+    /**
+     * The drop as a storage and wire document (the list of recent drops, `--format=json`): names and keys only, never
+     * text or user content
+     *
+     * @return array<string, mixed>
+     */
+    public function toStoredArray(): array
+    {
+        return [
+            'droppedAt' => $this->droppedAt?->format('Y-m-d H:i:s'),
+            'provider' => static::toLogName($this->provider),
+            'reason' => $this->reason,
+            'ignoredReason' => $this->ignoredReason !== null ? static::toLogName($this->ignoredReason) : null,
+            'eventType' => static::toLogName($this->getBaseEventType()),
+            'eventSubtype' => $this->getEventSubtype() !== null ? static::toLogName((string)$this->getEventSubtype()) : null,
+            'externalAccountId' => $this->externalAccountId !== null ? static::toLogName($this->externalAccountId) : null,
+            'providerAppId' => $this->providerAppId !== null ? static::toLogName($this->providerAppId) : null,
+            'inboundMode' => $this->inboundMode,
+            'configuredInboundMode' => $this->configuredInboundMode !== null ? static::toLogName($this->configuredInboundMode) : null,
+            'stage' => $this->stage !== null ? static::toLogName($this->stage) : null,
+            'configStage' => $this->configStage !== null ? static::toLogName($this->configStage) : null,
+            'lookupKeys' => array_values(array_map(static::toLogKey(...), $this->lookupKeys)),
+            'candidateExternalAccountIds' => array_values(array_map(static::toLogName(...), $this->candidateExternalAccountIds)),
+        ];
+    }
+
+    /** @param array<string, mixed> $storedDrop a document of {@see toStoredArray()} */
+    public static function fromStoredArray(array $storedDrop): static
+    {
+        $agentConnectionDroppedInbound = new static();
+        $agentConnectionDroppedInbound->provider = (string)($storedDrop['provider'] ?? '');
+        $agentConnectionDroppedInbound->reason = (string)($storedDrop['reason'] ?? '');
+        $agentConnectionDroppedInbound->ignoredReason = static::readStoredString($storedDrop, 'ignoredReason');
+        $eventSubtype = static::readStoredString($storedDrop, 'eventSubtype');
+        $agentConnectionDroppedInbound->eventType = (string)($storedDrop['eventType'] ?? '') . ($eventSubtype !== null ? ':' . $eventSubtype : '');
+        $agentConnectionDroppedInbound->externalAccountId = static::readStoredString($storedDrop, 'externalAccountId');
+        $agentConnectionDroppedInbound->providerAppId = static::readStoredString($storedDrop, 'providerAppId');
+        $agentConnectionDroppedInbound->inboundMode = static::readStoredString($storedDrop, 'inboundMode');
+        $agentConnectionDroppedInbound->configuredInboundMode = static::readStoredString($storedDrop, 'configuredInboundMode');
+        $agentConnectionDroppedInbound->stage = static::readStoredString($storedDrop, 'stage');
+        $agentConnectionDroppedInbound->configStage = static::readStoredString($storedDrop, 'configStage');
+        $agentConnectionDroppedInbound->lookupKeys = array_values(array_map('strval', is_array($storedDrop['lookupKeys'] ?? null) ? $storedDrop['lookupKeys'] : []));
+        $agentConnectionDroppedInbound->candidateExternalAccountIds = array_values(array_map('strval', is_array($storedDrop['candidateExternalAccountIds'] ?? null) ? $storedDrop['candidateExternalAccountIds'] : []));
+        $droppedAt = static::readStoredString($storedDrop, 'droppedAt');
+        if ($droppedAt !== null) {
+            try {
+                $agentConnectionDroppedInbound->droppedAt = DateTime::fromString($droppedAt);
+            } catch (Throwable) {
+                $agentConnectionDroppedInbound->droppedAt = null;
+            }
+        }
+        return $agentConnectionDroppedInbound;
+    }
+
+    /** @param array<string, mixed> $storedDrop */
+    protected static function readStoredString(array $storedDrop, string $key): ?string
+    {
+        $value = $storedDrop[$key] ?? null;
+        return is_scalar($value) && (string)$value !== '' ? (string)$value : null;
     }
 
     /**
@@ -61,5 +211,11 @@ class AgentConnectionDroppedInbound extends ValueObject
     protected static function toLogName(string $name): string
     {
         return mb_substr((string)preg_replace('/[^A-Za-z0-9_.:\-]/', '', $name), 0, static::MAXIMUM_NAME_LENGTH);
+    }
+
+    /** A lookup key (`environment=prod`, `status!=REVOKED`): like a name, with `=`, `!` and `,` kept */
+    protected static function toLogKey(string $lookupKey): string
+    {
+        return mb_substr((string)preg_replace('/[^A-Za-z0-9_.:\-=!,]/', '', $lookupKey), 0, static::MAXIMUM_NAME_LENGTH * 2);
     }
 }

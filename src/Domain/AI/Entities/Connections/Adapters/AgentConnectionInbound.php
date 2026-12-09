@@ -62,6 +62,13 @@ class AgentConnectionInbound extends ValueObject
     public string $providerEventId = '';
     /** @var string|null The provider's id of the account the event belongs to (Slack team id, the mailbox) */
     public ?string $externalAccountId = null;
+    /** @var string|null The provider's id of the app the delivery was sent to (Slack `api_app_id`): for the log of dropped events */
+    public ?string $providerAppId = null;
+    /**
+     * @var bool The event was written by a bot or by the agent itself (a `bot_id`, the agent's own user id, also on the
+     * message an edit or a deletion names): its drop stays a debug line
+     */
+    public bool $isAuthoredByBotOrAgent = false;
     public ?string $channelId = null;
     /** @var string|null The thread the event belongs to; a new top-level message opens its own (its message id) */
     public ?string $threadId = null;

@@ -104,6 +104,9 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
     /** @var string[] The subtypes of a human message that are read (a broadcast thread reply, a message with files) */
     public const array READ_MESSAGE_SUBTYPES = ['thread_broadcast', 'file_share'];
 
+    /** @var string The event type a dropped delivery is named by when its signed body is no JSON object */
+    public const string UNPARSEABLE_PAYLOAD_TYPE = 'unparseable';
+
     /** @var string[] The channel types whose messages are delivered to the core (public and private channels) */
     public const array READ_CHANNEL_TYPES = ['channel', 'group'];
 
@@ -498,7 +501,11 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $payload = json_decode($rawBody, true);
         }
         if (!is_array($payload)) {
-            return new AgentConnectionInbounds();
+            // a signed body that is no JSON object (or a form without its payload): dropped, but never without a trace
+            $unparseableInbounds = new AgentConnectionInbounds();
+            $unparseableInbound = static::buildIgnoredInbound(static::UNPARSEABLE_PAYLOAD_TYPE, AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED, null);
+            $unparseableInbounds->add($unparseableInbound);
+            return $unparseableInbounds;
         }
         return static::parsePayload($payload, (string)($headers['x-slack-retry-num'] ?? ''));
     }
@@ -552,17 +559,20 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
                 $inbound->approvalToken = $matches[1];
                 $inbound->optionKey = $matches[2];
                 $inbound->providerEventType = $payloadType;
+                $inbound->providerAppId = static::findAppIdOfPayload($payload);
                 $inbounds->add($inbound);
                 $approvalActionCount++;
             }
             if ($approvalActionCount === 0) {
                 $ignoredInbound = static::buildIgnoredInbound($payloadType, AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED, is_string($payload['team']['id'] ?? null) ? $payload['team']['id'] : null);
+                $ignoredInbound->providerAppId = static::findAppIdOfPayload($payload);
                 $inbounds->add($ignoredInbound);
             }
             return $inbounds;
         }
         if ($payloadType !== 'event_callback') {
             $ignoredInbound = static::buildIgnoredInbound($payloadType !== '' ? $payloadType : 'unknown', AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED, is_string($payload['team_id'] ?? null) ? $payload['team_id'] : null);
+            $ignoredInbound->providerAppId = static::findAppIdOfPayload($payload);
             $inbounds->add($ignoredInbound);
             return $inbounds;
         }
@@ -572,6 +582,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $inbound->providerEventId = (string)($payload['event_id'] ?? '');
         $inbound->providerEventType = $eventType;
         $inbound->externalAccountId = $payload['team_id'] ?? null;
+        $inbound->providerAppId = static::findAppIdOfPayload($payload);
         // `channel` is an id, or an object with the id for channel_created, channel_rename and group_rename
         $inbound->channelId = static::readChannelIdOfEvent($event);
         $workspaceChange = static::WORKSPACE_CHANGE_EVENTS[$eventType] ?? null;
@@ -600,6 +611,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             ? 'message:' . $inbound->channelId . ':' . $inbound->messageId
             : (string)($payload['event_id'] ?? '');
         $subtype = isset($event['subtype']) ? (string)$event['subtype'] : null;
+        $inbound->isAuthoredByBotOrAgent = static::isEventAuthoredByBotOrAgent($event, $inbound->agentUserId);
         if (isset($event['bot_id']) || ($subtype !== null && !in_array($subtype, static::READ_MESSAGE_SUBTYPES, true)) || $inbound->externalUserId === null
             || ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId)) {
             $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
@@ -648,6 +660,38 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $inbound->ignoredReason = $ignoredReason;
         $inbound->externalAccountId = $externalAccountId;
         return $inbound;
+    }
+
+    /** The app the delivery was sent to (`api_app_id`), else null */
+    public static function findAppIdOfPayload(array $payload): ?string
+    {
+        $appId = $payload['api_app_id'] ?? null;
+        return is_string($appId) && $appId !== '' ? $appId : null;
+    }
+
+    /**
+     * Whether a bot or the agent itself wrote the message: a `bot_id` or the `bot_message` subtype, the agent's user id
+     * as author, and for an edit or a deletion the same on the message it names (`message`, `previous_message`)
+     */
+    public static function isEventAuthoredByBotOrAgent(array $event, ?string $agentUserId): bool
+    {
+        if (isset($event['bot_id']) || ($event['subtype'] ?? null) === 'bot_message') {
+            return true;
+        }
+        if ($agentUserId !== null && ($event['user'] ?? null) === $agentUserId) {
+            return true;
+        }
+        foreach (['message', 'previous_message'] as $namedMessageKey) {
+            $namedMessage = $event[$namedMessageKey] ?? null;
+            if (!is_array($namedMessage)) {
+                continue;
+            }
+            if (isset($namedMessage['bot_id']) || ($namedMessage['subtype'] ?? null) === 'bot_message'
+                || ($agentUserId !== null && ($namedMessage['user'] ?? null) === $agentUserId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The agent's own user id: the bot authorization of the delivery (Events API and Socket Mode carry it) */

@@ -10,13 +10,19 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionInboundDispatchService;
 
-/** The inbound dispatch without a database or adapters: the workspace's system connection is set by the test, log lines are recorded */
+/**
+ * The inbound dispatch without a database or adapters: the workspace's system connection is set by the test, log lines
+ * and the drops reported as warnings are recorded
+ */
 class RecordingDroppedInboundDispatchService extends AgentConnectionInboundDispatchService
 {
     public ?AgentConnection $systemConnection = null;
 
     /** @var string[] */
     public array $loggedLines = [];
+
+    /** @var AgentConnectionDroppedInbound[] the drops reported as warnings, in their order (a list kept by the test) */
+    public array $reportedDrops = [];
 
     /** Without the adapter lookup (the adapters are off in the test kernel): the payload is parsed by the Slack parser */
     public function acceptSocketModePayload(string $provider, array $payload): ?string
@@ -32,5 +38,16 @@ class RecordingDroppedInboundDispatchService extends AgentConnectionInboundDispa
     protected function logDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
     {
         $this->loggedLines[] = $agentConnectionDroppedInbound->describe();
+    }
+
+    /** Recorded instead of the issues log and the cache */
+    protected function reportDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
+    {
+        $this->reportedDrops[] = $agentConnectionDroppedInbound;
+    }
+
+    protected function findSystemConnectionWorkspacesOfStage(string $provider): array
+    {
+        return $this->systemConnection !== null ? [(string)$this->systemConnection->externalAccountId] : [];
     }
 }
