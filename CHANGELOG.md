@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.41.0
 
 - **Changed defaults (behaviour change for every host that sets nothing):** `viewImages` shows up to 8 pictures per
   call (was 4); a `showFiles` card up to 50 files (was 20); `copyFiles` up to 200 files and empty folders per call (was
