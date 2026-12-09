@@ -69,6 +69,11 @@
   and ddd-agent-browser bring theirs) and a file-states provider (`AgentConversationFileStatesProvider`, ddd-clouddrive
   brings it), decide `AI.conversationFiles.scanStateForEveryReader` (default true), mount the admin routes above
   (`AdminAgentConversationsInspectTrait`) and the web screens, and translate the new web keys.
+- **Hosts: move the companion packages with this release.** `mgamadeus/ddd-agent-sandbox` caps ddd-agents below the
+  next minor (`conflict`), so a host on the sandbox needs its next release, which allows 0.46; `mgamadeus/ddd-clouddrive`,
+  `mgamadeus/ddd-agent-browser` and `mgamadeus/ddd-agent-sandbox` raise their ddd-agents floor to 0.46.0 in their next
+  releases (the recorder and the file-states provider are ports of this version). Update them together
+  (`composer require … -W`); a host that keeps an older companion stays on 0.45.x.
 
 ## 0.45.2
 

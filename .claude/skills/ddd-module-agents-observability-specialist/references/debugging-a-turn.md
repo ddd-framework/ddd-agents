@@ -125,8 +125,9 @@ deadline row, and the older fork-join batches with their member tally. `toLlmMar
 ## File changes of a tool call
 
 A tool that writes files hands each change to `AIConversationFileChangesService` as an `AIConversationFileChangeDraft`
-(`recordFileChange()`, `recordFileChanges()`): source (`SANDBOX`, `CLOUDDRIVE`, `EXTERNAL_DRIVE`), mount, path, change
-type, sizes, hashes, the drive or provider ids and, when the recorder holds them, the two texts. The service writes
+(`recordFileChange()`, `recordFileChanges()`): source (`SANDBOX`, `CLOUDDRIVE`, `EXTERNAL_DRIVE`, `WEB`), mount, path, change
+type (`DOWNLOADED` for a file fetched from the web, with its address, job and role: turn-trace-and-inspect.md,
+section 10a), sizes, hashes, the drive or provider ids and, when the recorder holds them, the two texts. The service writes
 one `AIConversationFileChange` row per change (table `AIConversationFileChanges`), bound to the conversation, its tree
 root and the tool-call row. The texts are compared by `AgentTextDiffService` (line based, unified diff) and never
 stored; credentials in the diff are shortened (`RequestSnapshot::shortenSecretsInText()`).

@@ -90,8 +90,29 @@ release reach a host as a difference between the generated DDL and its database:
 schema diff, and the changelog of the release names each one and whether the code runs before it is applied.
 
 `AIConversationFileChanges` gets three nullable columns for downloaded files (`sourceUrl`, `agentBackgroundJobId`
-with an index, `fileRole`) in the release after 0.45.0. The code runs before that DDL: the columns are probed
-(`AIConversationFileChangeSchemaService`), reads leave them null and writes leave them out until they exist.
+with an index, `fileRole`) in 0.46.0. The code runs before that DDL: the columns are probed
+(`AIConversationFileChangeSchemaService`, rechecked every minute while missing), reads leave them null and writes
+leave them out until they exist, so a download is recorded without address, job and role. Apply it through the schema
+diff of the entities (`DatabaseModelsControllerTrait` or the diff command), on MariaDB and PostgreSQL alike; no data
+migration, no backfill. The statements the diff produces (table name with the host's prefix):
+
+```sql
+-- MariaDB
+ALTER TABLE `AIConversationFileChanges`
+    ADD COLUMN IF NOT EXISTS `sourceUrl` TEXT DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `agentBackgroundJobId` INT DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `fileRole` VARCHAR(32) DEFAULT NULL;
+CREATE INDEX IF NOT EXISTS `idx_agentBackgroundJobId` ON `AIConversationFileChanges` (`agentBackgroundJobId`);
+
+-- PostgreSQL
+ALTER TABLE "AIConversationFileChanges"
+    ADD COLUMN IF NOT EXISTS "sourceUrl" text COLLATE "ddd_ci_ai",
+    ADD COLUMN IF NOT EXISTS "agentBackgroundJobId" integer,
+    ADD COLUMN IF NOT EXISTS "fileRole" varchar(32) COLLATE "ddd_ci_ai";
+CREATE INDEX IF NOT EXISTS "AIConversationFileChanges_idx_agentBackgroundJobId" ON "AIConversationFileChanges" ("agentBackgroundJobId");
+```
+
+The new values `DOWNLOADED` (change type) and `WEB` (source) go into the existing text columns: no DDL.
 
 `agentSpaceId` carries a single-column index on `AgentBackgroundJobs`, `AIConversationWorkedSubjects` and
 `AIConversationFileChanges` since 0.22.2 (reads by space, such as a host's purge of one space).

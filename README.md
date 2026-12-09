@@ -381,7 +381,8 @@ A host adds:
   ([messenger.yaml template](.claude/skills/ddd-module-agents-specialist/templates/messenger.yaml), [examples/workers.yaml](examples/workers.yaml)); the agent now
   has eight transports;
 - `AgentConversationBackgroundJobsTrait` on its chat controller (`POST /{aiConversationId}/backgroundJobs/{agentBackgroundJobId}/stop`,
-  the owner's stop of one job); the admin inspect trait answers `GET /{aiConversationId}/backgroundJobs`;
+  the owner's stop of one job); the admin inspect trait answers `GET /{aiConversationId}/backgroundJobs`
+  and, since 0.46.0, `GET /{aiConversationId}/runs` (every run of a background-job tool, detached or ended in its step);
 - the cron line of `app:agent:reap`, whose background pass recovers lost checks, outcomes left lying, jobs past their
   deadline and lost reports.
 

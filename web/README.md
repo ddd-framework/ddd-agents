@@ -1109,13 +1109,77 @@ reading `ScheduleOrderApprovalWidgetOptions` on every render) and `RegisterSched
 options of `registerScheduleOrderApprovalWidget`, the same type).
 
 **Background jobs of a conversation.** `AgentConversationDetailScreen` has the tab `backgroundJobs`
-(`AGENT_CONVERSATION_DETAIL_TABS`): the jobs of the conversation's tree, newest first, with every stored field — state
+(`AGENT_CONVERSATION_DETAIL_TABS`). With the runs read of the server (since 0.46.0, `useRunsQuery`, section "The
+conversation's workspace, rounds and runs") it lists the runs: every call of a background-job tool, detached into its
+job or ended in its step, with the timeline above. Without that read it lists the jobs of the conversation's tree, newest first, with every stored field — state
 (`AGENT_BACKGROUND_JOB_STATE`, context `AGENT_BACKGROUND_JOB_STATE_CONTEXT`), delivery, live status, deadline, checks,
 how the end was reported (`AGENT_BACKGROUND_JOB_REPORT_KIND_LABELS`, context `AGENT_BACKGROUND_JOB_REPORT_CONTEXT`) and
 the outcome (`AgentInspectBackgroundJobOutcome`). It reads `useBackgroundJobsQuery` of `createAgentInspectApi` on
 `GET <prefix>/{conversationId}/backgroundJobs` (`AgentInspectBackgroundJobsResponse`, mapped by
 `mapAgentInspectBackgroundJobs` to `AgentInspectBackgroundJob`; empty at the trace level RESULT);
 `createStaticAgentInspectApi` answers it from `backgroundJobs`.
+
+### The conversation's workspace, rounds and runs (`/admin`, since 0.46.0)
+
+The conversation detail shows what the agent did as data, read from the tool calls' outcomes
+(`ConversationToolCallOutcome`, the server's `ToolCallOutcome`), never from a narrator call: a summary per round, a
+sentence per step, the live strip of the running round, the tab "Workspace" (tab key `files`) with every file of the
+conversation, downloads included, and the runs in the tab `backgroundJobs`. The URL keeps the filters (`round`,
+`fileStep`, `job` in `AGENT_CONVERSATION_DETAIL_KEYS`).
+
+**Reads.** `createAgentInspectApi` injects two optional queries: `useWorkspaceFilesQuery` on
+`GET <prefix>/{conversationId}/workspaceFiles` (`AgentInspectWorkspaceFilesArg`: `turnNumber`, `changeTypes`, `states`,
+`onlyPosted`, `onlyShown`, `agentBackgroundJobId`, `stepId`, `limit`, `offset`; answer
+`AgentInspectWorkspaceFilesResponse`, mapped by `mapAgentInspectWorkspace` to `AgentInspectWorkspace`: the files
+(`AgentInspectWorkspaceFile` with round, step, folder, state, shown and posted), the totals and state counts, the
+counts per round (`AgentInspectRoundCount`, `mapAgentInspectRoundCounts`), the files the calls did not store
+(`AgentInspectMissingFile`) and the outcome of each step of the page (`AgentInspectStepOutcome`)) and `useRunsQuery` on
+`GET <prefix>/{conversationId}/runs` (`AgentInspectRunsArg`: `turnNumber`; answer `AgentInspectRunsResponse`, mapped by
+`mapAgentInspectRuns` to `AgentInspectRuns`, each run an `AgentInspectRun`). A host whose server has neither route
+leaves them out: the tab "Workspace" shows the recorded file changes, the tab of the jobs the jobs.
+`createStaticAgentInspectApi` answers them from `workspaceFiles` and `runs`. The file states are
+`AGENT_INSPECT_FILE_STATES` (`AgentInspectFileState`: `RELEASED`, `PENDING_SCAN`, `BLOCKED`, `QUARANTINED`, `MISSING`).
+
+**Props of the screen.** `buildDriveFileHref(file: AgentInspectDriveFileReference)` builds the link "Open in the file
+storage" of a file (drive space, node, path); it is asked only for a file the reader may see in the drive, without it
+the tab shows no link. `headTileWithTaskPlan` (`AgentInspectHeadTileWithTaskPlan`: `PLAN`, the default, or `FILES`)
+picks the fourth tile of the head when the conversation has a task plan. A tab filtered from elsewhere is an
+`AgentInspectTabFilter` on an `AgentInspectFilteredTab` (`files`, `backgroundJobs`, `requests`, `conversation`).
+
+**Parts** (each usable on its own inside the screen's scope):
+
+| Export | What |
+|---|---|
+| `RoundSummary` / `NotableIssueChip` / `describeRoundNow()` / `initialsOfName()` | the summary above a round: who asked where, the outcome badge (`AGENT_TURN_OUTCOME_STATE`), duration, cost, answer start, links into the tabs filtered on the round, notable issues as chips (each jumps to its place) / one chip / "step 7 captures the page example.com/fi-fi" for the running round / the avatar's initials |
+| `LiveRoundStrip` | the strip of the running round on every tab: the phase each call reported with time and limit, what it waits for, step count, the task plan's current item, files in the scan, the round's buttons; read from the reader's activity. `LiveRoundFactsContext` / `useLiveRoundFacts()` hand its facts to the round's summary |
+| `WorkspacePanel` / `groupWorkspaceFiles()` / `buildStepOutcomeMap()` / `AGENT_FILE_STATE` / `AGENT_FILE_STATE_CONTEXT` | the tab "Workspace": files by round and step (or by folder) with group heads worded from the step's outcome, filters, state split, the picked file with preview, diff and the host's link, a sheet on a phone / the grouping / the outcomes of a loaded trace by step id / the state badges and their text context |
+| `RoundFilter` / `ROUND_FILTER_MAX_CHIPS` / `filterChipClassName()` | "All rounds" and a chip per round with its count; a select from six rounds on / the chip limit (5) / the class of a filter chip |
+| `RunsTimeline` / `layoutRunsTimeline()` / `RunsTimelineLayout` / `RunsTimelineBar` | the runs on one axis: each call's foreground (inside, then over its detach window) and its job in the background; a bar opens its step / the pure layout (null without a run with a start) |
+| `AgentRunStateFilter` / `isRunRunning()` / `hasRunHint()` | the runs' state filter (`ALL`, `RUNNING`, `FINISHED`, `WITH_HINT`) / a run still runs / a run has an outcome other than done, an issue, a note or a wait over its window |
+| `StepOutcomeFacts` / `OutcomePhaseTimeline` / `OutcomeFileList` / `DetachWaitBar` | the open step: order, result, hints, wait, where it ran / the phases with time and limit / the files an outcome names (the rest counted) / the wait against the detach window and the job that ran on |
+| `ChatDeliveryLine` | under an answer of a chat conversation: posted where and when, the jump to the post for a member of the channel, or not posted (`ConversationTraceChatDelivery`) |
+| `convertChatLinkMarkup()` / `convertChatLinkMarkupToPlain()` / `hasChatLinkMarkup()` | Slack's link and mention markup as markdown / as plain text / whether a text holds it |
+| `useIsNarrowScreen()` / `NARROW_SCREEN_MAX_WIDTH_PX` | the screen is a phone (below 640 px) / 639 |
+
+**Words of the outcomes** (pure, `outcome-words.ts`). A tool reports keys, the view words them through the admin UI's
+`t` (`OutcomeTranslate`): a tool's own text under its raw key wins, else the package's English defaults
+(`AGENT_OUTCOME_ACTION_TEXTS`, `AGENT_OUTCOME_UNIT_TEXTS`, `AGENT_OUTCOME_NOTE_TEXTS`, `AGENT_OUTCOME_FACT_TEXTS`,
+`AGENT_OUTCOME_PHASE_TEXTS`, `AGENT_OUTCOME_REASON_LABELS`), else the key in words (`wordsOfOutcomeKey()`).
+`composeOutcomeSentence()` writes a step's line ("Saved the page example.com · 2 files · Logo not found") from
+`describeOutcomeAction()`, `describeOutcomeCount()` and `describeOutcomeIssue()`; `describeOutcomeNote()`,
+`describeOutcomePhase()`, `describeNotableIssue()` / `describeNotableIssueShort()` (the chip), `formatByteSize()`.
+`AGENT_OUTCOME_STATUS` is the chip of a status other than `DONE`. `foldRepeatedSteps()` folds identical calls in a row
+into one row with `repeatCount` (`AgentInspectStepWithRepeats`); `readDetachWait()` reads a step's `DetachWait`
+(foreground against the detach window). New texts in the contexts `agent-outcome-*`, `agent-step-outcome`,
+`agent-round`, `agent-round-outcome`, `agent-round-filter`, `agent-notable-issue`, `agent-live-strip`,
+`agent-workspace`, `agent-workspace-filter`, `agent-file-state`, `agent-runs-timeline`, `agent-run`, `agent-run-filter`,
+`agent-step-wait`, `agent-chat-delivery` (`i18n-keys.json`); they say "the agent", the host names it.
+
+**Rights.** Everyone who may read the conversation sees names and sources of its files; a file outside the reader's
+drive rights comes without drive node, space, versions and diff preview (no preview, no link, no download), and with
+its scan state only while the server's `AI.conversationFiles.scanStateForEveryReader` is on. A reader at the trace
+level RESULT gets both reads empty. Server side: skill `ddd-module-agents-observability-specialist`,
+turn-trace-and-inspect, section 10a.
 
 ### The connections without the screens (`/admin/connections-api`, `/connections/pure`)
 

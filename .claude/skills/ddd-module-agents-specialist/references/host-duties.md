@@ -358,6 +358,12 @@ The package ships no React component for the two widgets (the npm package render
 
 ## The optional duties
 
+- **The conversation's files and runs in the inspection (0.46.0).** Run the additive DDL of `AIConversationFileChanges`
+  (three columns, one index: tables-and-persisted-names.md; the code runs before it), register the drive package's
+  `AgentConversationFilesRecorder` and `AgentConversationFileStatesProvider` (ddd-clouddrive brings both, ddd-agent-browser
+  a recorder; without a provider no file has a scan state), decide `AI.conversationFiles.scanStateForEveryReader`
+  (config-map.md), and mount the web screens. The routes `…/{id}/workspaceFiles` and `…/{id}/runs` come with
+  `AdminAgentConversationsInspectTrait`; nothing else is needed for the outcomes and the round summaries.
 - **Child processes for parallel tool calls.** The package ships the child's command (`app:agent:execute-tool-call`);
   the host's `config/app/AI/agentToolCallChildProcess.php` names its console script. The contract (arguments, lease,
   exit codes) is in the file's docblock and in `ddd-module-agents-tools-specialist`.
