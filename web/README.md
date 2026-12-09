@@ -638,7 +638,7 @@ the canvas closes an open sheet. Its foot hides while the keyboard is up. Roles:
 `agent-sheet` (with `data-sheet` = `history`, `search`, `details`, `team`, `attach`, `canvas-more` or the host's word),
 `agent-sheet-close`, `agent-sheet-grabber`.
 
-`MiddleEllipsisText` (`middleEllipsisPartsOf`) is the one-line name cut in the middle the rows and the canvas use.
+`MiddleEllipsisText` (`middleEllipsisPartsOf`) is the one-line name cut in the middle the rows and the canvas use; whitespace at the cut stays as one non-breaking space ("Events & flyers" never reads "Events& flyers").
 
 Adoption: set `phoneLayout: {}` in the environment; render the history and the search with `AgentWindowSidePanel`
 (`kind`, `foot`), the details with `AgentSidePaneSheet`, and the host's own "…" sheet with `AgentSheet`; a canvas body
