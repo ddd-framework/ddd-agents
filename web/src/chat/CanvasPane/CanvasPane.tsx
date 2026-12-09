@@ -207,8 +207,8 @@ export const CanvasPane = ({ messages, boxed = false, label = null }: CanvasPane
               className={classes.phoneRoundControl}
               aria-label={primaryIconAction.label}
               title={primaryIconAction.label}
-              disabled={primaryIconAction.isDisabled}
-              onClick={primaryIconAction.onClick}
+              disabled={primaryIconAction.disabled}
+              onClick={primaryIconAction.onSelect}
               data-testid={primaryIconAction.testId}
               data-canvas-primary-icon-action=""
             >

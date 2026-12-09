@@ -4,11 +4,12 @@
 
 - **Added (web): one icon button of the canvas body beside "…" on the phone canvas's top row.**
   `useCanvasActions(actions, { primaryIconAction })` takes an optional `CanvasPrimaryIconAction` (`icon`, `label`,
-  `onClick`, `testId`, `isDisabled?`; new types `CanvasPrimaryIconAction` and `CanvasActionsOptions` in `/renderer`).
+  `onSelect`, `testId`, `disabled?`; new types `CanvasPrimaryIconAction` and `CanvasActionsOptions` in `/renderer`).
   It is drawn as the same 40 px round control as "…" (44 px target), named and titled by `label`, with
   `data-testid` = `testId` and `data-canvas-primary-icon-action`. Wider windows draw nothing new. The new member
   `CanvasHeadReport.setPrimaryIconAction` is optional, so a host's own `CanvasHeadContext` provider keeps compiling;
-  callers of `useCanvasActions(actions)` are unchanged.
+  callers of `useCanvasActions(actions)` are unchanged. The shape follows `CanvasAction`: a host passes `onSelect` and
+  `disabled` (not `onClick` / `isDisabled`).
 
 ## 0.41.1
 

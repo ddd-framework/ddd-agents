@@ -20,10 +20,10 @@ export interface CanvasPrimaryIconAction {
   icon: ReactNode;
   /** The accessible name and tooltip: the host's or the package's translated text. */
   label: string;
-  onClick: () => void;
+  onSelect: () => void;
   /** The button's `data-testid`. */
   testId: string;
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 /** What `useCanvasActions` takes beside the actions. */

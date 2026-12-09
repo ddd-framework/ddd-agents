@@ -16,7 +16,7 @@ const ACTIONS: readonly CanvasAction[] = [{ id: "upload", label: "Upload", onSel
 const SEARCH_ICON_ACTION: CanvasPrimaryIconAction = {
   icon: <svg />,
   label: "Search",
-  onClick: () => {},
+  onSelect: () => {},
   testId: "example-canvas-search",
 };
 

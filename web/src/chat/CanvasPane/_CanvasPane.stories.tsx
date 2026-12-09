@@ -57,9 +57,9 @@ const StoryFolderBody = () => {
     () => ({
       icon: <Icon name="search" pixelSize={18} />,
       label: "Search",
-      onClick: () => setSearchOpen(true),
+      onSelect: () => setSearchOpen(true),
       testId: "example-canvas-search",
-      isDisabled: isSearchDisabled,
+      disabled: isSearchDisabled,
     }),
     [isSearchDisabled],
   );

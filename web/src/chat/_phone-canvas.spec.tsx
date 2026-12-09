@@ -28,7 +28,7 @@ const search = vi.fn();
 const SEARCH_ICON_ACTION: CanvasPrimaryIconAction = {
   icon: <svg data-testid="example-search-glyph" />,
   label: "Search",
-  onClick: search,
+  onSelect: search,
   testId: "example-canvas-search",
 };
 
@@ -165,7 +165,7 @@ describe("the canvas on a phone", () => {
   });
 
   test("a disabled icon button does not call its action", async () => {
-    primaryIconActionOfTheBody = { ...SEARCH_ICON_ACTION, isDisabled: true };
+    primaryIconActionOfTheBody = { ...SEARCH_ICON_ACTION, disabled: true };
     await renderPhoneCanvas();
     const iconButton = screen.getByTestId("example-canvas-search") as HTMLButtonElement;
     expect(iconButton.disabled).toBe(true);

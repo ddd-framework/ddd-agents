@@ -641,8 +641,8 @@ the canvas closes an open sheet. Its foot hides while the keyboard is up. Roles:
 `MiddleEllipsisText` (`middleEllipsisPartsOf`) is the one-line name cut in the middle the rows and the canvas use; whitespace at the cut stays as one non-breaking space ("Events & flyers" never reads "Events& flyers").
 
 The canvas's top row has room for one icon button of the body beside "…" (a magnifier for "Search"):
-`useCanvasActions(actions, { primaryIconAction })` with a `CanvasPrimaryIconAction` (`icon`, `label`, `onClick`,
-`testId`, `isDisabled?`; `CanvasActionsOptions`, both from `/renderer`). It is the same 40 px round control as "…" and
+`useCanvasActions(actions, { primaryIconAction })` with a `CanvasPrimaryIconAction` (`icon`, `label`, `onSelect`,
+`testId`, `disabled?`; `CanvasActionsOptions`, both from `/renderer`). It is the same 40 px round control as "…" and
 back, in a 44 px target, between the title and "…" (at the row's end when there is no "…"); `label` is its accessible
 name and tooltip (pass translated text), the icon is hidden from assistive technology, `testId` is its `data-testid`,
 and it carries `data-canvas-primary-icon-action`. It is no action of the thumb's bar and no row of the "…" sheet. Pass
@@ -652,7 +652,7 @@ is optional, so a host's own `CanvasHeadContext` provider (a spec's) keeps compi
 
 ```tsx
 const searchAction = useMemo<CanvasPrimaryIconAction>(
-  () => ({ icon: <SearchGlyph />, label: t("Search"), onClick: openSearch, testId: "my-canvas-search" }),
+  () => ({ icon: <SearchGlyph />, label: t("Search"), onSelect: openSearch, testId: "my-canvas-search" }),
   [openSearch],
 );
 useCanvasActions(actions, { primaryIconAction: isSelecting ? null : searchAction });
