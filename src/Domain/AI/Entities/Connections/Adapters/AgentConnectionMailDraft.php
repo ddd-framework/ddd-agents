@@ -123,11 +123,11 @@ class AgentConnectionMailDraft extends ValueObject
             $lines[] = '';
             $lines[] = 'Forwarded below: ' . mb_substr(str_replace("\n", ' ', trim($this->quotedText)), 0, 200);
         }
-        $attachedFiles = $this->attachments?->getAttachedFiles() ?? [];
-        if ($attachedFiles !== []) {
+        $attachedFiles = $this->attachments?->getAttachedFiles();
+        if ($attachedFiles !== null && $attachedFiles->count() > 0) {
             $lines[] = '';
-            $lines[] = 'Attachments (' . count($attachedFiles) . '):';
-            foreach ($attachedFiles as $attachment) {
+            $lines[] = 'Attachments (' . $attachedFiles->count() . '):';
+            foreach ($attachedFiles->getElements() as $attachment) {
                 $lines[] = '- ' . $attachment->describeForApproval();
             }
         }

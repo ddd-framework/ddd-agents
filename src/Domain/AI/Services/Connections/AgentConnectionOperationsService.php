@@ -1741,7 +1741,7 @@ class AgentConnectionOperationsService
             $requiredParts[] = static::normalizeShownText((string)$recipient);
         }
         // a mail with files: the text must name every file it carries (since 0.43.0)
-        foreach ($mailDraft->attachments?->getAttachedFiles() ?? [] as $draftAttachment) {
+        foreach ($mailDraft->attachments?->getAttachedFiles()?->getElements() ?? [] as $draftAttachment) {
             $requiredParts[] = static::normalizeShownText($draftAttachment->fileName);
         }
         $shownContentMessageIndex = null;

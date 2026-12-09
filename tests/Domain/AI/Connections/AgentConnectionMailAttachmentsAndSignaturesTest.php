@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailUploads;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignature;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureChange;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesign;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesigns;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailSignatureChangeConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailSignatureDesignConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailSignatureProposalConversationWidget;
@@ -142,23 +143,21 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
             $sentMails->add($sentMail);
         }
         $composedByAgent = self::buildMailMessage('s4', '2026-12-09T10:00:00+01:00');
-        $composedByAgent->bodyText = "ok\n
--- 
-Agent";
+        $composedByAgent->bodyText = "ok\n\n-- \nAgent";
         $composedByAgent->isComposedByAgent = true;
         $sentMails->add($composedByAgent);
 
         $variants = AgentConnectionMailSignatureService::deriveVariants($sentMails);
 
-        self::assertCount(2, $variants, 'the agent\'s own mail is left out');
+        self::assertSame(2, $variants->count(), 'the agent\'s own mail is left out');
         $proposedVariants = [];
-        foreach ($variants as $variant) {
+        foreach ($variants->getElements() as $variant) {
             if ($variant->isProposed) {
                 $proposedVariants[] = $variant;
             }
         }
         self::assertCount(1, $proposedVariants);
-        self::assertSame(['Anna Beispiel', 'Example GmbH', '+49 89 123'], $proposedVariants[0]->lines, 'carried by two mails');
+        self::assertSame(['Anna Beispiel', 'Example GmbH', '+49 89 123'], $variants->findProposed()?->lines, 'carried by two mails');
     }
 
     public function testALayoutKeepsItsAccentReadableAndEscapesTheLines(): void
@@ -219,7 +218,7 @@ Agent";
         self::assertArrayHasKey('readAt', $proposalFields);
 
         $design = AgentConnectionMailSignatureService::buildDesign(AgentConnectionMailSignatureDesign::LAYOUT_PLAIN, ['Anna <B>'], null);
-        $designFields = self::readBlockFields(MailSignatureDesignConversationWidget::forDesigns($agentConnection, 'anna@example.org', [$design])->buildWidgetBlock());
+        $designFields = self::readBlockFields(MailSignatureDesignConversationWidget::forDesigns($agentConnection, 'anna@example.org', self::buildDesigns($design))->buildWidgetBlock());
         self::assertSame('A', $designFields['designs'][0]['label']);
         self::assertStringContainsString('Anna &lt;B&gt;', $designFields['designs'][0]['html']);
 
@@ -240,6 +239,13 @@ Agent";
     }
 
     /** The JSON fields of a widget fence block. */
+    protected static function buildDesigns(AgentConnectionMailSignatureDesign $design): AgentConnectionMailSignatureDesigns
+    {
+        $designs = new AgentConnectionMailSignatureDesigns();
+        $designs->add($design);
+        return $designs;
+    }
+
     protected static function readBlockFields(string $widgetBlock): array
     {
         $json = trim(preg_replace('/^```widget\s*|```\s*$/', '', trim($widgetBlock)));

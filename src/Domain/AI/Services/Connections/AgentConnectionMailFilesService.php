@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\Common\Entities\Files\Sources\FileAudience;
 use DDD\Domain\Common\Entities\Files\Sources\FileFlowTarget;
 use DDD\Infrastructure\Libs\Config;
@@ -26,8 +27,9 @@ use DDD\Infrastructure\Services\Service;
  * the logo of a signature). Since 0.43.0.
  *
  * - Resolve at the tool call through the shared resolver ({@see AgentConnectionOutgoingFilesService}, the same
- *   references and refusal lines as a chat post): at most {@see MAXIMUM_FILES} files, each under the attachment cap,
- *   all together under `mailFilesMaxBytes` (Gmail: 25 MB). The draft keeps their facts
+ *   references and refusal lines as a chat post): at most {@see getMaximumFiles()} files, each under the attachment
+ *   cap, all together under {@see getMaxTotalBytes()} (host settings `AI.agentConnections.operationLimits.mailMaxFiles`
+ *   and `mailFilesMaxBytes`, the constants their defaults; Gmail takes 25 MB). The draft keeps their facts
  *   ({@see AgentConnectionMailDraftAttachment}: name, type, size, sha256, origin), so the step's content hash covers
  *   them and the consent names them.
  * - The flow rule's target is the store `mail` ({@see buildFileFlowTargetOfMail()}): SHARED when a recipient is outside
@@ -39,8 +41,11 @@ use DDD\Infrastructure\Services\Service;
  */
 class AgentConnectionMailFilesService extends Service
 {
-    /** @var int The most files of one mail */
+    /** @var int The most files of one mail when `operationLimits.mailMaxFiles` is not set */
     public const int MAXIMUM_FILES = 10;
+
+    /** @var int The most bytes of all files of one mail when `operationLimits.mailFilesMaxBytes` is not set (Gmail's 25 MB) */
+    public const int MAXIMUM_TOTAL_BYTES = 26214400;
 
     /** @var string The store name of a mail as a target of the flow rule */
     public const string FILE_FLOW_STORE_NAME = 'mail';
@@ -66,8 +71,10 @@ class AgentConnectionMailFilesService extends Service
             return;
         }
         $mailDraft->attachments ??= new AgentConnectionMailDraftAttachments();
-        if (count($mailDraft->attachments->getAttachedFiles()) + count($fileArguments) > static::MAXIMUM_FILES && $origin !== AgentConnectionMailDraftAttachment::ORIGIN_SIGNATURE) {
-            throw new AgentConnectionRefusedException(sprintf('One mail takes at most %d files; %d were named. %s', static::MAXIMUM_FILES, count($mailDraft->attachments->getAttachedFiles()) + count($fileArguments), static::SHARE_INSTEAD_HINT));
+        $maximumFiles = $this->getMaximumFiles();
+        $namedFileCount = $mailDraft->attachments->getAttachedFiles()->count() + count($fileArguments);
+        if ($namedFileCount > $maximumFiles && $origin !== AgentConnectionMailDraftAttachment::ORIGIN_SIGNATURE) {
+            throw new AgentConnectionRefusedException(sprintf('One mail takes at most %d files; %d were named. %s', $maximumFiles, $namedFileCount, static::SHARE_INSTEAD_HINT));
         }
         $fileFlowTarget = $this->buildFileFlowTargetOfMail($agentConnection, $mailDraft);
         $outgoingFilesService = $this->getOutgoingFilesService();
@@ -184,9 +191,16 @@ class AgentConnectionMailFilesService extends Service
         return true;
     }
 
+    /** The most files of one mail: `AI.agentConnections.operationLimits.mailMaxFiles` */
+    public function getMaximumFiles(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::MAIL_MAX_FILES, static::MAXIMUM_FILES);
+    }
+
+    /** The most bytes of all files of one mail together: `AI.agentConnections.operationLimits.mailFilesMaxBytes` */
     public function getMaxTotalBytes(): int
     {
-        return AgentConnectionsConfiguration::current()->getMailFilesMaxBytes();
+        return AgentLimitSettings::readInt(AgentLimitSettings::MAIL_FILES_MAX_BYTES, static::MAXIMUM_TOTAL_BYTES);
     }
 
     protected function getOutgoingFilesService(): AgentConnectionOutgoingFilesService

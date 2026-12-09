@@ -55,6 +55,15 @@ class AgentLimitSettings
     /** @var string Bytes of one IMAP message the mail reader fetches (default 10 MB, at most 50 MB) */
     public const string IMAP_MESSAGE_MAX_BYTES = 'AI.agentConnections.operationLimits.imapMessageMaxBytes';
 
+    /** @var string Files of one outgoing mail (`draftMail` / `sendMail` `files` and a forwarded mail's files, default 10) */
+    public const string MAIL_MAX_FILES = 'AI.agentConnections.operationLimits.mailMaxFiles';
+
+    /** @var string Bytes of all files of one outgoing mail together, as their sources state them (default 25 MB, Gmail's limit) */
+    public const string MAIL_FILES_MAX_BYTES = 'AI.agentConnections.operationLimits.mailFilesMaxBytes';
+
+    /** @var string Sent mails `deriveMailSignature` reads (default 40, 5 … 100) */
+    public const string MAIL_SIGNATURE_DERIVATION_MAIL_COUNT = 'AI.agentConnections.operationLimits.mailSignatureDerivationMailCount';
+
     /** @var string Files of one Slack message that are taken (default 10); every further file is reported, never silent */
     public const string SLACK_MAX_FILES_PER_MESSAGE = 'AI.agentConnections.operationLimits.slackMaxFilesPerMessage';
 

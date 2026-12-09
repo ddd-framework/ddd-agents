@@ -103,6 +103,12 @@ return [
         'chatPostMaxTotalBytes' => 104_857_600,
         // bytes of one IMAP message the mail reader fetches (attachments beyond are cut; 64 KB … 50 MB)
         'imapMessageMaxBytes' => 10_485_760,
+        // files of one outgoing mail (draftMail / sendMail files and a forwarded mail's files)
+        'mailMaxFiles' => 10,
+        // bytes of all files of one outgoing mail together, as their sources state them (Gmail takes 25 MB)
+        'mailFilesMaxBytes' => 26_214_400,
+        // sent mails deriveMailSignature reads (5 … 100)
+        'mailSignatureDerivationMailCount' => 40,
         // files of one Slack message that are taken; every further file is a WARNING of the issues log
         'slackMaxFilesPerMessage' => 10,
         // files one batch copy into or within a connected drive takes

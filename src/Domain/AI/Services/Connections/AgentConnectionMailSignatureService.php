@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesign;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureEvidence;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatures;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariant;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariants;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersion;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersions;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
@@ -165,9 +166,8 @@ class AgentConnectionMailSignatureService extends Service
      * first. A mail the package composed is left out. The proposed variant is the newest one carried by at least two
      * mails, else the newest one; every variant names its differences to it. Pure apart from the clock.
      *
-     * @return AgentConnectionMailSignatureVariant[]
      */
-    public static function deriveVariants(AgentConnectionMailMessages $sentMails, ?string $address = null): array
+    public static function deriveVariants(AgentConnectionMailMessages $sentMails, ?string $address = null): AgentConnectionMailSignatureVariants
     {
         $address = $address !== null ? mb_strtolower(trim($address)) : null;
         $mailsRead = 0;
@@ -229,7 +229,11 @@ class AgentConnectionMailSignatureService extends Service
                 $variant->differencesToProposed = $variant === $proposedVariant ? [] : static::describeLineDifferences($proposedVariant->lines, $variant->lines);
             }
         }
-        return $variants;
+        $agentConnectionMailSignatureVariants = new AgentConnectionMailSignatureVariants();
+        foreach ($variants as $variant) {
+            $agentConnectionMailSignatureVariants->add($variant);
+        }
+        return $agentConnectionMailSignatureVariants;
     }
 
     /** Newest last use first; a variant without a date last */

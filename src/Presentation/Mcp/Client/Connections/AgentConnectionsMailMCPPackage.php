@@ -42,9 +42,9 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignature;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureChange;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesign;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariant;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariants;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersion;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Services\Connections\AgentConnectionMailFilesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionMailSignatureService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOutgoingFilesService;
@@ -391,18 +391,17 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         $responseDto = $this->newSignatureResponse($agentConnection, $requestDto->address, $callProvenance, 'deriveMailSignature');
         $variants = $this->deriveVariantsOfCall($agentConnection, $responseDto->address, $callProvenance, 'deriveMailSignature', $requestDto->maximumMails);
         $responseDto->variants = $variants;
-        foreach ($variants as $variant) {
-            if ($variant->isProposed) {
-                $responseDto->notFound = AgentConnectionMailSignatureService::findMissingParts($variant->lines);
-            }
+        $proposedVariant = $variants->findProposed();
+        if ($proposedVariant !== null) {
+            $responseDto->notFound = AgentConnectionMailSignatureService::findMissingParts($proposedVariant->lines);
         }
-        $responseDto->note = $variants === []
+        $responseDto->note = $variants->count() === 0
             ? 'No closing block was found in the sent mails the owner wrote from ' . $responseDto->address . '.'
-            : count($variants) . ' variant(s) found in ' . $variants[0]->evidence->mailsRead . ' sent mail(s) the owner wrote.';
+            : $variants->count() . ' variant(s) found in ' . $variants->first()?->evidence->mailsRead . ' sent mail(s) the owner wrote.';
         $responseDto->addPlatformNoteLine(static::SIGNATURE_DERIVED_NOTE);
         // the owner sees the proposal with its evidence (attended runs, once per owner message and address)
         $proposalWidget = MailSignatureProposalConversationWidget::forDerivation($agentConnection, $responseDto->address, $variants, $responseDto->notFound, $responseDto->providerSignatureText, $responseDto->currentSignatureText);
-        if ($variants !== [] && $this->showMailWidget($callProvenance, $proposalWidget, ['connectionId' => (int)$agentConnection->id, 'address' => $responseDto->address])) {
+        if ($variants->count() > 0 && $this->showMailWidget($callProvenance, $proposalWidget, ['connectionId' => (int)$agentConnection->id, 'address' => $responseDto->address])) {
             $responseDto->addPlatformNoteLine(static::SIGNATURE_PROPOSAL_SHOWN);
         }
         return $responseDto;
@@ -435,12 +434,12 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
             if ($logoSource !== null && $requestDto->logoPublicUrl === null) {
                 $design->notes[] = 'Stored in Gmail, this signature has no logo (Gmail needs a public picture address, logoPublicUrl); the agent\'s own mails embed it.';
             }
-            $responseDto->designs[] = $design;
+            $responseDto->designs->add($design);
         }
-        $responseDto->note = count($responseDto->designs) . ' design(s); nothing was stored. setMailSignature sets one after the owner\'s yes.';
+        $responseDto->note = $responseDto->designs->count() . ' design(s); nothing was stored. setMailSignature sets one after the owner\'s yes.';
         // the owner sees the variants light, dark and as text
         $designWidget = MailSignatureDesignConversationWidget::forDesigns($agentConnection, $responseDto->address, $responseDto->designs);
-        if ($responseDto->designs !== [] && $this->showMailWidget($callProvenance, $designWidget, ['connectionId' => (int)$agentConnection->id, 'address' => $responseDto->address, 'designCount' => count($responseDto->designs)])) {
+        if ($responseDto->designs->count() > 0 && $this->showMailWidget($callProvenance, $designWidget, ['connectionId' => (int)$agentConnection->id, 'address' => $responseDto->address, 'designCount' => $responseDto->designs->count()])) {
             $responseDto->addPlatformNoteLine(static::SIGNATURE_DESIGNS_SHOWN);
         }
         return $responseDto;
@@ -513,6 +512,15 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         return $responseDto;
     }
 
+    /** @var int The sent mails a derivation reads when `operationLimits.mailSignatureDerivationMailCount` is not set */
+    public const int SIGNATURE_DERIVATION_DEFAULT_MAILS = 40;
+
+    /** @var int The fewest sent mails a derivation reads */
+    public const int SIGNATURE_DERIVATION_MINIMUM_MAILS = 5;
+
+    /** @var int The most sent mails a derivation reads (one provider page) */
+    public const int SIGNATURE_DERIVATION_MAXIMUM_MAILS = 100;
+
     /** @var string The platform note of a derivation */
     public const string SIGNATURE_DERIVED_NOTE = 'Every line of a variant is a line of a sent mail. Name the differences between the variants in a few words and propose the variant marked isProposed; list what is in notFound as missing (ask the owner), never fill it in. Use only these lines, the provider\'s signature or lines the owner gives for proposeMailSignatureDesign or setMailSignature.';
 
@@ -565,16 +573,16 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     /**
      * The variants of the sent mails of `$address`, read through the gate (a cached read, so a design or a set right
      * after the derivation reads no mail again) and kept within the reach's labels
-     *
-     * @return AgentConnectionMailSignatureVariant[]
      */
-    protected function deriveVariantsOfCall(AgentConnection $agentConnection, string $address, AgentToolCallProvenance $callProvenance, string $toolName, int $maximumMails = 0): array
+    protected function deriveVariantsOfCall(AgentConnection $agentConnection, string $address, AgentToolCallProvenance $callProvenance, string $toolName, int $maximumMails = 0): AgentConnectionMailSignatureVariants
     {
         $mailAdapter = $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class);
         if (!$mailAdapter instanceof SentMailsAgentConnectionAdapter) {
             throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" cannot read its sent mails.");
         }
-        $mailCount = $maximumMails > 0 ? max(5, min(100, $maximumMails)) : AgentConnectionsConfiguration::current()->getMailSignatureDerivationMailCount();
+        $mailCount = $maximumMails > 0
+            ? max(static::SIGNATURE_DERIVATION_MINIMUM_MAILS, min(static::SIGNATURE_DERIVATION_MAXIMUM_MAILS, $maximumMails))
+            : AgentLimitSettings::readInt(AgentLimitSettings::MAIL_SIGNATURE_DERIVATION_MAIL_COUNT, static::SIGNATURE_DERIVATION_DEFAULT_MAILS, static::SIGNATURE_DERIVATION_MINIMUM_MAILS, static::SIGNATURE_DERIVATION_MAXIMUM_MAILS);
         $sentMails = $this->getOperationsService()->runRead(
             $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_READ, $toolName, $callProvenance),
             AgentConnectionProviderCall::of($mailAdapter, 'readSentMails', $mailCount)->cachedAs('readSentMails:' . $mailCount)
@@ -610,7 +618,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
             }
         }
         if ($unknownLines !== []) {
-            foreach ($this->deriveVariantsOfCall($agentConnection, $responseDto->address, $callProvenance, $toolName) as $variant) {
+            foreach ($this->deriveVariantsOfCall($agentConnection, $responseDto->address, $callProvenance, $toolName)->getElements() as $variant) {
                 foreach ($variant->lines as $variantLine) {
                     $knownLineKeys[AgentConnectionMailSignatureService::normalizeForCompare($variantLine)] = true;
                 }
@@ -809,13 +817,13 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     public static function describeDraftExtras(AgentConnectionMailDraft $mailDraft): string
     {
         $extras = [];
-        $attachedFiles = $mailDraft->attachments?->getAttachedFiles() ?? [];
-        if ($attachedFiles !== []) {
+        $attachedFiles = $mailDraft->attachments?->getAttachedFiles();
+        if ($attachedFiles !== null && $attachedFiles->count() > 0) {
             $fileNames = [];
-            foreach ($attachedFiles as $attachedFile) {
+            foreach ($attachedFiles->getElements() as $attachedFile) {
                 $fileNames[] = $attachedFile->describeForApproval();
             }
-            $extras[] = count($attachedFiles) . ' file(s) attached: ' . implode('; ', $fileNames);
+            $extras[] = $attachedFiles->count() . ' file(s) attached: ' . implode('; ', $fileNames);
         }
         if ($mailDraft->quotedText !== null) {
             $extras[] = 'the original mail is quoted below';

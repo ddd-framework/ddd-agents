@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Widgets;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesign;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesigns;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -31,15 +31,13 @@ class MailSignatureDesignConversationWidget extends ConnectionSnapshotConversati
      */
     public array $designs = [];
 
-    /**
-     * @param AgentConnectionMailSignatureDesign[] $designs
-     */
-    public static function forDesigns(AgentConnection $agentConnection, string $address, array $designs, ?DateTime $readAt = null): static
+    /** The widget of the designs built through `$agentConnection`, stamped as read now */
+    public static function forDesigns(AgentConnection $agentConnection, string $address, AgentConnectionMailSignatureDesigns $designs, ?DateTime $readAt = null): static
     {
         $designWidget = new static();
         $designWidget->applyConnection($agentConnection);
         $designWidget->address = $address;
-        foreach (array_values($designs) as $designIndex => $design) {
+        foreach (array_values($designs->getElements()) as $designIndex => $design) {
             $designWidget->designs[] = static::withoutNullWidgetFields([
                 'label' => chr(ord('A') + min(25, $designIndex)),
                 'layout' => $design->layout,

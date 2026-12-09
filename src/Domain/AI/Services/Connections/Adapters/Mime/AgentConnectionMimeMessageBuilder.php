@@ -120,11 +120,11 @@ class AgentConnectionMimeMessageBuilder
         $contentType = preg_match('#^[a-z0-9][a-z0-9!\#$&^_.+-]*/[a-z0-9][a-z0-9!\#$&^_.+-]*$#i', $mailUpload->contentType) === 1
             ? strtolower($mailUpload->contentType)
             : 'application/octet-stream';
-        $nameParameters = static::buildFileNameParameters($mailUpload->fileName);
+        $asciiFileName = static::buildAsciiFileName($mailUpload->fileName);
         $lines = [
-            'Content-Type: ' . $contentType . '; name="' . $nameParameters[0] . '"',
+            'Content-Type: ' . $contentType . '; name="' . $asciiFileName . '"',
             'Content-Transfer-Encoding: base64',
-            'Content-Disposition: ' . ($isInline ? 'inline' : 'attachment') . '; filename="' . $nameParameters[0] . '"; filename*=' . $nameParameters[1],
+            'Content-Disposition: ' . ($isInline ? 'inline' : 'attachment') . '; filename="' . $asciiFileName . '"; filename*=' . static::buildRfc2231FileName($mailUpload->fileName),
         ];
         if ($isInline && $mailUpload->contentId !== null) {
             $lines[] = 'Content-ID: <' . static::cleanHeaderValue(trim($mailUpload->contentId, '<> ')) . '>';
@@ -133,17 +133,25 @@ class AgentConnectionMimeMessageBuilder
     }
 
     /**
-     * A file name as two header parameter values: an ASCII fallback (non-ASCII, quotes, backslashes and controls as
-     * `_`) and the RFC 2231 form (`UTF-8''…`, percent-encoded). Pure.
-     *
-     * @return array{0: string, 1: string}
+     * A file name as the quoted ASCII fallback of a header parameter (`name="…"`, `filename="…"`): non-ASCII, quotes,
+     * backslashes and controls as `_`. Pure.
      */
-    public static function buildFileNameParameters(string $fileName): array
+    public static function buildAsciiFileName(string $fileName): string
+    {
+        return (string)preg_replace('/[^\x20-\x7E]|["\\\\]/u', '_', static::cleanFileNameForHeader($fileName));
+    }
+
+    /** A file name in the RFC 2231 form of a header parameter (`UTF-8''…`, percent-encoded; `filename*=`). Pure. */
+    public static function buildRfc2231FileName(string $fileName): string
+    {
+        return "UTF-8''" . rawurlencode(static::cleanFileNameForHeader($fileName));
+    }
+
+    /** The name a header carries: one line, `attachment` when nothing is left */
+    protected static function cleanFileNameForHeader(string $fileName): string
     {
         $fileName = static::cleanHeaderValue($fileName);
-        $fileName = $fileName !== '' ? $fileName : 'attachment';
-        $asciiName = (string)preg_replace('/[^\x20-\x7E]|["\\\\]/u', '_', $fileName);
-        return [$asciiName, "UTF-8''" . rawurlencode($fileName)];
+        return $fileName !== '' ? $fileName : 'attachment';
     }
 
     /**
@@ -182,8 +190,9 @@ class AgentConnectionMimeMessageBuilder
         return '<!DOCTYPE html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.4">' . $safeBodyHtml . '</body></html>';
     }
 
+    /** One header line: line breaks and every other control character as a space (no header injection, no NUL) */
     public static function cleanHeaderValue(string $value): string
     {
-        return trim(str_replace(["\r", "\n"], ' ', $value));
+        return trim((string)preg_replace('/[\x00-\x1F\x7F]/', ' ', $value));
     }
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Widgets;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariant;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariants;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -49,10 +49,9 @@ class MailSignatureProposalConversationWidget extends ConnectionSnapshotConversa
     /**
      * The widget of one derivation through `$agentConnection`, stamped as read now.
      *
-     * @param AgentConnectionMailSignatureVariant[] $variants
      * @param string[] $notFound
      */
-    public static function forDerivation(AgentConnection $agentConnection, string $address, array $variants, array $notFound, ?string $providerSignatureText, ?string $currentSignatureText, ?DateTime $readAt = null): static
+    public static function forDerivation(AgentConnection $agentConnection, string $address, AgentConnectionMailSignatureVariants $variants, array $notFound, ?string $providerSignatureText, ?string $currentSignatureText, ?DateTime $readAt = null): static
     {
         $proposalWidget = new static();
         $proposalWidget->applyConnection($agentConnection);
@@ -62,7 +61,7 @@ class MailSignatureProposalConversationWidget extends ConnectionSnapshotConversa
         $proposalWidget->currentSignatureText = $currentSignatureText !== null && trim($currentSignatureText) !== '' ? trim($currentSignatureText) : null;
         $proposedVariants = [];
         $otherVariants = [];
-        foreach ($variants as $variant) {
+        foreach ($variants->getElements() as $variant) {
             $proposalWidget->mailsRead = max($proposalWidget->mailsRead, $variant->evidence->mailsRead);
             if ($variant->isProposed) {
                 $proposedVariants[] = $variant;

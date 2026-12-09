@@ -15,13 +15,13 @@ use DDD\Domain\Base\Entities\ObjectSet;
  */
 class AgentConnectionMailDraftAttachments extends ObjectSet
 {
-    /** @return AgentConnectionMailDraftAttachment[] the files a person sees as attachments (no picture in the text) */
-    public function getAttachedFiles(): array
+    /** The files a person sees as attachments (no picture in the text), in their order */
+    public function getAttachedFiles(): static
     {
-        $attachedFiles = [];
+        $attachedFiles = new static();
         foreach ($this->getElements() as $attachment) {
             if (!$attachment->isInlinePicture()) {
-                $attachedFiles[] = $attachment;
+                $attachedFiles->add($attachment);
             }
         }
         return $attachedFiles;

@@ -228,9 +228,9 @@ trait AdminAgentConnectionMailSignaturesTrait
                 $overview->source = $agentConnectionMailSignature->source;
                 $overview->isAutoAppendEnabled = $agentConnectionMailSignature->isAutoAppendEnabled && $agentConnectionMailSignature->currentVersionId !== null;
                 $overview->currentVersionId = $agentConnectionMailSignature->currentVersionId;
-                $overview->versions = $signatureService->findVersionsOfSignature($agentConnectionMailSignature)->getElements();
+                $overview->versions = $signatureService->findVersionsOfSignature($agentConnectionMailSignature);
             }
-            $responseDto->mailSignatures[] = $overview;
+            $responseDto->mailSignatures->add($overview);
         }
         return $responseDto;
     }

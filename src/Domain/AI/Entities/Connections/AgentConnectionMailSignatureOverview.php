@@ -27,8 +27,8 @@ class AgentConnectionMailSignatureOverview extends ValueObject
     /** @var int|null The current version's id */
     public ?int $currentVersionId = null;
 
-    /** @var AgentConnectionMailSignatureVersion[] Newest first */
-    public array $versions = [];
+    /** @var AgentConnectionMailSignatureVersions|null Newest first; null without a stored signature */
+    public ?AgentConnectionMailSignatureVersions $versions = null;
 
     /** @var string|null The provider's own signature (sanitised HTML); null: none or a mailbox without provider signatures */
     public ?string $providerSignatureHtml = null;

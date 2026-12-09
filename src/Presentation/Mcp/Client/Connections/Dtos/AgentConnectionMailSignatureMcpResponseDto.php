@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections\Dtos;
 
-use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesign;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariant;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureDesigns;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVariants;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 /**
@@ -42,15 +42,22 @@ class AgentConnectionMailSignatureMcpResponseDto extends AgentConnectionResultMc
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $providerSignatureText = null;
 
-    /** @var AgentConnectionMailSignatureVariant[] deriveMailSignature: the closing blocks of the sent mails, newest first */
+    /** @var AgentConnectionMailSignatureVariants deriveMailSignature: the closing blocks of the sent mails, newest first */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
-    public array $variants = [];
+    public AgentConnectionMailSignatureVariants $variants;
 
     /** @var string[] What the proposed variant lacks and no sent mail carries ("phone number"): not found, never filled in */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public array $notFound = [];
 
-    /** @var AgentConnectionMailSignatureDesign[] proposeMailSignatureDesign: the filled layouts */
+    /** @var AgentConnectionMailSignatureDesigns proposeMailSignatureDesign: the filled layouts */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
-    public array $designs = [];
+    public AgentConnectionMailSignatureDesigns $designs;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->variants = new AgentConnectionMailSignatureVariants();
+        $this->designs = new AgentConnectionMailSignatureDesigns();
+    }
 }

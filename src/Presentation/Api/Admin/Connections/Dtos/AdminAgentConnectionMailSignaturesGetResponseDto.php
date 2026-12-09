@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\Connections\Dtos;
 
-use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureOverview;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureOverviews;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
@@ -18,11 +18,17 @@ class AdminAgentConnectionMailSignaturesGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $provider = null;
 
-    /** @var AgentConnectionMailSignatureOverview[] */
+    /** @var AgentConnectionMailSignatureOverviews One per send-as address */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $mailSignatures = [];
+    public AgentConnectionMailSignatureOverviews $mailSignatures;
 
     /** @var string|null What a change did (set, reverted, switched, loaded, test mail sent) */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $note = null;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->mailSignatures = new AgentConnectionMailSignatureOverviews();
+    }
 }

@@ -149,7 +149,7 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
         $mailDraftPreviewWidget->fromAddress = $mailDraft->fromAddress;
         $mailDraftPreviewWidget->signatureText = $mailDraft->signatureText;
         $mailDraftPreviewWidget->quotedText = $mailDraft->quotedText !== null ? mb_substr($mailDraft->quotedText, 0, 4000) : null;
-        foreach ($mailDraft->attachments?->getAttachedFiles() ?? [] as $draftAttachment) {
+        foreach ($mailDraft->attachments?->getAttachedFiles()?->getElements() ?? [] as $draftAttachment) {
             $mailDraftPreviewWidget->attachments[] = array_filter([
                 'fileName' => $draftAttachment->fileName,
                 'mimeType' => $draftAttachment->mimeType,
