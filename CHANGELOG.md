@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.46.0
 
 - **Added: what a tool call achieved, as data (`ToolCallOutcome`).** A call can report a structured outcome beside its
   text: an action key (`files.copied`, `chat.posted`, `web.pageSaved`), a target (URL, file, folder, record, channel,
