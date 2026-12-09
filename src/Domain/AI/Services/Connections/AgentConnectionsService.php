@@ -572,9 +572,11 @@ class AgentConnectionsService extends EntitiesService
      * connection" ({@see AgentConnectionRelease::CEILING_AS_CONNECTION}: the cap follows every later change of the
      * connection's level, up and down), a level below it as an explicit, fixed cap. Null keeps `$storedCeiling` (as
      * stored, also an explicit cap above today's connection level: the read time cap applies), and a new share
-     * without a level is "as the connection". An unknown level or OFF counts as READ.
+     * without a level is "as the connection". An unknown level or OFF counts as READ. With `$isFixedFilesLevel` a
+     * requested level is always stored as an explicit cap, also at the connection's level (the share restored when
+     * "only for me" ends a whole share stays at READ when the connection is raised later).
      */
-    public function buildTeamShareFilesCeiling(?string $requestedFilesLevel, string $connectionFilesLevel, ?string $storedCeiling): string
+    public function buildTeamShareFilesCeiling(?string $requestedFilesLevel, string $connectionFilesLevel, ?string $storedCeiling, bool $isFixedFilesLevel = false): string
     {
         if ($requestedFilesLevel === null) {
             return $storedCeiling !== null && in_array($storedCeiling, AgentConnectionPermission::LEVELS, true) && $storedCeiling !== AgentConnectionPermission::LEVEL_OFF
@@ -584,7 +586,7 @@ class AgentConnectionsService extends EntitiesService
         if (!in_array($requestedFilesLevel, AgentConnectionPermission::LEVELS, true) || $requestedFilesLevel === AgentConnectionPermission::LEVEL_OFF) {
             $requestedFilesLevel = AgentConnectionPermission::LEVEL_READ;
         }
-        return AgentConnectionPermission::rankOfLevel($requestedFilesLevel) >= AgentConnectionPermission::rankOfLevel($connectionFilesLevel)
+        return !$isFixedFilesLevel && AgentConnectionPermission::rankOfLevel($requestedFilesLevel) >= AgentConnectionPermission::rankOfLevel($connectionFilesLevel)
             ? AgentConnectionRelease::CEILING_AS_CONNECTION
             : $requestedFilesLevel;
     }
@@ -604,9 +606,10 @@ class AgentConnectionsService extends EntitiesService
      *
      * @param string[] $driveRootItemIds the active roots released to the space
      * @param string|null $filesLevel the level to release FILES at; null keeps the stored one ("as the connection" for a new release)
+     * @param bool $isFixedFilesLevel true stores `$filesLevel` as a fixed cap, also at the connection's level
      * @return AgentConnectionRelease|null the active release of only these roots, null when none is needed or a whole share stands
      */
-    public function writeDriveRootsOnlyRelease(AgentConnection $agentConnection, int $agentSpaceId, array $driveRootItemIds, ?string $filesLevel, int $changedByAccountId): ?AgentConnectionRelease
+    public function writeDriveRootsOnlyRelease(AgentConnection $agentConnection, int $agentSpaceId, array $driveRootItemIds, ?string $filesLevel, int $changedByAccountId, bool $isFixedFilesLevel = false): ?AgentConnectionRelease
     {
         $driveRootsOnlyRelease = null;
         foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
@@ -631,7 +634,7 @@ class AgentConnectionsService extends EntitiesService
             return $this->writeDriveRootsOnlyRelease($agentConnection, $agentSpaceId, [], null, $changedByAccountId);
         }
         $storedCeiling = $driveRootsOnlyRelease?->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES);
-        $filesCeiling = $this->buildTeamShareFilesCeiling($filesLevel, $connectionFilesLevel, $storedCeiling);
+        $filesCeiling = $this->buildTeamShareFilesCeiling($filesLevel, $connectionFilesLevel, $storedCeiling, $isFixedFilesLevel);
         $capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([
             AgentConnectionPermission::CAPABILITY_FILES => $filesCeiling,
         ]);
@@ -958,8 +961,9 @@ class AgentConnectionsService extends EntitiesService
         /** @var AgentConnectionDriveReleasesService $agentConnectionDriveReleasesService */
         $agentConnectionDriveReleasesService = DDDService::instance()->getService(AgentConnectionDriveReleasesService::class);
         foreach ($agentSpaceIds as $agentSpaceId) {
-            // READ, not "as the connection": the owner just narrowed the sharing, the restored share reads only
-            $agentConnectionDriveReleasesService->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $changedByAccountId, AgentConnectionPermission::LEVEL_READ);
+            // a fixed READ, not "as the connection" (also when the connection is at READ now): the owner just narrowed
+            // the sharing, the restored share reads only, after a later raise of the connection too
+            $agentConnectionDriveReleasesService->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $changedByAccountId, AgentConnectionPermission::LEVEL_READ, true);
         }
     }
 

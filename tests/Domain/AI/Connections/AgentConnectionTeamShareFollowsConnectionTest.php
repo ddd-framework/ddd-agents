@@ -16,6 +16,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
+use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Tests\Agents\Support\Connections\DriveRootSpacesAgentConnectionsService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveReleasesService;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -175,6 +176,21 @@ class AgentConnectionTeamShareFollowsConnectionTest extends UnitTestCase
         $this->setConnectionFilesLevel(AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL);
         self::assertSame(AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, $this->effectiveFilesLevelOfMemberOfA(), 'the converted share follows the connection up');
         self::assertCount(0, $this->connectionsService()->findTeamSharesAtTheirConnectionsLevel()->getElements(), 'a share below its connection\'s level of now is an explicit cap and is never listed');
+    }
+
+    public function testTheShareRestoredWhenOnlyForMeEndsAWholeShareStaysAtAFixedReadAlsoAtAConnectionOnRead(): void
+    {
+        $this->setConnectionFilesLevel(AgentConnectionPermission::LEVEL_READ);
+        $rootA = $this->attachRoot('root-a');
+        $this->driveReleasesService->releaseRootToAgentSpace($this->agentConnection, $rootA, self::SPACE_A, self::OWNER_ACCOUNT_ID);
+        $this->connectionsService()->setVisibility($this->agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, self::OWNER_ACCOUNT_ID, self::SPACE_A, [AgentConnectionPermission::CAPABILITY_FILES]);
+        self::assertFalse($this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_A)?->isDriveRootsOnly(), 'the whole share replaced the team share');
+
+        $this->connectionsService()->setVisibility($this->agentConnection, AgentConnectionsService::VISIBILITY_OWNER_ONLY, self::OWNER_ACCOUNT_ID);
+        self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->teamShareOfA()->findExplicitCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES), 'a fixed READ, not as the connection');
+
+        $this->setConnectionFilesLevel(AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL);
+        self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->effectiveFilesLevelOfMemberOfA(), 'a later raise of the connection does not reach the restored share');
     }
 
     public function testAWholeShareIsNeverListedOrConverted(): void

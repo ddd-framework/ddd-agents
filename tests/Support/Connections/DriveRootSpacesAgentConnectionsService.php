@@ -39,7 +39,7 @@ class DriveRootSpacesAgentConnectionsService extends InMemoryAgentConnectionsSer
     protected function restoreDriveRootsOnlyReleases(AgentConnection $agentConnection, array $agentSpaceIds, int $changedByAccountId): void
     {
         foreach ($agentSpaceIds as $agentSpaceId) {
-            $this->driveReleasesService?->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $changedByAccountId, AgentConnectionPermission::LEVEL_READ);
+            $this->driveReleasesService?->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $changedByAccountId, AgentConnectionPermission::LEVEL_READ, true);
         }
     }
 

@@ -732,8 +732,9 @@ class AgentConnectionDriveReleasesService
      * stays as it is. Without an account (a root lost at the provider) the connection's owner is recorded.
      *
      * @param string|null $filesLevel the FILES level to set; null keeps the stored one
+     * @param bool $isFixedFilesLevel true stores `$filesLevel` as a fixed cap, also at the connection's level
      */
-    public function syncDriveRootsOnlyRelease(AgentConnection $agentConnection, int $agentSpaceId, ?int $accountId, ?string $filesLevel = null): void
+    public function syncDriveRootsOnlyRelease(AgentConnection $agentConnection, int $agentSpaceId, ?int $accountId, ?string $filesLevel = null, bool $isFixedFilesLevel = false): void
     {
         if ($agentSpaceId <= 0) {
             return;
@@ -748,7 +749,7 @@ class AgentConnectionDriveReleasesService
             }
         }
         $recordedAccountId = $accountId ?? (int)($agentConnection->accountId ?? 0);
-        $this->getAgentConnectionsService()->writeDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $driveRootItemIds, $filesLevel, $recordedAccountId);
+        $this->getAgentConnectionsService()->writeDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $driveRootItemIds, $filesLevel, $recordedAccountId, $isFixedFilesLevel);
     }
 
     public function findRoot(AgentConnection $agentConnection, string $itemId): ?AgentConnectionDriveRoot
