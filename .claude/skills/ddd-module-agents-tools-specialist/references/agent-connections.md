@@ -413,7 +413,10 @@ together (skill `ddd-module-agents-specialist`, host limit settings reference).
 files (`AgentConnectionOutgoingFilesService`: `resolveFile()`, `readFile()`, `requireFileFlowAllowed()`; its
 `AgentConnectionOutgoingFile` / `AgentConnectionOutgoingFiles` carry the facts) and asks the flow rule before a byte is
 read: target store `mail` (`buildFileFlowTargetOfMail()`), audience INTERNAL when every recipient is internal
-(`areAllRecipientsInternal()`, `AI.agentConnections.internalEmailDomains`), else SHARED. The draft keeps name, type, size
+(`areAllRecipientsInternal()`, `AI.agentConnections.internalEmailDomains`), else SHARED. A recipient counts as
+internal only as the connection's own address or ONE well-formed address of an internal domain
+(`AgentConnectionOperationsService::isInternalRecipientAddress()`, also the check of a SEND_BY_RULE step): a list in
+one value (`a@outside.example, b@team.example`) or a display-name form counts as outside. The draft keeps name, type, size
 and the sha256 of the bytes as read from the source (`AgentConnectionMailDraft::$attachments`,
 `AgentConnectionMailDraftAttachments` of `AgentConnectionMailDraftAttachment`), and these are part of the step content
 hash the owner says yes to. At send, `attachUploads()` reads the bytes again into `AgentConnectionMailUploads`
@@ -433,7 +436,9 @@ signature.
 **MIME.** `AgentConnectionMimeMessageBuilder::build()` writes the raw mail for Gmail, SMTP and the fake mailbox. It
 nests multipart/mixed › multipart/related (pictures referenced by content id) › multipart/alternative only where such
 parts exist, so a mail without files keeps its earlier form. The text part is `buildTextBody()` (the signature as a `-- ` block), the HTML part
-`buildHtmlDocument()`. File names come in both forms (`buildAsciiFileName()`, `buildRfc2231FileName()`), header values
+`buildHtmlDocument()`. File names come in both forms (`buildAsciiFileName()`, `buildRfc2231FileName()`); a name whose header line would
+pass `MAXIMUM_HEADER_LINE_LENGTH` (900) is folded, its RFC 2231 form in sections of at most `RFC2231_SECTION_LENGTH`
+encoded characters (`buildRfc2231FileNameSections()`: `filename*0*=UTF-8''…`, never cut inside a `%XX`), header values
 lose every control character (`cleanHeaderValue()`), base64 lines are `BASE64_LINE_LENGTH` long, and every mail carries
 `COMPOSED_BY_AGENT_HEADER` (`X-Agent-Composed: yes`; a read mail with it is `AgentConnectionMailMessage::$isComposedByAgent`
 and never counts as the owner's own text). A draft whose files were not read is refused. Gmail uploads a mail above
@@ -496,6 +501,8 @@ The notes `SIGNATURE_DERIVED_NOTE`, `SIGNATURE_PROPOSAL_SHOWN` and `SIGNATURE_DE
 `AgentConnectionMailAttachment::buildGeneratedFileName()`, `MimeTextExtractor::findAttachmentNames()`,
 `MimeTextExtractor::findDecodedPart()`; the MIME builder
 `AgentConnectionMimeMessageBuilder::buildAsciiFileName()`, `AgentConnectionMimeMessageBuilder::buildRfc2231FileName()`,
+`AgentConnectionMimeMessageBuilder::buildRfc2231FileNameSections()`, `AgentConnectionMimeMessageBuilder::MAXIMUM_HEADER_LINE_LENGTH`,
+`AgentConnectionMimeMessageBuilder::RFC2231_SECTION_LENGTH`,
 `AgentConnectionMimeMessageBuilder::buildHtmlDocument()`, `AgentConnectionMimeMessageBuilder::BASE64_LINE_LENGTH`,
 `AgentConnectionMimeMessageBuilder::COMPOSED_BY_AGENT_HEADER`; the tools
 `AgentConnectionsMailMCPPackage::proposeMailSignatureDesign()`, `AgentConnectionsMailMCPPackage::setMailSignature()`,
@@ -724,7 +731,8 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   READ or narrows `mayApprove()`.
 - **A hook that answers SEND_BY_RULE** (on a connection at that level) removes the yes for what a rule covers, also in
   the shared space and unattended: a step without recipients (a file write, an own event) or with internal recipients
-  only (`internalEmailDomains`, the connection's own address, an INTERNAL chat channel) runs at once
+  only (`internalEmailDomains`, the connection's own address, an INTERNAL chat channel; each recipient one well-formed
+  address, `isInternalRecipientAddress()`) runs at once
   (`AgentConnectionOperationsService::runOutwardStep()`, `isCoveredByRule()`); a removal waits for a yes (except in a
   drive place set to `SEND_BY_RULE`, see Levels). Lift
   to WRITE_WITH_APPROVAL or SEND_WITH_APPROVAL to keep a person's yes on every write.

@@ -23,6 +23,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\Imap\MimeTextExtractor;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
 use DDD\Domain\AI\Services\Connections\AgentConnectionMailFilesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionMailSignatureService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Tests\Agents\Support\Connections\InMemoryMailSignatureService;
 use DDD\Tests\Agents\Support\Connections\MailSignatureServiceWithoutTables;
 use DDD\Tests\Agents\Support\Connections\MailWidgetTestMessages;
@@ -252,6 +253,44 @@ class AgentConnectionMailAttachmentsAndSignaturesTest extends UnitTestCase
         self::assertStringNotContainsString("\n", AgentConnectionMimeMessageBuilder::buildAsciiFileName("a\r\nBcc: x@example.org.pdf"));
         self::assertSame("UTF-8''a%20b%C3%BC.pdf", AgentConnectionMimeMessageBuilder::buildRfc2231FileName("a b\u{00FC}.pdf"));
         self::assertSame('attachment', AgentConnectionMimeMessageBuilder::buildAsciiFileName("\r\n"));
+    }
+
+    public function testALongFileNameIsFoldedIntoRfc2231SectionsNeverCutInsideAnEscape(): void
+    {
+        $longName = str_repeat("\u{6587}\u{4EF6}", 120) . '.pdf';
+        $mailDraft = $this->buildDraft();
+        $mailUploads = new AgentConnectionMailUploads();
+        $longNameUpload = AgentConnectionMailUpload::fromNameContentAndType($longName, '%PDF-1.4', 'application/pdf');
+        $mailUploads->add($longNameUpload);
+        $mailDraft->setUploads($mailUploads);
+
+        $rawMessage = AgentConnectionMimeMessageBuilder::build($mailDraft, 'anna@example.org');
+
+        foreach (explode("\r\n", $rawMessage) as $line) {
+            self::assertLessThanOrEqual(998, strlen($line), 'no line above the RFC 5322 limit');
+        }
+        $sections = AgentConnectionMimeMessageBuilder::buildRfc2231FileNameSections($longName);
+        self::assertGreaterThan(1, count($sections));
+        self::assertStringStartsWith("filename*0*=UTF-8''", $sections[0]);
+        $joinedName = '';
+        foreach ($sections as $sectionIndex => $section) {
+            $encodedPart = (string)preg_replace('/^filename\*' . $sectionIndex . '\*=(UTF-8\'\')?/', '', $section);
+            self::assertSame(0, preg_match('/%[0-9A-F]?$/', $encodedPart), 'no section ends inside a %XX');
+            $joinedName .= $encodedPart;
+        }
+        self::assertSame($longName, rawurldecode($joinedName));
+        self::assertStringContainsString("filename*1*=", $rawMessage);
+    }
+
+    public function testOnlyOneWellFormedAddressOfAnInternalDomainCountsAsInternal(): void
+    {
+        $internalDomains = ['team.example'];
+        self::assertTrue(AgentConnectionOperationsService::isInternalRecipientAddress('Bob@Team.example', 'owner@team.example', $internalDomains));
+        self::assertTrue(AgentConnectionOperationsService::isInternalRecipientAddress('owner@team.example', 'owner@team.example', []));
+        self::assertFalse(AgentConnectionOperationsService::isInternalRecipientAddress('anna@outside.example, bob@team.example', 'owner@team.example', $internalDomains), 'a list in one value is outside');
+        self::assertFalse(AgentConnectionOperationsService::isInternalRecipientAddress('Anna <anna@team.example>', 'owner@team.example', $internalDomains));
+        self::assertFalse(AgentConnectionOperationsService::isInternalRecipientAddress('anna@outside.example', 'owner@team.example', $internalDomains));
+        self::assertFalse(AgentConnectionOperationsService::isInternalRecipientAddress('', '', $internalDomains));
     }
 
     public function testTheSignatureIsAppendedOnceAndOnlyWhileOneIsSet(): void

@@ -25,6 +25,12 @@ class AgentConnectionMimeMessageBuilder
     /** @var string The header that marks a mail the package composed (a signature derivation leaves such mails out) */
     public const string COMPOSED_BY_AGENT_HEADER = 'X-Agent-Composed';
 
+    /** @var int The longest header line written in one piece (RFC 5322 allows 998 characters); a longer one is folded */
+    public const int MAXIMUM_HEADER_LINE_LENGTH = 900;
+
+    /** @var int The most encoded characters of one RFC 2231 section of a long file name */
+    public const int RFC2231_SECTION_LENGTH = 600;
+
     /** @var int The line length of base64 bodies */
     public const int BASE64_LINE_LENGTH = 76;
 
@@ -121,10 +127,16 @@ class AgentConnectionMimeMessageBuilder
             ? strtolower($mailUpload->contentType)
             : 'application/octet-stream';
         $asciiFileName = static::buildAsciiFileName($mailUpload->fileName);
+        $dispositionLine = 'Content-Disposition: ' . ($isInline ? 'inline' : 'attachment') . '; filename="' . $asciiFileName . '"; filename*=' . static::buildRfc2231FileName($mailUpload->fileName);
+        if (strlen($dispositionLine) > static::MAXIMUM_HEADER_LINE_LENGTH) {
+            // a long name (many non-ASCII characters) is folded: one parameter per line, the RFC 2231 form in sections
+            $dispositionLine = 'Content-Disposition: ' . ($isInline ? 'inline' : 'attachment') . ";\r\n filename=\"" . $asciiFileName . "\";\r\n "
+                . implode(";\r\n ", static::buildRfc2231FileNameSections($mailUpload->fileName));
+        }
         $lines = [
             'Content-Type: ' . $contentType . '; name="' . $asciiFileName . '"',
             'Content-Transfer-Encoding: base64',
-            'Content-Disposition: ' . ($isInline ? 'inline' : 'attachment') . '; filename="' . $asciiFileName . '"; filename*=' . static::buildRfc2231FileName($mailUpload->fileName),
+            $dispositionLine,
         ];
         if ($isInline && $mailUpload->contentId !== null) {
             $lines[] = 'Content-ID: <' . static::cleanHeaderValue(trim($mailUpload->contentId, '<> ')) . '>';
@@ -145,6 +157,35 @@ class AgentConnectionMimeMessageBuilder
     public static function buildRfc2231FileName(string $fileName): string
     {
         return "UTF-8''" . rawurlencode(static::cleanFileNameForHeader($fileName));
+    }
+
+    /**
+     * A file name in RFC 2231 sections (`filename*0*=UTF-8''…`, `filename*1*=…`), each at most
+     * {@see RFC2231_SECTION_LENGTH} encoded characters, never cut inside a `%XX`. Pure. Since 0.43.0
+     *
+     * @return string[] the parameters, one per header line
+     */
+    public static function buildRfc2231FileNameSections(string $fileName): array
+    {
+        $encodedName = rawurlencode(static::cleanFileNameForHeader($fileName));
+        $sections = [];
+        $offset = 0;
+        $encodedLength = strlen($encodedName);
+        while ($offset < $encodedLength) {
+            $sectionLength = min(static::RFC2231_SECTION_LENGTH, $encodedLength - $offset);
+            // step back before a `%` that would be cut from its two hex digits
+            $percentPosition = strrpos(substr($encodedName, $offset, $sectionLength), '%');
+            if ($offset + $sectionLength < $encodedLength && $percentPosition !== false && $percentPosition > $sectionLength - 3) {
+                $sectionLength = $percentPosition;
+            }
+            $sections[] = substr($encodedName, $offset, $sectionLength);
+            $offset += $sectionLength;
+        }
+        $parameters = [];
+        foreach ($sections as $sectionIndex => $section) {
+            $parameters[] = 'filename*' . $sectionIndex . '*=' . ($sectionIndex === 0 ? "UTF-8''" : '') . $section;
+        }
+        return $parameters;
     }
 
     /** The name a header carries: one line, `attachment` when nothing is left */

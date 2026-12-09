@@ -62,6 +62,13 @@
   Web: a connection menu entry `hasAgentConnectionMailAccess()` and optional hooks on `AgentConnectionsApi`
   (`useAgentConnectionMailSignaturesQuery` …). `AgentConnectionsPanel` / `AgentConnectionsScreen` take
   `onDraftSignatureWithAgent(connectionId, address)`; without it the drawer offers no "Let the agent design it".
+- **Fixed: a list of addresses in one recipient value counted as internal.** A recipient is internal only as the
+  connection's own address or one well-formed address of `internalEmailDomains`
+  (`AgentConnectionOperationsService::isInternalRecipientAddress()`). Before, `a@outside.example, b@team.example` in one
+  value was judged by its last domain: a SEND_BY_RULE step ran without a yes, and the files of such a mail were checked
+  for the audience INTERNAL.
+- **Fixed: a long file name made a header line longer than RFC 5322 allows.** Its `Content-Disposition` is folded and
+  the RFC 2231 form split into sections (`AgentConnectionMimeMessageBuilder::buildRfc2231FileNameSections()`).
 - **Fixed: untranslated mail widget texts.** "Sender not verified" (mail list, thread) and the origin of a draft's
   file ("Mail attachment, …", "Chat file, …") are text keys now.
 - **Fixed: a set element passed by reference in the Slack post files.** `AgentConnectionChatPostFilesService` passed a

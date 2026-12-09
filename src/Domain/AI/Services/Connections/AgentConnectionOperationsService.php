@@ -1681,13 +1681,30 @@ class AgentConnectionOperationsService
         $internalDomains = array_map('mb_strtolower', (array)(Config::get(AgentConnectionsConfiguration::CONFIG_KEY . '.internalEmailDomains') ?? []));
         $ownAddress = mb_strtolower((string)$agentConnectionOperation->agentConnection->externalAddress);
         foreach ($agentConnectionOperation->recipients as $recipient) {
-            $recipient = mb_strtolower($recipient);
-            $domain = substr((string)strrchr($recipient, '@'), 1);
-            if ($recipient !== $ownAddress && !in_array($domain, $internalDomains, true)) {
+            if (!static::isInternalRecipientAddress($recipient, $ownAddress, $internalDomains)) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Whether one recipient belongs to the team: the connection's own address, or ONE well-formed address of an
+     * internal domain. Anything else counts as outside: a list in one value (`a@outside.example, b@team.example`), a
+     * display-name form, a malformed address. Pure. Since 0.43.0
+     *
+     * @param string[] $internalDomains lower case
+     */
+    public static function isInternalRecipientAddress(string $recipient, string $ownAddress, array $internalDomains): bool
+    {
+        $recipient = mb_strtolower(trim($recipient));
+        if ($recipient !== '' && $recipient === mb_strtolower(trim($ownAddress))) {
+            return true;
+        }
+        if (filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
+            return false;
+        }
+        return in_array(substr((string)strrchr($recipient, '@'), 1), $internalDomains, true);
     }
 
     /** @return string[] the channels the connection lists with the audience INTERNAL */

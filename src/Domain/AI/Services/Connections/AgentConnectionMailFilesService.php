@@ -194,9 +194,8 @@ class AgentConnectionMailFilesService extends Service
         $internalDomains = array_map('mb_strtolower', (array)(Config::get(AgentConnectionsConfiguration::CONFIG_KEY . '.internalEmailDomains') ?? []));
         $ownAddress = mb_strtolower((string)$agentConnection->externalAddress);
         foreach ($recipients as $recipient) {
-            $recipient = mb_strtolower(trim($recipient));
-            $domain = substr((string)strrchr($recipient, '@'), 1);
-            if ($recipient !== $ownAddress && !in_array($domain, $internalDomains, true)) {
+            // one well-formed address each: a list in one value counts as outside (the rule's audience is SHARED)
+            if (!AgentConnectionOperationsService::isInternalRecipientAddress($recipient, $ownAddress, $internalDomains)) {
                 return false;
             }
         }
