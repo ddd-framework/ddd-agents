@@ -256,14 +256,20 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   are the conversation's own completed `readMailThread` calls (`findThreadIdsReadInConversation()`: the tool-call rows
   of `AgentToolCallProvenance::$conversationMessages`, newest first, at most
   `AgentConnectionsMailMCPPackage::MAX_READ_THREADS_CHECKED_FOR_NEW_MAIL_NOTE` (3),
-  a read on another named connection skipped); the senders come from an audited, cached read of each thread through
-  the gate on the call's connection (`buildNewMailToThreadSenderNote()`). Addresses are compared without case and
-  display name. The note quotes only text of the platform and of the call: the sender's address as the `to` names it,
+  a read on another named connection skipped; a side that names no connection counts, and the re-read on the call's
+  connection does not find a thread of another mailbox); the senders come from a read of each thread through the gate
+  on the call's connection (`buildNewMailToThreadSenderNote()`): `runRead()` with its level and audience checks, one
+  audit row per read, cached by the connection read cache (`AgentConnectionReadCacheService::DEFAULT_TTL_SECONDS`,
+  per connection and access, not per turn), so a draft and then a send of the same mail ask the provider once. The
+  `readMailThread` tool's own read is not cached, so the note's first re-read always asks the provider. Addresses are
+  compared without case and display name. The note quotes only text of the platform and of the call: the sender's address as the `to` names it,
   the thread id of the conversation's own read, and the sender's internet message id only when it matches
   `AgentConnectionsMailMCPPackage::QUOTABLE_INTERNET_MESSAGE_ID_PATTERN` (RFC 5322 msg-id characters, at most 100 on
   each side of the `@`; else a fallback text names where to find it); never a subject, display name or body. A
   `sendMail` that waits for the owner's yes carries the note on its `OwnerConsentMissingException`
-  text. The note never stops the mail; no conversation (the HTTP mount), a failed read or no match = no note.
+  text. The note never stops the mail; no conversation (the HTTP mount), a failed read or no match = no note (only a
+  lost run claim or the tool's time limit, `AgentRunClaimLostException` / `AgentToolExecutionTimeoutException`, still
+  reach the loop).
 - **Contact widgets.** In an attended run `findContacts` and `listContactGroupMembers` write `ContactsList`, `getContact`
   writes `ContactCard` (once per owner message, `appendWidgetOncePerOwnerMessage()`); the result then carries
   `AgentConnectionsContactsMCPPackage::CONTACTS_LIST_SHOWN` / `CONTACT_CARD_SHOWN`, so the model writes one line and
