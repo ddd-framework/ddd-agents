@@ -53,6 +53,7 @@
 - Ingest reshape: `AgentConnectionChatConversationsService::findReadCounts()` answers `AgentConnectionThreadReadCounts`
   (`AgentConnectionThreadReadCount` per conversation) and `AgentTraceChatFactsService::collectReadAlongAfterRequests()`
   answers `AgentTraceChatReadAlongs` (new `AgentTraceChatReadAlong::$requestMessageIndex`), not arrays.
+
 ## 0.47.0
 
 BREAKING (minor release 0.47.0) (new host duties, a changed wire shape and a changed method
