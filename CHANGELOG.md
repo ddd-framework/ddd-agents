@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.50.0
 
 - feat(eval): the drive check after a run (`expect.driveAfterRun`, `AgentEvalDriveAfterRunCheck`,
   `AgentEvalDrivePathExpectation(s)`, `AgentEvalDriveChecksService`): `present` / `absent` path patterns (`*`, `**`,
