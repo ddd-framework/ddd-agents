@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.50.1
 
 - feat(drives): the agent's own material with content from outside says both who made it and where its content came
   from. New states `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` (`your web download of this conversation (content from
