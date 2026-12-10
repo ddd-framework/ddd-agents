@@ -250,7 +250,7 @@ the Messenger template of the installation skill and `examples/workers.yaml` car
 
 The models ship without a table prefix, and no entity carries a fixed table name. A host that keeps other table names
 lists them under `tableNames` in its `config/app/Base/Repo/database.php`; the module ships no such file. A host with
-`DATABASE_TABLE_PREFIX` or with `tableNames` entries regenerates the models in vendor through
+`Base.Database.tablePrefix` or with `tableNames` entries regenerates the models in vendor through
 `app:generate-doctrine-models-for-entities` (Composer's `post-install-cmd` / `post-update-cmd`); never
 `--no-scripts` in such an application.
 

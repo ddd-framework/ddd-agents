@@ -22,15 +22,16 @@ return [
     'stageEnvironmentVariable' => 'APP_STAGE',
     // the stage in which sends to EXTERNAL recipients leave without the allow-list
     'productionStage' => 'prod',
-    // outside production a send goes only to these addresses (comma-separated, lower case) and fails closed
-    'nonProductionAllowedRecipientsEnvironmentVariable' => 'AGENT_CONNECTIONS_NON_PROD_ALLOWED_RECIPIENTS',
-    // the key the credentials are encrypted with at rest (AES-256-CBC through DDD\Infrastructure\Libs\Encrypt); one
-    // key per stage, so a copied row cannot even be decrypted
-    'credentialsKeyEnvironmentVariable' => 'AGENT_CONNECTIONS_CREDENTIALS_KEY',
+    // outside production a send goes only to these addresses (any case) and fails closed; a value per stage goes into
+    // a stage file (config/app/@stages/<APP_STAGE>/AI/agentConnections.php)
+    'nonProductionAllowedRecipients' => [],
+    // the environment variable of the key the credentials are encrypted with at rest (AES-256-CBC through
+    // DDD\Infrastructure\Libs\Encrypt); one key per stage, so a copied row cannot even be decrypted
+    'credentialsKeyEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_ENCRYPTION_KEY',
     // the public base URL the OAuth redirect URIs are built on (…/api/admin/agent-connections/oauth/<provider>/callback):
     // the committed 'publicBaseUrl' when set (no secret), else the value of the environment variable
     'publicBaseUrl' => '',
-    'publicBaseUrlEnvironmentVariable' => 'PUBLIC_URL',
+    'publicBaseUrlEnvironmentVariable' => 'APP_PUBLIC_URL',
     // the path of the OAuth callback route when the application mounts the connections routes under another prefix
     // (`%s` = the provider in lower case); empty = /api/admin/agent-connections/oauth/%s/callback
     'oAuthCallbackPath' => '',
@@ -67,10 +68,9 @@ return [
         ],
         'GOOGLE' => [
             'enabled' => false,
-            // the client id is no secret: commit it as 'clientId', or leave it empty to read the environment variable
+            // the OAuth client id is no secret and outlives its secret: a setting (a value per stage in a stage file)
             'clientId' => '',
-            'clientIdEnvironmentVariable' => 'AGENT_CONNECTIONS_GOOGLE_CLIENT_ID',
-            'clientSecretEnvironmentVariable' => 'AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET',
+            'clientSecretEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET',
             // the account's Google Workspace domains that may connect; empty = any
             'allowedHostedDomains' => [],
         ],
@@ -79,10 +79,10 @@ return [
         ],
         'SLACK' => [
             'enabled' => false,
-            'botTokenEnvironmentVariable' => 'AGENT_CONNECTIONS_SLACK_BOT_TOKEN',
-            'signingSecretEnvironmentVariable' => 'AGENT_CONNECTIONS_SLACK_SIGNING_SECRET',
+            'botTokenEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN',
+            'signingSecretEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_SLACK_SIGNING_SECRET',
             // the app-level token (xapp-…) of Socket Mode; only locally and on dev
-            'appTokenEnvironmentVariable' => 'AGENT_CONNECTIONS_SLACK_APP_TOKEN',
+            'appTokenEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_SLACK_APP_TOKEN',
             // EVENTS_API (production: HTTPS endpoint) or SOCKET_MODE (local and dev: a long-running command)
             'inboundMode' => 'EVENTS_API',
             // the one fixed line an unknown Slack user gets; no model call

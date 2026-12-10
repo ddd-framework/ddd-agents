@@ -112,7 +112,7 @@ All on `ContextRetentionSettings`, null = the `LoadedCapability::DEFAULT_*` cons
 
 | Knob | Default | Decides something in | Only reported (eviction telemetry) |
 |---|---|---|---|
-| `unloadGranularity` | `skill` (config, env `AGENT_UNLOAD_GRANULARITY`) | picks the mode | — |
+| `unloadGranularity` | `skill` (the setting; `--unload-granularity` per conversation) | picks the mode | — |
 | `unloadSkillAfterUnusedTurns` | 8 | `skill` only: the group's turn horizon | `tool`: a skill body leaves by the cascade (no loaded child, past `minResidencyTurns`); no turn backstop |
 | `unloadSkillAfterUnusedTokens` | 5000 | no unloading decision reads it | both modes |
 | `unloadToolAfterUnusedTurns` / `unloadToolAfterUnusedTokens` | 10 / 8000 | `tool`: the tool's staleness | `skill` |

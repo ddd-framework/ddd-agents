@@ -154,8 +154,10 @@ packages (the lint checks it).
 
 ## The discovery modes
 
-`SubSkillToolDiscovery::resolveMode()` reads `AGENT_SUB_SKILL_TOOL_DISCOVERY` (then the further name the host
-declares in its application names). Unset = `hierarchy`, the design above. The other values (`off`, `catalogIndex`,
+`SubSkillToolDiscovery::resolveMode()` reads the setting `AI.agentSkills.subSkillToolDiscovery`
+(`config/app/AI/agentSkills.php`; `SubSkillToolDiscovery::SETTING`). Unset or unknown = `hierarchy`, the design above.
+An evaluation run compares the modes with `--sub-skill-tool-discovery` (`SubSkillToolDiscovery::setModeOfThisProcess()`,
+passed on to the run's child processes). The other values (`off`, `catalogIndex`,
 `loadTool`, `loadToolByName`, `both`) are measurement arms that list sub-skills or their tools in the catalog or in
 `load_tool`; their cost grows with the number of tools. Leave the default.
 

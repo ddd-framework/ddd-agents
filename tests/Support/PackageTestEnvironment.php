@@ -15,6 +15,10 @@ use Symfony\Component\Dotenv\Dotenv;
  * `tests/Integration/docker-compose.yml` for that driver, then {@see self::DEFAULT_VALUES}.
  * `tests/Support/kernel/.env.dist` lists the same names with every key-shaped value empty.
  *
+ * The settings of the run (the driver and charset of the scope `DEFAULT`, the table prefix, the JWT hash method) are no
+ * environment values: they are in the application config root of the test kernel, `tests/Support/kernel/config/app/`
+ * (the driver follows {@see self::DATABASE_TEST_DRIVER_VARIABLE}).
+ *
  * Without {@see self::DATABASE_TEST_DRIVER_VARIABLE} the run has no database: the default connection values point at
  * nothing, no test of the `package` suite opens a connection, and every database test skips itself
  * ({@see DatabaseTestCase}).
@@ -59,23 +63,19 @@ class PackageTestEnvironment
         'APP_DEBUG' => '0',
         'APP_SECRET' => self::NOT_A_SECRET,
         // the base key of the purpose tokens (answer tokens, OAuth states): at least 16 characters
-        'JWT_HASH_KEY' => self::NOT_A_SECRET,
-        'JWT_HASH_METHOD' => 'HS256',
-        'DB_DEFAULT_CONNECTION_DRIVER' => 'pdo_mysql',
-        'DB_DEFAULT_CONNECTION_HOST' => '127.0.0.1',
-        'DB_DEFAULT_CONNECTION_HOST_PORT' => '3307',
-        'DB_DEFAULT_CONNECTION_DB_NAME' => 'ddd_agents_test',
-        'DB_DEFAULT_CONNECTION_USER' => self::NOT_A_SECRET,
-        'DB_DEFAULT_CONNECTION_PASSWORD' => self::NOT_A_SECRET,
-        'DB_DEFAULT_CONNECTION_DB_SERVER_VERSION' => 'mariadb-11.8.5',
-        'DB_DEFAULT_CONNECTION_DB_SERVER_CHARSET' => 'utf8mb4',
-        'DB_DEFAULT_DOCTRINE_PROXY_GENERATION_MODE' => 'AUTOGENERATE_EVAL',
+        'APP_SECURITY_JWT_SIGNING_KEY' => self::NOT_A_SECRET,
+        'PLATFORM_DB_DEFAULT_HOST' => '127.0.0.1',
+        'PLATFORM_DB_DEFAULT_PORT' => '3307',
+        'PLATFORM_DB_DEFAULT_DATABASE' => 'ddd_agents_test',
+        'PLATFORM_DB_DEFAULT_USER' => self::NOT_A_SECRET,
+        'PLATFORM_DB_DEFAULT_PASSWORD' => self::NOT_A_SECRET,
+        'PLATFORM_DB_DEFAULT_SERVER_VERSION' => 'mariadb-11.8.5',
         // read on PostgreSQL only: its named locks need a direct (not pooled) connection
-        'DB_DEFAULT_DIRECT_HOST' => '127.0.0.1',
-        'DB_DEFAULT_DIRECT_PORT' => self::DEFAULT_POSTGRES_PORT,
-        // the package's tables carry no prefix
-        'DATABASE_TABLE_PREFIX' => '',
-        'LAZYLOAD_DEFAULT_REPO_TYPE' => 'DB',
+        'PLATFORM_DB_DEFAULT_DIRECT_HOST' => '127.0.0.1',
+        'PLATFORM_DB_DEFAULT_DIRECT_PORT' => self::DEFAULT_POSTGRES_PORT,
+        // the production allowlist of the framework's guard of unreleased installs (a branch install of the framework
+        // refuses every connection without one): a host that exists nowhere
+        'PLATFORM_DB_PRODUCTION_HOSTS' => 'production-database.invalid',
     ];
 
     public function __construct(protected string $packageDirectory)
@@ -127,7 +127,7 @@ class PackageTestEnvironment
      * The connection of the throwaway database of `tests/Integration/docker-compose.yml` for the selected driver;
      * empty when the run has no database.
      *
-     * @return array<string, string|null> variable name => value; null = the variable stays unset for this engine
+     * @return array<string, string> variable name => value
      */
     public static function getThrowawayDatabaseValues(): array
     {
@@ -136,28 +136,24 @@ class PackageTestEnvironment
             return [];
         }
         $sharedValues = [
-            'DB_DEFAULT_CONNECTION_DRIVER' => $databaseTestDriver,
-            'DB_DEFAULT_CONNECTION_HOST' => '127.0.0.1',
-            'DB_DEFAULT_CONNECTION_DB_NAME' => self::THROWAWAY_DATABASE_NAME,
-            'DB_DEFAULT_CONNECTION_PASSWORD' => self::THROWAWAY_DATABASE_PASSWORD,
+            'PLATFORM_DB_DEFAULT_HOST' => '127.0.0.1',
+            'PLATFORM_DB_DEFAULT_DATABASE' => self::THROWAWAY_DATABASE_NAME,
+            'PLATFORM_DB_DEFAULT_PASSWORD' => self::THROWAWAY_DATABASE_PASSWORD,
         ];
         if ($databaseTestDriver === self::DRIVER_POSTGRES) {
             $postgresPort = self::getProcessValue(self::POSTGRES_PORT_VARIABLE) ?? self::DEFAULT_POSTGRES_PORT;
             return $sharedValues + [
-                'DB_DEFAULT_CONNECTION_HOST_PORT' => $postgresPort,
-                'DB_DEFAULT_CONNECTION_USER' => 'postgres',
-                'DB_DEFAULT_CONNECTION_DB_SERVER_VERSION' => '18.0',
-                // a MariaDB-only setting: the framework refuses a PostgreSQL connection that carries it
-                'DB_DEFAULT_CONNECTION_DB_SERVER_CHARSET' => null,
+                'PLATFORM_DB_DEFAULT_PORT' => $postgresPort,
+                'PLATFORM_DB_DEFAULT_USER' => 'postgres',
+                'PLATFORM_DB_DEFAULT_SERVER_VERSION' => '18.0',
                 // the direct connection of the named locks: the same single server
-                'DB_DEFAULT_DIRECT_PORT' => $postgresPort,
+                'PLATFORM_DB_DEFAULT_DIRECT_PORT' => $postgresPort,
             ];
         }
         return $sharedValues + [
-            'DB_DEFAULT_CONNECTION_HOST_PORT' => self::getProcessValue(self::MARIADB_PORT_VARIABLE) ?? self::DEFAULT_MARIADB_PORT,
-            'DB_DEFAULT_CONNECTION_USER' => 'root',
-            'DB_DEFAULT_CONNECTION_DB_SERVER_VERSION' => 'mariadb-11.8.5',
-            'DB_DEFAULT_CONNECTION_DB_SERVER_CHARSET' => 'utf8mb4',
+            'PLATFORM_DB_DEFAULT_PORT' => self::getProcessValue(self::MARIADB_PORT_VARIABLE) ?? self::DEFAULT_MARIADB_PORT,
+            'PLATFORM_DB_DEFAULT_USER' => 'root',
+            'PLATFORM_DB_DEFAULT_SERVER_VERSION' => 'mariadb-11.8.5',
         ];
     }
 

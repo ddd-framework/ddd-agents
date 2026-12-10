@@ -9,7 +9,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * The DSN of the native Redis connection of the base system prompt cache: every key of the cache group's configuration
- * is optional (a Redis without a password has no `CACHE_REDIS_PASSWORD`), and an absent key is never read — reading it
+ * is optional (a Redis without a password has no `PLATFORM_CACHE_REDIS_PASSWORD`), and an absent key is never read — reading it
  * logged "Undefined array key" on every turn of a worker.
  */
 class AgentBaseSystemPromptCacheRedisDsnTest extends UnitTestCase

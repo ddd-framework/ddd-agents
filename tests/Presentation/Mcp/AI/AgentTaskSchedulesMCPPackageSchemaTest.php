@@ -35,7 +35,7 @@ class AgentTaskSchedulesMCPPackageSchemaTest extends UnitTestCase
     {
         parent::setUp();
         // an entity reads the default lazy-load repo type on construction; the borrowed test environment may not set it
-        if (Config::getEnv('LAZYLOAD_DEFAULT_REPO_TYPE') === null) {
+        if (Config::getSetting('Base.LazyLoad.defaultRepoType') === null) {
             LazyLoadRepo::setDafaultRepoType(LazyLoadRepo::DB);
         }
     }

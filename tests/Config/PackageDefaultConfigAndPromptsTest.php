@@ -14,6 +14,7 @@ use DDD\Domain\AI\Services\AIPromptsService;
 use DDD\Domain\AI\Services\Conversations\AgentToolCallForkJoinService;
 use DDD\Domain\AI\Services\Conversations\SupervisorCheckpointService;
 use DDD\Infrastructure\Libs\Config;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
@@ -34,20 +35,13 @@ class PackageDefaultConfigAndPromptsTest extends TestCase
         'contextRetention' => ['unloadGranularity', 'skillLoadingStrategy', 'rebuildEpochOnSituationChange', 'stateChangeDelivery', 'appendOnlyReachableToolSetCeilingTokens', 'previousReasoningCapTokens'],
         'agentEgress' => ['transferStallAbort', 'liteLlmEndpoint'],
         'agentToolCallChildProcess' => ['consoleScript', 'commandName'],
-        'agentApplicationNames' => ['traceLinePrefix', 'consoleAssistantLabel', 'furtherEnvironmentVariableNames'],
+        'agentApplicationNames' => ['traceLinePrefix', 'consoleAssistantLabel'],
+        'agentSkills' => ['subSkillToolDiscovery'],
         'agentPersona' => ['agentName', 'productName'],
         'agentApplicationWording' => ['billingEntityName', 'agentSpaceName', 'agentSpaceContextLabel', 'agentSpaceContextStateKind', 'agentSpaceContextSubjectName', 'ownerConsentSameTargetExamples', 'ownerConsentSameTargetWrittenDifferentlyExample', 'ownerConsentDifferentTargetExamples'],
         'evalOutboundRecipients' => ['allowedEmailDomains', 'allowedEmailAddresses', 'allowedPhoneNumbersE164'],
         'evalSuite' => ['resultsDirectory', 'resourceGroupByFixture', 'exclusiveFixtures', 'suites', 'fixturePaths'],
         'skillNamespaceGroups' => [],
-    ];
-
-    /** The further names a fixture application declares for the core's environment variables. */
-    protected const array FURTHER_ENVIRONMENT_VARIABLE_NAMES_OF_THE_APPLICATION = [
-        AgentEnvironmentVariables::UNLOAD_GRANULARITY => 'SHOP_UNLOAD_GRANULARITY',
-        AgentEnvironmentVariables::SUB_SKILL_TOOL_DISCOVERY => 'SHOP_SUB_SKILL_TOOL_DISCOVERY',
-        AgentEnvironmentVariables::EGRESS => 'SHOP_AGENT_EGRESS',
-        AgentEnvironmentVariables::TRACE => 'SHOP_TRACE',
     ];
 
     /** The placeholders the agent repo sets on the agentic prompt; the package's agentic file must carry the persona ones. */
@@ -109,52 +103,91 @@ class PackageDefaultConfigAndPromptsTest extends TestCase
         );
     }
 
-    public function testWithoutAnApplicationDeclarationEveryNameIsTheCoresOwn(): void
+    public function testWithoutAnApplicationDeclarationTheNamesAreTheCoresOwn(): void
     {
-        self::assertSame(['AGENT_TRACE'], AgentEnvironmentVariables::getNamesInReadOrder(AgentEnvironmentVariables::TRACE));
-        self::assertSame(AgentEnvironmentVariables::UNLOAD_GRANULARITY, ContextRetentionSettings::ENV_UNLOAD_GRANULARITY);
-        self::assertSame(AgentEnvironmentVariables::SUB_SKILL_TOOL_DISCOVERY, SubSkillToolDiscovery::ENVIRONMENT_VARIABLE);
         self::assertSame(AgentApplicationNames::DEFAULT_TRACE_LINE_PREFIX, AgentApplicationNames::getTraceLinePrefix());
         self::assertSame(AgentApplicationNames::DEFAULT_CONSOLE_ASSISTANT_LABEL, AgentApplicationNames::getConsoleAssistantLabel());
-        foreach (array_keys(self::FURTHER_ENVIRONMENT_VARIABLE_NAMES_OF_THE_APPLICATION) as $environmentVariableName) {
-            self::assertStringStartsWith('AGENT_', $environmentVariableName);
-            self::assertNull(AgentApplicationNames::getFurtherEnvironmentVariableName($environmentVariableName));
-        }
+        // the developer switches are per-process DEV_ names; nothing else of the core is read from the environment
+        self::assertSame('DEV_AI_AGENT_TRACE_ENABLED', AgentEnvironmentVariables::TRACE);
+        self::assertSame('DEV_AI_AGENT_EGRESS', AgentEnvironmentVariables::EGRESS);
     }
 
-    public function testTheNamesAnApplicationDeclaresAreReadAndItsEnvironmentNameComesAfterTheCoresOwn(): void
+    public function testTheNamesAnApplicationDeclaresAreRead(): void
     {
-        $environmentBefore = $this->snapshotEnvironment();
         $configValuesBefore = $this->declareNamesOfTheApplication([
             'traceLinePrefix' => '[shop:trace]',
             'consoleAssistantLabel' => 'shop',
-            'furtherEnvironmentVariableNames' => self::FURTHER_ENVIRONMENT_VARIABLE_NAMES_OF_THE_APPLICATION,
         ]);
         try {
-            $this->clearEnvironment();
             self::assertSame('[shop:trace]', AgentApplicationNames::getTraceLinePrefix());
             self::assertSame('shop', AgentApplicationNames::getConsoleAssistantLabel());
-            self::assertSame(['AGENT_TRACE', 'SHOP_TRACE'], AgentEnvironmentVariables::getNamesInReadOrder(AgentEnvironmentVariables::TRACE));
-            self::assertSame(['SOMETHING_ELSE'], AgentEnvironmentVariables::getNamesInReadOrder('SOMETHING_ELSE'));
-
-            $_ENV['SHOP_SUB_SKILL_TOOL_DISCOVERY'] = SubSkillToolDiscovery::MODE_OFF;
-            self::assertSame(SubSkillToolDiscovery::MODE_OFF, SubSkillToolDiscovery::resolveMode());
-            $_ENV[SubSkillToolDiscovery::ENVIRONMENT_VARIABLE] = SubSkillToolDiscovery::MODE_BOTH;
-            self::assertSame(SubSkillToolDiscovery::MODE_BOTH, SubSkillToolDiscovery::resolveMode(), 'the core\'s own name wins');
-
-            $_SERVER['SHOP_UNLOAD_GRANULARITY'] = ContextRetentionSettings::UNLOAD_GRANULARITY_TOOL;
-            self::assertSame(ContextRetentionSettings::UNLOAD_GRANULARITY_TOOL, ContextRetentionSettings::resolveDefaultUnloadGranularity());
-            $_SERVER[ContextRetentionSettings::ENV_UNLOAD_GRANULARITY] = ContextRetentionSettings::UNLOAD_GRANULARITY_SKILL;
-            self::assertSame(ContextRetentionSettings::UNLOAD_GRANULARITY_SKILL, ContextRetentionSettings::resolveDefaultUnloadGranularity(), 'the core\'s own name wins');
-
-            $_SERVER['SHOP_TRACE'] = '1';
-            self::assertSame('1', AgentEnvironmentVariables::readRawProcessValue(AgentEnvironmentVariables::TRACE));
-            $_SERVER[AgentEnvironmentVariables::TRACE] = '0';
-            self::assertSame('0', AgentEnvironmentVariables::readRawProcessValue(AgentEnvironmentVariables::TRACE), 'the core\'s own name wins');
         } finally {
-            $this->clearEnvironment();
-            $this->restoreEnvironment($environmentBefore);
             $this->restoreConfigValues($configValuesBefore);
+        }
+    }
+
+    public function testTheSubSkillToolDiscoveryIsASettingAndAnEvaluationRunSetsItForItsProcess(): void
+    {
+        $environmentValueBefore = $_ENV['AGENT_SUB_SKILL_TOOL_DISCOVERY'] ?? null;
+        try {
+            self::assertSame(SubSkillToolDiscovery::MODE_HIERARCHY, Config::getSetting(SubSkillToolDiscovery::SETTING), 'the package default');
+            Config::overrideSettingForTest(SubSkillToolDiscovery::SETTING, 'loadtool');
+            self::assertSame(SubSkillToolDiscovery::MODE_LOAD_TOOL, SubSkillToolDiscovery::resolveMode());
+            $_ENV['AGENT_SUB_SKILL_TOOL_DISCOVERY'] = SubSkillToolDiscovery::MODE_OFF;
+            self::assertSame(SubSkillToolDiscovery::MODE_LOAD_TOOL, SubSkillToolDiscovery::resolveMode(), 'the former environment override is not read');
+            SubSkillToolDiscovery::setModeOfThisProcess(SubSkillToolDiscovery::MODE_BOTH);
+            self::assertSame(SubSkillToolDiscovery::MODE_BOTH, SubSkillToolDiscovery::resolveMode(), 'the mode of the process wins');
+            Config::overrideSettingForTest(SubSkillToolDiscovery::SETTING, 'no-mode');
+            SubSkillToolDiscovery::setModeOfThisProcess(null);
+            self::assertSame(SubSkillToolDiscovery::MODE_HIERARCHY, SubSkillToolDiscovery::resolveMode(), 'an unknown value is the hierarchy');
+            $this->expectException(InvalidArgumentException::class);
+            SubSkillToolDiscovery::setModeOfThisProcess('no-mode');
+        } finally {
+            SubSkillToolDiscovery::setModeOfThisProcess(null);
+            Config::resetSettingOverridesForTest();
+            if ($environmentValueBefore === null) {
+                unset($_ENV['AGENT_SUB_SKILL_TOOL_DISCOVERY']);
+            } else {
+                $_ENV['AGENT_SUB_SKILL_TOOL_DISCOVERY'] = $environmentValueBefore;
+            }
+        }
+    }
+
+    public function testTheUnloadGranularityIsASettingOnly(): void
+    {
+        $serverValueBefore = $_SERVER['AGENT_UNLOAD_GRANULARITY'] ?? null;
+        try {
+            self::assertSame(ContextRetentionSettings::UNLOAD_GRANULARITY_SKILL, ContextRetentionSettings::resolveDefaultUnloadGranularity());
+            $_SERVER['AGENT_UNLOAD_GRANULARITY'] = ContextRetentionSettings::UNLOAD_GRANULARITY_TOOL;
+            self::assertSame(ContextRetentionSettings::UNLOAD_GRANULARITY_SKILL, ContextRetentionSettings::resolveDefaultUnloadGranularity(), 'the former environment override is not read');
+            Config::overrideSettingForTest('AI.contextRetention.unloadGranularity', ContextRetentionSettings::UNLOAD_GRANULARITY_TOOL);
+            self::assertSame(ContextRetentionSettings::UNLOAD_GRANULARITY_TOOL, ContextRetentionSettings::resolveDefaultUnloadGranularity());
+        } finally {
+            Config::resetSettingOverridesForTest();
+            if ($serverValueBefore === null) {
+                unset($_SERVER['AGENT_UNLOAD_GRANULARITY']);
+            } else {
+                $_SERVER['AGENT_UNLOAD_GRANULARITY'] = $serverValueBefore;
+            }
+        }
+    }
+
+    public function testADeveloperSwitchIsReadRawFromTheProcess(): void
+    {
+        $serverValueBefore = $_SERVER[AgentEnvironmentVariables::TRACE] ?? null;
+        try {
+            unset($_SERVER[AgentEnvironmentVariables::TRACE]);
+            self::assertNull(AgentEnvironmentVariables::readRawProcessValue(AgentEnvironmentVariables::TRACE));
+            $_SERVER[AgentEnvironmentVariables::TRACE] = '';
+            self::assertNull(AgentEnvironmentVariables::readRawProcessValue(AgentEnvironmentVariables::TRACE), 'an empty value is no value');
+            $_SERVER[AgentEnvironmentVariables::TRACE] = '1';
+            self::assertSame('1', AgentEnvironmentVariables::readRawProcessValue(AgentEnvironmentVariables::TRACE));
+        } finally {
+            if ($serverValueBefore === null) {
+                unset($_SERVER[AgentEnvironmentVariables::TRACE]);
+            } else {
+                $_SERVER[AgentEnvironmentVariables::TRACE] = $serverValueBefore;
+            }
         }
     }
 
@@ -197,40 +230,5 @@ class PackageDefaultConfigAndPromptsTest extends TestCase
     protected function buildPromptFilePath(string $promptName): string
     {
         return self::PACKAGE_CONFIG_DIRECTORY . '/AI/Prompts/' . str_replace('.', '/', $promptName) . '.md';
-    }
-
-    /** @return array<string, array<string, mixed>> */
-    protected function snapshotEnvironment(): array
-    {
-        $environmentBefore = ['_ENV' => [], '_SERVER' => []];
-        foreach (self::FURTHER_ENVIRONMENT_VARIABLE_NAMES_OF_THE_APPLICATION as $environmentVariableName => $furtherName) {
-            foreach ([$environmentVariableName, $furtherName] as $nameToSave) {
-                if (array_key_exists($nameToSave, $_ENV)) {
-                    $environmentBefore['_ENV'][$nameToSave] = $_ENV[$nameToSave];
-                }
-                if (array_key_exists($nameToSave, $_SERVER)) {
-                    $environmentBefore['_SERVER'][$nameToSave] = $_SERVER[$nameToSave];
-                }
-            }
-        }
-        return $environmentBefore;
-    }
-
-    protected function clearEnvironment(): void
-    {
-        foreach (self::FURTHER_ENVIRONMENT_VARIABLE_NAMES_OF_THE_APPLICATION as $environmentVariableName => $furtherName) {
-            unset($_ENV[$environmentVariableName], $_ENV[$furtherName], $_SERVER[$environmentVariableName], $_SERVER[$furtherName]);
-        }
-    }
-
-    /** @param array<string, array<string, mixed>> $environmentBefore */
-    protected function restoreEnvironment(array $environmentBefore): void
-    {
-        foreach ($environmentBefore['_ENV'] as $environmentVariableName => $value) {
-            $_ENV[$environmentVariableName] = $value;
-        }
-        foreach ($environmentBefore['_SERVER'] as $environmentVariableName => $value) {
-            $_SERVER[$environmentVariableName] = $value;
-        }
     }
 }

@@ -671,15 +671,15 @@ class AgentBaseSystemPromptCacheService extends Service
         return $this->nativeRedisConnection;
     }
 
-    /** The default host of a Redis cache group without `CACHE_REDIS_HOST`. */
+    /** The default host of a Redis cache group without `PLATFORM_CACHE_REDIS_HOST`. */
     public const string DEFAULT_REDIS_HOST = '127.0.0.1';
 
-    /** The default port of a Redis cache group without `CACHE_REDIS_PORT`. */
+    /** The default port of a Redis cache group without `PLATFORM_CACHE_REDIS_PORT`. */
     public const int DEFAULT_REDIS_PORT = 6379;
 
     /**
      * The DSN of the Redis cache group's configuration (`Cache::getCacheConfig()`). Every key is optional: a group
-     * without a password (`CACHE_REDIS_PASSWORD` unset) connects without one, a missing host, port or database takes
+     * without a password (`PLATFORM_CACHE_REDIS_PASSWORD` unset) connects without one, a missing host, port or database takes
      * the Redis default. Never reads an absent key (a worker logged "Undefined array key" on every turn).
      *
      * @param array<string, mixed> $cacheConfig

@@ -24,14 +24,15 @@ and `ddd-module-agents-autonomy-specialist`.
 
 | File under `config/app/AI/` | Config key | Read by | What it sets | Default | Explained in |
 |---|---|---|---|---|---|
-| `agentApplicationNames.php` | `AI.agentApplicationNames` | `AgentApplicationNames` | trace line prefix, console label, further environment variable names | `[agent:trace]`, `agent`, none | this file |
+| `agentApplicationNames.php` | `AI.agentApplicationNames` | `AgentApplicationNames` | trace line prefix, console label | `[agent:trace]`, `agent` | this file |
 | `agentApplicationWording.php` | `AI.agentApplicationWording` | `AgentApplicationWording::current()` | the host's words in the module's sentences | neutral words (`workspace`, `subscription`, empty examples) | this file |
-| `agentConnections.php` | `AI.agentConnections` | `AgentConnectionsConfiguration::current()` (`AgentConnectionsService`, the connect flows, the adapters) | AgentConnections on or off, the adapters and their credentials, limits, internal e-mail domains, the highest level per capability (`capabilityLevelCeilings`, lowered per adapter by `adapters.<PROVIDER>.capabilityLevelCeilings`; a tool above the application-wide one is not offered, `#[AgentConnectionToolOperation]`), committed `publicBaseUrl` / `adapters.GOOGLE.clientId` before their env variables, `oAuthCallbackPath`, the cache group of the token refresh lock and the read-cache counter (`lockCacheGroup`), the Slack colleague mode's `adapters.SLACK.hourlyLimitLine` and `limits.chatTurnDebounceSeconds` (default 4) beside `limits.inboundRunsPerSenderPerHour` | off, every adapter off, no level limit, `lockCacheGroup` null (`redis` when configured, else Core's default group) | `ddd-module-agents-tools-specialist` (reference agent-connections) |
+| `agentConnections.php` | `AI.agentConnections` | `AgentConnectionsConfiguration::current()` (`AgentConnectionsService`, the connect flows, the adapters) | AgentConnections on or off, the adapters and their credentials, limits, internal e-mail domains, the highest level per capability (`capabilityLevelCeilings`, lowered per adapter by `adapters.<PROVIDER>.capabilityLevelCeilings`; a tool above the application-wide one is not offered, `#[AgentConnectionToolOperation]`), committed `publicBaseUrl` before its env variable (`APP_PUBLIC_URL`), the setting `adapters.GOOGLE.clientId` (no env variable), the outside-production recipients `nonProductionAllowedRecipients` (a list; a value per stage in a stage file), `oAuthCallbackPath`, the cache group of the token refresh lock and the read-cache counter (`lockCacheGroup`), the Slack colleague mode's `adapters.SLACK.hourlyLimitLine` and `limits.chatTurnDebounceSeconds` (default 4) beside `limits.inboundRunsPerSenderPerHour` | off, every adapter off, no level limit, `lockCacheGroup` null (`redis` when configured, else Core's default group) | `ddd-module-agents-tools-specialist` (reference agent-connections) |
 | `agentEgress.php` | `AI.agentEgress` | `ArgusAIAgentConversation` | the HTTP transfer of the agent's model call | stall abort off, no proxy | this file |
 | `agentGoals.php` | `AI.agentGoals` | `AgentGoalsService::isGoalsEnabled()` | the goal register on or off (`enabled`): the goal tools and the skill `Agent.Goals`; the store is the goal port (`AgentGoalStoreService`) | off | `ddd-module-agents-context-specialist` |
 | `agentMemory.php` | `AI.agentMemory` | `AgentMemoriesService::isMemoryStoreEnabled()`, `AgentMemoryCurationService` | the package's memory store on or off (`enabled`), the application's data with a home of its own the curation never copies (`structuredHomes`, string list) | off, none | `ddd-module-agents-context-specialist` |
 | `agentModelInputOptions.php` | `AI.agentModelInputOptions` | `AgentModelInputOptions::resolveFor()` (per model call; a purpose's `modelInputOptions:` map wins per key) | what the model input leaves out to save tokens: groups of meta tools, the widget part of the base prompt, base prompt sections by name, the memory rules without a memory tool, the reachable tool schemas from the first call, the background-work tools (`offersBackgroundWorkTools`: `wake_me`, `stop_background_job`, the status report for jobs) | everything as before (byte-identical input) | `ddd-module-agents-context-specialist` |
 | `agentPersona.php` | `AI.agentPersona` | `ArgusAIAgentConversation::findAgentPersonaNames()`, `AISkillsService::getAgentPersona()` | the agent's name and the product name in the prompts and in the skill and purpose texts | `Assistant`, `this product` | this file |
+| `agentSkills.php` | `AI.agentSkills` (per key, `Config::getSetting()`) | `SubSkillToolDiscovery::resolveMode()` | how the model learns what lies below a skill (`subSkillToolDiscovery`); an evaluation run sets it for its process with `--sub-skill-tool-discovery` | `hierarchy` | `ddd-module-agents-skills-and-purposes-specialist` |
 | `agentToolCallChildProcess.php` | `AI.agentToolCallChildProcess` | `AgentToolCallForkJoinService` | the host's console script that starts a child process for one tool call, and the command the child runs | no console script, so every call runs inline; command `app:agent:execute-tool-call` | `ddd-module-agents-tools-specialist` |
 | `backgroundJobs.php` | `AI.backgroundJobs` | `AgentBackgroundJobsService` (getters with the `DEFAULT_*` constants), `WakeMeTool` | background jobs: the detach window of a model step, the cap of every deadline and wake-up (`maxRunSeconds`), unreported jobs per root, jobs since the owner's newest message, open wake-ups and wake-ups without an owner message, the report grace, the overdue-check grace, jobs per scheduled run | 30 s, 3600 s, 8, 50, 3 and 10, 120 s, 60 s, 20 | `ddd-module-agents-autonomy-specialist` (background-jobs reference) |
 | `contextRetention.php` | `AI.contextRetention` | `ContextRetentionSettings`, `AgentWireConfiguration::resolveDefaultPreviousReasoningCapTokens()` | skill unloading, skill loading strategy, state delivery, the reasoning carry-over cap (`previousReasoningCapTokens`, per wire API `previousReasoningCapTokensByAgentWireApi`) | skill granularity, append loading, cap 4000 on every wire API | `ddd-module-agents-context-specialist` |
@@ -68,7 +69,6 @@ and `ddd-module-agents-autonomy-specialist`.
 |---|---|
 | `traceLinePrefix` | the prefix of every trace line the module writes to the log (existing log filters of a host match it) |
 | `consoleAssistantLabel` | the label in front of the agent's lines on the console (`<label>> text`) |
-| `furtherEnvironmentVariableNames` | per environment variable of the module a further name the host's machines set it under, read after the module's own name: `['AGENT_TRACE' => 'SHOP_TRACE']` (the example of the package's own file) |
 
 ### `agentApplicationWording.php`
 
@@ -98,13 +98,13 @@ property of `AgentApplicationWording`.
 | Key | Meaning |
 |---|---|
 | `transferStallAbort` | `bytesPerSecond` and `seconds`: the transfer of a model call ends as a transport failure when fewer bytes per second arrive on average over that many seconds; `seconds` 0 switches it off |
-| `liteLlmEndpoint` | the load endpoint of a proxy egress (`POST:https://…/chat/completions`) that `AGENT_EGRESS=litellm` selects per process, for tests only; null ignores the switch with a log line |
+| `liteLlmEndpoint` | the load endpoint of a proxy egress (`POST:https://…/chat/completions`) that `DEV_AI_AGENT_EGRESS=litellm` selects per process, for tests only; null ignores the switch with a log line |
 
 The wire API of a model is no key of this package: the model catalog of mgamadeus/ddd-ai names it
 (`settings.agentWireApi` in `config/app/AI/models.php`, which a host overrides at the same path: `chatCompletions`,
 `responses` for an OpenAI model, `messages` for an Anthropic model), and a conversation's run settings override it. The
 agent checks the value (`AgentWireConfiguration::resolveWireApiOfCatalogValue()`); `responses` and `messages` need the
-direct OpenRouter egress, so under `AGENT_EGRESS=litellm` every model speaks Chat Completions. Details:
+direct OpenRouter egress, so under `DEV_AI_AGENT_EGRESS=litellm` every model speaks Chat Completions. Details:
 `ddd-module-agents-context-specialist` (prompt-cache-and-stable-prefix, sections 3 and 5a).
 
 ### `agentPersona.php`
@@ -116,12 +116,16 @@ direct OpenRouter egress, so under `AGENT_EGRESS=litellm` every model speaks Cha
 
 ## Environment variables
 
-`AgentEnvironmentVariables` names the variables the module reads. Each reader reads the module's name first, then the
-further name `agentApplicationNames.php` declares for it.
+The module reads secrets from the environment (provider keys, the AgentConnections encryption key and provider
+secrets, each named in its config file) and two developer switches. `AgentEnvironmentVariables` names the switches:
+`DEV_` names a developer sets inline for one process (`DEV_AI_AGENT_TRACE_ENABLED=1 bin/console …`), read raw from
+the process environment, never from an env file and never set on a server. Every other value is a setting above.
 
 | Variable | Effect |
 |---|---|
-| `AGENT_TRACE` | `1` / `true`: the agent's trace lines are written to the log (local runs) |
-| `AGENT_EGRESS` | `litellm`: this process's agent model calls go through `liteLlmEndpoint` (tests) |
-| `AGENT_UNLOAD_GRANULARITY` | `skill` / `tool`: overrides `unloadGranularity` of `AI.contextRetention` |
-| `AGENT_SUB_SKILL_TOOL_DISCOVERY` | the sub-skill tool discovery mode (`ddd-module-agents-skills-and-purposes-specialist`) |
+| `DEV_AI_AGENT_TRACE_ENABLED` | `1` / `true`: the agent's trace lines are written to the log (local runs) |
+| `DEV_AI_AGENT_EGRESS` | `litellm`: this process's agent model calls go through `liteLlmEndpoint` (tests) |
+
+The unloading unit and the sub-skill tool discovery are settings only (`AI.contextRetention.unloadGranularity`,
+`AI.agentSkills.subSkillToolDiscovery`); the evaluation commands compare their values with `--unload-granularity`
+and `--sub-skill-tool-discovery`.

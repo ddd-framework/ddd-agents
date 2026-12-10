@@ -152,7 +152,7 @@ to the override points below.
    `app:agent:check-installation` names the two packages (check `voiceChannel`).
 2. Copy `config/app/AI/agentVoice.php` (replaced as a whole) and set `enabled`, the provider's host, model and default
    voice, and the limits. The provider key is one environment variable the config names (default
-   `API_OPENAI_REALTIME_API_KEY`), never a value of a config file.
+   `AI_OPENAI_API_KEY`), never a value of a config file.
 3. The call table through the schema diff; required only while `enabled` is true and `callStore` is `entity`.
 4. A controller that mounts `AgentVoiceSessionsTrait` and declares `open` (and `ring`, for a "call me" button) over
    the trait's builder methods; optionally one that mounts `AdminAgentVoiceCallsTrait` (the admin list of calls).
@@ -430,13 +430,17 @@ defaults. Nothing connects to a database unless a test reads or writes a DB enti
 |---|---|---|
 | `APP_ENV`, `APP_DEBUG` | Symfony environment and debug flag | `test`, `0` |
 | `APP_SECRET` | Symfony's secret | any random string |
-| `JWT_HASH_KEY`, `JWT_HASH_METHOD` | base key of the purpose tokens (voice answer tokens, OAuth connect states): at least 16 characters | `test-not-a-secret`, `HS256` |
-| `DB_DEFAULT_CONNECTION_DRIVER` | Doctrine driver | `pdo_mysql` |
-| `DB_DEFAULT_CONNECTION_HOST`, `…_HOST_PORT` | a local throwaway database (integration tests only) | `127.0.0.1`, `3307` |
-| `DB_DEFAULT_CONNECTION_DB_NAME` | its schema | `ddd_agents_test` |
-| `DB_DEFAULT_CONNECTION_USER`, `…_PASSWORD` | its credentials | `<your local user>`, `<your local password>` |
-| `DB_DEFAULT_CONNECTION_DB_SERVER_VERSION`, `…_DB_SERVER_CHARSET` | server version and charset | `mariadb-11.8.5`, `utf8mb4` |
-| `LAZYLOAD_DEFAULT_REPO_TYPE` | the repository type of a `LazyLoad` without `repoType` | `DB` |
+| `APP_SECURITY_JWT_SIGNING_KEY` | base key of the purpose tokens (voice answer tokens, OAuth connect states): at least 16 characters | `test-not-a-secret` |
+| `PLATFORM_DB_DEFAULT_HOST`, `…_PORT` | a local throwaway database (integration tests only) | `127.0.0.1`, `3307` |
+| `PLATFORM_DB_DEFAULT_DATABASE` | its schema | `ddd_agents_test` |
+| `PLATFORM_DB_DEFAULT_USER`, `…_PASSWORD` | its credentials | `<your local user>`, `<your local password>` |
+| `PLATFORM_DB_DEFAULT_SERVER_VERSION` | server version | `mariadb-11.8.5` |
+| `PLATFORM_DB_DEFAULT_DIRECT_HOST`, `…_DIRECT_PORT` | the direct connection of the named locks (PostgreSQL only) | `127.0.0.1`, `5434` |
+| `PLATFORM_DB_PRODUCTION_HOSTS` | the production allowlist of Core's guard of unreleased installs (a branch install refuses every connection without one) | `production-database.invalid` |
+
+The settings of the run are config files of the kernel's application config root, `tests/Support/kernel/config/app/`:
+the scope's driver follows `DDD_AGENTS_TEST_DRIVER` and its charset (`Base/Database.php`), the JWT hash method
+(`Common/Auth.php`).
 
 ## Environment of the reference host (`examples/reference-kernel`)
 
@@ -449,14 +453,12 @@ key-shaped variable. No model provider is called: the model answers come from a 
 |---|---|---|
 | `APP_ENV`, `APP_DEBUG` | Symfony environment and debug flag (never `false`: use `0`) | `prod`, `0` |
 | `APP_SECRET` | Symfony's secret | any random string |
-| `DB_DEFAULT_CONNECTION_DRIVER` | Doctrine driver | `pdo_mysql` |
-| `DB_DEFAULT_CONNECTION_HOST`, `…_HOST_PORT` | the host's database (MariaDB 11.8+ for VECTOR columns) | `127.0.0.1`, `3307` |
-| `DB_DEFAULT_CONNECTION_DB_NAME` | its schema | `ddd_agents_reference` |
-| `DB_DEFAULT_CONNECTION_USER`, `…_PASSWORD` | its credentials | `<your local user>`, `<your local password>` |
-| `DB_DEFAULT_CONNECTION_DB_SERVER_VERSION`, `…_DB_SERVER_CHARSET` | server version and charset | `mariadb-11.8.5`, `utf8mb4` |
-| `LAZYLOAD_DEFAULT_REPO_TYPE` | the repository type of a `LazyLoad` without `repoType` | `DB` |
-| `REFERENCE_DEMO_OWNER_ACCOUNT_ID` | the fixed demo account every request acts as | `1` |
-| `CACHE_APC_TTL` | cache TTL in seconds (every cache group falls back to APCu) | `3600` |
-| `OPENROUTER_KEY` | the provider key the model catalog names; the egress refuses to build a request while it is empty, even when the recorded transport answers | `<your provider key>` (any non-empty string for the recording) |
-| `JWT_HASH_KEY` | key that signs every outgoing Argus call and login token; the keys of the voice answer tokens and OAuth connect states are derived from it (a secret of at least 16 characters, never a public key) | a random string of 32+ characters |
-| `JWT_HASH_METHOD` | its algorithm | `HS256` |
+| `PLATFORM_DB_DEFAULT_HOST`, `…_PORT` | the host's database (MariaDB 11.8+ for VECTOR columns) | `127.0.0.1`, `3307` |
+| `PLATFORM_DB_DEFAULT_DATABASE` | its schema | `ddd_agents_reference` |
+| `PLATFORM_DB_DEFAULT_USER`, `…_PASSWORD` | its credentials | `<your local user>`, `<your local password>` |
+| `PLATFORM_DB_DEFAULT_SERVER_VERSION` | server version | `mariadb-11.8.5` |
+| `AI_MODEL_CALLS_OPENROUTER_API_KEY` | the provider key the model catalog names; the egress refuses to build a request while it is empty, even when the recorded transport answers | `<your provider key>` (any non-empty string for the recording) |
+| `APP_SECURITY_JWT_SIGNING_KEY` | key that signs every outgoing Argus call and login token; the keys of the voice answer tokens and OAuth connect states are derived from it (a secret of at least 16 characters, never a public key) | a random string of 32+ characters |
+
+Its settings are in `examples/reference-kernel/config/app/`: the database driver and charset (`Base/Database.php`), the
+JWT hash method (`Common/Auth.php`), the demo account every request acts as (`Reference/demoOwner.php`, `accountId`).

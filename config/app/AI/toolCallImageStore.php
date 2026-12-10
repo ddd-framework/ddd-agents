@@ -21,7 +21,7 @@ declare(strict_types=1);
  *   One MGET per model call, writes in one pipeline, each entry with `ttlSeconds`; `extendTtlOnRead` gives a read
  *   entry the full TTL again (one pipelined EXPIRE). Null = Core's default group: APCu unless the host changes it,
  *   which is local to the process — then L2 is skipped and reported once per process.
- * - `objectStore` (L3): a Core object store (`config/app/Common/ObjectStorage.php` + `OBJECT_STORAGE_<NAME>_*`), keys
+ * - `objectStore` (L3): a Core object store (`config/app/Common/ObjectStorage.php` + `PLATFORM_STORAGE_<STORE>_*`), keys
  *   `<keyPrefix><agent space id>/<sha256>`. The package never sets a lifecycle: give the prefix a rule (e.g. expire
  *   after 30 days) in the bucket. A picture is durable only once L3 acknowledged its write; a failed write leaves it
  *   in the caches and writes an issues-log entry. An unconfigured store is reported once per process.

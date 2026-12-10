@@ -14,6 +14,7 @@ use DDD\Infrastructure\Cache\Apc;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\ObjectStorage\BasicObjectStorage;
+use DDD\Infrastructure\ObjectStorage\ObjectStorageSettings;
 use DDD\Infrastructure\ObjectStorage\ParallelReadableObjectStorage;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\IssuesLogService;
@@ -745,8 +746,8 @@ class AgentToolCallImageStoreService extends Service
             $this->reportWarningOnce(
                 self::WARNING_OBJECT_STORE_MISSING,
                 "The object store '{$settings->objectStorageName}' of the tool picture store is not configured: pictures live only as long as "
-                . 'the caches keep them (OBJECT_STORAGE_' . strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '_', $settings->objectStorageName))
-                . '_*, or objectStore.enabled false).'
+                . 'the caches keep them (' . ObjectStorageSettings::getEnvName($settings->objectStorageName, '*')
+                . ', or objectStore.enabled false).'
             );
         }
         return $objectStorage;

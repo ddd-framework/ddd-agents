@@ -36,7 +36,7 @@ class AgentConnectionGrantRevokedReconnectTest extends UnitTestCase
     /** @var array<string, string|false> the process environment before the test */
     protected array $processEnvironmentBefore = [];
 
-    /** @var array<string, mixed> the signing settings before the test */
+    /** @var array<string, mixed> the signing key before the test (the hash method is a setting of the test kernel) */
     protected array $environmentBefore = [];
 
     protected ReconnectAgentConnectionConnectsService $connectsService;
@@ -48,7 +48,7 @@ class AgentConnectionGrantRevokedReconnectTest extends UnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach ([JWTPayload::ENV_HASH_KEY => 'a-test-signing-key-of-sufficient-length-0123456789', JWTPayload::ENV_HASH_METHOD => 'HS256'] as $variableName => $testValue) {
+        foreach ([JWTPayload::ENV_HASH_KEY => 'a-test-signing-key-of-sufficient-length-0123456789'] as $variableName => $testValue) {
             $this->environmentBefore[$variableName] = $_ENV[$variableName] ?? null;
             $_ENV[$variableName] = $testValue;
         }

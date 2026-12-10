@@ -528,6 +528,65 @@
             "kind": "packageId",
             "old": "agent.connections.drive",
             "new": "agent.connections.files"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "AGENT_CONNECTIONS_CREDENTIALS_KEY",
+            "new": "AI_AGENT_CONNECTIONS_ENCRYPTION_KEY",
+            "note": "carry the value over unchanged: a new key makes every stored connection credential unreadable"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET",
+            "new": "AI_AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "AGENT_CONNECTIONS_SLACK_BOT_TOKEN",
+            "new": "AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "AGENT_CONNECTIONS_SLACK_SIGNING_SECRET",
+            "new": "AI_AGENT_CONNECTIONS_SLACK_SIGNING_SECRET"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "AGENT_CONNECTIONS_SLACK_APP_TOKEN",
+            "new": "AI_AGENT_CONNECTIONS_SLACK_APP_TOKEN"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "API_OPENAI_KEY",
+            "new": "AI_OPENAI_API_KEY",
+            "note": "one name for every direct OpenAI caller; a host with two different OpenAI keys keeps one under AI_OPENAI_API_KEY and names the other in AI.agentVoice provider.openAiLive.apiKeyEnvironmentVariable"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "API_OPENAI_REALTIME_API_KEY",
+            "new": "AI_OPENAI_API_KEY",
+            "note": "the voice adapter default; a host whose voice uses another key than the direct egress names that variable in AI.agentVoice provider.openAiLive.apiKeyEnvironmentVariable"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "AGENT_TRACE",
+            "new": "DEV_AI_AGENT_TRACE_ENABLED",
+            "note": "a developer switch set inline for one process, never in a server env"
+        },
+        {
+            "version": "1.0.0",
+            "kind": "envVar",
+            "old": "AGENT_EGRESS",
+            "new": "DEV_AI_AGENT_EGRESS",
+            "note": "a developer switch set inline for one process, never in a server env"
         }
     ]
 }

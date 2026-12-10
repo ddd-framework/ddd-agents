@@ -35,13 +35,6 @@ class AgentConnectionRecipientRuleTest extends UnitTestCase
     {
         parent::setUp();
         $this->operationsService = new RecipientRuleAgentConnectionOperationsService();
-        putenv(RecipientRuleAgentConnectionOperationsService::STAGE_ALLOWED_RECIPIENTS_VARIABLE . '=Anna@Example.com, bob@example.com, +4930123456');
-    }
-
-    protected function tearDown(): void
-    {
-        putenv(RecipientRuleAgentConnectionOperationsService::STAGE_ALLOWED_RECIPIENTS_VARIABLE);
-        parent::tearDown();
     }
 
     public function testAFakeAndARealConnectionCarryTheirOwnLineOutsideProduction(): void

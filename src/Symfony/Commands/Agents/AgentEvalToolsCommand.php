@@ -239,6 +239,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         $runSettings->workspaceRunToken = $workspaceTokenOption !== null && preg_match('/^[a-z0-9]{1,32}$/', $workspaceTokenOption) === 1 ? $workspaceTokenOption : null;
         $runSettings->includeAsyncOnlyCases = (bool)$input->getOption('include-async');
         $runSettings->evalArms = $this->resolveEvalArmOptions($input);
+        $this->applyProcessWideEvalArms($runSettings->evalArms);
         $runSettings->agentEvalArms = $this->buildEvalArms($runSettings->evalArms);
         // stored unless `--transient`: the decision layer runs only in a stored conversation; an arm stores them
         $runSettings->persistConversations = !(bool)$input->getOption('transient') || (bool)$input->getOption('persist-conversations') || $runSettings->evalArms !== [];

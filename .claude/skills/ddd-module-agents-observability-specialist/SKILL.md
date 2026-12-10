@@ -109,7 +109,7 @@ scripts are the application's.
 - The recovery selectors read only the rows of the process's own environment
   (`AIConversationsService::currentEnvironment()`); a conversation written under another environment name is never
   recovered by this process.
-- `AGENT_TRACE` is read from the raw process environment first; an inline `AGENT_TRACE=1` before the command works,
+- `DEV_AI_AGENT_TRACE_ENABLED` is read from the raw process environment first; an inline `DEV_AI_AGENT_TRACE_ENABLED=1` before the command works,
   and the lines are logged at INFO — a logger configured for errors only drops them.
 - `--agentSpaceId` with an empty value is refused, never read as account level; together with one of the application's
   own space options it is refused too.

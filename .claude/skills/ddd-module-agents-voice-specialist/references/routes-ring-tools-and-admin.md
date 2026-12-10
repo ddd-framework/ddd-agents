@@ -114,7 +114,7 @@ A ring is one message on the realtime port (`AgentRealtimeChannelService`), of a
   read still delivers a ring to it.
 - **The answer token** rides the message, is bound to one call and expires with the ring deadline; it is opaque to the
   client. It is a JWT of the purpose `agents.voice.answer` (`AgentVoiceRingService::ANSWER_TOKEN_PURPOSE`, claim
-  `callId`; Core's `JWTPayload`, key derived from `JWT_HASH_KEY`): a token of another call, of another purpose or a
+  `callId`; Core's `JWTPayload`, key derived from `APP_SECURITY_JWT_SIGNING_KEY`): a token of another call, of another purpose or a
   login token answers `400 invalid_answer_token`, a token past the deadline `410 ring_expired`. Exactly one client answers (the store's atomic answer claim); every other one is told `already_answered`.
 - **A decline** in one client stops the ring in every client; the call ends `DECLINED`.
 - **A cleared ring** (answered or declined in another client, withdrawn) stops in a client that only polls with its
@@ -199,7 +199,7 @@ The ▶ of a voice picker: one sentence per voice and language (`AI.agentVoice.s
 the calls, stored as WAV in an object store of the application and served only through the backend.
 
 - **Configuration** (`samples` in `agentVoice.php`): `objectStorage` (the store name; default `agentVoiceSamples`,
-  `OBJECT_STORAGE_<NAME>_*`), `keyPrefix`, `voiceIds` (null = `AgentVoiceSettings::SELECTABLE_LIVE_VOICE_IDS`),
+  `PLATFORM_STORAGE_<STORE>_*`), `keyPrefix`, `voiceIds` (null = `AgentVoiceSettings::SELECTABLE_LIVE_VOICE_IDS`),
   `sentences` (language => sentence; `%agentName%` = `AI.agentPersona.agentName`; a language without a sentence has
   no sample).
 - **Generation:** `app:agent:voice-samples:generate` (`--voice`, `--language`, `--force`, `--list`, `-v` prints the

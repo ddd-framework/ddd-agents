@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent;
 
-use DDD\Domain\AI\Entities\Environment\AgentEnvironmentVariables;
+use DDD\Infrastructure\Libs\Config;
+use InvalidArgumentException;
+use Throwable;
 
 /**
  * How the chat model learns what lies BELOW a skill. The skills form a hierarchy so that the catalog of the system
@@ -22,7 +24,9 @@ use DDD\Domain\AI\Entities\Environment\AgentEnvironmentVariables;
  * summaries), `loadTool` (the `load_tool` catalog lists them), `both`, `loadToolByName` (`load_tool` lists the names,
  * one line per sub-skill), `off` (the sub-skills join the catalog with their description, nothing else).
  *
- * `AGENT_SUB_SKILL_TOOL_DISCOVERY` (then the further name the application declares) selects the mode; unset = `hierarchy`.
+ * The setting `AI.agentSkills.subSkillToolDiscovery` selects the mode (`config/app/AI/agentSkills.php`); unset or
+ * unknown = `hierarchy`. An evaluation run compares the modes in one process with `--sub-skill-tool-discovery`
+ * ({@see setModeOfThisProcess()}).
  */
 class SubSkillToolDiscovery
 {
@@ -33,24 +37,58 @@ class SubSkillToolDiscovery
     public const string MODE_LOAD_TOOL_BY_NAME = 'loadToolByName';
     public const string MODE_BOTH = 'both';
 
-    public const string ENVIRONMENT_VARIABLE = AgentEnvironmentVariables::SUB_SKILL_TOOL_DISCOVERY;
+    /** @var string The setting that selects the mode */
+    public const string SETTING = 'AI.agentSkills.subSkillToolDiscovery';
 
+    /** @var string[] Every mode */
+    public const array MODES = [self::MODE_HIERARCHY, self::MODE_OFF, self::MODE_CATALOG_INDEX, self::MODE_LOAD_TOOL, self::MODE_LOAD_TOOL_BY_NAME, self::MODE_BOTH];
+
+    /** @var string|null The mode an evaluation run sets for its own process; null = the setting */
+    protected static ?string $modeOfThisProcess = null;
+
+    /** The mode in effect: the mode of this process when one is set, else the setting, else `hierarchy`. */
     public static function resolveMode(): string
     {
-        $configuredMode = '';
-        foreach (AgentEnvironmentVariables::getNamesInReadOrder(self::ENVIRONMENT_VARIABLE) as $environmentVariableName) {
-            $configuredValue = $_ENV[$environmentVariableName] ?? $_SERVER[$environmentVariableName] ?? getenv($environmentVariableName);
-            $configuredMode = is_string($configuredValue) ? trim($configuredValue) : '';
-            if ($configuredMode !== '') {
-                break;
+        if (static::$modeOfThisProcess !== null) {
+            return static::$modeOfThisProcess;
+        }
+        try {
+            $configuredMode = Config::getSetting(self::SETTING);
+        } catch (Throwable) {
+            $configuredMode = null;
+        }
+        return self::canonicalMode(is_string($configuredMode) ? $configuredMode : null) ?? self::MODE_HIERARCHY;
+    }
+
+    /** A mode in any case and with surrounding blanks → its constant; anything else → null. */
+    public static function canonicalMode(?string $mode): ?string
+    {
+        $trimmedMode = trim((string)$mode);
+        foreach (self::MODES as $knownMode) {
+            if (strcasecmp($trimmedMode, $knownMode) === 0) {
+                return $knownMode;
             }
         }
-        foreach ([self::MODE_HIERARCHY, self::MODE_OFF, self::MODE_CATALOG_INDEX, self::MODE_LOAD_TOOL, self::MODE_LOAD_TOOL_BY_NAME, self::MODE_BOTH] as $mode) {
-            if (strcasecmp($configuredMode, $mode) === 0) {
-                return $mode;
-            }
+        return null;
+    }
+
+    /**
+     * Sets the mode of this process (an arm of an evaluation run, passed on to the run's child processes as the same
+     * option); null = the setting again.
+     *
+     * @throws InvalidArgumentException for a value that is no mode
+     */
+    public static function setModeOfThisProcess(?string $mode): void
+    {
+        if ($mode === null) {
+            static::$modeOfThisProcess = null;
+            return;
         }
-        return self::MODE_HIERARCHY;
+        $canonicalMode = self::canonicalMode($mode);
+        if ($canonicalMode === null) {
+            throw new InvalidArgumentException('No sub-skill tool discovery mode: ' . $mode . ' (one of ' . implode(', ', self::MODES) . ')');
+        }
+        static::$modeOfThisProcess = $canonicalMode;
     }
 
     /** True: the catalog shows the top level only and a loaded skill lists its direct sub-skills in its own block. */

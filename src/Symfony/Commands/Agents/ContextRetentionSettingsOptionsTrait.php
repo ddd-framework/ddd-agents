@@ -21,8 +21,8 @@ use Symfony\Component\Console\Input\InputOption;
  * values into one value object each; parsing, refusal of a bad value and the writing onto a conversation's settings
  * are {@see ContextRetentionSettingsOverride} and {@see CompactionSettingsOverride}.
  *
- * The options `skill-loading-strategy`, `rebuild-epoch-on-situation-change` and `state-change-delivery` have the same
- * names as three arms of {@see AgentEvalArmOptionsTrait}: a command uses one of the two traits for them, never both.
+ * The options `skill-loading-strategy`, `rebuild-epoch-on-situation-change`, `state-change-delivery` and
+ * `unload-granularity` have the same names as four arms of {@see AgentEvalArmOptionsTrait}: a command uses one of the two traits for them, never both.
  */
 trait ContextRetentionSettingsOptionsTrait
 {

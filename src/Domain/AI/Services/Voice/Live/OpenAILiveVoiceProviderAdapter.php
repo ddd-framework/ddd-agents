@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceSeedInputMessage;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceSeedInputMessages;
 use DDD\Domain\AI\Services\Voice\Providers\RealtimeVoiceProviderAdapter;
+use DDD\Domain\Batch\Services\AI\OpenAIService;
 use DDD\Infrastructure\Exceptions\BadGatewayException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
@@ -54,8 +55,12 @@ class OpenAILiveVoiceProviderAdapter extends RealtimeVoiceProviderAdapter
     /** @var string The provider's host; a provider project with a region of its own has its own (`apiHost`) */
     public const string DEFAULT_API_HOST = 'api.openai.com';
 
-    /** @var string The environment variable that holds the key when the settings name none (`apiKeyEnvironmentVariable`) */
-    public const string DEFAULT_API_KEY_ENVIRONMENT_VARIABLE = 'API_OPENAI_REALTIME_API_KEY';
+    /**
+     * @var string The environment variable that holds the key when the settings name none (`apiKeyEnvironmentVariable`):
+     *      the one name of every direct OpenAI caller. A host whose voice uses another OpenAI key (its own project) names
+     *      that variable in the setting.
+     */
+    public const string DEFAULT_API_KEY_ENVIRONMENT_VARIABLE = OpenAIService::API_KEY_ENV_NAME;
 
     /** @var string The GPT-Live model when the settings name none (`model`) */
     public const string LIVE_MODEL = 'gpt-live-1';

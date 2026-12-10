@@ -14,7 +14,7 @@ use ReflectionNamedType;
 use ReflectionProperty;
 
 /**
- * A `#[LazyLoad]` without a repo type takes the APPLICATION's default (`LAZYLOAD_DEFAULT_REPO_TYPE`), and an
+ * A `#[LazyLoad]` without a repo type takes the APPLICATION's default (`Base.LazyLoad.defaultRepoType`), and an
  * application may set that to a repo type the package has no repository for (a legacy database, for example). A
  * relation of the package to one of ITS OWN entities must then still find the repository the package ships: reading
  * the relation without one fails with "Class name must be a valid object or a string" on every access.

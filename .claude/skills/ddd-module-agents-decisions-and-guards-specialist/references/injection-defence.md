@@ -149,7 +149,7 @@ to):
   `flagged`; otherwise `clean`, or `failed` when a chunk stayed unanswered. A flagged result's screened text is logged
   at DEBUG (`[AgentToolResultScreening] flagged text`: sha256, length, probability, the first
   `FLAGGED_TEXT_TRACE_CHARACTERS` characters), so a false positive can be read afterwards. It is logged in every site
-  mode and without `AGENT_TRACE`, through the application's logger: that head is third-party text (a mail, a file, a
+  mode and without `DEV_AI_AGENT_TRACE_ENABLED`, through the application's logger: that head is third-party text (a mail, a file, a
   page) and may hold personal data or the injection itself, so a host that ships DEBUG logs keeps their retention and
   access as for conversation content, or raises the channel's level above DEBUG.
 - **In the turn:** the turn never waits. When a candidate response comes back,

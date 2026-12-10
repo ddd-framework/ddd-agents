@@ -16,7 +16,7 @@ declare(strict_types=1);
  * - `enabled`: false switches the recording off (no row is written).
  * - `textMaxBytesPerSide`, `maxLines`: a side above either has no diff (`TOO_LARGE`).
  * - `previewMaxBytes`: the part of the diff kept on the row, cut at a line end.
- * - `objectStorageName`: the Core object store (`config/app/Common/ObjectStorage.php` + `OBJECT_STORAGE_<NAME>_*`)
+ * - `objectStorageName`: the Core object store (`config/app/Common/ObjectStorage.php` + `PLATFORM_STORAGE_<STORE>_*`)
  *   that keeps a diff longer than the preview, key `<objectKeyPrefix><conversation id>/<file change id>.diff`. Null:
  *   only the preview is kept. The stored diffs of a conversation are erased with it.
  * - `maxDiffedFilesPerCall`: a call that changed more files records every one, but compares only this many.

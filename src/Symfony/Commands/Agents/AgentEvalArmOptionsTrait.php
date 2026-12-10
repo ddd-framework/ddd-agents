@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
+use DDD\Domain\AI\Entities\Conversations\Agent\SubSkillToolDiscovery;
 use DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Evals\AgentEvalArms;
@@ -22,8 +23,8 @@ use Symfony\Component\Console\Input\InputOption;
  * the {@see AgentEvalArms} every conversation of the run is built with. The decision sites need a stored conversation:
  * a run that stores nothing never reaches them, whatever the arms say.
  *
- * The arms `skill-loading-strategy`, `rebuild-epoch-on-situation-change` and `state-change-delivery` have the same
- * names as three options of {@see ContextRetentionSettingsOptionsTrait}: a command uses one of the two traits for
+ * The arms `skill-loading-strategy`, `rebuild-epoch-on-situation-change`, `state-change-delivery` and
+ * `unload-granularity` have the same names as four options of {@see ContextRetentionSettingsOptionsTrait}: a command uses one of the two traits for
  * them, never both.
  */
 trait AgentEvalArmOptionsTrait
@@ -63,6 +64,10 @@ trait AgentEvalArmOptionsTrait
     public const string ARM_STATE_CHANGE_DELIVERY = 'state-change-delivery';
     public const string ARM_TOOL_DELIVERY = 'tool-delivery';
     public const string ARM_DROP_COLD_SKILLS_AT_REBASE = 'drop-cold-skills-at-rebase';
+    /** The unloading unit, set on each conversation of the run (the global default is the setting `AI.contextRetention.unloadGranularity`). */
+    public const string ARM_UNLOAD_GRANULARITY = 'unload-granularity';
+    /** A PROCESS arm: the sub-skill tool discovery of the whole process (the default is the setting `AI.agentSkills.subSkillToolDiscovery`), {@see applyProcessWideEvalArms()}. */
+    public const string ARM_SUB_SKILL_TOOL_DISCOVERY = 'sub-skill-tool-discovery';
     /** A FLAG arm (no value): resolved by {@see resolveEvalArmOptions()} itself, passed to a child as the bare flag. */
     public const string ARM_STORE_SNAPSHOT = 'store-snapshot';
 
@@ -101,6 +106,8 @@ trait AgentEvalArmOptionsTrait
             self::ARM_STATE_CHANGE_DELIVERY => ContextRetentionSettings::STATE_CHANGE_DELIVERIES,
             self::ARM_TOOL_DELIVERY => ContextRetentionSettings::TOOL_DELIVERIES,
             self::ARM_DROP_COLD_SKILLS_AT_REBASE => self::REBUILD_EPOCH_ON_SITUATION_CHANGE_ARM_VALUES,
+            self::ARM_UNLOAD_GRANULARITY => [ContextRetentionSettings::UNLOAD_GRANULARITY_SKILL, ContextRetentionSettings::UNLOAD_GRANULARITY_TOOL],
+            self::ARM_SUB_SKILL_TOOL_DISCOVERY => SubSkillToolDiscovery::MODES,
         ];
     }
 
@@ -129,6 +136,8 @@ trait AgentEvalArmOptionsTrait
             ->addOption(self::ARM_STATE_CHANGE_DELIVERY, null, InputOption::VALUE_REQUIRED, 'How a change of a volatile value reaches the model: `' . implode('` | `', ContextRetentionSettings::STATE_CHANGE_DELIVERIES) . '`. Stamped at each conversation\'s creation. Not passed = the purpose\'s or the global default.')
             ->addOption(self::ARM_TOOL_DELIVERY, null, InputOption::VALUE_REQUIRED, 'With append-only skill loading, how a loaded skill\'s tools reach the model: `' . implode('` | `', ContextRetentionSettings::TOOL_DELIVERIES) . '`. Set at each conversation\'s creation. Not passed = the global default.')
             ->addOption(self::ARM_DROP_COLD_SKILLS_AT_REBASE, null, InputOption::VALUE_REQUIRED, 'With append-only skill loading: `on` = at the first model call after a compaction the skills unused for the configured owner turns are unloaded, `off` = every loaded skill is carried. Not passed = the global default.')
+            ->addOption(self::ARM_UNLOAD_GRANULARITY, null, InputOption::VALUE_REQUIRED, 'The unloading unit of each conversation of the run: `' . ContextRetentionSettings::UNLOAD_GRANULARITY_SKILL . '` (a skill leaves with all its tools) | `' . ContextRetentionSettings::UNLOAD_GRANULARITY_TOOL . '` (the score of each tool). Not passed = the purpose\'s or the global default.')
+            ->addOption(self::ARM_SUB_SKILL_TOOL_DISCOVERY, null, InputOption::VALUE_REQUIRED, 'How the model learns what lies below a skill, for the whole run: `' . implode('` | `', SubSkillToolDiscovery::MODES) . '`. Not passed = the setting AI.agentSkills.subSkillToolDiscovery.')
             ->addOption(self::ARM_STALL_RECOVERY, null, InputOption::VALUE_REQUIRED, 'The stall-recovery site: `on` | `off`. Not passed = the platform default.')
             ->addOption(self::ARM_STORE_SNAPSHOT, null, InputOption::VALUE_NONE, 'Store the full sent payload and the raw response of every model call of the run\'s conversations on their request snapshots.')
             ->addOption(self::ARM_FIXED_REASONING_EFFORT, null, InputOption::VALUE_REQUIRED, 'A fixed reasoning effort for every model call of the run: `low` | `medium` | `high` (the effort site is not asked, delegated conversations inherit it). Not passed = the platform resolves the effort.');
@@ -218,11 +227,25 @@ trait AgentEvalArmOptionsTrait
         $agentEvalArms->dropColdSkillsAtCompactionRebase = isset($arms[self::ARM_DROP_COLD_SKILLS_AT_REBASE])
             ? $arms[self::ARM_DROP_COLD_SKILLS_AT_REBASE] === 'on'
             : null;
+        $agentEvalArms->unloadGranularity = $arms[self::ARM_UNLOAD_GRANULARITY] ?? null;
         $agentEvalArms->rebuildEpochOnSituationChange = isset($arms[self::ARM_REBUILD_EPOCH_ON_SITUATION_CHANGE])
             ? $arms[self::ARM_REBUILD_EPOCH_ON_SITUATION_CHANGE] === 'on'
             : null;
         $agentEvalArms->storeRequestSnapshot = isset($arms[self::ARM_STORE_SNAPSHOT]);
         return $agentEvalArms;
+    }
+
+    /**
+     * Applies the arms that hold for the whole process rather than per conversation (the sub-skill tool discovery). Call
+     * it once after {@see resolveEvalArmOptions()} in a command that runs the agent; a child process of the run gets the
+     * same option back ({@see buildEvalArmArguments()}).
+     *
+     * @param array<string, string> $arms {@see resolveEvalArmOptions()}
+     * @return void
+     */
+    protected function applyProcessWideEvalArms(array $arms): void
+    {
+        SubSkillToolDiscovery::setModeOfThisProcess($arms[self::ARM_SUB_SKILL_TOOL_DISCOVERY] ?? null);
     }
 
     /**

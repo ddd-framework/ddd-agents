@@ -163,7 +163,7 @@ class AgentToolResultScreeningService extends Service
         $toolCall = isset($callMessage->toolCall) ? $callMessage->toolCall : $toolCall;
         if ($flagsInjection) {
             // a removed result is read nowhere afterwards: the DEBUG log keeps what the classifier read, to judge a false
-            // positive (a host that logs DEBUG sees it on any server; AGENT_TRACE is not needed)
+            // positive (a host that logs DEBUG sees it on any server; DEV_AI_AGENT_TRACE_ENABLED is not needed)
             $screenedText = ToolResultUntrustedSegments::buildTextToScreen($screenedToolCall);
             DDDService::instance()->getLogger()->debug('[AgentToolResultScreening] flagged text', [
                 'messageId' => $callMessage->id ?? null,

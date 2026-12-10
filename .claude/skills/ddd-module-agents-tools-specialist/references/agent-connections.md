@@ -359,7 +359,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   expired by the sweep; an approved step runs the stored arguments after a content-hash check.
 - **OAuth** binds the consent to the starting browser (HttpOnly nonce cookie, hash in the signed state) and uses PKCE.
   The state is a JWT of the purpose `agents.connection-oauth` (`AgentConnectionConnectsService::STATE_JWT_PURPOSE`;
-  Core's `JWTPayload`, key derived from `JWT_HASH_KEY`), valid 15 minutes; a login token or a token of another purpose
+  Core's `JWTPayload`, key derived from `APP_SECURITY_JWT_SIGNING_KEY`), valid 15 minutes; a login token or a token of another purpose
   is refused as state.
 - **Rows that change concurrently** (error counters, status, thread answers, trigger stamps, settings) are written with
   conditional DQL updates or `updatePartialIgnoringRights()`, never a full-row update.
@@ -903,10 +903,16 @@ The pieces by name:
 ## Committed values instead of env (0.21.1)
 
 Values that are no secret may be committed in `config/app/AI/agentConnections.php`; each wins over its environment
-variable, which stays the fallback: `publicBaseUrl` (else `publicBaseUrlEnvironmentVariable`, default `PUBLIC_URL`;
+variable, which stays the fallback: `publicBaseUrl` (else `publicBaseUrlEnvironmentVariable`, default `APP_PUBLIC_URL`;
 `AgentConnectionsConfiguration::getPublicBaseUrl()`; commit it only when the application has one host: with a host
-per stage or dev workspace leave it empty and set the environment variable per stage), `adapters.GOOGLE.clientId`
-(else the client id variable; `AgentConnectionAdapterSettings::$clientId`). Secrets (client secret, credentials key) stay in the environment.
+per stage or dev workspace leave it empty and set the environment variable per stage). Settings only (no environment
+variable, a value per stage in a stage file): `adapters.GOOGLE.clientId` (`AgentConnectionAdapterSettings::$clientId`)
+and the stage allow-list `nonProductionAllowedRecipients` (a list of addresses,
+`AgentConnectionsConfiguration::getNonProductionAllowedRecipients()`). Secrets stay in the environment, each named by
+its config key: the encryption key of the credentials (`credentialsKeyEnvironmentVariable`, default
+`AI_AGENT_CONNECTIONS_ENCRYPTION_KEY`), the Google client secret and the Slack tokens
+(`AI_AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET`, `AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN`,
+`AI_AGENT_CONNECTIONS_SLACK_SIGNING_SECRET`, `AI_AGENT_CONNECTIONS_SLACK_APP_TOKEN`).
 `oAuthCallbackPath` (`getOAuthCallbackPath()`) is the path of the OAuth callback when the application mounts the
 connection routes under another prefix: it starts with `/`, holds `%s` exactly once (the provider in lower case) and
 must match the mounted route and the redirect URI registered at the provider; any other value falls back to

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Decisions\SiteOutcomes;
 
+use DDD\Domain\AI\Entities\ModelCalls\ModelCallSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
@@ -75,7 +76,7 @@ abstract class DecisionSiteOutcomeTestCase extends IntegrationTestCase
 
     public const int CONVERSATION_ID = 770001;
 
-    public const string OPENROUTER_KEY_VARIABLE = 'OPENROUTER_KEY';
+    public const string OPENROUTER_KEY_VARIABLE = ModelCallSettings::DEFAULT_OPENROUTER_API_KEY_ENV_NAME;
 
     /** The owner message of the row's turn: at least ten words. */
     public const string OWNER_MESSAGE = 'Yes, please go ahead like that, and afterwards also look after the opening hours of the shop.';

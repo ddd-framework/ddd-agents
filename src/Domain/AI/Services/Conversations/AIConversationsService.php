@@ -2091,7 +2091,7 @@ class AIConversationsService extends EntitiesService
                 $parameters
             );
         } catch (Throwable $bookingThrowable) {
-            // a warning, not only a trace (aiTrace is off unless AGENT_TRACE is set): the amounts stay on AccountAICost/AIUsageLog
+            // a warning, not only a trace (aiTrace is off unless DEV_AI_AGENT_TRACE_ENABLED is set): the amounts stay on AccountAICost/AIUsageLog
             \DDD\Infrastructure\Services\DDDService::instance()->getLogger()->warning(
                 "AIConversationsService: overhead costs of conversation {$aiConversationId} not booked: " . $bookingThrowable->getMessage(),
                 ['exception' => $bookingThrowable]
@@ -3928,7 +3928,7 @@ class AIConversationsService extends EntitiesService
             $this->composeAndPersistEpisodicHistory($conversation);
         } catch (Throwable $episodicHistoryError) {
             $this->aiTrace('episodicHistory.failed', ['conversationId' => $conversation->id ?? null, 'message' => $episodicHistoryError->getMessage()]);
-            // Real log too — aiTrace is a no-op without AGENT_TRACE, and a silently absent narrative is invisible
+            // Real log too — aiTrace is a no-op without DEV_AI_AGENT_TRACE_ENABLED, and a silently absent narrative is invisible
             // feature degradation (the iteration-1 summary-catch lesson).
             \DDD\Infrastructure\Services\DDDService::instance()->getLogger()->error(
                 "AIConversationsService: episodic-history snapshot failed for conversation {$conversation->id}: "

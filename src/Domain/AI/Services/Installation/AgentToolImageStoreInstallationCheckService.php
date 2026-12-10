@@ -14,7 +14,7 @@ use DDD\Infrastructure\Services\Service;
 /**
  * Installation check `toolImageStore`: the picture store's object store (L3, `AI.toolCallImageStore.objectStore`) is
  * switched on but names a store that is not configured (`config/app/Common/ObjectStorage.php`,
- * `OBJECT_STORAGE_<NAME>_*`). The pictures then live only as long as the shared cache keeps them; a resumed
+ * `PLATFORM_STORAGE_<STORE>_*`). The pictures then live only as long as the shared cache keeps them; a resumed
  * conversation loses them. WARNING.
  */
 class AgentToolImageStoreInstallationCheckService extends Service implements AgentInstallationCheckInterface
@@ -41,7 +41,7 @@ class AgentToolImageStoreInstallationCheckService extends Service implements Age
                 AgentInstallationFinding::SEVERITY_WARNING,
                 $imageStoreSettings->objectStorageName,
                 "The picture store's object store '{$imageStoreSettings->objectStorageName}' (AI.toolCallImageStore.objectStore) is not configured: tool pictures live only in the caches and are lost after their TTL or a resume.",
-                "Configure the store in config/app/Common/ObjectStorage.php (credentials OBJECT_STORAGE_<NAME>_*), or set objectStore.enabled to false in config/app/AI/toolCallImageStore.php."
+                "Configure the store in config/app/Common/ObjectStorage.php (credentials PLATFORM_STORAGE_<STORE>_*), or set objectStore.enabled to false in config/app/AI/toolCallImageStore.php."
             );
         }
         return $agentInstallationFindings;

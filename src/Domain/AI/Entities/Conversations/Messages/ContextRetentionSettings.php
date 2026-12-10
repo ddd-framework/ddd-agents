@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
-use DDD\Domain\AI\Entities\Environment\AgentEnvironmentVariables;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Libs\Config;
 use ReflectionClass;
@@ -46,12 +45,6 @@ class ContextRetentionSettings extends ValueObject
 
     /** The config key of the global default (`config/app/AI/contextRetention.php`, `unloadGranularity`). */
     public const string CONFIG_KEY = 'AI.contextRetention';
-
-    /**
-     * The environment override of the global default: `AGENT_UNLOAD_GRANULARITY=skill|tool` (non-empty wins over the
-     * config; the further name the application declares, {@see AgentEnvironmentVariables::getNamesInReadOrder()}, is read after it).
-     */
-    public const string ENV_UNLOAD_GRANULARITY = AgentEnvironmentVariables::UNLOAD_GRANULARITY;
 
     /**
      * The working-context reference the TOKEN knobs were calibrated against: they are scaled by
@@ -110,8 +103,8 @@ class ContextRetentionSettings extends ValueObject
     /**
      * @var string|null The unloading unit for THIS conversation: {@see UNLOAD_GRANULARITY_SKILL} (a skill
      * leaves with all its tools at once, checked once per owner turn) or {@see UNLOAD_GRANULARITY_TOOL} (the per-tool
-     * score after every step). Null = the global default ({@see resolveDefaultUnloadGranularity()}: the config file,
-     * overridden per environment by `AGENT_UNLOAD_GRANULARITY`). A purpose sets it in its `contextRetention:` map; the
+     * score after every step). Null = the global default ({@see resolveDefaultUnloadGranularity()}: the setting
+     * `AI.contextRetention.unloadGranularity`). A purpose sets it in its `contextRetention:` map; the
      * admin run-settings panel and the impersonation panel set it per conversation; the CLI via `--unload-granularity`.
      */
     public ?string $unloadGranularity = null;
@@ -306,28 +299,12 @@ class ContextRetentionSettings extends ValueObject
     }
 
     /**
-     * The GLOBAL default of the unloading unit: a non-empty `AGENT_UNLOAD_GRANULARITY` environment value
-     * (then the further name the application declares; read raw first — `$_SERVER`, `getenv()` — then through {@see Config::getEnv()}) wins over the config file
-     * (`AI.contextRetention.unloadGranularity`); an unreadable or unknown value falls back to `skill`. Never throws:
-     * a container-less test resolves to the built-in default.
+     * The GLOBAL default of the unloading unit: the setting `AI.contextRetention.unloadGranularity`; an unreadable or
+     * unknown value falls back to `skill`. Never throws: a container-less test resolves to the built-in default. A run
+     * that compares the two units sets it per conversation (`--unload-granularity` of the agent and evaluation commands).
      */
     public static function resolveDefaultUnloadGranularity(): string
     {
-        $rawValue = AgentEnvironmentVariables::readRawProcessValue(self::ENV_UNLOAD_GRANULARITY);
-        foreach (AgentEnvironmentVariables::getNamesInReadOrder(self::ENV_UNLOAD_GRANULARITY) as $environmentVariableName) {
-            if ($rawValue !== null && $rawValue !== '') {
-                break;
-            }
-            try {
-                $rawValue = Config::getEnv($environmentVariableName);
-            } catch (Throwable) {
-                $rawValue = null;
-            }
-        }
-        $fromEnvironment = self::canonicalUnloadGranularity(is_string($rawValue) ? $rawValue : null);
-        if ($fromEnvironment !== null) {
-            return $fromEnvironment;
-        }
         try {
             $configured = Config::get(self::CONFIG_KEY);
             $fromConfig = is_array($configured) ? self::canonicalUnloadGranularity(is_string($configured['unloadGranularity'] ?? null) ? $configured['unloadGranularity'] : null) : null;

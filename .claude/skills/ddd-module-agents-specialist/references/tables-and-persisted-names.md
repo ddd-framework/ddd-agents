@@ -51,7 +51,7 @@ A voice call is read under the read rights of its conversation.
 ## How a table is named
 
 No entity of the package carries a fixed table name, and the package ships its Doctrine models without a table
-prefix. A table is `DATABASE_TABLE_PREFIX` plus the name of the entity set (`AIConversationMessages`; with the prefix
+prefix. A table is `Base.Database.tablePrefix` plus the name of the entity set (`AIConversationMessages`; with the prefix
 "Entity": "EntityAIConversationMessages").
 
 Module code reads table names from the module's model classes (`DBAIConversationScheduleModel::getTableName()` in a

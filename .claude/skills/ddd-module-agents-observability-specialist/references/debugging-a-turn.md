@@ -158,9 +158,9 @@ deletes the rows and erases the diffs after them.
 ## Trace log lines
 
 Services and handlers that use `AITraceLogTrait` write one line per async boundary (`turn.settled`,
-`scorecard.done`, …) when `AGENT_TRACE` is truthy (`1` or `true`), prefixed with
+`scorecard.done`, …) when `DEV_AI_AGENT_TRACE_ENABLED` is truthy (`1` or `true`), prefixed with
 `AgentApplicationNames::getTraceLinePrefix()`. Set it inline on the command or on a worker run in the foreground
-(`AGENT_TRACE=1` before `messenger:consume`, verbose); the lines go to the logger at INFO. A host that has always used
+(`DEV_AI_AGENT_TRACE_ENABLED=1` before `messenger:consume`, verbose); the lines go to the logger at INFO. A host that has always used
 another variable name declares it in `agentApplicationNames.php`. Persisted events: [trace-and-turn-events](trace-and-turn-events.md).
 Background jobs write `backgroundJob.*` and `backgroundToolCall.*` lines (start, check, end, report, notification,
 stop, failure); the list: `ddd-module-agents-autonomy-specialist`, background-jobs reference, "Trace lines".

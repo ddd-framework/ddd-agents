@@ -23,7 +23,7 @@ Nothing to do. The shipped `config/app/AI/agentVoice.php` sets `enabled` to fals
 2. **The config.** Copy `config/app/AI/agentVoice.php` into the application (`AI.agentVoice`, replaced as a whole) and
    set `enabled`, the provider's host, model and default voice, and the limits (table below).
 3. **The provider key.** One environment variable; the config names it (`apiKeyEnvironmentVariable`, default
-   `API_OPENAI_REALTIME_API_KEY`). The key is never in a config file. It is read through the framework's
+   `AI_OPENAI_API_KEY`). The key is never in a config file. It is read through the framework's
    `Config::getEnv()`, that is from the process environment a dotenv file fills, not through `getenv()`. Without a key
    no session is requested: `open` answers `502 provider_unavailable` and the log names the variable.
 4. **The call table,** through the schema diff: the table of `AgentVoiceCall`. The installation check requires it
@@ -87,7 +87,7 @@ An application whose calls are carried by a worker of its own, without the packa
 | `provider.default` | `openAiLive` | the adapter a new call uses; a call keeps the name of its adapter |
 | `provider.adapters` | `openAiLive` → `OpenAILiveVoiceProviderAdapter` | the registry; an application adds its own adapters here. One class answers to ONE name and reads that name's settings; the same class under a second name is refused when a call resolves it |
 | `provider.openAiLive.apiHost` | `api.openai.com` | a provider project with a region of its own has its own host |
-| `provider.openAiLive.apiKeyEnvironmentVariable` | `API_OPENAI_REALTIME_API_KEY` | the variable that holds the key |
+| `provider.openAiLive.apiKeyEnvironmentVariable` | `AI_OPENAI_API_KEY` | the variable that holds the key |
 | `provider.openAiLive.model` | `gpt-live-1` | the provider's model id (`gpt-live-1.1` is the newer model, it sounds less natural); also the catalog model the seconds are priced by, found by its catalog name or by its `externalId` (ddd-ai's catalog carries `gpt-live-1` and `gpt-live-1.1`) |
 | `provider.openAiLive.defaultVoice` | `marin` | |
 | `provider.openAiLive.storeSessionAtProvider` | `false` | true sends the provider's documented storage field, false sends nothing |

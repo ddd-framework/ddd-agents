@@ -21,7 +21,7 @@ class AgentGoalTest extends UnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (Config::getEnv('LAZYLOAD_DEFAULT_REPO_TYPE') === null) {
+        if (Config::getSetting('Base.LazyLoad.defaultRepoType') === null) {
             LazyLoadRepo::setDafaultRepoType(LazyLoadRepo::DB);
         }
     }

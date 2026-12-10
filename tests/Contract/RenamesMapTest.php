@@ -21,13 +21,19 @@ class RenamesMapTest extends UnitTestCase
         $renamesMap = json_decode((string)file_get_contents($packageDirectory . '/renames.json'), true, 512, JSON_THROW_ON_ERROR);
         $composerManifest = json_decode((string)file_get_contents($packageDirectory . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
+        $hasUnreleasedChanges = str_contains((string)file_get_contents($packageDirectory . '/CHANGELOG.md'), "\n## Unreleased\n");
+
         self::assertSame(1, $renamesMap['format']);
         self::assertSame($composerManifest['name'], $renamesMap['package']);
         self::assertNotEmpty($renamesMap['renames']);
         foreach ($renamesMap['renames'] as $renameIndex => $renameEntry) {
             self::assertContains($renameEntry['kind'], self::KINDS, (string)$renameIndex);
             self::assertMatchesRegularExpression('/^\d+\.\d+\.\d+$/', $renameEntry['version'], (string)$renameIndex);
-            self::assertTrue(version_compare($renameEntry['version'], $composerManifest['version'], '<='), (string)$renameIndex);
+            // an entry of the coming release (the changelog has its `## Unreleased` section) may be newer than the version
+            self::assertTrue(
+                version_compare($renameEntry['version'], $composerManifest['version'], '<=') || $hasUnreleasedChanges,
+                (string)$renameIndex
+            );
             self::assertNotSame($renameEntry['old'], $renameEntry['new'], (string)$renameIndex);
         }
     }

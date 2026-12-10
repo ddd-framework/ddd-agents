@@ -14,13 +14,13 @@ use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * DEMO ONLY — the account stand-in of the reference application: every request acts as ONE fixed demo owner
- * (`REFERENCE_DEMO_OWNER_ACCOUNT_ID`, default 1), no login, no token. A real application authenticates the caller
+ * (the setting `Reference.demoOwner.accountId`, default 1), no login, no token. A real application authenticates the caller
  * (DDD's bearer authenticators) and sets the account the same way: {@see AuthService::setAccount()}. The read rights
  * of the conversation and message repositories then confine every read to that account.
  */
 class ReferenceDemoOwnerAuthenticationSubscriber implements EventSubscriberInterface
 {
-    public const string DEMO_OWNER_ACCOUNT_ID_ENV = 'REFERENCE_DEMO_OWNER_ACCOUNT_ID';
+    public const string DEMO_OWNER_ACCOUNT_ID_SETTING = 'Reference.demoOwner.accountId';
 
     public static function getSubscribedEvents(): array
     {
@@ -33,7 +33,7 @@ class ReferenceDemoOwnerAuthenticationSubscriber implements EventSubscriberInter
         if (!$requestEvent->isMainRequest()) {
             return;
         }
-        $demoOwnerAccountId = (int)(Config::getEnv(self::DEMO_OWNER_ACCOUNT_ID_ENV) ?: 1);
+        $demoOwnerAccountId = (int)(Config::getSetting(self::DEMO_OWNER_ACCOUNT_ID_SETTING) ?: 1);
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             /** @var Account|null $demoOwnerAccount */

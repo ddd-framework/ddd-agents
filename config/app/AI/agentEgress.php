@@ -12,7 +12,7 @@ declare(strict_types=1);
  * default is off.
  *
  * `liteLlmEndpoint`: the Argus load endpoint (`POST:https://…/chat/completions`) of the LiteLLM proxy egress, the
- * test-only alternative selected per process with `AGENT_EGRESS=litellm`. null = no proxy: the flip is ignored with a
+ * test-only alternative selected per process with `DEV_AI_AGENT_EGRESS=litellm`. null = no proxy: the flip is ignored with a
  * log line and the call keeps the direct endpoint.
  */
 return [

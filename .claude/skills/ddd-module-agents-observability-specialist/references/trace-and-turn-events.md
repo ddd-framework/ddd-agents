@@ -15,7 +15,7 @@ blocks, hooks, loader and labels of `./chat`, the contract types of `./contract`
 
 | Record | Persisted | Written by | Read by |
 |---|---|---|---|
-| trace log lines (`AITraceLogTrait`) | no, the logger at INFO, only with `AGENT_TRACE` on | every service and handler at its async boundaries | a developer running a worker in the foreground ([debugging-a-turn](debugging-a-turn.md)) |
+| trace log lines (`AITraceLogTrait`) | no, the logger at INFO, only with `DEV_AI_AGENT_TRACE_ENABLED` on | every service and handler at its async boundaries | a developer running a worker in the foreground ([debugging-a-turn](debugging-a-turn.md)) |
 | turn events (`AIConversationTurnEvent`) | yes, always | the loop, the decision sites, the release | the admin inspector, the decision statistics, the integrity report |
 | trace events (`AIConversationTraceEvent`) | yes | the voice channel (its routes, its ring and its session worker; the events are built by `AgentVoiceCallTraceEventsService`) and a host's own voice worker, voice controller or device endpoint; never the turn path | the admin inspector, the writer of each row |
 

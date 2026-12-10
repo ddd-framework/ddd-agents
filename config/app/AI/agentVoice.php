@@ -30,7 +30,9 @@ return [
         'openAiLive' => [
             // a provider project with a region of its own has its own host
             'apiHost' => 'api.openai.com',
-            'apiKeyEnvironmentVariable' => 'API_OPENAI_REALTIME_API_KEY',
+            // the environment variable of the OpenAI key (a secret): the one name of every direct OpenAI caller; a host
+            // whose voice uses another OpenAI key (a project of its own) names that variable here
+            'apiKeyEnvironmentVariable' => 'AI_OPENAI_API_KEY',
             // also the catalog model the seconds of a session are priced by (found by its catalog name or by the
             // provider's id, the catalog's `externalId`)
             'model' => 'gpt-live-1',
@@ -63,7 +65,7 @@ return [
     ],
     // the voice samples of a voice picker (DDD\Domain\AI\Services\Voice\Samples\AgentVoiceSamplesService): one
     // sentence per voice and language, spoken by the live model of the calls, stored as WAV below `keyPrefix` in the
-    // object store `objectStorage` (Common.ObjectStorage, OBJECT_STORAGE_<NAME>_*) and served only through the backend
+    // object store `objectStorage` (Common.ObjectStorage, PLATFORM_STORAGE_<STORE>_*) and served only through the backend
     // (DDD\Presentation\Api\Admin\Voice\AdminAgentVoiceSamplesTrait). `app:agent:voice-samples:generate` makes the
     // missing ones; a new model or sentence changes a sample's fingerprint, so the command makes it again
     'samples' => [

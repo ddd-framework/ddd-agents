@@ -48,7 +48,7 @@ a space row through `DatabaseTestCase::insertAgentSpaceRow()`, which adds what t
 | `OwnedNamespacesTest` | every class sits in one of `AgentsModule::OWNED_NAMESPACES`; no entry is empty; no other package has a file there |
 | `NoClosuresInRegularMethodsTest` | no new closure in a regular method; the counts in `closure-ratchet.txt` only go down |
 | `DatabaseEntitiesAreNeverBuiltWithNewTest` | no database entity, set or repository of the package is built with `new` |
-| `RelationsToPackageEntitiesResolveARepositoryTest` | a relation to a package entity finds the package's repository whatever the host's `LAZYLOAD_DEFAULT_REPO_TYPE` |
+| `RelationsToPackageEntitiesResolveARepositoryTest` | a relation to a package entity finds the package's repository whatever the host's `Base.LazyLoad.defaultRepoType` |
 | `EnvironmentDistFilesTest` | the two kernels ship `.env.dist` files with every key-shaped value empty |
 | `ExampleWorkerListTest` | `examples/workers.yaml`: one consumer per transport, no unknown key, the turn consumer's silent threshold above the turn's 1800 s |
 | `MessengerTransportsContractFixtureTest` | the transport contract against a minimal configuration; every handler consumes the transport its message is routed to |

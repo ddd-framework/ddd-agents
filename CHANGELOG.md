@@ -1,5 +1,71 @@
 # Changelog
 
+## Unreleased
+
+**BREAKING: major release 1.0.0.** Every env variable the package reads has a new name, and no setting is read from
+the environment any more. Old names are not read beside the new ones: no alias, no fallback. The renames ship in
+`renames.json` (kind `envVar`); `vendor/bin/ddd-renames` finds and rewrites them in an application. Requires
+mgamadeus/ddd 4.0, mgamadeus/ddd-ai 4.0 and mgamadeus/ddd-argus 2.0 (their env renames: their changelogs).
+
+- **Renamed env variables:**
+
+  | Old | New |
+  |---|---|
+  | `AGENT_CONNECTIONS_CREDENTIALS_KEY` | `AI_AGENT_CONNECTIONS_ENCRYPTION_KEY` |
+  | `AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET` | `AI_AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET` |
+  | `AGENT_CONNECTIONS_SLACK_BOT_TOKEN` / `_SIGNING_SECRET` / `_APP_TOKEN` | `AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN` / `_SIGNING_SECRET` / `_APP_TOKEN` |
+  | `API_OPENAI_KEY`, `API_OPENAI_REALTIME_API_KEY` | `AI_OPENAI_API_KEY` |
+  | `AGENT_TRACE` | `DEV_AI_AGENT_TRACE_ENABLED` (a developer switch) |
+  | `AGENT_EGRESS` | `DEV_AI_AGENT_EGRESS` (a developer switch, value `litellm`) |
+  | `PUBLIC_URL` (the OAuth redirect base of AgentConnections) | `APP_PUBLIC_URL` (Core's name) |
+
+- **OpenAI: one key name.** Every direct OpenAI caller reads `AI_OPENAI_API_KEY`: the direct OpenAI egress of the
+  agent (the chain `API_OPENAI_KEY`, else `API_OPENAI_REALTIME_API_KEY` is gone;
+  `ArgusAIAgentConversation::OPENAI_DIRECT_API_KEY_ENV_NAMES` became `OPENAI_DIRECT_API_KEY_ENV_NAME`) and the default
+  of the voice adapter (`OpenAILiveVoiceProviderAdapter::DEFAULT_API_KEY_ENVIRONMENT_VARIABLE`, the shipped
+  `AI.agentVoice` `provider.openAiLive.apiKeyEnvironmentVariable`). The voice adapter's env name stays a setting: **a
+  host whose voice used another OpenAI key than the egress** (a project of its own) keeps that key under a name of its
+  choice and names it in `provider.openAiLive.apiKeyEnvironmentVariable` of its `config/app/AI/agentVoice.php`;
+  `renames.json` maps both old names to `AI_OPENAI_API_KEY` and cannot know that.
+- **Developer switches.** `DEV_AI_AGENT_TRACE_ENABLED` and `DEV_AI_AGENT_EGRESS` are set inline for one process and
+  read raw from the process environment (`$_SERVER`, `getenv()`), never from an env file; a server env never sets
+  them (`AgentEnvironmentVariables`).
+- **Settings only, the env overrides are gone:** `AGENT_UNLOAD_GRANULARITY` (the setting
+  `AI.contextRetention.unloadGranularity`) and `AGENT_SUB_SKILL_TOOL_DISCOVERY` (the setting
+  `AI.agentSkills.subSkillToolDiscovery`, new file `config/app/AI/agentSkills.php`, read per key; constant
+  `SubSkillToolDiscovery::SETTING`). The evaluation commands (`app:agent:eval-suite`, `app:agent:eval-selection`,
+  `app:agent:eval-tools`) take them as arms: `--unload-granularity=skill|tool` (set on each conversation of the run)
+  and `--sub-skill-tool-discovery=<mode>` (for the run's process and its child processes,
+  `SubSkillToolDiscovery::setModeOfThisProcess()`, `AgentEvalArmOptionsTrait::applyProcessWideEvalArms()`).
+- **Removed: the per-application env names.** `furtherEnvironmentVariableNames` of `AI.agentApplicationNames`,
+  `AgentApplicationNames::getFurtherEnvironmentVariableName()`, `AgentEnvironmentVariables::getNamesInReadOrder()`,
+  `AgentEnvironmentVariables::UNLOAD_GRANULARITY` / `SUB_SKILL_TOOL_DISCOVERY`,
+  `ContextRetentionSettings::ENV_UNLOAD_GRANULARITY`, `SubSkillToolDiscovery::ENVIRONMENT_VARIABLE`. The trace line
+  prefix and the console label of `AI.agentApplicationNames` stay. A host that set the switches under names of its
+  own sets the `DEV_` names (or the settings) instead.
+- **AgentConnections settings that lived in the env:** the Google client id is the setting
+  `adapters.GOOGLE.clientId` only (`clientIdEnvironmentVariable`, `AgentConnectionAdapterSettings::$clientIdEnvironmentVariable`
+  and `AGENT_CONNECTIONS_GOOGLE_CLIENT_ID` are gone); the outside-production allow-list is the setting
+  `nonProductionAllowedRecipients` (a list of addresses; it replaces `nonProductionAllowedRecipientsEnvironmentVariable`
+  and `AGENT_CONNECTIONS_NON_PROD_ALLOWED_RECIPIENTS`, a value per stage in a stage file).
+  `AgentConnectionsConfiguration::DEFAULT_CREDENTIALS_KEY_ENVIRONMENT_VARIABLE` /
+  `DEFAULT_PUBLIC_BASE_URL_ENVIRONMENT_VARIABLE` name the defaults.
+
+Host steps:
+
+1. Take Core 4.0 first (its changelog and `references/ddd-4.0-migration.md`), with ddd-ai 4.0 and ddd-argus 2.0.
+2. **Rename the env variables** in `.env`, `.env.local`, CI and container values and the secret-manager entries after
+   the table above; `vendor/bin/ddd-renames` lists every hit in the repository, `--apply` writes them; the cluster and
+   the secret manager are renamed by hand. **Carry the value of `AGENT_CONNECTIONS_CREDENTIALS_KEY` over unchanged**
+   to `AI_AGENT_CONNECTIONS_ENCRYPTION_KEY`: a new key makes every stored connection credential unreadable.
+3. Two different OpenAI keys (egress and voice): keep one as `AI_OPENAI_API_KEY`, name the voice key's variable in
+   `provider.openAiLive.apiKeyEnvironmentVariable`.
+4. Move what lived only in the env into config: `AI.contextRetention.unloadGranularity`,
+   `AI.agentSkills.subSkillToolDiscovery`, `AI.agentConnections.adapters.GOOGLE.clientId`,
+   `AI.agentConnections.nonProductionAllowedRecipients`; drop `furtherEnvironmentVariableNames` from the host's
+   `config/app/AI/agentApplicationNames.php` and the env lines it pointed at.
+5. Eval scripts that set `AGENT_UNLOAD_GRANULARITY` / `AGENT_SUB_SKILL_TOOL_DISCOVERY` inline pass the options instead.
+
 ## 0.49.0
 
 - feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`). Before the `restore` block

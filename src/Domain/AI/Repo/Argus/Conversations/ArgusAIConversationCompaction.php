@@ -28,7 +28,7 @@ use DDD\Infrastructure\Services\DDDService;
  * earlier version of this docblock claimed the provider gateway host's `/chat/completions` and was WRONG, which is
  * worth stating because it caused a release checklist to chase a LiteLLM team grant this path never needs.
  * {@see ArgusAILanguageModelTrait::loadEndpointTargetsLiteLLM()} matches on the provider gateway host, so it is false
- * here and the model goes out under its BARE OpenRouter slug with the OPENROUTER_KEY. The
+ * here and the model goes out under its BARE OpenRouter slug with the AI_MODEL_CALLS_OPENROUTER_API_KEY. The
  * {@see ModelScope::COMPACTION}-selected model (any vendor: Gemini / Qwen / gpt-oss / OpenAI) is still routed by
  * name, not pinned to a vendor endpoint. Invoked
  * IMPERATIVELY by {@see \DDD\Domain\AI\Services\Conversations\AIConversationCompactionService} (not a lazy-load),
@@ -42,7 +42,7 @@ use DDD\Infrastructure\Services\DDDService;
  * @method AIConversation getParent()
  */
 // direct openrouter.ai egress (OpenAI-form chat completions) — direct OpenRouter egress, no LiteLLM hop;
-// the trait detects it (loadEndpointContains('openrouter')) and attaches the OPENROUTER_KEY as the Authorization header.
+// the trait detects it (loadEndpointContains('openrouter')) and attaches the AI_MODEL_CALLS_OPENROUTER_API_KEY as the Authorization header.
 #[ArgusLoad(
     loadEndpoint: 'POST:https://openrouter.ai/api/v1/chat/completions',
     cacheLevel: ArgusCache::CACHELEVEL_MEMORY_AND_DB, cacheTtl: 0

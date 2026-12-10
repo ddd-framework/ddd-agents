@@ -517,9 +517,9 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements Mai
 
     protected function getClientId(): ?string
     {
-        // the committed value first (a client id is no secret), else the environment
-        $settings = $this->getSettings();
-        return $settings->clientId !== '' ? $settings->clientId : (AgentConnectionsConfiguration::readEnvironmentValue($settings->clientIdEnvironmentVariable) ?: null);
+        // a setting: the client id is no secret
+        $clientId = $this->getSettings()->clientId;
+        return $clientId !== '' ? $clientId : null;
     }
 
     protected function getClientSecret(): ?string

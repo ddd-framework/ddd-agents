@@ -107,6 +107,7 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
         $caseFilter = $input->getOption('case');
         $caseFilter = is_string($caseFilter) && $caseFilter !== '' ? $caseFilter : null;
         $this->evalArms = $this->resolveEvalArmOptions($input);
+        $this->applyProcessWideEvalArms($this->evalArms);
         $this->persistsConversations = !(bool)$input->getOption('transient') || (bool)$input->getOption('persist-conversations') || $this->evalArms !== [];
         $this->fallbackAgentSpaceId = $this->resolveFallbackAgentSpaceId($input);
         $this->rememberFallbackAccountIdOfRun($input);

@@ -21,6 +21,12 @@ class AgentConnectionsConfiguration extends ValueObject
     public const string SLACK_INBOUND_EVENTS_API = 'EVENTS_API';
     public const string SLACK_INBOUND_SOCKET_MODE = 'SOCKET_MODE';
 
+    /** @var string The environment variable of the key the credentials are encrypted with, when the config names none (a secret) */
+    public const string DEFAULT_CREDENTIALS_KEY_ENVIRONMENT_VARIABLE = 'AI_AGENT_CONNECTIONS_ENCRYPTION_KEY';
+
+    /** @var string The environment variable of the public base URL, when the config names none (a platform value) */
+    public const string DEFAULT_PUBLIC_BASE_URL_ENVIRONMENT_VARIABLE = 'APP_PUBLIC_URL';
+
     /** @var array<string, mixed> The raw configuration */
     protected array $configuration = [];
 
@@ -99,12 +105,12 @@ class AgentConnectionsConfiguration extends ValueObject
         return $this->getCurrentStage() === (string)($this->configuration['productionStage'] ?? 'prod');
     }
 
-    /** @return string[] lower-case addresses that may receive sends outside production */
+    /** @return string[] lower-case addresses that may receive sends outside production (the setting `nonProductionAllowedRecipients`) */
     public function getNonProductionAllowedRecipients(): array
     {
-        $variableName = (string)($this->configuration['nonProductionAllowedRecipientsEnvironmentVariable'] ?? '');
+        $configuredRecipients = $this->configuration['nonProductionAllowedRecipients'] ?? [];
         $allowedRecipients = [];
-        foreach (explode(',', (string)static::readEnvironmentValue($variableName)) as $configuredRecipient) {
+        foreach (is_array($configuredRecipients) ? $configuredRecipients : [] as $configuredRecipient) {
             $allowedRecipient = mb_strtolower(trim($configuredRecipient));
             if ($allowedRecipient !== '') {
                 $allowedRecipients[] = $allowedRecipient;
@@ -115,7 +121,7 @@ class AgentConnectionsConfiguration extends ValueObject
 
     public function getCredentialsKeyEnvironmentVariable(): string
     {
-        return (string)($this->configuration['credentialsKeyEnvironmentVariable'] ?? 'AGENT_CONNECTIONS_CREDENTIALS_KEY');
+        return (string)($this->configuration['credentialsKeyEnvironmentVariable'] ?? self::DEFAULT_CREDENTIALS_KEY_ENVIRONMENT_VARIABLE);
     }
 
     /** The committed `publicBaseUrl` when set, else the value of `publicBaseUrlEnvironmentVariable`; without a trailing slash */
@@ -125,7 +131,7 @@ class AgentConnectionsConfiguration extends ValueObject
         if ($configuredBaseUrl !== '') {
             return rtrim($configuredBaseUrl, '/');
         }
-        $variableName = (string)($this->configuration['publicBaseUrlEnvironmentVariable'] ?? 'PUBLIC_URL');
+        $variableName = (string)($this->configuration['publicBaseUrlEnvironmentVariable'] ?? self::DEFAULT_PUBLIC_BASE_URL_ENVIRONMENT_VARIABLE);
         return rtrim((string)static::readEnvironmentValue($variableName), '/');
     }
 

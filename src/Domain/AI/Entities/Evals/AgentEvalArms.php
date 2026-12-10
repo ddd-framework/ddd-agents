@@ -110,11 +110,17 @@ class AgentEvalArms extends ValueObject
     /** @var bool|null Whether cold skills leave at a compaction rebase, set at each conversation's creation; null = the global default */
     public ?bool $dropColdSkillsAtCompactionRebase = null;
 
+    /** @var string|null The unloading unit set at each conversation's creation (`skill` / `tool`); null = the purpose's or the global default */
+    public ?string $unloadGranularity = null;
+
     /**
      * Write the arms that are plain retention settings (no creation stamp of their own) onto a new conversation's settings.
      */
     public function applyToolDeliveryArmsTo(\DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings $contextRetentionSettings): void
     {
+        if ($this->unloadGranularity !== null) {
+            $contextRetentionSettings->unloadGranularity = $this->unloadGranularity;
+        }
         if ($this->toolDelivery !== null) {
             $contextRetentionSettings->toolDelivery = $this->toolDelivery;
         }

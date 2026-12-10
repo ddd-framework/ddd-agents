@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Application\Kernel;
 
+use DDD\Infrastructure\Libs\Config;
 use App\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use App\Domain\AI\Entities\AgentSpaces\AgentSpaces;
 use App\Domain\AI\Repo\DB\AgentSpaces\DBAgentSpace;
@@ -28,10 +29,11 @@ use ReflectionClass;
  */
 class ApplicationAgentSpaceClassesAndSchemaTest extends UnitTestCase
 {
+    /** @var string The setting of the table prefix (Core) */
+    public const string TABLE_PREFIX_SETTING = 'Base.Database.tablePrefix';
+
     /** @var string The table of the space: the set's name, without a prefix */
     protected const string AGENT_SPACE_TABLE_NAME = 'AgentSpaces';
-
-    protected ?string $tablePrefixBefore = null;
 
     protected function setUp(): void
     {
@@ -42,18 +44,13 @@ class ApplicationAgentSpaceClassesAndSchemaTest extends UnitTestCase
             );
         }
         parent::setUp();
-        $this->tablePrefixBefore = $_ENV['DATABASE_TABLE_PREFIX'] ?? null;
-        $_ENV['DATABASE_TABLE_PREFIX'] = '';
+        Config::overrideSettingForTest(self::TABLE_PREFIX_SETTING, '');
     }
 
     protected function tearDown(): void
     {
         if (PackageTestEnvironment::isRunWithFixtureApplication()) {
-            if ($this->tablePrefixBefore === null) {
-                unset($_ENV['DATABASE_TABLE_PREFIX']);
-            } else {
-                $_ENV['DATABASE_TABLE_PREFIX'] = $this->tablePrefixBefore;
-            }
+            Config::resetSettingOverridesForTest();
         }
         parent::tearDown();
     }

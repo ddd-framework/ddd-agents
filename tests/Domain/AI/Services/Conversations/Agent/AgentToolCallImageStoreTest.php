@@ -183,7 +183,7 @@ class AgentToolCallImageStoreTest extends IntegrationTestCase
 
         self::assertSame([LogLevel::WARNING, LogLevel::WARNING], $this->issuesLogServiceDouble->loggedLevels);
         self::assertStringContainsString('local to the process', $this->issuesLogServiceDouble->loggedMessages[0]);
-        self::assertStringContainsString('OBJECT_STORAGE_IMAGES_', $this->issuesLogServiceDouble->loggedMessages[1]);
+        self::assertStringContainsString('PLATFORM_STORAGE_IMAGES_', $this->issuesLogServiceDouble->loggedMessages[1]);
     }
 
     public function testTheLegacySpoolKeyIsReadAndReportedOnce(): void

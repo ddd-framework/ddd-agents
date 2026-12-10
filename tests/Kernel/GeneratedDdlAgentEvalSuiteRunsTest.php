@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Kernel;
 
+use DDD\Infrastructure\Libs\Config;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseModel;
@@ -19,6 +20,9 @@ use DDD\Tests\Agents\Support\UnitTestCase;
  */
 class GeneratedDdlAgentEvalSuiteRunsTest extends UnitTestCase
 {
+    /** @var string The setting of the table prefix (Core) */
+    public const string TABLE_PREFIX_SETTING = 'Base.Database.tablePrefix';
+
     /** @var string The table prefix of the application whose tables the expected statements describe */
     protected const string APPLICATION_TABLE_PREFIX = 'Entity';
 
@@ -115,22 +119,15 @@ class GeneratedDdlAgentEvalSuiteRunsTest extends UnitTestCase
         . 'REFERENCES "EntityAgentEvalSuiteRuns" ("id") ON UPDATE CASCADE ON DELETE CASCADE',
     ];
 
-    protected ?string $tablePrefixBefore = null;
-
     protected function setUp(): void
     {
         parent::setUp();
-        $this->tablePrefixBefore = $_ENV['DATABASE_TABLE_PREFIX'] ?? null;
-        $_ENV['DATABASE_TABLE_PREFIX'] = self::APPLICATION_TABLE_PREFIX;
+        Config::overrideSettingForTest(self::TABLE_PREFIX_SETTING, self::APPLICATION_TABLE_PREFIX);
     }
 
     protected function tearDown(): void
     {
-        if ($this->tablePrefixBefore === null) {
-            unset($_ENV['DATABASE_TABLE_PREFIX']);
-        } else {
-            $_ENV['DATABASE_TABLE_PREFIX'] = $this->tablePrefixBefore;
-        }
+        Config::resetSettingOverridesForTest();
         parent::tearDown();
     }
 
@@ -193,7 +190,7 @@ class GeneratedDdlAgentEvalSuiteRunsTest extends UnitTestCase
 
     public function testTheShippedModelsCarryNoPrefix(): void
     {
-        $_ENV['DATABASE_TABLE_PREFIX'] = '';
+        Config::overrideSettingForTest(self::TABLE_PREFIX_SETTING, '');
         self::assertSame('AgentEvalSuiteRuns', $this->buildDatabaseModel(AgentEvalSuiteRun::class)->sqlTableName);
         self::assertSame('AgentEvalSuiteCases', $this->buildDatabaseModel(AgentEvalSuiteCase::class)->sqlTableName);
     }

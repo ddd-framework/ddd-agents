@@ -8,8 +8,7 @@ use DDD\Infrastructure\Libs\Config;
 
 /**
  * The names an application gives to what the agent core writes outside a conversation: the prefix of its trace lines
- * in the log, the label of the assistant's lines on the console, and a further name per environment variable of the
- * core under which the application's hosts set it. Read from `config/app/AI/agentApplicationNames.php`
+ * in the log and the label of the assistant's lines on the console. Read from `config/app/AI/agentApplicationNames.php`
  * (`Config::get('AI.agentApplicationNames')`); an application replaces that file whole with its own (keys are never
  * merged). A key the application's file leaves out falls back to the default of this class.
  */
@@ -35,17 +34,6 @@ class AgentApplicationNames
     {
         $consoleAssistantLabel = static::readDeclaredValue('consoleAssistantLabel');
         return is_string($consoleAssistantLabel) && $consoleAssistantLabel !== '' ? $consoleAssistantLabel : static::DEFAULT_CONSOLE_ASSISTANT_LABEL;
-    }
-
-    /**
-     * The further name under which the application's hosts set one environment variable of the core
-     * ({@see AgentEnvironmentVariables}); null when the application declares none for it.
-     */
-    public static function getFurtherEnvironmentVariableName(string $environmentVariableName): ?string
-    {
-        $furtherEnvironmentVariableNames = static::readDeclaredValue('furtherEnvironmentVariableNames');
-        $furtherName = is_array($furtherEnvironmentVariableNames) ? ($furtherEnvironmentVariableNames[$environmentVariableName] ?? null) : null;
-        return is_string($furtherName) && $furtherName !== '' ? $furtherName : null;
     }
 
     protected static function readDeclaredValue(string $key): mixed

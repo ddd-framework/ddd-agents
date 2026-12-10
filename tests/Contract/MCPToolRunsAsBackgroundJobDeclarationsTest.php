@@ -86,7 +86,7 @@ class MCPToolRunsAsBackgroundJobDeclarationsTest extends UnitTestCase
 
     public function testTheDeclarationReachesTheToolDefinition(): void
     {
-        if (Config::getEnv('LAZYLOAD_DEFAULT_REPO_TYPE') === null) {
+        if (Config::getSetting('Base.LazyLoad.defaultRepoType') === null) {
             LazyLoadRepo::setDafaultRepoType(LazyLoadRepo::DB);
         }
         $flagsByToolName = [];

@@ -33,21 +33,31 @@ host provides the rest and registers the cron lines of the scheduled commands: [
 2. **Bundles:** `FrameworkBundle`, `DDDBundle`, `MonologBundle`.
 3. **The environment reaches `$_ENV`.** The framework's config reads only `$_ENV`: load the env files with Dotenv, or
    run PHP with a `variables_order` that contains `E`.
-4. **Environment variables.** The names, read by the framework, ddd-ai and the package (`Config::getEnv()`):
+4. **Environment variables and settings.** The env holds secrets and platform values only (Core 4.0 naming:
+   skill `ddd-standards`, settings and secrets), read with `Config::getEnv()` by the framework,
+   ddd-ai and the package:
 
    | Variable | What it is for |
    |---|---|
    | `APP_ENV`, `APP_DEBUG`, `APP_SECRET` | Symfony; `APP_DEBUG` never `false`, use `0` |
-   | "DB_DEFAULT_CONNECTION_DRIVER", "DB_DEFAULT_CONNECTION_HOST", "DB_DEFAULT_CONNECTION_HOST_PORT", "DB_DEFAULT_CONNECTION_DB_NAME", "DB_DEFAULT_CONNECTION_USER", "DB_DEFAULT_CONNECTION_PASSWORD", "DB_DEFAULT_CONNECTION_DB_SERVER_VERSION", "DB_DEFAULT_CONNECTION_DB_SERVER_CHARSET" | the entity manager (`EntityManagerFactory`); MariaDB 11.8 or newer (VECTOR columns) or PostgreSQL |
-   | `LAZYLOAD_DEFAULT_REPO_TYPE` | the repository type of a lazy load without one (`DB`) |
-   | `CACHE_APC_TTL` | the APCu cache group, the fallback of every group without configuration |
-   | "CACHE_REDIS_CACHE_GROUP" (`redis`), "CACHE_REDIS_HOST", "CACHE_REDIS_PORT", "CACHE_REDIS_PASSWORD", "CACHE_REDIS_DATABASE", "CACHE_REDIS_NAMESPACE", "CACHE_REDIS_TTL" | the Redis cache group (`Cache::CACHE_GROUP_REDIS`); the group's type comes from "CACHE_REDIS_CACHE_GROUP", without it the group is APCu; password, host, port and database are optional (a Redis without a password has no "CACHE_REDIS_PASSWORD"). The base system prompt cache reads and writes only this group. Without Redis it falls back to the APCu of each process: the web process and every worker keep their own copy, a warm-up or an inputs-version bump in one process never reaches the turn workers, and a worker reads a stale prompt for up to an hour |
-   | `JWT_HASH_KEY`, `JWT_HASH_METHOD` | every outgoing Argus call is signed, the agent's model call included; the voice answer tokens (`agents.voice.answer`) and the OAuth connect states (`agents.connection-oauth`) are purpose tokens of Core's `JWTPayload` with keys derived from `JWT_HASH_KEY`: a secret of at least 16 characters, never a public key |
-   | the provider key the model catalog names (`OPENROUTER_KEY`, `OPEN_AI_KEY`) | the egress refuses to build a request while it is empty, also under a recorded transport |
-   | `DATABASE_TABLE_PREFIX` (optional) | [tables-and-persisted-names.md](tables-and-persisted-names.md) |
-   | `CLI_DEFAULT_ACCOUNT_ID_FOR_CLI_OPERATIONS` (optional) | the account the framework's own console commands act as (`app:crons:upsert`) |
+   | "PLATFORM_DB_DEFAULT_HOST", "PLATFORM_DB_DEFAULT_PORT", "PLATFORM_DB_DEFAULT_DATABASE", "PLATFORM_DB_DEFAULT_USER", "PLATFORM_DB_DEFAULT_PASSWORD", "PLATFORM_DB_DEFAULT_SERVER_VERSION" | the entity manager (`EntityManagerFactory`); MariaDB 11.8 or newer (VECTOR columns) or PostgreSQL |
+   | "PLATFORM_CACHE_REDIS_HOST", "PLATFORM_CACHE_REDIS_PORT", "PLATFORM_CACHE_REDIS_PASSWORD", "PLATFORM_CACHE_REDIS_DATABASE" | the Redis cache group (`Cache::CACHE_GROUP_REDIS`); password, host, port and database are optional (a Redis without a password has no "PLATFORM_CACHE_REDIS_PASSWORD"). The base system prompt cache reads and writes only this group. Without Redis it falls back to the APCu of each process: the web process and every worker keep their own copy, a warm-up or an inputs-version bump in one process never reaches the turn workers, and a worker reads a stale prompt for up to an hour |
+   | `APP_SECURITY_JWT_SIGNING_KEY` | every outgoing Argus call is signed, the agent's model call included; the voice answer tokens (`agents.voice.answer`) and the OAuth connect states (`agents.connection-oauth`) are purpose tokens of Core's `JWTPayload` with keys derived from it: a secret of at least 16 characters, never a public key |
+   | the provider key the model catalog names (`AI_MODEL_CALLS_OPENROUTER_API_KEY`, `AI_OPENAI_API_KEY`) | the egress refuses to build a request while it is empty, also under a recorded transport |
    | `APP_CACHE_DIR`, `APP_LOG_DIR` (optional) | the kernel's cache and log directories (`DDDKernel::CACHE_DIR_ENV`, `DDDKernel::LOG_DIR_ENV`) |
-   | `AGENT_TRACE`, `AGENT_EGRESS`, `AGENT_UNLOAD_GRANULARITY`, `AGENT_SUB_SKILL_TOOL_DISCOVERY` (optional) | the agent's own switches: [config-map.md](config-map.md) |
+   | `DEV_AI_AGENT_TRACE_ENABLED`, `DEV_AI_AGENT_EGRESS` (developer switches, never on a server) | [config-map.md](config-map.md) |
+
+   Settings are config files (`config/app/<Area>/<File>.php`, a stage file for a value per stage), never env:
+
+   | Setting | What it is for |
+   |---|---|
+   | `Base.Database.scopes.DEFAULT.driver`, `.charset` | `pdo_mysql` (default) or `pdo_pgsql`; `utf8mb4` on MariaDB |
+   | `Base.LazyLoad.defaultRepoType` | the repository type of a lazy load without one (`DB`, the default) |
+   | `Common.Cache.groups.redis.cacheType` | the type of the Redis group; without it the group is APCu |
+   | `Common.Auth.jwtHashMethod` | the algorithm of the signed tokens (`HS256`) |
+   | `Base.Database.tablePrefix` (optional) | [tables-and-persisted-names.md](tables-and-persisted-names.md) |
+   | `Common.Cli.defaultAccountIdForCliOperations` (optional) | the account the framework's own console commands act as (`app:crons:upsert`) |
+   | `AI.contextRetention.unloadGranularity`, `AI.agentSkills.subSkillToolDiscovery` | the agent's own defaults: [config-map.md](config-map.md) |
 
    The Messenger DSNs are the host's own names ([transports-and-workers.md](transports-and-workers.md)).
 
@@ -89,7 +99,7 @@ host provides the rest and registers the cron lines of the scheduled commands: [
     every skill the host offers; one skill file per skill under `config/app/AI/Skills/`; one MCP package per tool
     group. [first-capability-end-to-end.md](first-capability-end-to-end.md).
 13. **Regenerating the models (a host with a table prefix or own table names).** No package declares a Composer
-    script. A host with `DATABASE_TABLE_PREFIX` or `tableNames` entries adds `app:generate-doctrine-models-for-entities`
+    script. A host with `Base.Database.tablePrefix` or `tableNames` entries adds `app:generate-doctrine-models-for-entities`
     to `post-install-cmd` and `post-update-cmd` of its own `composer.json`, or runs it after every install and update.
     Without it the vendor models keep the shipped names, and every raw statement of the module that reads a table name
     from a model hits a missing table ([tables-and-persisted-names.md](tables-and-persisted-names.md)).

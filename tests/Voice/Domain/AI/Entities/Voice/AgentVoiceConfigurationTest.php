@@ -37,7 +37,7 @@ class AgentVoiceConfigurationTest extends AgentVoiceUnitTestCase
         $expectedValues['providerAdapterClassNames'] = ['openAiLive' => static::SHIPPED_ADAPTER_CLASS_NAME];
         $expectedValues['providerSettings'] = ['openAiLive' => [
             'apiHost' => 'api.openai.com',
-            'apiKeyEnvironmentVariable' => 'API_OPENAI_REALTIME_API_KEY',
+            'apiKeyEnvironmentVariable' => 'AI_OPENAI_API_KEY',
             'model' => 'gpt-live-1',
             'defaultVoice' => 'marin',
             'storeSessionAtProvider' => false,

@@ -1189,12 +1189,14 @@ floor `low`/`medium`/`high`), `--decision-model-stall-recovery` (`on`/`off`), `-
 every call), `--agent-wire-api`, `--previous-reasoning-carry-over`, `--previous-reasoning-cap-tokens` (a positive count),
 `--previous-reasoning-kept-tokens-at-cut` (0 or more), `--previous-reasoning-kept-steps-at-cut` (a positive count),
 `--previous-reasoning-headroom-tokens-after-cut` (0 or more),
-`--skill-loading-strategy`, `--rebuild-epoch-on-situation-change` (`on`/`off`), `--state-change-delivery`; and the flag
-`--store-snapshot`. Not passed, `default` or `inherit` = the platform default. `resolveEvalArmOptions()` refuses any other
-value; `buildEvalArms()` builds the `AgentEvalArms` every conversation of the run is created with;
-`buildEvalArmArguments()` hands them to a child. The decision sites need a stored conversation: a transient run never
-reaches them. The three context arms share their names with `ContextRetentionSettingsOptionsTrait`; a command uses one
-of the two traits for them.
+`--skill-loading-strategy`, `--rebuild-epoch-on-situation-change` (`on`/`off`), `--state-change-delivery`,
+`--unload-granularity` (`skill`/`tool`, set on each conversation), `--sub-skill-tool-discovery`
+(`SubSkillToolDiscovery::MODES`, for the whole process: `applyProcessWideEvalArms()`; default the setting
+`AI.agentSkills.subSkillToolDiscovery`); and the flag `--store-snapshot`. Not passed, `default` or `inherit` = the
+platform default. `resolveEvalArmOptions()` refuses any other value; `buildEvalArms()` builds the `AgentEvalArms` every
+conversation of the run is created with; `buildEvalArmArguments()` hands them to a child. The decision sites need a
+stored conversation: a transient run never reaches them. The four context arms share their names with
+`ContextRetentionSettingsOptionsTrait`; a command uses one of the two traits for them.
 
 ### Stop signals and the STOP file
 

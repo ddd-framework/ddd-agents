@@ -1768,7 +1768,7 @@ class AgentConnectionOperationsService
      * own rule (`posts: …` for chat, `text messages: …` for messaging, `shares: …` in an eval run). Built from the same
      * checks as the send path ({@see requireStageGuard()}, {@see requireEvalOutboundGuard()}): the FAKE provider and
      * production outside eval context reach any address; outside production a real connection reaches only the stage's
-     * allow-list (`nonProductionAllowedRecipientsEnvironmentVariable`) and its internal chat channels; in eval context
+     * allow-list (`nonProductionAllowedRecipients`) and its internal chat channels; in eval context
      * only the test inboxes and test numbers of `AI.evalOutboundRecipients` (both lists apply together); an evaluation
      * harness call reaches nobody through a real connection.
      *

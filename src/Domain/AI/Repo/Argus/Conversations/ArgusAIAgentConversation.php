@@ -47,6 +47,7 @@ use DDD\Domain\AI\Services\AIPromptsService;
 use Throwable;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Domain\AI\Entities\Environment\AgentEnvironmentVariables;
+use DDD\Domain\Batch\Services\AI\OpenAIService;
 use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 
@@ -56,7 +57,7 @@ use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
  * Same Argus stack as {@see ArgusAIConversation} (cost envelope, budget, prompt machinery) but pointed DIRECTLY at
  * `openrouter.ai/api/v1/chat/completions`, which speaks the modern OpenAI tools API natively — `tools`/`tool_choice`,
  * assistant `tool_calls`, and `role:"tool"` results. Auth is the `Authorization: Bearer` header (from
- * `OPENROUTER_KEY`, attached by the trait's egress-auth seam); the model id is the BARE OpenRouter slug. Egress
+ * `AI_MODEL_CALLS_OPENROUTER_API_KEY`, attached by the trait's egress-auth seam); the model id is the BARE OpenRouter slug. Egress
  * history: originally the arg-ai openrouter passthrough (whose request validator only accepted the legacy `function`
  * role → no modern tools), then the LiteLLM proxy (tools worked, but it added jitter + the recurring 401
  * 'Missing Authentication header' key-config failures), now direct (fastest + fewest moving parts in a three-way
@@ -114,8 +115,8 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      */
     public const string EGRESS_OPENAI_RESPONSES = 'POST:https://api.openai.com/v1/responses';
 
-    /** The env keys of the direct OpenAI egress, in order: the general key, else the realtime key (the voice adapter's). */
-    public const array OPENAI_DIRECT_API_KEY_ENV_NAMES = ['API_OPENAI_KEY', 'API_OPENAI_REALTIME_API_KEY'];
+    /** The env variable of the OpenAI key of the direct OpenAI egress (a secret): the one name of every direct OpenAI caller. */
+    public const string OPENAI_DIRECT_API_KEY_ENV_NAME = OpenAIService::API_KEY_ENV_NAME;
 
     /**
      * The cURL options of this call's low-speed abort (`config/app/AI/agentEgress.php`, `transferStallAbort`): the
@@ -233,10 +234,10 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     }
 
     /**
-     * TEST-ONLY egress flip: `AGENT_EGRESS=litellm` (env, per CLI process; the further name the application declares is read after it) routes
+     * TEST-ONLY egress flip: `DEV_AI_AGENT_EGRESS=litellm` (a developer switch of one CLI process, read raw from the process env) routes
      * THIS process's agent turns through the configured LiteLLM proxy ({@see CONFIG_KEY_LITE_LLM_ENDPOINT}) instead of
      * the direct openrouter.ai default — the A/B seam for benchmarking the loop over both egresses with an identical
-     * harness (`AGENT_EGRESS=litellm php bin/console <an agent command of the application>`).
+     * harness (`DEV_AI_AGENT_EGRESS=litellm php bin/console <an agent command of the application>`).
      * The shared trait switches auth + model-id namespace off the endpoint automatically. Mutating the per-instance
      * ArgusLoad attribute is the established pattern (ArgusMediaManagerImages::useGalleryEndpoint()). The
      * parent::__construct() is LOAD-BEARING: the base constructor is composed in via DefaultObjectTrait (a per-file
@@ -253,7 +254,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     }
 
     /**
-     * The LiteLLM-proxy endpoint when this process asks for it (`AGENT_EGRESS=litellm`, then the further name the application declares) AND the
+     * The LiteLLM-proxy endpoint when this process asks for it (the developer switch `DEV_AI_AGENT_EGRESS=litellm`) AND the
      * config names one ({@see CONFIG_KEY_LITE_LLM_ENDPOINT}); null otherwise. Asked without a configured endpoint, the
      * flip is ignored with a log line — the call keeps the direct endpoint.
      */
@@ -275,16 +276,13 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         return $liteLlmEndpoint;
     }
 
-    /** Whether this process asks for the LiteLLM-proxy egress: the first set name of {@see AgentEnvironmentVariables::EGRESS} is `litellm`. */
+    /**
+     * Whether this process asks for the LiteLLM-proxy egress: the developer switch {@see AgentEnvironmentVariables::EGRESS}
+     * is `litellm` in the raw process environment.
+     */
     public static function isLiteLlmEgressRequested(): bool
     {
-        foreach (AgentEnvironmentVariables::getNamesInReadOrder(AgentEnvironmentVariables::EGRESS) as $environmentVariableName) {
-            $egressValue = Config::getEnv($environmentVariableName);
-            if ($egressValue !== null && $egressValue !== '') {
-                return $egressValue === self::EGRESS_ENVIRONMENT_VALUE_LITE_LLM;
-            }
-        }
-        return false;
+        return AgentEnvironmentVariables::readRawProcessValue(AgentEnvironmentVariables::EGRESS) === self::EGRESS_ENVIRONMENT_VALUE_LITE_LLM;
     }
 
     /**
@@ -606,8 +604,8 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     }
 
     /**
-     * The direct OpenAI authentication: `Authorization: Bearer` from the first set key of
-     * {@see OPENAI_DIRECT_API_KEY_ENV_NAMES}; fails loud without one (an unauthenticated call only yields a 401).
+     * The direct OpenAI authentication: `Authorization: Bearer` from {@see OPENAI_DIRECT_API_KEY_ENV_NAME}; fails loud
+     * without it (an unauthenticated call only yields a 401).
      *
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
@@ -615,14 +613,12 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      */
     protected function applyOpenAIDirectAuthHeader(array $payload): array
     {
-        foreach (self::OPENAI_DIRECT_API_KEY_ENV_NAMES as $apiKeyEnvName) {
-            $openAiApiKey = (string)Config::getEnv($apiKeyEnvName);
-            if ($openAiApiKey !== '') {
-                $payload['headers']['Authorization'] = 'Bearer ' . $openAiApiKey;
-                return $payload;
-            }
+        $openAiApiKey = (string)Config::getEnv(self::OPENAI_DIRECT_API_KEY_ENV_NAME);
+        if ($openAiApiKey === '') {
+            throw new InternalErrorException('The direct OpenAI egress needs ' . self::OPENAI_DIRECT_API_KEY_ENV_NAME . ' in the environment.');
         }
-        throw new InternalErrorException('The direct OpenAI egress needs one of ' . implode(', ', self::OPENAI_DIRECT_API_KEY_ENV_NAMES) . ' in the environment.');
+        $payload['headers']['Authorization'] = 'Bearer ' . $openAiApiKey;
+        return $payload;
     }
 
     /**

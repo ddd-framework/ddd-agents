@@ -17,7 +17,8 @@ use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
  */
 class RecipientRuleAgentConnectionOperationsService extends AgentConnectionOperationsService
 {
-    public const string STAGE_ALLOWED_RECIPIENTS_VARIABLE = 'DDD_AGENTS_TEST_RECIPIENT_RULE_ALLOWED';
+    /** @var string[] The addresses the stage allows outside production (the setting `nonProductionAllowedRecipients`) */
+    public const array STAGE_ALLOWED_RECIPIENTS = ['Anna@Example.com', ' bob@example.com', '+4930123456'];
 
     public string $stage = 'dev';
 
@@ -45,7 +46,7 @@ class RecipientRuleAgentConnectionOperationsService extends AgentConnectionOpera
         return AgentConnectionsConfiguration::fromArray([
             'stageEnvironmentVariable' => '',
             'productionStage' => $this->stage === 'prod' ? AgentConnectionsConfiguration::DEFAULT_STAGE : 'prod',
-            'nonProductionAllowedRecipientsEnvironmentVariable' => self::STAGE_ALLOWED_RECIPIENTS_VARIABLE,
+            'nonProductionAllowedRecipients' => self::STAGE_ALLOWED_RECIPIENTS,
         ]);
     }
 

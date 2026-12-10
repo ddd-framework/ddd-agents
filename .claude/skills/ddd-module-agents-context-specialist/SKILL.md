@@ -165,7 +165,7 @@ Keep the method a single indexed read.
 
 | Key | Package value | Built-in default without the key | Read by |
 |---|---|---|---|
-| `unloadGranularity` | `skill` | `skill` (env `AGENT_UNLOAD_GRANULARITY` wins when non-empty) | `ContextRetentionSettings::resolveDefaultUnloadGranularity()` |
+| `unloadGranularity` | `skill` | `skill` (a setting; per conversation `--unload-granularity`) | `ContextRetentionSettings::resolveDefaultUnloadGranularity()` |
 | `skillLoadingStrategy` | `conversationAppend` | `systemPromptSwap` | `ContextRetentionSettings::resolveDefaultSkillLoadingStrategy()` |
 | `rebuildEpochOnSituationChange` | `true` | `false` | `ContextRetentionSettings::resolveDefaultRebuildEpochOnSituationChange()` |
 | `stateChangeDelivery` | `onceWhenChanged` | `everyCall` | `ContextRetentionSettings::resolveDefaultStateChangeDelivery()` |

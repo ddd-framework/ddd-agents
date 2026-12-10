@@ -35,10 +35,10 @@ class ReferenceKernelSmokeTest extends UnitTestCase
      */
     public const array FAKE_KEY_ENVIRONMENT = [
         'APP_SECRET' => PackageTestEnvironment::NOT_A_SECRET,
-        'DB_DEFAULT_CONNECTION_USER' => PackageTestEnvironment::NOT_A_SECRET,
-        'DB_DEFAULT_CONNECTION_PASSWORD' => PackageTestEnvironment::NOT_A_SECRET,
-        'OPENROUTER_KEY' => PackageTestEnvironment::NOT_A_SECRET,
-        'JWT_HASH_KEY' => PackageTestEnvironment::NOT_A_SECRET,
+        'PLATFORM_DB_DEFAULT_USER' => PackageTestEnvironment::NOT_A_SECRET,
+        'PLATFORM_DB_DEFAULT_PASSWORD' => PackageTestEnvironment::NOT_A_SECRET,
+        'AI_MODEL_CALLS_OPENROUTER_API_KEY' => PackageTestEnvironment::NOT_A_SECRET,
+        'APP_SECURITY_JWT_SIGNING_KEY' => PackageTestEnvironment::NOT_A_SECRET,
     ];
 
     public function testTheReferenceKernelContainerCompiles(): void

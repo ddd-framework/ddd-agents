@@ -59,7 +59,7 @@ class AgentSvgPicturesTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (Config::getEnv('LAZYLOAD_DEFAULT_REPO_TYPE') === null) {
+        if (Config::getSetting('Base.LazyLoad.defaultRepoType') === null) {
             LazyLoadRepo::setDafaultRepoType(LazyLoadRepo::DB);
         }
         $tripwireServer = stream_socket_server('tcp://127.0.0.1:0', $errorCode, $errorMessage);

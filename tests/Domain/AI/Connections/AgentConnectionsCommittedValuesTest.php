@@ -29,7 +29,7 @@ class AgentConnectionsCommittedValuesTest extends UnitTestCase
 
     public function testTheClientIdIsReadAsACommittedValue(): void
     {
-        $adapterSettings = AgentConnectionAdapterSettings::fromConfiguration(['clientId' => ' 1234.apps.example ', 'clientIdEnvironmentVariable' => 'X']);
+        $adapterSettings = AgentConnectionAdapterSettings::fromConfiguration(['clientId' => ' 1234.apps.example ']);
         self::assertSame('1234.apps.example', $adapterSettings->clientId);
         self::assertSame('', AgentConnectionAdapterSettings::fromConfiguration([])->clientId);
     }

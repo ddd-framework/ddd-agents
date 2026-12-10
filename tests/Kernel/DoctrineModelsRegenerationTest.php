@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Kernel;
 
+use DDD\Infrastructure\Libs\Config;
 use DDD\Domain\Common\Services\EntityModelGeneratorService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
@@ -12,35 +13,31 @@ use ReflectionClass;
  * Regenerating the package's Doctrine models under the package kernel yields exactly the committed `DB*Model.php`
  * files (generated in memory, nothing is written), and every committed model has an entity.
  *
- * The committed models are generated with an empty `DATABASE_TABLE_PREFIX` ({@see self::SHIPPED_MODELS_TABLE_PREFIX}),
+ * The committed models are generated with an empty table prefix (`Base.Database.tablePrefix`) ({@see self::SHIPPED_MODELS_TABLE_PREFIX}),
  * the convention for a framework package: a consuming application with a table prefix regenerates the models with its
  * own prefix. No entity of the package carries a table name of its own: an application that keeps other names lists
  * them in its configuration (`tableNames` in `config/app/Base/Repo/database.php`), a file the package never ships.
  */
 class DoctrineModelsRegenerationTest extends UnitTestCase
 {
+    /** @var string The setting of the table prefix (Core) */
+    public const string TABLE_PREFIX_SETTING = 'Base.Database.tablePrefix';
+
     /** @var string The table prefix the committed models carry: none */
     public const string SHIPPED_MODELS_TABLE_PREFIX = '';
 
     /** @var int Package entities with a DB repository, each with one committed model */
     public const int PACKAGE_DB_ENTITY_COUNT = 44;
 
-    protected ?string $tablePrefixBefore = null;
-
     protected function setUp(): void
     {
         parent::setUp();
-        $this->tablePrefixBefore = $_ENV['DATABASE_TABLE_PREFIX'] ?? null;
-        $_ENV['DATABASE_TABLE_PREFIX'] = self::SHIPPED_MODELS_TABLE_PREFIX;
+        Config::overrideSettingForTest(self::TABLE_PREFIX_SETTING, self::SHIPPED_MODELS_TABLE_PREFIX);
     }
 
     protected function tearDown(): void
     {
-        if ($this->tablePrefixBefore === null) {
-            unset($_ENV['DATABASE_TABLE_PREFIX']);
-        } else {
-            $_ENV['DATABASE_TABLE_PREFIX'] = $this->tablePrefixBefore;
-        }
+        Config::resetSettingOverridesForTest();
         parent::tearDown();
     }
 

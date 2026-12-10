@@ -69,15 +69,15 @@ Every picture key carries a TTL. Pick `maxmemory-policy` by what the instance ho
 - never `noeviction` for L2: picture writes then fail and the store skips L2. Size: a wire-profile WebP is typically 50–400 KB; pictures × TTL window is the L2 footprint.
 
 **L3 object store.** Configure a Core object store named `agentToolImages` (or the name in `objectStore.objectStorage`)
-in the application's Core object storage configuration (config/app/Common/ObjectStorage.php) or by environment:
+in the application's Core object storage configuration (config/app/Common/ObjectStorage.php: the store with
+`'driver' => 's3'`), its platform values and credentials in the environment:
 
 ```
-OBJECT_STORAGE_AGENTTOOLIMAGES_DRIVER=s3
-OBJECT_STORAGE_AGENTTOOLIMAGES_ENDPOINT=https://<object storage endpoint>
-OBJECT_STORAGE_AGENTTOOLIMAGES_REGION=<region>
-OBJECT_STORAGE_AGENTTOOLIMAGES_BUCKET=<bucket>
-OBJECT_STORAGE_AGENTTOOLIMAGES_ACCESS_KEY=<from the secret store>
-OBJECT_STORAGE_AGENTTOOLIMAGES_SECRET_KEY=<from the secret store>
+PLATFORM_STORAGE_AGENTTOOLIMAGES_URL=https://<object storage endpoint>
+PLATFORM_STORAGE_AGENTTOOLIMAGES_REGION=<region>
+PLATFORM_STORAGE_AGENTTOOLIMAGES_BUCKET=<bucket>
+PLATFORM_STORAGE_AGENTTOOLIMAGES_ACCESS_KEY_ID=<from the secret store>
+PLATFORM_STORAGE_AGENTTOOLIMAGES_SECRET_ACCESS_KEY=<from the secret store>
 ```
 
 (the s3 driver needs `async-aws/s3` in the application; details: Core's `ddd-service-specialist` › Object Storage).
@@ -123,5 +123,5 @@ build p50/p95 with and without pictures and the L1/L2/L3/miss sums of the conver
 |---|---|---|
 | `legacyConfig` | the host still ships `toolCallImageSpool.php` | move the keys to `toolCallImageStore.php` |
 | `sharedCacheProcessLocal` | `sharedCache.cacheGroup` resolves to APCu | a shared group (`'redis'`), or `sharedCache.enabled` false |
-| `objectStoreMissing` | the object store is not configured | configure it (`OBJECT_STORAGE_AGENTTOOLIMAGES_*`), or `objectStore.enabled` false |
+| `objectStoreMissing` | the object store is not configured | configure it (the PLATFORM_STORAGE_AGENTTOOLIMAGES_ variables above), or `objectStore.enabled` false |
 | a store failure (write / read / shared cache write) | the backend failed | the backend; the picture stays usable through the other tiers |

@@ -511,7 +511,7 @@ Templates: the Messenger template of the entry skill (ddd-module-agents-speciali
 
 ## Trace lines
 
-With `AGENT_TRACE` on (observability skill, debugging-a-turn), the services write one line per step of a job:
+With `DEV_AI_AGENT_TRACE_ENABLED` on (observability skill, debugging-a-turn), the services write one line per step of a job:
 
 | Line | When |
 |---|---|
