@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.3
 
 - **A refused calendar entry is no longer offered "to send".** When the owner's own step through his personal
   connection was refused in a shared place, the ways out the model read asked "Shall I send it through your own
