@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - **Web: the agent names itself on a proposed permission step.** `ExtendConnectionPermission` (the simple notice and
   the ladder form) opens with a line "%agentName% suggests" (`AgentsEnvironment.agentDisplayName`), "Suggested by the
