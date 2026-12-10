@@ -110,6 +110,13 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      */
     public const string NEW_MAIL_TO_THREAD_SENDER_NOTE = 'This %1$s has no threadId and no inReplyToInternetMessageId, so it goes out as a NEW mail, not as a reply: %2$s wrote the thread %3$s you read with readMailThread in this conversation. If it answers that thread, pass threadId %3$s and inReplyToInternetMessageId %4$s and keep the subject with "Re:".';
 
+    /**
+     * @var string An internet message id that {@see NEW_MAIL_TO_THREAD_SENDER_NOTE} may quote: the header comes from the
+     *      other party, so only the characters of an RFC 5322 msg-id (no space, quote, colon or backtick), at most 100
+     *      before and 100 after the `@`; any other id is named by the fallback text, never quoted
+     */
+    public const string QUOTABLE_INTERNET_MESSAGE_ID_PATTERN = '/^<?[A-Za-z0-9!#$%&\'*+\/=?^_{|}~.-]{1,100}@[A-Za-z0-9!#$%&\'*+\/=?^_{|}~.\[\]-]{1,100}>?$/D';
+
     /** @var int The newest threads read in this conversation that a mail without thread fields is checked against */
     public const int MAX_READ_THREADS_CHECKED_FOR_NEW_MAIL_NOTE = 3;
 
@@ -445,13 +452,14 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
                 }
             }
             if ($answeredMessage !== null) {
+                // the id is the other party's header: only an RFC 5322 msg-id of bounded length reaches the note
                 $internetMessageId = trim((string)$answeredMessage->internetMessageId);
                 return sprintf(
                     static::NEW_MAIL_TO_THREAD_SENDER_NOTE,
                     $toolName === 'draftMail' ? 'draft' : 'mail',
                     mb_strtolower($answeredMessage->getFromAddress()),
                     $threadId,
-                    preg_match('/^<?[^\s<>]+@[^\s<>]+>?$/u', $internetMessageId) === 1 ? $internetMessageId : '(the internetMessageId of the mail you answer, from readMailThread)'
+                    preg_match(static::QUOTABLE_INTERNET_MESSAGE_ID_PATTERN, $internetMessageId) === 1 ? $internetMessageId : '(the internetMessageId of the mail you answer, from readMailThread)'
                 );
             }
         }

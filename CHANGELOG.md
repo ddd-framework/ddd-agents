@@ -9,6 +9,10 @@
   send that waits for the owner's yes carries the note on its refusal text. The threads come from the conversation's
   own `readMailThread` calls; their senders from one audited, cached thread read per thread (at most three). The mail
   is never stopped. Nothing to change in an application.
+- **Mail: the reply-mail note quotes the sender's internet message id only when it is a plain msg-id.** The id comes
+  from the other party's header; one with a quote, colon, space or backtick, or longer than 100 characters on a side
+  of the `@` (`AgentConnectionsMailMCPPackage::QUOTABLE_INTERNET_MESSAGE_ID_PATTERN`), is named by the fallback text
+  instead. Nothing to change in an application.
 
 ## 1.1.0
 

@@ -258,7 +258,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `AgentConnectionsMailMCPPackage::MAX_READ_THREADS_CHECKED_FOR_NEW_MAIL_NOTE` (3),
   a read on another named connection skipped); the senders come from an audited, cached read of each thread through
   the gate on the call's connection (`buildNewMailToThreadSenderNote()`). Addresses are compared without case and
-  display name. A `sendMail` that waits for the owner's yes carries the note on its `OwnerConsentMissingException`
+  display name. The note quotes only text of the platform and of the call: the sender's address as the `to` names it,
+  the thread id of the conversation's own read, and the sender's internet message id only when it matches
+  `AgentConnectionsMailMCPPackage::QUOTABLE_INTERNET_MESSAGE_ID_PATTERN` (RFC 5322 msg-id characters, at most 100 on
+  each side of the `@`; else a fallback text names where to find it); never a subject, display name or body. A
+  `sendMail` that waits for the owner's yes carries the note on its `OwnerConsentMissingException`
   text. The note never stops the mail; no conversation (the HTTP mount), a failed read or no match = no note.
 - **Contact widgets.** In an attended run `findContacts` and `listContactGroupMembers` write `ContactsList`, `getContact`
   writes `ContactCard` (once per owner message, `appendWidgetOncePerOwnerMessage()`); the result then carries
