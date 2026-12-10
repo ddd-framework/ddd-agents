@@ -14,6 +14,11 @@ the button stays usable, since the owner may leave the settings unchanged. Both 
 through the app's texts; the block's `reason` (the backend's English sentence for logs and the model) is deliberately
 not shown.
 
+## The line naming the agent
+Both forms start with a line "%agentName% suggests" (`AgentsEnvironment.agentDisplayName`; without a name "Suggested
+by the agent"), `extend-connection-permission-widget-eyebrow`, in the colour `--agents-proposal-eyebrow-color` (unset:
+`--agents-fg-light`). An app hides it with `AgentsEnvironment.showsProposalEyebrow: false`.
+
 ## Data structure
 ```ts
 interface ExtendConnectionPermissionPayload {

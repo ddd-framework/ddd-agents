@@ -234,6 +234,12 @@ export interface AgentsEnvironment {
   /** The name the owner knows the agent by, for the interface texts that name it. Default: `the assistant`. */
   agentDisplayName?: string;
   /**
+   * The line above a widget in which the agent proposes a step ("<agentDisplayName> suggests", without a name "Suggested
+   * by the agent"; today `ExtendConnectionPermission`), coloured by `--agents-proposal-eyebrow-color`. Default true; a
+   * host that does not want the line sets false.
+   */
+  showsProposalEyebrow?: boolean;
+  /**
    * The account id of the person viewing the chat. A widget with a control only one person may use (the connection
    * owner's "once through my own account") shows it to that account alone and a waiting line to everybody else.
    * Default: unknown — the widget then trusts the backend, which writes such a control only for its owner.
@@ -611,6 +617,15 @@ export const isViewerTheAccount = (ownerAccountId: number | null): boolean => {
 
 /** The name the owner knows the agent by (`AgentsEnvironment.agentDisplayName`). */
 export const getAgentDisplayName = (): string => appEnvironment.agentDisplayName ?? translateText("the assistant");
+
+/** The name the app gives the agent (`AgentsEnvironment.agentDisplayName`), or null when it names none. */
+export const findAgentDisplayName = (): string | null => {
+  const agentDisplayName = appEnvironment.agentDisplayName?.trim();
+  return agentDisplayName ? agentDisplayName : null;
+};
+
+/** Whether a widget in which the agent proposes a step shows the line naming the agent (`AgentsEnvironment.showsProposalEyebrow`; default true). */
+export const showsProposalEyebrow = (): boolean => appEnvironment.showsProposalEyebrow !== false;
 
 /** Reports a running turn of an open chat (`AgentsEnvironment.reportRunningTurn`); returns the release. */
 export const reportRunningTurn = (): (() => void) | undefined => appEnvironment.reportRunningTurn?.();

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Web: the agent names itself on a proposed permission step.** `ExtendConnectionPermission` (the simple notice and
+  the ladder form) opens with a line "%agentName% suggests" (`AgentsEnvironment.agentDisplayName`), "Suggested by the
+  agent" when the app names no agent; both are new text keys in `i18n-keys.json` (`%agentName% suggests`, `Suggested
+  by the agent`). A host may set:
+  - `--agents-proposal-eyebrow-color`: the line's colour, a design-language role meant for every widget in which the
+    agent proposes a step (`AgentProposalEyebrow`); unset, the muted text colour `--agents-fg-light`.
+  - `AgentsEnvironment.showsProposalEyebrow: false`: hides the line (default `true`).
+
+  A host that sets nothing sees the new line in the muted colour; it translates the two keys like every other text.
+
 ## 1.0.0
 
 **BREAKING: major release 1.0.0.** Every env variable the package reads has a new name, and no setting is read from

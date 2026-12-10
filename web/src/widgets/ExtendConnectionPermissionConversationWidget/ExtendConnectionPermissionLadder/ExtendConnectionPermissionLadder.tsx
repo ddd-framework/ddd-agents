@@ -1,6 +1,7 @@
 import { useAgentsTexts } from "../../../provider/AgentsProvider";
 import { Button, Text } from "../../../provider/components";
 import { escapePlainTextForText, openConnectionPermissions } from "../../../provider/environment";
+import { AgentProposalEyebrow } from "../../_shared/AgentProposalEyebrow/AgentProposalEyebrow";
 import { WidgetSurface } from "../../_shared/modern";
 import { CapabilityMark } from "../../_shared/connections/CapabilityMark";
 import { ConnectionLevelLadder } from "../../_shared/connections/ConnectionLevelLadder";
@@ -18,10 +19,10 @@ export interface ExtendConnectionPermissionLadderProps {
 }
 
 /**
- * The ladder form of the offer: the capability and the connection in the head, the level now and the level the step
- * needs as words and as a ladder, then "Extend the permission" (the app's settings with the level preselected) and the
- * note that the provider may ask for consent again. A level the application does not offer is stated as a fact, with
- * no button.
+ * The ladder form of the offer: the line naming the agent as the one suggesting it (`AgentProposalEyebrow`), the
+ * capability and the connection in the head, the level now and the level the step needs as words and as a ladder, then
+ * "Extend the permission" (the app's settings with the level preselected) and the note that the provider may ask for
+ * consent again. A level the application does not offer is stated as a fact, with no button.
  */
 export const ExtendConnectionPermissionLadder = (props: ExtendConnectionPermissionLadderProps) => {
   const { permission, canOpen, interactive } = props;
@@ -33,6 +34,7 @@ export const ExtendConnectionPermissionLadder = (props: ExtendConnectionPermissi
   return (
     <WidgetSurface testId={TEST_ID}>
       <div className={styles.root}>
+        <AgentProposalEyebrow testId={`${TEST_ID}-eyebrow`} />
         <div className={styles.head}>
           <CapabilityMark provider={null} capability={capability} testId={`${TEST_ID}-capability`} />
           <Text role="body" weight="medium" translate={false} testId={`${TEST_ID}-title`}>

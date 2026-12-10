@@ -26,6 +26,7 @@ describe("ExtendConnectionPermission widget", () => {
   });
 
   const payload = JSON.stringify({ reason: "Sending needs a higher level.", connectionId: 3, capability: "MAIL", level: "SEND_WITH_APPROVAL" });
+  const ladderPayload = JSON.stringify({ connectionId: 3, capability: "MAIL", level: "SEND_WITH_APPROVAL", currentLevel: "DRAFT", connectionName: "Anna (Google)" });
 
   it("opens the connection's permissions with the capability and level", () => {
     setAgentsEnvironment({ openConnectionPermissions: (target) => openedTargets.push(target) });
@@ -57,6 +58,40 @@ describe("ExtendConnectionPermission widget", () => {
     render(<ExtendConnectionPermissionConversationWidget payload={notOfferedPayload} interactive />);
     expect(screen.getByTestId("extend-connection-permission-widget-not-offered")).toBeTruthy();
     expect(screen.queryByTestId("extend-connection-permission-widget-button")).toBeNull();
+  });
+
+  it("names the agent as the one suggesting the step in the simple form, in the proposal colour", () => {
+    setAgentsEnvironment({ openConnectionPermissions: () => undefined, agentDisplayName: "Ada" });
+    render(<ExtendConnectionPermissionConversationWidget payload={payload} interactive />);
+    const eyebrow = screen.getByTestId("extend-connection-permission-widget-eyebrow");
+    expect(eyebrow.textContent).toBe("Ada suggests");
+    expect(eyebrow.getAttribute("style")).toContain("var(--agents-proposal-eyebrow-color, var(--agents-fg-light))");
+  });
+
+  it("names the agent as the one suggesting the step in the ladder form", () => {
+    setAgentsEnvironment({ agentDisplayName: "Ada" });
+    render(<ExtendConnectionPermissionConversationWidget payload={ladderPayload} interactive />);
+    expect(screen.getByTestId("extend-connection-permission-widget-eyebrow").textContent).toBe("Ada suggests");
+  });
+
+  it("falls back to a neutral line when the app names no agent", () => {
+    setAgentsEnvironment({ openConnectionPermissions: () => undefined });
+    render(<ExtendConnectionPermissionConversationWidget payload={payload} interactive />);
+    expect(screen.getByTestId("extend-connection-permission-widget-eyebrow").textContent).toBe("Suggested by the agent");
+    cleanup();
+    render(<ExtendConnectionPermissionConversationWidget payload={ladderPayload} interactive />);
+    expect(screen.getByTestId("extend-connection-permission-widget-eyebrow").textContent).toBe("Suggested by the agent");
+  });
+
+  it("hides the line in both forms when the app switches it off", () => {
+    setAgentsEnvironment({ openConnectionPermissions: () => undefined, agentDisplayName: "Ada", showsProposalEyebrow: false });
+    render(<ExtendConnectionPermissionConversationWidget payload={payload} interactive />);
+    expect(screen.getByTestId("extend-connection-permission-widget-button")).toBeTruthy();
+    expect(screen.queryByTestId("extend-connection-permission-widget-eyebrow")).toBeNull();
+    cleanup();
+    render(<ExtendConnectionPermissionConversationWidget payload={ladderPayload} interactive />);
+    expect(screen.getByTestId("extend-connection-permission-widget-ladder")).toBeTruthy();
+    expect(screen.queryByTestId("extend-connection-permission-widget-eyebrow")).toBeNull();
   });
 
   it("parses the payload leniently and refuses incomplete blocks", () => {

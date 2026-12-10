@@ -372,6 +372,17 @@
       ]
     },
     {
+      "key": "%agentName% suggests",
+      "defaultText": "%agentName% suggests",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/AgentProposalEyebrow/AgentProposalEyebrow.tsx"
+      ]
+    },
+    {
       "key": "%agentName% takes it first for",
       "defaultText": "%agentName% takes it first for",
       "placeholders": [
@@ -24641,6 +24652,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Suggested by the agent",
+      "defaultText": "Suggested by the agent",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/AgentProposalEyebrow/AgentProposalEyebrow.tsx"
       ]
     },
     {

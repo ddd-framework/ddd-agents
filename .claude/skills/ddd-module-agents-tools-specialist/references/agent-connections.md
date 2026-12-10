@@ -228,7 +228,8 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `SEND_WITH_APPROVAL`): it opens the app's connection settings with that level preselected, which takes effect only once
   the owner raised it there; a host without the hook gets no button (the widget renders nothing). The block also
   carries `currentLevel`, `connectionName` and `isAllowedByApplication` (`withLevels()`): the widget draws the level
-  ladder and states a level the application does not offer without a button.
+  ladder and states a level the application does not offer without a button. Both forms open with the line
+  "%agentName% suggests" (`AgentsEnvironment.showsProposalEyebrow`, colour `--agents-proposal-eyebrow-color`).
 - **Owner widgets of the gate.** A tool call without `connection` among several fitting connections and no default
   shows the owner `ConnectionPicker` (`AgentConnectionChoiceRequiredException` from `resolveConnectionForCapability()`,
   caught in `AgentConnectionsBaseMCPPackage::resolveConnection()`; attended, once per owner message, at least two that

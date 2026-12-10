@@ -279,6 +279,11 @@ their keys with their contexts.
   leaves the page. `AgentsEnvironment.openConnectionSettings(connectionId)` opens the app's settings of one connection.
   Without them the widgets show the state without those buttons (`canReconnectConnection()`,
   `canOpenConnectionSettings()`).
+- `AgentsEnvironment.showsProposalEyebrow` (default `true`): a widget in which the agent proposes a step (today
+  `ExtendConnectionPermission`, both forms) shows a line above its content, "%agentName% suggests" with
+  `AgentsEnvironment.agentDisplayName`, "Suggested by the agent" without one (both text keys in `i18n-keys.json`);
+  `false` hides the line. Its colour is the role `--agents-proposal-eyebrow-color` (Stylesheet and theme,
+  "Design-language roles").
 - `AgentsEnvironment.onOpenEntity(target)` opens the entity of an `openEntity` action on a host route; return `false` to
   open the `entityDetail` canvas as before.
 - `AgentsEnvironment.markdownImageHosts` lists the hosts an image in model Markdown may load from (`cdn.example.com`,
@@ -1507,6 +1512,7 @@ const transcriptClient = useMemo(
   | `--agents-file-viewer-layer` | the stacking level (`z-index`) of the file viewer, above the host's own windows | 1100 (above the sheets' 1000) |
   | `--agents-composer-tiles-padding`, `--agents-composer-tiles-gap` | the room of the composer's file tiles (`AttachedFilesComposerTiles`; the list carries `data-slot="attached-files-composer-tiles"`, `ATTACHED_FILES_COMPOSER_TILES_SLOT`): the list's padding and the gap between tiles | 8 px 8 px 0 (`0.5rem 0.5rem 0`); 10 px |
   | `--agents-gallery-tile-edge` | the 1 px edge of an `ImageGallery` tile (each tile carries `data-slot="image-gallery-tile"`, `IMAGE_GALLERY_TILE_SLOT`); `transparent` drops the line and keeps the tile's size; the selected tile keeps its CTA edge and ring | `--agents-brd-gl` |
+  | `--agents-proposal-eyebrow-color` | the line above a widget in which the agent proposes a step ("%agentName% suggests", `AgentProposalEyebrow`; today `ExtendConnectionPermission`, both forms; hidden by `AgentsEnvironment.showsProposalEyebrow: false`), shared by every such widget | the muted text colour `--agents-fg-light` |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |
   | `--agents-plan-running-row-fill`, `--agents-plan-running-row-edge` | the running step row of the work plan (`TaskPlanPane`): its fill and its 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | a 10 % CTA tint, a 35 % CTA line |
   | `--agents-plan-running-row-fg`, `--agents-plan-running-row-radius` | the running step row's text colour (the title; the number and the note keep the light foreground) and corner; only with `data-agents-design-language` | the inherited colour, 12 px |
