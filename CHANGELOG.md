@@ -19,6 +19,13 @@
   `getConversationModel` declare `MCPToolReturnsTrustedContent`: their results are the platform's and the host's own
   text and are not screened. A storage facts provider (`AgentStorageFactsProvider`) names places as patterns, never a
   drive's, folder's or file's name and never third-party text. Nothing to change in an application.
+- **Sheets: a formula that fetches from outside the sheet is refused.** Cells are written as the user enters them, so
+  text starting with `=` becomes a formula, also text copied from a web page or a mail. `updateSheetRange`,
+  `appendSheetRows` and `createGoogleDocument` (SHEET) refuse a cell calling IMPORTXML, IMPORTHTML, IMPORTDATA,
+  IMPORTFEED, IMPORTRANGE or IMAGE (`AgentConnectionSheetRange::EXTERNAL_DATA_FORMULA_FUNCTIONS`,
+  `AgentConnectionSheetRange::findExternalDataFormulaFunction()`), before the owner is asked: such a formula could carry
+  the sheet's data to another address. Plain formulas stay; a text with a leading apostrophe stays text. Nothing to
+  change in an application.
 
 ## 1.1.1
 

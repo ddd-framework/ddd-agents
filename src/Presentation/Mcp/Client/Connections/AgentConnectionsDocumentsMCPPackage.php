@@ -345,6 +345,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
         $folderReference = AgentConnectionItemReference::of(trim($requestDto->in), $requestDto->connection);
         $this->resolveItemReference($folderReference, $callProvenance);
         $rows = array_values(array_filter($requestDto->rows ?? [], 'is_array'));
+        $this->refuseExternalDataFormulas($rows);
         $stepArguments = AgentConnectionStepArguments::forDriveStep(AgentConnectionDriveStepsService::STEP_CREATE_DOCUMENT, range: $rows !== [] ? 'A1' : null, rowsJson: $rows !== [] ? (string)json_encode($rows, JSON_UNESCAPED_UNICODE) : null);
         $stepArguments->documentKind = $kindByWord[$kindWord];
         $stepArguments->fileName = $name;
@@ -526,6 +527,26 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
         return (string)preg_replace('/^\[p:\d+\] /m', '', $markdown);
     }
 
+    /**
+     * Refuses rows with a formula that fetches from or sends to an address outside the sheet
+     * ({@see AgentConnectionSheetRange::findExternalDataFormulaFunction()}): cells are written as the user enters them,
+     * so such a formula, also text from a web page or a mail that starts with `=`, could carry the sheet's data out.
+     *
+     * @param array<int|string, mixed> $rows
+     * @throws AgentConnectionRefusedException
+     */
+    protected function refuseExternalDataFormulas(array $rows): void
+    {
+        $externalDataFunction = AgentConnectionSheetRange::findExternalDataFormulaFunction($rows);
+        if ($externalDataFunction !== null) {
+            throw new AgentConnectionRefusedException(sprintf(
+                'A cell calls %s: formulas that fetch from or send to an address outside the sheet (%s) are not written. Write the value itself, or the text with a leading apostrophe (\'=…) to keep it as text.',
+                $externalDataFunction,
+                implode(', ', AgentConnectionSheetRange::EXTERNAL_DATA_FORMULA_FUNCTIONS)
+            ));
+        }
+    }
+
     protected function writeSheet(AgentConnectionSheetWriteRequestDto $requestDto, AgentToolCallProvenance $callProvenance, string $toolName, string $stepKind): AgentConnectionDriveResultMcpResponseDto
     {
         $rows = json_decode($requestDto->rowsJson, true);
@@ -537,6 +558,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
                 throw new AgentConnectionRefusedException('Every row in rowsJson must be an array of cells.');
             }
         }
+        $this->refuseExternalDataFormulas($rows);
         $responseDto = $this->runDriveWrite($requestDto->connection, $requestDto->itemId, $callProvenance, $toolName, AgentConnectionAction::OPERATION_UPDATE, AgentConnectionStepArguments::forDriveStep($stepKind, range: $requestDto->range, rowsJson: (string)json_encode($rows), readFingerprint: $requestDto->readFingerprint), ($stepKind === AgentConnectionDriveStepsService::STEP_APPEND_SHEET ? 'Append rows to ' : 'Overwrite ') . $requestDto->range, mb_substr((string)json_encode($rows, JSON_UNESCAPED_UNICODE), 0, 5000), 'Written.');
         $this->recordDocumentChange($callProvenance, $responseDto->connection, $toolName, $requestDto->itemId, AgentConnectionDriveItem::KIND_GOOGLE_SHEET, $responseDto->sendResult);
         return $responseDto;

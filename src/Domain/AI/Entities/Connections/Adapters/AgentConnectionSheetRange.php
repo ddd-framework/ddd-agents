@@ -16,6 +16,33 @@ class AgentConnectionSheetRange extends ValueObject
     /** @var array<int, array<int, string|int|float|bool|null>> */
     public array $rows = [];
 
+    /**
+     * @var string[] The spreadsheet functions that fetch from or send to an address outside the sheet on their own. A
+     * cell is written as the user would enter it (`USER_ENTERED`: a text starting with `=` becomes a formula), so text
+     * from a web page or a mail copied into a cell could carry the sheet's data out (`=IMAGE("https://…?"&A1)`).
+     */
+    public const array EXTERNAL_DATA_FORMULA_FUNCTIONS = ['IMPORTXML', 'IMPORTHTML', 'IMPORTDATA', 'IMPORTFEED', 'IMPORTRANGE', 'IMAGE'];
+
+    /**
+     * The first function of {@see EXTERNAL_DATA_FORMULA_FUNCTIONS} a formula cell of the rows calls (upper case), null
+     * when none does. A cell is a formula when its text starts with `=` (leading blanks ignored); a text with a leading
+     * apostrophe (`'=IMAGE(…)`) stays text and is not counted. Pure.
+     *
+     * @param array<int|string, mixed> $rows rows of cells as a write sends them
+     */
+    public static function findExternalDataFormulaFunction(array $rows): ?string
+    {
+        $functionPattern = '/(?<![A-Z0-9_.])(' . implode('|', static::EXTERNAL_DATA_FORMULA_FUNCTIONS) . ')\s*\(/i';
+        foreach ($rows as $row) {
+            foreach (is_array($row) ? $row : [$row] as $cell) {
+                if (is_string($cell) && str_starts_with(ltrim($cell), '=') && preg_match($functionPattern, $cell, $matches) === 1) {
+                    return strtoupper($matches[1]);
+                }
+            }
+        }
+        return null;
+    }
+
     public function getFingerprint(): string
     {
         return hash('sha256', (string)json_encode($this->rows));

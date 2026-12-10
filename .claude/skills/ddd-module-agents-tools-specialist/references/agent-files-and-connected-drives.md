@@ -781,6 +781,16 @@ first.
 key (quotes off, `''` inside one `'`, `$` off, cells upper-cased). It is for comparing ranges only (an adapter that
 matches stored ranges, the FAKE adapter); the provider is sent the range as the agent wrote it.
 
+Cells are written as the user would enter them (`USER_ENTERED`): numbers, dates and formulas parse, and any text
+starting with `=` becomes a formula, also text the model copied from a web page or a mail. `updateSheetRange`,
+`appendSheetRows` and `createGoogleDocument` (kind SHEET) therefore refuse, before the owner is asked, a formula cell
+that calls a function fetching from or sending to an address outside the sheet
+(`AgentConnectionSheetRange::EXTERNAL_DATA_FORMULA_FUNCTIONS`: IMPORTXML, IMPORTHTML, IMPORTDATA, IMPORTFEED,
+IMPORTRANGE, IMAGE; found by `AgentConnectionSheetRange::findExternalDataFormulaFunction()`): such a formula could carry
+the sheet's data out (`=IMAGE("https://…?"&A1)`). Plain formulas stay writable; a text with a leading apostrophe
+(`'=…`) stays text. This is not Core's `ExcelDocument::writeCellValue()` rule (an export the server builds writes
+every string as text); the owner's own sheet keeps formulas on purpose.
+
 ## Value objects of the file tools and connections
 
 Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\Domain\AI\Libs\Connections`.
