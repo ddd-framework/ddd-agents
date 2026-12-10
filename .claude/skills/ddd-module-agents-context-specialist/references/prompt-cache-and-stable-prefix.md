@@ -446,7 +446,7 @@ On both paths:
 | A compaction round | the COMPACTION_SUMMARY and the history after it | deliberate; batched by the compaction trigger |
 | A new prefix epoch (cover, situation, cold state epoch) | from the base prompt or the skills on | one miss per epoch |
 | A deploy that edits a prompt file or a skill file | the base prompt or the item rendering it | one miss |
-| A tool result stubbed later | the history from that row | the turn window moves once per owner turn; the token budget can still stub a result within a turn |
+| A tool result stubbed later | the history from that row | the turn window and the token budget move once per owner turn (the budget walks only the earlier turns) |
 | A tiny result stubbed to a longer stub | that row | `ToolCall::MIN_RESULT_CHARS_TO_STUB` |
 | An older `update_task_plan` call's arguments stubbed (`{"superseded":true}`) | the history from that call | only calls of earlier turns, once at the turn boundary; the running turn's plan calls keep their arguments |
 | Carried reasoning items dropped by the `capped` cut | the history from the first dropped item | the cap (4000) well above the two kept steps; `all` drops none |

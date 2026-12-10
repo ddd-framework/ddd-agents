@@ -27,7 +27,11 @@ tree · 6. Preserved facts · 7. When and where it runs · 8. Cost of the reads 
   are neither stubbed by the budget nor counted against it: the budget moves only at a turn change, like the turn
   window and the image retention. Before, a long turn whose results passed the budget stubbed an older result of the
   same turn on every call, the history changed behind every cache marker, and those calls read only the base prompt.
-  Compaction bounds the running turn.
+  Nothing else trims the running turn: compaction runs after a turn and never covers the unfinished one (sections 5
+  and 7), so the running turn's results grow until its step budget (`RunSettings::$maxStepsPerTurn`, at most
+  `RunSettings::getMaxStepsPerTurnCeiling()`) ends the turn. A delegation child is one turn without compaction: its
+  results are never stubbed by the budget. With a tail that holds no turn initiator, the whole tail counts as the
+  running turn.
 - **Never stubbed**: a result no model call has seen yet (after the newest model-call row), the single newest result,
   a result shorter than `ToolCall::MIN_RESULT_CHARS_TO_STUB` (256 characters), and results of the tools declaring
   `MCPToolResultIsNeverStubbedByTheBudget` while their turn is kept (exempt from the budget only; their characters do not count against it, so they never evict
@@ -193,5 +197,6 @@ delegation sub-task) so the summary is anchored in it; the prompt is `AgentAIPro
 | Compaction never fires | `CompactionSettings::$enabled`; the newest call's input tokens vs the threshold of section 3; a delegation child |
 | It fires but nothing lands | logged empty summarizer answers; a degenerate budget (huge overhead) |
 | A fact or id is gone after compaction | it was not under an identifier-named key of a tool argument or a top-level JSON result (section 6), nor a 2–80-character quoted phrase in the owner's own text: return it under such a key or have the owner quote it |
-| Old tool results vanish mid-task | the token budget by fit; raise `toolResultTokenBudget` for the purpose or shrink the results (tools skill) |
-| A long research turn loses its page reads | the read tools declare `MCPToolResultIsNeverStubbedByTheBudget`: the budget never stubs their results inside the kept turns, and they take no room from the other results |
+| Old tool results vanish at the next owner turn | the token budget by fit (it walks the earlier kept turns only, never the running one); raise `toolResultTokenBudget` for the purpose or shrink the results (tools skill) |
+| A long research turn loses its page reads at the next turn | the read tools declare `MCPToolResultIsNeverStubbedByTheBudget`: the budget never stubs their results inside the kept turns, and they take no room from the other results |
+| The input of one long turn grows call after call | expected: the running turn is never stubbed by the budget and never compacted; its step budget (`RunSettings::$maxStepsPerTurn`) bounds it, or shrink the results (tools skill) |

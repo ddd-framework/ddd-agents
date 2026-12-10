@@ -65,7 +65,7 @@ starting after the compaction cover's edge. How a row renders:
 
 - an owner text row carries the bracket `[time | via …]` (`AIConversationMessage::buildWireBracket()`), the time in the
   zone in effect at that row; signal rows carry none;
-- a tool result older than the retention boundary, or one the token budget could not fit, is replaced by a stub
+- a tool result older than the retention boundary, or one of an earlier turn the token budget could not fit, is replaced by a stub
   (`ToolResultRetention`, [context-reduction.md](context-reduction.md)); a result shorter than `ToolCall::MIN_RESULT_CHARS_TO_STUB` is never
   stubbed;
 - pictures ride inside their tool result (see "Tool pictures" below);
