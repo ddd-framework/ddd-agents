@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.50.2
 
 - fix(reply-language): a turn without owner words keeps the conversation's reply language. A newer owner row without
   words (`AIConversationMessage::carriesWords()` false: an attachment alone, an empty text) no longer drops the applied
