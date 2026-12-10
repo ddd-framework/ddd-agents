@@ -111,6 +111,10 @@ tells the two apart in code. The file card shows the raw value as its chip.
 The three states whose content stays untrusted, the agent's own material included, are
 `AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT`. The own states tell the agent that it may remove such a file as its
 own intermediate material (the Storage skill says so); `written by a third party` alone had read as "not mine".
+The state is a text for the model, never a trust decision: whether content is wrapped as untrusted comes from the
+file facts (`isContentUntrusted`) and the store, so relabelling a listed file changes nothing about how its content is
+read. A store sets an own state only for a file of the calling conversation's own tree; a file of another conversation
+keeps `written by a third party`.
 
 ## Named mounts (a space the call did not mount)
 

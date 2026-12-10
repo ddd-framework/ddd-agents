@@ -1,118 +1,59 @@
-# Knowledge check 0.50.0
+# Knowledge check 0.50.1
 
-Version: 0.50.0
-Since: v0.49.0
+Version: 0.50.1
+Since: 9714a886
 
 ## Changelog entries
 
-- feat(eval): the drive check after a run (`expect.driveAfterRun`, `AgentEvalDriveAfterRunCheck`,
-  `AgentEvalDrivePathExpectation(s)`, `AgentEvalDriveChecksService`). — `ddd-module-agents-observability-specialist` ›
-  references/evaluation-fixtures.md: expect table (row `driveAfterRun`), section "The drive check after the run"
-  (patterns, listed folders, `MAX_LISTED_FILES`, `AgentEvalListedDriveFiles`, the no-drive-store line, the failure
-  sentence).
-- feat(eval): the picture check after a run (`expect.imagesAfterRun`, `AgentEvalImagesAfterRunCheck`,
-  `AgentEvalImageExpectation(s)`, `AgentEvalImageChecksService`, `AgentEvalImageFingerprint`,
-  `AgentEvalImageFingerprintsService`). — evaluation-fixtures.md: expect table (row `imagesAfterRun`), section "The
-  picture check after the run" (fingerprint, keys table, `DEFAULT_MIN_SIMILARITY`, SVG via `SvgRasterizer`, raster via
-  `RasterImageDecoder`).
-- Both checks before the state check's cleanup and a restore's revert, both flavors. — evaluation-fixtures.md, the
-  "Order:" paragraph after the picture check (the three run options, the three runner methods).
-- feat(eval): the FAKE connection world per case (`fakeConnectionWorld`, `AgentEvalFakeConnectionWorld`, attachments
-  from `contentFile`, seed and reset). — evaluation-fixtures.md: case key table (row `fakeConnectionWorld`), section
-  "The world of the FAKE connections" (keys, modes, seed and reset, the not-applicable case, the per-process seed, the
-  path and size note).
-- feat(eval): `scratchFiles[].contentFile` (`AgentEvalScratchFile::readContentFile()`). — evaluation-fixtures.md: case
-  key table (row `scratchFiles`).
-- `AgentEvalCase::getFakeConnectionWorld()`, `getDriveAfterRun()`, `getImagesAfterRun()`, `hasHarnessToolCalls()`. —
-  evaluation-fixtures.md, the two check sections and the FAKE world section.
-- feat(skills): `Agent.Storage` cleanup on the owner's request. — the agent skill itself,
-  config/app/AI/Skills/Agent/Storage.md (its `decisionCriteria` now names "to clean up your files"); no developer skill
-  teaches the agent's own storage rules, none needs a change.
+- feat(drives): the agent's own material with content from outside says both who made it and where its content came from. New states `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` (`your web download of this conversation (content from the web)`) and `AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT`; `AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT` lists the three states whose content stays untrusted. A store that knows the conversation's own material sets them (ddd-clouddrive). The Storage skill says such files are the agent's own intermediate material. Seen in a sponsor import: the agent read its own web downloads, listed as `written by a third party`, as foreign and left them behind on "clean up your intermediate files". — `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md: the state table (rows `STATE_OWN_WEB_DOWNLOAD`, `STATE_OWN_THIRD_PARTY_CONTENT`), the paragraph on `STATES_WITH_THIRD_PARTY_CONTENT` and (this pass) that a state is never a trust decision and never names a file of another conversation as own; the agent skill config/app/AI/Skills/Agent/Storage.md (the two listing labels are its own material).
+- feat(task-plan): a hint, never a gate, when a plan item that asks to delete or clean up is closed `done` while no completed call of the turn removed anything (`TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN`, `TaskPlanItemTickGate::REMOVAL_HINT_LINE`; a removal is a DELETE tool or a shell `rm`, `AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`). The tick applies. — `ddd-module-agents-loop-specialist` › references/task-plan-and-long-tasks.md, the bullet "A deleting item closed without a removal (a hint, never a gate)" (this pass: what the shell pattern matches, a wrong match never blocks).
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentEvalCase::EXPECT_KEY_DRIVE_AFTER_RUN` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalCase::EXPECT_KEY_IMAGES_AFTER_RUN` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalCase::KEY_FAKE_CONNECTION_WORLD` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalCase::getDriveAfterRun()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalCase::getFakeConnectionWorld()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalCase::getImagesAfterRun()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalDriveAfterRunCheck` | src/Domain/AI/Entities/Evals/AgentEvalDriveAfterRunCheck.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalDriveChecksService` | src/Domain/AI/Services/Eval/AgentEvalDriveChecksService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalDrivePathExpectation` | src/Domain/AI/Entities/Evals/AgentEvalDrivePathExpectation.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalDrivePathExpectations` | src/Domain/AI/Entities/Evals/AgentEvalDrivePathExpectations.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalFakeConnectionWorld` | src/Domain/AI/Entities/Evals/AgentEvalFakeConnectionWorld.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalImageChecksService` | src/Domain/AI/Services/Eval/AgentEvalImageChecksService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalImageExpectation` | src/Domain/AI/Entities/Evals/AgentEvalImageExpectation.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalImageExpectations` | src/Domain/AI/Entities/Evals/AgentEvalImageExpectations.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalImageFingerprint` | src/Domain/AI/Entities/Evals/AgentEvalImageFingerprint.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalImageFingerprintsService` | src/Domain/AI/Services/Eval/AgentEvalImageFingerprintsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalImagesAfterRunCheck` | src/Domain/AI/Entities/Evals/AgentEvalImagesAfterRunCheck.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalListedDriveFiles` | src/Domain/AI/Entities/Evals/AgentEvalListedDriveFiles.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunOptions::$artifactCheckFailuresInsideRestore` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunOptions::$driveAfterRunCheckInsideRestore` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunOptions::$imagesAfterRunCheckInsideRestore` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunOptions::$isFakeConnectionWorldSeeded` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunnerService::evaluateArtifactChecksAfterRun()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunnerService::evaluateArtifactChecksInsideRestore()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunnerService::evaluateImagesAfterRun()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunnerService::resetFakeConnectionWorldOfRun()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunnerService::seedFakeConnectionWorldOfCase()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalScratchFile::readContentFile()` | src/Domain/AI/Entities/Evals/AgentEvalScratchFile.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AIConversationToolCallHistory::SHELL_REMOVE_COMMAND_PATTERN` | src/Domain/AI/Entities/Conversations/Messages/AIConversationToolCallHistory.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
+| `AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationToolCallHistory.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
+| `AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `TaskPlanItemTickGate::REMOVAL_HINT_LINE` | src/Domain/AI/Entities/Conversations/Agent/TaskPlanItemTickGate.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
+| `TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN` | src/Domain/AI/Entities/Conversations/Agent/TaskPlanItemTickGate.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change;
-  `ddd-module-agents-observability-specialist` already routes "eval fixtures (case keys, expect)" and "an eval case is
-  written or run". The agent skill `Agent.Storage` widens its `decisionCriteria` to a cleanup request.
-- References updated in this pass (evaluation-fixtures.md): `AgentEvalListedDriveFiles` named (the gate's only unnamed
-  symbol); the no-drive-store line (`AgentEvalDriveChecksService::NO_DRIVE_STORE_FAILURE`) and a throwing listing as a
-  failure line, not an `ERROR` row; the FAKE world reset also when the conversation's teardown throws; a note that a
-  `contentFile` is an author path (absolute and `..` not refused) and the 25 MB attachment cap
-  (`AgentEvalFakeConnectionWorld::MAX_CONTENT_FILE_BYTES`); "Full class names" lists the eight new classes.
-- Stale knowledge removed: none found; the new keys extend tables, no sentence they replace. No package links here.
-- `ddd-standards` / untrusted input: no token, link, secret, env variable or setting (the FAKE fixture is read through
-  the existing `AI.agentConnections.adapters.FAKE.fixture` config key). Picture bytes go through Core's
-  `RasterImageDecoder` / `SvgRasterizer`; reference files from the project directory are contained by `realpath`.
+- Skills new or updated, their `description` triggers: no new skill, no description change. `ddd-module-agents-tools-specialist`
+  already routes drive store ports and the `Agent.Files` tools (file states), `ddd-module-agents-loop-specialist` the
+  task plan. The agent skill `Agent.Storage` names the two own labels.
+- References updated in this pass: agent-files-and-connected-drives.md (the state is a model text, never a trust
+  decision; own states only for the calling conversation's tree); task-plan-and-long-tasks.md (what
+  `SHELL_REMOVE_COMMAND_PATTERN` matches; a wrong match only adds or leaves out the hint).
+- Stale knowledge removed: none found; the new rows extend the state table, `STATE_WRITTEN_BY_THIRD_PARTY` keeps its
+  meaning. ddd-clouddrive links here (agent-part.md names the two constants) and is updated in its 0.18.1.
+- `ddd-standards` / untrusted input: no token, link, secret, env variable or setting. The untrusted signal of content
+  does not depend on the state text: `AgentFilesMCPPackage` wraps names by `FileFacts::$isContentUntrusted`,
+  `FileSourcesAgentDriveStoreService` sets the state from the same flag; no code in the package compares a state with
+  `STATE_WRITTEN_BY_THIRD_PARTY` (`STATES_WITH_THIRD_PARTY_CONTENT` is used by no code path yet, only documented).
 - Trigger questions:
-  - "My eval case has the agent download partner logos into the drive; how do I assert afterwards that `out/*.png`
-    exists, that the stored logo is really the partner's, and that nothing stays in `.agent/`?" →
-    `ddd-module-agents-observability-specialist` (evaluation-fixtures.md, the drive and the picture check).
-  - "An eval case needs its own inbox (a partner mail with a ZIP and a spreadsheet attached) without growing the shared
-    FAKE fixture; where do I put it?" → `ddd-module-agents-observability-specialist` (evaluation-fixtures.md, "The world
-    of the FAKE connections").
+  - "My agent leaves its own web downloads in `.agent/web/` when the owner asks it to clean up, because the listing says
+    `written by a third party`; which state should my drive store report?" → `ddd-module-agents-tools-specialist`
+    (agent-files-and-connected-drives.md, the state table).
+  - "Why does `setTaskStatus` answer 'asks to delete or clean up, and no call of this turn removed anything' although
+    the tick went through?" → `ddd-module-agents-loop-specialist` (task-plan-and-long-tasks.md, the removal hint).
 
 ## Review findings
 
-- (a) holds for a harness: `AgentEvalFakeConnectionWorld::resolveAttachmentContentFiles()`
-  (src/Domain/AI/Entities/Evals/AgentEvalFakeConnectionWorld.php:144-168) and `AgentEvalScratchFile::readContentFile()`
-  (src/Domain/AI/Entities/Evals/AgentEvalScratchFile.php:61-69) accept absolute paths and `..`; only the case author
-  (fixture files read by console commands, no HTTP path builds a case) controls them, so it is no privilege boundary.
-  Attachments are capped at 25 MB each (checked with `filesize()` before the read); the world file and a scratch
-  `contentFile` have no cap. The picture check's project references are contained by `realpath`
-  (AgentEvalImageChecksService.php:122-123). Documented, not changed.
-- (b) holds: deterministic — `runWithRestore()` (via `runCase()`) runs the artifact checks, then the state check, inside the bracket
-  before the revert (AgentEvalRunnerService.php:659-660); without `restore` the command runs them first in
-  `evaluateStateAfterRunOfCase()` (src/Symfony/Commands/Agents/AgentEvalToolsCommand.php:684-688), before the state
-  check's cleanup, the workspace erase in the `finally` comes later. Judged — `runSimWithRestore()` the same
-  (AgentEvalJudgedRunService.php:278-279); `runSim()` through the command's `evaluateStateAfterRunOfCase()` (:740).
-  `$cleanupOnly` skips them (no caller passes it in the package). No test asserts the order.
-- (c) fixed in this pass: `tearDownResidueOfRun()` reset the FAKE world after `tearDownResidueOfConversation()`, so a
-  throwing conversation teardown (DB, host hook) left the case's world for the next case in the process; the reset now
-  sits in a `finally` (AgentEvalRunnerService.php `tearDownResidueOfRun()`). Both flavors and `app:agent:eval-tiers`
-  call the teardown in a `finally`; a world that fails to build is never seeded (`seed()` after `buildWorld()`).
-  `app:agent:eval-selection` calls `run()` without the teardown but its prompt-only case carries no world.
-- (e) holds: a host without a drive store gets `driveAfterRun: no drive store is installed, nothing can be listed`
-  (AgentEvalDriveChecksService.php:48-50); any other listing throw is caught into one failure line
-  (AgentEvalRunnerService.php `evaluateArtifactChecksAfterRun()`); a picture that cannot be read (no drive store, no
-  file source) is one line per picture (AgentEvalImageChecksService.php, `evaluateImage()`).
-- (d) BLOCKING: the commit title names "signal turns keep the reply language", but the diff since v0.49.0 holds no
-  reply-language code, no test and no changelog entry. Current behaviour: an injected signal row is `AUTHOR_AGENT`, so
-  `AIConversation::getAppliedReplyLanguageDecision()` (src/Domain/AI/Entities/Conversations/AIConversation.php:3562-3574)
-  still matches the previous owner row and the language is kept de facto; a real owner text re-runs the decision
-  (`AgentReplyLanguageDecisionsService::buildRequestInput()`, src/Domain/AI/Services/Conversations/Agent/AgentReplyLanguageDecisionsService.php:47-80).
-  An owner-authored row without words (a click, a form submit: `AUTHOR_USER`, not `MESSAGE_TEXT`) gets no decision
-  and does not match the stored one, so it falls to the configured chain (`resolveUserLanguageCode()`) — the case the
-  title probably meant. Either the change was lost in the ingest, or the title over-claims; resolve before the tag.
+- (a) holds: both own labels still say where the content came from (`content from the web`, `content written by a
+  third party`); `STATES_WITH_THIRD_PARTY_CONTENT` lists them with `STATE_WRITTEN_BY_THIRD_PARTY`. No code path reads
+  the state to decide trust (src/Domain/AI/Entities/Drives/AgentDriveFile.php `buildStateText()` only renders it).
+- (b) the package sets no own state itself; the store decides (ddd-clouddrive reads the record by root conversation).
+- (d) holds: the hint is appended to the information lines (src/Domain/AI/Entities/Conversations/Agent/TaskPlanItemTickGate.php:157-160),
+  the tick applies (test asserts `updatedCount` 1). `SHELL_REMOVE_COMMAND_PATTERN` needs a start, space or `;&|(` before
+  and a space after the word: `form`, `storm`, `perform`, `terraform` do not match (test added in this pass). Over-match
+  on the item side (`Entfernung` "distance" matches `entfern\w*`) and on the call side (any string argument containing
+  ` rm `, e.g. a file text) only adds or suppresses a hint. Only top-level string arguments are scanned.
+- (e) holds: the `## Unreleased` entries name the new states, the store that sets them and that the hint never gates.
+- Public repository: the new test used a real third-party domain and an internal scenario id; replaced by
+  `example.org` in this pass.
+- Note (not blocking): the owner's file card shows the raw state as its chip, so an owner may read "your web download
+  of this conversation" addressed to the agent.

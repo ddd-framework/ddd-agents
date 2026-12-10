@@ -119,7 +119,9 @@ this turn's platform closing, the cascade cap, then the item's gates and transit
   delete or clean up (`TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN`, English and German) while no completed call of the
   turn removed anything gets the line `TaskPlanItemTickGate::REMOVAL_HINT_LINE`; the tick applies. A removal is a call
   of a DELETE tool or a shell command matching `AIConversationToolCallHistory::SHELL_REMOVE_COMMAND_PATTERN`
-  (`AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`).
+  (`AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`; the string arguments of a call are matched, a
+  command word only after a start, space or `;&|(` and before a space, so `form` or `storm` never count). A wrong
+  match on either side only adds or leaves out the hint; it never blocks a tick.
 - **The cascade cap:** more than `TaskPlan::MAX_BLOCKED_UPDATES_PER_CALL` items moved to `blocked` (or to
   `not_applicable`) in one call is a give-up sweep: every such update is noted, not applied.
 - **Record-gated items** (`TaskPlanItem::isClosedByThePlatformFromTheRecord()`: a named tool call, a widget, a connected

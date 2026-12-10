@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanItem;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationToolCallHistory;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -15,7 +16,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 /**
  * A plan item that asks to delete or clean up, closed as done while no call of the turn removed anything, gets a hint
  * line — never a gate: the tick applies. The agent had read its own web downloads as foreign ("written by a third
- * party") and closed "Eigene Zwischenmaterialien löschen" without a delete call (sponsor scenario S12).
+ * party") and closed "Eigene Zwischenmaterialien löschen" without a delete call.
  */
 class RemovalItemClosedWithoutRemovalHintTest extends UnitTestCase
 {
@@ -84,7 +85,7 @@ class RemovalItemClosedWithoutRemovalHintTest extends UnitTestCase
     {
         $feedback = $this->feedbackOfDoneTick('Eigene Zwischenmaterialien löschen, fremde Dateien unangetastet lassen', $this->messages([
             $this->ownerMessage(1),
-            $this->toolCallMessage(2, 'listFiles', ['path' => '.agent/web/bebike.lu'], MCPToolEffect::READ),
+            $this->toolCallMessage(2, 'listFiles', ['path' => '.agent/web/example.org'], MCPToolEffect::READ),
         ]));
 
         self::assertContains(
@@ -97,11 +98,11 @@ class RemovalItemClosedWithoutRemovalHintTest extends UnitTestCase
     {
         $afterTrash = $this->feedbackOfDoneTick('Clean up your intermediate files', $this->messages([
             $this->ownerMessage(1),
-            $this->toolCallMessage(2, 'trashDriveFiles', ['paths' => ['.agent/web/bebike.lu/logo.png']], MCPToolEffect::DELETE),
+            $this->toolCallMessage(2, 'trashDriveFiles', ['paths' => ['.agent/web/example.org/logo.png']], MCPToolEffect::DELETE),
         ]));
         $afterShellRemoval = $this->feedbackOfDoneTick('Zwischendateien entfernen', $this->messages([
             $this->ownerMessage(1),
-            $this->toolCallMessage(2, 'runShellCommand', ['command' => 'cd /workspace && rm -f .agent/web/bebike.lu/logo.png'], MCPToolEffect::WORKSPACE),
+            $this->toolCallMessage(2, 'runShellCommand', ['command' => 'cd /workspace && rm -f .agent/web/example.org/logo.png'], MCPToolEffect::WORKSPACE),
         ]));
 
         foreach ([$afterTrash, $afterShellRemoval] as $feedback) {
@@ -123,5 +124,15 @@ class RemovalItemClosedWithoutRemovalHintTest extends UnitTestCase
             $this->feedbackOfDoneTick('Logos zuordnen', $this->messages([$this->ownerMessage(1)])),
             static fn(string $line): bool => str_contains($line, 'asks to delete or clean up')
         )), 'an item about something else gets no hint');
+    }
+
+    public function testTheShellRemovalPatternMatchesACommandWordNeverAWordThatContainsIt(): void
+    {
+        foreach (['rm -f a.png', 'cd /workspace && rm a.png', 'x;rm y', 'rmdir old', 'drive trash a.png'] as $removingCommand) {
+            self::assertSame(1, preg_match(AIConversationToolCallHistory::SHELL_REMOVE_COMMAND_PATTERN, $removingCommand), $removingCommand);
+        }
+        foreach (['fill in the form now', 'storm warning', 'perform x', 'terraform apply', 'rmx y'] as $otherText) {
+            self::assertSame(0, preg_match(AIConversationToolCallHistory::SHELL_REMOVE_COMMAND_PATTERN, $otherText), $otherText);
+        }
     }
 }
