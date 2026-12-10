@@ -25,6 +25,7 @@ use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Eval\AgentEvalHarnessPackagesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalScopeWithoutOwnedAgentSpaceException;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunnerService;
@@ -503,6 +504,48 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
         }
         self::assertSame([], MCPToolExecutorService::$blockedToolNames, 'the block is lifted all the same');
         self::assertNotContains('releaseHostHoldsAfterHarnessCalls', $this->hooksDouble->hookCalls, 'the release follows the restore, as before the split');
+    }
+
+    public function testADriftedSourceSkipsTheCaseBeforeItsRestoreAndTheAgent(): void
+    {
+        $this->executorDouble->scriptResult('checkSourceDrift', '{"structuredContent":{"drifted":true,"detail":"17 pictures expected, 21 found"}}');
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        $caseFields = $this->buildRestoreCaseFields() + ['drift' => ['tool' => 'checkSourceDrift', 'args' => ['url' => 'https://example.com/']]];
+
+        try {
+            $agentEvalRunnerService->runCase($this->buildScope(), AgentEvalCase::fromArray($caseFields), $this->buildOptions());
+            self::fail('a drifted source must end the case');
+        } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
+            self::assertSame(AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED, $preconditionNotEstablished->buildNotApplicableReason()->getReason());
+        }
+        self::assertSame(['checkSourceDrift'], $this->executorDouble->getExecutedToolNames(), 'no preparation step after a drifted source');
+        self::assertSame([], $agentEvalRunnerService->agentRuns);
+        self::assertSame('structured', $this->executorDouble->executedCalls[0]['arguments']['outputFormat']);
+        self::assertTrue($this->executorDouble->executedCalls[0]['provenance']->isEvalHarnessCall);
+        self::assertSame([], MCPToolExecutorService::$blockedToolNames, 'no case block is left behind');
+    }
+
+    public function testASourceThatHoldsIsCheckedOnceAndTheRestoreCaseRunsOn(): void
+    {
+        $this->executorDouble->scriptResult('checkSourceDrift', '{"structuredContent":{"drifted":false,"detail":"as measured"}}');
+        $this->scriptRestoreCaseResults();
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        $caseFields = $this->buildRestoreCaseFields() + ['drift' => ['tool' => 'checkSourceDrift']];
+
+        $agentEvalRunnerService->runCase($this->buildScope(), AgentEvalCase::fromArray($caseFields), $this->buildOptions());
+
+        self::assertSame(['checkSourceDrift', 'createEntry', 'createEntry', 'getEntry', 'restoreEntry', 'rebuildSite', 'deleteEntry', 'deleteEntry'], $this->executorDouble->getExecutedToolNames(), 'runWithRestore calls back in without a second check');
+        self::assertSame(['Change the entry title.'], $agentEvalRunnerService->agentRuns);
+        self::assertSame('restore drift checkSourceDrift: {"structuredContent":{"drifted":false,"detail":"as measured"}}', $this->progressLinesRecorder->progressLines[0]);
+    }
+
+    public function testTheHarnessReachesTheModulesHarnessOnlyPackagesOnce(): void
+    {
+        $agentEvalHarnessPackagesServiceDouble = new AgentEvalHarnessPackagesServiceDouble();
+        $agentEvalHarnessPackagesServiceDouble->harnessPackageClasses = [AgentEvalHarnessPackagesServiceDouble::class, MCPToolExecutorService::class];
+        $this->replaceService(AgentEvalHarnessPackagesService::class, $agentEvalHarnessPackagesServiceDouble);
+
+        self::assertSame([MCPToolExecutorService::class, AgentEvalHarnessPackagesServiceDouble::class], $this->buildRunnerWithoutAgentRun()->getHarnessPackageClasses());
     }
 
     public function testRunCasePicksTheRestoreOrchestrationOnlyForACaseWithARestoreBlock(): void

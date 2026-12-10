@@ -61,6 +61,9 @@ class AgentEvalCase extends ValueObject
     /** @var string The files the case puts into its own workspace before the agent runs ({@see AgentEvalScratchFiles}) */
     public const string KEY_SCRATCH_FILES = 'scratchFiles';
 
+    /** @var string The check whether the outside source of the case's gold still holds ({@see AgentEvalDriftCheck}) */
+    public const string KEY_DRIFT = 'drift';
+
     /** @var string The key that names the further mounts a case with its own workspace keeps writable (mount name or space key, `*` wildcards) */
     public const string KEY_WRITABLE_MOUNTS = 'writableMounts';
 
@@ -347,6 +350,12 @@ class AgentEvalCase extends ValueObject
      *
      * @return array<string, mixed>|null
      */
+    /** The case's drift check (`drift`), null without one ({@see AgentEvalDriftCheck}). */
+    public function getDriftCheck(): ?AgentEvalDriftCheck
+    {
+        return AgentEvalDriftCheck::fromDriftBlock($this->caseFields[static::KEY_DRIFT] ?? null);
+    }
+
     public function getRestore(): ?array
     {
         return is_array($this->caseFields['restore'] ?? null) ? $this->caseFields['restore'] : null;

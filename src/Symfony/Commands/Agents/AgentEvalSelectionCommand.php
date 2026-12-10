@@ -197,7 +197,7 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
             $promptOnlyCase = $agentEvalRunnerService->resolveRecordReferencesOfCase($agentEvalScope, $promptOnlyCase);
             $conversation = $agentEvalRunnerService->run($agentEvalScope, $promptOnlyCase, $agentEvalRunOptions)->getConversation();
         } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
-            $agentEvalNotApplicableReason = AgentEvalNotApplicableReason::buildPreconditionNotEstablishedReason($preconditionNotEstablished->getMessage());
+            $agentEvalNotApplicableReason = $preconditionNotEstablished->buildNotApplicableReason();
             $this->printCaseLine($output, sprintf('  [%d] <comment>N/A </comment> %s', $casePosition, $agentEvalNotApplicableReason->getDetail()));
             return AgentEvalCaseRow::buildNotApplicableOfCase($this->buildRowHeader($expectedSkills, $caseId)->addFlavor(static::FLAVOR), $agentEvalNotApplicableReason);
         } catch (Throwable $throwable) {

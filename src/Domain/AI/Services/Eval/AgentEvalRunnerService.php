@@ -168,7 +168,8 @@ class AgentEvalRunnerService extends Service
     }
 
     /**
-     * Runs a case: with its `restore` block through {@see runWithRestore()}, without one through {@see run()}.
+     * Runs a case: first its drift check ({@see checkDriftOfCase()}), then with its `restore` block through
+     * {@see runWithRestore()}, without one through {@see run()}.
      *
      * @param AgentEvalScope $agentEvalScope
      * @param AgentEvalCase $agentEvalCase
@@ -179,6 +180,7 @@ class AgentEvalRunnerService extends Service
     {
         $agentEvalCase = $this->resolveRecordReferencesOfCase($agentEvalScope, $agentEvalCase);
         $this->prepareWorkspaceOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
+        $this->checkDriftOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         if ($agentEvalCase->getRestore() !== null) {
             return $this->runWithRestore($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         }
@@ -645,6 +647,7 @@ class AgentEvalRunnerService extends Service
     {
         // the workspace first: the restore's harness calls run in it (run() keeps the key)
         $this->prepareWorkspaceOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
+        $this->checkDriftOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         $agentEvalRestoreBracket = $this->openRestoreBracket($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         try {
             $agentEvalRunOutcome = $this->run($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
@@ -674,9 +677,9 @@ class AgentEvalRunnerService extends Service
         $harnessCallsStartedAt = new DateTime();
         $agentEvalRestorePlan = AgentEvalRestorePlan::fromRestoreBlock($agentEvalCase->getRestore() ?? []);
         $harnessToolCallProvenance = $this->buildHarnessToolCallProvenance($agentEvalScope, $agentEvalRunOptions->workspaceKey);
-        // the harness prepares and restores through any tool of the platform, whatever skill the case tests; tool
-        // names are unique across all packages
-        $packageClasses = $this->getPackageClassesOfEverySkill();
+        // the harness prepares and restores through any tool of the platform, whatever skill the case tests, and the
+        // modules' harness-only packages; tool names are unique across all packages
+        $packageClasses = $this->getHarnessPackageClasses();
         $argumentsFilledByThePlatform = $this->getAgentEvalRunHooksService()->getHarnessToolCallArguments($agentEvalScope);
         $agentEvalRestoreBracket = AgentEvalRestoreBracket::forRestorePlan(
             $agentEvalRestorePlan,
@@ -1006,14 +1009,59 @@ class AgentEvalRunnerService extends Service
     }
 
     /**
-     * The tool packages the harness calls reach (preparation, capture, restore, state check): every tool package of
-     * every skill.
+     * The tool packages the harness calls reach (drift check, preparation, capture, restore, state check): every tool
+     * package of every skill, then the harness-only packages of the modules ({@see AgentEvalHarnessPackagesProvider}).
      *
      * @return array<int, class-string>
      */
     public function getHarnessPackageClasses(): array
     {
-        return $this->getPackageClassesOfEverySkill();
+        $packageClasses = $this->getPackageClassesOfEverySkill();
+        foreach ($this->getAgentEvalHarnessPackagesService()->findHarnessPackageClasses() as $harnessPackageClass) {
+            if (!in_array($harnessPackageClass, $packageClasses, true)) {
+                $packageClasses[] = $harnessPackageClass;
+            }
+        }
+        return $packageClasses;
+    }
+
+    /**
+     * The case's drift check (`drift`, {@see AgentEvalDriftCheck}) before anything else of it touches the agent space:
+     * one harness call with structured output in the case's workspace. A drifted source ends the case as not
+     * applicable ("skipped (drift)"), a check that failed or gave no verdict as a precondition not established; the
+     * agent is not run either way. Runs once per case run: the restore and judged paths call back in
+     * ({@see AgentEvalRunOptions::$driftCheckedWorkspaceKey}). A case without the block is untouched.
+     *
+     * @throws AgentEvalPreconditionNotEstablishedException
+     */
+    public function checkDriftOfCase(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): void
+    {
+        $agentEvalDriftCheck = $agentEvalCase->getDriftCheck();
+        if ($agentEvalDriftCheck === null || $agentEvalDriftCheck->harnessToolCall === null) {
+            return;
+        }
+        if ($agentEvalRunOptions->workspaceKey !== null && $agentEvalRunOptions->driftCheckedWorkspaceKey === $agentEvalRunOptions->workspaceKey) {
+            return;
+        }
+        $this->authenticateOwnerOfScope($agentEvalScope);
+        $this->executeHarnessToolCall(
+            $agentEvalDriftCheck->harnessToolCall,
+            $this->getHarnessPackageClasses(),
+            $this->buildHarnessToolCallProvenance($agentEvalScope, $agentEvalRunOptions->workspaceKey),
+            $this->getAgentEvalRunHooksService()->getHarnessToolCallArguments($agentEvalScope),
+            true
+        );
+        $agentEvalRunOptions->reportProgress($agentEvalDriftCheck->harnessToolCall->buildReportLine());
+        $agentEvalDriftCheck->refuseCaseOfDriftedSource();
+        $agentEvalRunOptions->driftCheckedWorkspaceKey = $agentEvalRunOptions->workspaceKey;
+    }
+
+    /** The harness-only packages of the modules, resolved through the container. */
+    protected function getAgentEvalHarnessPackagesService(): AgentEvalHarnessPackagesService
+    {
+        /** @var AgentEvalHarnessPackagesService $agentEvalHarnessPackagesService */
+        $agentEvalHarnessPackagesService = DDDService::instance()->getService(AgentEvalHarnessPackagesService::class);
+        return $agentEvalHarnessPackagesService;
     }
 
     /**

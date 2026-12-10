@@ -550,7 +550,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         OutputInterface $output
     ): AgentEvalCaseRow {
         if (!$runSettings->jsonOutput) {
-            $output->writeln(sprintf('  <comment>N/A </comment> %-32s %s', $agentEvalToolsCaseRun->getCaseId(), $agentEvalNotApplicableReason->getDetail()));
+            $output->writeln(sprintf('  <comment>%s</comment> %-32s %s', $agentEvalNotApplicableReason->isSourceDrift() ? 'SKIP' : 'N/A ', $agentEvalToolsCaseRun->getCaseId(), $agentEvalNotApplicableReason->getDetail()));
         }
         return AgentEvalCaseRow::buildNotApplicableOfCase($agentEvalToolsCaseRun->buildNotApplicableRowHeader($flavor), $agentEvalNotApplicableReason);
     }
@@ -678,8 +678,8 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
                 : $agentEvalJudgedRunService->runSim($agentEvalScope, $agentEvalSimCase, $agentEvalToolsCaseRun->runOptions);
             $stateAfterRunFailures = $this->evaluateStateAfterRunOfCase($agentEvalToolsCaseRun, $agentEvalSimRunResult->getConversation(), $agentEvalScope, false);
         } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
-            // a preparation step failed and the agent was not run: neither a pass nor a fail
-            $agentEvalNotApplicableReason = AgentEvalNotApplicableReason::buildPreconditionNotEstablishedReason($preconditionNotEstablished->getMessage());
+            // a preparation step failed or the case's source drifted, and the agent was not run: neither a pass nor a fail
+            $agentEvalNotApplicableReason = $preconditionNotEstablished->buildNotApplicableReason();
             return $this->buildNotApplicableRow($runSettings, $agentEvalToolsCaseRun, AgentEvalSuiteTask::FLAVOR_JUDGE, $agentEvalNotApplicableReason, $output);
         } catch (Throwable $throwable) {
             return $this->buildErrorRow($runSettings, $agentEvalToolsCaseRun, AgentEvalSuiteTask::FLAVOR_JUDGE, $throwable, $output);
@@ -772,8 +772,8 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             // failures of the run itself (an owner click on a shown step that clicked nothing)
             $agentEvalResult = $this->addFailuresToResult($agentEvalResult, $agentEvalRunOutcome->getRunFailures());
         } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
-            // a preparation step failed and the agent was not run: neither a pass nor a fail
-            $agentEvalNotApplicableReason = AgentEvalNotApplicableReason::buildPreconditionNotEstablishedReason($preconditionNotEstablished->getMessage());
+            // a preparation step failed or the case's source drifted, and the agent was not run: neither a pass nor a fail
+            $agentEvalNotApplicableReason = $preconditionNotEstablished->buildNotApplicableReason();
             return $this->buildNotApplicableRow($runSettings, $agentEvalToolsCaseRun, AgentEvalSuiteTask::FLAVOR_CALL, $agentEvalNotApplicableReason, $output);
         } catch (Throwable $throwable) {
             return $this->buildErrorRow($runSettings, $agentEvalToolsCaseRun, null, $throwable, $output);

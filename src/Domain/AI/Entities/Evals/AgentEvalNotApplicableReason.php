@@ -35,6 +35,12 @@ class AgentEvalNotApplicableReason extends ValueObject
     /** @var string The case requires a usable connection ({@see AgentEvalCase::REQUIREMENT_USABLE_AGENT_CONNECTION}) and its agent space has none */
     public const string REASON_CONNECTION_NOT_AVAILABLE = 'connectionNotAvailable';
 
+    /** @var string The outside source the case's gold was measured on changed (its `drift` check): "skipped (drift)" */
+    public const string REASON_SOURCE_DRIFTED = 'sourceDrifted';
+
+    /** @var string The start of the detail of a drifted case, as the operator reads it */
+    public const string SOURCE_DRIFTED_PREFIX = 'skipped (drift): ';
+
     /** @var string The reason key */
     protected string $reason = '';
 
@@ -84,6 +90,24 @@ class AgentEvalNotApplicableReason extends ValueObject
     public static function buildPreconditionNotEstablishedReason(string $failedPreparationStepDescription): static
     {
         return static::withReasonAndDetail(static::REASON_PRECONDITION_NOT_ESTABLISHED, $failedPreparationStepDescription);
+    }
+
+    /**
+     * The reason of a case whose drift check found its source changed: the agent was not run, the gold no longer
+     * describes the source.
+     *
+     * @param string $detail what changed (starts with {@see SOURCE_DRIFTED_PREFIX}; added when missing)
+     * @return static
+     */
+    public static function buildSourceDriftedReason(string $detail): static
+    {
+        return static::withReasonAndDetail(static::REASON_SOURCE_DRIFTED, str_starts_with($detail, static::SOURCE_DRIFTED_PREFIX) ? $detail : static::SOURCE_DRIFTED_PREFIX . $detail);
+    }
+
+    /** Whether the case was skipped because its source drifted. */
+    public function isSourceDrift(): bool
+    {
+        return $this->reason === static::REASON_SOURCE_DRIFTED;
     }
 
     /** The reason key. */

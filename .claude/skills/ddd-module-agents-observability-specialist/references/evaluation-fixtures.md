@@ -89,6 +89,7 @@ children of kind `toolsCase`; "runner" = `AgentEvalRunnerService`.
 | `turns` | list of strings | none | planning: marks a scripted multi-turn flow (it writes, exclusively); the package's runner does not drive it — an application's `runCaseOfOwnShape()` does |
 | `expect` | object | `{}` | [the expect block](#the-expect-block) |
 | `restore` | object | none | [the restore block](#the-restore-block) |
+| `drift` | step `{tool, args?}` | none | [the drift check](#the-drift-check): a case whose outside source (a live page) changed is skipped, not failed |
 | `expectedSkill` | string, `A\|B` for either, `none` | none | eval-selection: passes when one of the skills was loaded; `none` (`AgentEvalCase::EXPECTED_SKILL_NONE`): passes when no skill was loaded; planning: the resource group of a selection case |
 | `forbiddenSkills` | string or list | `[]` | eval-selection: fails when one of them was loaded, also beside the expected skill |
 | `expectPlan` | `direct` or `required` | none | eval-tools on a stored run: the plan-dynamics verdict (`planOnDirect`, `missingOnRequired`); reported, not judged |
@@ -151,6 +152,23 @@ Every harness call runs through the tool executor outside the case's tool block.
 
 Order: setup calls → capture read → the agent's run → in `finally`: revert write, after calls, undo calls in reverse
 order. Restore cases run in both flavors.
+
+## The drift check
+
+`AgentEvalDriftCheck` for a case whose gold was measured on an outside source (a live web page, a feed): before the
+`restore` block and the agent, in both flavors, once per case run (`AgentEvalRunnerService::checkDriftOfCase()`), the
+harness calls `drift.tool` with structured output. The tool answers `{drifted: bool, detail: string}`:
+
+| Answer | The case |
+|---|---|
+| `drifted: false` | runs on |
+| `drifted: true` | not applicable, reason `sourceDrifted` (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`), detail `skipped (drift): <tool>: <detail>`; the run line reads `SKIP` |
+| an error, or no `drifted` | not applicable, reason `preconditionNotEstablished` (the source could not be checked) |
+
+Neither counts as a pass or a fail. A module brings such a tool in a package bound to no skill and names it through
+`AgentEvalHarnessPackagesProvider` (tag `ai.agent_eval_harness_packages_provider`, autoconfigured): every harness
+call reaches it (`AgentEvalRunnerService::getHarnessPackageClasses()`), the agent never. ddd-agent-browser:
+`checkEvalPicturePageDrift` (picture count and content hash of a page).
 
 ## The state check after the run
 
@@ -353,9 +371,9 @@ adds its own dated folders through `getRetainedFolderNamePatterns()`.
 
 ## Full class names
 
-`DDD\Domain\AI\Entities\Evals\{AgentEvalFixture, AgentEvalCase, AgentEvalExpectation, AgentEvalRecordReference, AgentEvalRecordReferences, AgentEvalHarnessCosts, AgentEvalRestorePlan, AgentEvalHarnessToolCall, AgentEvalStateAfterRunCheck, AgentEvalToolResultExtraction, AgentEvalPerformanceBudget, AgentEvalSimCase, AgentEvalJudgedCaseTexts, AgentEvalApplicabilityFacts, AgentEvalSuiteDefinition, AgentEvalEvictionFixture, AgentEvalPlanDynamicsSummary, AgentEvalCaseRowHeader}` ·
+`DDD\Domain\AI\Entities\Evals\{AgentEvalFixture, AgentEvalCase, AgentEvalExpectation, AgentEvalRecordReference, AgentEvalRecordReferences, AgentEvalHarnessCosts, AgentEvalRestorePlan, AgentEvalDriftCheck, AgentEvalHarnessToolCall, AgentEvalStateAfterRunCheck, AgentEvalToolResultExtraction, AgentEvalPerformanceBudget, AgentEvalSimCase, AgentEvalJudgedCaseTexts, AgentEvalApplicabilityFacts, AgentEvalSuiteDefinition, AgentEvalEvictionFixture, AgentEvalPlanDynamicsSummary, AgentEvalCaseRowHeader}` ·
 `DDD\Domain\AI\Entities\Evals\Guard\AgentEvalGuardCells` ·
-`DDD\Domain\AI\Services\Eval\{AgentEvalRunnerService, AgentEvalJudgedRunService, AgentEvalSuitePlanService, AgentEvalResultFilesService, AgentEvalRunHooksService}` ·
+`DDD\Domain\AI\Services\Eval\{AgentEvalRunnerService, AgentEvalJudgedRunService, AgentEvalSuitePlanService, AgentEvalResultFilesService, AgentEvalRunHooksService, AgentEvalHarnessPackagesProvider, AgentEvalHarnessPackagesService}` ·
 `DDD\Symfony\Commands\Agents\Eval\AgentEvalCompactionTreeCaseFile` · `DDD\Symfony\Commands\Agents\DecisionFixtures\AgentDecisionFixture`
 
 ## The case's own workspace

@@ -30,6 +30,9 @@ class AgentEvalHarnessToolCall extends ValueObject
     /** @var string A preparation step (`restore.setup`), before the agent runs */
     public const string STEP_SETUP = 'setup';
 
+    /** @var string The case's drift check ({@see AgentEvalDriftCheck}), before the workspace's harness calls */
+    public const string STEP_DRIFT = 'drift';
+
     /** @var string The read that captures the values the revert write puts back (`restore.readTool`) */
     public const string STEP_CAPTURE = 'capture';
 

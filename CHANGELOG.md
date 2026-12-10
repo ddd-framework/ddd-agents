@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`). Before the `restore` block
+  and the agent, in both flavors and once per case run (`AgentEvalRunnerService::checkDriftOfCase()`), the harness asks
+  the tool with structured output whether the outside source of the case's gold (a live page) still holds; it answers
+  `{drifted, detail}`. A drifted source makes the case not applicable with the new reason `sourceDrifted`
+  (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`, detail `skipped (drift): …`, run line `SKIP`): neither a
+  pass nor a fail. A check that fails or gives no verdict is a precondition not established.
+  `AgentEvalPreconditionNotEstablishedException::forSourceDrift()`, `isSourceDrift()` and `buildNotApplicableReason()`
+  (the commands turn either kind into the row's reason with it).
+- feat(evals): harness-only tool packages of modules: `AgentEvalHarnessPackagesProvider` (tag
+  `ai.agent_eval_harness_packages_provider`, autoconfigured) and `AgentEvalHarnessPackagesService`;
+  `AgentEvalRunnerService::getHarnessPackageClasses()` adds them to every package of every skill, and the restore
+  bracket uses it (before: every skill's packages only). The agent is never offered them.
+
 ## 0.48.1
 
 - fix(context): the tool-result token budget moves only at a turn change. The budget by fit

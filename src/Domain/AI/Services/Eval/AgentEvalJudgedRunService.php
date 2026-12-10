@@ -236,6 +236,12 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         $this->refuseUnknownModelNamesOfRun($agentEvalJudgedRunOptions);
         $this->applyToolBlockOfCase($this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
         $this->prepareWorkspaceOfCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
+        try {
+            $this->checkDriftOfCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
+        } catch (Throwable $driftCheckFailure) {
+            $this->liftToolBlockOfCase($agentEvalJudgedRunOptions);
+            throw $driftCheckFailure;
+        }
         $harnessCostsOfOuterRun = $this->harnessCostsOfCurrentRun;
         $this->harnessCostsOfCurrentRun = AgentEvalHarnessCosts::newInstance();
         try {
@@ -265,6 +271,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     {
         // the workspace first: the restore's harness calls run in it (runSim() keeps the key)
         $this->prepareWorkspaceOfCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
+        $this->checkDriftOfCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
         $agentEvalRestoreBracket = $this->openRestoreBracket($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
         try {
             $agentEvalSimRunResult = $this->runSim($agentEvalScope, $agentEvalSimCase, $agentEvalJudgedRunOptions);

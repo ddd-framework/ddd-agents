@@ -62,6 +62,12 @@ class AgentEvalRunOptions implements AIConversationProgressReporterInterface
      */
     public ?string $workspaceKey = null;
 
+    /**
+     * @var string|null The workspace whose case passed its drift check ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunnerService::checkDriftOfCase()}):
+     *      the restore and judged paths call back in, the check runs once per case run
+     */
+    public ?string $driftCheckedWorkspaceKey = null;
+
     /** @var string[] The case's `writableMounts` ({@see AgentEvalCase::getWritableMountNamePatterns()}), carried into the run settings */
     public array $writableMountNamePatterns = [];
 
