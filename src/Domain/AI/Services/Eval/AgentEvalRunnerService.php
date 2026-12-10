@@ -404,7 +404,8 @@ class AgentEvalRunnerService extends Service
      * The owner's click on the newest open step shown in the conversation, as the button sends it:
      * 1. the click starts on fresh process state, as the button's own request does, and the rows the turn stored are
      *    read into the conversation in memory;
-     * 2. the newest shown step that is still open is taken (the widget's step id and hash, as the frontend reads them);
+     * 2. the newest shown step that is still open is taken (the widget's step id and hash, as the frontend reads them),
+     *    among every stored row of the conversation ({@see findMessagesShownToTheOwner()}), not only the rows in memory;
      * 3. {@see AgentStepConfirmationsService::execute()} (run, with the hash of the step's list as the card read it: a
      *    bundle of steps runs as a whole) or `discard()`, the calls of the button's routes, under
      *    the authenticated evaluation owner with every check of the service (owner of the conversation, step open, hash
@@ -434,7 +435,7 @@ class AgentEvalRunnerService extends Service
         $shownOwnerStep = null;
         $readStepConfirmationId = null;
         try {
-            foreach (AgentEvalShownOwnerSteps::fromMessagesNewestFirst($conversation->messages)->getElements() as $candidateShownOwnerStep) {
+            foreach (AgentEvalShownOwnerSteps::fromMessagesNewestFirst($this->findMessagesShownToTheOwner($conversation) ?? AIConversationMessages::newInstance())->getElements() as $candidateShownOwnerStep) {
                 $readStepConfirmationId = $candidateShownOwnerStep->stepConfirmationId;
                 if ($agentStepConfirmationsService->requireStepOfOwner($conversationId, $readStepConfirmationId, (int)$clickingAccountId)->isOpen()) {
                     $shownOwnerStep = $candidateShownOwnerStep;
@@ -462,6 +463,29 @@ class AgentEvalRunnerService extends Service
         }
         $this->appendStoredRowsMissingInMemory($conversation);
         return AgentEvalOwnerStepClick::clicked($ownerStepAction, $answeredStepConfirmation);
+    }
+
+    /**
+     * The rows of the conversation as the owner's screen shows them: where the click looks for its step, and what the
+     * judged run reads as shown. A stored conversation is read fresh from the database: the set in memory can lack the
+     * row of a step's widget — the loop replaces it with the context tail past the compaction cover edge, and a tool
+     * call the loop ran in a child process writes its widget rows there and in the child's set only, below rows the
+     * loop writes later (which {@see appendStoredRowsMissingInMemory()} does not reach). A transient conversation has
+     * only its set in memory; a read that returns nothing falls back to it too.
+     */
+    protected function findMessagesShownToTheOwner(AIConversation $conversation): ?AIConversationMessages
+    {
+        $messagesInMemory = $conversation->messages ?? null;
+        if (!isset($conversation->id)) {
+            return $messagesInMemory;
+        }
+        return $this->findFreshMessagesOfStoredConversation($conversation) ?? $messagesInMemory;
+    }
+
+    /** Every stored row of the conversation, read past the entity registry. */
+    protected function findFreshMessagesOfStoredConversation(AIConversation $conversation): ?AIConversationMessages
+    {
+        return $this->getMessagesService()->findAllMessagesForConversationInOrder($conversation, useEntityRegistrCache: false);
     }
 
     /**

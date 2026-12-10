@@ -10,6 +10,7 @@ use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Untrusted\RasterImageDecoder;
 use DDD\Infrastructure\Untrusted\SvgRasterizer;
 use Imagick;
+use ImagickPixel;
 use Throwable;
 
 /**
@@ -38,11 +39,14 @@ class AgentEvalImageFingerprintsService extends Service
     public const float TRANSPARENT_SHARE_FOR_ALPHA_INK = 0.02;
 
     /**
-     * The fingerprint of a picture's bytes.
+     * The fingerprint of a picture's bytes. `$isFlattenedOntoWhite` lays a transparent picture onto white first, so its
+     * ink is read from the colours instead of the transparency: a logo drawn on an opaque fill (a round emblem on a white
+     * disc with transparent corners) has the outline of the fill as its transparency ink, not its drawing
+     * ({@see AgentEvalImageChecksService::evaluateImage()} compares both readings).
      *
      * @throws BadRequestException when the bytes are no picture this service can decode
      */
-    public function fingerprintBytes(string $bytes): AgentEvalImageFingerprint
+    public function fingerprintBytes(string $bytes, bool $isFlattenedOntoWhite = false): AgentEvalImageFingerprint
     {
         if (static::looksLikeSvg($bytes)) {
             try {
@@ -60,6 +64,11 @@ class AgentEvalImageFingerprintsService extends Service
         try {
             $imagick->setIteratorIndex(0);
             $imagick->autoOrient();
+            if ($isFlattenedOntoWhite) {
+                $flattenedImagick = static::flattenOntoWhite($imagick);
+                $imagick->clear();
+                $imagick = $flattenedImagick;
+            }
             $width = $imagick->getImageWidth();
             $height = $imagick->getImageHeight();
             if ($width < 1 || $height < 1) {
@@ -86,6 +95,16 @@ class AgentEvalImageFingerprintsService extends Service
         $agentEvalImageFingerprint->perceptualHash = $this->buildPerceptualHash($this->resampleInk($inkMap, $workingWidth, $left, $top, $right, $bottom, static::DCT_EDGE, static::DCT_EDGE));
         $agentEvalImageFingerprint->differenceHash = $this->buildDifferenceHash($this->resampleInk($inkMap, $workingWidth, $left, $top, $right, $bottom, 9, 8));
         return $agentEvalImageFingerprint;
+    }
+
+    /** The first frame of a picture laid onto an opaque white background (no transparency left) */
+    public static function flattenOntoWhite(Imagick $imagick): Imagick
+    {
+        $flattenedImagick = new Imagick();
+        $flattenedImagick->newImage($imagick->getImageWidth(), $imagick->getImageHeight(), new ImagickPixel('white'));
+        $flattenedImagick->compositeImage($imagick, Imagick::COMPOSITE_OVER, 0, 0);
+        $flattenedImagick->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
+        return $flattenedImagick;
     }
 
     /** Whether the bytes are an SVG document (an XML or `<svg` start within the first kilobyte). */

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- fix(evals): the picture check after a run (`expect.imagesAfterRun`) reads a picture with transparency twice: by its
+  transparency and laid onto white (`AgentEvalImageChecksService::buildFingerprintReadings()`, answering the set
+  `AgentEvalImageFingerprints`; `AgentEvalImageFingerprintsService::fingerprintBytes()` with `$isFlattenedOntoWhite`),
+  the best pair of readings against the references counts (`AgentEvalImageFingerprints::findBestSimilarityWith()`;
+  references cached as readings by `AgentEvalImageChecksService::getReferenceFingerprints()`). A logo on an opaque fill
+  with transparent surroundings, e.g. a round emblem padded onto a transparent canvas to reach a slot's minimum size,
+  had the outline of its fill as its ink and missed its opaque reference (0.48 and 0.73 against 0.78 in a host's
+  scenarios; the same case reads 0.96 now).
+- fix(task-plan): a finished plan whose item is `blocked` with `requiresUserAction` is not retired while an owner
+  step of the conversation is still open (`AIConversationTaskPlanRecordService::isTaskPlanWaitingForAnOpenOwnerStep()`,
+  `TaskPlanItems::hasBlockedItemsAwaitingTheOwner()`, `AgentStepConfirmationsService::hasOpenStepsOfConversation()`).
+  Before, the plan retired at the accepted final answer, the step click opened a turn by a signal (which reopens no
+  finished plan), and `set_task_status` on the item that waited for the click answered "No task plan exists yet".
+- fix(evals): the owner's click of an evaluation run (`[[ownerStep:run]]` / `[[ownerStep:discard]]`) looks for the open
+  step among every stored row of the conversation (`AgentEvalRunnerService::findMessagesShownToTheOwner()`, moved up
+  from the judged run, which read the stored rows already), not only the rows in memory. The loop replaces the set in
+  memory with the context tail past the compaction cover edge, and a tool call run in a child process writes its widget
+  row only to the database, below rows written later; the click then answered `noStepShown` while the step stayed open.
+
 ## 0.50.2
 
 - fix(reply-language): a turn without owner words keeps the conversation's reply language. A newer owner row without

@@ -1063,35 +1063,6 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     }
 
     /**
-     * The rows of the conversation as the owner's screen shows them. A stored conversation is read fresh from the
-     * database: a tool call the loop ran in a child process writes its widget rows there and in the child's set only,
-     * and the set in memory would lack them. A transient conversation has only its set in memory; a read that returns
-     * nothing falls back to it too.
-     *
-     * @param AIConversation $conversation
-     * @return AIConversationMessages|null
-     */
-    protected function findMessagesShownToTheOwner(AIConversation $conversation): ?AIConversationMessages
-    {
-        $messagesInMemory = $conversation->messages ?? null;
-        if (!isset($conversation->id)) {
-            return $messagesInMemory;
-        }
-        return $this->findFreshMessagesOfStoredConversation($conversation) ?? $messagesInMemory;
-    }
-
-    /**
-     * Every stored row of the conversation, read past the entity registry.
-     *
-     * @param AIConversation $conversation
-     * @return AIConversationMessages|null
-     */
-    protected function findFreshMessagesOfStoredConversation(AIConversation $conversation): ?AIConversationMessages
-    {
-        return $this->getMessagesService()->findAllMessagesForConversationInOrder($conversation, useEntityRegistrCache: false);
-    }
-
-    /**
      * The full trace the judge reads: the agent's system prompt of its first call (the base data of the space it
      * carries is grounded), the lines of the messages ({@see AgentEvalJudgeTraceMessageLines}), then the task plan
      * with its provenance, the write ledger, the outward actions, the widgets the owner saw, the machine counts, and

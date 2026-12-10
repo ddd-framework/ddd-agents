@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 
 use DDD\Domain\AI\Entities\Evals\AgentEvalImageExpectation;
 use DDD\Domain\AI\Entities\Evals\AgentEvalImageFingerprint;
+use DDD\Domain\AI\Services\Eval\AgentEvalImageChecksService;
 use DDD\Domain\AI\Services\Eval\AgentEvalImageFingerprintsService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Services\DDDService;
@@ -89,6 +90,59 @@ class AgentEvalImageFingerprintsServiceTest extends UnitTestCase
         $original = $this->fingerprint($this->drawPicture(600, 200, 'white', 'black', 10, 'png'));
         $otherShape = $this->fingerprint($this->drawPicture(600, 200, 'white', 'black', 10, 'png', true));
         $this->assertLessThan(0.7, $original->compareWith($otherShape));
+    }
+
+    /**
+     * The logo on a white disc whose corners are transparent, padded onto a larger transparent canvas (a logo under the
+     * slot's minimum size): its transparency ink is the disc, its drawing shows only when it is laid onto white. The
+     * check compares both readings and still finds the reference on an opaque background; another shape on the same
+     * disc stays below the threshold.
+     */
+    public function testALogoOnAnOpaqueDiscWithTransparentSurroundingsIsComparedByItsDrawing(): void
+    {
+        $reference = $this->drawPicture(600, 600, 'white', 'black', 120, 'png');
+        $emblem = $this->drawOnTransparentDisc($this->drawPicture(600, 600, 'white', 'black', 120, 'png'), 640);
+        $otherEmblem = $this->drawOnTransparentDisc($this->drawPicture(600, 600, 'white', 'black', 120, 'png', true), 640);
+        /** @var AgentEvalImageChecksService $agentEvalImageChecksService */
+        $agentEvalImageChecksService = DDDService::instance()->getService(AgentEvalImageChecksService::class);
+
+        $referenceReadings = $agentEvalImageChecksService->buildFingerprintReadings($reference);
+        $emblemReadings = $agentEvalImageChecksService->buildFingerprintReadings($emblem);
+
+        $this->assertCount(1, $referenceReadings, 'an opaque picture has one reading');
+        $this->assertCount(2, $emblemReadings, 'a picture with transparency is also read on white');
+        $emblemReadingAsRead = $emblemReadings->getElements()[0];
+        $emblemReadingOnWhite = $emblemReadings->getElements()[1];
+        $this->assertTrue($emblemReadingAsRead->isInkFromTransparency);
+        $this->assertFalse($emblemReadingOnWhite->isInkFromTransparency);
+        $this->assertLessThan(AgentEvalImageExpectation::DEFAULT_MIN_SIMILARITY, $emblemReadingAsRead->compareWith($referenceReadings->first()), 'the disc alone is not the logo');
+        $this->assertGreaterThanOrEqual(AgentEvalImageExpectation::DEFAULT_MIN_SIMILARITY, $emblemReadings->findBestSimilarityWith($referenceReadings));
+        $this->assertLessThan(
+            AgentEvalImageExpectation::DEFAULT_MIN_SIMILARITY,
+            $agentEvalImageChecksService->buildFingerprintReadings($otherEmblem)->findBestSimilarityWith($referenceReadings)
+        );
+    }
+
+    /** The picture cut to a disc (transparent outside) and centred on a transparent square canvas of `$canvasEdge` */
+    protected function drawOnTransparentDisc(string $pictureBytes, int $canvasEdge): string
+    {
+        $picture = new Imagick();
+        $picture->readImageBlob($pictureBytes);
+        $picture->setImageAlphaChannel(Imagick::ALPHACHANNEL_SET);
+        $width = $picture->getImageWidth();
+        $height = $picture->getImageHeight();
+        $mask = new Imagick();
+        $mask->newImage($width, $height, new ImagickPixel('transparent'));
+        $draw = new ImagickDraw();
+        $draw->setFillColor(new ImagickPixel('white'));
+        $draw->ellipse($width / 2, $height / 2, $width / 2 - 1, $height / 2 - 1, 0, 360);
+        $mask->drawImage($draw);
+        $picture->compositeImage($mask, Imagick::COMPOSITE_DSTIN, 0, 0);
+        $canvas = new Imagick();
+        $canvas->newImage($canvasEdge, $canvasEdge, new ImagickPixel('transparent'));
+        $canvas->compositeImage($picture, Imagick::COMPOSITE_OVER, intdiv($canvasEdge - $width, 2), intdiv($canvasEdge - $height, 2));
+        $canvas->setImageFormat('png');
+        return $canvas->getImageBlob();
     }
 
     public function testBytesThatAreNoPictureAreRefused(): void

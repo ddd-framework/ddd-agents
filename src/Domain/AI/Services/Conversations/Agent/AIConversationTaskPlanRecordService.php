@@ -675,12 +675,19 @@ class AIConversationTaskPlanRecordService extends Service
      * while the site GUIDES (switch 2); under `shadow` the retirement is recorded as `wouldRetireFinishedPlan`. Token-
      * fenced persist; a claim loss propagates like every plan write. Never throws into the loop for its own reasons.
      * `$purposeWorksAutonomously` is the loop's answer for this step ({@see AIConversationPurposeRunsService::conversationPurposeWorksAutonomously()}).
+     * A plan that waits for an owner step still open ({@see isTaskPlanWaitingForAnOpenOwnerStep()}) stays active: the
+     * click opens a turn by a signal, which reopens no finished plan, and the item that waited for the click could
+     * never be ticked (`set_task_status` would find no plan).
      */
     public function retireFinishedTaskPlanIfDue(AIConversation $conversation, ?string $runToken, bool $purposeWorksAutonomously): void
     {
         $agentWorkingState = $conversation->getAgentWorkingState();
         $activePlan = $agentWorkingState?->taskPlan;
         if ($agentWorkingState === null || $activePlan === null || !$activePlan->isFinished()) {
+            return;
+        }
+        if ($this->isTaskPlanWaitingForAnOpenOwnerStep($conversation, $activePlan)) {
+            $this->aiTrace('turn.planDynamics.retirementWaitsForOwnerStep', ['conversationId' => $conversation->id ?? null]);
             return;
         }
         $siteMode = AgentDecisionModelSettings::current()->siteModeForConversation(AgentDecisionModelSettings::SITE_PLAN_DYNAMICS, $conversation);
@@ -721,6 +728,33 @@ class AIConversationTaskPlanRecordService extends Service
         $aIConversationsService->persistAgentWorkingStateSlice($conversation, 'planDynamicsDecision');
         $this->turnEventsService()->recordEventOfConversation($conversation, AIConversationTurnEvent::KIND_DECISION, AgentDecisionModelSettings::SITE_PLAN_DYNAMICS, $initiatorMessageIndex, AIConversationTurnEvent::SUBJECT_PLAN_RETIREMENT, null, ['applied' => true, 'mode' => $siteMode, 'retiredFinishedPlan' => true, 'itemCount' => $retiredPlan->items?->countAllItems() ?? 0, 'finishedPlanCount' => $agentWorkingState->countFinishedTaskPlans()], $runToken, null);
         $this->aiTrace('turn.planDynamics.retired', ['conversationId' => $conversation->id ?? null, 'title' => $retiredPlan->title, 'finishedPlanCount' => $agentWorkingState->countFinishedTaskPlans()]);
+    }
+
+    /**
+     * Whether the plan waits for an owner step: an item is `blocked` with `requiresUserAction`
+     * ({@see TaskPlanItems::hasBlockedItemsAwaitingTheOwner()}) and a step of the conversation is still open
+     * ({@see AgentStepConfirmationsService::hasOpenStepsOfConversation()}). Such a plan is not retired. Fail-open: a
+     * failed lookup answers false (the plan retires as before).
+     */
+    public function isTaskPlanWaitingForAnOpenOwnerStep(AIConversation $conversation, TaskPlan $taskPlan): bool
+    {
+        if (!isset($conversation->id) || !($taskPlan->items?->hasBlockedItemsAwaitingTheOwner() ?? false)) {
+            return false;
+        }
+        try {
+            return $this->conversationHasOpenOwnerStep($conversation);
+        } catch (Throwable $lookupError) {
+            $this->aiTrace('turn.planDynamics.openOwnerStepLookupFailed', ['conversationId' => $conversation->id ?? null, 'message' => $lookupError->getMessage()]);
+            return false;
+        }
+    }
+
+    /** Whether an owner step of the conversation still waits for its click (a seam for tests). */
+    protected function conversationHasOpenOwnerStep(AIConversation $conversation): bool
+    {
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        return $agentStepConfirmationsService->hasOpenStepsOfConversation((int)$conversation->id);
     }
 
     /** The run claims (the run tokens this process holds) — resolved inline (DI rule). */
