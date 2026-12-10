@@ -20,22 +20,29 @@ tree · 6. Preserved facts · 7. When and where it runs · 8. Cost of the reads 
 
 - **Turn window**: results of the last `keepToolResultsRecentTurns` owner turns are kept
   (`AIConversation::CONTEXT_RETENTION_DEFAULT_KEEP_TOOL_RESULTS_RECENT_TURNS` = 2).
-- **Token budget by fit**: inside the window, the newest results of the EARLIER turns are kept while their sum (stored
-  `toolResultChars` / 4) fits `toolResultTokenBudget` (`CONTEXT_RETENTION_DEFAULT_TOOL_RESULT_TOKEN_BUDGET` = 24000); a
-  result that does not fit is stubbed alone and the walk goes on, so a small older result behind two large ones stays.
-  The results of the running turn (from the newest turn initiator, `AIConversationMessages::isTurnInitiatorMessage()`)
+- **Token budget by fit (earlier turns)**: inside the window, the newest results of the EARLIER turns are kept while
+  their sum (stored `toolResultChars` / 4) fits `toolResultTokenBudget` (`CONTEXT_RETENTION_DEFAULT_TOOL_RESULT_TOKEN_BUDGET`
+  = 24000); a result that does not fit is stubbed alone and the walk goes on, so a small older result behind two large
+  ones stays. The results of the running turn (from the newest turn initiator, `AIConversationMessages::isTurnInitiatorMessage()`)
   are neither stubbed by the budget nor counted against it: the budget moves only at a turn change, like the turn
   window and the image retention. Before, a long turn whose results passed the budget stubbed an older result of the
   same turn on every call, the history changed behind every cache marker, and those calls read only the base prompt.
-  Nothing else trims the running turn: compaction runs after a turn and never covers the unfinished one (sections 5
-  and 7), so the running turn's results grow until its step budget (`RunSettings::$maxStepsPerTurn`, at most
-  `RunSettings::getMaxStepsPerTurnCeiling()`) ends the turn. A delegation child is one turn without compaction: its
-  results are never stubbed by the budget. With a tail that holds no turn initiator, the whole tail counts as the
-  running turn.
+- **Batch bound (running turn)**: compaction never covers the unfinished turn (sections 5 and 7; a chunked turn and a
+  delegation child are one turn), so the seen results of the running turn are summed oldest first
+  (`AIConversation::findRunningTurnBatchStubbedIndexes()`). When the sum passes `runningTurnToolResultHighWaterTokens`
+  (default `AIConversation::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS` = 3 × the budget), the oldest of them are
+  stubbed in one step until the rest fits `runningTurnToolResultLowWaterTokens` (default
+  `AIConversation::RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS` = 1 × the budget); the newest stays. The walk depends
+  only on the results present, so every call reaches the same batches: the history changes once per batch, one cache
+  miss per batch, not one per result. Both settings are `ContextRetentionSettings` fields (also in a purpose's
+  `contextRetention:` map); a low-water mark above the high-water mark is lowered to it, and with
+  `toolResultTokenBudget` < 1 the batch bound is off too. With a tail that holds no turn initiator, the whole tail
+  counts as the running turn.
 - **Never stubbed**: a result no model call has seen yet (after the newest model-call row), the single newest result,
   a result shorter than `ToolCall::MIN_RESULT_CHARS_TO_STUB` (256 characters), and results of the tools declaring
-  `MCPToolResultIsNeverStubbedByTheBudget` while their turn is kept (exempt from the budget only; their characters do not count against it, so they never evict
-  the other results of the turn).
+  `MCPToolResultIsNeverStubbedByTheBudget` while their turn is kept. Those stay outside both the budget and the batch
+  bound (their characters do not count, so they never evict the other results of the turn); many large page reads in
+  one turn are therefore not capped.
 - A reused read whose earlier result was stubbed runs again ([tool-call-efficiency.md](tool-call-efficiency.md)).
 - `ContextRetentionSettings::$enabled = false` keeps every result.
 
@@ -199,4 +206,5 @@ delegation sub-task) so the summary is anchored in it; the prompt is `AgentAIPro
 | A fact or id is gone after compaction | it was not under an identifier-named key of a tool argument or a top-level JSON result (section 6), nor a 2–80-character quoted phrase in the owner's own text: return it under such a key or have the owner quote it |
 | Old tool results vanish at the next owner turn | the token budget by fit (it walks the earlier kept turns only, never the running one); raise `toolResultTokenBudget` for the purpose or shrink the results (tools skill) |
 | A long research turn loses its page reads at the next turn | the read tools declare `MCPToolResultIsNeverStubbedByTheBudget`: the budget never stubs their results inside the kept turns, and they take no room from the other results |
-| The input of one long turn grows call after call | expected: the running turn is never stubbed by the budget and never compacted; its step budget (`RunSettings::$maxStepsPerTurn`) bounds it, or shrink the results (tools skill) |
+| A long turn misses the cache once every few dozen calls | a batch of the running turn; raise `runningTurnToolResultHighWaterTokens` for fewer, larger batches |
+| The running turn's input grows past the model's window | many exempt page reads, which the batch bound does not cover: shrink the reads or lower the high-water mark |

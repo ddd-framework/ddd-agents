@@ -446,13 +446,16 @@ On both paths:
 | A compaction round | the COMPACTION_SUMMARY and the history after it | deliberate; batched by the compaction trigger |
 | A new prefix epoch (cover, situation, cold state epoch) | from the base prompt or the skills on | one miss per epoch |
 | A deploy that edits a prompt file or a skill file | the base prompt or the item rendering it | one miss |
-| A tool result stubbed later | the history from that row | the turn window and the token budget move once per owner turn (the budget walks only the earlier turns) |
+| A tool result stubbed later | the history from that row | the turn window and the token budget move once per owner turn (the budget walks only the earlier turns); the running turn changes once per batch (`AIConversation::findRunningTurnBatchStubbedIndexes()`) |
 | A tiny result stubbed to a longer stub | that row | `ToolCall::MIN_RESULT_CHARS_TO_STUB` |
 | An older `update_task_plan` call's arguments stubbed (`{"superseded":true}`) | the history from that call | only calls of earlier turns, once at the turn boundary; the running turn's plan calls keep their arguments |
 | Carried reasoning items dropped by the `capped` cut | the history from the first dropped item | the cap (4000) well above the two kept steps; `all` drops none |
 | Messages API: the frozen floor moves up at a turn start (`currentTurn`) or the thinking floor moves (`capped`) | the history from the first step that returns to the plain rendering or loses its thinking | `all` and `capped` keep the recorded frozen floor across turns |
 | Messages API: an edit inside the frozen part (a picture leaving under the picture cap or at the end of its worker invocation; anything else should not happen) | the history from the edit on, once; the provider drops the thinking after it and reports it, and those steps go on without thinking | the frozen rendering; durable pictures; `app:agent:cache-diff` and `inspect --snapshots` name the drop |
 | A picture leaving the image cap | that result | the cap keeps the newest pictures |
+
+A batch of the running turn's tool results (`AIConversation::findRunningTurnBatchStubbedIndexes()`) changes the
+history once per batch; between batches the tool-result stubs of a turn are identical on every call.
 
 ## 8. Host checklist
 

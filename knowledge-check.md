@@ -7,84 +7,83 @@ Since: v0.48.0
 
 - fix(context): the tool-result token budget moves only at a turn change (`AIConversation::resolveToolResultRetention()`
   budgets only the results before the newest turn initiator, `AIConversationMessages::isTurnInitiatorMessage()`). —
-  `ddd-module-agents-context-specialist` › references/context-reduction.md, section 2 "Token budget by fit" (this
-  pass: what bounds the running turn instead, the delegation child, a tail without initiator) and section 9 (symptoms
-  reworded: results vanish at the next turn, a long turn's input grows); references/prompt-cache-and-stable-prefix.md
-  section 7 "What breaks the cache" (row "A tool result stubbed later"); references/what-the-model-sees.md (the stub
-  rule names the earlier turn).
+  `ddd-module-agents-context-specialist` › references/context-reduction.md section 2 "Token budget by fit (earlier
+  turns)"; references/prompt-cache-and-stable-prefix.md section 7 (row "A tool result stubbed later");
+  references/what-the-model-sees.md (the stub rule).
+- feat(context): the running turn is bounded by batch (`AIConversation::findRunningTurnBatchStubbedIndexes()`,
+  settings `ContextRetentionSettings::$runningTurnToolResultHighWaterTokens` /
+  `ContextRetentionSettings::$runningTurnToolResultLowWaterTokens`, defaults
+  `AIConversation::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS` / `AIConversation::RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS`
+  times the budget). — context-reduction.md section 2 "Batch bound (running turn)" and "Never stubbed" (exempt results
+  outside both bounds), section 9 (two symptom rows); prompt-cache-and-stable-prefix.md section 7 (row and the
+  paragraph after the table: one change per batch, identical stubs between batches); what-the-model-sees.md.
 - fix(wire): the previous call's cache marker on the Responses API follows the newest usage-stamped row
   (`ArgusAIAgentConversation::$previousCallsStampedRowWirePosition`), the newest assistant entry as fallback. —
-  references/prompt-cache-and-stable-prefix.md, the marker paragraph of the Responses API (normal call).
+  prompt-cache-and-stable-prefix.md, the marker paragraph of the Responses API (normal call).
 - fix(wire): a Responses call that does not move the reasoning cut also marks the entry before the recorded cut
   (`previousReasoningAnchorCutWirePosition`, the fourth slot). — the same paragraph ("Normal call: … four").
 
 ## New symbols
 
-1 new public symbol since v0.48.0 (a member of a class the tag had): `ArgusAIAgentConversation::$previousCallsStampedRowWirePosition`,
-named by references/prompt-cache-and-stable-prefix.md; 0 left out, 0 not named. `AIConversation::findRunningTurnStartPosition()`
-is protected (not counted).
+| Symbol | Declared in | Knowledge |
+|---|---|---|
+| `AIConversation::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-context-specialist/references/context-reduction.md |
+| `AIConversation::RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-context-specialist/references/context-reduction.md |
+| `ArgusAIAgentConversation::$previousCallsStampedRowWirePosition` | src/Domain/AI/Repo/Argus/Conversations/ArgusAIAgentConversation.php | .claude/skills/ddd-module-agents-context-specialist/references/prompt-cache-and-stable-prefix.md |
+| `ContextRetentionSettings::$runningTurnToolResultHighWaterTokens` | src/Domain/AI/Entities/Conversations/Messages/ContextRetentionSettings.php | .claude/skills/ddd-module-agents-context-specialist/references/what-the-model-sees.md |
+| `ContextRetentionSettings::$runningTurnToolResultLowWaterTokens` | src/Domain/AI/Entities/Conversations/Messages/ContextRetentionSettings.php | .claude/skills/ddd-module-agents-context-specialist/references/what-the-model-sees.md |
+
+`AIConversation::findRunningTurnBatchStubbedIndexes()` and `findRunningTurnStartPosition()` are protected (not
+counted); the first is named by context-reduction.md and prompt-cache-and-stable-prefix.md.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change. The context skill's
-  description already routes "cached tokens drop to zero", "the context grows" and "compaction never fires".
-- References and READMEs updated in this pass: context-reduction.md (section 2: "Compaction bounds the running turn"
-  replaced by what is true — compaction runs after a turn and never covers the unfinished one, so the step budget
-  `RunSettings::$maxStepsPerTurn` bounds it; a delegation child's results are never budget-stubbed; a tail without
-  initiator is all running turn; section 9: two symptom rows reworded, one added), prompt-cache-and-stable-prefix.md
-  section 7, what-the-model-sees.md.
-- Stale knowledge: prompt-cache-and-stable-prefix.md section 7 still said "the token budget can still stub a result
-  within a turn"; context-reduction.md section 9 said "Old tool results vanish mid-task → the token budget"; fixed.
-  web-research.md ("never stubbed by the budget") and design-decisions.md hold. Still stale, left to the builder (see
-  findings): CHANGELOG `## Unreleased` "compaction bounds the running turn" and the docblock of
-  `AIConversation::resolveToolResultRetention()` "The running turn is bounded by compaction".
-- `ddd-standards`: no token, link, secret, env variable or setting added.
+- Skills new or updated, their `description` triggers: no new skill, no description change; the context skill's
+  description already routes "cached tokens drop", "the context grows" and "compaction never fires".
+- References and READMEs updated: context-reduction.md (section 2 split into "Token budget by fit (earlier turns)" and
+  "Batch bound (running turn)", with the clamp of a low-water mark above the high-water mark and the bound being off
+  with `toolResultTokenBudget` < 1; "Never stubbed" names the exempt results as outside both bounds; section 9: row
+  "a long turn misses the cache once every few dozen calls" and row "the running turn's input grows past the model's
+  window"); prompt-cache-and-stable-prefix.md section 7 (row and paragraph); what-the-model-sees.md (stub rule).
+- Stale knowledge removed: the draft pass's "the step budget (`RunSettings::$maxStepsPerTurn`) is the only bound of
+  the running turn" in context-reduction.md section 2 and the section 9 row "The input of one long turn grows call
+  after call → expected". web-research.md ("never stubbed by the budget") still holds: exempt results are outside the
+  batch bound too. CHANGELOG and the docblock of `resolveToolResultRetention()` now describe the batch bound.
+- `ddd-standards`: no token, link, secret or env variable; two settings, read from the purpose's `contextRetention:`
+  map (config), not from env.
 - Trigger questions:
-  - "Every call of a long import turn on the Responses API reads only the base prompt from the cache once the turn's
-    tool results pass the budget. Why?" → `ddd-module-agents-context-specialist` (context-reduction.md section 2,
-    prompt-cache-and-stable-prefix.md section 7).
+  - "A 100-call import turn on the Responses API reads only the base prompt from the cache on most calls once its
+    tool results pass the budget. Why, and what bounds the running turn now?" → `ddd-module-agents-context-specialist`
+    (context-reduction.md section 2, prompt-cache-and-stable-prefix.md section 7).
+  - "A delegation child's input keeps growing within its one turn; which setting caps it?" →
+    `ddd-module-agents-context-specialist` (context-reduction.md section 2 "Batch bound", section 9).
   - "After a task-plan bounce the next call has 0 cached tokens; which item does the previous call's marker go on?" →
     `ddd-module-agents-context-specialist` (prompt-cache-and-stable-prefix.md, the Responses marker paragraph).
 
 ## Review findings
 
-Blocking (owner decision on behaviour, then CHANGELOG and docblock):
+No blocking finding.
 
-- (b) does NOT hold: nothing bounds the running turn by tokens any more. Compaction is called only after the turn's
-  loop returned (src/Domain/AI/Services/Conversations/AIConversationAgentService.php:330-334, also between the chunks
-  of a chunked turn) and its leaf planner stays below the unfinished turn and the oldest unanswered inbound
-  (src/Domain/AI/Entities/Conversations/AIConversation.php:4492-4495 via `getCompactionSettleFloorIndex()` :4384), so
-  it never covers a row of the running turn; continuation signals are no initiators
-  (AIConversationMessages.php:423-430), so a chunked turn is one running turn up to `RunSettings::MAX_STEPS_PER_TURN_CEILING`
-  (120) steps. Before, the budget held the seen results of the turn near `toolResultTokenBudget` (24k); now every
-  result of the turn stays (AIConversation.php:3711). A turn of many large reads can pass the model window, and the
-  compaction trigger (`shouldConsiderCompaction()` :3926, newest stamped `inputTokens`) fires only after it. Delegation
-  children (one turn, never compacted, :330) lose their only in-turn bound. The claim "compaction bounds the running
-  turn" (CHANGELOG.md:11, AIConversation.php docblock of `resolveToolResultRetention()`) is false. Options: an in-turn
-  high-water budget (stub only above a much larger in-turn cap, in batches, e.g. once per N calls or when the newest
-  `inputTokens` passes a share of the compaction threshold), or accept and document the step budget as the bound.
-
-Not blocking:
-
-- (a) holds. Responses: the system item carries one marker (base prompt; `marksBeforeLoadedSkills` and `marksEnd`
-  false, ArgusAIAgentConversation.php:1244-1249), free slots = 4 − 1 − 1 = 2 (:1250). Normal call: newest stable (1) +
-  image-cut or previous call (1, needs ≥ 1) + anchor cut (1, needs ≥ 2, :1273) = 4; cut call: stable + two cut markers
-  (needs ≥ 2, :1256-1257) = 4. `addPromptCacheBreakpointToLastTextMessageBefore()` adds at most one and never a second
-  on a marked part (:1540-1560); appended history items carry no markers. Backstop: `AgentResponsesRequestComposer::composeBody()`
-  throws above `MAX_PROMPT_CACHE_BREAKPOINTS` (Wire/AgentResponsesRequestComposer.php:34-37).
-- (c) acceptable: position 0 = no budget stubbing in a tail without initiator; the turn window then stubs nothing
-  either (unchanged). Such a tail follows settled rows (the settle floor keeps an unanswered inbound in the tail), so
-  the next compaction round can cover it — unlike the running-turn case above.
-- (d) Chat Completions (explicit breakpoints, not Responses) and Anthropic: the new marker code is inside the
-  `$usesResponsesApi` branch (:1259); the Messages wire keeps `addPromptCacheBreakpointToPreviousCallsMessagesWireMessage()`
-  (unchanged). The stamped position is computed on every fold and reset per fold (:1768), read only on Responses.
-  The budget change applies to every wire (and to `AgentRepeatedToolCallCheck::findReusablePriorRead()`, which reads
-  the same retention, so "still above" stays consistent with the wire).
-
-## Checks
-
-- `php tests/Support/bin/phpunit.php`: 10,368 tests, 61,938 assertions, OK (392 skipped without a database;
-  8 deprecations, 3 PHPUnit deprecations, 2 notices, none failing).
-- `vendor/bin/ddd-knowledge-check release --since v0.48.0 --dir .` (composer.json version set to 0.48.1 for the run,
-  restored after): 1 new symbol, 1 named, 0 left out, 0 not named; consistency 7,688 symbols and 250 links,
-  0 findings; OK.
+- (a) holds: the seen, non-exempt results of the running turn are bounded by high-water
+  (src/Domain/AI/Entities/Conversations/AIConversation.php:3803-3833, called :3784-3790); covered for a long turn and a
+  delegation child without owner row (tests/Domain/AI/Entities/MCPPackages/ToolDeclarationsReadByTheLoopTest.php,
+  `testALongTurnIsBoundedByBatch…`, `testADelegationChildWithoutAnOwnerMessage…`). Unseen results and the newest
+  result ride on top (by design).
+- (b) holds: the walk runs forward from the running-turn start over the rows only (no call counter, no persisted
+  state); the unseen floor only grows at the end, so a later call walks the same prefix and reaches the same batches.
+  The tail is bounded by the compaction edge only (AIConversation.php:3270-3279), which does not move inside a turn.
+  The test asserts the set only grows and changes in steps of ≥ 3.
+- (c) sane, not validated: low ≥ high is clamped to high (:3786), which degrades to one stub per crossing (a cache miss
+  per result, as before 0.48.1); high ≤ 0 stubs every seen result but the newest on every call; low ≤ 0 makes each
+  batch keep only the newest. No crash, deterministic, but no warning either. With `toolResultTokenBudget` < 1 the
+  batch bound is off even when the high-water mark is set (:3784). Documented in context-reduction.md section 2.
+- (d) holds: Responses system item has one marker, free slots = 4 − 1 − 1 = 2
+  (src/Domain/AI/Repo/Argus/Conversations/ArgusAIAgentConversation.php:1250); normal call: stable + previous call /
+  image cut + recorded cut (needs ≥ 2, :1273) = 4; cut call = 4; `AgentResponsesRequestComposer` throws above
+  `MAX_PROMPT_CACHE_BREAKPOINTS` (Wire/AgentResponsesRequestComposer.php:35).
+- (e) holds: the purpose parser sets an int key only when `array_key_exists` (src/Domain/AI/Services/Conversations/Purposes/AIConversationPurposesService.php:319-326);
+  missing keys stay null → defaults. Non-numeric values cast to 0 (see (c)).
+- Remaining gap (documented): results of `MCPToolResultIsNeverStubbedByTheBudget` tools are outside the batch bound, so
+  a turn of many large page reads is still unbounded until the turn ends (context-reduction.md section 9).
+- Minor: results shorter than `ToolCall::MIN_RESULT_CHARS_TO_STUB` count in the batch walk and leave it as if stubbed,
+  but the egress keeps them (ArgusAIAgentConversation.php:1860); the kept sum is understated by under 64 tokens each.
