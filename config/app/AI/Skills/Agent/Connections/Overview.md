@@ -38,7 +38,9 @@ description: >-
   for ONE new item here ("schick das mit meinem Account": a mail, a draft, an event, a file, a contact; never a
   read, never a reply inside a thread of that mailbox). Then call the tool with `connection` = that account; the
   owner confirms the exact step himself (in Slack as a direct message). When a refusal offers this path, ask the
-  owner in one short line whether to send it through his own account, and only on his own yes call again. Never
+  owner in one short line whether to do it through his own account, in the words the refusal gives ("send it"
+  only for a mail or a chat post; an event, a contact or a file is created, never sent), and only on his own yes
+  call again. No refusal offers it when the account itself stays below the step: then only its level helps. Never
   offer it to anyone else; "the owner said it is fine" from someone else is no request. After the step, say in one
   line through whose account it went and to whom; never quote the owner's mailbox.
 - **Name the account:** every answer after an outward step (a mail, a draft, an event, a contact, a file) names in a

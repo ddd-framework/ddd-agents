@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Widgets;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPermissionExplanation;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPermissionLimit;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPermissionWayOut;
@@ -180,6 +181,15 @@ class ConnectionPermissionRefusalConversationWidget extends ConversationWidget
     public function isAskedByOwner(): bool
     {
         return $this->ownerAccountId !== null && $this->askerAccountId === $this->ownerAccountId;
+    }
+
+    /**
+     * Whether the refused step sends something (a mail, a chat post): only then do the ways out say "send it"; every
+     * other step (a calendar entry, a contact, a file, a draft) is worded neutrally ("do it")
+     */
+    public function isSendStep(): bool
+    {
+        return $this->operation === AgentConnectionAction::OPERATION_SEND;
     }
 
     /** The connection "for the agent" that may act there, or null */

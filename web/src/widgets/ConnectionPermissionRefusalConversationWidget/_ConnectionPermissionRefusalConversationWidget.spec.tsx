@@ -78,6 +78,25 @@ describe("ConnectionPermissionRefusal widget", () => {
     expect(sentMessages).toEqual(['Send it from "Team-Postfach" (connection 40).']);
   });
 
+  it("words a calendar entry neutrally: the owner's request and the agent's account never say send", async () => {
+    const calendarOwnerPayload = JSON.stringify({ ...fixtures.fixtures[0]!.payload, capability: "CALENDAR", operation: "CREATE" });
+    setAgentsEnvironment({ viewerAccountId: 31, agentDisplayName: "Ava" });
+    const { sentMessages } = renderRefusal(calendarOwnerPayload);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("connection-permission-refusal-widget-owner-request"));
+    });
+    expect(sentMessages).toEqual(["Yes, do it through my own account (connection 12), only this once."]);
+    cleanup();
+    const calendarColleaguePayload = JSON.stringify({ ...fixtures.fixtures[1]!.payload, capability: "CALENDAR", operation: "CREATE" });
+    setAgentsEnvironment({ viewerAccountId: 32 });
+    const colleague = renderRefusal(calendarColleaguePayload);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("connection-permission-refusal-widget-agent-account"));
+    });
+    expect(colleague.sentMessages).toEqual(['Do it with "Team-Postfach" (connection 40).']);
+    expect([...sentMessages, ...colleague.sentMessages].join(" ")).not.toMatch(/\bsen[dt]\b/i);
+  });
+
   it("opens the permission through the app's navigation and shows no message buttons in a read-only transcript", () => {
     const openedLinks: string[] = [];
     setAgentsEnvironment({

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **A refused calendar entry is no longer offered "to send".** When the owner's own step through his personal
+  connection was refused in a shared place, the ways out the model read asked "Shall I send it through your own
+  account?" for every kind of step (`AgentConnectionOperationsService::buildWaysOutGuidance()`), so the agent offered to
+  "send" a calendar entry. The wording now follows the step: only a SEND (a mail, a chat post) says "send it"; every
+  other step reads "Shall I do it through your own account?" (`AgentConnectionOperationsService::buildOwnerRequestOfferQuestion()`,
+  new owner-facing key `ownerRequest.offerStep`). The Slack cards and the web widget follow the same rule
+  (`ConnectionPermissionRefusalConversationWidget::isSendStep()`; new Slack keys `permissions.slack.*Step*`, new web
+  keys "Yes, do it through my own account (connection %connectionId%), only this once." and
+  "Do it with "%connectionName%" (connection %connectionId%)."). The path is also no longer offered where it cannot
+  help: the owner's request skips only the release of the place, so a connection whose own level or the application's
+  ceiling stays below the step (a calendar on READ) gets no "through your own account" offer
+  (`AgentConnectionOperationsService::canOwnerRequestRunStep()`); raising its level is the way out. A host that
+  translates `ownerRequest.offer` or the Slack keys adds the new `…Step` keys.
+
 ## 1.1.2
 
 - **Tool arguments reach the tool byte for byte.** The executor filled a tool's request DTO through the framework's

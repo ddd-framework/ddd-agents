@@ -91,6 +91,64 @@ class AgentConnectionChatPermissionCardsTest extends UnitTestCase
         self::assertSame(0, $permissionCardsService->postRefusalCardsOfMessages($messages, $this->buildChatConnection(), $permissionCardsService->agentConnectionThread, $permissionCardsService->slackAdapter), 'once per refusal');
     }
 
+    public function testACalendarEntryRefusedToTheOwnerIsOfferedWithoutAnySendWording(): void
+    {
+        $permissionCardsService = $this->buildService();
+        $permissionCardsService->linkedExternalUserIds = [self::OWNER_ACCOUNT_ID => self::OWNER_SLACK_USER];
+        $refusalWidget = $this->buildRefusal(self::OWNER_ACCOUNT_ID, withAgentConnection: false, offersOwnerRequest: true, capability: 'CALENDAR', operation: 'CREATE')->asOwnerRequestOffer();
+        $messages = self::buildMessages(self::buildOwnerTextRow(1, 'Put the meeting into my calendar'), self::buildToolRow(2, $refusalWidget->buildWidgetBlock(), 'createCalendarEvent'));
+
+        $permissionCardsService->postRefusalCardsOfMessages($messages, $this->buildChatConnection(), $permissionCardsService->agentConnectionThread, $permissionCardsService->slackAdapter);
+
+        self::assertFalse($refusalWidget->isSendStep());
+        /** @var SlackStepCardRecordingSlackAdapter $slackAdapter */
+        $slackAdapter = $permissionCardsService->slackAdapter;
+        $ephemeralCalls = $slackAdapter->findParametersOfMethod('chat.postEphemeral');
+        $offerJson = (string)json_encode($ephemeralCalls[0]['blocks'], JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('Shall I do it through your own account?', $offerJson);
+        self::assertStringContainsString('Shall I do it through your own account?', (string)$ephemeralCalls[0]['text']);
+        $ownAccountOnceMessage = $permissionCardsService->buildOwnAccountOnceMessage($refusalWidget);
+        self::assertSame('Yes, do it through my own account (connection 12), only this once.', $ownAccountOnceMessage);
+        foreach ([$offerJson, (string)$ephemeralCalls[0]['text'], $ownAccountOnceMessage] as $calendarText) {
+            self::assertDoesNotMatchRegularExpression('/\bsen[dt]\b/i', $calendarText, 'a calendar entry is never "sent"');
+        }
+    }
+
+    public function testACalendarEntryRefusedToAColleagueNamesTheAgentConnectionWithoutSendWording(): void
+    {
+        $permissionCardsService = $this->buildService();
+        $permissionCardsService->linkedExternalUserIds = [self::OWNER_ACCOUNT_ID => self::OWNER_SLACK_USER];
+        $refusalWidget = $this->buildRefusal(self::COLLEAGUE_ACCOUNT_ID, withAgentConnection: true, offersOwnerRequest: false, capability: 'CALENDAR', operation: 'CREATE');
+        $permissionCardsService->refusalWidget = $refusalWidget;
+
+        $cardBlocks = $permissionCardsService->buildRefusalCardBlocks($refusalWidget);
+        $releaseRequestBlocks = $permissionCardsService->buildReleaseRequestBlocks($refusalWidget, 'Ben', self::CHANNEL_ID);
+        $permissionCardsService->postRefusalCardsOfMessages(self::buildMessages(self::buildToolRow(2, $refusalWidget->buildWidgetBlock(), 'createCalendarEvent')), $this->buildChatConnection(), $permissionCardsService->agentConnectionThread, $permissionCardsService->slackAdapter);
+        $permissionCardsService->answerPermissionButton($this->buildChatConnection(), $this->buildClick($refusalWidget->cardToken, 'AGENT', self::COLLEAGUE_SLACK_USER), self::COLLEAGUE_ACCOUNT_ID);
+
+        self::assertSame('Do it with "Team mailbox"', $cardBlocks[2]['elements'][0]['text']['text']);
+        self::assertSame([['accountId' => self::COLLEAGUE_ACCOUNT_ID, 'text' => 'Do it with "Team mailbox" (connection 40).']], $permissionCardsService->startedTurns);
+        $releaseRequestJson = (string)json_encode($releaseRequestBlocks, JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('Ask me yourself in the channel to do it with your account.', $releaseRequestJson);
+        foreach ([(string)json_encode($cardBlocks, JSON_UNESCAPED_UNICODE), $releaseRequestJson, $permissionCardsService->startedTurns[0]['text']] as $calendarText) {
+            self::assertDoesNotMatchRegularExpression('/\bsen[dt]\b/i', $calendarText, 'a calendar entry is never "sent"');
+        }
+    }
+
+    public function testAMailSendKeepsItsSendOffers(): void
+    {
+        $permissionCardsService = $this->buildService();
+        $ownerRefusal = $this->buildRefusal(self::OWNER_ACCOUNT_ID, withAgentConnection: false, offersOwnerRequest: true);
+        $colleagueRefusal = $this->buildRefusal(self::COLLEAGUE_ACCOUNT_ID, withAgentConnection: true, offersOwnerRequest: false);
+
+        self::assertTrue($ownerRefusal->isSendStep());
+        self::assertStringStartsWith('Shall I send it through your own account?', $permissionCardsService->buildOwnerRequestOfferText($ownerRefusal));
+        self::assertSame('Yes, send it through my own account (connection 12), only this once.', $permissionCardsService->buildOwnAccountOnceMessage($ownerRefusal));
+        self::assertSame('Send it from "Team mailbox" (connection 40).', $permissionCardsService->buildUseAgentConnectionMessage($colleagueRefusal));
+        self::assertSame('Send from "Team mailbox"', $permissionCardsService->buildUseAgentConnectionButtonLabel($colleagueRefusal, 'Team mailbox'));
+        self::assertStringContainsString('Ask me yourself in the channel to send it with your account.', (string)json_encode($permissionCardsService->buildReleaseRequestBlocks($colleagueRefusal, 'Ben', self::CHANNEL_ID), JSON_UNESCAPED_UNICODE));
+    }
+
     public function testAColleaguesRefusalGetsNoOfferToTheOwner(): void
     {
         $permissionCardsService = $this->buildService();
@@ -284,7 +342,7 @@ class AgentConnectionChatPermissionCardsTest extends UnitTestCase
         return $chatConnection;
     }
 
-    protected function buildRefusal(int $askerAccountId, bool $withAgentConnection, bool $offersOwnerRequest): ConnectionPermissionRefusalConversationWidget
+    protected function buildRefusal(int $askerAccountId, bool $withAgentConnection, bool $offersOwnerRequest, string $capability = 'MAIL', string $operation = 'SEND'): ConnectionPermissionRefusalConversationWidget
     {
         $mailConnection = AgentConnection::newInstance();
         $mailConnection->id = 12;
@@ -295,7 +353,7 @@ class AgentConnectionChatPermissionCardsTest extends UnitTestCase
         $explanation = new AgentConnectionPermissionExplanation();
         $explanation->agentConnectionId = 12;
         $explanation->connectionLabel = 'Anna (Google)';
-        $explanation->capability = 'MAIL';
+        $explanation->capability = $capability;
         $explanation->placeKey = 'space-7';
         $explanation->agentSpaceId = 7;
         $explanation->placeLabel = 'Admin team';
@@ -324,7 +382,7 @@ class AgentConnectionChatPermissionCardsTest extends UnitTestCase
         return ConnectionPermissionRefusalConversationWidget::fromExplanation(
             $explanation,
             $mailConnection,
-            'SEND',
+            $operation,
             $askerAccountId,
             $offersOwnerRequest,
             'Anna',

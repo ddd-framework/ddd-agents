@@ -13,9 +13,12 @@ import { CapabilityMark } from "../_shared/connections/CapabilityMark";
 import { CONNECTION_CAPABILITY_NAME, CONNECTION_LEVEL_NAME, isConnectionLevel } from "../_shared/connections/connection-values";
 import {
   AGENT_CONNECTION_MESSAGE_KEY,
+  AGENT_CONNECTION_STEP_MESSAGE_KEY,
   type ConnectionPermissionLimit,
   type ConnectionPermissionRefusalPayload,
+  isSendStep,
   OWNER_REQUEST_MESSAGE_KEY,
+  OWNER_REQUEST_STEP_MESSAGE_KEY,
   parseConnectionPermissionRefusalPayload,
 } from "./connection-permission-refusal-payload";
 import styles from "./ConnectionPermissionRefusalConversationWidget.module.scss";
@@ -95,7 +98,9 @@ const ConnectionPermissionRefusal = (props: ConnectionPermissionRefusalProps) =>
       size="small"
       variant="primary"
       icon="user"
-      onClick={() => void send("OWNER", texts.translate(OWNER_REQUEST_MESSAGE_KEY, { connectionId: refusal.connectionId }))}
+      onClick={() =>
+        void send("OWNER", texts.translate(isSendStep(refusal) ? OWNER_REQUEST_MESSAGE_KEY : OWNER_REQUEST_STEP_MESSAGE_KEY, { connectionId: refusal.connectionId }))
+      }
       disabled={!canAct}
       testId={`${TEST_ID}-owner-request`}
     >
@@ -170,7 +175,7 @@ const ConnectionPermissionRefusal = (props: ConnectionPermissionRefusalProps) =>
               onClick={() =>
                 void send(
                   "AGENT",
-                  texts.translate(AGENT_CONNECTION_MESSAGE_KEY, {
+                  texts.translate(isSendStep(refusal) ? AGENT_CONNECTION_MESSAGE_KEY : AGENT_CONNECTION_STEP_MESSAGE_KEY, {
                     connectionName: refusal.agentConnection?.name ?? "",
                     connectionId: refusal.agentConnection?.connectionId ?? 0,
                   }),

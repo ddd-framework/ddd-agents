@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPermissionExplanation;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPermissionLimit;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPermissionWayOut;
@@ -80,6 +81,54 @@ class AgentConnectionPermissionRefusalWidgetTest extends UnitTestCase
         self::assertNull($operationsService->buildPermissionRefusalWidget($agentConnectionOperation, 'SEND_WITH_APPROVAL', self::AGENT_SPACE_ID));
     }
 
+    public function testAMailSendRefusedToTheOwnerKeepsTheOfferToSendItThroughHisOwnAccount(): void
+    {
+        $operationsService = $this->buildOperationsService();
+        $agentConnectionOperation = AgentConnectionOperation::create($this->buildMailConnection(), 'MAIL', 'SEND', 'sendMail', self::OWNER_ACCOUNT_ID, $this->buildCallProvenance(self::OWNER_ACCOUNT_ID));
+
+        $guidance = $operationsService->buildWaysOutGuidanceOfRefusal($agentConnectionOperation, 'SEND_WITH_APPROVAL');
+
+        self::assertStringContainsString('whether to send it through his own account ("Shall I send it through your own account?")', $guidance);
+        self::assertStringContainsString('`connection` = 12', $guidance);
+        self::assertSame('Shall I send it through your own account?', $operationsService->buildOwnerRequestOfferQuestion($agentConnectionOperation));
+    }
+
+    public function testACalendarEntryRefusedToTheOwnerIsOfferedWithoutAnySendWording(): void
+    {
+        $operationsService = $this->buildOperationsService(capability: 'CALENDAR', connectionLevel: 'WRITE_WITH_APPROVAL');
+        $agentConnectionOperation = AgentConnectionOperation::create($this->buildMailConnection(), 'CALENDAR', 'CREATE', 'createCalendarEvent', self::OWNER_ACCOUNT_ID, $this->buildCallProvenance(self::OWNER_ACCOUNT_ID));
+
+        $guidance = $operationsService->buildWaysOutGuidanceOfRefusal($agentConnectionOperation, 'WRITE_WITH_APPROVAL');
+        $refusalWidget = $operationsService->buildPermissionRefusalWidget($agentConnectionOperation, 'WRITE_WITH_APPROVAL', self::AGENT_SPACE_ID);
+
+        self::assertStringContainsString('whether to do this step through his own account ("Shall I do it through your own account?")', $guidance);
+        self::assertDoesNotMatchRegularExpression('/\bsen[dt]\b/i', $guidance, 'a calendar entry is never "sent"');
+        self::assertNotNull($refusalWidget);
+        self::assertTrue($refusalWidget->offersOwnerRequest, 'creating an entry is a step the owner may ask for');
+        self::assertFalse($refusalWidget->isSendStep());
+    }
+
+    public function testNoOwnAccountOfferWhenTheConnectionItselfStaysBelowTheStep(): void
+    {
+        $operationsService = $this->buildOperationsService(capability: 'CALENDAR', connectionLevel: 'READ');
+        $agentConnectionOperation = AgentConnectionOperation::create($this->buildMailConnection(), 'CALENDAR', 'CREATE', 'createCalendarEvent', self::OWNER_ACCOUNT_ID, $this->buildCallProvenance(self::OWNER_ACCOUNT_ID));
+
+        $guidance = $operationsService->buildWaysOutGuidanceOfRefusal($agentConnectionOperation, 'WRITE_WITH_APPROVAL');
+        $refusalWidget = $operationsService->buildPermissionRefusalWidget($agentConnectionOperation, 'WRITE_WITH_APPROVAL', self::AGENT_SPACE_ID);
+
+        self::assertStringNotContainsString('own account', $guidance, 'the request skips the release, never the connection\'s own level');
+        self::assertNotNull($refusalWidget);
+        self::assertFalse($refusalWidget->offersOwnerRequest);
+    }
+
+    public function testNoOwnAccountOfferForAChangeOfAnExistingItem(): void
+    {
+        $operationsService = $this->buildOperationsService(capability: 'CALENDAR', connectionLevel: 'WRITE_WITH_APPROVAL');
+        $agentConnectionOperation = AgentConnectionOperation::create($this->buildMailConnection(), 'CALENDAR', 'UPDATE', 'updateCalendarEvent', self::OWNER_ACCOUNT_ID, $this->buildCallProvenance(self::OWNER_ACCOUNT_ID));
+
+        self::assertStringNotContainsString('own account', $operationsService->buildWaysOutGuidanceOfRefusal($agentConnectionOperation, 'WRITE_WITH_APPROVAL'));
+    }
+
     public function testTheOutcomeLineNamesWhoseAccountWhomAndTheAttachments(): void
     {
         $outcomeWidget = new ConnectionStepOutcomeConversationWidget();
@@ -94,9 +143,14 @@ class AgentConnectionPermissionRefusalWidgetTest extends UnitTestCase
         self::assertSame('Sent through Anna\'s own account "Anna (Google)" to a.huber@example.com · 1 attachment.', $outcomeWidget->buildOutcomeLine());
     }
 
-    protected function buildOperationsService(): PermissionRefusalAgentConnectionOperationsService
+    protected function buildOperationsService(string $capability = 'MAIL', string $connectionLevel = 'SEND_WITH_APPROVAL'): PermissionRefusalAgentConnectionOperationsService
     {
         $inMemoryAgentConnectionsService = new InMemoryAgentConnectionsService();
+        $agentConnectionPermission = AgentConnectionPermission::newInstance();
+        $agentConnectionPermission->id = 1;
+        $agentConnectionPermission->capability = $capability;
+        $agentConnectionPermission->level = $connectionLevel;
+        $inMemoryAgentConnectionsService->permissions->add($agentConnectionPermission);
         $operationsService = new PermissionRefusalAgentConnectionOperationsService($inMemoryAgentConnectionsService);
         $operationsService->explainedPermissionProfilesService = new ExplainedPermissionProfilesService($this->buildExplanation());
         return $operationsService;

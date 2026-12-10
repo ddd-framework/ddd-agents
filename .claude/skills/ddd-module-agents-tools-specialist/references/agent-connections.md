@@ -1074,6 +1074,16 @@ agent" that may act there (`AgentConnectionsService::findAgentConnectionThatMay(
 proposes the smallest permission that lets the step run and never changes one; the owner decides on a
 `ConnectionReleaseApprovalConversationWidget` or by direct message.
 
+The way out "through your own account" (`AgentConnectionOperationsService::canOwnerRequestRunStep()`) is named only
+for a creating or sending operation (`AgentConnectionAccess::OWNER_REQUEST_OPERATIONS`; never a change, a removal or a
+read) and only when the connection's own level and the application's ceiling reach the step: the request skips the
+release of the place, never those two, so a calendar on READ gets no such offer. The wording follows the kind of step:
+only a SEND (a mail, a chat post) says "send it"; every other step is worded neutrally. Model and owner read the same
+question (`AgentConnectionOperationsService::buildOwnerRequestOfferQuestion()`, owner-facing keys `ownerRequest.offer`
+for a send, `ownerRequest.offerStep` otherwise); the widget and the Slack cards decide by
+`ConnectionPermissionRefusalConversationWidget::isSendStep()` (web: `isSendStep()` in the payload module, keys
+"Yes, do it through my own account …" and "Do it with …").
+
 ### Slack permission cards
 
 `AgentConnectionChatPermissionCardsService` turns each refusal row of a chat thread into a card (or, for the owner's
@@ -1091,6 +1101,13 @@ a link button by `AgentConnectionChatButton::$url`). A button value `permission:
   `AgentConnectionChatPermissionCardsService::MAXIMUM_CARD_AGE_SECONDS`, says so to the clicking person only.
 - A button that stands for the person's own words starts their turn as their own message
   (`AgentConnectionInboundService::startTurnFromButton()`).
+- Every text that names the step comes in two forms: a send keeps "Send from", "send it", "nothing was sent"; any
+  other step takes the `…Step…` key of the same text (`permissions.slack.useAgentConnectionStepButton`,
+  `…useAgentConnectionStepMessage`, `…declinedAgentStepOffer`, `…ownAccountOnceStepMessage`, `…ownerRequestOfferStep`,
+  `…releaseRequestOnlyOnceStep`, `…dismissedStep`). Built by `AgentConnectionChatPermissionCardsService::buildUseAgentConnectionMessage()`,
+  `AgentConnectionChatPermissionCardsService::buildUseAgentConnectionButtonLabel()`,
+  `AgentConnectionChatPermissionCardsService::buildOwnAccountOnceMessage()` and
+  `AgentConnectionChatPermissionCardsService::buildOwnerRequestOfferText()`.
 
 ### History and revert
 

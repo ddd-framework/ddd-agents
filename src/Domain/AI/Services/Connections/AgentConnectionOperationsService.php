@@ -909,10 +909,7 @@ class AgentConnectionOperationsService
         if ($explanation->stoppingLimitKind === null) {
             return null;
         }
-        $offersOwnerRequest = $isActingOwner
-            && in_array($agentConnectionOperation->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)
-            && $agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_OWNER_REQUEST
-            && $agentConnectionsService->isOwnerRequestAllowed($agentConnection);
+        $offersOwnerRequest = $isActingOwner && $this->canOwnerRequestRunStep($agentConnectionOperation, $neededLevel);
         $refusalWidget = ConnectionPermissionRefusalConversationWidget::fromExplanation(
             $explanation,
             $agentConnection,
@@ -1001,16 +998,45 @@ class AgentConnectionOperationsService
             $guidance .= sprintf(' The connection "%s" (id %d, for the agent) may do this here: offer to use it instead and call the tool with `connection` = %d once the person agrees.',
                 $agentConnectionThatMay->getLabel(), (int)$agentConnectionThatMay->id, (int)$agentConnectionThatMay->id);
         }
-        if ($this->isActingAccountTheOwner($agentConnectionOperation)
-            && in_array($agentConnectionOperation->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)
-            && $agentConnectionsService->isOwnerRequestAllowed($agentConnection)
-            && $agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_OWNER_REQUEST) {
-            $guidance .= sprintf(' Only because the person asking owns "%1$s": ask the owner in one short line whether to send it through his own account ("%2$s"). Only when the owner answers yes in his own message, call the same tool again with `connection` = %3$d; the owner then confirms the exact step himself. Never offer this to anyone else.',
+        if ($this->isActingAccountTheOwner($agentConnectionOperation) && $this->canOwnerRequestRunStep($agentConnectionOperation, $neededLevel)) {
+            $isSendStep = $agentConnectionOperation->operation === AgentConnectionAction::OPERATION_SEND;
+            $guidance .= sprintf(' Only because the person asking owns "%1$s": ask the owner in one short line whether to %2$s through his own account ("%3$s"). Only when the owner answers yes in his own message, call the same tool again with `connection` = %4$d; the owner then confirms the exact step himself. Never offer this to anyone else.',
                 $agentConnection->getLabel(),
-                $agentConnectionsService->getOwnerFacingText('ownerRequest.offer', 'Shall I send it through your own account?'),
+                $isSendStep ? 'send it' : 'do this step',
+                $this->buildOwnerRequestOfferQuestion($agentConnectionOperation),
                 (int)$agentConnection->id);
         }
         return $guidance;
+    }
+
+    /**
+     * Whether the owner's explicit request could run the refused step: a creating or sending operation
+     * ({@see AgentConnectionAccess::OWNER_REQUEST_OPERATIONS}; never a change, a removal or a read), the switch on, not
+     * already the request, and the connection's own level and the application's ceiling reach `$neededLevel` — the
+     * request skips only the release of the place, so a connection that itself stays below the step (a calendar on
+     * "read") is never offered this path.
+     */
+    protected function canOwnerRequestRunStep(AgentConnectionOperation $agentConnectionOperation, string $neededLevel): bool
+    {
+        if (!in_array($agentConnectionOperation->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)
+            || $agentConnectionOperation->accessKind === AgentConnectionAccess::KIND_OWNER_REQUEST
+            || !$this->getAgentConnectionsService()->isOwnerRequestAllowed($agentConnectionOperation->agentConnection)) {
+            return false;
+        }
+        return !in_array($this->findLimitKindOfGap($agentConnectionOperation, $neededLevel),
+            [AgentConnectionPermissionCell::LIMIT_SAME, AgentConnectionPermissionCell::LIMIT_APPLICATION_CEILING], true);
+    }
+
+    /**
+     * The owner's question for the path "through your own account", by the kind of step: a send (a mail, a chat post)
+     * keeps "send it" (key `ownerRequest.offer`); every other step is worded neutrally (key `ownerRequest.offerStep`)
+     */
+    public function buildOwnerRequestOfferQuestion(AgentConnectionOperation $agentConnectionOperation): string
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        return $agentConnectionOperation->operation === AgentConnectionAction::OPERATION_SEND
+            ? $agentConnectionsService->getOwnerFacingText('ownerRequest.offer', 'Shall I send it through your own account?')
+            : $agentConnectionsService->getOwnerFacingText('ownerRequest.offerStep', 'Shall I do it through your own account?');
     }
 
     protected function getPermissionChangesService(): AgentConnectionPermissionChangesService

@@ -9576,6 +9576,18 @@
       ]
     },
     {
+      "key": "Do it with \"%connectionName%\" (connection %connectionId%).",
+      "defaultText": "Do it with \"%connectionName%\" (connection %connectionId%).",
+      "placeholders": [
+        "connectionId",
+        "connectionName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPermissionRefusalConversationWidget/connection-permission-refusal-payload.ts"
+      ]
+    },
+    {
       "key": "Document",
       "defaultText": "Document",
       "placeholders": [],
@@ -32336,6 +32348,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ConsentRequestCard.tsx"
+      ]
+    },
+    {
+      "key": "Yes, do it through my own account (connection %connectionId%), only this once.",
+      "defaultText": "Yes, do it through my own account (connection %connectionId%), only this once.",
+      "placeholders": [
+        "connectionId"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPermissionRefusalConversationWidget/connection-permission-refusal-payload.ts"
       ]
     },
     {

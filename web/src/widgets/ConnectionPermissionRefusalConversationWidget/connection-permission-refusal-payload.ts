@@ -29,6 +29,8 @@ export interface ConnectionPermissionRefusalPayload {
   connectionName: string;
   provider: string | null;
   capability: string;
+  /** The refused step's operation (SEND, CREATE, DRAFT, …); null when not stated. Only SEND is worded "send it". */
+  operation: string | null;
   /** The place as people know it (the space's name); null when not stated. */
   placeLabel: string | null;
   /** The three limits in the gate's order. */
@@ -97,6 +99,7 @@ export const parseConnectionPermissionRefusalPayload = (payload: string | undefi
     connectionName: readText(fields.connectionName) ?? `#${connectionId}`,
     provider: readText(fields.provider),
     capability,
+    operation: readText(fields.operation),
     placeLabel: readText(fields.placeLabel),
     limits: readLimits(fields.limits),
     ownerAccountId: readPositiveInteger(fields.ownerAccountId),
@@ -114,5 +117,14 @@ export const parseConnectionPermissionRefusalPayload = (payload: string | undefi
  */
 export const OWNER_REQUEST_MESSAGE_KEY = textKey("Yes, send it through my own account (connection %connectionId%), only this once.");
 
+/** The same for a step that sends nothing (a calendar entry, a contact, a file, a draft): worded neutrally. */
+export const OWNER_REQUEST_STEP_MESSAGE_KEY = textKey("Yes, do it through my own account (connection %connectionId%), only this once.");
+
 /** The asker's message of "From <agent>'s account": names the connection "for the agent" by its name and id. */
 export const AGENT_CONNECTION_MESSAGE_KEY = textKey('Send it from "%connectionName%" (connection %connectionId%).');
+
+/** The same for a step that sends nothing: worded neutrally. */
+export const AGENT_CONNECTION_STEP_MESSAGE_KEY = textKey('Do it with "%connectionName%" (connection %connectionId%).');
+
+/** Whether the refused step sends something (a mail, a chat post): only then do the messages say "send it". */
+export const isSendStep = (refusal: Pick<ConnectionPermissionRefusalPayload, "operation">): boolean => refusal.operation === "SEND";

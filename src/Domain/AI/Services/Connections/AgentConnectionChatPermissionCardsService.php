@@ -42,6 +42,9 @@ use Throwable;
  *   into the profile);
  * - for the owner's own refused step with no connection "for the agent" there: an EPHEMERAL offer only the owner sees
  *   ("shall I send it through your own account?", "Yes, through my account" / "No"), never a card for all.
+ * The wording follows the kind of step ({@see ConnectionPermissionRefusalConversationWidget::isSendStep()}): only a
+ * send (a mail, a chat post) says "send it" / "Send from"; every other step (a calendar entry, a contact, a file, a
+ * draft) says "do it" / "Do it with" under its own `…Step…` text key.
  *
  * Every button carries `permission:<cardToken>:<option>` (the refusal row's random token, never an id); a click is
  * matched to its card row ({@see AgentConnectionThreadMessage::MARKER_PERMISSION_CARD}) and the refusal row it names,
@@ -149,7 +152,7 @@ class AgentConnectionChatPermissionCardsService
         if ($refusalWidget->offersOwnerRequest && $refusalWidget->isAskedByOwner()) {
             $ownerExternalUserId = $this->findLinkedExternalUserId($chatConnection, (int)$refusalWidget->ownerAccountId);
             if ($ownerExternalUserId !== null) {
-                $offerMessageId = $slackAdapter->postEphemeralBlocks($channelId, $threadId, $ownerExternalUserId, $this->buildOwnerRequestOfferBlocks($refusalWidget), $this->buildOwnerRequestOfferText());
+                $offerMessageId = $slackAdapter->postEphemeralBlocks($channelId, $threadId, $ownerExternalUserId, $this->buildOwnerRequestOfferBlocks($refusalWidget), $this->buildOwnerRequestOfferText($refusalWidget));
                 if ($offerMessageId !== '') {
                     $this->recordCardMessage($chatConnection, $agentConnectionThread, $offerMessageId, $messageIndex, 'permission offer');
                     $posted = 1;
@@ -200,7 +203,7 @@ class AgentConnectionChatPermissionCardsService
             static::OPTION_RELEASE => $this->release($chatConnection, $inbound, $refusalWidget, $agentConnectionThread, $accountId),
             static::OPTION_DECLINE => $this->decline($chatConnection, $inbound, $refusalWidget, $agentConnectionThread, (int)$cardMessage->conversationMessageIndex),
             static::OPTION_OWN_ACCOUNT_ONCE => $this->useOwnAccountOnce($chatConnection, $inbound, $refusalWidget, $agentConnectionThread, $accountId),
-            static::OPTION_DISMISS => $this->dismiss($chatConnection, $inbound),
+            static::OPTION_DISMISS => $this->dismiss($chatConnection, $inbound, $refusalWidget),
             default => $this->answerUnknownOption($chatConnection, $inbound),
         };
     }
@@ -213,8 +216,7 @@ class AgentConnectionChatPermissionCardsService
             return $this->answerUnknownOption($chatConnection, $inbound);
         }
         $agentConnectionName = (string)$refusalWidget->findAgentConnectionName();
-        $this->getInboundService()->startTurnFromButton($chatConnection, $agentConnectionThread, $inbound, $accountId,
-            $this->text('permissions.slack.useAgentConnectionMessage', 'Send it from "%1$s" (connection %2$s).', $agentConnectionName, (string)$agentConnectionId));
+        $this->getInboundService()->startTurnFromButton($chatConnection, $agentConnectionThread, $inbound, $accountId, $this->buildUseAgentConnectionMessage($refusalWidget));
         $this->replaceButtonsByOutcome($chatConnection, $inbound, $refusalWidget,
             $this->text('permissions.slack.chosenAgentConnection', '%1$s chose: from "%2$s".', $this->buildPersonMention($inbound), $agentConnectionName));
         return 'permission card: turn with the agent\'s connection ' . $agentConnectionId;
@@ -286,11 +288,13 @@ class AgentConnectionChatPermissionCardsService
         $slackAdapter = $this->findSlackAdapter($chatConnection);
         if ($refusalWidget->findAgentConnectionId() !== null && $slackAdapter !== null) {
             $agentConnectionName = (string)$refusalWidget->findAgentConnectionName();
-            $offerLine = $this->text('permissions.slack.declinedAgentOffer', 'I can send it from "%s". Shall I?', $agentConnectionName);
+            $offerLine = $refusalWidget->isSendStep()
+                ? $this->text('permissions.slack.declinedAgentOffer', 'I can send it from "%s". Shall I?', $agentConnectionName)
+                : $this->text('permissions.slack.declinedAgentStepOffer', 'I can do it with "%s". Shall I?', $agentConnectionName);
             $blocks = [
                 $this->buildSection('*' . SlackAgentConnectionAdapter::escapeText($declinedLine) . '* ' . SlackAgentConnectionAdapter::escapeText($offerLine)),
                 $this->buildActions([
-                    $this->buildButton($this->text('permissions.slack.useAgentConnectionButton', 'Send from "%s"', $agentConnectionName), $refusalWidget, static::OPTION_USE_AGENT_CONNECTION, 'primary'),
+                    $this->buildButton($this->buildUseAgentConnectionButtonLabel($refusalWidget, $agentConnectionName), $refusalWidget, static::OPTION_USE_AGENT_CONNECTION, 'primary'),
                     $this->buildButton($this->text('permissions.slack.dismissButton', 'Leave it'), $refusalWidget, static::OPTION_DISMISS, null),
                 ]),
             ];
@@ -308,16 +312,45 @@ class AgentConnectionChatPermissionCardsService
     /** "Yes, through my account" of the owner-only offer: the owner's own message is the request and starts the turn */
     protected function useOwnAccountOnce(AgentConnection $chatConnection, AgentConnectionInbound $inbound, ConnectionPermissionRefusalConversationWidget $refusalWidget, AgentConnectionThread $agentConnectionThread, int $accountId): string
     {
-        $this->getInboundService()->startTurnFromButton($chatConnection, $agentConnectionThread, $inbound, $accountId,
-            $this->text('permissions.slack.ownAccountOnceMessage', 'Yes, send it through my own account (connection %s), only this once.', (string)$refusalWidget->connectionId));
+        $this->getInboundService()->startTurnFromButton($chatConnection, $agentConnectionThread, $inbound, $accountId, $this->buildOwnAccountOnceMessage($refusalWidget));
         $this->postEphemeral($chatConnection, $inbound, $this->text('permissions.slack.ownAccountOnceStarted', 'On it: the confirmation comes to you as a direct message.'));
         return 'permission card: turn on the owner\'s request through connection ' . $refusalWidget->connectionId;
     }
 
-    protected function dismiss(AgentConnection $chatConnection, AgentConnectionInbound $inbound): string
+    protected function dismiss(AgentConnection $chatConnection, AgentConnectionInbound $inbound, ConnectionPermissionRefusalConversationWidget $refusalWidget): string
     {
-        $this->postEphemeral($chatConnection, $inbound, $this->text('permissions.slack.dismissed', 'Okay, nothing was sent.'));
+        $this->postEphemeral($chatConnection, $inbound, $refusalWidget->isSendStep()
+            ? $this->text('permissions.slack.dismissed', 'Okay, nothing was sent.')
+            : $this->text('permissions.slack.dismissedStep', 'Okay, nothing was done.'));
         return 'permission card: dismissed';
+    }
+
+    // --- the wording by the kind of step: a send (a mail, a chat post) says "send it", every other step "do it" ---
+
+    /** The asker's message of "from the agent's connection": it names that connection and starts the turn */
+    public function buildUseAgentConnectionMessage(ConnectionPermissionRefusalConversationWidget $refusalWidget): string
+    {
+        $agentConnectionName = (string)$refusalWidget->findAgentConnectionName();
+        $agentConnectionId = (string)$refusalWidget->findAgentConnectionId();
+        return $refusalWidget->isSendStep()
+            ? $this->text('permissions.slack.useAgentConnectionMessage', 'Send it from "%1$s" (connection %2$s).', $agentConnectionName, $agentConnectionId)
+            : $this->text('permissions.slack.useAgentConnectionStepMessage', 'Do it with "%1$s" (connection %2$s).', $agentConnectionName, $agentConnectionId);
+    }
+
+    /** The label of the button "from the agent's connection" */
+    public function buildUseAgentConnectionButtonLabel(ConnectionPermissionRefusalConversationWidget $refusalWidget, string $agentConnectionName): string
+    {
+        return $refusalWidget->isSendStep()
+            ? $this->text('permissions.slack.useAgentConnectionButton', 'Send from "%s"', $agentConnectionName)
+            : $this->text('permissions.slack.useAgentConnectionStepButton', 'Do it with "%s"', $agentConnectionName);
+    }
+
+    /** The owner's own message of "Yes, through my account": it is the request and starts the turn */
+    public function buildOwnAccountOnceMessage(ConnectionPermissionRefusalConversationWidget $refusalWidget): string
+    {
+        return $refusalWidget->isSendStep()
+            ? $this->text('permissions.slack.ownAccountOnceMessage', 'Yes, send it through my own account (connection %s), only this once.', (string)$refusalWidget->connectionId)
+            : $this->text('permissions.slack.ownAccountOnceStepMessage', 'Yes, do it through my own account (connection %s), only this once.', (string)$refusalWidget->connectionId);
     }
 
     protected function answerUnknownOption(AgentConnection $chatConnection, AgentConnectionInbound $inbound): string
@@ -353,7 +386,7 @@ class AgentConnectionChatPermissionCardsService
         }
         $buttons = [];
         if ($agentConnectionName !== null) {
-            $buttons[] = $this->buildButton($this->text('permissions.slack.useAgentConnectionButton', 'Send from "%s"', $agentConnectionName), $refusalWidget, static::OPTION_USE_AGENT_CONNECTION, 'primary');
+            $buttons[] = $this->buildButton($this->buildUseAgentConnectionButtonLabel($refusalWidget, $agentConnectionName), $refusalWidget, static::OPTION_USE_AGENT_CONNECTION, 'primary');
         }
         if ($refusalWidget->ownerAccountId !== null && !$refusalWidget->isAskedByOwner()
             && $refusalWidget->stoppingLimitKind !== AgentConnectionPermissionLimit::KIND_APPLICATION_CEILING) {
@@ -402,20 +435,22 @@ class AgentConnectionChatPermissionCardsService
             $this->buildSection(implode("\n", $factLines)),
             $this->buildContext($this->text('permissions.slack.releaseRequestConsequence', 'Everybody in %1$s can then have me use your account at this level, also in its Slack channels. Reading comes with it.', (string)$refusalWidget->placeLabel)),
             $this->buildActions($buttons),
-            $this->buildContext($this->text('permissions.slack.releaseRequestOnlyOnce', 'Only this once? Ask me yourself in the channel to send it with your account. Your account stays closed then.')),
+            $this->buildContext($refusalWidget->isSendStep()
+                ? $this->text('permissions.slack.releaseRequestOnlyOnce', 'Only this once? Ask me yourself in the channel to send it with your account. Your account stays closed then.')
+                : $this->text('permissions.slack.releaseRequestOnlyOnceStep', 'Only this once? Ask me yourself in the channel to do it with your account. Your account stays closed then.')),
         ];
     }
 
     /**
      * The ephemeral offer to the owner alone: no connection may act here, "shall I send it through your own
-     * account?", with "Yes, through my account" and "No"
+     * account?" ("shall I do it …" for a step that sends nothing), with "Yes, through my account" and "No"
      *
      * @return array<int, array<string, mixed>>
      */
     public function buildOwnerRequestOfferBlocks(ConnectionPermissionRefusalConversationWidget $refusalWidget): array
     {
         return [
-            $this->buildSection(SlackAgentConnectionAdapter::escapeText($this->buildOwnerRequestOfferText())),
+            $this->buildSection(SlackAgentConnectionAdapter::escapeText($this->buildOwnerRequestOfferText($refusalWidget))),
             $this->buildActions([
                 $this->buildButton($this->text('permissions.slack.ownAccountOnceButton', 'Yes, through my account'), $refusalWidget, static::OPTION_OWN_ACCOUNT_ONCE, 'primary'),
                 $this->buildButton($this->text('permissions.slack.declineButton', 'No'), $refusalWidget, static::OPTION_DISMISS, null),
@@ -423,9 +458,12 @@ class AgentConnectionChatPermissionCardsService
         ];
     }
 
-    public function buildOwnerRequestOfferText(): string
+    /** The owner-only offer's question: "send it" for a send (and without a refusal at hand), "do it" for every other step */
+    public function buildOwnerRequestOfferText(?ConnectionPermissionRefusalConversationWidget $refusalWidget = null): string
     {
-        return $this->text('permissions.slack.ownerRequestOffer', 'Shall I send it through your own account? Only this one, the confirmation comes as a direct message.');
+        return $refusalWidget === null || $refusalWidget->isSendStep()
+            ? $this->text('permissions.slack.ownerRequestOffer', 'Shall I send it through your own account? Only this one, the confirmation comes as a direct message.')
+            : $this->text('permissions.slack.ownerRequestOfferStep', 'Shall I do it through your own account? Only this one step, the confirmation comes as a direct message.');
     }
 
     /**

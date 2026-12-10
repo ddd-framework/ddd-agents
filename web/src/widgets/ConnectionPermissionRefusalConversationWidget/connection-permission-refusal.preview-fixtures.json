@@ -42,6 +42,7 @@
         "connectionName": "Anna (Google)",
         "provider": "GOOGLE",
         "capability": "MAIL",
+        "operation": "SEND",
         "placeLabel": "Sales",
         "limits": [
           { "kind": "CONNECTION_LEVEL", "level": "SEND_WITH_APPROVAL", "isEnough": true },

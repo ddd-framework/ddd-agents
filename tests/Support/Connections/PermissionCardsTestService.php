@@ -112,13 +112,13 @@ class PermissionCardsTestService extends AgentConnectionChatPermissionCardsServi
 
     protected function useAgentConnection(AgentConnection $chatConnection, AgentConnectionInbound $inbound, ConnectionPermissionRefusalConversationWidget $refusalWidget, AgentConnectionThread $agentConnectionThread, int $accountId): string
     {
-        $this->startedTurns[] = ['accountId' => $accountId, 'text' => $this->text('permissions.slack.useAgentConnectionMessage', 'Send it from "%1$s" (connection %2$s).', (string)$refusalWidget->findAgentConnectionName(), (string)$refusalWidget->findAgentConnectionId())];
+        $this->startedTurns[] = ['accountId' => $accountId, 'text' => $this->buildUseAgentConnectionMessage($refusalWidget)];
         return 'permission card: turn with the agent\'s connection ' . $refusalWidget->findAgentConnectionId();
     }
 
     protected function useOwnAccountOnce(AgentConnection $chatConnection, AgentConnectionInbound $inbound, ConnectionPermissionRefusalConversationWidget $refusalWidget, AgentConnectionThread $agentConnectionThread, int $accountId): string
     {
-        $this->startedTurns[] = ['accountId' => $accountId, 'text' => 'own account once ' . $refusalWidget->connectionId];
+        $this->startedTurns[] = ['accountId' => $accountId, 'text' => $this->buildOwnAccountOnceMessage($refusalWidget)];
         return 'permission card: turn on the owner\'s request through connection ' . $refusalWidget->connectionId;
     }
 }
