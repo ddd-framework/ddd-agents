@@ -39,6 +39,7 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use ReflectionClass;
+use ReflectionMethod;
 use RuntimeException;
 
 /**
@@ -546,6 +547,15 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
         $this->replaceService(AgentEvalHarnessPackagesService::class, $agentEvalHarnessPackagesServiceDouble);
 
         self::assertSame([MCPToolExecutorService::class, AgentEvalHarnessPackagesServiceDouble::class], $this->buildRunnerWithoutAgentRun()->getHarnessPackageClasses());
+    }
+
+    public function testWithoutAHarnessPackagesProviderTheHarnessReachesEverySkillsPackagesOnly(): void
+    {
+        $this->replaceService(AgentEvalHarnessPackagesService::class, new AgentEvalHarnessPackagesService());
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        $packageClassesOfEverySkill = new ReflectionMethod($agentEvalRunnerService, 'getPackageClassesOfEverySkill');
+
+        self::assertSame($packageClassesOfEverySkill->invoke($agentEvalRunnerService), $agentEvalRunnerService->getHarnessPackageClasses());
     }
 
     public function testRunCasePicksTheRestoreOrchestrationOnlyForACaseWithARestoreBlock(): void

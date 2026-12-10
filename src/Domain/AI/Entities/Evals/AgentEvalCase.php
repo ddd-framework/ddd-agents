@@ -345,17 +345,17 @@ class AgentEvalCase extends ValueObject
         return is_array($stateAfterRun) ? $stateAfterRun : null;
     }
 
-    /**
-     * `restore`: the restore block as it was decoded; null when the case has none.
-     *
-     * @return array<string, mixed>|null
-     */
     /** The case's drift check (`drift`), null without one ({@see AgentEvalDriftCheck}). */
     public function getDriftCheck(): ?AgentEvalDriftCheck
     {
         return AgentEvalDriftCheck::fromDriftBlock($this->caseFields[static::KEY_DRIFT] ?? null);
     }
 
+    /**
+     * `restore`: the restore block as it was decoded; null when the case has none.
+     *
+     * @return array<string, mixed>|null
+     */
     public function getRestore(): ?array
     {
         return is_array($this->caseFields['restore'] ?? null) ? $this->caseFields['restore'] : null;

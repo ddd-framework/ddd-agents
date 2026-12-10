@@ -7,7 +7,8 @@
   the tool with structured output whether the outside source of the case's gold (a live page) still holds; it answers
   `{drifted, detail}`. A drifted source makes the case not applicable with the new reason `sourceDrifted`
   (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`, detail `skipped (drift): …`, run line `SKIP`): neither a
-  pass nor a fail. A check that fails or gives no verdict is a precondition not established.
+  pass nor a fail. A check that answers an error or gives no verdict is a precondition not established; a check that
+  throws (its tool is in no package the harness reaches) is an `ERROR` row, as a throwing `restore` step.
   `AgentEvalPreconditionNotEstablishedException::forSourceDrift()`, `isSourceDrift()` and `buildNotApplicableReason()`
   (the commands turn either kind into the row's reason with it).
 - feat(evals): harness-only tool packages of modules: `AgentEvalHarnessPackagesProvider` (tag

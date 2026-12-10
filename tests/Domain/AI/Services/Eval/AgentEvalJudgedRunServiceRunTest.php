@@ -13,11 +13,13 @@ use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedRunOptions;
+use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimRunResult;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalHarnessModelCallFailedException;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalUnknownModelNameException;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -36,8 +38,8 @@ use RuntimeException;
  * The owner turns of a judged run without a model call: the opening prompt, the case's scripted follow-ups, then the
  * driver's messages until it answers `[DONE]` or `[GIVE-UP]`, the conversation closes or the case's turns are used up;
  * the empty driver answer; the judge's verdict on the run; the usage scope of every model call; the case's tool block
- * around the agent's run; the conversation assembled like every evaluated conversation; and the restore bracket around
- * a judged edit case.
+ * around the agent's run; the conversation assembled like every evaluated conversation; the restore bracket around
+ * a judged edit case; and the case's drift check before the driver, the agent and the bracket.
  */
 class AgentEvalJudgedRunServiceRunTest extends IntegrationTestCase
 {
@@ -528,5 +530,57 @@ class AgentEvalJudgedRunServiceRunTest extends IntegrationTestCase
         self::assertContains('releaseHostHoldsAfterHarnessCalls', $this->hooksDouble->hookCalls);
         self::assertSame([], $agentEvalJudgedRunService->modelCalls, 'neither the driver nor the judge is asked');
         self::assertSame([], MCPToolExecutorService::$blockedToolNames);
+    }
+
+    public function testAJudgedCaseWhoseSourceDriftedIsSkippedBeforeTheDriverAndTheAgent(): void
+    {
+        $this->executorDouble->scriptResult('checkSourceDrift', '{"structuredContent":{"drifted":true,"detail":"17 pictures expected, 21 found"}}');
+        $agentEvalJudgedRunService = $this->buildService(['[DONE]']);
+
+        try {
+            $agentEvalJudgedRunService->runSim($this->buildScope(), $this->buildSimCase(['blockedTools' => ['publishEntry'], 'drift' => ['tool' => 'checkSourceDrift']]), $this->buildOptions());
+            self::fail('a drifted source must end the case');
+        } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
+            self::assertSame(AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED, $preconditionNotEstablished->buildNotApplicableReason()->getReason());
+        }
+        self::assertSame(['checkSourceDrift'], $this->executorDouble->getExecutedToolNames());
+        self::assertSame([], $this->executorDouble->executedCalls[0]['blockedToolNames'], 'the check is a harness call: the case block is lifted for it');
+        self::assertSame([], $agentEvalJudgedRunService->blockedToolNamesPerDrive, 'the agent is not run');
+        self::assertSame([], $agentEvalJudgedRunService->modelCalls, 'neither the driver nor the judge is asked');
+        self::assertSame([], MCPToolExecutorService::$blockedToolNames, 'no case block is left behind');
+    }
+
+    public function testAJudgedDriftCheckThatThrowsReachesTheCallerAndLeavesNoCaseBlock(): void
+    {
+        $this->executorDouble->failingToolName = 'checkSourceDrift';
+        $agentEvalJudgedRunService = $this->buildService(['[DONE]']);
+
+        try {
+            $agentEvalJudgedRunService->runSim($this->buildScope(), $this->buildSimCase(['blockedTools' => ['publishEntry'], 'drift' => ['tool' => 'checkSourceDrift']]), $this->buildOptions());
+            self::fail('the failure of the check must reach the caller');
+        } catch (RuntimeException $driftCheckFailure) {
+            self::assertNotInstanceOf(AgentEvalPreconditionNotEstablishedException::class, $driftCheckFailure);
+            self::assertSame('executor unreachable', $driftCheckFailure->getMessage());
+        }
+        self::assertSame([], $agentEvalJudgedRunService->blockedToolNamesPerDrive);
+        self::assertSame([], MCPToolExecutorService::$blockedToolNames);
+    }
+
+    public function testAJudgedEditCaseChecksItsSourceOnceBeforeTheRestoreBracket(): void
+    {
+        $this->executorDouble->scriptResult('checkSourceDrift', '{"structuredContent":{"drifted":false,"detail":"as measured"}}');
+        $this->executorDouble->scriptResult('createEntry', '{"structuredContent":{"entry":{"id":101}}}');
+        $this->executorDouble->scriptResult('deleteEntry', '{"structuredContent":{"deleted":true}}');
+        $agentEvalJudgedRunService = $this->buildService(['[DONE]']);
+
+        $agentEvalSimRunResult = $agentEvalJudgedRunService->runSimWithRestore(
+            $this->buildScope(),
+            $this->buildSimCase($this->buildRestoreCaseFields() + ['drift' => ['tool' => 'checkSourceDrift']]),
+            $this->buildOptions()
+        );
+
+        self::assertSame('PASS', $agentEvalSimRunResult->getAgentEvalJudgeVerdict()->getVerdict());
+        self::assertSame(['checkSourceDrift', 'createEntry', 'restoreEntry', 'deleteEntry'], $this->executorDouble->getExecutedToolNames(), 'runSim() calls back in without a second check');
+        self::assertSame('restore drift checkSourceDrift: {"structuredContent":{"drifted":false,"detail":"as measured"}}', $this->progressLinesRecorder->progressLines[0]);
     }
 }

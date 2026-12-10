@@ -155,26 +155,40 @@ order. Restore cases run in both flavors.
 
 ## The drift check
 
-`AgentEvalDriftCheck` for a case whose gold was measured on an outside source (a live web page, a feed): before the
-`restore` block and the agent, in both flavors, once per case run (`AgentEvalRunnerService::checkDriftOfCase()`), the
-harness calls `drift.tool` with structured output. The tool answers `{drifted: bool, detail: string}`:
+`AgentEvalDriftCheck` for a case whose gold was measured on an outside source (a live web page, a feed): the case key
+`drift` (`AgentEvalCase::KEY_DRIFT`, read by `AgentEvalCase::getDriftCheck()`) is one step `{tool, args?}`. Before the
+`restore` block and the agent, in both flavors of eval-tools (`runCase()` / `runWithRestore()` and the judged
+`runSim()` / `runSimWithRestore()`), once per case run (`AgentEvalRunnerService::checkDriftOfCase()`; the paths that
+call back in see `AgentEvalRunOptions::$driftCheckedWorkspaceKey`), the harness calls `drift.tool` with structured
+output (step `AgentEvalHarnessToolCall::STEP_DRIFT`, run line `restore drift <tool>: …`). The tool answers
+`{drifted: bool, detail: string}`:
 
 | Answer | The case |
 |---|---|
 | `drifted: false` | runs on |
-| `drifted: true` | not applicable, reason `sourceDrifted` (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`), detail `skipped (drift): <tool>: <detail>`; the run line reads `SKIP` |
-| an error, or no `drifted` | not applicable, reason `preconditionNotEstablished` (the source could not be checked) |
+| `drifted: true` | not applicable, reason `sourceDrifted` (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`), detail `skipped (drift): <tool>: <detail>` (`AgentEvalNotApplicableReason::SOURCE_DRIFTED_PREFIX`); the run line reads `SKIP` |
+| an error result, or no `drifted` | not applicable, reason `preconditionNotEstablished` (the source could not be checked), run line `N/A` |
+| the call throws (the tool is in no package the harness reaches, the executor fails) | the row is an `ERROR` with the message, like a throwing `restore` step: a missing tool is a setup fault, never a skip |
 
-Neither counts as a pass or a fail. A module brings such a tool in a package bound to no skill and names it through
-`AgentEvalHarnessPackagesProvider` (tag `ai.agent_eval_harness_packages_provider`, autoconfigured): every harness
-call reaches it (`AgentEvalRunnerService::getHarnessPackageClasses()`), the agent never. ddd-agent-browser:
-`checkEvalPicturePageDrift` (picture count and content hash of a page).
+Neither of the first three counts as a pass or a fail. The runner throws `AgentEvalPreconditionNotEstablishedException`
+for both not-applicable kinds: `AgentEvalPreconditionNotEstablishedException::forSourceDrift()` builds the drift one,
+`AgentEvalPreconditionNotEstablishedException::isSourceDrift()` tells them apart, and the commands turn either into the
+row's reason with `AgentEvalPreconditionNotEstablishedException::buildNotApplicableReason()`
+(`AgentEvalNotApplicableReason::buildSourceDriftedReason()`; `AgentEvalNotApplicableReason::isSourceDrift()` picks
+`SKIP` over `N/A`). eval-selection runs no drift check (its cases run the prompt only).
+
+A module brings such a tool in a package bound to no skill and names it through `AgentEvalHarnessPackagesProvider`
+(tag `ai.agent_eval_harness_packages_provider`, autoconfigured): every harness call — drift, restore, state check —
+reaches it (`AgentEvalRunnerService::getHarnessPackageClasses()`: every skill's packages, then these), the agent never:
+the agent is offered only the packages of its skills (`AI.skillPackages`), so never bind such a package to a skill. A
+host without a provider reaches every skill's packages only, as before. ddd-agent-browser: `checkEvalPicturePageDrift`
+(picture count and content hash of a page).
 
 ## The state check after the run
 
 `expect.stateAfterRun` (`AgentEvalStateAfterRunCheck`), eval-tools: reads back what the agent wrote and checks fields
 without a model. Its calls are harness calls with the harness's packages (`AgentEvalRunnerService::getHarnessPackageClasses()`:
-every tool package of every skill, as for `restore`).
+every tool package of every skill and the harness-only packages, as for `restore`).
 
 Order in a case with a `restore` block: preparation and capture, the agent's run, then the read and the field checks,
 then `cleanup`, then `restore.writeTool`, the `after` steps and the removals

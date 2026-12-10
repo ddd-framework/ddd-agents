@@ -1,89 +1,99 @@
-# Knowledge check 0.48.1
+# Knowledge check 0.49.0
 
-Version: 0.48.1
-Since: v0.48.0
+Version: 0.49.0
+Since: v0.48.1
 
 ## Changelog entries
 
-- fix(context): the tool-result token budget moves only at a turn change (`AIConversation::resolveToolResultRetention()`
-  budgets only the results before the newest turn initiator, `AIConversationMessages::isTurnInitiatorMessage()`). —
-  `ddd-module-agents-context-specialist` › references/context-reduction.md section 2 "Token budget by fit (earlier
-  turns)"; references/prompt-cache-and-stable-prefix.md section 7 (row "A tool result stubbed later");
-  references/what-the-model-sees.md (the stub rule).
-- feat(context): the running turn is bounded by batch (`AIConversation::findRunningTurnBatchStubbedIndexes()`,
-  settings `ContextRetentionSettings::$runningTurnToolResultHighWaterTokens` /
-  `ContextRetentionSettings::$runningTurnToolResultLowWaterTokens`, defaults
-  `AIConversation::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS` / `AIConversation::RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS`
-  times the budget). — context-reduction.md section 2 "Batch bound (running turn)" and "Never stubbed" (exempt results
-  outside both bounds), section 9 (two symptom rows); prompt-cache-and-stable-prefix.md section 7 (row and the
-  paragraph after the table: one change per batch, identical stubs between batches); what-the-model-sees.md.
-- fix(wire): the previous call's cache marker on the Responses API follows the newest usage-stamped row
-  (`ArgusAIAgentConversation::$previousCallsStampedRowWirePosition`), the newest assistant entry as fallback. —
-  prompt-cache-and-stable-prefix.md, the marker paragraph of the Responses API (normal call).
-- fix(wire): a Responses call that does not move the reasoning cut also marks the entry before the recorded cut
-  (`previousReasoningAnchorCutWirePosition`, the fourth slot). — the same paragraph ("Normal call: … four").
+- feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`, `AgentEvalCase::KEY_DRIFT`,
+  `AgentEvalCase::getDriftCheck()`), run once per case run before the `restore` block and the agent
+  (`AgentEvalRunnerService::checkDriftOfCase()`, `AgentEvalRunOptions::$driftCheckedWorkspaceKey`,
+  `AgentEvalHarnessToolCall::STEP_DRIFT`); a drifted source → not applicable `sourceDrifted`
+  (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`, `AgentEvalNotApplicableReason::SOURCE_DRIFTED_PREFIX`,
+  `AgentEvalNotApplicableReason::buildSourceDriftedReason()`, `AgentEvalNotApplicableReason::isSourceDrift()`, run
+  line `SKIP`); an error answer or no verdict → precondition not established; a throwing check → `ERROR` row
+  (`AgentEvalPreconditionNotEstablishedException::forSourceDrift()`, `AgentEvalPreconditionNotEstablishedException::isSourceDrift()`,
+  `AgentEvalPreconditionNotEstablishedException::buildNotApplicableReason()`). —
+  `ddd-module-agents-observability-specialist` › references/evaluation-fixtures.md: case key table (row `drift`),
+  section "The drift check" (answer table incl. the throwing row, the exception's API, eval-selection runs no check).
+- feat(evals): harness-only tool packages (`AgentEvalHarnessPackagesProvider`, tag
+  `ai.agent_eval_harness_packages_provider`; `AgentEvalHarnessPackagesService`;
+  `AgentEvalRunnerService::getHarnessPackageClasses()` adds them to every skill's packages, the restore bracket and the
+  state check use it). — evaluation-fixtures.md "The drift check" (last paragraph: never bind such a package to a skill;
+  a host without a provider reaches every skill's packages only), "The state check after the run" (packages sentence),
+  "Full class names".
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AIConversation::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-context-specialist/references/context-reduction.md |
-| `AIConversation::RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-context-specialist/references/context-reduction.md |
-| `ArgusAIAgentConversation::$previousCallsStampedRowWirePosition` | src/Domain/AI/Repo/Argus/Conversations/ArgusAIAgentConversation.php | .claude/skills/ddd-module-agents-context-specialist/references/prompt-cache-and-stable-prefix.md |
-| `ContextRetentionSettings::$runningTurnToolResultHighWaterTokens` | src/Domain/AI/Entities/Conversations/Messages/ContextRetentionSettings.php | .claude/skills/ddd-module-agents-context-specialist/references/what-the-model-sees.md |
-| `ContextRetentionSettings::$runningTurnToolResultLowWaterTokens` | src/Domain/AI/Entities/Conversations/Messages/ContextRetentionSettings.php | .claude/skills/ddd-module-agents-context-specialist/references/what-the-model-sees.md |
-
-`AIConversation::findRunningTurnBatchStubbedIndexes()` and `findRunningTurnStartPosition()` are protected (not
-counted); the first is named by context-reduction.md and prompt-cache-and-stable-prefix.md.
+| `AgentEvalCase::KEY_DRIFT` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCase::getDriftCheck()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalDriftCheck` | src/Domain/AI/Entities/Evals/AgentEvalDriftCheck.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalHarnessPackagesProvider` | src/Domain/AI/Services/Eval/AgentEvalHarnessPackagesProvider.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalHarnessPackagesService` | src/Domain/AI/Services/Eval/AgentEvalHarnessPackagesService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalHarnessToolCall::STEP_DRIFT` | src/Domain/AI/Entities/Evals/AgentEvalHarnessToolCall.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalNotApplicableReason::SOURCE_DRIFTED_PREFIX` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalNotApplicableReason::buildSourceDriftedReason()` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalNotApplicableReason::isSourceDrift()` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalPreconditionNotEstablishedException::buildNotApplicableReason()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalPreconditionNotEstablishedException::forSourceDrift()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalPreconditionNotEstablishedException::isSourceDrift()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunOptions::$driftCheckedWorkspaceKey` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunnerService::checkDriftOfCase()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change; the context skill's
-  description already routes "cached tokens drop", "the context grows" and "compaction never fires".
-- References and READMEs updated: context-reduction.md (section 2 split into "Token budget by fit (earlier turns)" and
-  "Batch bound (running turn)", with the clamp of a low-water mark above the high-water mark and the bound being off
-  with `toolResultTokenBudget` < 1; "Never stubbed" names the exempt results as outside both bounds; section 9: row
-  "a long turn misses the cache once every few dozen calls" and row "the running turn's input grows past the model's
-  window"); prompt-cache-and-stable-prefix.md section 7 (row and paragraph); what-the-model-sees.md (stub rule).
-- Stale knowledge removed: the draft pass's "the step budget (`RunSettings::$maxStepsPerTurn`) is the only bound of
-  the running turn" in context-reduction.md section 2 and the section 9 row "The input of one long turn grows call
-  after call → expected". web-research.md ("never stubbed by the budget") still holds: exempt results are outside the
-  batch bound too. CHANGELOG and the docblock of `resolveToolResultRetention()` now describe the batch bound.
-- `ddd-standards`: no token, link, secret or env variable; two settings, read from the purpose's `contextRetention:`
-  map (config), not from env.
+- Skills new or updated, their `description` triggers: no new skill, no description change;
+  `ddd-module-agents-observability-specialist` already routes "eval fixtures (case keys, expect)" and "an eval case is
+  written or run".
+- References and READMEs updated: evaluation-fixtures.md — section "The drift check" now names every new public
+  symbol, both eval-tools flavors and their entry points, the once-per-run guard, the run line `restore drift …`, a
+  fourth answer row (a throwing check is an `ERROR` row, not a skip), that eval-selection runs no drift check, and that
+  the agent is offered only skill-bound packages (never bind a harness package to a skill; a host without a provider
+  behaves as before). "The state check after the run" names the harness-only packages beside every skill's packages.
+- Stale knowledge removed: the state-check sentence "every tool package of every skill, as for `restore`" (now plus
+  the harness-only packages); the CHANGELOG's "a check that fails … is a precondition not established" split into an
+  error answer (N/A) and a throwing check (ERROR). The misplaced docblock of `AgentEvalCase::getRestore()` (it sat above
+  the new `getDriftCheck()`) is moved back. No package links to the replaced text.
+- `ddd-standards`: no token, link, secret, env variable or setting; the drift URL is a case argument handed to the
+  module's tool (the fetch itself is the module's, behind `GuardedHttpFetchService` there).
 - Trigger questions:
-  - "A 100-call import turn on the Responses API reads only the base prompt from the cache on most calls once its
-    tool results pass the budget. Why, and what bounds the running turn now?" → `ddd-module-agents-context-specialist`
-    (context-reduction.md section 2, prompt-cache-and-stable-prefix.md section 7).
-  - "A delegation child's input keeps growing within its one turn; which setting caps it?" →
-    `ddd-module-agents-context-specialist` (context-reduction.md section 2 "Batch bound", section 9).
-  - "After a task-plan bounce the next call has 0 cached tokens; which item does the previous call's marker go on?" →
-    `ddd-module-agents-context-specialist` (prompt-cache-and-stable-prefix.md, the Responses marker paragraph).
+  - "An eval-tools case measured on a live team page fails because the page now has more pictures; how do I make such a
+    change skip the case instead of failing it?" → `ddd-module-agents-observability-specialist`
+    (evaluation-fixtures.md "The drift check").
+  - "My module ships a tool only the eval harness may call (a restore helper or a drift probe); how does the harness
+    reach it without the agent ever seeing it?" → `ddd-module-agents-observability-specialist`
+    (evaluation-fixtures.md, `AgentEvalHarnessPackagesProvider`).
 
 ## Review findings
 
 No blocking finding.
 
-- (a) holds: the seen, non-exempt results of the running turn are bounded by high-water
-  (src/Domain/AI/Entities/Conversations/AIConversation.php:3803-3833, called :3784-3790); covered for a long turn and a
-  delegation child without owner row (tests/Domain/AI/Entities/MCPPackages/ToolDeclarationsReadByTheLoopTest.php,
-  `testALongTurnIsBoundedByBatch…`, `testADelegationChildWithoutAnOwnerMessage…`). Unseen results and the newest
-  result ride on top (by design).
-- (b) holds: the walk runs forward from the running-turn start over the rows only (no call counter, no persisted
-  state); the unseen floor only grows at the end, so a later call walks the same prefix and reaches the same batches.
-  The tail is bounded by the compaction edge only (AIConversation.php:3270-3279), which does not move inside a turn.
-  The test asserts the set only grows and changes in steps of ≥ 3.
-- (c) sane, not validated: low ≥ high is clamped to high (:3786), which degrades to one stub per crossing (a cache miss
-  per result, as before 0.48.1); high ≤ 0 stubs every seen result but the newest on every call; low ≤ 0 makes each
-  batch keep only the newest. No crash, deterministic, but no warning either. With `toolResultTokenBudget` < 1 the
-  batch bound is off even when the high-water mark is set (:3784). Documented in context-reduction.md section 2.
-- (d) holds: Responses system item has one marker, free slots = 4 − 1 − 1 = 2
-  (src/Domain/AI/Repo/Argus/Conversations/ArgusAIAgentConversation.php:1250); normal call: stable + previous call /
-  image cut + recorded cut (needs ≥ 2, :1273) = 4; cut call = 4; `AgentResponsesRequestComposer` throws above
-  `MAX_PROMPT_CACHE_BREAKPOINTS` (Wire/AgentResponsesRequestComposer.php:35).
-- (e) holds: the purpose parser sets an int key only when `array_key_exists` (src/Domain/AI/Services/Conversations/Purposes/AIConversationPurposesService.php:319-326);
-  missing keys stay null → defaults. Non-numeric values cast to 0 (see (c)).
-- Remaining gap (documented): results of `MCPToolResultIsNeverStubbedByTheBudget` tools are outside the batch bound, so
-  a turn of many large page reads is still unbounded until the turn ends (context-reduction.md section 9).
-- Minor: results shorter than `ToolCall::MIN_RESULT_CHARS_TO_STUB` count in the batch walk and leave it as if stubbed,
-  but the egress keeps them (ArgusAIAgentConversation.php:1860); the kept sum is understated by under 64 tokens each.
+- (a) holds: harness-only packages enter only `AgentEvalRunnerService::getHarnessPackageClasses()`
+  (src/Domain/AI/Services/Eval/AgentEvalRunnerService.php:1017), used only by harness calls: the restore bracket
+  (:682), the state check (:1006, src/Symfony/Commands/Agents/AgentEvalToolsCommand.php:652) and the drift check
+  (:1049). Every tool offer to a model — main loop, delegation children, the live voice agent, the dispatch's
+  reachability check (src/Domain/AI/Services/Conversations/Agent/AgentToolCallDispatchService.php:659) — resolves
+  packages through the skill binding (`AISkill::getPackagesForSkill()` / `getPackageClassesBySkillName()`, config
+  `AI.skillPackages`); the HTTP MCP controller serves its declared packages only. The guard is the binding: a module
+  that binds its harness package to a skill would expose it; the provider's docblock asks the package's tools to refuse
+  non-harness calls (`AgentToolCallProvenance::$isEvalHarnessCall`), which is the module's duty, not checked here.
+- (b) holds: an error answer or a missing `drifted` → `AgentEvalPreconditionNotEstablishedException` (N/A row with the
+  tool's text, `AgentEvalDriftCheck::refuseCaseOfDriftedSource()`, AgentEvalDriftCheck.php:67-100); an unknown tool (`JsonRpcError` from the executor) or a throwing
+  executor propagates and becomes an `ERROR` row (AgentEvalToolsCommand.php:680-685, :775-780), never a pass, never a
+  suite crash; the judged path lifts the case's tool block before rethrowing (AgentEvalJudgedRunService.php:239-244).
+  The reference stated "an error → preconditionNotEstablished" for both; corrected to name the throwing case.
+- (c) holds: `runSim()` checks after the tool block and the workspace (AgentEvalJudgedRunService.php:239),
+  `runSimWithRestore()` before the bracket (:274) and `runSim()` then skips by `$driftCheckedWorkspaceKey`. New tests
+  in tests/Domain/AI/Services/Eval/AgentEvalJudgedRunServiceRunTest.php: drifted source skipped before driver, judge
+  and agent with no case block left; a throwing check reaches the caller with the block lifted; a judged restore case
+  checks once before the bracket.
+- (d) holds: without a tagged provider `AgentEvalHarnessPackagesService::findHarnessPackageClasses()` is empty and
+  `getHarnessPackageClasses()` equals every skill's packages (new test
+  `testWithoutAHarnessPackagesProviderTheHarnessReachesEverySkillsPackagesOnly`); a case without `drift` returns from
+  `checkDriftOfCase()` before any call. `Services\Eval\` is a public service namespace, so the `getService()` fetch
+  resolves in a compiled host container.
+- Minor: eval-selection calls `run()` directly and never checks drift (documented); the drift line is reported only
+  after a call that returned (a throwing call leaves no `restore drift` line, the ERROR row carries the message).
