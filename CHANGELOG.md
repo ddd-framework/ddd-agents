@@ -8,13 +8,24 @@
   "send" a calendar entry. The wording now follows the step: only a SEND (a mail, a chat post) says "send it"; every
   other step reads "Shall I do it through your own account?" (`AgentConnectionOperationsService::buildOwnerRequestOfferQuestion()`,
   new owner-facing key `ownerRequest.offerStep`). The Slack cards and the web widget follow the same rule
-  (`ConnectionPermissionRefusalConversationWidget::isSendStep()`; new Slack keys `permissions.slack.*Step*`, new web
-  keys "Yes, do it through my own account (connection %connectionId%), only this once." and
-  "Do it with "%connectionName%" (connection %connectionId%)."). The path is also no longer offered where it cannot
-  help: the owner's request skips only the release of the place, so a connection whose own level or the application's
-  ceiling stays below the step (a calendar on READ) gets no "through your own account" offer
-  (`AgentConnectionOperationsService::canOwnerRequestRunStep()`); raising its level is the way out. A host that
-  translates `ownerRequest.offer` or the Slack keys adds the new `…Step` keys.
+  (`ConnectionPermissionRefusalConversationWidget::isSendStep()`, web `isSendStep()`: both count only the operation
+  SEND). The path is also no longer offered where it cannot help: the owner's request skips only the release of the
+  place, so a connection whose own level or the application's ceiling stays below the step (a calendar on READ) gets
+  no "through your own account" offer (`AgentConnectionOperationsService::canOwnerRequestRunStep()`); raising its
+  level is the way out.
+  - **What an owner notices:** for such a step the web widget no longer shows "Once through my own account", the
+    model no longer proposes it, and in a Slack thread without a connection "for the agent" the owner gets no
+    ephemeral offer at all (before, the offer led to a second refusal). The widget's chain still names the
+    connection's level as the stop.
+  - **New text keys** (owner-facing, through `AgentConnectionsService::getOwnerFacingText()`): `ownerRequest.offerStep`;
+    Slack `permissions.slack.ownerRequestOfferStep`, `permissions.slack.ownAccountOnceStepMessage`,
+    `permissions.slack.useAgentConnectionStepButton`, `permissions.slack.useAgentConnectionStepMessage`,
+    `permissions.slack.declinedAgentStepOffer`, `permissions.slack.releaseRequestOnlyOnceStep`,
+    `permissions.slack.dismissedStep`; web (`web/src/i18n-keys.json`) "Yes, do it through my own account (connection
+    %connectionId%), only this once." and "Do it with "%connectionName%" (connection %connectionId%).". A SEND keeps
+    the old keys, so its translation stays. Every other step reads the new key: a host that translated
+    `ownerRequest.offer`, the Slack keys or the web texts shows the English default there until it adds the `…Step`
+    keys. The new keys deliberately do not fall back to the old ones, which say "send".
 - **The own-account offer follows the gate's own answer.** `AgentConnectionOperationsService::canOwnerRequestRunStep()`
   asked the switch (`AgentConnectionsService::isOwnerRequestAllowed()`), not the gate's host hook
   `AgentConnectionsService::mayUseOnOwnerRequest()`, so a host that forbids or narrows the owner's request there still

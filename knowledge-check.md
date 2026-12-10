@@ -1,93 +1,68 @@
-# Knowledge check 1.1.2
+# Knowledge check 1.1.3
 
-Version: 1.1.2
-Since: v1.1.1
+Version: 1.1.3
+Since: v1.1.2
 
 ## Changelog entries
 
-- **Tool arguments reach the tool byte for byte** (`MCPToolExecutorService::hydrateToolRequestDto()`,
-  `MCPToolExecutorService::restoreStringArgumentsAsSent()`, `MCPController::findToolCallArgumentsAsSent()`, the
-  calendar description sanitised at output by `AgentConnectionCalendarEvent::buildDescriptionForProvider()`). —
-  `ddd-module-agents-tools-specialist` › references/schema-and-dtos.md (the hydration without input sanitising, the
-  override path and what it restores, "Arguments arrive byte for byte" with every output guard, the HTTP-MCP mount;
-  completed by this pass: only top-level `string` properties come back on the override path, a header parameter takes
-  the argument of the same name) and SKILL.md (trap line and the routing row "an SVG, HTML, XML or JSX argument
-  arrives emptied (purified)").
-- **`describeStorage` is no longer removed as an injection** (`MCPToolReturnsTrustedContent` on `describeStorage` and
-  `getConversationModel`, the provider rule on `AgentStorageFactsProvider`). — `ddd-module-agents-tools-specialist` ›
-  references/storage-facts.md ("Only the platform's own words"), references/tool-attributes.md (the rule for the
-  trusted mark, the package's trusted tools) and SKILL.md (trap line, routing row "the result of `describeStorage` was
-  removed for security"); `ddd-module-agents-decisions-and-guards-specialist` › references/injection-defence.md (which
-  packages declare trust, the rule for the mark).
-- **Sheets: a formula that fetches from outside the sheet is refused**
-  (`AgentConnectionSheetRange::EXTERNAL_DATA_FORMULA_FUNCTIONS`,
-  `AgentConnectionSheetRange::findExternalDataFormulaFunction()`; found and fixed by this pass). —
-  `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md ("Sheet ranges": `USER_ENTERED`,
-  which functions, the apostrophe, why it differs from Core's `ExcelDocument::writeCellValue()` rule) and SKILL.md (the
-  Agent.Files routing row names the refusal).
+- **A refused calendar entry is no longer offered "to send".** When the owner's own step through his personal connection was refused in a shared place, the ways out the model read asked "Shall I send it through your own account?" for every kind of step (`AgentConnectionOperationsService::buildWaysOutGuidance()`), so the agent offered to "send" a calendar entry. The wording now follows the step: only a SEND (a mail, a chat post) says "send it"; every other step reads "Shall I do it through your own account?" (`AgentConnectionOperationsService::buildOwnerRequestOfferQuestion()`, new owner-facing key `ownerRequest.offerStep`). The Slack cards and the web widget follow the same rule (`ConnectionPermissionRefusalConversationWidget::isSendStep()`, web `isSendStep()`: both count only the operation SEND). The path is also no longer offered where it cannot help: the owner's request skips only the release of the place, so a connection whose own level or the application's ceiling stays below the step (a calendar on READ) gets no "through your own account" offer (`AgentConnectionOperationsService::canOwnerRequestRunStep()`); raising its level is the way out. - **What an owner notices:** for such a step the web widget no longer shows "Once through my own account", the model no longer proposes it, and in a Slack thread without a connection "for the agent" the owner gets no ephemeral offer at all (before, the offer led to a second refusal). The widget's chain still names the connection's level as the stop. - **New text keys** (owner-facing, through `AgentConnectionsService::getOwnerFacingText()`): `ownerRequest.offerStep`; Slack `permissions.slack.ownerRequestOfferStep`, `permissions.slack.ownAccountOnceStepMessage`, `permissions.slack.useAgentConnectionStepButton`, `permissions.slack.useAgentConnectionStepMessage`, `permissions.slack.declinedAgentStepOffer`, `permissions.slack.releaseRequestOnlyOnceStep`, `permissions.slack.dismissedStep`; web (`web/src/i18n-keys.json`) "Yes, do it through my own account (connection %connectionId%), only this once." and "Do it with "%connectionName%" (connection %connectionId%).". A SEND keeps the old keys, so its translation stays. Every other step reads the new key: a host that translated `ownerRequest.offer`, the Slack keys or the web texts shows the English default there until it adds the `…Step` keys. The new keys deliberately do not fall back to the old ones, which say "send". — `ddd-module-agents-tools-specialist` › references/agent-connections.md ("Permissions management": the way out "through your own account", which operations, level and ceiling, the question by kind of step and its keys; "Slack permission cards": every `…Step…` key and the four builders) and SKILL.md (routing row: a calendar entry offered "to send", the `…Step` keys, the missing offer); the agent skill `Agent.Connections` (config/app/AI/Skills/Agent/Connections/Overview.md: ask in the words the refusal gives, no offer when the account stays below the step); the web widget's ConnectionPermissionRefusalConversationWidget.md (the posted message by `operation`; completed by this pass: when the button shows).
+- **The own-account offer follows the gate's own answer.** `AgentConnectionOperationsService::canOwnerRequestRunStep()` asked the switch (`AgentConnectionsService::isOwnerRequestAllowed()`), not the gate's host hook `AgentConnectionsService::mayUseOnOwnerRequest()`, so a host that forbids or narrows the owner's request there still saw the offer, and the request was refused again. It now asks that hook, and it offers nothing in an unattended run (a schedule, an admin task), where the gate refuses the request anyway (found and fixed by this pass). — `ddd-module-agents-tools-specialist` › references/agent-connections.md ("Permissions management": the offer asks `AgentConnectionsService::mayUseOnOwnerRequest()` and offers nothing unattended).
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionCalendarEvent::buildDescriptionForProvider()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionCalendarEvent.php | .claude/skills/ddd-module-agents-tools-specialist/references/schema-and-dtos.md |
-| `AgentConnectionSheetRange::EXTERNAL_DATA_FORMULA_FUNCTIONS` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionSheetRange.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionSheetRange::findExternalDataFormulaFunction()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionSheetRange.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-
-The new executor and controller methods are protected (no public symbol); the references name them all the same.
+| `AgentConnectionChatPermissionCardsService::buildOwnAccountOnceMessage()` | src/Domain/AI/Services/Connections/AgentConnectionChatPermissionCardsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionChatPermissionCardsService::buildUseAgentConnectionButtonLabel()` | src/Domain/AI/Services/Connections/AgentConnectionChatPermissionCardsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionChatPermissionCardsService::buildUseAgentConnectionMessage()` | src/Domain/AI/Services/Connections/AgentConnectionChatPermissionCardsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionOperationsService::buildOwnerRequestOfferQuestion()` | src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `ConnectionPermissionRefusalConversationWidget::isSendStep()` | src/Domain/AI/Entities/Conversations/Widgets/ConnectionPermissionRefusalConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description changed. The tools skill's
-  description stays at 1,021 of 1,024 characters (it routes "DTOs", "storage facts (describeStorage,
-  AgentStorageFactsProvider)", "testing a tool"); the decisions-and-guards skill's at 1,022. The new cases are routed
-  by body rows of the tools skill.
-- References and READMEs updated: schema-and-dtos.md, storage-facts.md, tool-attributes.md, injection-defence.md
-  in the feature commits; completed by this pass: schema-and-dtos.md (the override path restores only top-level
-  `string` / `?string` properties, arrays, nested objects and union types keep the purified value; a header parameter
-  is filled from the argument of the same name, as before, because the arguments are the JSON body the hydration
-  applies last), agent-files-and-connected-drives.md and SKILL.md for the sheet fix. Checked in the code: the claim
-  that the inbound purifier guarded nothing holds (`Datafilter::sanitizeInput('&lt;script&gt;')` answers
-  `<script>`).
-- Security review of the change (sinks a string argument reaches without the inbound purifier):
-  - Guarded at output, unchanged: the mail (headers stripped of line breaks, Subject MIME-encoded, HTML body through
-    `Datafilter::sanitizeHtml()`; SMTP envelope and IMAP strings cleaned and quoted), the mail signature (designed
-    signatures escaped per line, colour and logo address by pattern, foreign HTML sanitised), Slack (every text
-    through `SlackAgentConnectionAdapter::escapeText()` / `escapeTextAsMrkdwn()`, links only http(s) or host paths),
-    the HTML transcript (`htmlspecialchars`, CSP without scripts), the web client (React text; the only raw HTML is
-    highlight.js, KaTeX with `trust: false`, Mermaid `strict` and SVG through DOMPurify; the custom visualization and
-    the signature preview run in sandboxed frames; markdown without raw HTML; links of the kit only http(s); React
-    19 blocks `javascript:` URLs), served drive files (`UntrustedContentHeaders`). No Twig `|raw`, no PDF rendering in
-    the package. SQL takes no argument by concatenation; processes are allowlisted with argument arrays.
-  - The sandbox `shell` command reaches only the runner pods over HTTP (`SandboxRunnerClientService`, transports
-    `direct` and `service`); the host runs no argument in a shell.
-  - The HTTP-MCP mount: only the source of `arguments` changed; the firewall (`^/app/mcp/`, ROLE_USER), the
-    redundant account check and the tool rights are the same lines as in 1.1.1. The new hydration runs only in
-    `MCPToolExecutorService::buildMethodArguments()`; no HTTP endpoint DTO lost its purification.
-  - `describeStorage`: the providers of Agents, AgentSandbox, CloudDrive and AgentBrowser name places as patterns or
-    configuration (zone folders, system folder names of the drive service's settings, the web root folder); no drive,
-    folder or file name. One foreign text remains: CloudDrive's provider quotes the drive service's exception message
-    (up to 200 characters) when its settings cannot be read — the host's own service, low; a follow-up for
-    ddd-clouddrive (state the failure without the message). DesignStudio has no provider.
-  - `getConversationModel`: names come from the message's recorded model and the conversation's override, both set
-    by the platform or checked against the picker list; only an admin operating session may store a model name off
-    the list (free text of an administrator, low).
-  - Found and fixed (separate `fix:` commit): sheet writes use `USER_ENTERED`, so text starting with `=` (also web or
-    mail text the model copies) became a formula; a formula with IMPORTXML, IMAGE and the like could carry the
-    sheet's data out. Refused now before the owner is asked; plain formulas stay (a feature of the tools).
-- Stale knowledge removed: none; no symbol renamed or removed. `message-writes.md` (loop skill) still names the
-  purifier for request bodies of HTTP endpoints, which holds.
-- `ddd-standards`: no token, secret or setting. Foreign input: the change moves markup guarding to the output, as rule
-  7 of `ddd-untrusted-input-specialist` asks; the sheet write is not an export of the server (Core's
-  `ExcelDocument::writeCellValue()` rule) and keeps formulas on purpose, with the exfiltrating functions refused.
+- Skills new or updated, their `description` triggers: no new skill, no description changed (the tools skill's
+  `description` already routes "connection permissions" and "the agent in Slack"). Its body routing row for the
+  permissions management now also names "a refused calendar entry offered "to send"", "the `…Step` text keys" and
+  "through my own account" missing on a refusal.
+- References and READMEs updated: agent-connections.md (feature commit; completed by this pass: the offer follows the
+  gate's host hook and is never made unattended), the agent skill Overview.md (feature commit), the web widget's md
+  (feature commit; completed: the button shows only for a step the request can run). CHANGELOG completed: every new
+  key named (one PHP owner-facing, seven Slack, two web), what an owner notices when the offer is gone, why the new
+  keys do not fall back to the old ones.
+- Checked in the code:
+  - (a) Translations: `AgentConnectionsService::getOwnerFacingText()` is the only owner-facing text hook (default:
+    the English text). A SEND reads the old keys unchanged in the model hint, the Slack cards and the web widget, so
+    a host's translation keeps working there. Every other step reads a `…Step` key and shows the English default until
+    a host adds it; falling back to the old key's translation would bring "send" back for a calendar entry, the bug
+    this release removes, so no fallback (named in the CHANGELOG). The model hint quotes the question in the host's
+    words, the model words its own line. No consuming application overrides the hook or translates these web
+    texts today.
+  - (b) `canOwnerRequestRunStep()` against the gate: under the owner's request the gate's level is
+    `min(the connection's level, findHighestAllowedLevel(), AgentConnectionAccess::getCeiling() = SEND_BY_RULE)`
+    (`AgentConnectionsService::getEffectiveLevel()`), so "own level and application ceiling reach the step" is exact:
+    no path that works is hidden (a place limit, the personal cap in a space and "only for me" are all lifted by the
+    request). Defects found and fixed (separate `fix:` commit, tests): the method asked the switch
+    (`isOwnerRequestAllowed()`) where the gate asks the host hook `mayUseOnOwnerRequest()` (a host that forbids or
+    narrows it got an offer the gate refused), and it offered the path in an unattended run, which
+    `runOwnerRequestedStep()` always refuses. Left situational, refused by the gate with its own reason: the owner on
+    the phone line or without a direct-message card (`findReasonWithoutOwnerClickCard()`), a read-only drive place
+    (`requirePlaceAllowsWrites()`).
+  - (c) `ConnectionPermissionRefusalConversationWidget::isSendStep()` (`operation === AgentConnectionAction::OPERATION_SEND`,
+    'SEND') and web `isSendStep()` (`operation === "SEND"`, the payload's trimmed `operation`) agree; the widget row
+    carried `operation` already in 1.1.2, a row without it is worded neutrally on both sides; the model hint uses the
+    same test. CHAT steps never get a refusal widget (`showPermissionRefusal()`).
+  - (d) Removing the offer for a connection below the step is a change an owner notices (the web button, the model's
+    question and, in a Slack thread without a connection "for the agent", the whole ephemeral offer disappear); it
+    only removes a path that ended in a second refusal. Named in the CHANGELOG.
+- Stale knowledge removed: none; no symbol renamed or removed. `buildOwnerRequestOfferText()` takes an optional
+  widget (no argument keeps "send it"), so callers of 1.1.2 still compile.
+- `ddd-standards`: no token, secret, setting or foreign input in the diff.
 - Public repository: the diff names no application, person or local path.
 - Trigger questions (a fresh session picks the right skill):
-  - "Our tool `writeWorkspaceFile` writes an SVG with 0 bytes, the shell heredoc loses its HTML body. Why?" →
-    `ddd-module-agents-tools-specialist` (schema-and-dtos.md, "Arguments arrive byte for byte").
-  - "My own MCP tool prints an argument as HTML in a mail or a calendar event. Who sanitises it now?" →
-    `ddd-module-agents-tools-specialist` (schema-and-dtos.md: the tool, at output, with `Datafilter::sanitizeHtml()`).
-  - "The agent's answer about where it keeps files was removed for security. What is wrong?" →
-    `ddd-module-agents-tools-specialist` (storage-facts.md) or `ddd-module-agents-decisions-and-guards-specialist`
-    (injection-defence.md, the trusted mark).
-  - "appendSheetRows refuses a row with `=IMAGE(…)`. Why, and how do I write it as text?" →
-    `ddd-module-agents-tools-specialist` (agent-files-and-connected-drives.md, "Sheet ranges").
+  - "The agent asked me 'Shall I send it through your own account?' for a calendar entry in our team space. Where is
+    that worded, and which keys do I translate?" → `ddd-module-agents-tools-specialist` (agent-connections.md,
+    "Permissions management" and "Slack permission cards").
+  - "Why does the refusal no longer show 'Once through my own account' for my calendar on READ?" →
+    `ddd-module-agents-tools-specialist` (agent-connections.md: the request skips only the release; raise the level).
+  - "We forbid the owner's request in our subclass of `mayUseOnOwnerRequest()`, but the agent still offers it." →
+    `ddd-module-agents-tools-specialist` (agent-connections.md: the offer asks that hook since 1.1.3).
