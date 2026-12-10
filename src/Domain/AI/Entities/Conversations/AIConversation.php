@@ -3612,13 +3612,24 @@ class AIConversation extends Entity
     public const int CONTEXT_RETENTION_DEFAULT_TOOL_RESULT_TOKEN_BUDGET = 24000;
 
     /**
+     * The running turn's high-water mark in tool-result budgets (default 3 × 24k = 72k tokens of seen results). Chosen
+     * on the long import turns of a host (Responses API, 60–110 calls each): 3 budgets give one batch per run and a
+     * simulated cached share of 92–94 % (today's sliding budget: 21–48 %; no in-turn bound: 93–95 % with up to 40k
+     * more input per call); 2 budgets gave 1–3 batches (89–93 %); 4 budgets gave 0–1 batches with the largest input.
+     */
+    public const int RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS = 3;
+
+    /** The running turn's low-water mark in tool-result budgets (default 1 × 24k): a batch keeps that much */
+    public const int RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS = 1;
+
+    /**
      * The index from which tool RESULTS are kept VERBATIM on the wire; a result on a message BELOW it
      * is stubbed by the egress. TWO combined caps over the passed (bounded) tail, ONE early-break reverse pass, O(1)/msg:
      *  (a) TURN window — keep results from the last `keepToolResultsRecentTurns` turns (a turn = a user-initiator
      *      message); anchored to turns → cache-stable within a turn, batched across turns.
      *  (b) TOKEN budget — within that, keep the newest results of the EARLIER turns until Σ `toolResultChars`/4
-     *      reaches `toolResultTokenBudget` (always keep ≥ the single newest result); the results of the running turn
-     *      are never budgeted, so the budget too moves only at a turn change.
+     *      reaches `toolResultTokenBudget` (always keep ≥ the single newest result); the budget moves only at a turn
+     *      change. The running turn has its own BATCH bound (high-water / low-water, {@see resolveToolResultRetention()}).
      * A result is kept iff within BOTH → boundary = max of the two cap indices. The token side reads the STORED
      * {@see AIConversationMessage::$toolResultChars} (chars/4 — NEVER the GPT-3 tokenizer; ephemeral fallback mb_strlen).
      * `PHP_INT_MIN` = keep all (feature off / neither cap hit). Pure over the given messages + the resolved
@@ -3645,10 +3656,18 @@ class AIConversation extends Entity
      * The budget walks only the results BEFORE the newest turn initiator ({@see AIConversationMessages::isTurnInitiatorMessage()},
      * the start the image retention moves at too): a result of the running turn is neither stubbed by the budget nor
      * counted against it. Every call of a turn therefore renders the same history up to the running turn, and the
-     * prompt cache holds. Measured before (a 150-step import turn on the Responses API): once the turn's results
+     * prompt cache holds. Measured before (a 110-call import turn on the Responses API): once the turn's results
      * passed the budget, every new result stubbed an older one of the same turn, the history changed far before every
-     * cache marker, and 40 of 110 calls read only the base prompt (89 % of the run's uncached input). The running turn
-     * is bounded by compaction; the budget applies to it at the next turn change, once.
+     * cache marker, and 40 of 110 calls read only the base prompt (89 % of the run's uncached input).
+     *
+     * The running turn is bounded BY BATCH, not by compaction (compaction never covers the unfinished turn, a chunked
+     * turn and a delegation child are one turn): the seen results of the running turn (the unseen floor and the
+     * exemption above hold here too) are summed in order; when the sum passes the high-water mark
+     * (`runningTurnToolResultHighWaterTokens`, default {@see RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS} budgets), the
+     * oldest of them are stubbed in one step until the rest fits the low-water mark
+     * (`runningTurnToolResultLowWaterTokens`, default {@see RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS} budget; the
+     * newest always stays). The walk runs forward over the rows, so every call reaches the same batches: the stubbed set
+     * changes only at a crossing, one cache miss per batch instead of one per result.
      *
      * @param AIConversationMessage[] $tailMessages index-sorted ascending (the AgentModelInput's messages)
      */
@@ -3762,7 +3781,56 @@ class AIConversation extends Entity
                 $stubbedIndexes[$stubbedIndex] = true;
             }
         }
+        if ($tokenBudget >= 1) {
+            $highWaterTokens = $settings?->runningTurnToolResultHighWaterTokens ?? $tokenBudget * self::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS;
+            $lowWaterTokens = min($settings?->runningTurnToolResultLowWaterTokens ?? $tokenBudget * self::RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS, $highWaterTokens);
+            foreach (static::findRunningTurnBatchStubbedIndexes($tailMessages, $runningTurnStartPosition, $unseenFloor, $highWaterTokens, $lowWaterTokens) as $stubbedIndex) {
+                $stubbedIndexes[$stubbedIndex] = true;
+            }
+        }
         return new ToolResultRetention($fromIndex, $stubbedIndexes);
+    }
+
+    /**
+     * The batch bound of the running turn (see {@see resolveToolResultRetention()}): walks the seen results of the
+     * running turn OLDEST FIRST and, each time their kept sum passes `$highWaterTokens`, stubs the oldest kept ones in
+     * one step until the rest fits `$lowWaterTokens` (the newest always stays). Forward and pure over the rows: a later
+     * call walks the same results in the same order and reaches the same batches, plus at most a new one.
+     *
+     * @param AIConversationMessage[] $tailMessages index-sorted ascending
+     * @return int[] The message indexes the batches stubbed
+     */
+    protected static function findRunningTurnBatchStubbedIndexes(array $tailMessages, int $runningTurnStartPosition, int $unseenFloor, int $highWaterTokens, int $lowWaterTokens): array
+    {
+        $tailMessages = array_values($tailMessages);
+        $keptResultChars = [];
+        $keptChars = 0;
+        $stubbedIndexes = [];
+        for ($position = $runningTurnStartPosition; $position < count($tailMessages); $position++) {
+            $message = $tailMessages[$position];
+            $messageIndex = $message->indexInConversation ?? PHP_INT_MAX;
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($messageIndex >= $unseenFloor || $message->messageType !== AIConversationMessage::MESSAGE_TOOL_CALL
+                || $toolCall === null || $toolCall->result === null || $toolCall->result === ''
+                || MCPToolAttributeCatalog::hasAttributeOnToolName((string)($toolCall->name ?? ''), MCPToolResultIsNeverStubbedByTheBudget::class)
+            ) {
+                continue;
+            }
+            $resultChars = $message->toolResultChars ?? mb_strlen($toolCall->result);
+            $keptResultChars[$messageIndex] = $resultChars;
+            $keptChars += $resultChars;
+            if ((int)($keptChars / 4) <= $highWaterTokens) {
+                continue;
+            }
+            // the crossing: one batch down to the low-water mark
+            while (count($keptResultChars) > 1 && (int)($keptChars / 4) > $lowWaterTokens) {
+                $oldestIndex = array_key_first($keptResultChars);
+                $keptChars -= $keptResultChars[$oldestIndex];
+                unset($keptResultChars[$oldestIndex]);
+                $stubbedIndexes[] = $oldestIndex;
+            }
+        }
+        return $stubbedIndexes;
     }
 
     /**

@@ -300,35 +300,99 @@ class ToolDeclarationsReadByTheLoopTest extends UnitTestCase
         self::assertLessThanOrEqual(1, $toolResultRetention->fromIndex);
     }
 
-    public function testTheBudgetNeverStubsAResultOfTheRunningTurn(): void
+    public function testALongTurnIsBoundedByBatchAndKeepsItsHistoryBetweenTwoBatches(): void
+    {
+        $conversation = $this->buildConversationWithBudget(1500); // high-water 4,500 tokens, low-water 1,500
+        $tailMessages = [$this->textMessage(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'import the sponsors')];
+        $this->assertTheRunningTurnIsBoundedByBatch($conversation, $tailMessages, 1);
+    }
+
+    public function testADelegationChildWithoutAnOwnerMessageIsBoundedByBatchToo(): void
+    {
+        $conversation = $this->buildConversationWithBudget(1500);
+        // a child runs one turn from its seed; no owner row, the whole tail is the running turn
+        $seed = $this->textMessage(0, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, 'Task from the parent: read the sponsor pages.');
+        $this->assertTheRunningTurnIsBoundedByBatch($conversation, [$seed], 1);
+    }
+
+    public function testABatchNeverStubsAnUnseenResultOrADeclaringToolsResult(): void
+    {
+        $conversation = $this->buildConversationWithBudget(1500);
+        $tailMessages = [$this->textMessage(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'compare the pages')];
+        $pageRead = $this->toolCallMessage(1, 'probePageRead', str_repeat('p', 40000));
+        $pageRead->inputTokens = 100;
+        $tailMessages[] = $pageRead;
+        for ($indexInConversation = 2; $indexInConversation <= 7; $indexInConversation++) {
+            $resultRow = $this->toolCallMessage($indexInConversation, 'probeRecordChange', str_repeat('r', 4000));
+            $resultRow->inputTokens = 100;
+            $tailMessages[] = $resultRow;
+        }
+        // the newest step's result is unseen: its own stamped row is the seen marker of a prose-less step
+        $stubbedIndexes = array_keys($conversation->resolveToolResultRetention($tailMessages)->stubbedIndexes);
+
+        self::assertNotContains(1, $stubbedIndexes, 'the declared page read is never stubbed and never counted');
+        self::assertNotContains(7, $stubbedIndexes, 'the unseen result rides in full');
+        self::assertNotSame([], $stubbedIndexes, 'six seen results of 1,000 tokens pass the high-water mark of 4,500');
+    }
+
+    public function testTheBatchMarksAreSettingsOfTheConversation(): void
+    {
+        $conversation = $this->buildConversationWithBudget(1500);
+        $conversation->contextRetentionSettings->runningTurnToolResultHighWaterTokens = 100000;
+        $tailMessages = [$this->textMessage(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'import the sponsors')];
+        for ($indexInConversation = 1; $indexInConversation <= 12; $indexInConversation++) {
+            $resultRow = $this->toolCallMessage($indexInConversation, 'probeRecordChange', str_repeat('r', 4000));
+            $resultRow->inputTokens = 100;
+            $tailMessages[] = $resultRow;
+        }
+        self::assertSame([], $conversation->resolveToolResultRetention($tailMessages)->stubbedIndexes, 'below a raised high-water mark nothing is stubbed');
+    }
+
+    /**
+     * Twenty calls of one turn, one result of 1,000 tokens each: the seen results of the running turn never pass the
+     * high-water mark, the stubbed set only grows, and it changes only at a batch; every call between two batches
+     * renders the same history (the same stubbed set) up to its new result.
+     *
+     * @param AIConversationMessage[] $tailMessages the rows before the first result
+     */
+    protected function assertTheRunningTurnIsBoundedByBatch(AIConversation $conversation, array $tailMessages, int $firstResultIndex): void
+    {
+        $previousStubbedIndexes = [];
+        $batchCount = 0;
+        for ($indexInConversation = $firstResultIndex; $indexInConversation < $firstResultIndex + 20; $indexInConversation++) {
+            $resultRow = $this->toolCallMessage($indexInConversation, 'probeRecordChange', str_repeat('r', 4000));
+            $resultRow->inputTokens = 100;
+            $tailMessages[] = $resultRow;
+            $stubbedIndexes = array_keys($conversation->resolveToolResultRetention($tailMessages)->stubbedIndexes);
+            sort($stubbedIndexes);
+
+            self::assertSame([], array_diff($previousStubbedIndexes, $stubbedIndexes), 'a stubbed result stays stubbed');
+            if ($stubbedIndexes !== $previousStubbedIndexes) {
+                $batchCount++;
+                self::assertGreaterThanOrEqual(3, count($stubbedIndexes) - count($previousStubbedIndexes), 'a batch stubs several results at once, never one per call');
+            }
+            $seenKeptTokens = 0;
+            foreach ($tailMessages as $tailMessage) {
+                $index = $tailMessage->indexInConversation;
+                if ($tailMessage->messageType === AIConversationMessage::MESSAGE_TOOL_CALL && $index < $indexInConversation && !in_array($index, $stubbedIndexes, true)) {
+                    $seenKeptTokens += 1000;
+                }
+            }
+            self::assertLessThanOrEqual(4500, $seenKeptTokens, 'call ' . $indexInConversation . ' stays under the high-water mark');
+            $previousStubbedIndexes = $stubbedIndexes;
+        }
+        self::assertSame(4, $batchCount, 'twenty results of 1,000 tokens, high-water 4,500, low-water 1,500: a batch every fourth call');
+    }
+
+    protected function buildConversationWithBudget(int $toolResultTokenBudget): AIConversation
     {
         $conversation = (new ReflectionClass(AIConversation::class))->newInstanceWithoutConstructor();
         $contextRetentionSettings = new ContextRetentionSettings();
         $contextRetentionSettings->enabled = true;
         $contextRetentionSettings->keepToolResultsRecentTurns = 2;
-        $contextRetentionSettings->toolResultTokenBudget = 1500;
+        $contextRetentionSettings->toolResultTokenBudget = $toolResultTokenBudget;
         $conversation->contextRetentionSettings = $contextRetentionSettings;
-        $resultOf4000Characters = str_repeat('r', 4000);
-        $tailMessages = [$this->textMessage(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'import the seven sponsors')];
-        // every call of the turn: one more result, far above the budget, and every earlier call already saw the older ones
-        for ($indexInConversation = 1; $indexInConversation <= 6; $indexInConversation++) {
-            $resultRow = $this->toolCallMessage($indexInConversation, 'probeRecordChange', $resultOf4000Characters);
-            $resultRow->inputTokens = 100;
-            $tailMessages[] = $resultRow;
-            $toolResultRetention = $conversation->resolveToolResultRetention($tailMessages);
-            self::assertSame(PHP_INT_MIN, $toolResultRetention->fromIndex, 'no result of the running turn is stubbed (call ' . $indexInConversation . ')');
-            self::assertSame([], $toolResultRetention->stubbedIndexes);
-        }
-
-        // the next turn: the budget applies to the finished turn once, and stays put for every call of the new turn
-        $tailMessages[] = $this->textMessage(7, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, 'Seven sponsors are in.');
-        $tailMessages[] = $this->textMessage(8, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'now the logos');
-        $atTheTurnChange = $conversation->resolveToolResultRetention($tailMessages);
-        self::assertSame(6, $atTheTurnChange->fromIndex, 'only the newest result of the finished turn fits the budget');
-        $nextCallRow = $this->toolCallMessage(9, 'probeRecordChange', $resultOf4000Characters);
-        $nextCallRow->inputTokens = 100;
-        $tailMessages[] = $nextCallRow;
-        self::assertSame(6, $conversation->resolveToolResultRetention($tailMessages)->fromIndex, 'the boundary does not move inside the new turn');
+        return $conversation;
     }
 
     public function testACallOfADeclaringToolHasNoActivityLine(): void

@@ -320,7 +320,7 @@ class AIConversationPurposesService extends Service
                 'keepToolResultsRecentTurns', 'toolResultTokenBudget', 'unloadToolAfterUnusedTokens',
                 'unloadToolAfterUnusedTurns', 'unloadSkillAfterUnusedTokens', 'unloadSkillAfterUnusedTurns',
                 'referenceResidentTokens', 'pressureBudgetTokens', 'hardCapTokens', 'minResidencyTurns',
-                'maxToolCallImagesOnWire',
+                'maxToolCallImagesOnWire', 'runningTurnToolResultHighWaterTokens', 'runningTurnToolResultLowWaterTokens',
             ] as $intKey) {
                 if (array_key_exists($intKey, $contextRetention)) {
                     $contextRetentionSettings->{$intKey} = (int)$contextRetention[$intKey];

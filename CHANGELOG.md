@@ -8,7 +8,17 @@
   `toolResultTokenBudget` stubbed an older result of the same turn on almost every call: the history changed far behind
   every cache marker and those calls read only the base prompt (measured on a 110-call import turn on the Responses
   API: 40 calls at 9 % cached, 89 % of the run's uncached input). The turn window, the unseen floor and the exemption
-  of `MCPToolResultIsNeverStubbedByTheBudget` are unchanged; compaction bounds the running turn.
+  of `MCPToolResultIsNeverStubbedByTheBudget` are unchanged.
+- feat(context): the running turn is bounded by batch. Compaction never covers the unfinished turn (a chunked turn and
+  a delegation child are one turn), so the seen results of the running turn have their own bound: when their sum
+  (`toolResultChars` / 4, without the exempt results) passes the high-water mark, their oldest results are stubbed in
+  one step until the rest fits the low-water mark; the newest always stays, an unseen result is never stubbed. The walk
+  runs forward over the rows, so every call reaches the same batches: one cache miss per batch, not per result. New
+  settings `ContextRetentionSettings::$runningTurnToolResultHighWaterTokens` / `$runningTurnToolResultLowWaterTokens`
+  (also in a purpose's `contextRetention:` map); defaults 3 × and 1 × `toolResultTokenBudget`
+  (`AIConversation::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS`, `RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS`): on
+  four long import turns (56–95 calls) one batch at most per run, a simulated cached share of 92–94 % against
+  21–48 % with the sliding budget. Results of `MCPToolResultIsNeverStubbedByTheBudget` tools stay outside the bound.
 - fix(wire): the previous call's cache marker on the Responses API follows the newest row a model call stamped with its
   usage (`ArgusAIAgentConversation::$previousCallsStampedRowWirePosition`), with the newest assistant entry as the
   fallback. After a discarded step (a task-plan bounce, a stall) the stamped row is the signal row; the marker before

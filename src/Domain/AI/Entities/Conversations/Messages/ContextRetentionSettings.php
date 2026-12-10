@@ -189,6 +189,23 @@ class ContextRetentionSettings extends ValueObject
     public ?int $toolResultTokenBudget = null;
 
     /**
+     * @var int|null The running turn's batch bound, high-water mark IN TOKENS (Σ `toolResultChars` / 4 of the results
+     * of the running turn the model has seen, without the results of tools that declare
+     * `MCPToolResultIsNeverStubbedByTheBudget`): when they pass it, their older results are stubbed IN ONE STEP down to
+     * {@see $runningTurnToolResultLowWaterTokens}. The point stays put until the next crossing, so the history changes
+     * once per batch, not per result. Null = {@see AIConversation::RUNNING_TURN_TOOL_RESULT_HIGH_WATER_BUDGETS} times
+     * the tool-result budget.
+     */
+    public ?int $runningTurnToolResultHighWaterTokens = null;
+
+    /**
+     * @var int|null The running turn's batch bound, low-water mark IN TOKENS: a batch keeps the newest seen results of
+     * the running turn whose sum fits it (always at least the newest). Null =
+     * {@see AIConversation::RUNNING_TURN_TOOL_RESULT_LOW_WATER_BUDGETS} times the tool-result budget.
+     */
+    public ?int $runningTurnToolResultLowWaterTokens = null;
+
+    /**
      * @var int|null The hard ceiling on how many tool-call IMAGES ride on ONE model call's wire: the loop
      * keeps the newest image-bearing tool results whole until their pictures reach N, so a multi-step browser turn does
      * not stack every viewport it ever captured (≈1.1k tokens each). The unit is PICTURES, not results (a result with
