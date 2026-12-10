@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.4
 
 - **A tool call the model echoed as text no longer reaches the owner.** A model sometimes wrote a call as visible text
   (`{"name":"<tool>","arguments":{…}}`, followed by its own commentary) and made the same call for real in the same
