@@ -47,7 +47,11 @@ request DTO it fills normally. The placeholder rule below runs for request DTOs 
   a missing required property is a 400, `Content-Language`, validation at depth 1) WITHOUT its input sanitising. A
   DTO whose class overrides `setPropertiesFromRequest()` (`DtoQueryOptionsTrait`, a host's own step) keeps its
   override: hydrated by it, then each string property the arguments set gets its value as sent back and the DTO is
-  validated again (`MCPToolExecutorService::restoreStringArgumentsAsSent()`). A
+  validated again (`MCPToolExecutorService::restoreStringArgumentsAsSent()`). Only top-level properties declared
+  `string` / `?string` come back as sent; an array, a nested object or a union-typed property of such a DTO keeps the
+  framework's purified value (safe, but SVG or HTML inside it arrives mangled: keep markup arguments in a plain string
+  property). A header parameter is filled from the argument of the same name, also where the HTTP request around the
+  call carries that header: the arguments are the call's JSON body, which the hydration applies last, as before. A
   property declared `in: PATH` therefore fills over MCP too — reuse the controller's own request DTO instead of writing a second one.
   A focused DTO for the tool is justified in two cases only, each named in its docblock: a **whole-entity write
   body** (the controller's DTO carries the whole entity — whitelist the fields the agent may edit, map them onto the
