@@ -155,7 +155,8 @@ packages (the lint checks it).
 ## The discovery modes
 
 `SubSkillToolDiscovery::resolveMode()` reads the setting `AI.agentSkills.subSkillToolDiscovery`
-(`config/app/AI/agentSkills.php`; `SubSkillToolDiscovery::SETTING`). Unset or unknown = `hierarchy`, the design above.
+(`config/app/AI/agentSkills.php`; `SubSkillToolDiscovery::SETTING`), any case and surrounding blanks accepted
+(`SubSkillToolDiscovery::canonicalMode()`). Unset or unknown = `hierarchy`, the design above.
 An evaluation run compares the modes with `--sub-skill-tool-discovery` (`SubSkillToolDiscovery::setModeOfThisProcess()`,
 passed on to the run's child processes). The other values (`off`, `catalogIndex`,
 `loadTool`, `loadToolByName`, `both`) are measurement arms that list sub-skills or their tools in the catalog or in

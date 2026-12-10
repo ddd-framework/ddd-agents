@@ -67,7 +67,9 @@ settings:
   and `messages` (the Anthropic Messages API) for an Anthropic model, both over the direct OpenRouter egress only; a
   catalog value the egress cannot serve (the LiteLLM proxy) is Chat Completions as well.
   `RunSettings::AGENT_WIRE_API_RESPONSES_SERVER_STATE` is a test arm (OpenAI keeps the state,
-  `AgentResponsesServerStateChain`) and never a catalog value.
+  `AgentResponsesServerStateChain`) and never a catalog value. It calls OpenAI directly with the key in
+  `AI_OPENAI_API_KEY` (`ArgusAIAgentConversation::OPENAI_DIRECT_API_KEY_ENV_NAME`, the one name of every direct OpenAI
+  caller) and fails loud without it.
 - **Skill-loading strategy.** `systemPromptSwap` (a load changes the catalog lines of the loaded skills in the
   SKILL_CATALOG segment, the LOADED_SKILLS segment and the top-level tools) or `conversationAppend` (Responses and
   Messages, `RunSettings::isAppendOnlyCapableAgentWireApi()`).

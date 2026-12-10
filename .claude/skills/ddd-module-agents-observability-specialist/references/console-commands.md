@@ -1190,8 +1190,10 @@ every call), `--agent-wire-api`, `--previous-reasoning-carry-over`, `--previous-
 `--previous-reasoning-kept-tokens-at-cut` (0 or more), `--previous-reasoning-kept-steps-at-cut` (a positive count),
 `--previous-reasoning-headroom-tokens-after-cut` (0 or more),
 `--skill-loading-strategy`, `--rebuild-epoch-on-situation-change` (`on`/`off`), `--state-change-delivery`,
-`--unload-granularity` (`skill`/`tool`, set on each conversation), `--sub-skill-tool-discovery`
-(`SubSkillToolDiscovery::MODES`, for the whole process: `applyProcessWideEvalArms()`; default the setting
+`--unload-granularity` (`AgentEvalArmOptionsTrait::ARM_UNLOAD_GRANULARITY`; `skill`/`tool`, set on each conversation
+through `AgentEvalArms::$unloadGranularity`; default the setting `AI.contextRetention.unloadGranularity`),
+`--sub-skill-tool-discovery` (`AgentEvalArmOptionsTrait::ARM_SUB_SKILL_TOOL_DISCOVERY`;
+`SubSkillToolDiscovery::MODES`, for the whole process: `applyProcessWideEvalArms()`; default the setting
 `AI.agentSkills.subSkillToolDiscovery`); and the flag `--store-snapshot`. Not passed, `default` or `inherit` = the
 platform default. `resolveEvalArmOptions()` refuses any other value; `buildEvalArms()` builds the `AgentEvalArms` every
 conversation of the run is created with; `buildEvalArmArguments()` hands them to a child. The decision sites need a

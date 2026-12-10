@@ -1,99 +1,88 @@
-# Knowledge check 0.49.0
+# Knowledge check 1.0.0
 
-Version: 0.49.0
-Since: v0.48.1
+Version: 1.0.0
+Since: v0.49.0
 
 ## Changelog entries
 
-- feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`, `AgentEvalCase::KEY_DRIFT`,
-  `AgentEvalCase::getDriftCheck()`), run once per case run before the `restore` block and the agent
-  (`AgentEvalRunnerService::checkDriftOfCase()`, `AgentEvalRunOptions::$driftCheckedWorkspaceKey`,
-  `AgentEvalHarnessToolCall::STEP_DRIFT`); a drifted source → not applicable `sourceDrifted`
-  (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`, `AgentEvalNotApplicableReason::SOURCE_DRIFTED_PREFIX`,
-  `AgentEvalNotApplicableReason::buildSourceDriftedReason()`, `AgentEvalNotApplicableReason::isSourceDrift()`, run
-  line `SKIP`); an error answer or no verdict → precondition not established; a throwing check → `ERROR` row
-  (`AgentEvalPreconditionNotEstablishedException::forSourceDrift()`, `AgentEvalPreconditionNotEstablishedException::isSourceDrift()`,
-  `AgentEvalPreconditionNotEstablishedException::buildNotApplicableReason()`). —
-  `ddd-module-agents-observability-specialist` › references/evaluation-fixtures.md: case key table (row `drift`),
-  section "The drift check" (answer table incl. the throwing row, the exception's API, eval-selection runs no check).
-- feat(evals): harness-only tool packages (`AgentEvalHarnessPackagesProvider`, tag
-  `ai.agent_eval_harness_packages_provider`; `AgentEvalHarnessPackagesService`;
-  `AgentEvalRunnerService::getHarnessPackageClasses()` adds them to every skill's packages, the restore bracket and the
-  state check use it). — evaluation-fixtures.md "The drift check" (last paragraph: never bind such a package to a skill;
-  a host without a provider reaches every skill's packages only), "The state check after the run" (packages sentence),
-  "Full class names".
+- **Renamed env variables** (`AI_AGENT_CONNECTIONS_*`, `AI_OPENAI_API_KEY`, `DEV_AI_AGENT_TRACE_ENABLED`,
+  `DEV_AI_AGENT_EGRESS`, `APP_PUBLIC_URL`; `renames.json` kind `envVar`, `vendor/bin/ddd-renames`). —
+  `ddd-module-agents-specialist` › references/installation.md (env table, host steps) and references/config-map.md
+  ("Environment variables"); `ddd-module-agents-tools-specialist` › references/agent-connections.md ("Committed values
+  instead of env": every secret by its new name, the carried-over encryption key); README.md; CHANGELOG host steps.
+  `PUBLIC_URL` → `APP_PUBLIC_URL` is Core's rename (Core's `renames.json`), not repeated here.
+- **OpenAI: one key name** (`ArgusAIAgentConversation::OPENAI_DIRECT_API_KEY_ENV_NAME`,
+  `OpenAILiveVoiceProviderAdapter::DEFAULT_API_KEY_ENVIRONMENT_VARIABLE`, the voice env name stays a setting). —
+  `ddd-module-agents-voice-specialist` › references/adopting-voice.md (step 1 and the key table row
+  `provider.openAiLive.apiKeyEnvironmentVariable`); `ddd-module-agents-context-specialist` ›
+  references/prompt-cache-and-stable-prefix.md (the server-state test arm calls OpenAI directly with `AI_OPENAI_API_KEY`);
+  installation.md (provider key row).
+- **Developer switches** (`DEV_AI_AGENT_TRACE_ENABLED`, `DEV_AI_AGENT_EGRESS`, `AgentEnvironmentVariables`, read raw from
+  the process). — config-map.md "Environment variables" and `agentEgress.php` (`liteLlmEndpoint`);
+  `ddd-module-agents-observability-specialist` › SKILL.md, references/debugging-a-turn.md,
+  references/trace-and-turn-events.md.
+- **Settings only, env overrides gone** (`AI.contextRetention.unloadGranularity`, `AI.agentSkills.subSkillToolDiscovery`,
+  `SubSkillToolDiscovery::SETTING`, eval arms `--unload-granularity` / `--sub-skill-tool-discovery`,
+  `SubSkillToolDiscovery::setModeOfThisProcess()`, `AgentEvalArmOptionsTrait::applyProcessWideEvalArms()`). —
+  config-map.md (`agentSkills.php` row, "Environment variables" last paragraph); `ddd-module-agents-skills-and-purposes-specialist`
+  › references/hierarchy-and-loading.md "The discovery modes"; `ddd-module-agents-context-specialist` › SKILL.md and
+  references/skill-and-tool-eviction.md (`unloadGranularity` row); observability › references/console-commands.md (the
+  shared eval arms: both arm constants, `AgentEvalArms::$unloadGranularity`).
+- **Removed: the per-application env names** (`furtherEnvironmentVariableNames`, `getFurtherEnvironmentVariableName()`,
+  `getNamesInReadOrder()`, the env constants). — no doc names them any more (checked over `.claude/`, README.md,
+  AGENTS.md, src/, config/, web/, examples/, tests/); config-map.md says every other value is a setting.
+- **AgentConnections settings that lived in the env** (`adapters.GOOGLE.clientId`, `nonProductionAllowedRecipients`,
+  `AgentConnectionsConfiguration::DEFAULT_CREDENTIALS_KEY_ENVIRONMENT_VARIABLE` /
+  `DEFAULT_PUBLIC_BASE_URL_ENVIRONMENT_VARIABLE`). — agent-connections.md "Committed values instead of env"; the shipped
+  `config/app/AI/agentConnections.php` comments.
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentEvalCase::KEY_DRIFT` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalCase::getDriftCheck()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalDriftCheck` | src/Domain/AI/Entities/Evals/AgentEvalDriftCheck.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalHarnessPackagesProvider` | src/Domain/AI/Services/Eval/AgentEvalHarnessPackagesProvider.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalHarnessPackagesService` | src/Domain/AI/Services/Eval/AgentEvalHarnessPackagesService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalHarnessToolCall::STEP_DRIFT` | src/Domain/AI/Entities/Evals/AgentEvalHarnessToolCall.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::SOURCE_DRIFTED_PREFIX` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::buildSourceDriftedReason()` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::isSourceDrift()` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalPreconditionNotEstablishedException::buildNotApplicableReason()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalPreconditionNotEstablishedException::forSourceDrift()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalPreconditionNotEstablishedException::isSourceDrift()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunOptions::$driftCheckedWorkspaceKey` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunnerService::checkDriftOfCase()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentConnectionsConfiguration::DEFAULT_CREDENTIALS_KEY_ENVIRONMENT_VARIABLE` | src/Domain/AI/Entities/Connections/AgentConnectionsConfiguration.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionsConfiguration::DEFAULT_PUBLIC_BASE_URL_ENVIRONMENT_VARIABLE` | src/Domain/AI/Entities/Connections/AgentConnectionsConfiguration.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentEvalArmOptionsTrait::ARM_SUB_SKILL_TOOL_DISCOVERY` | src/Symfony/Commands/Agents/AgentEvalArmOptionsTrait.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `AgentEvalArmOptionsTrait::ARM_UNLOAD_GRANULARITY` | src/Symfony/Commands/Agents/AgentEvalArmOptionsTrait.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `AgentEvalArms::$unloadGranularity` | src/Domain/AI/Entities/Evals/AgentEvalArms.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `ArgusAIAgentConversation::OPENAI_DIRECT_API_KEY_ENV_NAME` | src/Domain/AI/Repo/Argus/Conversations/ArgusAIAgentConversation.php | .claude/skills/ddd-module-agents-context-specialist/references/prompt-cache-and-stable-prefix.md |
+| `SubSkillToolDiscovery::MODES` | src/Domain/AI/Entities/Conversations/Agent/SubSkillToolDiscovery.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `SubSkillToolDiscovery::SETTING` | src/Domain/AI/Entities/Conversations/Agent/SubSkillToolDiscovery.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md |
+| `SubSkillToolDiscovery::canonicalMode()` | src/Domain/AI/Entities/Conversations/Agent/SubSkillToolDiscovery.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md |
+| `SubSkillToolDiscovery::setModeOfThisProcess()` | src/Domain/AI/Entities/Conversations/Agent/SubSkillToolDiscovery.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change;
-  `ddd-module-agents-observability-specialist` already routes "eval fixtures (case keys, expect)" and "an eval case is
-  written or run".
-- References and READMEs updated: evaluation-fixtures.md — section "The drift check" now names every new public
-  symbol, both eval-tools flavors and their entry points, the once-per-run guard, the run line `restore drift …`, a
-  fourth answer row (a throwing check is an `ERROR` row, not a skip), that eval-selection runs no drift check, and that
-  the agent is offered only skill-bound packages (never bind a harness package to a skill; a host without a provider
-  behaves as before). "The state check after the run" names the harness-only packages beside every skill's packages.
-- Stale knowledge removed: the state-check sentence "every tool package of every skill, as for `restore`" (now plus
-  the harness-only packages); the CHANGELOG's "a check that fails … is a precondition not established" split into an
-  error answer (N/A) and a throwing check (ERROR). The misplaced docblock of `AgentEvalCase::getRestore()` (it sat above
-  the new `getDriftCheck()`) is moved back. No package links to the replaced text.
-- `ddd-standards`: no token, link, secret, env variable or setting; the drift URL is a case argument handed to the
-  module's tool (the fetch itself is the module's, behind `GuardedHttpFetchService` there).
-- Trigger questions:
-  - "An eval-tools case measured on a live team page fails because the page now has more pictures; how do I make such a
-    change skip the case instead of failing it?" → `ddd-module-agents-observability-specialist`
-    (evaluation-fixtures.md "The drift check").
-  - "My module ships a tool only the eval harness may call (a restore helper or a drift probe); how does the harness
-    reach it without the agent ever seeing it?" → `ddd-module-agents-observability-specialist`
-    (evaluation-fixtures.md, `AgentEvalHarnessPackagesProvider`).
-
-## Review findings
-
-No blocking finding.
-
-- (a) holds: harness-only packages enter only `AgentEvalRunnerService::getHarnessPackageClasses()`
-  (src/Domain/AI/Services/Eval/AgentEvalRunnerService.php:1017), used only by harness calls: the restore bracket
-  (:682), the state check (:1006, src/Symfony/Commands/Agents/AgentEvalToolsCommand.php:652) and the drift check
-  (:1049). Every tool offer to a model — main loop, delegation children, the live voice agent, the dispatch's
-  reachability check (src/Domain/AI/Services/Conversations/Agent/AgentToolCallDispatchService.php:659) — resolves
-  packages through the skill binding (`AISkill::getPackagesForSkill()` / `getPackageClassesBySkillName()`, config
-  `AI.skillPackages`); the HTTP MCP controller serves its declared packages only. The guard is the binding: a module
-  that binds its harness package to a skill would expose it; the provider's docblock asks the package's tools to refuse
-  non-harness calls (`AgentToolCallProvenance::$isEvalHarnessCall`), which is the module's duty, not checked here.
-- (b) holds: an error answer or a missing `drifted` → `AgentEvalPreconditionNotEstablishedException` (N/A row with the
-  tool's text, `AgentEvalDriftCheck::refuseCaseOfDriftedSource()`, AgentEvalDriftCheck.php:67-100); an unknown tool (`JsonRpcError` from the executor) or a throwing
-  executor propagates and becomes an `ERROR` row (AgentEvalToolsCommand.php:680-685, :775-780), never a pass, never a
-  suite crash; the judged path lifts the case's tool block before rethrowing (AgentEvalJudgedRunService.php:239-244).
-  The reference stated "an error → preconditionNotEstablished" for both; corrected to name the throwing case.
-- (c) holds: `runSim()` checks after the tool block and the workspace (AgentEvalJudgedRunService.php:239),
-  `runSimWithRestore()` before the bracket (:274) and `runSim()` then skips by `$driftCheckedWorkspaceKey`. New tests
-  in tests/Domain/AI/Services/Eval/AgentEvalJudgedRunServiceRunTest.php: drifted source skipped before driver, judge
-  and agent with no case block left; a throwing check reaches the caller with the block lifted; a judged restore case
-  checks once before the bracket.
-- (d) holds: without a tagged provider `AgentEvalHarnessPackagesService::findHarnessPackageClasses()` is empty and
-  `getHarnessPackageClasses()` equals every skill's packages (new test
-  `testWithoutAHarnessPackagesProviderTheHarnessReachesEverySkillsPackagesOnly`); a case without `drift` returns from
-  `checkDriftOfCase()` before any call. `Services\Eval\` is a public service namespace, so the `getService()` fetch
-  resolves in a compiled host container.
-- Minor: eval-selection calls `run()` directly and never checks drift (documented); the drift line is reported only
-  after a call that returned (a throwing call leaves no `restore drift` line, the ERROR row carries the message).
+- Skills new or updated, their `description` triggers: no new skill and no description change. The env and settings
+  questions route through `ddd-module-agents-specialist` ("config files", "checking an installation"), voice keys through
+  `ddd-module-agents-voice-specialist` ("adopting voice"), eval arms through `ddd-module-agents-observability-specialist`
+  ("a command is looked up, an eval case is written or run"). All ten descriptions parse as YAML, are quoted, hold no
+  '#' and stay at or below 1,024 characters (1,015–1,024).
+- References and READMEs updated in this pass: console-commands.md names `AgentEvalArmOptionsTrait::ARM_UNLOAD_GRANULARITY`,
+  `AgentEvalArmOptionsTrait::ARM_SUB_SKILL_TOOL_DISCOVERY`, `AgentEvalArms::$unloadGranularity` and the default setting of
+  the unloading arm; hierarchy-and-loading.md names `SubSkillToolDiscovery::canonicalMode()` (any case, blanks trimmed);
+  agent-connections.md names both `DEFAULT_*_ENVIRONMENT_VARIABLE` constants and that the encryption key value is
+  carried over unchanged; prompt-cache-and-stable-prefix.md names `ArgusAIAgentConversation::OPENAI_DIRECT_API_KEY_ENV_NAME`
+  (the direct OpenAI call of the server-state test arm).
+- Stale knowledge removed: none left. No doc, config, test kernel, reference kernel (`examples/reference-kernel/.env.dist`),
+  CI workflow or web source reads or names an old env name (`AGENT_CONNECTIONS_*` secrets, `API_OPENAI_KEY`,
+  `API_OPENAI_REALTIME_API_KEY`, `AGENT_TRACE`, `AGENT_EGRESS`, `AGENT_UNLOAD_GRANULARITY`,
+  `AGENT_SUB_SKILL_TOOL_DISCOVERY`, `PUBLIC_URL`) outside CHANGELOG.md and renames.json; no reader chains two env names
+  (`AgentConnectionsConfiguration::readEnvironmentValue()` reads one name from the process, then the env files;
+  `AgentEnvironmentVariables::readRawProcessValue()` one name from `$_SERVER`, then `getenv()`). The removed symbols
+  are named nowhere.
+- renames.json: `ddd-renames validate` 88 renames, 0 problems (the version warnings vanish with the bump); every renamed
+  env variable of the table is there; the dropped env names that became settings have no rename (no new name), the
+  CHANGELOG host steps move them into config.
+- `ddd-standards`: settings vs secrets now holds (client id and the allow-list are settings, only secrets stay env); no
+  own token or HMAC format.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill):
+  - "We upgrade to ddd-agents 1.0; what is `AGENT_CONNECTIONS_CREDENTIALS_KEY` called now and what happens with the stored
+    credentials?" → `ddd-module-agents-specialist` (installation.md) → agent-connections.md: `AI_AGENT_CONNECTIONS_ENCRYPTION_KEY`,
+    carry the value over.
+  - "Voice uses a different OpenAI project than the egress; which env name?" → `ddd-module-agents-voice-specialist`
+    (adopting-voice.md: name it in `provider.openAiLive.apiKeyEnvironmentVariable`).
+  - "How do I get the agent's trace lines locally?" → `ddd-module-agents-observability-specialist`
+    (`DEV_AI_AGENT_TRACE_ENABLED=1` inline).
+  - "How do I compare tool vs skill unloading in an eval now that `AGENT_UNLOAD_GRANULARITY` is gone?" →
+    `ddd-module-agents-observability-specialist` (console-commands.md `--unload-granularity`).

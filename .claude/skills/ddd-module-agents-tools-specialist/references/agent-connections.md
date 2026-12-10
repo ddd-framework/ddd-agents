@@ -903,14 +903,16 @@ The pieces by name:
 ## Committed values instead of env (0.21.1)
 
 Values that are no secret may be committed in `config/app/AI/agentConnections.php`; each wins over its environment
-variable, which stays the fallback: `publicBaseUrl` (else `publicBaseUrlEnvironmentVariable`, default `APP_PUBLIC_URL`;
+variable, which stays the fallback: `publicBaseUrl` (else `publicBaseUrlEnvironmentVariable`, default `APP_PUBLIC_URL`,
+`AgentConnectionsConfiguration::DEFAULT_PUBLIC_BASE_URL_ENVIRONMENT_VARIABLE`;
 `AgentConnectionsConfiguration::getPublicBaseUrl()`; commit it only when the application has one host: with a host
 per stage or dev workspace leave it empty and set the environment variable per stage). Settings only (no environment
 variable, a value per stage in a stage file): `adapters.GOOGLE.clientId` (`AgentConnectionAdapterSettings::$clientId`)
 and the stage allow-list `nonProductionAllowedRecipients` (a list of addresses,
 `AgentConnectionsConfiguration::getNonProductionAllowedRecipients()`). Secrets stay in the environment, each named by
 its config key: the encryption key of the credentials (`credentialsKeyEnvironmentVariable`, default
-`AI_AGENT_CONNECTIONS_ENCRYPTION_KEY`), the Google client secret and the Slack tokens
+`AI_AGENT_CONNECTIONS_ENCRYPTION_KEY`, `AgentConnectionsConfiguration::DEFAULT_CREDENTIALS_KEY_ENVIRONMENT_VARIABLE`;
+carried over unchanged from an older name, else every stored credential is unreadable), the Google client secret and the Slack tokens
 (`AI_AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET`, `AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN`,
 `AI_AGENT_CONNECTIONS_SLACK_SIGNING_SECRET`, `AI_AGENT_CONNECTIONS_SLACK_APP_TOKEN`).
 `oAuthCallbackPath` (`getOAuthCallbackPath()`) is the path of the OAuth callback when the application mounts the
