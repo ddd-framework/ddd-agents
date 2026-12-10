@@ -3556,8 +3556,12 @@ class AIConversation extends Entity
      * The reply-language decision the context build must APPLY: the working-state stamp, only when a
      * decision model decided it (`decidedBy` jev — a shadow stamp or a fallback is a record, not an instruction) AND
      * it belongs to the NEWEST owner message (a stamp from an earlier turn never names this turn's language — it is
-     * that turn's chain that carries it forward as the anchor). Null = today's configured language applies.
-     * isset-guarded so an unset working state does not force a load.
+     * that turn's chain that carries it forward as the anchor). One exception: a newer owner row WITHOUT words
+     * ({@see AIConversationMessage::carriesWords()}: an attachment alone, an empty text) is no evidence of a language
+     * and starts no decision, so the conversation's stamp of an earlier owner turn carries. A turn a signal started (a
+     * step click, a job result) adds no owner row, so the stamp of the newest owner message applies as it is. Null =
+     * the conversation has no applied decision yet: today's configured language applies. isset-guarded so an unset
+     * working state does not force a load.
      */
     public function getAppliedReplyLanguageDecision(): ?AgentReplyLanguageDecision
     {
@@ -3566,11 +3570,17 @@ class AIConversation extends Entity
         if ($replyLanguageDecision === null || !$replyLanguageDecision->isApplied()) {
             return null;
         }
-        $newestOwnerMessageIndex = $this->getNewestUserMessage()?->indexInConversation ?? null;
-        if ($newestOwnerMessageIndex === null || $replyLanguageDecision->ownerMessageIndex !== $newestOwnerMessageIndex) {
+        $newestOwnerMessage = $this->getNewestUserMessage();
+        $newestOwnerMessageIndex = $newestOwnerMessage?->indexInConversation ?? null;
+        if ($newestOwnerMessageIndex === null) {
             return null;
         }
-        return $replyLanguageDecision;
+        if ($replyLanguageDecision->ownerMessageIndex === $newestOwnerMessageIndex) {
+            return $replyLanguageDecision;
+        }
+        return AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords($replyLanguageDecision, $newestOwnerMessage)
+            ? $replyLanguageDecision
+            : null;
     }
 
     /**

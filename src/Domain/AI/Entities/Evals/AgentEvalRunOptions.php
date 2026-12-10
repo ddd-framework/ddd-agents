@@ -103,6 +103,24 @@ class AgentEvalRunOptions implements AIConversationProgressReporterInterface
     /** @var string[]|null The failures of that check once it ran (empty = the state matched); null = it did not run */
     public ?array $stateAfterRunFailuresInsideRestore = null;
 
+    /**
+     * @var AgentEvalDriveAfterRunCheck|null The drive check (`expect.driveAfterRun`) a restore bracket runs after the
+     * agent's run, before the state check and the revert; taken when it runs. null = none.
+     */
+    public ?AgentEvalDriveAfterRunCheck $driveAfterRunCheckInsideRestore = null;
+
+    /**
+     * @var AgentEvalImagesAfterRunCheck|null The picture check (`expect.imagesAfterRun`) a restore bracket runs after
+     * the agent's run, before the state check and the revert; taken when it runs. null = none.
+     */
+    public ?AgentEvalImagesAfterRunCheck $imagesAfterRunCheckInsideRestore = null;
+
+    /** @var string[]|null The failures of those two checks once they ran inside the bracket; null = they did not run */
+    public ?array $artifactCheckFailuresInsideRestore = null;
+
+    /** @var bool Whether the runner seeded the FAKE connections with the case's world ({@see AgentEvalFakeConnectionWorld}) */
+    public bool $isFakeConnectionWorldSeeded = false;
+
     /** @var AIConversation|null The conversation the runner built last for this run; taken by the teardown */
     protected ?AIConversation $builtConversation = null;
 

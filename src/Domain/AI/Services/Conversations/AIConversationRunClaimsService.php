@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
@@ -800,7 +801,8 @@ class AIConversationRunClaimsService extends Service
      * every platform-written text of a turn reads it: the reply-language decision stamped for the turn that is stopped
      * (an applied decision whose owner message is the conversation's newest row of the owner), else the configured
      * chain ({@see AIConversation::resolveUserLanguageCode()}). The owner's newest row is read from the stored rows
-     * ({@see findNewestOwnerAuthoredMessageIndex()}), because the conversation of a stop request has no message set
+     * ({@see findNewestOwnerAuthoredMessage()}; a newer owner row without words keeps the stamp, as
+     * {@see AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()} says), because the conversation of a stop request has no message set
      * loaded — the loaded-set form of the same rule is {@see AIConversation::resolveReplyLanguageCode()}.
      *
      * @param AIConversation $conversation The conversation whose turn is stopped
@@ -810,9 +812,13 @@ class AIConversationRunClaimsService extends Service
     protected function resolveLanguageCodeOfStoppedTurn(AIConversation $conversation): string
     {
         $replyLanguageDecision = $conversation->getAgentWorkingState()?->replyLanguageDecision;
-        if ($replyLanguageDecision !== null && $replyLanguageDecision->isApplied()
-            && $replyLanguageDecision->ownerMessageIndex !== null
-            && $replyLanguageDecision->ownerMessageIndex === $this->findNewestOwnerAuthoredMessageIndex($conversation)
+        if ($replyLanguageDecision === null || !$replyLanguageDecision->isApplied() || $replyLanguageDecision->ownerMessageIndex === null) {
+            return $conversation->resolveUserLanguageCode();
+        }
+        $newestOwnerMessage = $this->findNewestOwnerAuthoredMessage($conversation);
+        if ($newestOwnerMessage !== null
+            && ($replyLanguageDecision->ownerMessageIndex === $newestOwnerMessage->indexInConversation
+                || AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords($replyLanguageDecision, $newestOwnerMessage))
         ) {
             return (string)$replyLanguageDecision->languageCode;
         }
@@ -820,25 +826,34 @@ class AIConversationRunClaimsService extends Service
     }
 
     /**
-     * The message index of the newest stored row the owner authored (a text, a click), truncated rows left out — the
-     * row a reply-language decision is stamped for ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages::getNewestUserAuthoredRow()}
-     * over a loaded set). One MAX over the conversation's rows; null while the owner wrote nothing.
+     * The newest stored row the owner authored (a text, a click), truncated rows left out — the row a reply-language
+     * decision is stamped for ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages::getNewestUserAuthoredRow()}
+     * over a loaded set): its index, type and text only, enough to tell whether it carries words. One indexed read;
+     * null while the owner wrote nothing.
      *
      * @param AIConversation $conversation
-     * @return int|null
+     * @return AIConversationMessage|null
      * @throws Exception
      */
-    protected function findNewestOwnerAuthoredMessageIndex(AIConversation $conversation): ?int
+    protected function findNewestOwnerAuthoredMessage(AIConversation $conversation): ?AIConversationMessage
     {
         if (!isset($conversation->id)) {
             return null;
         }
-        $newestOwnerAuthoredMessageIndex = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
-            'SELECT MAX(`indexInConversation`) FROM `' . DBAIConversationMessageModel::getTableName() . '`'
-            . ' WHERE `aiConversationId` = :conversationId AND `authorType` = :ownerAuthor AND `truncatedAt` IS NULL',
+        $newestOwnerAuthoredRow = EntityManagerFactory::getInstance()->getConnection()->fetchAssociative(
+            'SELECT `indexInConversation`, `messageType`, `message` FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :conversationId AND `authorType` = :ownerAuthor AND `truncatedAt` IS NULL'
+            . ' ORDER BY `indexInConversation` DESC LIMIT 1',
             ['conversationId' => $conversation->id, 'ownerAuthor' => AIConversationMessage::AUTHOR_USER]
         );
-        return is_numeric($newestOwnerAuthoredMessageIndex) ? (int)$newestOwnerAuthoredMessageIndex : null;
+        if (!is_array($newestOwnerAuthoredRow) || !is_numeric($newestOwnerAuthoredRow['indexInConversation'] ?? null)) {
+            return null;
+        }
+        $newestOwnerMessage = AIConversationMessage::newInstance();
+        $newestOwnerMessage->indexInConversation = (int)$newestOwnerAuthoredRow['indexInConversation'];
+        $newestOwnerMessage->messageType = is_string($newestOwnerAuthoredRow['messageType'] ?? null) ? $newestOwnerAuthoredRow['messageType'] : null;
+        $newestOwnerMessage->message = is_string($newestOwnerAuthoredRow['message'] ?? null) ? $newestOwnerAuthoredRow['message'] : null;
+        return $newestOwnerMessage;
     }
 
     /**

@@ -86,3 +86,7 @@ Since: v0.49.0
     (`DEV_AI_AGENT_TRACE_ENABLED=1` inline).
   - "How do I compare tool vs skill unloading in an eval now that `AGENT_UNLOAD_GRANULARITY` is gone?" →
     `ddd-module-agents-observability-specialist` (console-commands.md `--unload-granularity`).
+
+## Merge of main
+
+`main`'s releases up to v0.50.2 (v0.50.0, v0.50.1, v0.50.2) were merged into this branch; their knowledge passes are in their own release commits. The merged code was checked for the env names this release renames or removes.

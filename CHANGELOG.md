@@ -66,6 +66,55 @@ Host steps:
    `config/app/AI/agentApplicationNames.php` and the env lines it pointed at.
 5. Eval scripts that set `AGENT_UNLOAD_GRANULARITY` / `AGENT_SUB_SKILL_TOOL_DISCOVERY` inline pass the options instead.
 
+## 0.50.2
+
+- fix(reply-language): a turn without owner words keeps the conversation's reply language. A newer owner row without
+  words (`AIConversationMessage::carriesWords()` false: an attachment alone, an empty text) no longer drops the applied
+  decision of the earlier owner turn to the configured language
+  (`AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()`, in `AIConversation::getAppliedReplyLanguageDecision()`
+  and in the language of a stopped turn). A turn a signal started (a step click) adds no owner row and keeps the stamp
+  of the newest owner message as before. Only a conversation without an applied decision uses the configured
+  language. Seen in a host's judged runs: German conversations answered in English (configured language) after a
+  turn without owner words.
+
+## 0.50.1
+
+- feat(drives): the agent's own material with content from outside says both who made it and where its content came
+  from. New states `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` (`your web download of this conversation (content from
+  the web)`) and `AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT`; `AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT`
+  lists the three states whose content stays untrusted. A store that knows the conversation's own material sets them
+  (ddd-clouddrive). The Storage skill says such files are the agent's own intermediate material. Seen in a sponsor
+  import: the agent read its own web downloads, listed as `written by a third party`, as foreign and left them behind
+  on "clean up your intermediate files".
+- feat(task-plan): a hint, never a gate, when a plan item that asks to delete or clean up is closed `done` while no
+  completed call of the turn removed anything (`TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN`,
+  `TaskPlanItemTickGate::REMOVAL_HINT_LINE`; a removal is a DELETE tool or a shell `rm`,
+  `AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`). The tick applies.
+
+## 0.50.0
+
+- feat(eval): the drive check after a run (`expect.driveAfterRun`, `AgentEvalDriveAfterRunCheck`,
+  `AgentEvalDrivePathExpectation(s)`, `AgentEvalDriveChecksService`): `present` / `absent` path patterns (`*`, `**`,
+  `?`, `minCount`, `maxCount`) over the case's drive, listed through the drive stores in the case's workspace.
+- feat(eval): the picture check after a run (`expect.imagesAfterRun`, `AgentEvalImagesAfterRunCheck`,
+  `AgentEvalImageExpectation(s)`, `AgentEvalImageChecksService`): a harness read names the stored pictures, each is
+  compared with reference pictures by a perceptual fingerprint (`AgentEvalImageFingerprint`,
+  `AgentEvalImageFingerprintsService`: ink of the picture, DCT and difference hash), `minSimilarity`, `absent`.
+- Both checks run after the agent's run and before the state check's cleanup, inside a restore bracket before the
+  revert (`AgentEvalRunOptions::$driveAfterRunCheckInsideRestore`, `$imagesAfterRunCheckInsideRestore`,
+  `$artifactCheckFailuresInsideRestore`; `AgentEvalRunnerService::evaluateArtifactChecksAfterRun()`,
+  `evaluateArtifactChecksInsideRestore()`, `evaluateImagesAfterRun()`), in both flavors of `app:agent:eval-tools`.
+- feat(eval): a case's own world of the FAKE connections (`fakeConnectionWorld`, `AgentEvalFakeConnectionWorld`): a
+  JSON file or an inline world, merged onto the configured fixture or replacing it, mail attachments from files
+  (`contentFile`); seeded before the run, reset in the teardown (`AgentEvalRunnerService::seedFakeConnectionWorldOfCase()`,
+  `resetFakeConnectionWorldOfRun()`, `AgentEvalRunOptions::$isFakeConnectionWorldSeeded`).
+- feat(eval): `scratchFiles[].contentFile`: a scratch file's bytes from a file of the application
+  (`AgentEvalScratchFile::readContentFile()`).
+- `AgentEvalCase::getFakeConnectionWorld()`, `getDriveAfterRun()`, `getImagesAfterRun()`; a case with a drive or
+  picture check counts as one with harness calls (`hasHarnessToolCalls()`).
+- feat(skills): `Agent.Storage` also answers a cleanup the owner asks for: list `.agent/` and `work/<conversation>/`
+  with `findFiles`, remove the own intermediate files, list again, done only when none is left, name what was removed.
+
 ## 0.49.0
 
 - feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`). Before the `restore` block

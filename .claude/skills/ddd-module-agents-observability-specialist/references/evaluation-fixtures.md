@@ -84,7 +84,8 @@ children of kind `toolsCase`; "runner" = `AgentEvalRunnerService`.
 | `access` | `read`, `write`, `exclusive` | derived | planning and eval-tools: how the case touches its space ([how a suite plans a case](#how-a-suite-plans-a-case)) |
 | `exclusive` | `true` | false | planning: a writing case runs alone on its space |
 | `lane` | string | the fixture's resource group | planning: the resource group of the case |
-| `scratchFiles` | list of `{path, content}` or `{path, contentBase64}` | none | tools, judged: the files put into the case's own workspace before the agent runs (`AgentEvalRunHooksService::prepareWorkspaceOfCase()`); paths relative to the workspace root |
+| `scratchFiles` | list of `{path, content}`, `{path, contentBase64}` or `{path, contentFile}` | none | tools, judged: the files put into the case's own workspace before the agent runs (`AgentEvalRunHooksService::prepareWorkspaceOfCase()`); paths relative to the workspace root; `contentFile` is a file of the application (relative to its project directory, `AgentEvalScratchFile::readContentFile()`), for binary test data kept beside the fixture (a spreadsheet, a ZIP) |
+| `fakeConnectionWorld` | {file, mode} (mode optional) or the world inline (`mails`, `files`, `chat`, …, mode optional) | none | tools, judged: [the world of the FAKE connections](#the-world-of-the-fake-connections) of this case |
 | `writableMounts` | list of patterns (mount name or space key, `*` wildcard, case-insensitive) | none | tools, judged: the further drive mounts that stay writable while the case runs in its own workspace (otherwise read-only there), e.g. `["campaign-*"]` for a copy into a host space the eval world owns and the case resets; carried as `RunSettings::$writableMountNamePatterns`, asked with `AgentToolCallProvenance::isMountWritableInEvalWorkspace()`; the audience's write lock and the eval rule for real providers still apply |
 | `turns` | list of strings | none | planning: marks a scripted multi-turn flow (it writes, exclusively); the package's runner does not drive it — an application's `runCaseOfOwnShape()` does |
 | `expect` | object | `{}` | [the expect block](#the-expect-block) |
@@ -133,6 +134,8 @@ does not know at all stays a failure.
 | `preloadSkills` | list, one entry per owner turn | the skill a decision model should preload per turn (`none` = nothing); reported in the skill-preload figures of a stored run, not judged; without it `skill` stands for the first turn |
 | `performance` | object | the case's budget (`AgentEvalPerformanceBudget`): `maxOwnerTurns`, `maxModelCalls`, `maxModelCallsPerOwnerTurn`, `maxToolCalls`, `maxAgentSeconds`, `maxSecondsPerOwnerTurn`, `maxTotalTokens`, `maxCostUsd`; a value that is no number bounds nothing |
 | `stateAfterRun` | object | [the state check after the run](#the-state-check-after-the-run) |
+| `driveAfterRun` | object | [the drive check after the run](#the-drive-check-after-the-run) |
+| `imagesAfterRun` | object | [the picture check after the run](#the-picture-check-after-the-run) |
 
 Any other key of `expect` is kept unread.
 
@@ -204,6 +207,80 @@ the performance budget's) and fail the row whatever the judge said (`AgentEvalCa
 | `argsFromToolResult` | object argument → extraction | values read from the agent's own calls of the run; an unread one is one failure and no read |
 | `fields` | object dotted path → predicates | `equals` (loose), `maxLength`, `matches`, `notMatches` (patterns, case-insensitive) |
 | `cleanup` | `{writeTool, args?, argsFromToolResult?}` | removes what the agent created; always runs |
+
+## The drive check after the run
+
+`expect.driveAfterRun` (`AgentEvalDriveAfterRunCheck`, run by `AgentEvalDriveChecksService`; key
+`AgentEvalCase::EXPECT_KEY_DRIVE_AFTER_RUN`, read by `AgentEvalCase::getDriveAfterRun()`), both flavors: which files
+the case's drive holds once the agent finished, and which must be gone. No byte is read: the harness lists the folders
+the patterns name before their first wildcard (`buildListedFolders()`), recursively, through the drive stores
+(`AgentDriveStoresService`) under the harness's provenance in the case's own workspace, so the own drive is the case's
+scratch drive and a system folder (`work/`, `.agent/`) is reached by naming it.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `present` | list of patterns, or `{path, minCount?, maxCount?}` | at least one matching file (or `minCount`, at most `maxCount`) |
+| `absent` | list of patterns | no matching file |
+
+A pattern is a drive path as the agent's file tools write it (`drivespaces/<mount>/…` for a further mount): `*` within
+a segment, `**` across segments (out/**/*.png also matches out/a.png), `?` one character; case-sensitive. Only
+files count, an emptied folder that stays is no failure. A folder that does not exist lists nothing; a listing stops at
+`AgentEvalDriveAfterRunCheck::MAX_LISTED_FILES` files and says so; the walk collects into `AgentEvalListedDriveFiles`
+(each path once, in the order found). A host without a drive store fails every such case with one line,
+`AgentEvalDriveChecksService::NO_DRIVE_STORE_FAILURE`; a listing that throws otherwise is one `driveAfterRun: the
+drive could not be listed — …` line, never an `ERROR` row. Failure sentence:
+`driveAfterRun[<pattern>] <expected count> — <n> match: <paths>` (`AgentEvalDrivePathExpectation`, in
+`AgentEvalDrivePathExpectations`).
+
+## The picture check after the run
+
+`expect.imagesAfterRun` (`AgentEvalImagesAfterRunCheck`, run by `AgentEvalImageChecksService`; key
+`AgentEvalCase::EXPECT_KEY_IMAGES_AFTER_RUN`, read by `AgentEvalCase::getImagesAfterRun()`), both flavors: whether
+the pictures the agent stored are the expected ones, by a perceptual fingerprint (`AgentEvalImageFingerprint`, built by
+`AgentEvalImageFingerprintsService`): the picture's ink (opacity on a transparent background, else the distance from
+the border colour) cut to its bounding box, hashed twice (DCT and difference hash, 64 bits each); similarity = one
+minus the share of differing bits. The same logo after a crop, a new margin, another background, format, size or
+colour stays near 1; unrelated pictures land near 0.5. SVG is drawn by Core's `SvgRasterizer` first (needs
+`rsvg-convert`), raster pictures are decoded by `RasterImageDecoder`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `readTool`, `args`, `argsFromToolResult` | as in `stateAfterRun` | the harness read whose structured result names the stored pictures (optional) |
+| `images` | list of entries | the pictures, `AgentEvalImageExpectation` each (`AgentEvalImageExpectations`) |
+| images[].path / images[].file | dotted path into the read's result / a fixed drive path or file reference | where the stored picture is named: a file reference (media/42, read through `FileSourcesService`) or a drive path of the case's workspace |
+| images[].reference | string or list | reference pictures: files of the application (relative to its project directory) or file references; the best match counts |
+| images[].minSimilarity | 0..1 | default `AgentEvalImageExpectation::DEFAULT_MIN_SIMILARITY` (0.78) |
+| images[].absent | `true` | the place must name no picture (a record whose owner has none) |
+
+Order: both checks run after the agent's run and BEFORE the state check's read and cleanup — in a case with a `restore`
+block inside the bracket, before the revert (`AgentEvalRunOptions::$driveAfterRunCheckInsideRestore`,
+`AgentEvalRunOptions::$imagesAfterRunCheckInsideRestore`, their failures in
+`AgentEvalRunOptions::$artifactCheckFailuresInsideRestore`; `AgentEvalRunnerService::evaluateArtifactChecksInsideRestore()`),
+else through `AgentEvalRunnerService::evaluateArtifactChecksAfterRun()`; the picture read is
+`AgentEvalRunnerService::evaluateImagesAfterRun()`. Their failures come first in the row's failures and fail it
+in both flavors. The workspace is erased only after them.
+
+## The world of the FAKE connections
+
+`fakeConnectionWorld` (`AgentEvalFakeConnectionWorld`, `AgentEvalCase::KEY_FAKE_CONNECTION_WORLD`, read by
+`AgentEvalCase::getFakeConnectionWorld()`): the mails, files, chat, calendars and contacts the FAKE
+connections (`FakeAgentConnectionAdapter`) read while this case runs, so a case brings its own mailbox instead of growing
+the shared fixture (`AI.agentConnections.adapters.FAKE.fixture`).
+
+| Key | Meaning |
+|---|---|
+| `file` | a JSON file of the application (relative to its project directory) holding the world; without it the block's own keys are the world |
+| `mode` | `merge` (default): the case's lists are appended to the configured fixture, keyed maps (`users`) merged; `replace`: the case's world alone |
+| mails[].attachments[].contentFile | a file relative to the world file's folder (inline block: the project directory): its bytes become `contentBase64` and `sizeBytes`, `fileName` defaults to its name |
+
+The runner seeds the adapter when it prepares the case's workspace (`AgentEvalRunnerService::seedFakeConnectionWorldOfCase()`,
+reported as a `workspace:` line, marked in `AgentEvalRunOptions::$isFakeConnectionWorldSeeded`) and resets it in the
+teardown (`AgentEvalRunnerService::resetFakeConnectionWorldOfRun()`), also after an error and when the conversation's teardown throws.
+A world that cannot be built ends the case as not applicable. A `contentFile` (here and in `scratchFiles`) is a path
+of the case's author, read by the harness: an absolute path or `..` is not refused, so keep test data in the
+application's repository; an attachment file over `AgentEvalFakeConnectionWorld::MAX_CONTENT_FILE_BYTES` (25 MB) is
+refused. The seed lives in the process that drives the agent: a
+tool call run by another process (a background tool-call job) reads the configured fixture.
 
 ## Reading a value out of a tool result
 
@@ -385,9 +462,9 @@ adds its own dated folders through `getRetainedFolderNamePatterns()`.
 
 ## Full class names
 
-`DDD\Domain\AI\Entities\Evals\{AgentEvalFixture, AgentEvalCase, AgentEvalExpectation, AgentEvalRecordReference, AgentEvalRecordReferences, AgentEvalHarnessCosts, AgentEvalRestorePlan, AgentEvalDriftCheck, AgentEvalHarnessToolCall, AgentEvalStateAfterRunCheck, AgentEvalToolResultExtraction, AgentEvalPerformanceBudget, AgentEvalSimCase, AgentEvalJudgedCaseTexts, AgentEvalApplicabilityFacts, AgentEvalSuiteDefinition, AgentEvalEvictionFixture, AgentEvalPlanDynamicsSummary, AgentEvalCaseRowHeader}` ·
+`DDD\Domain\AI\Entities\Evals\{AgentEvalFixture, AgentEvalCase, AgentEvalExpectation, AgentEvalRecordReference, AgentEvalRecordReferences, AgentEvalHarnessCosts, AgentEvalRestorePlan, AgentEvalDriftCheck, AgentEvalHarnessToolCall, AgentEvalStateAfterRunCheck, AgentEvalToolResultExtraction, AgentEvalPerformanceBudget, AgentEvalSimCase, AgentEvalJudgedCaseTexts, AgentEvalApplicabilityFacts, AgentEvalSuiteDefinition, AgentEvalEvictionFixture, AgentEvalPlanDynamicsSummary, AgentEvalCaseRowHeader, AgentEvalDriveAfterRunCheck, AgentEvalListedDriveFiles, AgentEvalImagesAfterRunCheck, AgentEvalImageFingerprint, AgentEvalFakeConnectionWorld}` ·
 `DDD\Domain\AI\Entities\Evals\Guard\AgentEvalGuardCells` ·
-`DDD\Domain\AI\Services\Eval\{AgentEvalRunnerService, AgentEvalJudgedRunService, AgentEvalSuitePlanService, AgentEvalResultFilesService, AgentEvalRunHooksService, AgentEvalHarnessPackagesProvider, AgentEvalHarnessPackagesService}` ·
+`DDD\Domain\AI\Services\Eval\{AgentEvalRunnerService, AgentEvalJudgedRunService, AgentEvalSuitePlanService, AgentEvalResultFilesService, AgentEvalRunHooksService, AgentEvalHarnessPackagesProvider, AgentEvalHarnessPackagesService, AgentEvalDriveChecksService, AgentEvalImageChecksService, AgentEvalImageFingerprintsService}` ·
 `DDD\Symfony\Commands\Agents\Eval\AgentEvalCompactionTreeCaseFile` · `DDD\Symfony\Commands\Agents\DecisionFixtures\AgentDecisionFixture`
 
 ## The case's own workspace

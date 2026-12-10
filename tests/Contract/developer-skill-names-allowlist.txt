@@ -21,3 +21,4 @@ _XX	the escape form of a byte in an encoded mail message id (an underscore and t
 mail/34-fixture_2Dmail_2D1-1	an example reference of a mail attachment whose message id holds escaped bytes (file source mail), no path
 file_comment	a Slack message subtype the adapter does not read (an example of a dropped subtype), no declaration of the package
 huddle_thread	a Slack message subtype the adapter does not read (an example of a dropped subtype), no declaration of the package
+storm	a plain word that holds the command word rm, named to show it never counts as a removal command; no name

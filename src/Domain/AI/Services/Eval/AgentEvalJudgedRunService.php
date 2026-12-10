@@ -275,6 +275,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         $agentEvalRestoreBracket = $this->openRestoreBracket($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
         try {
             $agentEvalSimRunResult = $this->runSim($agentEvalScope, $agentEvalSimCase, $agentEvalJudgedRunOptions);
+            $this->evaluateArtifactChecksInsideRestore($agentEvalSimRunResult->getConversation(), $agentEvalScope, $agentEvalJudgedRunOptions);
             $this->evaluateStateAfterRunInsideRestore($agentEvalSimRunResult->getConversation(), $agentEvalScope, $agentEvalJudgedRunOptions);
             return $agentEvalSimRunResult;
         } finally {

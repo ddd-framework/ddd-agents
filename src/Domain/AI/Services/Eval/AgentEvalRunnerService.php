@@ -28,6 +28,9 @@ use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Environment\AgentApplicationNames;
 use DDD\Domain\AI\Entities\Evals\AgentEvalApplicabilityFacts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
+use DDD\Domain\AI\Entities\Evals\AgentEvalDriveAfterRunCheck;
+use DDD\Domain\AI\Entities\Evals\AgentEvalFakeConnectionWorld;
+use DDD\Domain\AI\Entities\Evals\AgentEvalImagesAfterRunCheck;
 use DDD\Domain\AI\Entities\Evals\AgentEvalEvictionTurn;
 use DDD\Domain\AI\Entities\Evals\AgentEvalEvictionTurnFigures;
 use DDD\Domain\AI\Entities\Evals\AgentEvalEvictionTurns;
@@ -53,6 +56,7 @@ use DDD\Domain\AI\Entities\Skills\AISkills;
 use DDD\Domain\AI\Entities\UsageLogs\AIBudgetBypassGrant;
 use DDD\Domain\AI\Entities\UsageLogs\Enums\AIUsageInitiator;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
+use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
@@ -77,6 +81,7 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use RuntimeException;
+use DDD\Infrastructure\Libs\Config;
 use Throwable;
 
 /**
@@ -651,6 +656,7 @@ class AgentEvalRunnerService extends Service
         $agentEvalRestoreBracket = $this->openRestoreBracket($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         try {
             $agentEvalRunOutcome = $this->run($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
+            $this->evaluateArtifactChecksInsideRestore($agentEvalRunOutcome->getConversation(), $agentEvalScope, $agentEvalRunOptions);
             $this->evaluateStateAfterRunInsideRestore($agentEvalRunOutcome->getConversation(), $agentEvalScope, $agentEvalRunOptions);
             return $agentEvalRunOutcome;
         } finally {
@@ -1009,6 +1015,149 @@ class AgentEvalRunnerService extends Service
     }
 
     /**
+     * The checks of what the run left behind (`expect.driveAfterRun`, `expect.imagesAfterRun`): the files of the
+     * case's drive and the pictures the agent stored, read by the harness in the case's workspace. Run after the
+     * agent's run and BEFORE the state check's cleanup and a restore's revert, so they see what the agent left.
+     *
+     * @return string[] failure sentences; empty when everything holds or the case has neither check
+     */
+    public function evaluateArtifactChecksAfterRun(
+        AIConversation $conversation,
+        AgentEvalScope $agentEvalScope,
+        ?AgentEvalDriveAfterRunCheck $agentEvalDriveAfterRunCheck,
+        ?AgentEvalImagesAfterRunCheck $agentEvalImagesAfterRunCheck,
+        AgentEvalRunOptions $agentEvalRunOptions
+    ): array {
+        $hasDriveCheck = $agentEvalDriveAfterRunCheck !== null && $agentEvalDriveAfterRunCheck->hasExpectations();
+        $hasImagesCheck = $agentEvalImagesAfterRunCheck !== null && $agentEvalImagesAfterRunCheck->hasExpectations();
+        if (!$hasDriveCheck && !$hasImagesCheck) {
+            return [];
+        }
+        $workspaceKeyOfRun = (isset($conversation->runSettings) ? $conversation->runSettings->workspaceKey : null) ?? $agentEvalRunOptions->workspaceKey;
+        $harnessToolCallProvenance = $this->buildHarnessToolCallProvenance($agentEvalScope, $workspaceKeyOfRun);
+        $failures = [];
+        if ($hasDriveCheck) {
+            try {
+                /** @var AgentEvalDriveChecksService $agentEvalDriveChecksService */
+                $agentEvalDriveChecksService = DDDService::instance()->getService(AgentEvalDriveChecksService::class);
+                $failures = [...$failures, ...$agentEvalDriveChecksService->evaluateDriveAfterRun($agentEvalDriveAfterRunCheck, $harnessToolCallProvenance)];
+            } catch (Throwable $throwable) {
+                $failures[] = 'driveAfterRun: the drive could not be listed — ' . $throwable->getMessage();
+            }
+        }
+        if ($hasImagesCheck) {
+            $failures = [...$failures, ...$this->evaluateImagesAfterRun($conversation, $agentEvalScope, $agentEvalImagesAfterRunCheck, $harnessToolCallProvenance)];
+        }
+        return $failures;
+    }
+
+    /**
+     * The picture check: the harness's read (when the check names one, its arguments taken from the agent's own tool
+     * results like the state check's), then each picture against its references ({@see AgentEvalImageChecksService}).
+     *
+     * @return string[]
+     */
+    public function evaluateImagesAfterRun(
+        AIConversation $conversation,
+        AgentEvalScope $agentEvalScope,
+        AgentEvalImagesAfterRunCheck $agentEvalImagesAfterRunCheck,
+        AgentToolCallProvenance $harnessToolCallProvenance
+    ): array {
+        $structuredContent = null;
+        if ($agentEvalImagesAfterRunCheck->readCallTemplate !== null) {
+            $resolvedReadArguments = $agentEvalImagesAfterRunCheck->resolveReadArgumentsFromToolCallsOf($conversation->getAllMessagesIncludingDelegations());
+            $unresolvedArgumentFailures = $agentEvalImagesAfterRunCheck->buildUnresolvedArgumentFailures($resolvedReadArguments);
+            if ($unresolvedArgumentFailures !== []) {
+                return $unresolvedArgumentFailures;
+            }
+            $readCall = $agentEvalImagesAfterRunCheck->buildReadCall($resolvedReadArguments);
+            try {
+                $this->executeHarnessToolCall(
+                    $readCall,
+                    $this->getHarnessPackageClasses(),
+                    $harnessToolCallProvenance,
+                    $this->getAgentEvalRunHooksService()->getHarnessToolCallArguments($agentEvalScope),
+                    true
+                );
+            } catch (Throwable $throwable) {
+                return ['imagesAfterRun: the read ' . $readCall->toolName . ' failed — ' . $throwable->getMessage()];
+            }
+            if ($readCall->resultIsError) {
+                return ['imagesAfterRun: the read ' . $readCall->toolName . ' failed — ' . mb_substr($readCall->getResultContent(), 0, 300)];
+            }
+            $structuredContent = $readCall->getResultStructuredContent();
+        }
+        /** @var AgentEvalImageChecksService $agentEvalImageChecksService */
+        $agentEvalImageChecksService = DDDService::instance()->getService(AgentEvalImageChecksService::class);
+        return $agentEvalImageChecksService->evaluateImages($agentEvalImagesAfterRunCheck, $structuredContent, $harnessToolCallProvenance);
+    }
+
+    /**
+     * Runs the artifact checks the options carry for a restore bracket ({@see AgentEvalRunOptions::$driveAfterRunCheckInsideRestore},
+     * {@see AgentEvalRunOptions::$imagesAfterRunCheckInsideRestore}) and stores their failures on the options
+     * ({@see AgentEvalRunOptions::$artifactCheckFailuresInsideRestore}). Called after the agent's run and before the
+     * bracket's state check and revert. Nothing without a check.
+     */
+    public function evaluateArtifactChecksInsideRestore(AIConversation $conversation, AgentEvalScope $agentEvalScope, AgentEvalRunOptions $agentEvalRunOptions): void
+    {
+        $agentEvalDriveAfterRunCheck = $agentEvalRunOptions->driveAfterRunCheckInsideRestore;
+        $agentEvalImagesAfterRunCheck = $agentEvalRunOptions->imagesAfterRunCheckInsideRestore;
+        if ($agentEvalDriveAfterRunCheck === null && $agentEvalImagesAfterRunCheck === null) {
+            return;
+        }
+        $agentEvalRunOptions->driveAfterRunCheckInsideRestore = null;
+        $agentEvalRunOptions->imagesAfterRunCheckInsideRestore = null;
+        $agentEvalRunOptions->artifactCheckFailuresInsideRestore = $this->evaluateArtifactChecksAfterRun(
+            $conversation,
+            $agentEvalScope,
+            $agentEvalDriveAfterRunCheck,
+            $agentEvalImagesAfterRunCheck,
+            $agentEvalRunOptions
+        );
+    }
+
+    /**
+     * Seeds the FAKE connections with the case's world (`fakeConnectionWorld`, {@see AgentEvalFakeConnectionWorld}),
+     * merged onto the configured fixture unless the case replaces it; reported as a workspace line. Nothing without
+     * the key. A world that cannot be built stops the case before the agent runs (a precondition, not a failure).
+     *
+     * @throws AgentEvalPreconditionNotEstablishedException When the world's file or an attachment file cannot be read
+     */
+    public function seedFakeConnectionWorldOfCase(AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): void
+    {
+        $fakeConnectionWorldBlock = $agentEvalCase->getFakeConnectionWorld();
+        if ($fakeConnectionWorldBlock === null || $agentEvalRunOptions->isFakeConnectionWorldSeeded) {
+            return;
+        }
+        $agentEvalFakeConnectionWorld = AgentEvalFakeConnectionWorld::fromCaseBlock($fakeConnectionWorldBlock);
+        $configuredWorld = Config::get('AI.agentConnections.adapters.FAKE.fixture');
+        try {
+            $world = $agentEvalFakeConnectionWorld->buildWorld(is_array($configuredWorld) ? $configuredWorld : []);
+        } catch (Throwable $throwable) {
+            throw new AgentEvalPreconditionNotEstablishedException($throwable->getMessage());
+        }
+        FakeAgentConnectionAdapter::seed($world);
+        $agentEvalRunOptions->isFakeConnectionWorldSeeded = true;
+        $agentEvalRunOptions->reportProgress(sprintf(
+            '%sFAKE connections seeded (%s): %d mails, %d files',
+            static::WORKSPACE_REPORT_LINE_PREFIX,
+            $agentEvalFakeConnectionWorld->mode,
+            count(is_array($world['mails'] ?? null) ? $world['mails'] : []),
+            count(is_array($world['files'] ?? null) ? $world['files'] : [])
+        ));
+    }
+
+    /** Puts the FAKE connections back to the configured fixture after a case that seeded its own world. */
+    public function resetFakeConnectionWorldOfRun(AgentEvalRunOptions $agentEvalRunOptions): void
+    {
+        if (!$agentEvalRunOptions->isFakeConnectionWorldSeeded) {
+            return;
+        }
+        FakeAgentConnectionAdapter::reset();
+        $agentEvalRunOptions->isFakeConnectionWorldSeeded = false;
+    }
+
+    /**
      * The tool packages the harness calls reach (drift check, preparation, capture, restore, state check): every tool
      * package of every skill, then the harness-only packages of the modules ({@see AgentEvalHarnessPackagesProvider}).
      *
@@ -1074,7 +1223,12 @@ class AgentEvalRunnerService extends Service
     public function tearDownResidueOfRun(AgentEvalRunOptions $agentEvalRunOptions): array
     {
         $conversation = $agentEvalRunOptions->takeBuiltConversation();
-        $closedLines = $conversation !== null ? $this->tearDownResidueOfConversation($conversation, $agentEvalRunOptions) : [];
+        try {
+            $closedLines = $conversation !== null ? $this->tearDownResidueOfConversation($conversation, $agentEvalRunOptions) : [];
+        } finally {
+            // the next case must never read this case's FAKE world, even when the conversation's teardown throws
+            $this->resetFakeConnectionWorldOfRun($agentEvalRunOptions);
+        }
         return array_merge($closedLines, $this->cleanUpWorkspaceOfRun($agentEvalRunOptions));
     }
 
@@ -1088,6 +1242,7 @@ class AgentEvalRunnerService extends Service
     public function prepareWorkspaceOfCase(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): void
     {
         $agentEvalRunOptions->writableMountNamePatterns = $agentEvalCase->getWritableMountNamePatterns();
+        $this->seedFakeConnectionWorldOfCase($agentEvalCase, $agentEvalRunOptions);
         if ($agentEvalRunOptions->workspaceKey !== null) {
             return;
         }

@@ -283,8 +283,10 @@ never stopped on its own (the conversation that started it is).
 | Change signal | one, `AIConversationRealtimeSignalService::STATUS_IDLE` | one, `STATUS_CANCELLED` |
 
 - **The stop text is the platform's.** `STOPPED_BY_OWNER_REPLY` is written in the language the stopped turn answers in:
-  the reply-language decision of that turn when one was applied, else the configured language of the conversation. The
-  application supplies the translation (`AgentOwnerFacingTextTranslationService`); without one the text is English.
+  the reply-language decision of that turn when one was applied, else the configured language of the conversation. A
+  newest owner row without words (an attachment alone, an empty text) keeps the applied decision of the earlier owner
+  turn (`AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()`, the stored row read with its type and text).
+  The application supplies the translation (`AgentOwnerFacingTextTranslationService`); without one the text is English.
   A stop before the turn did any step (no row after the newest owner text with booked input tokens, a tool call or
   another assistant row) writes the neutral `STOPPED_BEFORE_ANY_STEP_REPLY` (`Stopped.`) instead: nothing ran that
   "at your request" could refer to. It is still the final row with the stop marker, so a second stop stays a no-op.

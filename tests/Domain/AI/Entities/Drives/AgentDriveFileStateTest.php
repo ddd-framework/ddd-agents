@@ -49,6 +49,24 @@ class AgentDriveFileStateTest extends TestCase
         self::assertStringContainsString('quarantined by the scan, will not be available', $agentDriveFiles->toLlmMarkdown());
     }
 
+    public function testTheAgentsOwnMaterialWithThirdPartyContentSaysBothItsOwnerAndItsContent(): void
+    {
+        self::assertSame(
+            'reports/offer.pdf · 2 KB · your web download of this conversation (content from the web) · drive/812',
+            $this->buildFile(AgentDriveFile::STATE_OWN_WEB_DOWNLOAD)->buildLlmLine()
+        );
+        self::assertSame(
+            'yours, made in this conversation (content written by a third party)',
+            $this->buildFile(AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT)->buildStateText()
+        );
+        self::assertSame(
+            [AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY, AgentDriveFile::STATE_OWN_WEB_DOWNLOAD, AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT],
+            AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT,
+            'the own states keep the content untrusted'
+        );
+        self::assertFalse($this->buildFile(AgentDriveFile::STATE_OWN_WEB_DOWNLOAD)->isRefusedByScan());
+    }
+
     protected function buildFile(?string $state): AgentDriveFile
     {
         $agentDriveFile = new AgentDriveFile();
