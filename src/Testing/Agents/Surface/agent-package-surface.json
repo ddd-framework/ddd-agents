@@ -588,7 +588,6 @@
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
-                    "returnsUntrustedContent": true,
                     "summary": "Tell which language model answers in this conversation (now and after a pending switch).",
                     "title": "getConversationModel",
                     "parameters": [],
@@ -596,6 +595,9 @@
                     "declarations": {
                         "MCPToolEffect": [
                             "READ"
+                        ],
+                        "MCPToolReturnsTrustedContent": [
+                            "the platform's own sentence around a model name of the host's catalog"
                         ],
                         "MCPToolSummary": [
                             "Tell which language model answers in this conversation (now and after a pending switch)."

@@ -14,6 +14,11 @@
   read (`UnsafeNameCharacters`, unchanged), and now the description of a Google Calendar event, which Google renders as
   HTML (`AgentConnectionCalendarEvent::buildDescriptionForProvider()`: markup sanitised, plain text unchanged). An
   application whose own tool prints an argument as raw HTML sanitises it there.
+- **`describeStorage` is no longer removed as an injection.** Its rules ("keep …", "never …") were scored as
+  instructions aimed at an AI by the tool-result screen and the turn's answer was discarded. `describeStorage` and
+  `getConversationModel` declare `MCPToolReturnsTrustedContent`: their results are the platform's and the host's own
+  text and are not screened. A storage facts provider (`AgentStorageFactsProvider`) names places as patterns, never a
+  drive's, folder's or file's name and never third-party text. Nothing to change in an application.
 
 ## 1.1.1
 

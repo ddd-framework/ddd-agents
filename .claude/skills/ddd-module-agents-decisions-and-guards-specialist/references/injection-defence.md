@@ -48,7 +48,10 @@ it fall back to the table.
 An untrusted result without marks gets `ToolResultUntrustedSegments::UNMARKED_READING_RULE` on its platform note; a
 marked one gets `READING_RULE`. The tool-result screen (below) reads every untrusted result. The package's own
 packages for memories, schedules, run reports and mandates declare trust; web search, screenshots and the drive do
-not. A host declares trust only for content the platform vouches for — its own records, text it composed, the owner's
+not; `describeStorage` (the storage facts of the packages and the host) and `getConversationModel` (a model name of
+the host's catalog) declare trust too: their imperative rules ("keep …", "never …") were screened as an injection and
+the turn's answer discarded. The rule for the mark: a tool may carry it only when its result holds no foreign text at
+all — no web, mail, drive or file content, no file, folder or drive name, no third party's message. A host declares trust only for content the platform vouches for — its own records, text it composed, the owner's
 own data — never for text a third party wrote, also when the platform stored it (a customer's message, a mail, a
 file, a shell's output).
 

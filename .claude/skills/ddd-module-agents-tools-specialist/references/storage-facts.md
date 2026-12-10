@@ -48,6 +48,13 @@ class DemoExportsStorageFactsProvider implements AgentStorageFactsProvider
 }
 ```
 
+**Only the platform's own words.** `describeStorage` declares `MCPToolReturnsTrustedContent`: its
+answer is never screened for injections (its rules — "keep …", "never …", "delete … yourself" — scored as instructions
+aimed at an AI and the whole result was removed, the turn's answer discarded). A provider keeps it true: a place
+names locations as patterns (`drivespaces/<name>/`, `external/<id>`), never the name of a drive, a folder or a file,
+never text a third party wrote; a host's facts are host-authored and count as trusted. A place that needs a foreign
+name belongs in a tool that stays untrusted.
+
 ## The binding and the storing tools
 
 The binding: the package's `skillPackages.php` binds `AISkill::AGENT_STORAGE => [AgentStorageMCPPackage::class]`; a host's

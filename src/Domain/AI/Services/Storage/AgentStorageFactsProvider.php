@@ -17,6 +17,10 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  *
  * Keep it cheap: no write, at most one read the package caches anyway. A setting that cannot be read is stated in the
  * place (`lifetime unknown: …`), never left out silently.
+ *
+ * Only the platform's or the host's own words: `describeStorage` is a trusted read (never screened for injections), so a
+ * place names locations as patterns (`drivespaces/<name>/`, `external/<id>`), never the name of a drive, a folder or a
+ * file and never text a third party wrote.
  */
 #[AutoconfigureTag(AgentStorageFactsProvider::TAG)]
 interface AgentStorageFactsProvider

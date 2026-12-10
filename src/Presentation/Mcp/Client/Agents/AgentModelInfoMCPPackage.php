@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentConversationModelSwitchesService;
 use DDD\Infrastructure\Services\DDDService;
@@ -19,7 +20,8 @@ use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
  * model of the message that called the tool) and the model a switch set for the next turns
  * ({@see AgentConversationModelSwitchesService}). It names the model only (the picker list's display name, else the
  * catalog name), never a key, an endpoint or a provider setting. Offered to everyone who talks to the agent, also where
- * nobody may switch; switching stays with {@see AgentModelMCPPackage}.
+ * nobody may switch; switching stays with {@see AgentModelMCPPackage}. Its answer is the platform's own sentence around a
+ * model name of the host's catalog ({@see MCPToolReturnsTrustedContent}): never screened as an injection.
  */
 class AgentModelInfoMCPPackage extends MCPPackage
 {
@@ -36,6 +38,7 @@ class AgentModelInfoMCPPackage extends MCPPackage
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
+    #[MCPToolReturnsTrustedContent('the platform\'s own sentence around a model name of the host\'s catalog')]
     #[MCPToolSummary('Tell which language model answers in this conversation (now and after a pending switch).')]
     public function getConversationModel(AgentToolCallProvenance $callProvenance): MCPToolResponse
     {

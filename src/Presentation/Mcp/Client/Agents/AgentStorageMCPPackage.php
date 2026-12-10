@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Storage\AgentStorageFactsService;
 use DDD\Infrastructure\Services\DDDService;
@@ -21,6 +22,11 @@ use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
  * {@see AgentStorageFactsService} (providers: {@see \DDD\Domain\AI\Services\Storage\AgentStorageFactsProvider}). The
  * agent tells the owner from it and plans bulk work by it, never from numbers it remembers. Available while at least
  * one package states its storage; a read without rights of its own (it names folders and lifetimes, no content).
+ *
+ * Its result is the platform's own text (the package's rules, the places the installed packages and the host state
+ * from their configuration, with placeholders such as `<name>` instead of any drive's or file's name): it declares
+ * {@see MCPToolReturnsTrustedContent}, so the tool-result screen never reads its imperative rules ("keep …", "never …")
+ * as an injection. A provider must keep it so: no file, folder or drive name, no text of a third party in a place.
  */
 class AgentStorageMCPPackage extends MCPPackage
 {
@@ -48,6 +54,7 @@ class AgentStorageMCPPackage extends MCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads configuration only')]
+    #[MCPToolReturnsTrustedContent('the platform\'s and the host\'s own storage facts and rules; no file names, no third-party text')]
     #[MCPToolSummary('Tell where your tools keep files, how long each lives, what is scanned and who cleans up (live configuration).')]
     public function describeStorage(AgentToolCallProvenance $callProvenance): MCPToolResponse
     {
