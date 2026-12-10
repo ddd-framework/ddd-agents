@@ -24,8 +24,8 @@ use DDD\Domain\Base\Entities\ValueObject;
  * What is removed: an echo whose name AND arguments equal a real call of the same response — the arguments compared
  * as decoded JSON (key order does not count, list order does). With it go:
  * - the fenced block it opens (```` ```json ```` or ```` ``` ````), commentary inside that block included;
- * - for a bare echo that starts its paragraph, the rest of that paragraph (the model's commentary attached to it),
- *   unless that rest holds another `{` or a fence.
+ * - for a bare echo that starts its paragraph, the rest of its line (the model's commentary attached to it), unless
+ *   that rest holds another `{` or a fence; a following line is prose of its own and stays.
  * An echo inside running prose loses only its JSON; the prose around it stays. When nothing is removed the text stays
  * byte for byte; after a removal the whitespace at each cut is joined and the text trimmed.
  *
@@ -39,6 +39,13 @@ class AgentEchoedToolCallText extends ValueObject
 {
     /** @var int A JSON object longer than this (bytes) is not read as an echo */
     public const int MAX_ECHO_BYTES = 65536;
+
+    /**
+     * @var int The bytes the brace matching may read for one text, all candidates together: a text full of braces that
+     *     never close (code, a stray quote) would otherwise cost each `{` up to {@see MAX_ECHO_BYTES}. Past it the scan
+     *     stops and the rest of the text stays as written.
+     */
+    public const int MAX_SCANNED_BYTES = 2097152;
 
     /** @var string[] The keys besides the name and the arguments an echo may carry */
     public const array OPTIONAL_ECHO_KEYS = ['type', 'id', 'call_id'];
@@ -70,9 +77,14 @@ class AgentEchoedToolCallText extends ValueObject
         // method-local: the byte ranges to cut, [start, end), in the order of the text
         $removalRanges = [];
         $searchOffset = 0;
+        $scannedByteCount = 0;
         $textLength = strlen($modelText);
         while ($searchOffset < $textLength && ($openBraceOffset = strpos($modelText, '{', $searchOffset)) !== false) {
+            if ($scannedByteCount >= static::MAX_SCANNED_BYTES) {
+                break;
+            }
             $closeBraceOffset = static::findClosingBraceOffset($modelText, $openBraceOffset);
+            $scannedByteCount += ($closeBraceOffset ?? min($textLength, $openBraceOffset + static::MAX_ECHO_BYTES)) - $openBraceOffset + 1;
             if ($closeBraceOffset === null) {
                 $searchOffset = $openBraceOffset + 1;
                 continue;
@@ -277,20 +289,22 @@ class AgentEchoedToolCallText extends ValueObject
     }
 
     /**
-     * The end of the commentary attached to an echo that starts its paragraph: the rest of the paragraph (up to the
-     * next blank line or the end of the text). The echo's end when that rest holds another `{` or a fence — then it
-     * is kept.
+     * The end of the commentary attached to an echo that starts its paragraph: the rest of its line (up to the next
+     * line break or the end of the text). A following line, even of the same paragraph, is prose of its own and
+     * stays. The echo's end when that rest holds another `{` or a fence — then it is kept.
      */
     protected static function findAttachedCommentaryEnd(string $text, int $echoEnd): int
     {
-        $paragraphEnd = preg_match('/\r?\n[ \t]*\r?\n/', $text, $blankLineMatch, PREG_OFFSET_CAPTURE, $echoEnd) === 1
-            ? (int)$blankLineMatch[0][1]
-            : strlen($text);
-        $restOfParagraph = substr($text, $echoEnd, $paragraphEnd - $echoEnd);
-        if (trim($restOfParagraph) === '' || str_contains($restOfParagraph, '{') || str_contains($restOfParagraph, '```')) {
+        $lineBreakOffset = strpos($text, "\n", $echoEnd);
+        $lineEnd = $lineBreakOffset === false ? strlen($text) : $lineBreakOffset;
+        if ($lineEnd > $echoEnd && $text[$lineEnd - 1] === "\r") {
+            $lineEnd--;
+        }
+        $restOfLine = substr($text, $echoEnd, $lineEnd - $echoEnd);
+        if (trim($restOfLine) === '' || str_contains($restOfLine, '{') || str_contains($restOfLine, '```')) {
             return $echoEnd;
         }
-        return $paragraphEnd;
+        return $lineEnd;
     }
 
     /**

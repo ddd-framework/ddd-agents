@@ -158,9 +158,25 @@ commentary — and makes the same call for real in the same response. Before `ap
   (`tool`, `function`, `parameters`, further keys) are no echo, and an object nested in another one is never read —
   a widget block that carries a call form stays.
 - **What goes with a removed echo:** the fenced block it opens (```` ```json ```` or ```` ``` ````, commentary inside
-  that block included); for a bare echo that starts its paragraph, the rest of that paragraph (the model's commentary
+  that block included); for a bare echo that starts its paragraph, the rest of its line (the model's commentary
   attached to it), unless that rest holds another `{` or a fence. An echo inside running prose loses only its JSON;
-  the prose and the next paragraph always stay. The whitespace at each cut is joined and the text trimmed.
+  the prose, the following lines and the next paragraph always stay. The whitespace at each cut is joined and the
+  text trimmed.
+- **The one owner-facing text it removes on purpose:** a JSON the model shows the owner (an example, an answer about
+  tool calls) is removed only when the same response also makes exactly that call (same name, same arguments). Then
+  the call itself is in the chat as its tool-call row; a shown example of another call, or of the same tool with
+  other arguments, stays.
+- **Cost is bounded:** a JSON object longer than `AgentEchoedToolCallText::MAX_ECHO_BYTES` (64 KB) is no candidate,
+  and the brace matching reads at most `AgentEchoedToolCallText::MAX_SCANNED_BYTES` (2 MB) per text, all candidates
+  together (a long text of braces that never close, code or a stray quote, cost up to 19 s for 100 KB before the
+  budget; now about 50 ms). Past the budget the scan stops and the rest of the text stays as written.
+- **Where it applies:** every wire (Chat Completions, Responses, Responses with server state, Messages) and every
+  payload shape of mgamadeus/ddd-ai (Gemini-native included) ends in one `ModelResponse` built by
+  `AIConversationModelCallsService` (the response text and the captured calls), and `appendTurn()` is the only place a loop response's text is stored, so every
+  wire passes the hook. The text model call is not streamed token by token: the owner sees the text only after it
+  is stored (rows, then the realtime signal), so the removed echo was never shown. Not covered: the live voice call's
+  own transcript (`AgentLiveVoiceSessionsService` stores the spoken sentences as they complete; what the voice model
+  said was heard already) and the admin-only text row of a supervisor checkpoint without a decision call.
 - **An echo-only prose head is empty after the removal** and gets no row, like a prose-less step: the step's usage
   stamp moves onto its first call row. A final text emptied this way would end the turn as `EMPTY_FINAL_TEXT`, but a
   response without calls never loses an echo.

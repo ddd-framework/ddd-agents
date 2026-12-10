@@ -62,6 +62,11 @@ class AgentEchoedToolCallTextTest extends TestCase
                 'Both pictures are saved in Pictures.',
                 [AgentEchoedToolCall::OUTCOME_REMOVED],
             ],
+            'a following line of the paragraph is prose of its own: only the rest of the echo line goes' => [
+                $echo . " commentary: call invoked.\nAfterwards I send you the list.",
+                'Afterwards I send you the list.',
+                [AgentEchoedToolCall::OUTCOME_REMOVED],
+            ],
             'the Messages form (input) and arguments as a JSON string' => [
                 "{\"type\":\"tool_use\",\"name\":\"saveAssets\",\"input\":{\"folder\":\"Pictures\",\"names\":[\"a.png\",\"b.png\"],\"assetIds\":[11,12]}}\n\n"
                     . '{"name":"saveAssets","arguments":"{\"assetIds\":[11,12],\"names\":[\"a.png\",\"b.png\"],\"folder\":\"Pictures\"}"}',
@@ -180,6 +185,21 @@ class AgentEchoedToolCallTextTest extends TestCase
             'removed echo of saveAssets (' . mb_strlen(self::SAVE_ASSETS_ECHO) . ' characters); warning: kept echo of deleteAssets (not called in the response)',
             $agentTraceDecision->resultSummary
         );
+    }
+
+    /**
+     * The brace matching reads at most {@see AgentEchoedToolCallText::MAX_SCANNED_BYTES} per text: a long text of
+     * braces that never close costs a bounded scan, and what stands after the budget stays as written.
+     */
+    public function testTheScanStopsAfterItsByteBudget(): void
+    {
+        $unclosedBraceCount = intdiv(AgentEchoedToolCallText::MAX_SCANNED_BYTES, AgentEchoedToolCallText::MAX_ECHO_BYTES) + 2;
+        $modelText = str_repeat('{' . str_repeat('a', AgentEchoedToolCallText::MAX_ECHO_BYTES), $unclosedBraceCount) . "\n\n" . self::SAVE_ASSETS_ECHO;
+
+        $agentEchoedToolCallText = AgentEchoedToolCallText::fromModelText($modelText, self::buildRealCalls());
+
+        self::assertSame($modelText, $agentEchoedToolCallText->text);
+        self::assertFalse($agentEchoedToolCallText->hasEchoes());
     }
 
     protected static function buildRealCalls(): ToolCalls

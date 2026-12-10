@@ -37,7 +37,7 @@ class AgentEchoedToolCall extends ValueObject
     /** @var bool The echo stood in a fenced block, which went with it */
     public bool $removedWithFence = false;
 
-    /** @var bool The model's commentary attached to the echo (the rest of its paragraph) went with it */
+    /** @var bool The model's commentary attached to the echo (the rest of its line) went with it */
     public bool $removedWithCommentary = false;
 
     public static function create(string $toolName, string $outcome): static

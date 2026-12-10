@@ -10,8 +10,10 @@
   `name` + `arguments` (call_tool, Chat Completions, Responses) and `name` + `input` (Messages), several per text, a
   `call_tool` echo standing for the call it wraps (`AgentEchoedToolCallText`, `AgentEchoedToolCall`,
   `AgentEchoedToolCalls`, `AIConversationAgentService::removeToolCallsEchoedInText()`). With the echo go its fenced
-  block, or — for a bare echo that starts its paragraph — the rest of that paragraph; prose around an echo and the
-  next paragraph stay. A prose head that held only the echo writes no row, like a prose-less tool step.
+  block, or — for a bare echo that starts its paragraph — the rest of its line; prose around an echo, the following
+  lines and the next paragraph stay. A prose head that held only the echo writes no row, like a prose-less tool step.
+  Every wire passes the hook; the live voice transcript does not (it was spoken already). The scan reads at most
+  `AgentEchoedToolCallText::MAX_SCANNED_BYTES` (2 MB) per text, so a long text full of unclosed braces stays cheap.
   - **An echo without a matching call stays** (no call of that tool in the response, or other arguments) and is never
     executed; the trace warns.
   - **New turn event kind `echoedToolCallText`** (always on, `AIConversationTurnEvent::KIND_ECHOED_TOOL_CALL_TEXT`):
