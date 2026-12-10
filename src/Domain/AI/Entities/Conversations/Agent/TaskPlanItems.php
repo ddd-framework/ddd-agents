@@ -972,6 +972,21 @@ class TaskPlanItems extends ObjectSet
     }
 
     /**
+     * Tree-wide: whether an item is `blocked` with `requiresUserAction` — it waits for something only the owner can do
+     * (a step to click, a connection to make). While the owner's step is still open the plan is not retired
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationTaskPlanRecordService::isTaskPlanWaitingForAnOpenOwnerStep()}).
+     */
+    public function hasBlockedItemsAwaitingTheOwner(): bool
+    {
+        foreach ($this->buildItemAddresses()->getElements() as $taskPlanItemAddress) {
+            if ($taskPlanItemAddress->item->status === TaskPlanItem::STATUS_BLOCKED && $taskPlanItemAddress->item->requiresUserAction) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether any item of this level — or of any subtree — is BLOCKED with `retryable: true` (a transient external
      * failure the system may retry on a later run): the {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::$taskPlanRetryableAt}
      * marker's derivation, consumed by the stage-5 retry sweep.

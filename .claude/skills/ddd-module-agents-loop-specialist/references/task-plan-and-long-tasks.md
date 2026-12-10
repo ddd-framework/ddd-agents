@@ -120,7 +120,7 @@ this turn's platform closing, the cascade cap, then the item's gates and transit
   turn removed anything gets the line `TaskPlanItemTickGate::REMOVAL_HINT_LINE`; the tick applies. A removal is a call
   of a DELETE tool or a shell command matching `AIConversationToolCallHistory::SHELL_REMOVE_COMMAND_PATTERN`
   (`AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`; the string arguments of a call are matched, a
-  command word only after a start, space or `;&|(` and before a space, so `form` or `storm` never count). A wrong
+  command word only after a start, space or `;&|(` and before a space, so "form" or "storm" never count). A wrong
   match on either side only adds or leaves out the hint; it never blocks a tick.
 - **The cascade cap:** more than `TaskPlan::MAX_BLOCKED_UPDATES_PER_CALL` items moved to `blocked` (or to
   `not_applicable`) in one call is a give-up sweep: every such update is noted, not applied.
@@ -292,7 +292,17 @@ platform closed its last leaf from the persisted answer) is retired right after 
 finished. This happens only
 for a model-created plan of a root conversation whose purpose neither works autonomously nor seeds its plan, and only
 while the plan-dynamics decision site (`AgentDecisionModelSettings::SITE_PLAN_DYNAMICS`) is on; in shadow mode the
-retirement is only recorded (`wouldRetireFinishedPlan`) and the plan stays active. `get_task_plans` (`GetTaskPlansTool`) reads the finished plans. A finished plan reopens for
+retirement is only recorded (`wouldRetireFinishedPlan`) and the plan stays active. A plan that waits for an owner
+step is not retired either (`AIConversationTaskPlanRecordService::isTaskPlanWaitingForAnOpenOwnerStep()`): an item is
+`blocked` with `requiresUserAction` (`TaskPlanItems::hasBlockedItemsAwaitingTheOwner()`) and a step of the
+conversation is still open and unexpired (`AgentStepConfirmationsService::hasOpenStepsOfConversation()`). The click
+opens a turn by a signal, which reopens no finished plan, so a retired plan would leave `set_task_status` on the
+waiting item with "No task plan exists yet"; the plan retires at the first accepted final answer after no step is
+open any more. The hold is bounded: a step expires `OwnerConsentSettings::$stepConfirmationOpenHours` after it was
+stored (`AI.ownerConsent`, 24 by default, at least 1; a step joining a bundle takes the head's expiry), any open step
+of the conversation counts (not only the one the item names), and a failed lookup lets the plan retire (trace
+`turn.planDynamics.openOwnerStepLookupFailed`; a held retirement traces `turn.planDynamics.retirementWaitsForOwnerStep`).
+`get_task_plans` (`GetTaskPlansTool`) reads the finished plans. A finished plan reopens for
 the owner's very next message when the turn right before wrote and retired it (`TaskPlan::reopensForOwnerTurn()`,
 `reopen()`), so an amendment adds items instead of starting over. The reopen
 (`AgentPlanDynamicsDecisionsService::reopenFinishedTaskPlanOfThePreviousOwnerTurnIfDue()`) records the platform's

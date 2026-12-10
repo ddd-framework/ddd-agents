@@ -90,3 +90,7 @@ Since: v0.49.0
 ## Merge of main
 
 `main`'s releases up to v0.50.2 (v0.50.0, v0.50.1, v0.50.2) were merged into this branch; their knowledge passes are in their own release commits. The merged code was checked for the env names this release renames or removes.
+
+## Merged from main
+
+The 1.0.0 line contains the releases of main up to v0.50.3 (merged into env-cut; their own knowledge passes are in their release commits).

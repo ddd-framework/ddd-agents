@@ -7,10 +7,12 @@ namespace DDD\Domain\AI\Services\Eval;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Evals\AgentEvalImageExpectation;
 use DDD\Domain\AI\Entities\Evals\AgentEvalImageFingerprint;
+use DDD\Domain\AI\Entities\Evals\AgentEvalImageFingerprints;
 use DDD\Domain\AI\Entities\Evals\AgentEvalImagesAfterRunCheck;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\Common\Entities\Files\Sources\FileReference;
 use DDD\Domain\Common\Services\Files\FileSourcesService;
+use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -28,7 +30,7 @@ class AgentEvalImageChecksService extends Service
     /** @var int The largest picture the check reads (bytes) */
     public const int MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 
-    /** @var array<string, AgentEvalImageFingerprint> The fingerprints of reference pictures, by reference */
+    /** @var array<string, AgentEvalImageFingerprints> The readings of reference pictures, by reference (a per-process cache, never returned) */
     protected array $referenceFingerprints = [];
 
     /**
@@ -64,7 +66,9 @@ class AgentEvalImageChecksService extends Service
             return null;
         }
         try {
-            $storedFingerprint = $this->getAgentEvalImageFingerprintsService()->fingerprintBytes($this->readStoredFileBytes($storedFile, $harnessToolCallProvenance));
+            $storedBytes = $this->readStoredFileBytes($storedFile, $harnessToolCallProvenance);
+            $storedFingerprints = $this->buildFingerprintReadings($storedBytes);
+            $storedFingerprint = $storedFingerprints->first();
         } catch (Throwable $throwable) {
             return $label . ' ' . $storedFile . ' could not be read as a picture — ' . $throwable->getMessage();
         }
@@ -73,7 +77,7 @@ class AgentEvalImageChecksService extends Service
         $referenceFailures = [];
         foreach ($agentEvalImageExpectation->referenceFiles as $referenceFile) {
             try {
-                $similarity = $storedFingerprint->compareWith($this->getReferenceFingerprint($referenceFile, $harnessToolCallProvenance));
+                $similarity = $storedFingerprints->findBestSimilarityWith($this->getReferenceFingerprints($referenceFile, $harnessToolCallProvenance));
             } catch (Throwable $throwable) {
                 $referenceFailures[] = $referenceFile . ': ' . $throwable->getMessage();
                 continue;
@@ -103,12 +107,37 @@ class AgentEvalImageChecksService extends Service
     /** The fingerprint of a reference picture, kept for the process. */
     public function getReferenceFingerprint(string $referenceFile, AgentToolCallProvenance $harnessToolCallProvenance): AgentEvalImageFingerprint
     {
+        return $this->getReferenceFingerprints($referenceFile, $harnessToolCallProvenance)->first();
+    }
+
+    /** The readings of a reference picture ({@see buildFingerprintReadings()}), kept for the process. */
+    public function getReferenceFingerprints(string $referenceFile, AgentToolCallProvenance $harnessToolCallProvenance): AgentEvalImageFingerprints
+    {
         if (!isset($this->referenceFingerprints[$referenceFile])) {
-            $this->referenceFingerprints[$referenceFile] = $this->getAgentEvalImageFingerprintsService()->fingerprintBytes(
-                $this->readReferenceFileBytes($referenceFile, $harnessToolCallProvenance)
-            );
+            $this->referenceFingerprints[$referenceFile] = $this->buildFingerprintReadings($this->readReferenceFileBytes($referenceFile, $harnessToolCallProvenance));
         }
         return $this->referenceFingerprints[$referenceFile];
+    }
+
+    /**
+     * The readings of a picture: as read, and for a picture whose ink came from its transparency also laid onto white,
+     * so a logo on an opaque fill with transparent surroundings (a round emblem, a small logo padded onto a transparent
+     * canvas) compares by its drawing with a reference on an opaque background: its transparency ink is the outline of
+     * the fill, not the drawing.
+     *
+     * @throws BadRequestException when the bytes are no picture
+     */
+    public function buildFingerprintReadings(string $bytes): AgentEvalImageFingerprints
+    {
+        $agentEvalImageFingerprintsService = $this->getAgentEvalImageFingerprintsService();
+        $agentEvalImageFingerprints = new AgentEvalImageFingerprints();
+        $fingerprintAsRead = $agentEvalImageFingerprintsService->fingerprintBytes($bytes);
+        $agentEvalImageFingerprints->add($fingerprintAsRead);
+        if ($fingerprintAsRead->isInkFromTransparency) {
+            $fingerprintOnWhite = $agentEvalImageFingerprintsService->fingerprintBytes($bytes, true);
+            $agentEvalImageFingerprints->add($fingerprintOnWhite);
+        }
+        return $agentEvalImageFingerprints;
     }
 
     /**

@@ -314,6 +314,20 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         return $bundleHead;
     }
 
+    /**
+     * Whether an owner step of the conversation still waits for its click (OPEN and not expired), read without rights
+     * (a platform check of the loop, never shown).
+     */
+    public function hasOpenStepsOfConversation(int $aiConversationId): bool
+    {
+        foreach ($this->findOpenStepsOfConversation($aiConversationId)->getElements() as $openStepConfirmation) {
+            if ($openStepConfirmation->isOpen()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The OPEN steps of a conversation, read without rights (the service checked the owner) */
     protected function findOpenStepsOfConversation(int $aiConversationId): AgentStepConfirmations
     {

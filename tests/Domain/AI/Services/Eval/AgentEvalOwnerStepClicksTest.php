@@ -194,6 +194,31 @@ class AgentEvalOwnerStepClicksTest extends IntegrationTestCase
         );
     }
 
+    /**
+     * The set in memory lacks the row of the step's widget (the loop replaced it with the context tail past the
+     * compaction cover edge, or a tool call in a child process wrote the row only to the database, below rows written
+     * later): the click finds the step among the stored rows, as the owner's screen shows them.
+     */
+    public function testTheClickFindsAnOpenStepWhoseWidgetRowIsStoredButNotInMemory(): void
+    {
+        $stepConfirmationsDouble = new AgentStepConfirmationsServiceRecordingClicksDouble();
+        $stepConfirmationsDouble->stepsById = [31 => self::buildStoredStep(31, AgentStepConfirmation::STATUS_OPEN)];
+        $this->replaceService(AgentStepConfirmationsService::class, $stepConfirmationsDouble);
+        $clickingAccount = self::buildAccount(7);
+        AuthService::instance()->setAccount($clickingAccount);
+        $runner = new AgentEvalRunnerServiceWithRecordedOwnerTurnsDouble();
+        $runner->startCase();
+        $conversation = new AIConversation();
+        $conversation->id = self::CONVERSATION_ID;
+        $conversation->messages = self::buildMessages(self::buildToolCallRow(9, self::TOOL_CALL_ID, 'Logo uploaded.'));
+        $runner->storedMessages = self::buildMessages(self::buildStepWidgetRow(4, 31), self::buildToolCallRow(9, self::TOOL_CALL_ID, 'Logo uploaded.'));
+
+        self::assertTrue($runner->sendFollowUp($conversation, '[[ownerStep:run]]', new AgentEvalRunOptions()));
+
+        self::assertSame([['execute', 31, 'hash-31', 7, false]], $stepConfirmationsDouble->clicks);
+        self::assertSame([], $runner->getOwnerStepClicksOfCase()->buildFailures());
+    }
+
     public function testTheClickOnTheCardOfABundleSendsTheHashOfItsListAsTheButtonDoes(): void
     {
         $stepConfirmationsDouble = new AgentStepConfirmationsServiceRecordingClicksDouble();
