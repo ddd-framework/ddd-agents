@@ -250,7 +250,13 @@ cut is unaffected. `app:agent:cache-diff` names a call whose cut moved `reasonin
 of the provider's cache key (markers on separate items are not): two calls whose system text and split were the same
 and whose system markers differed did not share an entry, so the call after each cut call read only the system prefix.
 The system item therefore carries ONE marker on every call, on the base prompt, never on its end. Normal call: the base
-prompt, the newest stable message and the previous call's message (three). Cut call: the base prompt, the entry before
+prompt, the newest stable message, the previous call's message and, while a reasoning cut is recorded, the entry before
+that cut (four: the cut call that set it wrote there, so a call whose other markers find nothing still reads up to the
+cut instead of only the base prompt). The previous call's message is the last text entry before the newest row a call
+stamped with its usage (`ArgusAIAgentConversation::$previousCallsStampedRowWirePosition`), not before the newest
+assistant entry: after a discarded step (a task-plan bounce) the stamped row is the signal row and the discarded
+answer is not on the wire; the newest assistant entry was an older step, and every call after a bounce read only the
+base prompt. Cut call: the base prompt, the entry before
 the earlier cut, the entry before the new cut and the newest stable message (four). Cost: a change right behind the
 system content (a compaction summary, a changed variant) reads only the base prompt (about 12k tokens of a typical
 system prefix) instead of the whole system content. On the Messages API `cache_control` is not part of the cache key

@@ -250,7 +250,8 @@ class ToolDeclarationsReadByTheLoopTest extends UnitTestCase
         $conversation = (new ReflectionClass(AIConversation::class))->newInstanceWithoutConstructor();
         $contextRetentionSettings = new ContextRetentionSettings();
         $contextRetentionSettings->enabled = true;
-        $contextRetentionSettings->keepToolResultsRecentTurns = 1;
+        // two turns kept: the budget works on the results of the earlier turn (never on the running one)
+        $contextRetentionSettings->keepToolResultsRecentTurns = 2;
         // room for one result of 4,000 characters, not for two
         $contextRetentionSettings->toolResultTokenBudget = 1500;
         $conversation->contextRetentionSettings = $contextRetentionSettings;
@@ -261,6 +262,7 @@ class ToolDeclarationsReadByTheLoopTest extends UnitTestCase
             $this->toolCallMessage(2, 'probeRecordChange', $resultOf4000Characters),
             $this->toolCallMessage(3, 'probeRecordChange', $resultOf4000Characters),
             $this->textMessage(4, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, 'Both pages are read.'),
+            $this->textMessage(5, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'and now?'),
         ];
 
         $toolResultRetention = $conversation->resolveToolResultRetention($tailMessages);
@@ -279,7 +281,7 @@ class ToolDeclarationsReadByTheLoopTest extends UnitTestCase
         $conversation = (new ReflectionClass(AIConversation::class))->newInstanceWithoutConstructor();
         $contextRetentionSettings = new ContextRetentionSettings();
         $contextRetentionSettings->enabled = true;
-        $contextRetentionSettings->keepToolResultsRecentTurns = 1;
+        $contextRetentionSettings->keepToolResultsRecentTurns = 2;
         $contextRetentionSettings->toolResultTokenBudget = 1500;
         $conversation->contextRetentionSettings = $contextRetentionSettings;
         $pageOf8000Characters = str_repeat('p', 8000);
@@ -289,12 +291,44 @@ class ToolDeclarationsReadByTheLoopTest extends UnitTestCase
             $this->toolCallMessage(2, 'probePageRead', $pageOf8000Characters),
             $this->toolCallMessage(3, 'probePageRead', $pageOf8000Characters),
             $this->textMessage(4, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, 'Both pages are read.'),
+            $this->textMessage(5, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'and now?'),
         ];
 
         $toolResultRetention = $conversation->resolveToolResultRetention($tailMessages);
 
         self::assertSame([], $toolResultRetention->stubbedIndexes, 'the small result of the same round still fits beside two declared page reads');
         self::assertLessThanOrEqual(1, $toolResultRetention->fromIndex);
+    }
+
+    public function testTheBudgetNeverStubsAResultOfTheRunningTurn(): void
+    {
+        $conversation = (new ReflectionClass(AIConversation::class))->newInstanceWithoutConstructor();
+        $contextRetentionSettings = new ContextRetentionSettings();
+        $contextRetentionSettings->enabled = true;
+        $contextRetentionSettings->keepToolResultsRecentTurns = 2;
+        $contextRetentionSettings->toolResultTokenBudget = 1500;
+        $conversation->contextRetentionSettings = $contextRetentionSettings;
+        $resultOf4000Characters = str_repeat('r', 4000);
+        $tailMessages = [$this->textMessage(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'import the seven sponsors')];
+        // every call of the turn: one more result, far above the budget, and every earlier call already saw the older ones
+        for ($indexInConversation = 1; $indexInConversation <= 6; $indexInConversation++) {
+            $resultRow = $this->toolCallMessage($indexInConversation, 'probeRecordChange', $resultOf4000Characters);
+            $resultRow->inputTokens = 100;
+            $tailMessages[] = $resultRow;
+            $toolResultRetention = $conversation->resolveToolResultRetention($tailMessages);
+            self::assertSame(PHP_INT_MIN, $toolResultRetention->fromIndex, 'no result of the running turn is stubbed (call ' . $indexInConversation . ')');
+            self::assertSame([], $toolResultRetention->stubbedIndexes);
+        }
+
+        // the next turn: the budget applies to the finished turn once, and stays put for every call of the new turn
+        $tailMessages[] = $this->textMessage(7, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, 'Seven sponsors are in.');
+        $tailMessages[] = $this->textMessage(8, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'now the logos');
+        $atTheTurnChange = $conversation->resolveToolResultRetention($tailMessages);
+        self::assertSame(6, $atTheTurnChange->fromIndex, 'only the newest result of the finished turn fits the budget');
+        $nextCallRow = $this->toolCallMessage(9, 'probeRecordChange', $resultOf4000Characters);
+        $nextCallRow->inputTokens = 100;
+        $tailMessages[] = $nextCallRow;
+        self::assertSame(6, $conversation->resolveToolResultRetention($tailMessages)->fromIndex, 'the boundary does not move inside the new turn');
     }
 
     public function testACallOfADeclaringToolHasNoActivityLine(): void

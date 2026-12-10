@@ -20,9 +20,14 @@ tree · 6. Preserved facts · 7. When and where it runs · 8. Cost of the reads 
 
 - **Turn window**: results of the last `keepToolResultsRecentTurns` owner turns are kept
   (`AIConversation::CONTEXT_RETENTION_DEFAULT_KEEP_TOOL_RESULTS_RECENT_TURNS` = 2).
-- **Token budget by fit**: inside the window, the newest results are kept while their sum (stored `toolResultChars` / 4)
-  fits `toolResultTokenBudget` (`CONTEXT_RETENTION_DEFAULT_TOOL_RESULT_TOKEN_BUDGET` = 24000); a result that does not
-  fit is stubbed alone and the walk goes on, so a small older result behind two large ones stays.
+- **Token budget by fit**: inside the window, the newest results of the EARLIER turns are kept while their sum (stored
+  `toolResultChars` / 4) fits `toolResultTokenBudget` (`CONTEXT_RETENTION_DEFAULT_TOOL_RESULT_TOKEN_BUDGET` = 24000); a
+  result that does not fit is stubbed alone and the walk goes on, so a small older result behind two large ones stays.
+  The results of the running turn (from the newest turn initiator, `AIConversationMessages::isTurnInitiatorMessage()`)
+  are neither stubbed by the budget nor counted against it: the budget moves only at a turn change, like the turn
+  window and the image retention. Before, a long turn whose results passed the budget stubbed an older result of the
+  same turn on every call, the history changed behind every cache marker, and those calls read only the base prompt.
+  Compaction bounds the running turn.
 - **Never stubbed**: a result no model call has seen yet (after the newest model-call row), the single newest result,
   a result shorter than `ToolCall::MIN_RESULT_CHARS_TO_STUB` (256 characters), and results of the tools declaring
   `MCPToolResultIsNeverStubbedByTheBudget` while their turn is kept (exempt from the budget only; their characters do not count against it, so they never evict

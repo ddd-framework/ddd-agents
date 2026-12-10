@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- fix(context): the tool-result token budget moves only at a turn change. The budget by fit
+  (`AIConversation::resolveToolResultRetention()`) walks only the results before the newest turn initiator; a result
+  of the running turn is neither stubbed by the budget nor counted against it. Before, a long turn whose results passed
+  `toolResultTokenBudget` stubbed an older result of the same turn on almost every call: the history changed far behind
+  every cache marker and those calls read only the base prompt (measured on a 110-call import turn on the Responses
+  API: 40 calls at 9 % cached, 89 % of the run's uncached input). The turn window, the unseen floor and the exemption
+  of `MCPToolResultIsNeverStubbedByTheBudget` are unchanged; compaction bounds the running turn.
+- fix(wire): the previous call's cache marker on the Responses API follows the newest row a model call stamped with its
+  usage (`ArgusAIAgentConversation::$previousCallsStampedRowWirePosition`), with the newest assistant entry as the
+  fallback. After a discarded step (a task-plan bounce, a stall) the stamped row is the signal row; the marker before
+  the newest assistant entry pointed at an entry the discarded call had not written, and the next call read only the
+  base prompt (measured: every call after a bounce).
+- fix(wire): a Responses call that does not move the reasoning cut also marks the entry before the recorded cut
+  (`previousReasoningAnchorCutWirePosition`, the fourth marker slot): the cut call that set it wrote the cache there,
+  so a call whose other markers find no entry reads up to the cut instead of only the base prompt.
+
 ## 0.48.0
 
 - feat(inspect): the round view of a conversation (workspace and runs inside the round).

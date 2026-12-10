@@ -873,6 +873,15 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     public ?int $previousReasoningOldestCutStepWirePosition = null;
 
     /**
+     * @var int|null The wire position of the newest row a model call stamped with its usage (in the stable messages of
+     *      the LAST fold), counted AFTER the appended items placed before that row. The previous call's input ended
+     *      right before it, so that call marked its newest stable entry there. For a normal step the row is the step's
+     *      assistant entry; for a discarded step (a task-plan bounce, a stall nudge) it is the signal row that carries
+     *      the discarded call's usage, while the newest assistant entry is an older step. Null = no stamped row.
+     */
+    public ?int $previousCallsStampedRowWirePosition = null;
+
+    /**
      * @var int|null The wire position of the first tool result whose pictures this call retires (the image retention
      * moved at this turn change, {@see AgentModelInput::$newlyRetiredImageToolCallIds}); the history changes there,
      * so the call marks the cache right before it instead of on the previous call's entry. Null = no move.
@@ -1257,6 +1266,17 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                     // item the previous call marked, so the entry that call wrote is looked up
                     $this->addPromptCacheBreakpointToPreviousCallsWireMessage($wireMessages);
                 }
+                // the entry before the reasoning cut the earlier calls kept: the cut call that set it wrote the cache
+                // there, and the history up to it stays the same until the cut moves again. A call whose other
+                // markers find no entry (the history changed behind the cut) still reads up to the cut instead of
+                // only the base prompt.
+                if ($freeMarkerSlots >= 2 && $this->previousReasoningAnchorCutWirePosition !== null) {
+                    $this->addPromptCacheBreakpointToLastTextMessageBefore(
+                        $wireMessages,
+                        min($this->previousReasoningAnchorCutWirePosition, $this->stableWireMessageCount ?? count($wireMessages), count($wireMessages)),
+                        true
+                    );
+                }
             }
             array_unshift($wireMessages, ['role' => 'system', 'content' => $systemContentParts]);
             return $wireMessages;
@@ -1438,11 +1458,21 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      * item it marked. A Responses request reads the cache only at the breakpoints it carries (measured: an entry
      * written at an item the next call no longer marks is never looked up). No assistant entry yet = no previous call.
      *
+     * The previous call's input ended before the newest row a call stamped with its usage
+     * ({@see $previousCallsStampedRowWirePosition}); that position wins over the newest assistant entry. They differ
+     * after a discarded step: its signal row carries the call's usage and its answer is not on the wire, so the newest
+     * assistant entry is an older step whose entry the discarded call (as a rule a call that moved the reasoning cut)
+     * did not write again. Measured before: every call after a task-plan bounce read only the base prompt.
+     *
      * @param array<int, array<string, mixed>> $wireMessages
      */
     public function addPromptCacheBreakpointToPreviousCallsWireMessage(array &$wireMessages): void
     {
         $stableWireMessageCount = min($this->stableWireMessageCount ?? count($wireMessages), count($wireMessages));
+        if ($this->previousCallsStampedRowWirePosition !== null && $this->previousCallsStampedRowWirePosition > 0) {
+            $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($this->previousCallsStampedRowWirePosition, $stableWireMessageCount), true);
+            return;
+        }
         for ($position = $stableWireMessageCount - 1; $position >= 0; $position--) {
             if (($wireMessages[$position]['role'] ?? null) === 'assistant') {
                 $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, $position, true);
@@ -1735,6 +1765,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         $this->previousReasoningAnchorCutWirePosition = null;
         $this->previousReasoningNewCutWirePosition = null;
         $this->previousReasoningOldestCutStepWirePosition = null;
+        $this->previousCallsStampedRowWirePosition = null;
 
         // The NEWEST genuine user turn (role USER + TEXT + authored by the user — not a SIGNAL, not an agent nudge)
         // gets the reply-language cue in its [time] bracket ({@see AIConversationMessage::getOpenAiMessageContent()}).
@@ -1906,6 +1937,11 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 && $messageIndex !== null && $messageIndex >= $oldestCutStepMarkerMessageIndex
             ) {
                 $this->previousReasoningOldestCutStepWirePosition = count($entries);
+            }
+            // the newest row a model call stamped with its usage: counted after the items placed before it, as above
+            // (the call appended them at the end of its stable history and marked the last of them)
+            if (($message->inputTokens ?? 0) > 0) {
+                $this->previousCallsStampedRowWirePosition = count($entries);
             }
 
             if (in_array($message->messageType, self::NON_WIRE_MESSAGE_TYPES, true)) {

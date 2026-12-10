@@ -3616,8 +3616,9 @@ class AIConversation extends Entity
      * is stubbed by the egress. TWO combined caps over the passed (bounded) tail, ONE early-break reverse pass, O(1)/msg:
      *  (a) TURN window — keep results from the last `keepToolResultsRecentTurns` turns (a turn = a user-initiator
      *      message); anchored to turns → cache-stable within a turn, batched across turns.
-     *  (b) TOKEN budget — within that, keep the newest results until Σ `toolResultChars`/4 reaches
-     *      `toolResultTokenBudget` (always keep ≥ the single newest result).
+     *  (b) TOKEN budget — within that, keep the newest results of the EARLIER turns until Σ `toolResultChars`/4
+     *      reaches `toolResultTokenBudget` (always keep ≥ the single newest result); the results of the running turn
+     *      are never budgeted, so the budget too moves only at a turn change.
      * A result is kept iff within BOTH → boundary = max of the two cap indices. The token side reads the STORED
      * {@see AIConversationMessage::$toolResultChars} (chars/4 — NEVER the GPT-3 tokenizer; ephemeral fallback mb_strlen).
      * `PHP_INT_MIN` = keep all (feature off / neither cap hit). Pure over the given messages + the resolved
@@ -3640,6 +3641,14 @@ class AIConversation extends Entity
      * The budget-by-fit rule never stubs, inside the kept turns, the result of a tool that declares
      * {@see MCPToolResultIsNeverStubbedByTheBudget}: the reads a later draft or answer is composed from. Such a result
      * does not count against the budget either: the other reads that draft is composed from keep their room.
+     *
+     * The budget walks only the results BEFORE the newest turn initiator ({@see AIConversationMessages::isTurnInitiatorMessage()},
+     * the start the image retention moves at too): a result of the running turn is neither stubbed by the budget nor
+     * counted against it. Every call of a turn therefore renders the same history up to the running turn, and the
+     * prompt cache holds. Measured before (a 150-step import turn on the Responses API): once the turn's results
+     * passed the budget, every new result stubbed an older one of the same turn, the history changed far before every
+     * cache marker, and 40 of 110 calls read only the base prompt (89 % of the run's uncached input). The running turn
+     * is bounded by compaction; the budget applies to it at the next turn change, once.
      *
      * @param AIConversationMessage[] $tailMessages index-sorted ascending (the AgentModelInput's messages)
      */
@@ -3665,6 +3674,7 @@ class AIConversation extends Entity
         $turnCapReached = $keepRecentTurns < 1;
         $budgetCapReached = $tokenBudget < 1;
         $continueAfterPausePositions = AIConversationOwnerTurns::fromRows($tailMessages)->getOwnerContinuePositionsAfterPauseReports();
+        $runningTurnStartPosition = static::findRunningTurnStartPosition($tailMessages);
         for ($position = count($tailMessages) - 1; $position >= 0; $position--) {
             $message = $tailMessages[$position];
             $messageIndex = $message->indexInConversation ?? PHP_INT_MAX;
@@ -3696,7 +3706,10 @@ class AIConversation extends Entity
             }
             if (!$budgetCapReached) {
                 $toolCall = isset($message->toolCall) ? $message->toolCall : null;
-                if ($message->messageType === AIConversationMessage::MESSAGE_TOOL_CALL
+                // a result of the running turn is never budgeted: stubbing it would change the history in the middle
+                // of the turn, behind every cache marker (see the method's doc)
+                if ($position < $runningTurnStartPosition
+                    && $message->messageType === AIConversationMessage::MESSAGE_TOOL_CALL
                     && $toolCall !== null && $toolCall->result !== null && $toolCall->result !== '') {
                     $resultChars = $message->toolResultChars ?? mb_strlen($toolCall->result);
                     // A page read is the research a later write rests on: never stubbed by the budget while its turn is
@@ -3750,6 +3763,23 @@ class AIConversation extends Entity
             }
         }
         return new ToolResultRetention($fromIndex, $stubbedIndexes);
+    }
+
+    /**
+     * The position (in `$tailMessages`) of the newest turn initiator: the running turn starts there. 0 when the tail
+     * holds none (compaction covered the turn's start): the whole tail is the running turn.
+     *
+     * @param AIConversationMessage[] $tailMessages index-sorted ascending
+     */
+    protected static function findRunningTurnStartPosition(array $tailMessages): int
+    {
+        $tailMessages = array_values($tailMessages);
+        for ($position = count($tailMessages) - 1; $position >= 0; $position--) {
+            if (AIConversationMessages::isTurnInitiatorMessage($tailMessages[$position])) {
+                return $position;
+            }
+        }
+        return 0;
     }
 
     // ---- Compaction planning — pure logic ON the aggregate; the model call + persistence live in AIConversationCompactionService ----
