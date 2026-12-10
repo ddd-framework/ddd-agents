@@ -102,10 +102,15 @@ A store sets `$state` when the agent must know something about a file, with one 
 | `AgentDriveFile::STATE_QUARANTINED` | `quarantined` | `quarantined by the scan, will not be available` |
 | `AgentDriveFile::STATE_WRITTEN_BY_THIRD_PARTY` | `written by a third party` | as it is (`FileSourcesAgentDriveStoreService` sets it for an untrusted file; its old `STATE_THIRD_PARTY` is deprecated) |
 | `AgentDriveFile::STATE_UNCOMMITTED` | `uncommitted` | as it is |
+| `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` | `your web download of this conversation (content from the web)` | as it is: a store that knows the conversation's own material (ddd-clouddrive) replaces `written by a third party` with it for a file a web download of this conversation stored |
+| `AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT` | `yours, made in this conversation (content written by a third party)` | as it is: other own material with content from outside (a saved mail attachment) |
 
 A store that knows the scan refused a file reports `STATE_BLOCKED` or `STATE_QUARANTINED`, not `STATE_PENDING_SCAN`:
 the model then stops waiting for it. `AgentDriveFile::isRefusedByScan()` (`AgentDriveFile::STATES_REFUSED_BY_SCAN`)
 tells the two apart in code. The file card shows the raw value as its chip.
+The three states whose content stays untrusted, the agent's own material included, are
+`AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT`. The own states tell the agent that it may remove such a file as its
+own intermediate material (the Storage skill says so); `written by a third party` alone had read as "not mine".
 
 ## Named mounts (a space the call did not mount)
 

@@ -25,6 +25,21 @@ class AgentDriveFile extends ValueObject
     /** @var string {@see $state}: name and content came from outside (an upload of a third party, a mail attachment) */
     public const string STATE_WRITTEN_BY_THIRD_PARTY = 'written by a third party';
 
+    /**
+     * @var string {@see $state}: a file a web download of THIS conversation stored (its content came from the web): the
+     *      agent's own intermediate material, which it may delete without asking; its content stays untrusted
+     */
+    public const string STATE_OWN_WEB_DOWNLOAD = 'your web download of this conversation (content from the web)';
+
+    /**
+     * @var string {@see $state}: a file THIS conversation added whose content came from a third party (a mail attachment
+     *      it saved, a file it imported): the agent's own material; its content stays untrusted
+     */
+    public const string STATE_OWN_THIRD_PARTY_CONTENT = 'yours, made in this conversation (content written by a third party)';
+
+    /** @var string[] The states of a file whose content is untrusted: written by a third party, also when the agent fetched it */
+    public const array STATES_WITH_THIRD_PARTY_CONTENT = [self::STATE_WRITTEN_BY_THIRD_PARTY, self::STATE_OWN_WEB_DOWNLOAD, self::STATE_OWN_THIRD_PARTY_CONTENT];
+
     /** @var string {@see $state}: a workspace file the drive has not committed yet */
     public const string STATE_UNCOMMITTED = 'uncommitted';
 
@@ -71,8 +86,8 @@ class AgentDriveFile extends ValueObject
 
     /**
      * @var string|null A state the agent must know: one of the `STATE_*` constants ({@see STATE_PENDING_SCAN},
-     *      {@see STATE_BLOCKED}, {@see STATE_QUARANTINED}, {@see STATE_WRITTEN_BY_THIRD_PARTY},
-     *      {@see STATE_UNCOMMITTED}) or a short text of the store's own (`external, read-only`); null for a plain file
+     *      {@see STATE_BLOCKED}, {@see STATE_QUARANTINED}, {@see STATE_WRITTEN_BY_THIRD_PARTY}, {@see STATE_OWN_WEB_DOWNLOAD},
+     *      {@see STATE_OWN_THIRD_PARTY_CONTENT}, {@see STATE_UNCOMMITTED}) or a short text of the store's own (`external, read-only`); null for a plain file
      */
     public ?string $state = null;
 

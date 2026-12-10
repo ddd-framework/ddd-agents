@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusArgumentsUpdate;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationToolCallHistory;
 use DDD\Domain\AI\Entities\Conversations\Purposes\DoneCriteria\TaskPlanDoneCriteria;
 use DDD\Domain\AI\Entities\Conversations\Purposes\DoneCriteria\TaskPlanDoneCriterionInputs;
 use DDD\Domain\Base\Entities\ValueObject;
@@ -41,6 +42,17 @@ class TaskPlanItemTickGate extends ValueObject
     public const string PHONE_LINE_WIDGET_STEP_NOTE = 'this step needs a widget in the app and the owner is on the phone'
         . ' line, where no widget can be shown. The item stays open: tell the owner where in the app they finish it'
         . ' after the call, and go on with what can be done now.';
+
+    /**
+     * @var string An item that asks to delete or clean up (English and German): the words of its text that make a
+     *      done tick without any removal in the turn worth a hint ({@see buildRemovalHintLine()})
+     */
+    public const string REMOVAL_ITEM_PATTERN = '/\b(delet\w*|remov\w*|clean\s*up|cleanup|trash\w*|l(ö|oe)sch\w*|entfern\w*|aufr(ä|ae)um\w*|wegr(ä|ae)um\w*)/iu';
+
+    /** @var string The hint of a deleting item closed without a removal in the turn (`%s` the item's key) */
+    public const string REMOVAL_HINT_LINE = "Task '%s' asks to delete or clean up, and no call of this turn removed anything."
+        . ' Your own material of this conversation counts too, also web downloads listed as content of a third party:'
+        . ' remove what is yours (trash it, or `rm` in the shell), or say in the answer why nothing was left.';
 
     protected TaskPlanItem $taskPlanItem;
 
@@ -142,7 +154,33 @@ class TaskPlanItemTickGate extends ValueObject
             $informationLines[] = "Task '{$this->taskAddress}': {$this->status} without a statusNote — state in ONE line "
                 . ($this->status === TaskPlanItem::STATUS_DONE ? 'what you actually produced.' : 'why.');
         }
+        $removalHintLine = $this->buildRemovalHintLine();
+        if ($removalHintLine !== null) {
+            $informationLines[] = $removalHintLine;
+        }
         return $informationLines;
+    }
+
+    /**
+     * A hint, never a gate: a done tick of an item that asks to delete or clean up ({@see REMOVAL_ITEM_PATTERN}) while no
+     * call of the turn removed anything ({@see AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()}) — the
+     * agent read its own web downloads as foreign and closed "delete own intermediate files" without a removal. Null
+     * for any other tick, without the transcript and without a known turn.
+     */
+    protected function buildRemovalHintLine(): ?string
+    {
+        if ($this->status !== TaskPlanItem::STATUS_DONE
+            || !$this->taskPlanEvidence->hasTranscript
+            || $this->taskPlanEvidence->currentTurnInitiatorMessageIndex < 0
+            || preg_match(self::REMOVAL_ITEM_PATTERN, $this->taskPlanItem->text) !== 1
+        ) {
+            return null;
+        }
+        $toolCallHistory = $this->taskPlanEvidence->conversationMessages->buildToolCallHistory();
+        if ($toolCallHistory->hasCompletedRemovalAfterIndex($this->taskPlanEvidence->currentTurnInitiatorMessageIndex)) {
+            return null;
+        }
+        return sprintf(self::REMOVAL_HINT_LINE, $this->taskAddress);
     }
 
     /**

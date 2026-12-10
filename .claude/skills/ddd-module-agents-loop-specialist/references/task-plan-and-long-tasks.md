@@ -115,6 +115,11 @@ names exactly one item addresses it; anything else rejects the whole call with t
 (`SetTaskStatusAddressCheck`). Per update, in the order sent, `TaskPlan::applyStatusUpdates()` runs the echo check of
 this turn's platform closing, the cascade cap, then the item's gates and transition (`TaskPlanItemTickGate`).
 
+- **A deleting item closed without a removal (a hint, never a gate):** a `done` tick of an item whose text asks to
+  delete or clean up (`TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN`, English and German) while no completed call of the
+  turn removed anything gets the line `TaskPlanItemTickGate::REMOVAL_HINT_LINE`; the tick applies. A removal is a call
+  of a DELETE tool or a shell command matching `AIConversationToolCallHistory::SHELL_REMOVE_COMMAND_PATTERN`
+  (`AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`).
 - **The cascade cap:** more than `TaskPlan::MAX_BLOCKED_UPDATES_PER_CALL` items moved to `blocked` (or to
   `not_applicable`) in one call is a give-up sweep: every such update is noted, not applied.
 - **Record-gated items** (`TaskPlanItem::isClosedByThePlatformFromTheRecord()`: a named tool call, a widget, a connected

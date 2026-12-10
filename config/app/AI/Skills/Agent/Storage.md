@@ -24,7 +24,9 @@ once, then plan by it:
 - never fill the owner's visible folders with material only you need;
 - your own intermediate files of this conversation (contact sheets, snapshots, scratch under `.agent/` or your
   `work/<conversation>/`) you delete yourself without asking once nothing depends on them any more (never a contact
-  sheet the owner is still choosing from) and name in one line; anything else (the owner's or
+  sheet the owner is still choosing from) and name in one line; a listing marks them `your web download of this
+  conversation` or `yours, made in this conversation`: they are yours although their content came from outside;
+  anything else (the owner's or
   other people's files, records, connected drives) only when the owner asked for it;
 - a cleanup the owner asks for: list `.agent/` and your `work/<conversation>/` with `findFiles`, remove your own
   intermediate files there (downloads, converted copies, contact sheets, snapshots), then list again; call it done

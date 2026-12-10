@@ -172,6 +172,33 @@ class AIConversationToolCallHistory extends ValueObject
             : null;
     }
 
+    /** @var string A shell command that removes files: `rm`, `rmdir`, `drive rm` / `drive trash` at a command start */
+    public const string SHELL_REMOVE_COMMAND_PATTERN = '/(^|[\s;&|(`])(rm|rmdir|unlink|drive\s+(rm|trash))\s/';
+
+    /**
+     * Whether a COMPLETED call after `$floorIndex` removed something: a tool declared DELETE ({@see ToolCall::isDelete()})
+     * or a shell command that removes files ({@see SHELL_REMOVE_COMMAND_PATTERN}) — the evidence a plan item about
+     * deleting the agent's own material reads before it is closed.
+     */
+    public function hasCompletedRemovalAfterIndex(int $floorIndex): bool
+    {
+        foreach ($this->getToolCallRows() as $message) {
+            $toolCall = $message->toolCall ?? null;
+            if ($toolCall === null || ($message->indexInConversation ?? -1) <= $floorIndex || $toolCall->status !== AIConversationMessage::STATUS_COMPLETED) {
+                continue;
+            }
+            if ($toolCall->isDelete()) {
+                return true;
+            }
+            foreach ($toolCall->arguments as $argumentValue) {
+                if (is_string($argumentValue) && preg_match(self::SHELL_REMOVE_COMMAND_PATTERN, $argumentValue) === 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** How many COMPLETED tool-call rows carry one of `$toolNames` — the memo key of a value those tools change (the memory directives). */
     public function countCompletedToolCallsNamed(array $toolNames): int
     {

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- feat(drives): the agent's own material with content from outside says both who made it and where its content came
+  from. New states `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` (`your web download of this conversation (content from
+  the web)`) and `AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT`; `AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT`
+  lists the three states whose content stays untrusted. A store that knows the conversation's own material sets them
+  (ddd-clouddrive). The Storage skill says such files are the agent's own intermediate material. Seen in a sponsor
+  import: the agent read its own web downloads, listed as `written by a third party`, as foreign and left them behind
+  on "clean up your intermediate files".
+- feat(task-plan): a hint, never a gate, when a plan item that asks to delete or clean up is closed `done` while no
+  completed call of the turn removed anything (`TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN`,
+  `TaskPlanItemTickGate::REMOVAL_HINT_LINE`; a removal is a DELETE tool or a shell `rm`,
+  `AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`). The tick applies.
+
 ## 0.50.0
 
 - feat(eval): the drive check after a run (`expect.driveAfterRun`, `AgentEvalDriveAfterRunCheck`,
