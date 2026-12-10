@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 
 - **Tool arguments reach the tool byte for byte.** The executor filled a tool's request DTO through the framework's
   browser hydration, which runs HTMLPurifier over every string: an SVG, HTML, XML or JSX argument was emptied or
