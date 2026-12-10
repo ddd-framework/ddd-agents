@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - **Mail: a reply left without its thread fields is named as a new mail.** `draftMail` and `sendMail` without
   `threadId` and `inReplyToInternetMessageId`, addressed to the sender of a thread the conversation read with
