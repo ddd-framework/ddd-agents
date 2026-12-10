@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.49.0
 
 - feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`). Before the `restore` block
   and the agent, in both flavors and once per case run (`AgentEvalRunnerService::checkDriftOfCase()`), the harness asks
