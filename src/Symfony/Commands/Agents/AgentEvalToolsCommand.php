@@ -30,6 +30,8 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimRunResult;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSkillPreloadSummary;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStateAfterRunCheck;
+use DDD\Domain\AI\Entities\Evals\AgentEvalDriveAfterRunCheck;
+use DDD\Domain\AI\Entities\Evals\AgentEvalImagesAfterRunCheck;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuitePlanOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteSchedule;
@@ -622,6 +624,54 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         $agentEvalToolsCaseRun->runOptions->stateAfterRunCheckInsideRestore = $agentEvalToolsCaseRun->agentEvalCase->getRestore() !== null
             ? $this->buildStateAfterRunCheckOfCase($agentEvalToolsCaseRun, $cleanupOnly)
             : null;
+        // the checks of what the run left (drive, pictures) run in the bracket too, before the state check's cleanup
+        $hasRestore = $agentEvalToolsCaseRun->agentEvalCase->getRestore() !== null && !$cleanupOnly;
+        $agentEvalToolsCaseRun->runOptions->artifactCheckFailuresInsideRestore = null;
+        $agentEvalToolsCaseRun->runOptions->driveAfterRunCheckInsideRestore = $hasRestore ? $this->buildDriveAfterRunCheckOfCase($agentEvalToolsCaseRun) : null;
+        $agentEvalToolsCaseRun->runOptions->imagesAfterRunCheckInsideRestore = $hasRestore ? $this->buildImagesAfterRunCheckOfCase($agentEvalToolsCaseRun) : null;
+    }
+
+    /** The drive check of the case (`expect.driveAfterRun`), null without one. */
+    protected function buildDriveAfterRunCheckOfCase(AgentEvalToolsCaseRun $agentEvalToolsCaseRun): ?AgentEvalDriveAfterRunCheck
+    {
+        $driveAfterRunBlock = $agentEvalToolsCaseRun->agentEvalCase->getDriveAfterRun();
+        return $driveAfterRunBlock !== null ? AgentEvalDriveAfterRunCheck::fromDriveAfterRunBlock($driveAfterRunBlock) : null;
+    }
+
+    /** The picture check of the case (`expect.imagesAfterRun`), null without one. */
+    protected function buildImagesAfterRunCheckOfCase(AgentEvalToolsCaseRun $agentEvalToolsCaseRun): ?AgentEvalImagesAfterRunCheck
+    {
+        $imagesAfterRunBlock = $agentEvalToolsCaseRun->agentEvalCase->getImagesAfterRun();
+        return $imagesAfterRunBlock !== null ? AgentEvalImagesAfterRunCheck::fromImagesAfterRunBlock($imagesAfterRunBlock) : null;
+    }
+
+    /**
+     * The failures of the checks of what the run left (`expect.driveAfterRun`, `expect.imagesAfterRun`): taken from the
+     * restore bracket when they ran there, else run now — before the state check, whose cleanup may remove what they
+     * look at. Skipped with `$cleanupOnly`.
+     *
+     * @return string[]
+     */
+    protected function evaluateArtifactChecksOfCase(AgentEvalToolsCaseRun $agentEvalToolsCaseRun, AIConversation $conversation, AgentEvalScope $agentEvalScope, bool $cleanupOnly): array
+    {
+        $agentEvalRunOptions = $agentEvalToolsCaseRun->runOptions;
+        $agentEvalRunOptions->driveAfterRunCheckInsideRestore = null;
+        $agentEvalRunOptions->imagesAfterRunCheckInsideRestore = null;
+        if ($agentEvalRunOptions->artifactCheckFailuresInsideRestore !== null) {
+            $artifactCheckFailures = $agentEvalRunOptions->artifactCheckFailuresInsideRestore;
+            $agentEvalRunOptions->artifactCheckFailuresInsideRestore = null;
+            return $artifactCheckFailures;
+        }
+        if ($cleanupOnly || $agentEvalToolsCaseRun->agentEvalCase->getRestore() !== null) {
+            return [];
+        }
+        return $this->getRunnerService()->evaluateArtifactChecksAfterRun(
+            $conversation,
+            $agentEvalScope,
+            $this->buildDriveAfterRunCheckOfCase($agentEvalToolsCaseRun),
+            $this->buildImagesAfterRunCheckOfCase($agentEvalToolsCaseRun),
+            $agentEvalRunOptions
+        );
     }
 
     /**
@@ -632,6 +682,17 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
      * @return string[] the failures of the check
      */
     protected function evaluateStateAfterRunOfCase(AgentEvalToolsCaseRun $agentEvalToolsCaseRun, AIConversation $conversation, AgentEvalScope $agentEvalScope, bool $cleanupOnly): array
+    {
+        $artifactCheckFailures = $this->evaluateArtifactChecksOfCase($agentEvalToolsCaseRun, $conversation, $agentEvalScope, $cleanupOnly);
+        return [...$artifactCheckFailures, ...$this->evaluateStateAfterRunCheckOfCase($agentEvalToolsCaseRun, $conversation, $agentEvalScope, $cleanupOnly)];
+    }
+
+    /**
+     * The state check half of {@see evaluateStateAfterRunOfCase()}.
+     *
+     * @return string[]
+     */
+    protected function evaluateStateAfterRunCheckOfCase(AgentEvalToolsCaseRun $agentEvalToolsCaseRun, AIConversation $conversation, AgentEvalScope $agentEvalScope, bool $cleanupOnly): array
     {
         $agentEvalRunOptions = $agentEvalToolsCaseRun->runOptions;
         $agentEvalRunOptions->stateAfterRunCheckInsideRestore = null;

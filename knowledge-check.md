@@ -1,99 +1,118 @@
-# Knowledge check 0.49.0
+# Knowledge check 0.50.0
 
-Version: 0.49.0
-Since: v0.48.1
+Version: 0.50.0
+Since: v0.49.0
 
 ## Changelog entries
 
-- feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`, `AgentEvalCase::KEY_DRIFT`,
-  `AgentEvalCase::getDriftCheck()`), run once per case run before the `restore` block and the agent
-  (`AgentEvalRunnerService::checkDriftOfCase()`, `AgentEvalRunOptions::$driftCheckedWorkspaceKey`,
-  `AgentEvalHarnessToolCall::STEP_DRIFT`); a drifted source → not applicable `sourceDrifted`
-  (`AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED`, `AgentEvalNotApplicableReason::SOURCE_DRIFTED_PREFIX`,
-  `AgentEvalNotApplicableReason::buildSourceDriftedReason()`, `AgentEvalNotApplicableReason::isSourceDrift()`, run
-  line `SKIP`); an error answer or no verdict → precondition not established; a throwing check → `ERROR` row
-  (`AgentEvalPreconditionNotEstablishedException::forSourceDrift()`, `AgentEvalPreconditionNotEstablishedException::isSourceDrift()`,
-  `AgentEvalPreconditionNotEstablishedException::buildNotApplicableReason()`). —
-  `ddd-module-agents-observability-specialist` › references/evaluation-fixtures.md: case key table (row `drift`),
-  section "The drift check" (answer table incl. the throwing row, the exception's API, eval-selection runs no check).
-- feat(evals): harness-only tool packages (`AgentEvalHarnessPackagesProvider`, tag
-  `ai.agent_eval_harness_packages_provider`; `AgentEvalHarnessPackagesService`;
-  `AgentEvalRunnerService::getHarnessPackageClasses()` adds them to every skill's packages, the restore bracket and the
-  state check use it). — evaluation-fixtures.md "The drift check" (last paragraph: never bind such a package to a skill;
-  a host without a provider reaches every skill's packages only), "The state check after the run" (packages sentence),
-  "Full class names".
+- feat(eval): the drive check after a run (`expect.driveAfterRun`, `AgentEvalDriveAfterRunCheck`,
+  `AgentEvalDrivePathExpectation(s)`, `AgentEvalDriveChecksService`). — `ddd-module-agents-observability-specialist` ›
+  references/evaluation-fixtures.md: expect table (row `driveAfterRun`), section "The drive check after the run"
+  (patterns, listed folders, `MAX_LISTED_FILES`, `AgentEvalListedDriveFiles`, the no-drive-store line, the failure
+  sentence).
+- feat(eval): the picture check after a run (`expect.imagesAfterRun`, `AgentEvalImagesAfterRunCheck`,
+  `AgentEvalImageExpectation(s)`, `AgentEvalImageChecksService`, `AgentEvalImageFingerprint`,
+  `AgentEvalImageFingerprintsService`). — evaluation-fixtures.md: expect table (row `imagesAfterRun`), section "The
+  picture check after the run" (fingerprint, keys table, `DEFAULT_MIN_SIMILARITY`, SVG via `SvgRasterizer`, raster via
+  `RasterImageDecoder`).
+- Both checks before the state check's cleanup and a restore's revert, both flavors. — evaluation-fixtures.md, the
+  "Order:" paragraph after the picture check (the three run options, the three runner methods).
+- feat(eval): the FAKE connection world per case (`fakeConnectionWorld`, `AgentEvalFakeConnectionWorld`, attachments
+  from `contentFile`, seed and reset). — evaluation-fixtures.md: case key table (row `fakeConnectionWorld`), section
+  "The world of the FAKE connections" (keys, modes, seed and reset, the not-applicable case, the per-process seed, the
+  path and size note).
+- feat(eval): `scratchFiles[].contentFile` (`AgentEvalScratchFile::readContentFile()`). — evaluation-fixtures.md: case
+  key table (row `scratchFiles`).
+- `AgentEvalCase::getFakeConnectionWorld()`, `getDriveAfterRun()`, `getImagesAfterRun()`, `hasHarnessToolCalls()`. —
+  evaluation-fixtures.md, the two check sections and the FAKE world section.
+- feat(skills): `Agent.Storage` cleanup on the owner's request. — the agent skill itself,
+  config/app/AI/Skills/Agent/Storage.md (its `decisionCriteria` now names "to clean up your files"); no developer skill
+  teaches the agent's own storage rules, none needs a change.
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentEvalCase::KEY_DRIFT` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalCase::getDriftCheck()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalDriftCheck` | src/Domain/AI/Entities/Evals/AgentEvalDriftCheck.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalHarnessPackagesProvider` | src/Domain/AI/Services/Eval/AgentEvalHarnessPackagesProvider.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalHarnessPackagesService` | src/Domain/AI/Services/Eval/AgentEvalHarnessPackagesService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalHarnessToolCall::STEP_DRIFT` | src/Domain/AI/Entities/Evals/AgentEvalHarnessToolCall.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::SOURCE_DRIFTED_PREFIX` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::buildSourceDriftedReason()` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalNotApplicableReason::isSourceDrift()` | src/Domain/AI/Entities/Evals/AgentEvalNotApplicableReason.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalPreconditionNotEstablishedException::buildNotApplicableReason()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalPreconditionNotEstablishedException::forSourceDrift()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalPreconditionNotEstablishedException::isSourceDrift()` | src/Domain/AI/Exceptions/Evals/AgentEvalPreconditionNotEstablishedException.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunOptions::$driftCheckedWorkspaceKey` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
-| `AgentEvalRunnerService::checkDriftOfCase()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCase::EXPECT_KEY_DRIVE_AFTER_RUN` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCase::EXPECT_KEY_IMAGES_AFTER_RUN` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCase::KEY_FAKE_CONNECTION_WORLD` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCase::getDriveAfterRun()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCase::getFakeConnectionWorld()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCase::getImagesAfterRun()` | src/Domain/AI/Entities/Evals/AgentEvalCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalDriveAfterRunCheck` | src/Domain/AI/Entities/Evals/AgentEvalDriveAfterRunCheck.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalDriveChecksService` | src/Domain/AI/Services/Eval/AgentEvalDriveChecksService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalDrivePathExpectation` | src/Domain/AI/Entities/Evals/AgentEvalDrivePathExpectation.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalDrivePathExpectations` | src/Domain/AI/Entities/Evals/AgentEvalDrivePathExpectations.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalFakeConnectionWorld` | src/Domain/AI/Entities/Evals/AgentEvalFakeConnectionWorld.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageChecksService` | src/Domain/AI/Services/Eval/AgentEvalImageChecksService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageExpectation` | src/Domain/AI/Entities/Evals/AgentEvalImageExpectation.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageExpectations` | src/Domain/AI/Entities/Evals/AgentEvalImageExpectations.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageFingerprint` | src/Domain/AI/Entities/Evals/AgentEvalImageFingerprint.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageFingerprintsService` | src/Domain/AI/Services/Eval/AgentEvalImageFingerprintsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImagesAfterRunCheck` | src/Domain/AI/Entities/Evals/AgentEvalImagesAfterRunCheck.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalListedDriveFiles` | src/Domain/AI/Entities/Evals/AgentEvalListedDriveFiles.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunOptions::$artifactCheckFailuresInsideRestore` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunOptions::$driveAfterRunCheckInsideRestore` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunOptions::$imagesAfterRunCheckInsideRestore` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunOptions::$isFakeConnectionWorldSeeded` | src/Domain/AI/Entities/Evals/AgentEvalRunOptions.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunnerService::evaluateArtifactChecksAfterRun()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunnerService::evaluateArtifactChecksInsideRestore()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunnerService::evaluateImagesAfterRun()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunnerService::resetFakeConnectionWorldOfRun()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunnerService::seedFakeConnectionWorldOfCase()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalScratchFile::readContentFile()` | src/Domain/AI/Entities/Evals/AgentEvalScratchFile.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
 - Skills new or updated, their `description` triggers: no new skill, no description change;
   `ddd-module-agents-observability-specialist` already routes "eval fixtures (case keys, expect)" and "an eval case is
-  written or run".
-- References and READMEs updated: evaluation-fixtures.md — section "The drift check" now names every new public
-  symbol, both eval-tools flavors and their entry points, the once-per-run guard, the run line `restore drift …`, a
-  fourth answer row (a throwing check is an `ERROR` row, not a skip), that eval-selection runs no drift check, and that
-  the agent is offered only skill-bound packages (never bind a harness package to a skill; a host without a provider
-  behaves as before). "The state check after the run" names the harness-only packages beside every skill's packages.
-- Stale knowledge removed: the state-check sentence "every tool package of every skill, as for `restore`" (now plus
-  the harness-only packages); the CHANGELOG's "a check that fails … is a precondition not established" split into an
-  error answer (N/A) and a throwing check (ERROR). The misplaced docblock of `AgentEvalCase::getRestore()` (it sat above
-  the new `getDriftCheck()`) is moved back. No package links to the replaced text.
-- `ddd-standards`: no token, link, secret, env variable or setting; the drift URL is a case argument handed to the
-  module's tool (the fetch itself is the module's, behind `GuardedHttpFetchService` there).
+  written or run". The agent skill `Agent.Storage` widens its `decisionCriteria` to a cleanup request.
+- References updated in this pass (evaluation-fixtures.md): `AgentEvalListedDriveFiles` named (the gate's only unnamed
+  symbol); the no-drive-store line (`AgentEvalDriveChecksService::NO_DRIVE_STORE_FAILURE`) and a throwing listing as a
+  failure line, not an `ERROR` row; the FAKE world reset also when the conversation's teardown throws; a note that a
+  `contentFile` is an author path (absolute and `..` not refused) and the 25 MB attachment cap
+  (`AgentEvalFakeConnectionWorld::MAX_CONTENT_FILE_BYTES`); "Full class names" lists the eight new classes.
+- Stale knowledge removed: none found; the new keys extend tables, no sentence they replace. No package links here.
+- `ddd-standards` / untrusted input: no token, link, secret, env variable or setting (the FAKE fixture is read through
+  the existing `AI.agentConnections.adapters.FAKE.fixture` config key). Picture bytes go through Core's
+  `RasterImageDecoder` / `SvgRasterizer`; reference files from the project directory are contained by `realpath`.
 - Trigger questions:
-  - "An eval-tools case measured on a live team page fails because the page now has more pictures; how do I make such a
-    change skip the case instead of failing it?" → `ddd-module-agents-observability-specialist`
-    (evaluation-fixtures.md "The drift check").
-  - "My module ships a tool only the eval harness may call (a restore helper or a drift probe); how does the harness
-    reach it without the agent ever seeing it?" → `ddd-module-agents-observability-specialist`
-    (evaluation-fixtures.md, `AgentEvalHarnessPackagesProvider`).
+  - "My eval case has the agent download partner logos into the drive; how do I assert afterwards that `out/*.png`
+    exists, that the stored logo is really the partner's, and that nothing stays in `.agent/`?" →
+    `ddd-module-agents-observability-specialist` (evaluation-fixtures.md, the drive and the picture check).
+  - "An eval case needs its own inbox (a partner mail with a ZIP and a spreadsheet attached) without growing the shared
+    FAKE fixture; where do I put it?" → `ddd-module-agents-observability-specialist` (evaluation-fixtures.md, "The world
+    of the FAKE connections").
 
 ## Review findings
 
-No blocking finding.
-
-- (a) holds: harness-only packages enter only `AgentEvalRunnerService::getHarnessPackageClasses()`
-  (src/Domain/AI/Services/Eval/AgentEvalRunnerService.php:1017), used only by harness calls: the restore bracket
-  (:682), the state check (:1006, src/Symfony/Commands/Agents/AgentEvalToolsCommand.php:652) and the drift check
-  (:1049). Every tool offer to a model — main loop, delegation children, the live voice agent, the dispatch's
-  reachability check (src/Domain/AI/Services/Conversations/Agent/AgentToolCallDispatchService.php:659) — resolves
-  packages through the skill binding (`AISkill::getPackagesForSkill()` / `getPackageClassesBySkillName()`, config
-  `AI.skillPackages`); the HTTP MCP controller serves its declared packages only. The guard is the binding: a module
-  that binds its harness package to a skill would expose it; the provider's docblock asks the package's tools to refuse
-  non-harness calls (`AgentToolCallProvenance::$isEvalHarnessCall`), which is the module's duty, not checked here.
-- (b) holds: an error answer or a missing `drifted` → `AgentEvalPreconditionNotEstablishedException` (N/A row with the
-  tool's text, `AgentEvalDriftCheck::refuseCaseOfDriftedSource()`, AgentEvalDriftCheck.php:67-100); an unknown tool (`JsonRpcError` from the executor) or a throwing
-  executor propagates and becomes an `ERROR` row (AgentEvalToolsCommand.php:680-685, :775-780), never a pass, never a
-  suite crash; the judged path lifts the case's tool block before rethrowing (AgentEvalJudgedRunService.php:239-244).
-  The reference stated "an error → preconditionNotEstablished" for both; corrected to name the throwing case.
-- (c) holds: `runSim()` checks after the tool block and the workspace (AgentEvalJudgedRunService.php:239),
-  `runSimWithRestore()` before the bracket (:274) and `runSim()` then skips by `$driftCheckedWorkspaceKey`. New tests
-  in tests/Domain/AI/Services/Eval/AgentEvalJudgedRunServiceRunTest.php: drifted source skipped before driver, judge
-  and agent with no case block left; a throwing check reaches the caller with the block lifted; a judged restore case
-  checks once before the bracket.
-- (d) holds: without a tagged provider `AgentEvalHarnessPackagesService::findHarnessPackageClasses()` is empty and
-  `getHarnessPackageClasses()` equals every skill's packages (new test
-  `testWithoutAHarnessPackagesProviderTheHarnessReachesEverySkillsPackagesOnly`); a case without `drift` returns from
-  `checkDriftOfCase()` before any call. `Services\Eval\` is a public service namespace, so the `getService()` fetch
-  resolves in a compiled host container.
-- Minor: eval-selection calls `run()` directly and never checks drift (documented); the drift line is reported only
-  after a call that returned (a throwing call leaves no `restore drift` line, the ERROR row carries the message).
+- (a) holds for a harness: `AgentEvalFakeConnectionWorld::resolveAttachmentContentFiles()`
+  (src/Domain/AI/Entities/Evals/AgentEvalFakeConnectionWorld.php:144-168) and `AgentEvalScratchFile::readContentFile()`
+  (src/Domain/AI/Entities/Evals/AgentEvalScratchFile.php:61-69) accept absolute paths and `..`; only the case author
+  (fixture files read by console commands, no HTTP path builds a case) controls them, so it is no privilege boundary.
+  Attachments are capped at 25 MB each (checked with `filesize()` before the read); the world file and a scratch
+  `contentFile` have no cap. The picture check's project references are contained by `realpath`
+  (AgentEvalImageChecksService.php:122-123). Documented, not changed.
+- (b) holds: deterministic — `runWithRestore()` (via `runCase()`) runs the artifact checks, then the state check, inside the bracket
+  before the revert (AgentEvalRunnerService.php:659-660); without `restore` the command runs them first in
+  `evaluateStateAfterRunOfCase()` (src/Symfony/Commands/Agents/AgentEvalToolsCommand.php:684-688), before the state
+  check's cleanup, the workspace erase in the `finally` comes later. Judged — `runSimWithRestore()` the same
+  (AgentEvalJudgedRunService.php:278-279); `runSim()` through the command's `evaluateStateAfterRunOfCase()` (:740).
+  `$cleanupOnly` skips them (no caller passes it in the package). No test asserts the order.
+- (c) fixed in this pass: `tearDownResidueOfRun()` reset the FAKE world after `tearDownResidueOfConversation()`, so a
+  throwing conversation teardown (DB, host hook) left the case's world for the next case in the process; the reset now
+  sits in a `finally` (AgentEvalRunnerService.php `tearDownResidueOfRun()`). Both flavors and `app:agent:eval-tiers`
+  call the teardown in a `finally`; a world that fails to build is never seeded (`seed()` after `buildWorld()`).
+  `app:agent:eval-selection` calls `run()` without the teardown but its prompt-only case carries no world.
+- (e) holds: a host without a drive store gets `driveAfterRun: no drive store is installed, nothing can be listed`
+  (AgentEvalDriveChecksService.php:48-50); any other listing throw is caught into one failure line
+  (AgentEvalRunnerService.php `evaluateArtifactChecksAfterRun()`); a picture that cannot be read (no drive store, no
+  file source) is one line per picture (AgentEvalImageChecksService.php, `evaluateImage()`).
+- (d) BLOCKING: the commit title names "signal turns keep the reply language", but the diff since v0.49.0 holds no
+  reply-language code, no test and no changelog entry. Current behaviour: an injected signal row is `AUTHOR_AGENT`, so
+  `AIConversation::getAppliedReplyLanguageDecision()` (src/Domain/AI/Entities/Conversations/AIConversation.php:3562-3574)
+  still matches the previous owner row and the language is kept de facto; a real owner text re-runs the decision
+  (`AgentReplyLanguageDecisionsService::buildRequestInput()`, src/Domain/AI/Services/Conversations/Agent/AgentReplyLanguageDecisionsService.php:47-80).
+  An owner-authored row without words (a click, a form submit: `AUTHOR_USER`, not `MESSAGE_TEXT`) gets no decision
+  and does not match the stored one, so it falls to the configured chain (`resolveUserLanguageCode()`) — the case the
+  title probably meant. Either the change was lost in the ingest, or the title over-claims; resolve before the tag.

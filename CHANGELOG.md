@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- feat(eval): the drive check after a run (`expect.driveAfterRun`, `AgentEvalDriveAfterRunCheck`,
+  `AgentEvalDrivePathExpectation(s)`, `AgentEvalDriveChecksService`): `present` / `absent` path patterns (`*`, `**`,
+  `?`, `minCount`, `maxCount`) over the case's drive, listed through the drive stores in the case's workspace.
+- feat(eval): the picture check after a run (`expect.imagesAfterRun`, `AgentEvalImagesAfterRunCheck`,
+  `AgentEvalImageExpectation(s)`, `AgentEvalImageChecksService`): a harness read names the stored pictures, each is
+  compared with reference pictures by a perceptual fingerprint (`AgentEvalImageFingerprint`,
+  `AgentEvalImageFingerprintsService`: ink of the picture, DCT and difference hash), `minSimilarity`, `absent`.
+- Both checks run after the agent's run and before the state check's cleanup, inside a restore bracket before the
+  revert (`AgentEvalRunOptions::$driveAfterRunCheckInsideRestore`, `$imagesAfterRunCheckInsideRestore`,
+  `$artifactCheckFailuresInsideRestore`; `AgentEvalRunnerService::evaluateArtifactChecksAfterRun()`,
+  `evaluateArtifactChecksInsideRestore()`, `evaluateImagesAfterRun()`), in both flavors of `app:agent:eval-tools`.
+- feat(eval): a case's own world of the FAKE connections (`fakeConnectionWorld`, `AgentEvalFakeConnectionWorld`): a
+  JSON file or an inline world, merged onto the configured fixture or replacing it, mail attachments from files
+  (`contentFile`); seeded before the run, reset in the teardown (`AgentEvalRunnerService::seedFakeConnectionWorldOfCase()`,
+  `resetFakeConnectionWorldOfRun()`, `AgentEvalRunOptions::$isFakeConnectionWorldSeeded`).
+- feat(eval): `scratchFiles[].contentFile`: a scratch file's bytes from a file of the application
+  (`AgentEvalScratchFile::readContentFile()`).
+- `AgentEvalCase::getFakeConnectionWorld()`, `getDriveAfterRun()`, `getImagesAfterRun()`; a case with a drive or
+  picture check counts as one with harness calls (`hasHarnessToolCalls()`).
+- feat(skills): `Agent.Storage` also answers a cleanup the owner asks for: list `.agent/` and `work/<conversation>/`
+  with `findFiles`, remove the own intermediate files, list again, done only when none is left, name what was removed.
+
 ## 0.49.0
 
 - feat(evals): the drift check of a case (`drift: {tool, args?}`, `AgentEvalDriftCheck`). Before the `restore` block

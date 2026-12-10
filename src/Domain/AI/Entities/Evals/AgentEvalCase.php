@@ -67,6 +67,18 @@ class AgentEvalCase extends ValueObject
     /** @var string The key that names the further mounts a case with its own workspace keeps writable (mount name or space key, `*` wildcards) */
     public const string KEY_WRITABLE_MOUNTS = 'writableMounts';
 
+    /**
+     * @var string The key of the world the FAKE connections of the case read: a fixture file (`{"file": "…", "mode":
+     * "merge"}`) or the world itself (`{"mails": […]}`) ({@see AgentEvalFakeConnectionWorld})
+     */
+    public const string KEY_FAKE_CONNECTION_WORLD = 'fakeConnectionWorld';
+
+    /** @var string The `expect` key of the drive check after the run ({@see AgentEvalDriveAfterRunCheck}) */
+    public const string EXPECT_KEY_DRIVE_AFTER_RUN = 'driveAfterRun';
+
+    /** @var string The `expect` key of the picture check after the run ({@see AgentEvalImagesAfterRunCheck}) */
+    public const string EXPECT_KEY_IMAGES_AFTER_RUN = 'imagesAfterRun';
+
     /** @var string The key that names the skill a selection case expects */
     public const string KEY_EXPECTED_SKILL = 'expectedSkill';
 
@@ -362,12 +374,12 @@ class AgentEvalCase extends ValueObject
     }
 
     /**
-     * Whether the harness calls tools itself for this case (a `restore` block or a state check): such a call names a
-     * stored agent space, so the case's agent space is stored even when the run stores no conversation.
+     * Whether the harness calls tools itself for this case (a `restore` block, a state, picture or drive check): such a
+     * call names a stored agent space, so the case's agent space is stored even when the run stores no conversation.
      */
     public function hasHarnessToolCalls(): bool
     {
-        return $this->getRestore() !== null || $this->getStateAfterRun() !== null;
+        return $this->getRestore() !== null || $this->getStateAfterRun() !== null || $this->getImagesAfterRun() !== null || $this->getDriveAfterRun() !== null;
     }
 
     /**
@@ -513,6 +525,40 @@ class AgentEvalCase extends ValueObject
             }
         }
         return array_values(array_unique($patterns));
+    }
+
+    /**
+     * `fakeConnectionWorld`: the world the FAKE connections of the case read, as the case states it; null without one
+     * ({@see AgentEvalFakeConnectionWorld::fromCaseBlock()}).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getFakeConnectionWorld(): ?array
+    {
+        $fakeConnectionWorld = $this->caseFields[static::KEY_FAKE_CONNECTION_WORLD] ?? null;
+        return is_array($fakeConnectionWorld) ? $fakeConnectionWorld : null;
+    }
+
+    /**
+     * `expect.driveAfterRun`: the drive check after the run as it was decoded; null when the case has none.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getDriveAfterRun(): ?array
+    {
+        $driveAfterRun = $this->getExpect()[static::EXPECT_KEY_DRIVE_AFTER_RUN] ?? null;
+        return is_array($driveAfterRun) ? $driveAfterRun : null;
+    }
+
+    /**
+     * `expect.imagesAfterRun`: the picture check after the run as it was decoded; null when the case has none.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getImagesAfterRun(): ?array
+    {
+        $imagesAfterRun = $this->getExpect()[static::EXPECT_KEY_IMAGES_AFTER_RUN] ?? null;
+        return is_array($imagesAfterRun) ? $imagesAfterRun : null;
     }
 
     /** `lane`: the resource group the case names itself, trimmed; empty when it names none. */

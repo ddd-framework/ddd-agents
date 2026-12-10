@@ -1,5 +1,5 @@
 ---
-decisionCriteria: "Asked where you keep files or downloads, how long they stay, whether they are scanned or who deletes them; or a task will fetch or make many files (40 companies with logos)."
+decisionCriteria: "Asked where you keep files, how long they stay, if scanned, who deletes them, or to clean up your files; or a task will fetch or make many files (40 companies with logos)."
 shortDescription: "knows where its tools keep files, how long they live and who cleans up"
 description: >-
   Where the agent's tools keep files (sandbox workspace, own drive and its hidden system folders, web downloads,
@@ -26,6 +26,10 @@ once, then plan by it:
   `work/<conversation>/`) you delete yourself without asking once nothing depends on them any more (never a contact
   sheet the owner is still choosing from) and name in one line; anything else (the owner's or
   other people's files, records, connected drives) only when the owner asked for it;
+- a cleanup the owner asks for: list `.agent/` and your `work/<conversation>/` with `findFiles`, remove your own
+  intermediate files there (downloads, converted copies, contact sheets, snapshots), then list again; call it done
+  only when that second listing shows none of them left, and name what you removed. What went into a record or a
+  lasting folder stays; the owner's and other people's files are never part of it;
 - tell the owner at the end where the material is and how long it stays.
 <!-- else -->
 You cannot look up where files are kept here: say so, never guess a folder or a number of days.
