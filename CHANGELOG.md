@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.48.1
 
 - fix(context): the tool-result token budget moves only at a turn change. The budget by fit
   (`AIConversation::resolveToolResultRetention()`) walks only the results before the newest turn initiator; a result
