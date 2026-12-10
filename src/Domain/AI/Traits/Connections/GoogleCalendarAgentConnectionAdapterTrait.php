@@ -110,7 +110,7 @@ trait GoogleCalendarAgentConnectionAdapterTrait
         $googleEvent = new GoogleCalendar\Event();
         $googleEvent->setSummary($calendarEvent->title);
         $googleEvent->setLocation($calendarEvent->location);
-        $googleEvent->setDescription($calendarEvent->description);
+        $googleEvent->setDescription($calendarEvent->buildDescriptionForProvider());
         $startDateTime = new GoogleCalendar\EventDateTime();
         $endDateTime = new GoogleCalendar\EventDateTime();
         if ($calendarEvent->startsAt === null || $calendarEvent->endsAt === null) {
@@ -169,7 +169,7 @@ trait GoogleCalendarAgentConnectionAdapterTrait
             $eventPatch->setLocation((string)$calendarEvent->location);
         }
         if (in_array('description', $fieldNames, true)) {
-            $eventPatch->setDescription((string)$calendarEvent->description);
+            $eventPatch->setDescription((string)$calendarEvent->buildDescriptionForProvider());
         }
         if (array_intersect(['startsAt', 'endsAt', 'isAllDay'], $fieldNames) !== []) {
             if ($calendarEvent->startsAt === null || $calendarEvent->endsAt === null) {

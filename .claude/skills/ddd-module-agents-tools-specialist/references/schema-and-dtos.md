@@ -42,8 +42,13 @@ request DTO it fills normally. The placeholder rule below runs for request DTOs 
 
 - Every request DTO of the method is filled from the SAME flat argument map. The executor builds a synthetic request
   that mirrors the arguments into query, body and route attributes and as JSON body, exposes scalar arguments as
-  headers (without overriding real ones), and calls `RequestDto::setPropertiesFromRequest()`. A property declared
-  `in: PATH` therefore fills over MCP too — reuse the controller's own request DTO instead of writing a second one.
+  headers (without overriding real ones), and fills the DTO through `MCPToolExecutorService::hydrateToolRequestDto()`:
+  the hydration of `RequestDto::setPropertiesFromRequest()` (the `Parameter` attribute decides source and presence,
+  a missing required property is a 400, `Content-Language`, validation at depth 1) WITHOUT its input sanitising. A
+  DTO whose class overrides `setPropertiesFromRequest()` (`DtoQueryOptionsTrait`, a host's own step) keeps its
+  override: hydrated by it, then each string property the arguments set gets its value as sent back and the DTO is
+  validated again (`MCPToolExecutorService::restoreStringArgumentsAsSent()`). A
+  property declared `in: PATH` therefore fills over MCP too — reuse the controller's own request DTO instead of writing a second one.
   A focused DTO for the tool is justified in two cases only, each named in its docblock: a **whole-entity write
   body** (the controller's DTO carries the whole entity — whitelist the fields the agent may edit, map them onto the
   entity and call the same upsert), and **several near-identical actions** merged into one tool with a selector
@@ -56,6 +61,20 @@ request DTO it fills normally. The placeholder rule below runs for request DTOs 
   client's other headers, its cookies and uploaded files are gone. In the agent loop there is no request at all. A
   header parameter other than `Authorization` fills only from an argument of the same name; a file upload never
   fills.
+- **Arguments arrive byte for byte.** Tool arguments are model output (or an MCP client's), not a
+  browser's form: no HTMLPurifier runs over them. Before, every string went through `Datafilter::sanitizeInput()`, and
+  an SVG, HTML, XML or JSX string was emptied or mangled without an error (`writeWorkspaceFile` wrote 0 bytes, a shell
+  heredoc lost its body). The inbound purifier guarded nothing anyway: it decodes entities after purifying, so
+  `&lt;script&gt;` came out as `<script>`. A tool whose argument reaches a markup sink guards it AT OUTPUT with the
+  standard (Core skill `ddd-untrusted-input-specialist`): HTML printed raw through `Datafilter::sanitizeHtml()` (the
+  mail body, `AgentConnectionMimeMessageBuilder::buildHtmlBody()`; a calendar description,
+  `AgentConnectionCalendarEvent::buildDescriptionForProvider()`), a name people read through `UnsafeNameCharacters`,
+  Slack text through `SlackAgentConnectionAdapter::escapeText()`, SVG drawn through `SvgRasterizer` or refused, a
+  served file through `UntrustedContentResponseDto`, text in the web client through React's escaping (no raw HTML).
+  Values of the HTTP request around a call that are no argument (a cookie, a header the arguments do not name) keep
+  the framework's sanitising. The HTTP-MCP mount hands the executor the `params.arguments` as the client sent them
+  (`MCPController::findToolCallArgumentsAsSent()`), not the purified copy of its JSON-RPC envelope; an HTTP endpoint's
+  request DTO is still purified by the framework.
 - **Placeholders are dropped first** (`MCPToolExecutorService::withoutPlaceholderArguments()`): a model that fills
   every parameter sends `""` or null for the ones it does not need. On an OPTIONAL property (nullable or with a
   default) such a value counts as not passed: the default stays, a `Choice` validation never sees `""`, a stored
@@ -155,7 +174,7 @@ the model actually reads is the rendering (results-and-their-size.md).
 | Class | Role |
 |---|---|
 | `DDD\Presentation\Mcp\Dtos\MCPRequestDto` | the JSON-RPC body: `id`, `method`, `params` |
-| `MCPToolCallParams` | `tools/call` params: `name`, `arguments` (an array, so arbitrary JSON objects hydrate) |
+| `MCPToolCallParams` | `tools/call` params: `name`, `arguments` (an array, so arbitrary JSON objects hydrate; purified with the envelope, so the mount passes the body's own `arguments` instead: `MCPController::findToolCallArgumentsAsSent()`) |
 | `MCPToolResponse` | `content` parts (text, image, resource), `structuredContent`, `isError`, `refusalKind`, `preservedFacts`; the platform note, the dictated widget type and the bindable record are protected and never leave the process |
 | `JsonRpcResponseDto`, `JsonRpcErrorDto`, `JsonRpcError` | the envelope and the error (codes `JSON_RPC_CODE_PARSE_ERROR` … `JSON_RPC_CODE_SERVER_ERROR`) |
 | `McpCapabilitiesResponseDto` | the `initialize` answer |

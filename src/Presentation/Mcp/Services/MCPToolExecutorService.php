@@ -101,6 +101,12 @@ use ReflectionException;
 use ReflectionMethod;
 use ReflectionNamedType;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use DDD\Domain\Base\Entities\Translatable\Translatable;
+use DDD\Infrastructure\Libs\Datafilter;
+use DDD\Infrastructure\Libs\Encrypt;
+use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
+use DDD\Symfony\Extended\EncryptedCookie;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindableResult;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindableResultRecord;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\EntityReferences\ListsEntityReferenceRows;
@@ -3298,7 +3304,7 @@ class MCPToolExecutorService extends Service
                     }
                 }
 
-                $dto->setPropertiesFromRequest($dtoRequest);
+                $this->hydrateToolRequestDto($dto, $dtoRequest, $data);
                 $params[] = $dto;
             } else {
                 $service = $this->resolveFromContainer($className);
@@ -3323,6 +3329,191 @@ class MCPToolExecutorService extends Service
         }
 
         return $params;
+    }
+
+    /**
+     * Fills a tool's request DTO from the call's arguments as they were sent, byte for byte: no HTML purification on
+     * the way in. {@see RequestDto::setPropertiesFromRequest()} runs every string of a browser request through
+     * HTMLPurifier (`sanitizeInput`); for a tool call that emptied every SVG, HTML, XML or JSX string an argument
+     * carried (a file written with 0 bytes, a shell heredoc without its body) and guarded nothing: tool arguments are
+     * model output, and every sink that prints one as markup guards it at output (`Datafilter::sanitizeHtml()`,
+     * `SvgSanitizer`, `UnsafeNameCharacters`, Slack escaping, React escaping, `UntrustedContentResponseDto`).
+     *
+     * Everything else follows the framework's hydration: the `Parameter` attribute decides which property is read and
+     * from where, a required property that is missing is a 400, `Content-Language` names the language of plain
+     * Translatable values, the DTO is validated (depth 1). Values that come from the HTTP request around the call and
+     * not from the arguments (a header the arguments do not name, a cookie) keep the framework's input sanitising.
+     * Browser requests to HTTP endpoints are not affected: they keep {@see RequestDto::setPropertiesFromRequest()}.
+     *
+     * A DTO whose class overrides {@see RequestDto::setPropertiesFromRequest()} (the query options of
+     * `DtoQueryOptionsTrait`, a host's own step after the hydration) keeps its override: it is hydrated by it, then every
+     * string property the arguments set gets its value as sent back and the DTO is validated again
+     * ({@see restoreStringArgumentsAsSent()}).
+     *
+     * @param RequestDto $requestDto the tool's DTO, freshly built
+     * @param Request $dtoRequest the synthetic request of the call ({@see buildMethodArguments()})
+     * @param array<array-key, mixed> $arguments the call's arguments
+     * @throws BadRequestException a required property is missing, the arguments are no object, a value is invalid
+     */
+    protected function hydrateToolRequestDto(RequestDto $requestDto, Request $dtoRequest, array $arguments): void
+    {
+        if ((new ReflectionMethod($requestDto, 'setPropertiesFromRequest'))->getDeclaringClass()->getName() !== RequestDto::class) {
+            $requestDto->setPropertiesFromRequest($dtoRequest);
+            $this->restoreStringArgumentsAsSent($requestDto, $arguments);
+            return;
+        }
+        $bodyObject = $requestDto::hasRawRequestBody() ? null : $this->buildToolArgumentsBodyObject($requestDto, $arguments);
+        $callObject = (object)[];
+        foreach ((new ReflectionClass($requestDto))->getProperties(\ReflectionProperty::IS_PUBLIC) as $reflectionProperty) {
+            $propertyName = $reflectionProperty->getName();
+            $parameter = null;
+            foreach ($reflectionProperty->getAttributes(Parameter::class, \ReflectionAttribute::IS_INSTANCEOF) as $parameterAttribute) {
+                $parameter = $parameterAttribute->newInstance();
+            }
+            if (!$parameter instanceof Parameter) {
+                continue;
+            }
+            $isPresentInCall = false;
+            if (in_array($parameter->in, [Parameter::QUERY, Parameter::PATH, Parameter::POST], true) && array_key_exists($propertyName, $arguments)) {
+                $isPresentInCall = true;
+                $callObject->$propertyName = $arguments[$propertyName];
+            }
+            if ($parameter->in === Parameter::HEADER && $dtoRequest->headers->has($propertyName)) {
+                $isPresentInCall = true;
+                $argumentValue = $arguments[$propertyName] ?? null;
+                // a header the arguments set is the argument itself; a header of the HTTP request around the call is foreign input
+                $callObject->$propertyName = array_key_exists($propertyName, $arguments) && (is_scalar($argumentValue) || $argumentValue === null)
+                    ? ($argumentValue === null ? '' : (string)$argumentValue)
+                    : Datafilter::sanitizeInput($dtoRequest->headers->get($propertyName));
+            }
+            if ($parameter->in === Parameter::COOKIE && $dtoRequest->cookies->has($propertyName)) {
+                $isPresentInCall = true;
+                $callObject->$propertyName = Datafilter::sanitizeInput(EncryptedCookie::getEncryptedCookie($dtoRequest, $propertyName));
+            }
+            if ($parameter->in === Parameter::BODY && isset($bodyObject->$propertyName)) {
+                $isPresentInCall = true;
+            }
+            if ($parameter->in === Parameter::FILES && $dtoRequest->files->count()) {
+                $isPresentInCall = true;
+                $requestDto->$propertyName = $this->collectUploadedFiles($dtoRequest->files->all());
+            }
+            if (!$isPresentInCall && $parameter->isRequired()) {
+                throw new BadRequestException('Property "' . $propertyName . '" is missing in ' . $requestDto::class);
+            }
+        }
+        $requestDto->setPropertiesFromObject($callObject);
+        if (isset($requestDto->encryptionPassword)) {
+            Encrypt::$password = $requestDto->encryptionPassword;
+        }
+        if ($bodyObject !== null) {
+            $this->markPropertiesSetFromBody($requestDto, $bodyObject);
+            $contentLanguageTag = trim((string)$dtoRequest->headers->get(RequestDto::CONTENT_LANGUAGE_HEADER, ''));
+            $previousContentLanguageTag = $contentLanguageTag !== '' ? Translatable::enableInputContentLanguage($contentLanguageTag) : null;
+            try {
+                $requestDto->setPropertiesFromObject($bodyObject, sanitizeInput: false);
+            } finally {
+                if ($contentLanguageTag !== '') {
+                    Translatable::restoreInputContentLanguage($previousContentLanguageTag);
+                }
+            }
+        }
+        $validationResults = $requestDto->validate(depth: 1);
+        if ($validationResults !== true) {
+            $badRequestException = new BadRequestException('Request contains invalid data');
+            $badRequestException->validationErrors = $validationResults;
+            throw $badRequestException;
+        }
+    }
+
+    /**
+     * Puts the value as sent back on every string property (declared `string` or `?string`, with a `Parameter`
+     * attribute) whose argument the framework's hydration purified, then validates the DTO again (depth 1). For a DTO
+     * that overrides {@see RequestDto::setPropertiesFromRequest()}; objects the override built (query options) stay.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @throws BadRequestException a restored value is invalid
+     */
+    protected function restoreStringArgumentsAsSent(RequestDto $requestDto, array $arguments): void
+    {
+        $isAnyValueRestored = false;
+        foreach ((new ReflectionClass($requestDto))->getProperties(\ReflectionProperty::IS_PUBLIC) as $reflectionProperty) {
+            $propertyName = $reflectionProperty->getName();
+            $propertyType = $reflectionProperty->getType();
+            if ($reflectionProperty->isStatic() || !is_string($arguments[$propertyName] ?? null)
+                || !$propertyType instanceof ReflectionNamedType || $propertyType->getName() !== 'string'
+                || $reflectionProperty->getAttributes(Parameter::class, \ReflectionAttribute::IS_INSTANCEOF) === []
+                || ($reflectionProperty->isInitialized($requestDto) && $requestDto->$propertyName === $arguments[$propertyName])
+            ) {
+                continue;
+            }
+            $requestDto->$propertyName = $arguments[$propertyName];
+            $isAnyValueRestored = true;
+        }
+        if (!$isAnyValueRestored) {
+            return;
+        }
+        $validationResults = $requestDto->validate(depth: 1);
+        if ($validationResults !== true) {
+            $badRequestException = new BadRequestException('Request contains invalid data');
+            $badRequestException->validationErrors = $validationResults;
+            throw $badRequestException;
+        }
+    }
+
+    /**
+     * The arguments as the JSON object a request body would carry (the shape {@see RequestDto::setPropertiesFromObject()}
+     * takes); null for no arguments. A non-empty list is no object: refused for a DTO that reads a body, as the
+     * framework refuses such a body.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @throws BadRequestException
+     */
+    protected function buildToolArgumentsBodyObject(RequestDto $requestDto, array $arguments): ?object
+    {
+        if ($arguments === []) {
+            return null;
+        }
+        $bodyDecoded = json_decode(json_encode($arguments, JSON_THROW_ON_ERROR));
+        if (is_object($bodyDecoded)) {
+            return $bodyDecoded;
+        }
+        if ($requestDto::hasBodyParameters()) {
+            throw new BadRequestException('The request body must be a JSON object, ' . get_debug_type($bodyDecoded) . ' given');
+        }
+        return null;
+    }
+
+    /**
+     * Records which properties the arguments set, as the framework's hydration does (read by
+     * {@see RequestDto::unsetPropertiesFromBody()}); the list is protected state of the DTO.
+     */
+    protected function markPropertiesSetFromBody(RequestDto $requestDto, object $bodyObject): void
+    {
+        $propertiesSetFromBody = new \ReflectionProperty(RequestDto::class, 'propertiesSetFromBody');
+        $markedPropertyNames = (array)$propertiesSetFromBody->getValue($requestDto);
+        foreach (array_keys(get_object_vars($bodyObject)) as $propertyName) {
+            $markedPropertyNames[$propertyName] = true;
+        }
+        $propertiesSetFromBody->setValue($requestDto, $markedPropertyNames);
+    }
+
+    /**
+     * The uploaded files of a request as one flat list, however the form nested them (`files[]`, `file1`, `file2`)
+     *
+     * @param array<array-key, mixed> $filesTree
+     * @return UploadedFile[]
+     */
+    protected function collectUploadedFiles(array $filesTree): array
+    {
+        $uploadedFiles = [];
+        foreach ($filesTree as $fileOrBranch) {
+            if ($fileOrBranch instanceof UploadedFile) {
+                $uploadedFiles[] = $fileOrBranch;
+            } elseif (is_array($fileOrBranch)) {
+                array_push($uploadedFiles, ...$this->collectUploadedFiles($fileOrBranch));
+            }
+        }
+        return $uploadedFiles;
     }
 
     protected function getAgentToolCallScopeService(): AgentToolCallScopeService

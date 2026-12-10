@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Tool arguments reach the tool byte for byte.** The executor filled a tool's request DTO through the framework's
+  browser hydration, which runs HTMLPurifier over every string: an SVG, HTML, XML or JSX argument was emptied or
+  mangled without an error (`writeWorkspaceFile` wrote 0 bytes, a shell heredoc lost its body). The DTO is now filled
+  without input sanitising (`MCPToolExecutorService::hydrateToolRequestDto()`, same rules otherwise: required
+  properties, `Content-Language`, validation); a DTO that overrides `setPropertiesFromRequest()` (query options) keeps
+  its override and gets its string arguments back as sent (`MCPToolExecutorService::restoreStringArgumentsAsSent()`).
+  The HTTP-MCP mount hands on the `params.arguments` of the body as the client sent them
+  (`MCPController::findToolCallArgumentsAsSent()`). HTTP endpoints are unchanged (still purified). Markup sinks guard
+  at output: the mail body (`Datafilter::sanitizeHtml()`, unchanged), Slack text (escaped, unchanged), names people
+  read (`UnsafeNameCharacters`, unchanged), and now the description of a Google Calendar event, which Google renders as
+  HTML (`AgentConnectionCalendarEvent::buildDescriptionForProvider()`: markup sanitised, plain text unchanged). An
+  application whose own tool prints an argument as raw HTML sanitises it there.
+
 ## 1.1.1
 
 - **Mail: a reply left without its thread fields is named as a new mail.** `draftMail` and `sendMail` without

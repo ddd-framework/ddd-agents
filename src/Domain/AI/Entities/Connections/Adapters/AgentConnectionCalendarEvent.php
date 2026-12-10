@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Connections\Adapters;
 
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Libs\Datafilter;
 
 /**
  * One calendar event. Its title, description, location and attendee names are written by others: untrusted content.
@@ -56,6 +57,21 @@ class AgentConnectionCalendarEvent extends ValueObject
 
     /** @var bool A step on the event (create, change, cancel) tells its attendees (invitation, update, cancellation) */
     public bool $notifyAttendees = true;
+
+    /**
+     * The description as it goes to a provider that renders descriptions as HTML (Google Calendar: in its screens and
+     * in the invitation mails to the attendees). The description is model text (a tool argument, never purified on the
+     * way in), so markup in it is sanitised here, once, at output ({@see Datafilter::sanitizeHtml()}: no script, no
+     * event handler, no foreign embed); a description without `<` carries no element and goes out unchanged, so plain
+     * text keeps its `&` and quotes.
+     */
+    public function buildDescriptionForProvider(): ?string
+    {
+        if ($this->description === null || !str_contains($this->description, '<')) {
+            return $this->description;
+        }
+        return Datafilter::sanitizeHtml($this->description);
+    }
 
     /**
      * The addresses a step on this event reaches: none when it does not notify, else every attendee except the

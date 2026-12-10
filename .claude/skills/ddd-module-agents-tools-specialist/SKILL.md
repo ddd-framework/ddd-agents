@@ -100,6 +100,9 @@ are `ddd-module-agents-context-specialist`.
   only its own entry, not `tools/list`) and restart long-running workers: the in-process memos live as long as the
   worker.
 - `MCPToolParallelSafe` on a tool that writes a conversation row, a shared whole row or images corrupts state.
+- Arguments reach the tool byte for byte (no HTML purification on the way in, both paths): a tool that prints an
+  argument as markup (a mail body, a calendar description, a name people read, Slack text, a served file) guards it at
+  output with the standard ([schema and DTOs](references/schema-and-dtos.md)).
 
 More: [traps](references/traps.md).
 
@@ -243,7 +246,7 @@ A host or purpose takes groups of them off the offer to save tokens (`offersDele
 |---|---|
 | Add a package, bind it to a skill, mount it over HTTP; "Tool not found in this domain"; "AMBIGUOUS" | [package, bundle and controller](references/package-bundle-and-controller.md) |
 | What an attribute does; which one a tool needs; a list tool's filter, sort-only and contains properties (`MCPExposedFilterProperties`, `MCPExposedSortProperties`, `MCPContainsFilterProperties`), a call refused with "does not filter or sort on" or "searches for a part of a value (`*`) only on"; the workspace of a WORKSPACE tool, a drive mount kept writable in an eval case's workspace (`isMountWritableInEvalWorkspace()`) | [tool attributes](references/tool-attributes.md) |
-| Write the request DTO; a schema is wrong or a build throws `TypeDefinitionMissingOrWrong`; an argument arrives empty; dates in the wrong zone | [schema and DTOs](references/schema-and-dtos.md) |
+| Write the request DTO; a schema is wrong or a build throws `TypeDefinitionMissingOrWrong`; an argument arrives empty; an SVG, HTML, XML or JSX argument arrives emptied (purified); where an argument printed as markup is guarded; dates in the wrong zone | [schema and DTOs](references/schema-and-dtos.md) |
 | The tool needs the conversation, the space or the account; `agentSpaceId` is filled or not; AI costs and budget of a tool | [call context and agent-space defaults](references/call-context-and-agent-space-defaults.md) |
 | Shape the result; a result is too large; pictures; failures and refusal texts; a list page | [results and their size](references/results-and-their-size.md) |
 | The schema of loaded tools is too large; write the description; phone-line variants | [definition size and descriptions](references/definition-size-and-descriptions.md) |

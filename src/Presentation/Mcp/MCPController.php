@@ -100,7 +100,7 @@ abstract class MCPController extends HttpController
                     if (!$toolName) {
                         throw new JsonRpcError(JsonRpcError::JSON_RPC_CODE_INVALID_PARAMS, 'Missing required parameter: name');
                     }
-                    $arguments = $requestDto->params?->arguments ?? [];
+                    $arguments = $this->findToolCallArgumentsAsSent($request) ?? $requestDto->params?->arguments ?? [];
 
                     $authAccount = AuthService::instance()->getAccount();
                     // Redundant to the `^/app/mcp/` firewall (ROLE_USER), but fail closed:
@@ -156,6 +156,27 @@ abstract class MCPController extends HttpController
             );
             return new MCPResponseDto(restResponseDto: $jsonRcpResponse);
         }
+    }
+
+    /**
+     * The `params.arguments` of a `tools/call` exactly as the MCP client sent them: the JSON-RPC envelope
+     * ({@see MCPRequestDto}) is hydrated with the framework's input sanitising, which runs HTMLPurifier over every
+     * string and would empty an SVG, HTML, XML or JSX argument. Tool arguments go to the executor unchanged, as on the
+     * agent loop's path; each sink guards them at output ({@see MCPToolExecutorService::hydrateToolRequestDto()}).
+     * Null when the body is no JSON object with an `arguments` object (the envelope's value is used then).
+     *
+     * @param Request $request
+     * @return array<array-key, mixed>|null
+     */
+    protected function findToolCallArgumentsAsSent(Request $request): ?array
+    {
+        $requestBody = $request->getContent();
+        if (!is_string($requestBody) || $requestBody === '') {
+            return null;
+        }
+        $decodedBody = json_decode($requestBody, true);
+        $arguments = is_array($decodedBody) && is_array($decodedBody['params'] ?? null) ? ($decodedBody['params']['arguments'] ?? null) : null;
+        return is_array($arguments) ? $arguments : null;
     }
 
     /**
