@@ -90,6 +90,9 @@ the step's rows (`appendTurn()`). The loop returns one `AgentLoopStopReason`; th
 - **A worker reads stale entities.** A long-lived consumer must load with `find()` and the entity registry cache off (`useEntityRegistrCache` false) —
   the handler does; a new handler must too. Within a turn the loop forgets loaded entities itself before every tool
   call (`forgetLoadedEntitiesBeforeToolCall()`, [architecture-of-a-turn](references/architecture-of-a-turn.md) step 8).
+- **The stored text of a response is not always the model's text.** A tool call the model wrote as text beside the
+  same real call is removed before the row is written (`AgentEchoedToolCallText`, turn event `echoedToolCallText`); an
+  echo-only prose head writes no row ([stall-and-final-text](references/stall-and-final-text.md) section 6a).
 - **The loop never calls a model in a budget-exhausted run** after `AiBudgetExceededException`: the report is
   composed from templates only (a model call would throw again).
 
@@ -165,7 +168,7 @@ class DemoNotesConversationStartsService extends Service
 | Which service owns a responsibility, where a new method goes | [service-map](references/service-map.md) |
 | Adding a loop step, a stop reason, a release branch | [architecture-of-a-turn](references/architecture-of-a-turn.md), [run-claims-release-and-recovery](references/run-claims-release-and-recovery.md) |
 | Adding a message writer or a fenced multi-row write | [message-writes](references/message-writes.md) |
-| Stall shapes, the checked stop, the bounces and retries before a final text | [stall-and-final-text](references/stall-and-final-text.md) |
+| Stall shapes, the checked stop, the bounces and retries before a final text; a tool call the model echoed as text (removed beside its real call, kept and warned otherwise) | [stall-and-final-text](references/stall-and-final-text.md) |
 | Changing a plan rule (keys, tick gates, budgets) | [task-plan-and-long-tasks](references/task-plan-and-long-tasks.md) |
 | Why the loop is built this way, and what would change a decision | [design-decisions](references/design-decisions.md) |
 

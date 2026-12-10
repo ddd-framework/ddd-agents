@@ -26,6 +26,8 @@ use DDD\Domain\AI\Entities\Conversations\AIConversationDriveRequest;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\EntryPoints\AIConversationEntryPointStart;
 use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
+use DDD\Domain\AI\Entities\Conversations\Agent\EchoedToolCalls\AgentEchoedToolCallText;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Services\Conversations\AgentToolCallForkJoinService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
@@ -2921,6 +2923,42 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
     }
 
     /**
+     * The text of a response as it is stored: without the tool calls the model echoed as text beside the same real
+     * call of the response ({@see AgentEchoedToolCallText}: name and arguments equal as decoded JSON; the fenced block
+     * or the attached commentary of the echo goes with it). An echo of a tool the response did not call, or with other
+     * arguments, stays in the text and is never executed. Every echo found is recorded as ONE turn event
+     * `echoedToolCallText` of the step (always on; a DEBUG decision step of the turn trace), a kept echo also as a
+     * warning in the log. Unchanged text when there is no echo.
+     */
+    protected function removeToolCallsEchoedInText(AgentRun $agentRun, AIConversation $conversation, string $responseText, ?ToolCalls $toolCalls): string
+    {
+        $agentEchoedToolCallText = AgentEchoedToolCallText::fromModelText($responseText, $toolCalls);
+        if (!$agentEchoedToolCallText->hasEchoes()) {
+            return $responseText;
+        }
+        $runToken = $agentRun->findRunTokenClaimedInThisProcess($conversation);
+        /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
+        $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
+        $aIConversationTurnEventsService->recordEventOfConversation(
+            $conversation,
+            AIConversationTurnEvent::KIND_ECHOED_TOOL_CALL_TEXT,
+            null,
+            isset($conversation->messages) ? $conversation->messages->getNewestInitiatorMessageIndex() : null,
+            'step:' . ($agentRun->invocationStep + 1) . ':' . ($runToken ?? 'sync'),
+            null,
+            $agentEchoedToolCallText->toTurnEventPayload(),
+            $runToken
+        );
+        if ($agentEchoedToolCallText->echoedToolCalls->hasKeptEchoes()) {
+            DDDService::instance()->getLogger()->warning('[AIConversationAgent] a tool call written as text was kept: no call of the response matches it, nothing of it ran', [
+                'conversationId' => $conversation->id ?? null,
+                'echoes' => $agentEchoedToolCallText->echoedToolCalls->toTurnEventList(),
+            ]);
+        }
+        return $agentEchoedToolCallText->text;
+    }
+
+    /**
      * Append one produced model turn onto the conversation — the per-turn dispatch. Assistant message
      * first; then, for a tool turn, one MESSAGE_TOOL_CALL per call, each resolved IN PLACE by {@see AgentToolCallDispatchService::dispatchToolCall()}
      * (repeat-guard → corrective/abort, else load_skills / delegate sub-loop / tool execution). Service-bound by nature:
@@ -2971,6 +3009,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         if ($toolCalls === null || $toolCalls->isEmpty()) {
             // the model's leaked citation markers never reach the owner
             $finalText = $conversation->localizeProductNamesInAnswer(AIConversationMessage::stripModelCitationMarkers((string)($modelResponse->text ?? '')));
+            // a call written as text in a response without calls stays (nothing of it runs); the trace warns
+            $finalText = $this->removeToolCallsEchoedInText($agentRun, $conversation, $finalText, $toolCalls);
             // The model's widget blocks reach the owner as written: a widget the owner asked for again is
             // shown again — the platform never removes a block from the model's text.
             // The repeat-of-delivered-text suppression is gone: it
@@ -3006,6 +3046,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         // carries the usage stamp — the prose head XOR the first call row, never both (a double stamp would
         // double-count the step and double-bill the cost Σ).
         $turnProse = $conversation->localizeProductNamesInAnswer(AIConversationMessage::stripModelCitationMarkers((string)($modelResponse->text ?? '')));
+        // a call the model echoed as text beside the same real call never reaches the owner; an echo-only prose is
+        // empty now and gets no row, like a prose-less step
+        $turnProse = $this->removeToolCallsEchoedInText($agentRun, $conversation, $turnProse, $toolCalls);
         $proseHeadMessage = null;
         if ($turnProse !== '') {
             $proseHeadMessage = $aIConversationMessagesService->appendNewMessage(

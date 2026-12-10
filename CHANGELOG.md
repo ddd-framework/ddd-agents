@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **A tool call the model echoed as text no longer reaches the owner.** A model sometimes wrote a call as visible text
+  (`{"name":"<tool>","arguments":{…}}`, followed by its own commentary) and made the same call for real in the same
+  response; the echo was stored as an assistant text row and shown in the chat. Before the text of a response is
+  stored, the loop now removes such an echo when its name and arguments equal a real call of the same response
+  (arguments compared as decoded JSON, key order irrelevant): bare or in a ```` ```json ```` fence, in the forms
+  `name` + `arguments` (call_tool, Chat Completions, Responses) and `name` + `input` (Messages), several per text, a
+  `call_tool` echo standing for the call it wraps (`AgentEchoedToolCallText`, `AgentEchoedToolCall`,
+  `AgentEchoedToolCalls`, `AIConversationAgentService::removeToolCallsEchoedInText()`). With the echo go its fenced
+  block, or — for a bare echo that starts its paragraph — the rest of that paragraph; prose around an echo and the
+  next paragraph stay. A prose head that held only the echo writes no row, like a prose-less tool step.
+  - **An echo without a matching call stays** (no call of that tool in the response, or other arguments) and is never
+    executed; the trace warns.
+  - **New turn event kind `echoedToolCallText`** (always on, `AIConversationTurnEvent::KIND_ECHOED_TOOL_CALL_TEXT`):
+    one per step with an echo, naming each tool, its outcome (`removed`, `keptNotCalled`, `keptArgumentsDiffer`) and
+    the removed characters; a DEBUG decision step "Echoed tool call" of the turn trace (web label in
+    `web/src/i18n-keys.json`). No schema change: the kind is a value of the existing column.
+
 ## 1.1.3
 
 - **A refused calendar entry is no longer offered "to send".** When the owner's own step through his personal

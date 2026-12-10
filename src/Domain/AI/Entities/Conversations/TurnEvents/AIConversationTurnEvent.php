@@ -61,6 +61,14 @@ class AIConversationTurnEvent extends Entity
     public const string KIND_DONE_CRITERION_RECHECK = 'doneCriterionRecheck';
 
     /**
+     * Tool calls the model wrote as text in one response (subject `step:<n>:<run token>`): an echo of a real call of
+     * the same response removed from the stored text, an echo without a matching call kept (the payload's `warning`).
+     * Payload: `removedCharacterCount`, `textEmptied`, `warning`, `echoes` (per echo `toolName`, `outcome`,
+     * `removedCharacterCount`, `removedWithFence`, `removedWithCommentary`).
+     */
+    public const string KIND_ECHOED_TOOL_CALL_TEXT = 'echoedToolCallText';
+
+    /**
      * The narrated activity line of a tool call, as the owner read it: subject = `message:<tool-call message id>:<state>`,
      * the evaluation index = the position of that message, payload = `line`, `state`, `languageCode`, `toolCallMessageId`,
      * `lineKind`. Written by the narrator where it caches a line; append-only, outside every claim.
@@ -70,13 +78,13 @@ class AIConversationTurnEvent extends Entity
     public const array KINDS = [
         self::KIND_DECISION, self::KIND_PRELOAD_OUTCOME, self::KIND_EVICTION, self::KIND_FORCED_RE_DRIVE,
         self::KIND_TURN_END, self::KIND_CHUNK, self::KIND_REQUEST, self::KIND_DELEGATION_ADMISSION, self::KIND_DONE_CRITERION_RECHECK,
-        self::KIND_ACTIVITY_LINE,
+        self::KIND_ACTIVITY_LINE, self::KIND_ECHOED_TOOL_CALL_TEXT,
     ];
 
     /** The always-on telemetry kinds — written with every decision site off, exempt from the byte-identical gate. */
     public const array ALWAYS_ON_KINDS = [
         self::KIND_EVICTION, self::KIND_FORCED_RE_DRIVE, self::KIND_TURN_END, self::KIND_CHUNK,
-        self::KIND_DELEGATION_ADMISSION, self::KIND_DONE_CRITERION_RECHECK,
+        self::KIND_DELEGATION_ADMISSION, self::KIND_DONE_CRITERION_RECHECK, self::KIND_ECHOED_TOOL_CALL_TEXT,
     ];
 
     public const string OUTCOME_ANSWERED = 'answered';

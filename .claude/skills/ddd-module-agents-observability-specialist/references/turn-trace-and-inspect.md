@@ -163,7 +163,7 @@ The kinds are `AgentTraceStep::KINDS`:
 | `KIND_WIDGET` | both | a widget block of an assistant text or a widget row |
 | `KIND_TASK_PLAN` | both | a plan tool call |
 | `KIND_ERROR` | both | a failed row |
-| `KIND_COMPACTION`, `KIND_SIGNAL`, `KIND_DECISION` | DEBUG | compaction nodes, signal rows, turn events and the decision log |
+| `KIND_COMPACTION`, `KIND_SIGNAL`, `KIND_DECISION` | DEBUG | compaction nodes, signal rows, turn events and the decision log (the kinds of `AgentConversationTraceService::DECISION_STEP_TURN_EVENT_KINDS`, among them `echoedToolCallText`: "Echoed tool call", one line per echo — removed with its characters, or kept as a warning) |
 
 `AgentTraceStep::$stepId` is stable and unique within the conversation, so a client links to one step. Its forms:
 

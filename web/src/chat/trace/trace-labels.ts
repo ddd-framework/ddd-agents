@@ -54,6 +54,7 @@ export const TRACE_DECISION_SITE_LABELS: Readonly<Record<string, string>> = {
   delegationAdmission: textKey("Sub-agent admission"),
   doneCriterionRecheck: textKey("Done criteria re-check"),
   preloadOutcome: textKey("Preload outcome"),
+  echoedToolCallText: textKey("Echoed tool call"),
 };
 
 /**

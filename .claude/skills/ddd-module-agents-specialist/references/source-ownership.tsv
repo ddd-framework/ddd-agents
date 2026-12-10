@@ -330,6 +330,7 @@ src/Domain/AI/Entities/Conversations/Agent/*	loop
 src/Domain/AI/Entities/Conversations/Agent/Tools/*TaskPlan*	loop
 src/Domain/AI/Entities/Conversations/Agent/Tools/SetTaskStatus*	loop
 src/Domain/AI/Entities/Conversations/Agent/Turns/**	loop
+src/Domain/AI/Entities/Conversations/Agent/EchoedToolCalls/**	loop
 src/Domain/AI/Entities/Conversations/Messages/*	loop
 src/Domain/AI/Entities/Conversations/Usage/**	loop
 src/Domain/AI/Entities/Conversations/CostSummaries/**	loop

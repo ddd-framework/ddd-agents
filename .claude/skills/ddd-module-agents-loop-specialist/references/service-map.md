@@ -42,7 +42,8 @@ repositories: `DBAIConversation`, `DBAIConversations`, `DBAIConversationMessage`
 
 ## 3. Value objects of the loop
 
-Pure decisions and per-run state live on value objects in `Entities/Conversations/Agent/` and `…/Agent/Turns/`:
+Pure decisions and per-run state live on value objects in `Entities/Conversations/Agent/`, `…/Agent/Turns/` and
+`…/Agent/EchoedToolCalls/`:
 
 | Class | What it decides or holds |
 |---|---|
@@ -55,6 +56,7 @@ Pure decisions and per-run state live on value objects in `Entities/Conversation
 | `AgentFinalTextClassification` | the facts the turn-closing decision reads |
 | `AgentStepToolChoice`, `AgentStepToolRestriction`, `AgentOfferedTools` | the step's tool choice and narrowed offer |
 | `AgentTurnOutcome`, `AgentReply`, `ModelResponse` | the result of `appendTurn()`, of the loop, of a model call |
+| `AgentEchoedToolCallText`, `AgentEchoedToolCalls`, `AgentEchoedToolCall` | a response's text without the tool calls it echoed beside the same real call; each echo removed or kept ([stall-and-final-text](stall-and-final-text.md) section 6a) |
 | `AIConversationRunState`, `AIConversationOrigin` | named questions on the run state and on who started a conversation |
 | `AIConversationDriveRequest`, `AIConversationDriveTarget`, `AIConversationDriveScope` | a drive's input, target and scope |
 | `TaskPlan`, `TaskPlanItems`, `TaskPlanItem` and the `TaskPlanUpdate*` classes | the plan and its keyed updates |

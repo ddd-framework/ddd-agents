@@ -3,7 +3,7 @@
 **Reader:** package maintainer
 
 Contents: 1. The order of the checks · 2. Provider errors come first · 3. Stall shapes · 4. The stall ladder · 5. Before a
-final text is accepted · 6. Writing the final text · 7. Turns that end without a text · 8. The loop's memory between
+final text is accepted · 6. Writing the final text · 6a. Tool calls echoed as text · 7. Turns that end without a text · 8. The loop's memory between
 steps · 9. Rules for a new check
 
 The decision sites at these steps (the stall-recovery move, the turn-closing decision) belong to
@@ -137,6 +137,39 @@ whose evidence is now in the transcript (`closePlanLeavesAtTurnEnd()`).
 
 On an e-mail run that ends with a text and no `send_owner_report` call, one more step pinned to that tool runs when a
 step is left (`armForcedOwnerReportCallIfOwed()`; `ddd-module-agents-autonomy-specialist`).
+
+## 6a. Tool calls echoed as text
+
+A model sometimes writes a call as visible text — `{"name":"<tool>","arguments":{…}}`, often followed by its own
+commentary — and makes the same call for real in the same response. Before `appendTurn()` stores the text of a response
+(the final text or a tool step's prose head), `removeToolCallsEchoedInText()` reads it with
+`AgentEchoedToolCallText::fromModelText()` (pure):
+
+| The text holds | Stored | Recorded |
+|---|---|---|
+| an echo whose name and arguments equal a real call of the same response (arguments compared as decoded JSON: key order does not count, list order does) | without the echo | outcome `removed`, its characters |
+| an echo of a tool the response called with other arguments | as written | outcome `keptArgumentsDiffer`, `warning` |
+| an echo of a tool the response did not call (also every echo in a response without calls) | as written; nothing of it runs | outcome `keptNotCalled`, `warning` |
+| no echo | byte for byte | nothing |
+
+- **What is an echo:** a JSON object with the keys `name` and either `arguments` (the form of `call_tool`, Chat
+  Completions and Responses) or `input` (the form of the Messages API), optionally `type`, `id`, `call_id`; the
+  arguments an object or a JSON string holding one. A `call_tool` echo stands for the call it wraps. Other key shapes
+  (`tool`, `function`, `parameters`, further keys) are no echo, and an object nested in another one is never read —
+  a widget block that carries a call form stays.
+- **What goes with a removed echo:** the fenced block it opens (```` ```json ```` or ```` ``` ````, commentary inside
+  that block included); for a bare echo that starts its paragraph, the rest of that paragraph (the model's commentary
+  attached to it), unless that rest holds another `{` or a fence. An echo inside running prose loses only its JSON;
+  the prose and the next paragraph always stay. The whitespace at each cut is joined and the text trimmed.
+- **An echo-only prose head is empty after the removal** and gets no row, like a prose-less step: the step's usage
+  stamp moves onto its first call row. A final text emptied this way would end the turn as `EMPTY_FINAL_TEXT`, but a
+  response without calls never loses an echo.
+- **Recorded** as one turn event `echoedToolCallText` (`AIConversationTurnEvent::KIND_ECHOED_TOOL_CALL_TEXT`) per
+  step with an echo, each echo an `AgentEchoedToolCall` of the set `AgentEchoedToolCalls` (always on; subject `step:<n>:<run token>`
+  or `…:sync`; a DEBUG decision step "Echoed tool call" of the turn trace, `ddd-module-agents-observability-specialist`).
+  A kept echo is also logged as a warning (`[AIConversationAgent] a tool call written as text was kept`).
+
+Nothing of an echo is ever executed: the loop dispatches only the calls of the response's `ToolCalls`.
 
 ## 7. Turns that end without a text
 

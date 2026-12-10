@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Trace;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecision;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionRecord;
+use DDD\Domain\AI\Entities\Conversations\Agent\EchoedToolCalls\AgentEchoedToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\Models\AIModel;
@@ -22,7 +23,7 @@ use DDD\Domain\Base\Entities\ValueObject;
  * alone. Every stored key is optional: a payload of an older release maps to fewer fields, never to an error.
  *
  * The other recorded events of a turn (an eviction, a forced call, a sub-agent admission, a re-check of the done
- * criteria) are told the same way; their {@see $site} is the kind of the event.
+ * criteria, a tool call echoed as text) are told the same way; their {@see $site} is the kind of the event.
  */
 class AgentTraceDecision extends ValueObject
 {
@@ -81,6 +82,7 @@ class AgentTraceDecision extends ValueObject
         AIConversationTurnEvent::KIND_DELEGATION_ADMISSION => 'Sub-agent admission',
         AIConversationTurnEvent::KIND_DONE_CRITERION_RECHECK => 'Done criteria re-check',
         AIConversationTurnEvent::KIND_PRELOAD_OUTCOME => 'Preload outcome',
+        AIConversationTurnEvent::KIND_ECHOED_TOOL_CALL_TEXT => 'Echoed tool call',
     ];
 
     /** @var string[] The stored stamps of a rule that decided without the model */
@@ -806,7 +808,38 @@ class AgentTraceDecision extends ValueObject
             return 're-checked ' . $criteriaCount . ($criteriaCount === 1 ? ' criterion' : ' criteria')
                 . ($completedToolName !== null ? ' after ' . $completedToolName : ' at the turn start') . ', ' . $resolvedLeafCount . ' resolved';
         }
+        if ($eventKind === AIConversationTurnEvent::KIND_ECHOED_TOOL_CALL_TEXT) {
+            return $this->buildEchoedToolCallTextSummary($facts);
+        }
         return $this->buildGenericSummary($facts);
+    }
+
+    /**
+     * The result line of the tool calls a response wrote as text: each echo removed (with its characters) or kept
+     * with a warning and its reason.
+     *
+     * @param array $facts
+     * @return string
+     */
+    protected function buildEchoedToolCallTextSummary(array $facts): string
+    {
+        $echoLines = [];
+        foreach (is_array($facts['echoes'] ?? null) ? $facts['echoes'] : [] as $echo) {
+            if (!is_array($echo)) {
+                continue;
+            }
+            $toolName = self::readString($echo, 'toolName') ?? '?';
+            $outcome = self::readString($echo, 'outcome');
+            $echoLines[] = match ($outcome) {
+                AgentEchoedToolCall::OUTCOME_REMOVED => 'removed echo of ' . $toolName . ' (' . (is_numeric($echo['removedCharacterCount'] ?? null) ? (int)$echo['removedCharacterCount'] : 0) . ' characters)',
+                AgentEchoedToolCall::OUTCOME_KEPT_ARGUMENTS_DIFFER => 'warning: kept echo of ' . $toolName . ' (arguments differ from its call)',
+                default => 'warning: kept echo of ' . $toolName . ' (not called in the response)',
+            };
+        }
+        if ($echoLines === []) {
+            return $this->buildGenericSummary($facts);
+        }
+        return implode('; ', $echoLines) . ((($facts['textEmptied'] ?? false) === true) ? '; no text left' : '');
     }
 
     /**

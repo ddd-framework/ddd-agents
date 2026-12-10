@@ -131,7 +131,8 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
 7. Stall classification and recovery; the checked stop; open tool obligations; the freshness retry
    ([stall-and-final-text](stall-and-final-text.md)).
 8. `appendTurn()`: a final text becomes the assistant TEXT row; a tool step writes its prose head (only when not
-   empty), then one PENDING call row per call, persisted before its execution, the database connection renewed
+   empty — a tool call the model echoed as text beside the same real call is removed first, so an echo-only prose
+   writes no row; [stall-and-final-text](stall-and-final-text.md) section 6a), then one PENDING call row per call, persisted before its execution, the database connection renewed
    (`AppMessageHandler::renewDatabaseConnection()`) and the entities earlier calls loaded forgotten
    (`forgetLoadedEntitiesBeforeToolCall()`: the Doctrine and virtual entity registries emptied and every entity
    manager of the process cleared, stamped `forgetLoaded` in the call's `loopOverheadMs`), so each call reads rows as

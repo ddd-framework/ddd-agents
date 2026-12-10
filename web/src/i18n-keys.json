@@ -9908,6 +9908,15 @@
       ]
     },
     {
+      "key": "Echoed tool call",
+      "defaultText": "Echoed tool call",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
       "key": "Edit",
       "defaultText": "Edit",
       "placeholders": [],

@@ -139,7 +139,7 @@ class AgentConversationTraceService extends Service
     public const array DECISION_STEP_TURN_EVENT_KINDS = [
         AIConversationTurnEvent::KIND_DECISION, AIConversationTurnEvent::KIND_PRELOAD_OUTCOME, AIConversationTurnEvent::KIND_EVICTION,
         AIConversationTurnEvent::KIND_FORCED_RE_DRIVE, AIConversationTurnEvent::KIND_DELEGATION_ADMISSION,
-        AIConversationTurnEvent::KIND_DONE_CRITERION_RECHECK,
+        AIConversationTurnEvent::KIND_DONE_CRITERION_RECHECK, AIConversationTurnEvent::KIND_ECHOED_TOOL_CALL_TEXT,
     ];
 
     /**
