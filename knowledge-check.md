@@ -1,59 +1,57 @@
-# Knowledge check 0.50.1
+# Knowledge check 0.50.2
 
-Version: 0.50.1
-Since: 9714a886
+Version: 0.50.2
+Since: e3cb0456
 
 ## Changelog entries
 
-- feat(drives): the agent's own material with content from outside says both who made it and where its content came from. New states `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` (`your web download of this conversation (content from the web)`) and `AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT`; `AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT` lists the three states whose content stays untrusted. A store that knows the conversation's own material sets them (ddd-clouddrive). The Storage skill says such files are the agent's own intermediate material. Seen in a sponsor import: the agent read its own web downloads, listed as `written by a third party`, as foreign and left them behind on "clean up your intermediate files". — `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md: the state table (rows `STATE_OWN_WEB_DOWNLOAD`, `STATE_OWN_THIRD_PARTY_CONTENT`), the paragraph on `STATES_WITH_THIRD_PARTY_CONTENT` and (this pass) that a state is never a trust decision and never names a file of another conversation as own; the agent skill config/app/AI/Skills/Agent/Storage.md (the two listing labels are its own material).
-- feat(task-plan): a hint, never a gate, when a plan item that asks to delete or clean up is closed `done` while no completed call of the turn removed anything (`TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN`, `TaskPlanItemTickGate::REMOVAL_HINT_LINE`; a removal is a DELETE tool or a shell `rm`, `AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()`). The tick applies. — `ddd-module-agents-loop-specialist` › references/task-plan-and-long-tasks.md, the bullet "A deleting item closed without a removal (a hint, never a gate)" (this pass: what the shell pattern matches, a wrong match never blocks).
+- fix(reply-language): a turn without owner words keeps the conversation's reply language. A newer owner row without words (`AIConversationMessage::carriesWords()` false: an attachment alone, an empty text) no longer drops the applied decision of the earlier owner turn to the configured language (`AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()`, in `AIConversation::getAppliedReplyLanguageDecision()` and in the language of a stopped turn). A turn a signal started (a step click) adds no owner row and keeps the stamp of the newest owner message as before. Only a conversation without an applied decision uses the configured language. Seen in a host's judged runs: German conversations answered in English (configured language) after a turn without owner words. — `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md, `replyLanguage`, the bullet "A turn without owner words keeps the conversation's language"; `ddd-module-agents-loop-specialist` › references/run-claims-release-and-recovery.md, "The stop text is the platform's" (this pass: the carry-over for the stopped turn).
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AIConversationToolCallHistory::SHELL_REMOVE_COMMAND_PATTERN` | src/Domain/AI/Entities/Conversations/Messages/AIConversationToolCallHistory.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
-| `AIConversationToolCallHistory::hasCompletedRemovalAfterIndex()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationToolCallHistory.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
-| `AgentDriveFile::STATES_WITH_THIRD_PARTY_CONTENT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATE_OWN_THIRD_PARTY_CONTENT` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentDriveFile::STATE_OWN_WEB_DOWNLOAD` | src/Domain/AI/Entities/Drives/AgentDriveFile.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `TaskPlanItemTickGate::REMOVAL_HINT_LINE` | src/Domain/AI/Entities/Conversations/Agent/TaskPlanItemTickGate.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
-| `TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN` | src/Domain/AI/Entities/Conversations/Agent/TaskPlanItemTickGate.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
+| `AIConversationMessage::carriesWords()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationMessage.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
+| `AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change. `ddd-module-agents-tools-specialist`
-  already routes drive store ports and the `Agent.Files` tools (file states), `ddd-module-agents-loop-specialist` the
-  task plan. The agent skill `Agent.Storage` names the two own labels.
-- References updated in this pass: agent-files-and-connected-drives.md (the state is a model text, never a trust
-  decision; own states only for the calling conversation's tree); task-plan-and-long-tasks.md (what
-  `SHELL_REMOVE_COMMAND_PATTERN` matches; a wrong match only adds or leaves out the hint).
-- Stale knowledge removed: none found; the new rows extend the state table, `STATE_WRITTEN_BY_THIRD_PARTY` keeps its
-  meaning. ddd-clouddrive links here (agent-part.md names the two constants) and is updated in its 0.18.1.
-- `ddd-standards` / untrusted input: no token, link, secret, env variable or setting. The untrusted signal of content
-  does not depend on the state text: `AgentFilesMCPPackage` wraps names by `FileFacts::$isContentUntrusted`,
-  `FileSourcesAgentDriveStoreService` sets the state from the same flag; no code in the package compares a state with
-  `STATE_WRITTEN_BY_THIRD_PARTY` (`STATES_WITH_THIRD_PARTY_CONTENT` is used by no code path yet, only documented).
-- Trigger questions:
-  - "My agent leaves its own web downloads in `.agent/web/` when the owner asks it to clean up, because the listing says
-    `written by a third party`; which state should my drive store report?" → `ddd-module-agents-tools-specialist`
-    (agent-files-and-connected-drives.md, the state table).
-  - "Why does `setTaskStatus` answer 'asks to delete or clean up, and no call of this turn removed anything' although
-    the tick went through?" → `ddd-module-agents-loop-specialist` (task-plan-and-long-tasks.md, the removal hint).
+- Skills new or updated, their `description` triggers: no new skill, no description change.
+  `ddd-module-agents-decisions-and-guards-specialist` already routes the reply-language site; its description names it.
+- References and READMEs updated: decision-sites.md (with the change); run-claims-release-and-recovery.md (this pass:
+  the stop text said "the decision of that turn, else the configured language", which no longer held for a newest
+  owner row without words).
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the protected
+  reader of the newest owner row's index now returns the row (`AIConversationRunClaimsService::findNewestOwnerAuthoredMessage()`);
+  no knowledge named the old one. The `replyLanguage` "When:" bullet ("not for a turn without owner words") still
+  holds: no decision runs, the earlier stamp is read. No other package links the changed text.
+- `ddd-standards` / untrusted input: no token, link, secret, env variable or setting; no new sink.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill):
+  - "A German conversation answers in English after the owner sent only a picture; why, and which stamp applies?" →
+    `ddd-module-agents-decisions-and-guards-specialist` (decision-sites.md, `replyLanguage`).
+  - "In which language is the 'Stopped.' text written when the owner's last row was an attachment?" →
+    `ddd-module-agents-loop-specialist` (run-claims-release-and-recovery.md, the stop text).
 
 ## Review findings
 
-- (a) holds: both own labels still say where the content came from (`content from the web`, `content written by a
-  third party`); `STATES_WITH_THIRD_PARTY_CONTENT` lists them with `STATE_WRITTEN_BY_THIRD_PARTY`. No code path reads
-  the state to decide trust (src/Domain/AI/Entities/Drives/AgentDriveFile.php `buildStateText()` only renders it).
-- (b) the package sets no own state itself; the store decides (ddd-clouddrive reads the record by root conversation).
-- (d) holds: the hint is appended to the information lines (src/Domain/AI/Entities/Conversations/Agent/TaskPlanItemTickGate.php:157-160),
-  the tick applies (test asserts `updatedCount` 1). `SHELL_REMOVE_COMMAND_PATTERN` needs a start, space or `;&|(` before
-  and a space after the word: `form`, `storm`, `perform`, `terraform` do not match (test added in this pass). Over-match
-  on the item side (`Entfernung` "distance" matches `entfern\w*`) and on the call side (any string argument containing
-  ` rm `, e.g. a file text) only adds or suppresses a hint. Only top-level string arguments are scanned.
-- (e) holds: the `## Unreleased` entries name the new states, the store that sets them and that the hint never gates.
-- Public repository: the new test used a real third-party domain and an internal scenario id; replaced by
-  `example.org` in this pass.
-- Note (not blocking): the owner's file card shows the raw state as its chip, so an owner may read "your web download
-  of this conversation" addressed to the agent.
+- (a) holds: a newest owner row with words carries nothing (`carriesWords()` true → `carriesOverOwnerRowWithoutWords()`
+  false); its own decision runs, until then `getAppliedReplyLanguageDecision()` is null. Test
+  `testAnOwnerRowWithWordsIsDecidedAnewAndCarriesNothing`; the stopped-turn path by
+  `AIConversationStoppedTurnFactsDatabaseTest::testADecisionOfAnEarlierTurnDoesNotNameTheLanguageOfTheStoppedTurn`.
+- (b) holds: both readers require `isApplied()` (`decidedBy` jev / anchor / platform, a language code); shadow and
+  `fallback:*` stamps fail it. Tested for shadow; fallback follows from the same check.
+- (c) holds: a step click is a SIGNAL row written with `AUTHOR_AGENT` (`AIConversationMessagesService::appendInboundSignal()`),
+  so the newest owner row stays the stamped one. Test
+  `AgentReplyLanguageWithoutOwnerWordsTest::testAStepClickKeepsTheDecisionOfTheNewestOwnerMessage`.
+- (d) holds: the backticks are rewritten for PostgreSQL by Core's DBAL middleware (`BacktickQuoteConnection`), as in
+  the neighbouring raw reads of the service (`findRunStateById()`, `holdsRunClaim()`); `ORDER BY … DESC LIMIT 1` is
+  portable and walks the unique index (`aiConversationId`, `indexInConversation`). Selecting `message` reads one row's
+  text, acceptable; the trim stays in PHP (SQL `TRIM` strips spaces only). Both existing stopped-turn language tests run
+  the new query; a probe with a blank owner row (carried `de`) passed on MariaDB and PostgreSQL (not committed).
+- (e) holds: the configured language applies when no applied stamp exists, or when the newest owner row has words and
+  no stamp of its own yet (its decision runs). A USER-ABSENT platform stamp can carry over a later attachment-only row;
+  it names the configured language, so nothing changes.
+- (f) holds: the `## Unreleased` entry names both symbols, the two readers, the unchanged signal case and the
+  configured-language fallback; hosts need no change.
+- Note (not blocking): no committed integration case for the carry-over branch of the stopped turn; the docblock line
+  of `resolveLanguageCodeOfStoppedTurn()` exceeds 120 characters.
