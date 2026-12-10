@@ -47,7 +47,8 @@
     each round and its end into the Slack view (`buildChatConversationHref`) and into Slack, counts what was read along
     between rounds and names the watch; `AgentSlackScreen` (the Slack page of the menu, tabs Channels · Conversations ·
     Accounts · Log, URL helpers `readAgentSlackPageLocation()`, `buildAgentSlackPageQuery()`); the Slack detail has no
-    tab "Overview" any more (its last error stands under the head); the list's channel column and Slack filter.
+    tab "Overview" any more (its last error stands under the head; `AgentConnectionSlackTab` lost `"overview"`: a host
+    that passes it drops it, a tab read from the address through `isAgentConnectionSlackTab()` falls back by itself); the list's channel column and Slack filter.
   - No DDL; the answers gain fields.
 
 - Ingest reshape: `AgentConnectionChatConversationsService::findReadCounts()` answers `AgentConnectionThreadReadCounts`

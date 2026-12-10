@@ -1,116 +1,117 @@
-# Knowledge check 0.47.0
+# Knowledge check 0.48.0
 
-Version: 0.47.0
-Since: v0.46.2
+Version: 0.48.0
+Since: v0.47.0
 
 ## Changelog entries
 
-- feat(connections)!: permissions management of the connections. — `ddd-module-agents-tools-specialist` ›
-  references/agent-connections.md › "Permissions management (since 0.47.0)", per part:
-  - Purpose (`AgentConnection::$purpose`, `AgentConnection::PURPOSE_PENDING`, a row of before follows its ownership,
-    `AgentConnectionsService::findPurposeOfConnection()`, `AgentConnectionsService::isPurposeChoicePending()`) — "Purpose".
-  - Presets (`AgentConnectionsConfiguration::getPurposePreset()`, `purposePresets`), purpose change and its preview,
-    revert through the purpose flow — "Presets", "History and revert".
-  - The personal cap (`AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE`) — "The personal cap" (this pass:
-    a release of before at SEND_BY_RULE asks for a yes now, TEAM for a shared team account) and "Share ceilings"
-    (this pass: the effective level names the cap).
-  - Approver rule (`approverRule`, `isOnlyTheConnectionOwnerApproving()`) — "Who approves".
-  - The owner's explicit request (`AgentConnectionAccess::KIND_OWNER_REQUEST`, `ownerRequestAllowed`,
-    `confirmsInDirectMessage`, `mayUseOnOwnerRequest()`) — "The owner's explicit request".
-  - Main connection of the released space, history (`AgentConnectionPermissionChange`, failed write to the issues log)
-    — "Presets", "History and revert".
-  - Services, the tool `proposeConnectionPermission`, `AdminAgentConnectionPermissionsTrait`, host hooks
-    `describeAccount()`, `describeAgentSpace()`, `describeAgentSpaceMembers()` — "Refusals and proposals", "Routes",
-    "Host hooks of the permission screens", "Value objects"; the model side in the agent skill
-    `config/app/AI/Skills/Agent/Connections/Overview.md`.
-  - Read boundaries, `MailLabelsAgentConnectionAdapter`, `isListAvailable` — "Read boundaries".
-  - Chat widgets `ConnectionPermissionRefusal`, `ConnectionReleaseApproval`, `ConnectionStepOutcome`, `onOwnerRequest` —
-    `ddd-module-agents-widgets-specialist` › references/widget-classes-and-wire-names.md, the widgets' own `.md` files.
-  - Slack cards (`AgentConnectionChatPermissionCardsService`, `AgentConnectionThreadMessage::MARKER_PERMISSION_CARD_ANSWERED`,
-    seven days) — "Slack permission cards"; slack-colleague-mode.md.
-  - Web views of `@mgamadeus/ddd-agents/admin` — `ddd-module-agents-specialist` › references/admin-exports.md
-    (this pass: the cross-skill link replaced by a skill reference, it failed the skill-format contract test).
-  - Data step `app:agent:connections:backfill-purposes` — `ddd-module-agents-observability-specialist` ›
-    references/console-commands.md; agent-connections.md; host-duties.md.
-  - Host duties and DDL — `ddd-module-agents-specialist` › references/host-duties.md (this pass: `viewerAccountId`, the
-    cap on released personal rows of before with TEAM as the way out, the protected `injectReadAlongSignal()`).
-- fix(connections): read-along entry takes the reading thread
-  (`AgentConnectionInboundService::injectReadAlongSignalIntoThread()`) — `ddd-module-agents-tools-specialist` ›
-  references/slack-colleague-mode.md › "Read along".
+- feat(inspect): the round view of a conversation (workspace and runs inside the round). —
+  `ddd-module-agents-observability-specialist` › references/turn-trace-and-inspect.md, section 10a, per part:
+  - One count of the files (`AgentConversationWorkspaceService::countFilesByStepId()`,
+    `AgentConversationWorkspaceService::countFilesByStepIdOfFileChanges()`, `AgentTraceStep::$fileCount`,
+    `AgentTurnTrace::$fileCount`, `AgentTurnSummary::$fileCount`, `allFileCount`, `roundCounts`) — "The round summary",
+    "One count of the files" (this pass: a file change without a known call row counts in `allFileCount` only).
+  - Runs and the rule of the counted runs (`ToolCallOutcome::announcesBackgroundJob()`,
+    `ToolCallPhase::FOLLOWED_BY_BACKGROUND_JOB`, `AgentInspectRun::countsAsRun()`, `ToolCallOutcome::carriesNotice()`,
+    `AgentInspectRun::$isCounted`, `AgentInspectRunsPage::$countedRunCount`, `AgentInspectRunsPage::$hasRunningRun`,
+    `AgentTraceStep::$isCountedRun`) — "The round summary", "The workspace view".
+  - The state split of the matching files (`matchingByteCount`, `matchingReleasedCount`, `matchingPendingScanCount`,
+    `matchingBlockedCount`) — "The workspace view".
+  - web: `RoundWorkspaceBlock`, `RoundRunLine` (trace binding `renderStepFooter`), `RoundSideFacts`,
+    `RoundWorkspaceSheet`, the tiles with `renderFileThumbnail` (`AgentInspectRenderFileThumbnail`), the jobs tab, the
+    job sentence `describeBackgroundJob()` (context `agent-background-job-kind`) — web/README.md › "The conversation's
+    workspace, rounds and runs" ("The round.", the parts table).
+  - No DDL, no new route, answers only gain fields — CHANGELOG; turn-trace-and-inspect.md "Routes (section 9)".
+- feat(connections): a Slack conversation and its analysis, two views with one round block and links per round. —
+  `ddd-module-agents-observability-specialist` › references/turn-trace-and-inspect.md, section 10b, per part:
+  - Workspace links (`SlackWorkspaceLinks`, `AgentConnectionSlackBotIdentity::$teamUrl`,
+    `AgentConnectionSlackWorkspaceService::findWorkspaceUrl()`), never `app_redirect` — "Links into Slack" (this pass:
+    the fallback to the link Slack named, the cache of the bot identity, members only in the chat conversation route
+    too).
+  - The chat thread of a trace and the origin of each round (`AgentTurnTraces::$chatThread`, `AgentTraceChatThread`,
+    `AgentConnectionThread::findWatchEnd()`, `AgentTurnSummary::$originText`, `$originLink`, `$isOriginLinkHidden`,
+    `$originThreadMessageId`, `$readAlongAfter`, `AgentTraceChatReadAlong`) — "The trace", "The names of this part".
+  - The chat conversation read (`link`, `isLinkHidden`, `watchedUntil`, `peerConversations`,
+    `AgentConnectionChatTurnTrace::$turnNumber`, `roundCount`, `readAlongCount`, `workspaceUrl`) — "Counts", "The names
+    of this part".
+  - The conversation list: origin `SLACK` (`AgentInspectFilters::ORIGIN_SLACK`, `chatChannelId`), `OWNER` without
+    Slack, `AgentInspectedConversation::$chatPlace` — "The list".
+  - web: `AgentConversationRoundTrace`, `renderRoundTrace`, `?round=n`, `buildChatConversationHref`, `AgentSlackScreen`
+    (`readAgentSlackPageLocation()`, `buildAgentSlackPageQuery()`), the Slack detail without "Overview" — "web" of
+    section 10b; web/README.md (the Slack page and the link table); `ddd-module-agents-specialist` ›
+    references/admin-views.md › "The Slack bot's channels and people" (this pass: the tab list).
+- Ingest reshape: `AgentConnectionChatConversationsService::findReadCounts()` answers `AgentConnectionThreadReadCounts`
+  (`AgentConnectionThreadReadCount`), `AgentTraceChatFactsService::collectReadAlongAfterRequests()` answers
+  `AgentTraceChatReadAlongs` (`AgentTraceChatReadAlong::$requestMessageIndex`) — turn-trace-and-inspect.md section 10b,
+  "The trace" and "Counts".
 
 ## New symbols
 
-283 new public symbols since v0.46.2 (92 members of classes the tag had): 241 named by the knowledge, 42 left out by
-the existing `knowledge-check.json` patterns (request/response DTOs, props, API option and argument types).
+112 new public symbols since v0.47.0 (53 members of classes the tag had): 97 named by the knowledge, 15 left out by the
+existing `knowledge-check.json` patterns (request/response DTOs, props, API option and argument types), 0 not named.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-tools-specialist`: description
-  "capability ceilings" → "connection permissions" (1,018 characters, quoted, no `#`), and a routing row for the
-  permissions management (purpose, pending sign-in, personal cap, approver, owner's request, history, read boundaries,
-  mail labels, `proposeConnectionPermission`, Slack cards, admin routes; symptoms "a new connection that is never
-  used", "a released personal account suddenly asks for a yes"). Every SKILL.md description is at most 1,024
-  characters and quoted.
-- References and READMEs updated in this pass: agent-connections.md ("Share ceilings", "The personal cap"),
-  host-duties.md, admin-exports.md (link), CHANGELOG host duties (the cap on legacy ACCOUNT_GRANTED releases, TEAM for
-  shared team accounts; the backfill stores PERSONAL for them).
-- Stale knowledge: "Share ceilings" said the effective level is the lower of ceiling and level only (now also the
-  personal cap); fixed. slack-colleague-mode.md still names `injectReadAlongSignal()` for the inbound path: it exists
-  (protected), correct as an internal name. No renamed or removed symbol found elsewhere.
-- `ddd-standards`: no own token or HMAC format (the card token is a random nonce compared with `hash_equals`), no env
-  variable, settings in config (`purposePresets`).
+- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-observability-specialist`:
+  description gains "round view (workspace, runs, file count)", "Slack vs analysis view" and the symptoms "file counts
+  do not add up", "a Slack link opens the wrong workspace" (1,020 characters, quoted, no `#`; shortened elsewhere:
+  command and fixture lists); routing table: the 10a row names the round view, a new row for section 10b. Every
+  SKILL.md description is at most 1,024 characters and quoted.
+- References and READMEs updated in this pass: turn-trace-and-inspect.md (10a: steps without a call row; 10b: links,
+  fallback, members-only rule in both routes), admin-views.md (Slack detail tabs: Overview removed, the last error under
+  the header, `AgentSlackScreen`), CHANGELOG (what a host passing the tab `"overview"` changes).
+- Stale knowledge: admin-views.md still listed the tabs "Overview, Channels, Linked accounts, Log" and the Overview
+  naming the last error; fixed. No other doc names the removed tab, `app_redirect` as a way, or the arrays of the
+  ingest reshape. web-trace-exports.md and slack-colleague-mode.md hold.
+- `ddd-standards`: no token or link signing, no env variable, no setting added (the workspace address is read from
+  Slack `auth.test`).
 - Trigger questions:
-  - "A colleague connected his Gmail, but the agent never uses it — and our shared team mailbox released to the
-    support space asks for approval since the update. Why?" → `ddd-module-agents-tools-specialist` (agent-connections,
-    "Purpose": PURPOSE_PENDING until the purpose dialog; "The personal cap": set TEAM).
-  - "Who confirms when someone asks the agent in a Slack thread to send through the owner's account, and how does the
-    owner take back a permission change?" → `ddd-module-agents-tools-specialist` (agent-connections, "Who approves",
-    "The owner's explicit request", "History and revert").
+  - "In the analysis of a Slack conversation, the step counts of files do not add up to the round, and the link to
+    the Slack message opens the wrong workspace. Where is that decided?" → `ddd-module-agents-observability-specialist`
+    (turn-trace-and-inspect, 10a "One count of the files", 10b "Links into Slack").
+  - "Why does a colleague see a lock instead of the Slack link of a round, and how does the host show the round of a
+    Slack answer next to the transcript?" → `ddd-module-agents-observability-specialist` (10b: members of the channel
+    only; `renderRoundTrace` with `AgentConversationRoundTrace`).
 
 ## Review findings
 
-- RESOLVED before the tag (was blocking, (b)) — the fix stores every owner-requested SEND/CREATE with its click card whatever `byButtonInChat` says, refuses where no card can reach the owner (`OwnerConsentVerdict::FAILURE_NO_CLICK_CARD`, `AgentConnectionChatStepCardsService::findReasonWithoutDirectMessageCard()`) and records `OWNER_CLICK` / `DRAFT_NO_CLICK` / `EVALUATION_HARNESS`; `AgentConnectionOwnerRequestCardClickTest` runs the real consent path with `byButtonInChat` off. Original finding: the owner's explicit request does not always need the owner's direct-message click.
-  `AgentConnectionOperationsService::runOwnerRequestedStep()` (src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php:707)
-  goes through `OwnerConsentsService::requireOwnerConsentForStep()`; the stored step with its direct-message card
-  (`AgentStepChatCard::pendingDirectMessage()`, src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php:175)
-  exists only when `isStepConfirmedByButton()` holds
-  (src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php:808), i.e. `AI.ownerConsent.stepConfirmation.byButtonInChat`
-  on — package default false (src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentSettings.php:32,
-  config/app/AI/ownerConsent.php:27) — and not on a phone line. Otherwise the decision model reads the owner's typed
-  yes in the conversation (in a Slack thread: in the thread others read) and SEND/CREATE reach the provider without a
-  click; the history then still records `DIRECT_MESSAGE` (AgentConnectionOperationsService.php:714-719). The
-  CHANGELOG ("every send and create waits for the owner's confirmation … as a direct message card … at every level")
-  and agent-connections.md:1022 promise more. `AgentConnectionOwnerRequestConfirmationTest` stubs
-  `requireOwnerConsentForStep()` and does not see this. Fix the code (force the stored step for
-  `confirmsInDirectMessage`) or narrow the docs and the history value. Not reachable: a standing mandate (no
-  connection tool carries `MCPToolRequiresOwnerConfirmation`, so `ownerConsentCoveringMandateActionClass` stays null),
-  unattended runs (refused first), an approved request (opened only on the release path).
-- (a) holds: `isPurposeChoicePending()` checks only the marker and only with the columns
-  (AgentConnectionsService.php:417); `findPurposeOfConnection()` returns the ownership's purpose for a null or unknown
-  value (:368); the only skip is in `resolveConnectionForCapability()` (:1593); only `createPendingConnection()` writes
-  the marker, for a new non-agent-owned row (:1934).
-- (c) holds: `answerPermissionButton()` checks owner/asker, then age (`MAXIMUM_CARD_AGE_SECONDS` 604800; a card
-  without `postedAt` counts as old), then claims the card with a conditional UPDATE marker PERMISSION_CARD →
-  PERMISSION_CARD_ANSWERED (`AgentConnectionThreadMessagesService::claimPermissionCardAnswer()`); every card option is
-  in `CARD_OPTIONS`; a refused click is answered ephemerally to the clicker only.
-- (d) holds with one note: the purpose revert refuses a from-value outside `PURPOSES` (pending/null) and calls
-  `setPurpose()` with no ticked lines, so raises in the preview are skipped (AgentConnectionPermissionSettingsService.php:446-452).
-  It "raises" only as an `AgentConnectionRefusedException` (a 4xx refusal) for a non-revertible entry or missing
-  schema, by design. Resolved: the preview now names it (`FIELD_PERSONAL_CAP_LIFTED`). Was: reverting PERSONAL → TEAM/AGENT lifts the personal cap itself, so a stored
-  release ceiling above SEND_WITH_APPROVAL takes effect again without a preview line naming it.
-- (e) holds: `getEffectiveLevel()` caps every KIND_RELEASE access of a PERSONAL purpose (AgentConnectionsService.php:352),
-  and the purpose reads the ownership without the columns; the cell editor and the refusal limit use the same purpose
-  check (AgentConnectionPermissionSettingsService.php:195, AgentConnectionOperationsService.php:903). A pending
-  connection is uncapped but never resolved.
-- CHANGELOG: DDL matches the generated models (six nullable columns, `accessKind`, the new table with FK cascade and
-  the three entity indexes). Host duty added in this pass for the cap on legacy ACCOUNT_GRANTED releases.
+No blocking finding. Verified by reading code:
+
+- (a) holds: a link to a message or thread goes to a member only. `AgentTraceChatFactsService::isReaderMemberOfChannel()`
+  (src/Domain/AI/Services/Conversations/Trace/AgentTraceChatFactsService.php:119: opened the thread or wrote in it) is
+  the switch for the origin link (:94-96), the thread link (:157-160) and the post permalinks (:224-226); the chat
+  conversation route uses the same function and hides `permalink` of every message and turn for others
+  (src/Presentation/Api/Admin/Connections/AdminAgentConnectionChatConversationsTrait.php:121-133). The web renders
+  `isLinkHidden` as a locked chip (web/src/admin/conversations/chat-links.tsx:138). Lists carry only `workspaceUrl` and
+  channel links, no message links.
+- (b) holds: `SlackWorkspaceLinks` (src/Domain/AI/Libs/Connections/Slack/SlackWorkspaceLinks.php) builds
+  `https://<workspace>.slack.com/archives/…` from the `auth.test` `url` (validated to a `*.slack.com` https host); no
+  code builds `app_redirect` (only comments name it). Without a workspace the fallback is the stored Slack
+  `chat.getPermalink` link (AgentConnectionChatConversationsService.php:250-258, :268-269), which is workspace-bound.
+  Note: post deliveries keep the stored permalink rather than a rebuilt one (AgentTraceChatFactsService.php:224) — same
+  workspace, no change needed. After the update a cached bot identity without `teamUrl` keeps the fallback for up to
+  `BOT_NAME_SECONDS` (one day).
+- (c) holds: one counting function. The trace (`AgentConversationTraceService::applyFileCounts()`,
+  AgentConversationTraceService.php:337-348, over `countFilesByStepIdOfFileChanges()` :360), the summary
+  (`AgentTurnSummaryService::countFilesOfStep()` reads `AgentTraceStep::$fileCount` first) and the workspace page
+  (`buildConversationFiles()`, AgentConversationWorkspaceService.php:160) share the same dedupe by mount and path.
+  Non-blocking: a file change whose `aiConversationMessageId` is null (call row not resolved,
+  `AIConversationFileChangesService::resolveToolCallMessageIdOfCall()`) has no step and counts in `allFileCount` only
+  (AgentConversationWorkspaceService.php:85 vs :263-267); documented in this pass.
+- (d) holds: chat facts, the SLACK filter and the list's places are gated by `isChatConnectionAvailable()`
+  (connections on and `isChatSchemaComplete()`; AgentTraceChatFactsService.php:57, AgentConversationInspectService.php:215,
+  :235, :278), SLACK without the tables answers `1 = 0`, OWNER then filters on `initiatorType` only; the chat facts are
+  fail-open (logged warning). `findWorkspaceUrl()` answers null for another provider or a failed `auth.test`. The file
+  count reads the existing file changes table (read by the trace before this release; download columns stay behind
+  `AIConversationFileChangeSchemaService`); a trace at RESULT skips it. `renderFileThumbnail`, `renderRoundTrace`,
+  `renderStepFooter` and `buildChatConversationHref` are optional. No DDL.
+- Web type change: `AgentConnectionSlackTab` lost `"overview"` (0.x minor, breaking only for a host that passes that
+  literal); the CHANGELOG now names it.
 
 ## Checks
 
-- `php tests/Support/bin/phpunit.php`: before this pass 10,351 tests with 1 failure
-  (`DeveloperSkillFormatTest::testEveryReferenceAndTemplateIsLinkedAndEveryLinkResolves`, the out-of-skill link in
-  admin-exports.md); after it 10,351 tests, 61,834 assertions, OK (392 skipped without a database; 8 deprecations,
-  2 notices, none failing).
-- `vendor/bin/ddd-knowledge-check release --since v0.46.2 --dir .` (composer.json version set to 0.47.0 for the run,
-  restored after): 283 new symbols, 241 named, 42 left out with a reason, 0 not named; consistency 7,590 symbols and
-  250 links, 0 findings; OK.
+- `php tests/Support/bin/phpunit.php`: 10,363 tests, 61,916 assertions, OK (392 skipped without a
+  database; 8 deprecations, 3 PHPUnit deprecations, 2 notices, none failing).
+- `vendor/bin/ddd-knowledge-check release --since v0.47.0 --dir .` (composer.json version set to 0.48.0 for the run,
+  restored after): 112 new symbols, 97 named, 15 left out with a reason, 0 not named; consistency 7,684 symbols and 250 links, 0 findings;
+  OK.

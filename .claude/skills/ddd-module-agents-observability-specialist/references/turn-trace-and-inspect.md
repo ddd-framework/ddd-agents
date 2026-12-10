@@ -402,7 +402,8 @@ read of the conversation's file changes per trace,
 `AgentConversationWorkspaceService::countFilesByStepIdOfFileChanges()` over rows already read): each
 file once, keyed by mount and path, at the first step that stored or named it. The steps add up to the round's
 `AgentTurnTrace::$fileCount` and `AgentTurnSummary::$fileCount`, the rounds to the workspace page's `allFileCount` (the
-head tile and the tab's counter), and the tab's `roundCounts` are the same numbers. A trace built without the
+head tile and the tab's counter), and the tab's `roundCounts` are the same numbers. A file change whose call row is not
+known (no `aiConversationMessageId`) belongs to no step: it counts in `allFileCount` only. A trace built without the
 conversation's files (RESULT) falls back to the step's own file changes or outcome references. It numbers the attempts of one attempt key (`AgentTraceStep::$attemptNumber`
 / `AgentTraceStep::$attemptCount`; groups of two or more as `AgentTraceAttemptGroups` of `AgentTraceAttemptGroup`),
 marks the runs (`AgentTraceStep::$runsAsBackgroundJobTool`: a call of a `MCPToolRunsAsBackgroundJob` tool or a call
@@ -507,8 +508,12 @@ read through the same trace route; they link to each other per round.
   envelope the model read stays behind Debug), `$originLink`, `$originThreadMessageId` and `$readAlongAfter`
   (`AgentTraceChatReadAlong`, from `AgentTraceChatFactsService::collectReadAlongAfterRequests()`: a set
   `AgentTraceChatReadAlongs`, one entry per request row, `AgentTraceChatReadAlongs::getAfterRequestIndex()`).
-- **Links into Slack** carry the workspace (`SlackWorkspaceLinks`); a link to a message goes to a member of the
-  channel only (`AgentTraceChatFactsService::isReaderMemberOfChannel()`), the others see it locked.
+- **Links into Slack** carry the workspace (`SlackWorkspaceLinks`, the address `auth.test` names, cached with the
+  bot's identity for `AgentConnectionSlackWorkspaceService::BOT_NAME_SECONDS`), never `app_redirect` (it opens the
+  workspace the browser used last); without a known workspace the link Slack named for the message
+  (`chat.getPermalink`) stays. A link to a message or thread goes to a member of the channel only
+  (`AgentTraceChatFactsService::isReaderMemberOfChannel()`: the reader opened the thread or wrote in it), in the trace
+  and in the chat conversation route alike; the others get `isLinkHidden` / `isPermalinkHidden` and see it locked.
 - **Counts:** read = rounds + read along (`AgentConnectionChatConversationsService::findReadCounts()`: `AgentConnectionThreadReadCounts` of
   `AgentConnectionThreadReadCount`, `AgentConnectionThreadReadCounts::getOfThread()`), the same sum in
   the head, the lists and the Slack view.

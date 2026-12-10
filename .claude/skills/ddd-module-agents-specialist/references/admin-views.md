@@ -307,8 +307,9 @@ drawer asks for with a reconsent (`withMailSignaturePermission`).
 The tile and the table row of the agent's Slack bot name its channels ("4 channels · #support gets reports",
 `AgentConnectionChannelsSummary`, from `channelsOverviews` of the list) and offer "Manage channels" (also in the
 actions menu). It opens `AgentConnectionSlackDetail` in place of the list: header with status and Pause / Resume
-(`paused` of `POST connections/{id}/settings`), the tabs Overview, Channels, Linked accounts, Log
-(`AgentConnectionSlackTab`). Every server value is shown through a translated label: the Log names each row's operation and outcome by its English key (context `agent-connection-operation` / `agent-connection-outcome`; an unknown value: "Other action" / "Other outcome"), the server's `outcomeText` only as the tooltip; the Overview and the connection card name the last error by `lastErrorKind` (context `agent-connection-last-error`), its text only as a detail (since 0.33.2). `AgentConnectionsPanel` props: `slackChannels` (false: no channel screens; they also need
+(`paused` of `POST connections/{id}/settings`), the tabs Channels, Conversations, Linked accounts, Log
+(`AgentConnectionSlackTab`; since 0.48.0 no tab Overview: the last error stands under the header, and `AgentSlackScreen`
+is the same detail as a page of its own: `ddd-module-agents-observability-specialist` (turn-trace-and-inspect). Every server value is shown through a translated label: the Log names each row's operation and outcome by its English key (context `agent-connection-operation` / `agent-connection-outcome`; an unknown value: "Other action" / "Other outcome"), the server's `outcomeText` only as the tooltip; the header of the detail and the connection card name the last error by `lastErrorKind` (context `agent-connection-last-error`), its text only as a detail (since 0.33.2). `AgentConnectionsPanel` props: `slackChannels` (false: no channel screens; they also need
 the api's optional hooks `useAgentConnectionSlackChannelsQuery` and siblings), `selectedSlackConnectionId` /
 `onSelectedSlackConnectionChange` and `slackTab` / `onSlackTabChange` (a host keeps them in the URL; a selected id not
 in the list or not manageable is reported once and dropped).
