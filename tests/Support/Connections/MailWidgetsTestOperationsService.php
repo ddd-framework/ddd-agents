@@ -39,9 +39,15 @@ class MailWidgetsTestOperationsService extends AgentConnectionOperationsService
         return $providerCall();
     }
 
+    /** @var string|null The refusal every outward step throws as a missing owner consent; null = the step runs */
+    public ?string $consentMissingMessage = null;
+
     public function runOutwardStep(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
     {
         $this->outwardOperation = $agentConnectionOperation;
+        if ($this->consentMissingMessage !== null) {
+            throw new OwnerConsentMissingException($this->consentMissingMessage);
+        }
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->externalId = 'sent-1';
         return $sendResult;

@@ -249,6 +249,17 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `MailDraftPreviewConversationWidget::forOperation()` as the step's proposal, with `inReplyToSubject` from one
   audited, best-effort read of the thread (a refused or failing read leaves it empty and never blocks the send);
   `draftMail` shows the saved draft as a `SAVED` preview (`MAIL_DRAFT_SAVED_SHOWN`), never a consent's evidence.
+  **A reply sent as a new mail.** A `draftMail` or `sendMail` without `threadId` and `inReplyToInternetMessageId`
+  whose `to` names the sender of a thread this conversation read gets
+  `AgentConnectionsMailMCPPackage::NEW_MAIL_TO_THREAD_SENDER_NOTE` as a platform note line: it goes out as a NEW mail,
+  and the note names the thread id and the `inReplyToInternetMessageId` of the sender's newest mail in it. The threads
+  are the conversation's own completed `readMailThread` calls (`findThreadIdsReadInConversation()`: the tool-call rows
+  of `AgentToolCallProvenance::$conversationMessages`, newest first, at most
+  `AgentConnectionsMailMCPPackage::MAX_READ_THREADS_CHECKED_FOR_NEW_MAIL_NOTE` (3),
+  a read on another named connection skipped); the senders come from an audited, cached read of each thread through
+  the gate on the call's connection (`buildNewMailToThreadSenderNote()`). Addresses are compared without case and
+  display name. A `sendMail` that waits for the owner's yes carries the note on its `OwnerConsentMissingException`
+  text. The note never stops the mail; no conversation (the HTTP mount), a failed read or no match = no note.
 - **Contact widgets.** In an attended run `findContacts` and `listContactGroupMembers` write `ContactsList`, `getContact`
   writes `ContactCard` (once per owner message, `appendWidgetOncePerOwnerMessage()`); the result then carries
   `AgentConnectionsContactsMCPPackage::CONTACTS_LIST_SHOWN` / `CONTACT_CARD_SHOWN`, so the model writes one line and

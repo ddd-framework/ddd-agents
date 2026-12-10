@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Mail: a reply left without its thread fields is named as a new mail.** `draftMail` and `sendMail` without
+  `threadId` and `inReplyToInternetMessageId`, addressed to the sender of a thread the conversation read with
+  `readMailThread`, add a platform note (`AgentConnectionsMailMCPPackage::NEW_MAIL_TO_THREAD_SENDER_NOTE`): the mail
+  goes out as a NEW mail, and the note names the thread id and the `inReplyToInternetMessageId` to pass for a reply. A
+  send that waits for the owner's yes carries the note on its refusal text. The threads come from the conversation's
+  own `readMailThread` calls; their senders from one audited, cached thread read per thread (at most three). The mail
+  is never stopped. Nothing to change in an application.
+
 ## 1.1.0
 
 - **Web: the agent names itself on a proposed permission step.** `ExtendConnectionPermission` (the simple notice and

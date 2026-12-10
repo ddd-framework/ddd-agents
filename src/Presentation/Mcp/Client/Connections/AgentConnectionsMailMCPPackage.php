@@ -27,6 +27,8 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\MailSignatureProposalConversati
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
+use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
@@ -100,6 +102,16 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      *      `fileReferenceUnavailableReason`; the file names stay in the screened result (the sender's words)
      */
     public const string ATTACHMENTS_WITHOUT_REFERENCE_NOTE = '%d attachment(s) of this result carry no fileReference (see fileReferenceUnavailableReason): they cannot be saved, read or shown through the file tools. Tell the owner so when they ask for them; never build a reference yourself.';
+
+    /**
+     * @var string The note of a mail or draft without `threadId` and `inReplyToInternetMessageId` to the sender of a
+     *      thread this conversation read: it goes out as a NEW mail. `%1$s` "mail" or "draft", `%2$s` the sender's
+     *      address, `%3$s` the thread id, `%4$s` the internet message id to answer (or how to find it)
+     */
+    public const string NEW_MAIL_TO_THREAD_SENDER_NOTE = 'This %1$s has no threadId and no inReplyToInternetMessageId, so it goes out as a NEW mail, not as a reply: %2$s wrote the thread %3$s you read with readMailThread in this conversation. If it answers that thread, pass threadId %3$s and inReplyToInternetMessageId %4$s and keep the subject with "Re:".';
+
+    /** @var int The newest threads read in this conversation that a mail without thread fields is checked against */
+    public const int MAX_READ_THREADS_CHECKED_FOR_NEW_MAIL_NOTE = 3;
 
     /**
      * Searches a connected mailbox, newest first: per mail its id, thread id, sender, recipients, subject, snippet and
@@ -201,6 +213,10 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         if ($this->showSavedDraft($agentConnectionOperation, $mailAdapter, $responseDto->sendResult?->threadId ?? $mailDraft->threadId)) {
             $responseDto->note = static::MAIL_DRAFT_SAVED_SHOWN;
         }
+        $newMailNote = $this->buildNewMailToThreadSenderNote($mailDraft, $agentConnection, $callProvenance, $requestDto->connection, 'draftMail');
+        if ($newMailNote !== null) {
+            $responseDto->addPlatformNoteLine($newMailNote);
+        }
         return $responseDto;
     }
 
@@ -231,11 +247,23 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
             $mailDraftPreviewWidget->inReplyToSubject = $this->findReplyThreadSubject($agentConnection, $callProvenance, $mailDraft->threadId);
             $agentConnectionOperation->stepProposalWidget = $mailDraftPreviewWidget;
         }
+        // read before the step: the owner's yes is asked first, so the note rides on the refusal that asks for it
+        $newMailNote = $this->buildNewMailToThreadSenderNote($mailDraft, $agentConnection, $callProvenance, $requestDto->connection, 'sendMail');
         $responseDto = $this->newResponse($agentConnection);
-        $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
+        try {
+            $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
+        } catch (OwnerConsentMissingException $consentMissing) {
+            if ($newMailNote === null) {
+                throw $consentMissing;
+            }
+            throw new OwnerConsentMissingException(rtrim($consentMissing->getMessage()) . "\n" . $newMailNote, (int)$consentMissing->getCode(), $consentMissing);
+        }
         $responseDto->note = $this->buildOwnerRequestOutcomeNote($agentConnectionOperation)
             ?? 'Sent. The sent mail is shown to the owner as a preview: say in one short line that it went out; do not repeat the mail.' . static::describeDraftExtras($mailDraft);
         $this->addAccountUsedNote($responseDto, $agentConnectionOperation);
+        if ($newMailNote !== null) {
+            $responseDto->addPlatformNoteLine($newMailNote);
+        }
         return $responseDto;
     }
 
@@ -370,6 +398,95 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         if ($this->keepMessagesWithinLabels($mailAdapter->readMailThread($threadId), $allowedLabels)->count() === 0) {
             throw new AgentConnectionRefusedException("This thread is outside the labels \"{$agentConnection->getLabel()}\" is released for.");
         }
+    }
+
+    /**
+     * The note for a mail or draft that leaves out `threadId` and `inReplyToInternetMessageId` while a `to` recipient
+     * wrote a thread this conversation read through `readMailThread` ({@see NEW_MAIL_TO_THREAD_SENDER_NOTE}): it goes
+     * out as a NEW mail, and the note names the fields of a reply. The threads come from the conversation's own
+     * completed `readMailThread` calls ({@see findThreadIdsReadInConversation()}), their senders from a read of the
+     * thread through the gate on this call's connection (a thread of another mailbox is not found there). Addresses
+     * are compared without case and display name. Null when nothing matches, on the HTTP-MCP path (no conversation) and
+     * when a read fails: the note never stops the mail.
+     */
+    protected function buildNewMailToThreadSenderNote(AgentConnectionMailDraft $mailDraft, AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, ?string $connectionReference, string $toolName): ?string
+    {
+        if (trim((string)$mailDraft->threadId) !== '' || trim((string)$mailDraft->inReplyToInternetMessageId) !== '' || $mailDraft->to === []) {
+            return null;
+        }
+        $recipientAddresses = [];
+        foreach ($mailDraft->to as $recipient) {
+            $recipientAddress = mb_strtolower(AgentConnectionMailMessage::readAddress((string)$recipient));
+            if ($recipientAddress !== '') {
+                $recipientAddresses[$recipientAddress] = true;
+            }
+        }
+        $threadIds = $this->findThreadIdsReadInConversation($callProvenance, $connectionReference);
+        if ($recipientAddresses === [] || $threadIds === []) {
+            return null;
+        }
+        $mailAdapter = $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class);
+        $allowedLabels = $this->findAllowedBoundaryValues($agentConnection, $callProvenance, static::BOUNDARY_LABEL);
+        foreach ($threadIds as $threadId) {
+            try {
+                $threadMessages = $this->getOperationsService()->runRead(
+                    $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_READ, $toolName, $callProvenance),
+                    AgentConnectionProviderCall::of($mailAdapter, 'readMailThread', $threadId)->cachedAs('readMailThread:' . $threadId)
+                );
+            } catch (AgentRunClaimLostException|AgentToolExecutionTimeoutException $mustReachTheLoop) {
+                throw $mustReachTheLoop;
+            } catch (Throwable) {
+                continue;
+            }
+            $answeredMessage = null;
+            foreach ($this->keepMessagesWithinLabels($threadMessages, $allowedLabels)->getElements() as $threadMessage) {
+                if (isset($recipientAddresses[mb_strtolower($threadMessage->getFromAddress())])) {
+                    $answeredMessage = $threadMessage;
+                }
+            }
+            if ($answeredMessage !== null) {
+                $internetMessageId = trim((string)$answeredMessage->internetMessageId);
+                return sprintf(
+                    static::NEW_MAIL_TO_THREAD_SENDER_NOTE,
+                    $toolName === 'draftMail' ? 'draft' : 'mail',
+                    mb_strtolower($answeredMessage->getFromAddress()),
+                    $threadId,
+                    preg_match('/^<?[^\s<>]+@[^\s<>]+>?$/u', $internetMessageId) === 1 ? $internetMessageId : '(the internetMessageId of the mail you answer, from readMailThread)'
+                );
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The thread ids of this conversation's completed `readMailThread` calls, newest first, distinct, at most
+     * {@see MAX_READ_THREADS_CHECKED_FOR_NEW_MAIL_NOTE}; a read that named another connection than `$connectionReference`
+     * (both named) is skipped. Pure over the provenance's messages; empty without them.
+     *
+     * @return string[]
+     */
+    protected function findThreadIdsReadInConversation(AgentToolCallProvenance $callProvenance, ?string $connectionReference): array
+    {
+        $connectionReference = mb_strtolower(trim((string)$connectionReference));
+        $threadIds = [];
+        foreach (array_reverse($callProvenance->conversationMessages?->getElements() ?? []) as $conversationMessage) {
+            $toolCall = isset($conversationMessage->toolCall) ? $conversationMessage->toolCall : null;
+            if ($toolCall === null || $toolCall->name !== 'readMailThread' || $toolCall->status !== AIConversationMessage::STATUS_COMPLETED || $toolCall->isFailedOrRejected()) {
+                continue;
+            }
+            $threadIdArgument = $toolCall->arguments['threadId'] ?? null;
+            $connectionArgument = $toolCall->arguments['connection'] ?? null;
+            $threadId = is_string($threadIdArgument) ? trim($threadIdArgument) : '';
+            $readConnectionReference = is_string($connectionArgument) ? mb_strtolower(trim($connectionArgument)) : '';
+            if ($threadId === '' || ($connectionReference !== '' && $readConnectionReference !== '' && $readConnectionReference !== $connectionReference)) {
+                continue;
+            }
+            $threadIds[$threadId] = true;
+            if (count($threadIds) >= static::MAX_READ_THREADS_CHECKED_FOR_NEW_MAIL_NOTE) {
+                break;
+            }
+        }
+        return array_map('strval', array_keys($threadIds));
     }
 
     /**
