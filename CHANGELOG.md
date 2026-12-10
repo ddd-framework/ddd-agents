@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased
+
+- feat(inspect): the round view of a conversation (workspace and runs inside the round).
+  - One count of the files: each file once, keyed by mount and path, at the first step that stored or named it
+    (`AgentConversationWorkspaceService::countFilesByStepId()`, `AgentTraceStep::$fileCount`). The steps add up to the
+    round (`AgentTurnTrace::$fileCount`, `AgentTurnSummary::$fileCount`), the rounds to the workspace page's
+    `allFileCount`; the page lists a file changed twice once, at its first step, with its newest facts. Before, a file
+    stored by a call and again by its job's check counted twice, and the outcome's references added to the rows.
+  - Runs: a call whose outcome announced a job through a phase (`ToolCallOutcome::announcesBackgroundJob()`,
+    `ToolCallPhase::FOLLOWED_BY_BACKGROUND_JOB`, e.g. a page capture) is a run like a call of a
+    `MCPToolRunsAsBackgroundJob` tool, with its foreground and detach window; a call a job names as its start is one too.
+    The rule of the counted runs (`AgentInspectRun::countsAsRun()`, `ToolCallOutcome::carriesNotice()`): it detached,
+    stored files, carries a notice, failed or held the round past its window. `AgentInspectRun::$isCounted`,
+    `AgentInspectRunsPage::$countedRunCount`, `AgentInspectRunsPage::$hasRunningRun`, `AgentTraceStep::$isCountedRun`;
+    the counts per round and the round's `runCount` count the counted runs only.
+  - The workspace page carries the state split of the files matching the filters (`matchingByteCount`,
+    `matchingReleasedCount`, `matchingPendingScanCount`, `matchingBlockedCount`).
+  - web: in an opened round the block "Workspace of this round" (`RoundWorkspaceBlock`), the line of each counted run at
+    its step (`RoundRunLine`, trace binding `renderStepFooter`), the side column (`RoundSideFacts`) and on a phone the
+    sheet `RoundWorkspaceSheet`; the round's chips open the round at its block; "Show the steps" opens the steps blocks
+    (no longer the first step's drawer); each steps block names its own share of the files. The tab "Workspace" groups
+    by round at "All rounds" and shows big groups as tiles; tiles show the host's thumbnail
+    (`renderFileThumbnail`, new screen prop) on a checkerboard. The tab of the jobs counts the counted runs, carries a
+    live dot while one runs and lists the short runs apart. A job reads as a sentence by its kind in the reader's
+    language (`describeBackgroundJob()`, context `agent-background-job-kind`), never as the provider's English label.
+  - No DDL, no new route; the answers of `…/workspaceFiles`, `…/runs` and the trace gain fields (an older web reads
+    them as before).
+- feat(connections): a Slack conversation and its analysis, two views with one round block and links per round.
+  - Links into Slack open in the conversation's workspace (`SlackWorkspaceLinks`, the workspace address from
+    `auth.test`: `AgentConnectionSlackBotIdentity::$teamUrl`, `AgentConnectionSlackWorkspaceService::findWorkspaceUrl()`),
+    never through `app_redirect`; without a known workspace the link Slack named for the message stays.
+  - The trace of a conversation held in a channel names where it runs (`AgentTurnTraces::$chatThread`,
+    `AgentTraceChatThread`: connection, conversation row, channel, state, `watchedUntil`
+    (`AgentConnectionThread::findWatchEnd()`), rounds and messages read along, the link for a member of the channel, the
+    other people's conversations of the same thread); each round its request in the person's own words, its link and
+    what was read along after it (`AgentTurnSummary::$originText`, `$originLink`, `$isOriginLinkHidden`,
+    `$originThreadMessageId`, `$readAlongAfter`, `AgentTraceChatReadAlong`).
+  - The chat conversation read: `link`, `isLinkHidden` (members of the channel only, as for posts), `watchedUntil`,
+    `peerConversations`; each turn its round number (`AgentConnectionChatTurnTrace::$turnNumber`); the summaries count
+    `roundCount` and `readAlongCount` (read = rounds + read along); the lists name `workspaceUrl`.
+  - The conversation list: origin `SLACK` (`AgentInspectFilters::ORIGIN_SLACK`, with `chatChannelId`); `OWNER` no
+    longer lists conversations held in Slack; each row names its place (`AgentInspectedConversation::$chatPlace`).
+  - web: `AgentConversationRoundTrace` (one round alone, narrow) for "Follow it" in the Slack view (chat binding
+    `renderRoundTrace`); per answer "Follow round n" and "Round n in the analysis" (`?round=n`); the analysis links
+    each round and its end into the Slack view (`buildChatConversationHref`) and into Slack, counts what was read along
+    between rounds and names the watch; `AgentSlackScreen` (the Slack page of the menu, tabs Channels · Conversations ·
+    Accounts · Log, URL helpers `readAgentSlackPageLocation()`, `buildAgentSlackPageQuery()`); the Slack detail has no
+    tab "Overview" any more (its last error stands under the head); the list's channel column and Slack filter.
+  - No DDL; the answers gain fields.
+
+- Ingest reshape: `AgentConnectionChatConversationsService::findReadCounts()` answers `AgentConnectionThreadReadCounts`
+  (`AgentConnectionThreadReadCount` per conversation) and `AgentTraceChatFactsService::collectReadAlongAfterRequests()`
+  answers `AgentTraceChatReadAlongs` (new `AgentTraceChatReadAlong::$requestMessageIndex`), not arrays.
 ## 0.47.0
 
 BREAKING (minor release 0.47.0) (new host duties, a changed wire shape and a changed method

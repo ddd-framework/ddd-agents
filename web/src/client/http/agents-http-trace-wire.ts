@@ -286,6 +286,11 @@ export interface WireTurnSummary {
   originAuthorName?: string | null;
   originPlace?: string | null;
   originProvider?: string | null;
+  originText?: string | null;
+  originLink?: string | null;
+  isOriginLinkHidden?: boolean | null;
+  originThreadMessageId?: number | null;
+  readAlongAfter?: WireTraceChatReadAlong | null;
   outcomeState?: string | null;
   answerExcerpt?: string | null;
   durationMs?: number | null;
@@ -296,6 +301,39 @@ export interface WireTurnSummary {
   stepCount?: number | null;
   attemptGroups?: WireSet<WireTraceAttemptGroup> | null;
   notableIssues?: WireSet<WireTraceNotableIssue> | null;
+}
+
+/** `AgentTraceChatReadAlong`. */
+export interface WireTraceChatReadAlong {
+  messageCount?: number | null;
+  firstAuthorName?: string | null;
+  firstPostedAt?: string | null;
+  firstThreadMessageId?: number | null;
+}
+
+/** `AgentConnectionChatConversationSummary` as a peer of a thread. */
+export interface WireTraceChatPeer {
+  agentConnectionThreadId?: number | null;
+  aiConversationId?: number | null;
+  authorName?: string | null;
+  state?: string | null;
+}
+
+/** `AgentTraceChatThread`. */
+export interface WireTraceChatThread {
+  agentConnectionId?: number | null;
+  agentConnectionThreadId?: number | null;
+  provider?: string | null;
+  place?: string | null;
+  scope?: string | null;
+  state?: string | null;
+  watchedUntil?: string | null;
+  endedAt?: string | null;
+  roundCount?: number | null;
+  readAlongCount?: number | null;
+  link?: string | null;
+  isLinkHidden?: boolean | null;
+  peerConversations?: WireSet<WireTraceChatPeer> | null;
 }
 
 /** `AgentTraceChatDelivery`. */
@@ -464,6 +502,8 @@ export interface WireTraceStep {
   foregroundMs?: number | null;
   detachWindowMs?: number | null;
   pendingScanFileCount?: number | null;
+  fileCount?: number | null;
+  isCountedRun?: boolean | null;
   resultOfBackgroundJobId?: number | null;
   signalTag?: string | null;
 }
@@ -543,6 +583,7 @@ export interface WireTurnTraces {
   newestMessageIndex?: number | null;
   isRunLive?: boolean | null;
   notableIssues?: WireSet<WireTraceNotableIssue> | null;
+  chatThread?: WireTraceChatThread | null;
 }
 
 /** The trace read: the traces themselves, or a response DTO that carries them in one of its fields. */

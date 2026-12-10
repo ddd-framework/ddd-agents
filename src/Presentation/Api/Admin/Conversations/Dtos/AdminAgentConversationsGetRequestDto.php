@@ -37,9 +37,13 @@ class AdminAgentConversationsGetRequestDto extends RequestDto
     #[Parameter(in: Parameter::QUERY, required: false)]
     public ?string $runStates = null;
 
-    /** @var string|null Only conversations of this origin: `OWNER` (started in the chat), `DELEGATION` (a sub-agent's) or an initiator type (`SCHEDULE`, `ADMIN_TASK`, `PHONE_CALL`, `EXTERNAL_AGENT`, one of the application's own) */
+    /** @var string|null Only conversations of this origin: `OWNER` (started in the chat), `SLACK` (held in a Slack channel, thread or direct message), `DELEGATION` (a sub-agent's) or an initiator type (`SCHEDULE`, `ADMIN_TASK`, `PHONE_CALL`, `EXTERNAL_AGENT`, one of the application's own) */
     #[Parameter(in: Parameter::QUERY, required: false)]
     public ?string $origin = null;
+
+    /** @var string|null With origin `SLACK`: only the conversations of this channel (its id) */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public ?string $chatChannelId = null;
 
     /** @var string|null Only conversations with a model call of this model */
     #[Parameter(in: Parameter::QUERY, required: false)]

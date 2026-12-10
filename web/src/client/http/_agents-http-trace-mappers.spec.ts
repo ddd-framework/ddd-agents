@@ -171,6 +171,7 @@ describe("mapWireTurnTraces", () => {
         newestMessageIndex: null,
         isRunLive: false,
         traceViewPolicy: null,
+        chatThread: null,
       });
     }
   });

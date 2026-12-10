@@ -203,7 +203,7 @@ describe("the Slack connection's linked accounts", () => {
     const unlinkAccount = vi.fn(() => detailOf() as never);
     renderPanel(apiOf({ linkAccount, unlinkAccount }));
     const detail = within(openChannels());
-    fireEvent.click(detail.getByText("Linked accounts"));
+    fireEvent.click(detail.getByText("Accounts"));
 
     const ana = within(document.querySelector<HTMLElement>('tr[data-user-id="U1"]')!);
     expect(ana.getByText("ana@example.com")).toBeTruthy();
@@ -236,7 +236,7 @@ describe("the Slack connection's linked accounts", () => {
   it("names the last error by its kind and keeps the provider's text as a detail", () => {
     const failing: AgentConnectionSummary = { ...slackBot, lastErrorText: "permalink: Slack chat.getPermalink answered message_not_found.", lastErrorKind: "ITEM_NOT_FOUND" };
     renderPanel(apiOf({ list: () => ({ connections: [failing], connectableProviders: ["SLACK"], mayManageSystemConnections: true, shareableAgentSpaceIds: [5] }), detail: () => ({ ...detailOf(), connection: failing }) }));
-    fireEvent.click(within(openChannels()).getByText("Overview"));
+    openChannels();
     const lastError = screen.getByTestId("agent-connection-slack-last-error");
     expect(within(lastError).getByText("The provider did not find an item it was asked for.")).toBeTruthy();
     // the raw text only inside the closed details

@@ -1142,9 +1142,27 @@ leaves them out: the tab "Workspace" shows the recorded file changes, the tab of
 
 **Props of the screen.** `buildDriveFileHref(file: AgentInspectDriveFileReference)` builds the link "Open in the file
 storage" of a file (drive space, node, path); it is asked only for a file the reader may see in the drive, without it
-the tab shows no link. `headTileWithTaskPlan` (`AgentInspectHeadTileWithTaskPlan`: `PLAN`, the default, or `FILES`)
+the tab shows no link. `renderFileThumbnail(fileChange, pixelSize, fallback)` (`AgentInspectRenderFileThumbnail`) draws
+the thumbnail of a released picture the reader may see (an `<img>` that fills the tile, `fallback` while it loads or
+when the drive has none; the tile lays it on a checkerboard
+of two fixed greys, the same in light and dark, `CHECKERBOARD_STYLE`); without it a tile shows the file's type. `headTileWithTaskPlan` (`AgentInspectHeadTileWithTaskPlan`: `PLAN`, the default, or `FILES`)
 picks the fourth tile of the head when the conversation has a task plan. A tab filtered from elsewhere is an
 `AgentInspectTabFilter` on an `AgentInspectFilteredTab` (`files`, `backgroundJobs`, `requests`, `conversation`).
+
+**One count.** The step's `fileCount` (each file once, at the first step that stored or named it) is the one count:
+the line of a steps block adds its steps, the round's chip and side column read the round, the head tile and the tab's
+counter read the conversation (`allFileCount`). Runs count by the server's rule (`AgentInspectRun.isCounted`,
+`ConversationTraceStep.isCountedRun`): the round's chip, the tab's counter (`AgentInspectRuns.countedRunCount`, with a
+live dot while `hasRunningRun`) and the line at the step show counted runs only; the tab lists the short ones apart.
+
+**The round.** An opened round shows under its steps the block "Workspace of this round" (`RoundWorkspaceBlock`: tiles,
+"+n", scan state, what was not stored, the link into the tab, a tile opens the file card as a drawer; it reads the
+round when it comes near the screen, and again on every change signal while the round runs), each counted run's line
+at its step (`RoundRunLine`, through the trace binding `renderStepFooter`: what it did, its files, how long, how it
+ended; live with its phase and a bar; "goes on after the round" for a job that outlives it; the wait over the detach
+window) and beside the steps the side column (`RoundSideFacts`: wait, files, runs, "Show only this round"). The chips
+of the round's summary open the round at its block; on a phone they open `RoundWorkspaceSheet`. "Show the steps" opens
+the round's steps blocks. The block is one component for every view of a round.
 
 **Parts** (each usable on its own inside the screen's scope):
 
@@ -1152,7 +1170,11 @@ picks the fourth tile of the head when the conversation has a task plan. A tab f
 |---|---|
 | `RoundSummary` / `NotableIssueChip` / `describeRoundNow()` / `initialsOfName()` | the summary above a round: who asked where, the outcome badge (`AGENT_TURN_OUTCOME_STATE`), duration, cost, answer start, links into the tabs filtered on the round, notable issues as chips (each jumps to its place) / one chip / "step 7 captures the page example.com/fi-fi" for the running round / the avatar's initials |
 | `LiveRoundStrip` | the strip of the running round on every tab: the phase each call reported with time and limit, what it waits for, step count, the task plan's current item, files in the scan, the round's buttons; read from the reader's activity. `LiveRoundFactsContext` / `useLiveRoundFacts()` hand its facts to the round's summary |
-| `WorkspacePanel` / `groupWorkspaceFiles()` / `buildStepOutcomeMap()` / `AGENT_FILE_STATE` / `AGENT_FILE_STATE_CONTEXT` | the tab "Workspace": files by round and step (or by folder) with group heads worded from the step's outcome, filters, state split, the picked file with preview, diff and the host's link, a sheet on a phone / the grouping / the outcomes of a loaded trace by step id / the state badges and their text context |
+| `WorkspacePanel` / `groupWorkspaceFiles()` / `groupFileGroupsByRound()` / `buildStepOutcomeMap()` / `buildRoundFactsMap()` (`WorkspaceRoundFacts`) / `SelectedFile` / `AGENT_FILE_STATE` / `AGENT_FILE_STATE_CONTEXT` | the tab "Workspace": at "All rounds" one group per round to fold (newest first), in it the steps and jobs (a big group as tiles, released first), or by folder; group heads worded from the step's outcome, filters, state split, the picked file with preview, diff and the host's link, a sheet on a phone / the grouping / the outcomes of a loaded trace by step id / the state badges and their text context |
+| `RoundWorkspaceBlock` / `RoundSideFacts` / `RoundWorkspaceSheet` / `buildStepNumbers()` / `ROUND_BLOCK_TILE_COUNT` | the round's workspace under its steps / the side column of a round / the phone's sheet "Workspace · Round n" / the reader's step numbers of a round / the tiles a block reads (7) |
+| `RoundRunLine` / `isCountedRunStep()` | the line of a counted run under its step / whether a step gets one |
+| `WorkspaceFileTile` / `isPictureFile()` / `CHECKERBOARD_STYLE` | a file's tile: thumbnail on the checkerboard, hatched while held, else its type / a picture by type or extension / the checkerboard |
+| `describeBackgroundJob()` / `BackgroundJobFacts` / `AGENT_BACKGROUND_JOB_KIND_TEXTS` / `AGENT_BACKGROUND_JOB_KIND_CONTEXT` | a job's sentence by its kind in the reader's language (the stored label is the provider's English text; a command's or a wake-up's label is data and stands as the target) / what it reads of a job / the texts by kind / their text context |
 | `RoundFilter` / `ROUND_FILTER_MAX_CHIPS` / `filterChipClassName()` | "All rounds" and a chip per round with its count; a select from six rounds on / the chip limit (5) / the class of a filter chip |
 | `RunsTimeline` / `layoutRunsTimeline()` / `RunsTimelineLayout` / `RunsTimelineBar` | the runs on one axis: each call's foreground (inside, then over its detach window) and its job in the background; a bar opens its step / the pure layout (null without a run with a start) |
 | `AgentRunStateFilter` / `isRunRunning()` / `hasRunHint()` | the runs' state filter (`ALL`, `RUNNING`, `FINISHED`, `WITH_HINT`) / a run still runs / a run has an outcome other than done, an issue, a note or a wait over its window |
@@ -1173,7 +1195,8 @@ into one row with `repeatCount` (`AgentInspectStepWithRepeats`); `readDetachWait
 (foreground against the detach window). New texts in the contexts `agent-outcome-*`, `agent-step-outcome`,
 `agent-round`, `agent-round-outcome`, `agent-round-filter`, `agent-notable-issue`, `agent-live-strip`,
 `agent-workspace`, `agent-workspace-filter`, `agent-file-state`, `agent-runs-timeline`, `agent-run`, `agent-run-filter`,
-`agent-step-wait`, `agent-chat-delivery` (`i18n-keys.json`); they say "the agent", the host names it.
+`agent-step-wait`, `agent-chat-delivery`, `agent-run-line`, `agent-round-workspace`, `agent-round-side`,
+`agent-background-job-kind` (`i18n-keys.json`); they say "the agent", the host names it.
 
 **Rights.** Everyone who may read the conversation sees names and sources of its files; a file outside the reader's
 drive rights comes without drive node, space, versions and diff preview (no preview, no link, no download), and with
@@ -1205,10 +1228,10 @@ A request is `AgentConnectionsRequest` (`url` with its query string, `method`, `
 ### The Slack bot's channels and people (`/admin`, since 0.32.0)
 
 `AgentConnectionsPanel` opens the agent's Slack bot in place of the list ("Manage channels"): `AgentConnectionSlackDetail`
-with the tabs Overview, Channels (released channels, the ones the bot is in but not released, `/invite @<bot>`, the
-release and edit drawer `AgentConnectionSlackChannelDrawer`), Linked accounts (link to an admin, unlink) and Log (each
+with the tabs Channels (released channels, the ones the bot is in but not released, `/invite @<bot>`, the
+release and edit drawer `AgentConnectionSlackChannelDrawer`), Accounts (link to an admin, unlink) and Log (each
 row's operation and outcome as translated labels, contexts `agent-connection-operation` and `agent-connection-outcome`,
-the server's words only as the tooltip; the last error of the Overview and of the connection card as a translated
+the server's words only as the tooltip; the last error under the head and on the connection card as a translated
 summary of `lastErrorKind`, context `agent-connection-last-error`, its text only as a detail; since 0.33.2). It
 needs the backend routes `GET connections/{id}/slack/channels`, `…/slack/users`, `…/addressChoices`,
 `POST …/addresses/remove`, `…/accountLinks/remove`; `createAgentConnectionsApi` injects them as optional hooks
@@ -1229,6 +1252,39 @@ without them shows no channel screens). A host keeps the open connection and tab
 
 `slackChannels={false}` switches the screens off. The texts are English keys in the context `agent-connection-slack`
 (`i18n-keys.json`); the bot is named by the workspace's bot name, else the connection's name.
+
+
+### The Slack page and the analysis of a Slack conversation
+
+`AgentSlackScreen` is the Slack page of a menu of its own: the agent's Slack bot (the first one the reader may manage,
+`findAgentSlackConnection()`) as `AgentConnectionSlackDetail` with `variant="page"`: the workspace and the bot in the
+head, a link to the connection itself (`buildConnectionHref`), the tabs Channels · Conversations · Accounts · Log. The
+host keeps its place in the URL (`readAgentSlackPageLocation()`, `agentSlackPageParametersOf()`,
+`buildAgentSlackPageQuery()`: `?tab=`, `?channel=`, `?conversation=&round=`).
+
+The two views of one conversation link to each other per round:
+
+| From | Link | Binding |
+|---|---|---|
+| the analysis' head, each round, the end of the rounds, the line of what was read along | the Slack view at the round | `buildChatConversationHref` (`AgentConversationDetailScreen`, `AgentConversationsScreen`) |
+| each round, the end of the rounds | the message in Slack, in its workspace (locked for a reader who is no member of the channel) | the trace's links |
+| each answer in the Slack view | "Follow round n" (the round block beside the transcript) | `renderRoundTrace` (chat binding): the host renders `AgentConversationRoundTrace` with its inspection API |
+| each answer, the round block's head | "Round n in the analysis" (`?round=n`) | `buildConversationHref` (chat binding) and `buildAgentInspectRoundHref()` |
+
+```tsx
+<AgentSlackScreen
+  api={agentConnectionsApi}
+  accountId={accountId}
+  chat={{
+    buildConversationHref: (aiConversationId) => `/agent/conversations/${aiConversationId}`,
+    renderRoundTrace: ({ aiConversationId, turnNumber }) => <AgentConversationRoundTrace api={agentInspectApi} conversationId={aiConversationId} turnNumber={turnNumber} />,
+  }}
+  buildConnectionHref={(connectionId) => `/agent/connections?slack=${connectionId}`}
+/>
+```
+
+Text contexts: `agent-chat-place`, `agent-chat-link`, `agent-chat-watch`, `agent-chat-footer`, `agent-chat-read-along`,
+`agent-slack-page`, `agent-connection-chat-round`, `agent-connection-chat-counts`, `agent-connection-chat-peer`.
 
 ### The Slack bot's conversations (`/admin`, since 0.33.0)
 

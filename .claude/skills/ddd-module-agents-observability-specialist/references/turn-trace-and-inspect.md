@@ -374,7 +374,8 @@ inspection only (the model's text does not change): `actionKey` (`files.copied`,
 `ToolCallOutcomeNote::MAX_PARAMETERS` parameters; `addNote()`), the readable order facts (`ToolCallOutcomeFacts` of
 `ToolCallOutcomeFact`, `addOrderFact()`), the attempt key (`<what>@<host or record>`,
 `ToolCallOutcome::buildAttemptKey()`), phases (`ToolCallPhases` of `ToolCallPhase`: key, start, end, `budgetSeconds`,
-`inForeground`, `followedByKey`; `findOpenPhase()`) and file references (`ToolCallOutcomeFileReferences` of
+`inForeground`, `followedByKey`, `ToolCallPhase::FOLLOWED_BY_BACKGROUND_JOB`; `findOpenPhase()`;
+`ToolCallOutcome::announcesBackgroundJob()`: a phase is followed by a job) and file references (`ToolCallOutcomeFileReferences` of
 `ToolCallOutcomeFileReference`, at most `ToolCallOutcome::MAX_FILE_REFERENCES`, the rest counted in
 `omittedFileReferenceCount`). Keys only, a key that is no key is dropped (`ToolCallOutcomeText::normalizeKey()`); shown
 texts go through `ToolCallOutcomeText::shorten()` (secrets shortened by `RequestSnapshot::shortenSecretsInText()`) and
@@ -395,10 +396,21 @@ the call that started them. It reaches the step as `AgentTraceStep::$outcome`. W
 **The round summary** (`AgentTurnSummaryService::applySummary()`) fills `AgentTurnTrace::$summary`
 (`AgentTurnSummary`: origin author kind, name, place and provider; `outcomeState`, one of `AgentTurnSummary::OUTCOMES`,
 from `resolveOutcomeState()`; answer excerpt of `ANSWER_EXCERPT_CHARS`; duration, cost; file, run, request and step
-counts; `attemptGroups`; `notableIssues`). It numbers the attempts of one attempt key (`AgentTraceStep::$attemptNumber`
+counts; `attemptGroups`; `notableIssues`). **One count of the files:** before the summary the trace sets
+`AgentTraceStep::$fileCount` of every tool-call step from `AgentConversationWorkspaceService::countFilesByStepId()` (one
+read of the conversation's file changes per trace,
+`AgentConversationWorkspaceService::countFilesByStepIdOfFileChanges()` over rows already read): each
+file once, keyed by mount and path, at the first step that stored or named it. The steps add up to the round's
+`AgentTurnTrace::$fileCount` and `AgentTurnSummary::$fileCount`, the rounds to the workspace page's `allFileCount` (the
+head tile and the tab's counter), and the tab's `roundCounts` are the same numbers. A trace built without the
+conversation's files (RESULT) falls back to the step's own file changes or outcome references. It numbers the attempts of one attempt key (`AgentTraceStep::$attemptNumber`
 / `AgentTraceStep::$attemptCount`; groups of two or more as `AgentTraceAttemptGroups` of `AgentTraceAttemptGroup`),
-marks the steps of background-job tools (`AgentTraceStep::$runsAsBackgroundJobTool`, `AgentTraceStep::$foregroundMs`,
-`AgentTraceStep::$detachWindowMs`, `AgentTraceStep::exceedsDetachWindow()`) and derives the notable issues
+marks the runs (`AgentTraceStep::$runsAsBackgroundJobTool`: a call of a `MCPToolRunsAsBackgroundJob` tool or a call
+whose outcome announced a job, `ToolCallOutcome::announcesBackgroundJob()`, e.g. a page capture; with
+`AgentTraceStep::$foregroundMs`, `AgentTraceStep::$detachWindowMs`, `AgentTraceStep::exceedsDetachWindow()`), says of
+each whether it counts (`AgentTraceStep::$isCountedRun`, the rule `AgentInspectRun::countsAsRun()`: it detached into a
+job, stored files, carries a notice, `ToolCallOutcome::carriesNotice()`, failed, or held the round past its window; a
+short read is listed in the tab but neither counted nor given a line at its step) and derives the notable issues
 (`AgentTraceNotableIssues` of `AgentTraceNotableIssue`: attempts without success once the round ended, a call over the
 detach window, a failed step outside a group, files the drive did not release); the whole trace carries them in
 `AgentTurnTraces::$notableIssues` (`collectNotableIssuesOfTurns()`). At RESULT the summary stays without steps
@@ -427,10 +439,15 @@ carries `AgentTraceStep::$pendingScanFileCount` (the step's scan chip; `AgentTur
 **The workspace view** (`AgentConversationWorkspaceService`, called through
 `AgentConversationInspectService::findConversationFiles()` / `AgentConversationInspectService::findRuns()`, which lift
 the reader's rights like every inspect read). `findConversationFiles()` answers an `AgentInspectConversationFilesPage`:
-the files (`AgentInspectConversationFiles` of `AgentInspectConversationFile`, one per `AIConversationFileChange`,
-`ORIGIN_FILE_CHANGE`, downloads included, plus each file only an outcome names, `ORIGIN_OUTCOME`; with round, step,
+the files (`AgentInspectConversationFiles` of `AgentInspectConversationFile`, one per file of the
+`AIConversationFileChange` rows, `ORIGIN_FILE_CHANGE`, downloads included: a file changed twice stays at the first step
+that stored it with the facts of its newest change; plus each file only an outcome names, `ORIGIN_OUTCOME`; with round, step,
 folder, state for the reader, shown (a widget block names path or node) and posted (an outcome whose action starts with
-one of `POST_ACTION_KEY_PREFIXES` names it)); totals and state counts; the counts per round
+one of `POST_ACTION_KEY_PREFIXES` names it)); totals and state counts of every file, the same split over the files that
+match the filters (`AgentInspectConversationFilesPage::$matchingByteCount`,
+`AgentInspectConversationFilesPage::$matchingReleasedCount`, `AgentInspectConversationFilesPage::$matchingPendingScanCount`,
+`AgentInspectConversationFilesPage::$matchingBlockedCount`: a round's block and side column read the round's page with
+`limit` 7); the counts per round
 (`AgentInspectRoundCounts` of `AgentInspectRoundCount`); the files the calls looked for and did not store
 (`AgentInspectMissingFiles` of `AgentInspectMissingFile`); `stepOutcomes` (`AgentInspectStepOutcomes` of
 `AgentInspectStepOutcome`: the outcome of each step of the page's files without its file list, for the group heads).
@@ -438,10 +455,13 @@ Filters and paging in `AgentInspectConversationFilesQuery` (`DEFAULT_FILES_LIMIT
 rounds come from `AgentConversationTraceService::buildRounds()` (`AgentConversationRounds` of
 `AgentConversationRound`: turn number, starter, start, the tool-call rows, running;
 `findTurnNumberOfToolCallMessageId()`), or `AgentConversationTraceService::buildRoundsOfMessages()` over
-messages read once by `AgentConversationTraceService::findMessagesOfConversationInOrder()`. `findRuns()` answers an `AgentInspectRunsPage` (`AgentInspectRuns` and the
-counts per round): every run of a `MCPToolRunsAsBackgroundJob` tool, detached into its job (`AgentInspectRun::KIND_JOB`,
+messages read once by `AgentConversationTraceService::findMessagesOfConversationInOrder()`. `findRuns()` answers an `AgentInspectRunsPage` (`AgentInspectRuns`, the
+counts per round, `AgentInspectRunsPage::$countedRunCount` and `AgentInspectRunsPage::$hasRunningRun`, both whatever the
+round filter: the tab's counter and its live dot): every run, a call of a `MCPToolRunsAsBackgroundJob` tool, a call
+that announced a job, or a call a job of the tree names as its start; detached into its job (`AgentInspectRun::KIND_JOB`,
 with the `AgentBackgroundJob`) or ended in its step (`AgentInspectRun::KIND_IN_STEP`), with foreground, detach window,
-outcome and file count. `applyLiveStripFacts()` adds to `AgentReaderActivity` the phase of each running call
+outcome, file count (the one count of its step) and `AgentInspectRun::$isCounted` (`AgentInspectRun::countsAsRun()`).
+The counts per round are those of the counted runs; a short run is listed only. `applyLiveStripFacts()` adds to `AgentReaderActivity` the phase of each running call
 (`AgentReaderActivity::$livePhases`, `AgentReaderLivePhases` of `AgentReaderLivePhase`), `AgentReaderActivity::$turnStartedAt`,
 `AgentReaderActivity::$stepCount`, `AgentReaderActivity::$pendingScanFileCount` and the task plan's progress
 (`AgentReaderActivity::$taskPlanItemCount`, `AgentReaderActivity::$taskPlanDoneItemCount`,
@@ -473,6 +493,48 @@ file-changes route, live strip, workspace files, runs) gets the rows with the th
 the writer leaves them out (`AIConversationFileChangesService::findDownloadColumnsOfRows()`): a download is still
 recorded, without its address, job and role. A missing verdict is probed again after a minute, a complete one is cached
 (`COMPLETE_VERDICT_CACHE_KEY_PREFIX`). `DOWNLOADED` and `WEB` are new values of existing text columns: no DDL.
+
+## 10b. A conversation held in a chat channel
+
+A conversation the agent holds in a Slack channel, thread or direct message has two views: its analysis (the rounds,
+the tabs) and the chat connection's view (the transcript as it was written). Both show a round with the same block,
+read through the same trace route; they link to each other per round.
+
+- **The trace** (`AgentTraceChatFactsService::applyChatFacts()`) sets `AgentTurnTraces::$chatThread` (an
+  `AgentTraceChatThread`: connection and conversation row, channel, scope, state, `watchedUntil` from
+  `AgentConnectionThread::findWatchEnd()`, `roundCount` and `readAlongCount`, the link, the other people's
+  conversations of the same thread) and per round `AgentTurnSummary::$originText` (the person's own words; the
+  envelope the model read stays behind Debug), `$originLink`, `$originThreadMessageId` and `$readAlongAfter`
+  (`AgentTraceChatReadAlong`, from `AgentTraceChatFactsService::collectReadAlongAfterRequests()`: a set
+  `AgentTraceChatReadAlongs`, one entry per request row, `AgentTraceChatReadAlongs::getAfterRequestIndex()`).
+- **Links into Slack** carry the workspace (`SlackWorkspaceLinks`); a link to a message goes to a member of the
+  channel only (`AgentTraceChatFactsService::isReaderMemberOfChannel()`), the others see it locked.
+- **Counts:** read = rounds + read along (`AgentConnectionChatConversationsService::findReadCounts()`: `AgentConnectionThreadReadCounts` of
+  `AgentConnectionThreadReadCount`, `AgentConnectionThreadReadCounts::getOfThread()`), the same sum in
+  the head, the lists and the Slack view.
+- **The list:** origin `SLACK` (`AgentInspectFilters::ORIGIN_SLACK`, optionally `chatChannelId`) and the place of each
+  row (`AgentInspectedConversation::$chatPlace`).
+- **web:** the analysis takes `buildChatConversationHref` (the Slack page at a round) and focuses `?round=n`; the
+  Slack view takes `renderRoundTrace` (the host renders `AgentConversationRoundTrace`) and links each answer to
+  "Round n in the analysis". The Slack page itself is `AgentSlackScreen`.
+
+The names of this part: `AgentConnectionSlackBotIdentity::$teamUrl`, `AgentConnectionSlackWorkspaceService::findWorkspaceUrl()`,
+`AgentConnectionChatConversationsService::findWorkspaceUrl()`, `AgentConnectionChatConversationsService::findLinkOfThread()`,
+`AgentConnectionChatConversationsService::findLinkOfMessage()`, `AgentConnectionChatConversationsService::applyWorkspaceLinks()`,
+`AgentConnectionChatConversationsService::findPeerConversations()` (at most
+`AgentConnectionChatConversationsService::MAXIMUM_PEER_CONVERSATIONS`), `AgentConnectionChatConversationsService::findAddressOfThread()`,
+`AgentConnectionChatConversationFilter::$externalThreadId`, `AgentConnectionChatConversationSummary::$roundCount`,
+`AgentConnectionChatConversationSummary::$readAlongCount`, `AgentConnectionChatTurnTrace::$turnNumber`,
+`AgentInspectFilters::$chatChannelId`, `AgentTraceChatPlace`, `AgentTraceChatOrigin::$text`, `AgentTraceChatOrigin::$link`,
+`AgentTraceChatOrigin::$isLinkHidden`, `AgentTraceChatOrigin::$threadMessageId`, `AgentTraceChatOrigin::$readAlongAfter`,
+`AgentTurnSummary::$originLink`, `AgentTurnSummary::$isOriginLinkHidden`, `AgentTurnSummary::$originThreadMessageId`,
+`AgentTurnSummary::$readAlongAfter`; the request text is capped at `AgentTraceChatFactsService::ORIGIN_TEXT_MAX_CHARS`.
+On the web: the contract `ConversationTraceChatThread`, `ConversationTraceChatReadAlong`, `ConversationTraceChatPeer`
+(wire `WireTraceChatThread`, `WireTraceChatReadAlong`, `WireTraceChatPeer`, mapped by `mapWireTraceChatThread()` and
+`mapWireTraceChatReadAlong()`); the parts `AgentChatPlaceChip`, `ChatRoundLinks`, `ChatReadAlongLine`,
+`describeChatWatch()`; the round in the address `AGENT_INSPECT_ROUND_KEY`, `readAgentInspectRound()`; the host's route
+builder `AgentChatConversationHrefBuilder` over an `AgentChatConversationTarget`; the Slack page's place
+`AgentSlackPageLocation` in the parameters `AGENT_SLACK_PAGE_PARAMETERS`.
 
 ## 11. For the package maintainer
 

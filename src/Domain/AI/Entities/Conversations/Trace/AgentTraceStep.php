@@ -330,8 +330,25 @@ class AgentTraceStep extends ValueObject
     /** @var int|null How many calls of the turn share the attempt key; set only with {@see $attemptNumber} */
     public ?int $attemptCount = null;
 
-    /** @var bool The tool is declared to run as a background job ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolRunsAsBackgroundJob}) */
+    /**
+     * @var bool The call is a run: its tool is declared to run as a background job
+     *      ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolRunsAsBackgroundJob}), or the call announced a job through a
+     *      phase ({@see ToolCallOutcome::announcesBackgroundJob()})
+     */
     public bool $runsAsBackgroundJobTool = false;
+
+    /**
+     * @var bool|null Whether the run of this step counts ({@see AgentInspectRun::countsAsRun()}): only a counted run gets
+     *      its line at the step and counts in the round's chip; null for a step that is no run
+     */
+    public ?bool $isCountedRun = null;
+
+    /**
+     * @var int|null The files of the conversation this step stored or named first: each file counts once, at the first
+     *      step that has it, so the steps add up to the round's count and the rounds to the conversation's. Levels STEPS
+     *      and DEBUG; null when unknown (a tool-call step at RESULT, a step of another kind)
+     */
+    public ?int $fileCount = null;
 
     /**
      * @var int|null The milliseconds the call held the turn in the foreground: its own duration (for a detached call

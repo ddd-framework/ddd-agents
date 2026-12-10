@@ -244,7 +244,17 @@
   border-left: 1px solid var(--agents-divider-gl);
 }
 
+// The host's line under a step's row (a run at its step): indented to the row's sentence, always shown.
+.stepFooter {
+  min-width: 0;
+  margin: 0 0 px(4) px(31);
+}
+
 .compact {
+  .stepFooter {
+    margin-left: px(6);
+  }
+
   .body {
     margin-left: px(12);
   }

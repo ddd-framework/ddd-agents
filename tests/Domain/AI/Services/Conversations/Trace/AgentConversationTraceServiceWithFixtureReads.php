@@ -93,6 +93,15 @@ class AgentConversationTraceServiceWithFixtureReads extends AgentConversationTra
         return $fileChanges;
     }
 
+    protected function findFileChangesOfConversation(AIConversation $conversation): AIConversationFileChanges
+    {
+        $this->readCalls['conversationFileChanges'] = ($this->readCalls['conversationFileChanges'] ?? 0) + 1;
+        $fileChanges = new AIConversationFileChanges();
+        $fileChanges->setAddAsChild(false);
+        $fileChanges->add(...array_values($this->fixtureFileChanges));
+        return $fileChanges;
+    }
+
     protected function findBackgroundJobsOfToolCallMessageIds(array $toolCallMessageIds): AgentBackgroundJobs
     {
         $this->readCalls['backgroundJobs'] = ($this->readCalls['backgroundJobs'] ?? 0) + 1;

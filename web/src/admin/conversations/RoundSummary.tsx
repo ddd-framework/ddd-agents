@@ -8,6 +8,7 @@ import { useTraceNow } from "../../chat/trace/trace-parts";
 import type { ActivityFacts } from "../../chat/controller/use-conversation-activity";
 import type { ConversationTraceNotableIssue } from "../../contract/conversation-trace";
 import type { AgentInspectTurn } from "./agent-inspect-types";
+import { ChatRoundLinks } from "./chat-links";
 import { LiveDot } from "./inspect-parts";
 import { useAgentInspectScope } from "./inspect-scope";
 import { AGENT_TURN_OUTCOME_STATE, AGENT_TURN_OUTCOME_STATE_CONTEXT, describeNotableIssueShort, describeOutcomePhase, type OutcomeTranslate, wordsOfOutcomeKey } from "./outcome-words";
@@ -101,6 +102,11 @@ export interface RoundSummaryProps {
   requestExcerpt?: string | null;
   /** A finished round folds as a whole to this summary; null for the running round. */
   collapse?: { isCollapsed: boolean; onToggle: () => void } | null;
+  /**
+   * What the chips of files and runs do: open the round at its workspace (a phone opens the round's sheet). Without
+   * it they open the tab filtered on the round.
+   */
+  onOpenWorkspace?: () => void;
 }
 
 /**
@@ -109,9 +115,9 @@ export interface RoundSummaryProps {
  * links into the tabs filtered on the round (files, runs, requests) and its notable issues, each a jump to its place.
  * Read from the round's summary of the trace; a server without one shows the round's number and time only.
  */
-export const RoundSummary = ({ turn, authorLabel, requestExcerpt, collapse = null }: RoundSummaryProps) => {
+export const RoundSummary = ({ turn, authorLabel, requestExcerpt, collapse = null, onOpenWorkspace }: RoundSummaryProps) => {
   const { t } = useTranslate();
-  const { locale, formatCost, showInTab, openStepDetail, canReadModelContext } = useAgentInspectScope();
+  const { locale, formatCost, showInTab, openStepDetail, canReadModelContext, chatThread, buildChatConversationHref, linkComponent, isRoundOnly } = useAgentInspectScope();
   const words = useOutcomeWords();
   const summary = turn.summary ?? null;
   const now = useTraceNow(turn.isRunning);
@@ -124,10 +130,29 @@ export const RoundSummary = ({ turn, authorLabel, requestExcerpt, collapse = nul
   const runCount = summary?.runCount ?? 0;
   const requestCount = summary?.requestCount ?? 0;
   const notableIssues = summary?.notableIssues ?? [];
+  // a round of a chat conversation: the chat view at this round and the message in its channel (not in the chat view's own block)
+  const chatViewHref =
+    chatThread && !isRoundOnly
+      ? (buildChatConversationHref?.({ agentConnectionId: chatThread.agentConnectionId, agentConnectionThreadId: chatThread.agentConnectionThreadId, turnNumber: turn.turnNumber }) ?? null)
+      : null;
+  const chatLinks =
+    chatThread && !isRoundOnly ? (
+      <ChatRoundLinks
+        chatViewHref={chatViewHref}
+        channelHref={summary?.originLink ?? null}
+        isLinkHidden={summary?.isOriginLinkHidden === true}
+        linkComponent={linkComponent}
+        className="ml-auto"
+      />
+    ) : null;
+  const shownRequest = summary?.originText ? summary.originText.replace(/\s+/g, " ").slice(0, 160) : requestExcerpt;
   const liveFacts = useLiveRoundFacts();
   const nowLine = turn.isRunning ? describeRoundNow(liveFacts, words.translate, t) : null;
   const openIssue = (issue: ConversationTraceNotableIssue) => {
-    if (issue.kind === "FILES_NOT_RELEASED") showInTab?.("files", { turnNumber: turn.turnNumber });
+    if (issue.kind === "FILES_NOT_RELEASED") {
+      if (onOpenWorkspace) onOpenWorkspace();
+      else showInTab?.("files", { turnNumber: turn.turnNumber });
+    }
     else if (issue.stepId) openStepDetail(issue.stepId);
   };
   return (
@@ -162,7 +187,7 @@ export const RoundSummary = ({ turn, authorLabel, requestExcerpt, collapse = nul
             ) : null}
           </span>
         ) : null}
-        {requestExcerpt ? <span className="hidden min-w-0 flex-1 truncate italic md:inline">„{requestExcerpt}“</span> : null}
+        {shownRequest ? <span className="hidden min-w-0 flex-1 truncate italic md:inline">„{shownRequest}“</span> : null}
         <span className="ml-auto flex items-center gap-2 font-semibold text-foreground tabular-nums">
           {outcomeState === "RUNNING" ? (
             <span className="inline-flex items-center gap-1.5 text-info" data-testid="agent-round-running">
@@ -181,20 +206,20 @@ export const RoundSummary = ({ turn, authorLabel, requestExcerpt, collapse = nul
           <span className="font-semibold text-info">{t("Now:", { context: "agent-round" })}</span> <span className="break-words">{nowLine}</span>
         </p>
       ) : null}
-      {summary !== null && (summary.answerExcerpt || fileCount > 0 || runCount > 0 || notableIssues.length > 0) ? (
+      {summary !== null && (summary.answerExcerpt || fileCount > 0 || runCount > 0 || notableIssues.length > 0 || chatLinks !== null) ? (
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs" data-slot="agent-round-summary-facts">
           {summary.answerExcerpt && !turn.isRunning ? (
             <span className="mr-1 min-w-0 basis-full truncate text-muted-foreground lg:basis-auto lg:max-w-[50%]" title={summary.answerExcerpt}>
               {t("Answer:", { context: "agent-round" })} „{summary.answerExcerpt}“
             </span>
           ) : null}
-          {fileCount > 0 && showInTab ? (
-            <RoundLink icon={<FileStack aria-hidden />} onClick={() => showInTab?.("files", { turnNumber: turn.turnNumber })} testId="agent-round-files">
+          {fileCount > 0 && (showInTab || onOpenWorkspace) ? (
+            <RoundLink icon={<FileStack aria-hidden />} onClick={() => (onOpenWorkspace ? onOpenWorkspace() : showInTab?.("files", { turnNumber: turn.turnNumber }))} testId="agent-round-files">
               {t("{count, plural, one {# file} other {# files}}", { context: "agent-round", count: fileCount })}
             </RoundLink>
           ) : null}
-          {runCount > 0 && showInTab ? (
-            <RoundLink icon={<Workflow aria-hidden />} onClick={() => showInTab?.("backgroundJobs", { turnNumber: turn.turnNumber })} testId="agent-round-runs">
+          {runCount > 0 && (showInTab || onOpenWorkspace) ? (
+            <RoundLink icon={<Workflow aria-hidden />} onClick={() => (onOpenWorkspace ? onOpenWorkspace() : showInTab?.("backgroundJobs", { turnNumber: turn.turnNumber }))} testId="agent-round-runs">
               {t("{count, plural, one {# run} other {# runs}}", { context: "agent-round", count: runCount })}
             </RoundLink>
           ) : null}
@@ -206,6 +231,7 @@ export const RoundSummary = ({ turn, authorLabel, requestExcerpt, collapse = nul
           {notableIssues.map((issue, position) => (
             <NotableIssueChip key={`${issue.kind}-${issue.stepId ?? position}`} issue={issue} onOpen={() => openIssue(issue)} />
           ))}
+          {chatLinks}
         </div>
       ) : null}
     </div>

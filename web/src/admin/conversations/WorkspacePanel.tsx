@@ -4,9 +4,10 @@ import { StatusBadge, Tag } from "@mgamadeus/ddd-admin-ui/list";
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Card, CardContent, cn, Sheet, SheetContent, SheetDescription, SheetTitle, Skeleton } from "@mgamadeus/ddd-admin-ui/primitives";
 import { useIsNarrowScreen } from "./use-narrow-screen";
-import { CheckCheck, ExternalLink, Eye, FileX2, FolderTree, Globe, Layers, Lock, X } from "lucide-react";
+import { CheckCheck, ChevronRight, ExternalLink, Eye, FileX2, FolderTree, Globe, Layers, List, Lock, X } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { FileEditBlock } from "../../chat/trace/FileEditBlock";
+import { readTraceMoment } from "../../chat/trace/trace-format";
 import { mapAgentInspectWorkspace } from "./agent-inspect-mappers";
 import type { AgentInspectFileState, AgentInspectMissingFile, AgentInspectTrace, AgentInspectWorkspaceFile } from "./agent-inspect-types";
 import { useAgentInspectScope } from "./inspect-scope";
@@ -15,6 +16,7 @@ import { composeOutcomeSentence, describeOutcomeIssue, formatByteSize, wordsOfOu
 import type { ConversationToolCallOutcome } from "../../contract/conversation-trace";
 import { RoundFilter } from "./RoundFilter";
 import { useOutcomeWords } from "./StepOutcomeParts";
+import { fileNameOf, isHeldFile, WorkspaceFileTile } from "./WorkspaceFileTile";
 
 export const AGENT_FILE_STATE_CONTEXT = "agent-file-state";
 
@@ -64,16 +66,6 @@ const filterArgOf = (filter: WorkspaceKindFilter): { changeTypes?: string[]; sta
 
 type WorkspaceGrouping = "step" | "folder";
 
-/** The name of a file: the last part of its path. */
-const fileNameOf = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
-
-/** The extension of a file in capitals, for its tile ("PNG"); "FILE" without one. */
-const extensionOf = (path: string): string => {
-  const name = fileNameOf(path);
-  const dot = name.lastIndexOf(".");
-  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1, dot + 5).toUpperCase() : "FILE";
-};
-
 /** The key and the head of a file's group. */
 interface FileGroup {
   key: string;
@@ -108,22 +100,71 @@ export const groupWorkspaceFiles = (files: readonly AgentInspectWorkspaceFile[],
   return grouping === "folder" ? list.sort((left, right) => (left.folder ?? "").localeCompare(right.folder ?? "")) : list;
 };
 
-/** The tile of a file: its preview where the reader may see a released picture, else a hatched tile with the type. */
-const FileTile = ({ file, isSelected }: { file: AgentInspectWorkspaceFile; isSelected: boolean }) => {
-  const isHeld = file.state === "PENDING_SCAN" || file.state === "BLOCKED" || file.state === "QUARANTINED";
+/** The files of a round in groups by step and job, the rounds newest first ("All rounds" of the tab). */
+export interface RoundFileGroup {
+  turnNumber: number | null;
+  groups: FileGroup[];
+  fileCount: number;
+}
+
+/** The groups of the page by their round, newest round first; a group without a round comes last. */
+export const groupFileGroupsByRound = (groups: readonly FileGroup[]): RoundFileGroup[] => {
+  const rounds = new Map<number | null, RoundFileGroup>();
+  for (const group of groups) {
+    const round = rounds.get(group.turnNumber);
+    if (round) {
+      round.groups.push(group);
+      round.fileCount += group.files.length;
+    } else rounds.set(group.turnNumber, { turnNumber: group.turnNumber, groups: [group], fileCount: group.files.length });
+  }
+  return [...rounds.values()].sort((left, right) => (right.turnNumber ?? -1) - (left.turnNumber ?? -1));
+};
+
+/** A group from this many files on shows its files as tiles (a page's pictures), the list one click away. */
+export const TILE_GRID_MIN_FILES = 9;
+
+/** The tiles a group shows before "+n". */
+const TILE_GRID_MAX_TILES = 15;
+
+/**
+ * The files of a big group as tiles: the released ones first (with their preview), then those in the scan (hatched,
+ * no preview until the scan releases them), "+n" for the rest; a tile picks its file.
+ */
+const GroupTileGrid = ({ files, selectedKey, keyOf, onSelect }: { files: AgentInspectWorkspaceFile[]; selectedKey: string | null; keyOf: (file: AgentInspectWorkspaceFile) => string; onSelect: (key: string) => void }) => {
+  const { t } = useTranslate();
+  const freeFiles = files.filter((file) => !isHeldFile(file));
+  const heldFiles = files.filter(isHeldFile);
+  const ordered = [...freeFiles, ...heldFiles];
+  const shown = ordered.slice(0, TILE_GRID_MAX_TILES);
+  const restCount = ordered.length - shown.length;
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-lg text-[9px] font-bold tracking-wide",
-        isHeld
-          ? "bg-[repeating-linear-gradient(135deg,var(--muted),var(--muted)_4px,transparent_4px,transparent_8px)] text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]"
-          : "bg-muted text-foreground",
-        isSelected && "shadow-[inset_0_0_0_2px_var(--brand-emphasis)]",
-      )}
-    >
-      {extensionOf(file.file.path)}
-    </span>
+    <div className="flex flex-col gap-1.5 px-3 py-2.5" data-slot="agent-workspace-tile-grid">
+      <p className="flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
+        {freeFiles.length > 0 ? <span>{t("%count% released · with preview", { context: "agent-workspace", replacements: { count: formatUiNumber(freeFiles.length) } })}</span> : null}
+        {heldFiles.length > 0 ? (
+          <span>{t("%count% in the scan · no preview until the scan releases them", { context: "agent-workspace", replacements: { count: formatUiNumber(heldFiles.length) } })}</span>
+        ) : null}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {shown.map((file) => (
+          <button
+            key={keyOf(file)}
+            type="button"
+            className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => onSelect(keyOf(file))}
+            title={fileNameOf(file.file.path)}
+            aria-label={fileNameOf(file.file.path)}
+            aria-pressed={keyOf(file) === selectedKey}
+            data-testid="agent-workspace-file-tile"
+          >
+            <WorkspaceFileTile file={file} pixelSize={48} isSelected={keyOf(file) === selectedKey} />
+          </button>
+        ))}
+        {restCount > 0 ? (
+          <span className="flex size-12 items-center justify-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground tabular-nums">+{formatUiNumber(restCount)}</span>
+        ) : null}
+      </div>
+    </div>
   );
 };
 
@@ -144,7 +185,7 @@ const FileRow = ({ file, isSelected, onSelect }: { file: AgentInspectWorkspaceFi
         data-testid="agent-workspace-file"
         data-state={file.state ?? "NONE"}
       >
-        <FileTile file={file} isSelected={isSelected} />
+        <WorkspaceFileTile file={file} isSelected={isSelected} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-semibold" title={file.file.path}>
@@ -193,7 +234,20 @@ const FileRow = ({ file, isSelected, onSelect }: { file: AgentInspectWorkspaceFi
 };
 
 /** The head of a group: the round, the step or job, the tool in words, or the folder; its file count. */
-const GroupHead = ({ group, grouping, stepOutcomes }: { group: FileGroup; grouping: WorkspaceGrouping; stepOutcomes: ReadonlyMap<string, ConversationToolCallOutcome> | null }) => {
+const GroupHead = ({
+  group,
+  grouping,
+  stepOutcomes,
+  showsRound = true,
+  viewToggle = null,
+}: {
+  group: FileGroup;
+  grouping: WorkspaceGrouping;
+  stepOutcomes: ReadonlyMap<string, ConversationToolCallOutcome> | null;
+  /** False inside a round's group: the round stands in its head. */
+  showsRound?: boolean;
+  viewToggle?: ReactNode;
+}) => {
   const { t } = useTranslate();
   const words = useOutcomeWords();
   const { openStepDetail } = useAgentInspectScope();
@@ -208,7 +262,7 @@ const GroupHead = ({ group, grouping, stepOutcomes }: { group: FileGroup; groupi
       </span>,
     );
   } else {
-    if (group.turnNumber !== null) parts.push(<span key="round">{t("Round %number%", { context: "agent-round", replacements: { number: group.turnNumber } })}</span>);
+    if (showsRound && group.turnNumber !== null) parts.push(<span key="round">{t("Round %number%", { context: "agent-round", replacements: { number: group.turnNumber } })}</span>);
     if (headline !== null) {
       parts.push(
         <span key="tool" className="min-w-0 font-semibold text-foreground" data-testid="agent-workspace-group-headline">
@@ -228,17 +282,62 @@ const GroupHead = ({ group, grouping, stepOutcomes }: { group: FileGroup; groupi
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" data-slot="agent-workspace-group">
       {parts}
       <span className="tabular-nums">· {t("{count, plural, one {# file} other {# files}}", { context: "agent-round", count: group.files.length })}</span>
-      {grouping === "step" && group.stepId ? (
-        <button type="button" className="ml-auto font-semibold text-brand-emphasis hover:underline" onClick={() => openStepDetail(group.stepId as string)}>
-          {t("To the step", { context: "agent-workspace" })}
-        </button>
-      ) : null}
+      <span className="ml-auto flex items-center gap-3">
+        {viewToggle}
+        {grouping === "step" && group.stepId ? (
+          <button type="button" className="font-semibold text-brand-emphasis hover:underline" onClick={() => openStepDetail(group.stepId as string)}>
+            {t("To the step", { context: "agent-workspace" })}
+          </button>
+        ) : null}
+      </span>
     </div>
   );
 };
 
+/**
+ * The head of a round's group at "All rounds": the round, when it started and what it was asked, its files and their
+ * states; a click folds the round.
+ */
+const RoundGroupHead = ({ round, facts, isFolded, onToggle }: { round: RoundFileGroup; facts: WorkspaceRoundFacts | null; isFolded: boolean; onToggle: (() => void) | null }) => {
+  const { t } = useTranslate();
+  const { locale } = useAgentInspectScope();
+  const files = round.groups.flatMap((group) => group.files);
+  const releasedCount = files.filter((file) => file.state === "RELEASED").length;
+  const pendingScanCount = files.filter((file) => file.state === "PENDING_SCAN").length;
+  const postedCount = files.filter((file) => file.isPosted).length;
+  const startedAt = facts?.startedAt ? readTraceMoment(facts.startedAt) : null;
+  const content = (
+    <>
+      {onToggle !== null ? <ChevronRight aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !isFolded && "rotate-90")} /> : null}
+      <span className="font-bold text-foreground">
+        {round.turnNumber !== null ? t("Round %number%", { context: "agent-round", replacements: { number: round.turnNumber } }) : t("Without a round", { context: "agent-workspace" })}
+      </span>
+      {startedAt !== null ? <span className="tabular-nums">{new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(startedAt)}</span> : null}
+      {facts?.requestExcerpt ? <span className="hidden min-w-0 flex-1 truncate italic md:inline">„{facts.requestExcerpt}“</span> : <span className="flex-1" />}
+      <span className="font-semibold text-foreground tabular-nums">{t("{count, plural, one {# file} other {# files}}", { context: "agent-round", count: round.fileCount })}</span>
+      {releasedCount > 0 ? <span className="tabular-nums">{t("%count% released", { context: "agent-workspace", replacements: { count: formatUiNumber(releasedCount) } })}</span> : null}
+      {pendingScanCount > 0 ? (
+        <span className="rounded-full bg-warning/15 px-1.5 py-px font-semibold text-foreground tabular-nums">
+          {t("%count% in the scan", { context: "agent-notable-issue", replacements: { count: formatUiNumber(pendingScanCount) } })}
+        </span>
+      ) : null}
+      {postedCount > 0 ? <span className="tabular-nums">{t("%count% posted", { context: "agent-workspace", replacements: { count: formatUiNumber(postedCount) } })}</span> : null}
+    </>
+  );
+  const className = "flex w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-3 py-2 text-left text-xs text-muted-foreground";
+  return onToggle === null ? (
+    <div className={className} data-slot="agent-workspace-round-head">
+      {content}
+    </div>
+  ) : (
+    <button type="button" className={cn(className, "hover:bg-muted/60")} aria-expanded={!isFolded} onClick={onToggle} data-slot="agent-workspace-round-head">
+      {content}
+    </button>
+  );
+};
+
 /** The detail of the picked file: its facts, its preview (released and visible only), its diff, the drive link. */
-const SelectedFile = ({ file, onClose }: { file: AgentInspectWorkspaceFile; onClose: () => void }) => {
+export const SelectedFile = ({ file, onClose }: { file: AgentInspectWorkspaceFile; onClose: () => void }) => {
   const { t } = useTranslate();
   const { locale, renderFilePreview, buildDriveFileHref, describeMount, loadFullDiff, linkComponent: Link, openStepDetail } = useAgentInspectScope();
   const size = file.file.sizeAfter ?? file.file.sizeBefore ?? null;
@@ -321,7 +420,7 @@ const SelectedFile = ({ file, onClose }: { file: AgentInspectWorkspaceFile; onCl
   );
 };
 
-const MissingFiles = ({ missingFiles }: { missingFiles: readonly AgentInspectMissingFile[] }) => {
+export const MissingFiles = ({ missingFiles }: { missingFiles: readonly AgentInspectMissingFile[] }) => {
   const { t } = useTranslate();
   const words = useOutcomeWords();
   const { openStepDetail } = useAgentInspectScope();
@@ -363,6 +462,16 @@ export const buildStepOutcomeMap = (trace: Pick<AgentInspectTrace, "turns"> | nu
   return outcomes;
 };
 
+/** When each round of a trace started and what it was asked, by round; empty without a trace. */
+export const buildRoundFactsMap = (trace: Pick<AgentInspectTrace, "turns"> | null): ReadonlyMap<number, WorkspaceRoundFacts> => {
+  const facts = new Map<number, WorkspaceRoundFacts>();
+  for (const turn of trace?.turns ?? []) {
+    const request = turn.initiatorMessage?.text ?? turn.initiatorTextExcerpt ?? null;
+    facts.set(turn.turnNumber, { startedAt: turn.startedAt ?? null, requestExcerpt: request === null ? null : request.replace(/\s+/g, " ").slice(0, 160) });
+  }
+  return facts;
+};
+
 export interface WorkspacePanelProps {
   /** The round of the filter; null for every round. */
   turnNumber: number | null;
@@ -375,6 +484,14 @@ export interface WorkspacePanelProps {
   fallback: ReactNode;
   /** The outcomes of the steps the view knows (the loaded trace), by step id: the group heads word their step with it. */
   stepOutcomes?: ReadonlyMap<string, ConversationToolCallOutcome> | null;
+  /** When each round started and what it was asked (the loaded trace), by round: the heads of the round groups. */
+  roundFacts?: ReadonlyMap<number, WorkspaceRoundFacts> | null;
+}
+
+/** What the head of a round's group names beside its files. */
+export interface WorkspaceRoundFacts {
+  startedAt: string | null;
+  requestExcerpt: string | null;
 }
 
 /**
@@ -385,7 +502,7 @@ export interface WorkspacePanelProps {
  * into the host's file storage. Everyone who may see the conversation sees names and sources; state, preview and the
  * link need the reader's own drive rights. A host without the workspace read gets `fallback`.
  */
-export const WorkspacePanel = ({ turnNumber, stepId, backgroundJobId, onFilterChange, fallback, stepOutcomes = null }: WorkspacePanelProps) => {
+export const WorkspacePanel = ({ turnNumber, stepId, backgroundJobId, onFilterChange, fallback, stepOutcomes = null, roundFacts = null }: WorkspacePanelProps) => {
   const { t } = useTranslate();
   const { api, conversationId, locale } = useAgentInspectScope();
   const [kindFilter, setKindFilter] = useState<WorkspaceKindFilter>("all");
@@ -417,6 +534,23 @@ export const WorkspacePanel = ({ turnNumber, stepId, backgroundJobId, onFilterCh
   const groups = useMemo(() => (workspace ? groupWorkspaceFiles(workspace.files, grouping) : []), [workspace, grouping]);
   const keyOf = (file: AgentInspectWorkspaceFile) => `${file.origin}:${file.file.id ?? file.file.path}`;
   const selectedFile = workspace?.files.find((file) => keyOf(file) === selectedKey) ?? null;
+  const showsRoundGroups = turnNumber === null && stepId === null && backgroundJobId === null && grouping === "step";
+  const [foldedRounds, setFoldedRounds] = useState<ReadonlySet<number>>(() => new Set());
+  const toggleRound = (roundNumber: number) =>
+    setFoldedRounds((current) => {
+      const next = new Set(current);
+      if (next.has(roundNumber)) next.delete(roundNumber);
+      else next.add(roundNumber);
+      return next;
+    });
+  const [listedGroups, setListedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleListedGroup = (groupKey: string) =>
+    setListedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
 
   if (!hasRead) return <>{fallback}</>;
   if (query.isError) {
@@ -521,20 +655,58 @@ export const WorkspacePanel = ({ turnNumber, stepId, backgroundJobId, onFilterCh
         />
       ) : (
         <div className={cn("grid grid-cols-1 gap-3", selectedFile !== null && "xl:grid-cols-[minmax(0,1fr)_24rem]")}>
-          <Card className="gap-0 overflow-hidden py-0">
-            <CardContent className="px-0">
-              {groups.map((group) => (
-                <div key={group.key}>
-                  <GroupHead group={group} grouping={grouping} stepOutcomes={groupStepOutcomes} />
-                  <ul className="divide-y divide-border">
-                    {group.files.map((file) => (
-                      <FileRow key={keyOf(file)} file={file} isSelected={keyOf(file) === selectedKey} onSelect={() => setSelectedKey(keyOf(file) === selectedKey ? null : keyOf(file))} />
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <div className="flex min-w-0 flex-col gap-3">
+            {/* "All rounds" by step: one group per round, newest first, each to fold; a round filter shows its groups alone */}
+            {(showsRoundGroups ? groupFileGroupsByRound(groups) : [{ turnNumber: null, groups, fileCount: workspace.files.length }]).map((round) => {
+              const isFolded = showsRoundGroups && round.turnNumber !== null && foldedRounds.has(round.turnNumber);
+              return (
+                <Card key={`round-${round.turnNumber ?? "none"}`} className="gap-0 overflow-hidden py-0" data-slot="agent-workspace-round" data-turn-number={round.turnNumber ?? undefined}>
+                  <CardContent className="px-0">
+                    {showsRoundGroups ? (
+                      <RoundGroupHead
+                        round={round}
+                        facts={round.turnNumber !== null ? (roundFacts?.get(round.turnNumber) ?? null) : null}
+                        isFolded={isFolded}
+                        onToggle={round.turnNumber === null ? null : () => toggleRound(round.turnNumber as number)}
+                      />
+                    ) : null}
+                    {isFolded
+                      ? null
+                      : round.groups.map((group) => {
+                          const showsTiles = grouping === "step" && group.files.length >= TILE_GRID_MIN_FILES && !listedGroups.has(group.key);
+                          return (
+                            <div key={group.key}>
+                              <GroupHead
+                                group={group}
+                                grouping={grouping}
+                                stepOutcomes={groupStepOutcomes}
+                                showsRound={!showsRoundGroups}
+                                viewToggle={
+                                  grouping === "step" && group.files.length >= TILE_GRID_MIN_FILES ? (
+                                    <button type="button" className="inline-flex items-center gap-1 font-semibold text-brand-emphasis hover:underline" onClick={() => toggleListedGroup(group.key)}>
+                                      <List aria-hidden className="size-3.5" />
+                                      {showsTiles ? t("As a list", { context: "agent-workspace" }) : t("As tiles", { context: "agent-workspace" })}
+                                    </button>
+                                  ) : null
+                                }
+                              />
+                              {showsTiles ? (
+                                <GroupTileGrid files={group.files} selectedKey={selectedKey} keyOf={keyOf} onSelect={(key) => setSelectedKey(key === selectedKey ? null : key)} />
+                              ) : (
+                                <ul className="divide-y divide-border">
+                                  {group.files.map((file) => (
+                                    <FileRow key={keyOf(file)} file={file} isSelected={keyOf(file) === selectedKey} onSelect={() => setSelectedKey(keyOf(file) === selectedKey ? null : keyOf(file))} />
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
           {selectedFile !== null && !isPhone ? (
             <div className="xl:sticky xl:top-24 xl:self-start">
               <SelectedFile file={selectedFile} onClose={() => setSelectedKey(null)} />

@@ -17,6 +17,9 @@ class AgentConnectionChatConversationFilter extends ValueObject
 
     public ?string $channelId = null;
 
+    /** @var string|null Only the conversations of this thread (its first message's id); several people share a thread, each with a conversation of their own */
+    public ?string $externalThreadId = null;
+
     /** @var string|null CHANNEL, THREAD or DIRECT */
     public ?string $scope = null;
 

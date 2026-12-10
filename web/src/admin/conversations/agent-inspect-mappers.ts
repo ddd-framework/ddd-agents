@@ -1,4 +1,4 @@
-import { mapWireToolCallOutcome, mapWireTraceFileChange, mapWireTraceMessage, mapWireTraceNotableIssues, mapWireTraceStep, mapWireTurnTrace } from "../../client/http/agents-http-trace-mappers";
+import { mapWireToolCallOutcome, mapWireTraceChatThread, mapWireTraceFileChange, mapWireTraceMessage, mapWireTraceNotableIssues, mapWireTraceStep, mapWireTurnTrace } from "../../client/http/agents-http-trace-mappers";
 import type { WireToolCallOutcome, WireTraceFileChange, WireTraceMessage, WireTraceStep, WireTurnTrace } from "../../client/http/agents-http-trace-wire";
 import type { ConversationTraceLevel, ConversationTraceSubAgent, ConversationTraceWindowMode } from "../../contract/conversation-trace";
 import type {
@@ -284,6 +284,7 @@ export const mapAgentInspectTrace = (response: AgentInspectTraceResponse | null 
     isRunLive: wireTrace.isRunLive === true,
     runState: stringOrNull(wireTrace.runState),
     notableIssues: mapWireTraceNotableIssues(wireTrace.notableIssues),
+    chatThread: mapWireTraceChatThread(wireTrace.chatThread),
   };
 };
 
@@ -408,6 +409,10 @@ export const mapAgentInspectWorkspace = (response: AgentInspectWorkspaceFilesRes
     pendingScanCount: numberOrNull(wirePage.pendingScanCount) ?? 0,
     blockedCount: numberOrNull(wirePage.blockedCount) ?? 0,
     withoutStateCount: numberOrNull(wirePage.withoutStateCount) ?? 0,
+    matchingByteCount: numberOrNull(wirePage.matchingByteCount) ?? 0,
+    matchingReleasedCount: numberOrNull(wirePage.matchingReleasedCount) ?? 0,
+    matchingPendingScanCount: numberOrNull(wirePage.matchingPendingScanCount) ?? 0,
+    matchingBlockedCount: numberOrNull(wirePage.matchingBlockedCount) ?? 0,
     roundCounts: mapAgentInspectRoundCounts(wirePage.roundCounts),
     missingFiles: objectsOf(wirePage.missingFiles)
       .map(mapAgentInspectMissingFile)
@@ -444,10 +449,17 @@ const mapAgentInspectRun = (wireRun: WireObject): AgentInspectRun => ({
   outcome: mapWireToolCallOutcome(isWireObject(wireRun.outcome) ? (wireRun.outcome as WireToolCallOutcome) : null),
   fileCount: numberOrNull(wireRun.fileCount) ?? 0,
   backgroundJob: isWireObject(wireRun.backgroundJob) ? mapAgentInspectBackgroundJob(wireRun.backgroundJob) : null,
+  // an answer of a server before the rule counts every run
+  isCounted: wireRun.isCounted !== false,
 });
 
-/** `GET /{id}/runs`: every run of the conversation's background-job tools, newest first, with the counts per round. */
-export const mapAgentInspectRuns = (response: AgentInspectRunsResponse | null | undefined): AgentInspectRuns => ({
-  runs: objectsOf(response?.runs).map(mapAgentInspectRun),
-  roundCounts: mapAgentInspectRoundCounts(response?.roundCounts),
-});
+/** `GET /{id}/runs`: every run of the conversation, newest first, with the counted runs per round and in all. */
+export const mapAgentInspectRuns = (response: AgentInspectRunsResponse | null | undefined): AgentInspectRuns => {
+  const runs = objectsOf(response?.runs).map(mapAgentInspectRun);
+  return {
+    runs,
+    roundCounts: mapAgentInspectRoundCounts(response?.roundCounts),
+    countedRunCount: numberOrNull(response?.countedRunCount) ?? runs.filter((run) => run.isCounted).length,
+    hasRunningRun: response?.hasRunningRun === true,
+  };
+};

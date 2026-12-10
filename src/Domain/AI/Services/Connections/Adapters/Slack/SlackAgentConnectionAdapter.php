@@ -347,6 +347,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $slackBotIdentity->botUserId = (string)($answer['user_id'] ?? '');
         $slackBotIdentity->teamId = (string)($answer['team_id'] ?? '');
         $slackBotIdentity->teamName = (string)($answer['team'] ?? '');
+        $slackBotIdentity->teamUrl = is_string($answer['url'] ?? null) ? $answer['url'] : '';
         $slackBotIdentity->botName = (string)($answer['user'] ?? '');
         return $slackBotIdentity;
     }

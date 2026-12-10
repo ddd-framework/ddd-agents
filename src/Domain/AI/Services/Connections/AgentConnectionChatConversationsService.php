@@ -15,13 +15,16 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationFilter;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationMetrics;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationSummaries;
+use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionThreadReadCounts;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationSummary;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatMessageRendering;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatMessageRenderings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
+use DDD\Domain\AI\Libs\Connections\Slack\SlackWorkspaceLinks;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\Trace\AgentConversationTraceService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatTurnTrace;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatTurnTraces;
@@ -47,6 +50,9 @@ class AgentConnectionChatConversationsService extends Service
     /** @var int The most conversation rows one turn trace reads */
     public const int MAXIMUM_TRACE_ROWS = 2000;
 
+    /** The most other conversations of one thread that are named */
+    public const int MAXIMUM_PEER_CONVERSATIONS = 10;
+
     /** @var int How far apart a chat answer and the stored answer of a card step may be to be the same answer */
     public const int ANSWER_MATCH_SECONDS = 120;
 
@@ -58,8 +64,12 @@ class AgentConnectionChatConversationsService extends Service
         $conversationFigures = $this->findConversationFigures(array_map(static fn(AgentConnectionThread $agentConnectionThread): int => (int)$agentConnectionThread->aiConversationId, $agentConnectionThreads->getElements()));
         $authorNames = $this->findNewestAuthorNames($agentConnectionThreads);
         $titles = $this->findOpeningTexts($agentConnectionThreads);
+        $readCounts = $this->findReadCounts($agentConnectionThreads);
         foreach ($agentConnectionThreads->getElements() as $agentConnectionThread) {
             $summary = $this->buildSummary($agentConnectionThread, $addressesByChannel[(string)$agentConnectionThread->externalChannelId] ?? null);
+            $readCount = $readCounts->getOfThread((int)$agentConnectionThread->id);
+            $summary->roundCount = $readCount?->roundCount ?? 0;
+            $summary->readAlongCount = $readCount?->readAlongCount ?? 0;
             $figures = $conversationFigures[(int)$agentConnectionThread->aiConversationId] ?? null;
             $summary->aiModelName = $figures['aiModelName'] ?? null;
             $summary->costInUSD = round((float)($figures['costInUSD'] ?? 0.0), 6);
@@ -189,7 +199,122 @@ class AgentConnectionChatConversationsService extends Service
         $agentConnectionThreads = AgentConnectionThreads::newInstance();
         $agentConnectionThreads->add($agentConnectionThread);
         $summary->title = $this->findOpeningTexts($agentConnectionThreads)[(int)$agentConnectionThread->id] ?? null;
+        $readCount = $this->findReadCounts($agentConnectionThreads)->getOfThread((int)$agentConnectionThread->id);
+        $summary->roundCount = $readCount?->roundCount ?? 0;
+        $summary->readAlongCount = $readCount?->readAlongCount ?? 0;
         return $summary;
+    }
+
+    /** The released channel of a conversation (its settings: behaviour, cooldown); null when it is not released (any more) */
+    public function findAddressOfThread(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread): ?AgentConnectionAddress
+    {
+        return $this->findAddressesByChannel($agentConnection)[(string)$agentConnectionThread->externalChannelId] ?? null;
+    }
+
+    /**
+     * The other conversations of the same thread: several people write to the agent in one thread, each in a
+     * conversation of their own (nothing is merged). Empty outside a thread.
+     */
+    public function findPeerConversations(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread): AgentConnectionChatConversationSummaries
+    {
+        $peerConversations = new AgentConnectionChatConversationSummaries();
+        $externalThreadId = (string)($agentConnectionThread->externalThreadId ?? '');
+        if ($externalThreadId === '' || $agentConnectionThread->getEffectiveScope() !== AgentConnectionThread::SCOPE_THREAD) {
+            return $peerConversations;
+        }
+        $filter = new AgentConnectionChatConversationFilter();
+        $filter->channelId = (string)$agentConnectionThread->externalChannelId;
+        $filter->externalThreadId = $externalThreadId;
+        $filter->scope = AgentConnectionThread::SCOPE_THREAD;
+        $filter->limit = static::MAXIMUM_PEER_CONVERSATIONS + 1;
+        foreach ($this->findConversations($agentConnection, $filter)->getElements() as $summary) {
+            if ($summary->agentConnectionThreadId !== (int)$agentConnectionThread->id && $peerConversations->count() < static::MAXIMUM_PEER_CONVERSATIONS) {
+                $peerConversations->add($summary);
+            }
+        }
+        return $peerConversations;
+    }
+
+    /**
+     * Where the conversation is in Slack, in its workspace: the thread's first message for a thread, else the channel;
+     * without a known workspace the link Slack named for the conversation's first message. Whether the reader may follow
+     * it is the caller's decision (members of the channel only).
+     */
+    public function findLinkOfThread(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, ?AgentConnectionThreadMessages $agentConnectionThreadMessages = null): ?string
+    {
+        $workspaceUrl = $this->findWorkspaceUrl($agentConnection);
+        $channelId = (string)($agentConnectionThread->externalChannelId ?? '');
+        $workspaceLink = $agentConnectionThread->getEffectiveScope() === AgentConnectionThread::SCOPE_THREAD && ($agentConnectionThread->externalThreadId ?? '') !== ''
+            ? SlackWorkspaceLinks::buildMessageLink($workspaceUrl, $channelId, $agentConnectionThread->externalThreadId)
+            : SlackWorkspaceLinks::buildChannelLink($workspaceUrl, $channelId);
+        if ($workspaceLink !== null) {
+            return $workspaceLink;
+        }
+        foreach (($agentConnectionThreadMessages?->getElements() ?? []) as $agentConnectionThreadMessage) {
+            if (($agentConnectionThreadMessage->permalink ?? '') !== '') {
+                return $agentConnectionThreadMessage->permalink;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The link of one message in its workspace (a reply carries its thread); without a known workspace the link Slack
+     * named for it.
+     */
+    public function findLinkOfMessage(?string $workspaceUrl, AgentConnectionThread $agentConnectionThread, AgentConnectionThreadMessage $agentConnectionThreadMessage): ?string
+    {
+        $threadTs = $agentConnectionThread->getEffectiveScope() === AgentConnectionThread::SCOPE_THREAD ? ($agentConnectionThread->externalThreadId ?? null) : null;
+        return SlackWorkspaceLinks::buildMessageLink($workspaceUrl, $agentConnectionThread->externalChannelId, $agentConnectionThreadMessage->externalMessageId, $threadTs)
+            ?? (($agentConnectionThreadMessage->permalink ?? '') !== '' ? $agentConnectionThreadMessage->permalink : null);
+    }
+
+    /** The address of the connection's Slack workspace; null for another provider or when Slack did not name it */
+    public function findWorkspaceUrl(AgentConnection $agentConnection): ?string
+    {
+        if (($agentConnection->provider ?? null) !== AgentConnection::PROVIDER_SLACK) {
+            return null;
+        }
+        /** @var AgentConnectionSlackWorkspaceService $agentConnectionSlackWorkspaceService */
+        $agentConnectionSlackWorkspaceService = DDDService::instance()->getService(AgentConnectionSlackWorkspaceService::class);
+        return $agentConnectionSlackWorkspaceService->findWorkspaceUrl($agentConnection);
+    }
+
+    /**
+     * Per conversation the rounds people started (the distinct request rows their messages became) and the messages read
+     * along without an answer: read = rounds + read along, the same sum in every list.
+     *
+     */
+    public function findReadCounts(AgentConnectionThreads $agentConnectionThreads): AgentConnectionThreadReadCounts
+    {
+        $threadIds = [];
+        foreach ($agentConnectionThreads->getElements() as $agentConnectionThread) {
+            $threadIds[] = (int)$agentConnectionThread->id;
+        }
+        $readCounts = new AgentConnectionThreadReadCounts();
+        if ($threadIds === []) {
+            return $readCounts;
+        }
+        $modelClass = DBAgentConnectionThreadMessageModel::class;
+        $entityManager = EntityManagerFactory::getInstance();
+        $roundQuery = $entityManager->createQuery(
+            "SELECT threadMessage.agentConnectionThreadId AS threadId, COUNT(DISTINCT threadMessage.conversationMessageIndex) AS roundCount FROM $modelClass threadMessage"
+            . ' WHERE threadMessage.agentConnectionThreadId IN (:threadIds) AND threadMessage.marker IN (:turnMarkers) AND threadMessage.conversationMessageIndex IS NOT NULL'
+            . ' GROUP BY threadMessage.agentConnectionThreadId'
+        );
+        $roundQuery->setParameter('threadIds', $threadIds)->setParameter('turnMarkers', AgentConnectionThreadMessage::TURN_MARKERS);
+        foreach ($roundQuery->getArrayResult() as $row) {
+            $readCounts->getOrAddOfThread((int)$row['threadId'])->roundCount = (int)$row['roundCount'];
+        }
+        $readAlongQuery = $entityManager->createQuery(
+            "SELECT threadMessage.agentConnectionThreadId AS threadId, COUNT(threadMessage.id) AS readAlongCount FROM $modelClass threadMessage"
+            . ' WHERE threadMessage.agentConnectionThreadId IN (:threadIds) AND threadMessage.marker = :readSilent GROUP BY threadMessage.agentConnectionThreadId'
+        );
+        $readAlongQuery->setParameter('threadIds', $threadIds)->setParameter('readSilent', AgentConnectionThreadMessage::MARKER_READ_SILENT);
+        foreach ($readAlongQuery->getArrayResult() as $row) {
+            $readCounts->getOrAddOfThread((int)$row['threadId'])->readAlongCount = (int)$row['readAlongCount'];
+        }
+        return $readCounts;
     }
 
     public function findMessagesOfThread(AgentConnectionThread $agentConnectionThread): AgentConnectionThreadMessages
@@ -212,11 +337,12 @@ class AgentConnectionChatConversationsService extends Service
             }
         }
         $rows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
-            'SELECT `message`.`indexInConversation`, `message`.`role`, `message`.`signalSource`, `message`.`virtualToolName` AS `toolName`, `message`.`aiModelName`, `message`.`created`, '
+            'SELECT `message`.`id`, `message`.`indexInConversation`, `message`.`role`, `message`.`signalSource`, `message`.`virtualToolName` AS `toolName`, `message`.`aiModelName`, `message`.`created`, '
             . DBAIConversationMessage::buildCostInUSDIncludingToolCallExecutionSql('message') . ' AS `cost` FROM `' . DBAIConversationMessageModel::getTableName()
             . '` `message` WHERE `message`.`aiConversationId` = :conversationId ORDER BY `message`.`indexInConversation` ASC LIMIT ' . static::MAXIMUM_TRACE_ROWS,
             ['conversationId' => (int)$agentConnectionThread->aiConversationId]
         );
+        $turnNumbersByMessageId = $this->findTurnNumbersByRequestMessageId((int)$agentConnectionThread->aiConversationId);
         $turnTraces = new AgentConnectionChatTurnTraces();
         $currentTrace = null;
         $lastRowTime = null;
@@ -225,6 +351,7 @@ class AgentConnectionChatConversationsService extends Service
             if ($isOwnerRow) {
                 $this->closeTrace($currentTrace, $lastRowTime);
                 $currentTrace = $this->openTrace((int)$row['indexInConversation'], new DateTime((string)$row['created']), $messagesByOwnerIndex[(int)$row['indexInConversation']] ?? []);
+                $currentTrace->turnNumber = $turnNumbersByMessageId[(int)$row['id']] ?? null;
                 $turnTraces->add($currentTrace);
             }
             if ($currentTrace === null) {
@@ -244,6 +371,53 @@ class AgentConnectionChatConversationsService extends Service
             $turnTrace->rightsAccountId = $agentConnectionThread->openedByAccountId;
         }
         return $turnTraces;
+    }
+
+    /**
+     * Sets the link of each message and of each turn's first message to the message in its workspace (Slack's own link
+     * stays where the workspace is not known).
+     */
+    public function applyWorkspaceLinks(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionThreadMessages $agentConnectionThreadMessages, AgentConnectionChatTurnTraces $turnTraces): void
+    {
+        $workspaceUrl = $this->findWorkspaceUrl($agentConnection);
+        if ($workspaceUrl === null) {
+            return;
+        }
+        $linksByOwnerIndex = [];
+        foreach ($agentConnectionThreadMessages->getElements() as $agentConnectionThreadMessage) {
+            $agentConnectionThreadMessage->permalink = $this->findLinkOfMessage($workspaceUrl, $agentConnectionThread, $agentConnectionThreadMessage);
+            if ($agentConnectionThreadMessage->triggersTurn && $agentConnectionThreadMessage->conversationMessageIndex !== null) {
+                $linksByOwnerIndex[(int)$agentConnectionThreadMessage->conversationMessageIndex] ??= $agentConnectionThreadMessage->permalink;
+            }
+        }
+        foreach ($turnTraces->getElements() as $turnTrace) {
+            $turnTrace->permalink = $linksByOwnerIndex[$turnTrace->ownerMessageIndex] ?? $turnTrace->permalink;
+        }
+    }
+
+    /** @return array<int, int> the number of each round of the agent conversation by the id of its request row */
+    protected function findTurnNumbersByRequestMessageId(int $aiConversationId): array
+    {
+        if ($aiConversationId <= 0) {
+            return [];
+        }
+        /** @var AgentConversationTraceService $agentConversationTraceService */
+        $agentConversationTraceService = DDDService::instance()->getService(AgentConversationTraceService::class);
+        $conversation = AIConversation::newInstance();
+        $conversation->id = $aiConversationId;
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentConversationRounds = $agentConversationTraceService->buildRounds($conversation);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        $turnNumbersByMessageId = [];
+        foreach ($agentConversationRounds->getElements() as $agentConversationRound) {
+            if ($agentConversationRound->initiatorMessageId !== null) {
+                $turnNumbersByMessageId[(int)$agentConversationRound->initiatorMessageId] = $agentConversationRound->turnNumber;
+            }
+        }
+        return $turnNumbersByMessageId;
     }
 
     /**
@@ -585,6 +759,9 @@ class AgentConnectionChatConversationsService extends Service
             $queryBuilder->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id);
             if ($filter->channelId !== null && $filter->channelId !== '') {
                 $queryBuilder->andWhere("$alias.externalChannelId = :channelId")->setParameter('channelId', $filter->channelId);
+            }
+            if ($filter->externalThreadId !== null && $filter->externalThreadId !== '') {
+                $queryBuilder->andWhere("$alias.externalThreadId = :externalThreadId")->setParameter('externalThreadId', $filter->externalThreadId);
             }
             if ($filter->scope === AgentConnectionThread::SCOPE_DIRECT) {
                 $queryBuilder->andWhere("$alias.readByOwnerOnly = :readByOwnerOnly")->setParameter('readByOwnerOnly', true);

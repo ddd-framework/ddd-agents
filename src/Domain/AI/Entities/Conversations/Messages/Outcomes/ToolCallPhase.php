@@ -27,6 +27,9 @@ class ToolCallPhase extends ValueObject
 
     public bool $inForeground = true;
 
+    /** What follows a phase when its budget runs out: the rest of the call goes on as a background job */
+    public const string FOLLOWED_BY_BACKGROUND_JOB = 'backgroundJob';
+
     /** The key of what follows when the budget runs out (`backgroundJob`); null when nothing does */
     public ?string $followedByKey = null;
 

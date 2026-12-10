@@ -46,6 +46,7 @@ export const AGENT_ORIGIN_CONTEXT = "agent-conversation-origin";
 /** The origins the package knows, in words; an application's own initiator type is shown as it is stored. */
 export const AGENT_ORIGIN_LABELS: Readonly<Record<string, string>> = {
   OWNER: m("Chat", { context: "agent-conversation-origin" }),
+  SLACK: m("Slack", { context: "agent-conversation-origin" }),
   DELEGATION: m("Sub-agent", { context: "agent-conversation-origin" }),
   SCHEDULE: m("Schedule", { context: "agent-conversation-origin" }),
   ADMIN_TASK: m("Admin task", { context: "agent-conversation-origin" }),
@@ -53,9 +54,15 @@ export const AGENT_ORIGIN_LABELS: Readonly<Record<string, string>> = {
   EXTERNAL_AGENT: m("External agent", { context: "agent-conversation-origin" }),
 };
 
-/** The origin of a conversation: a sub-agent's, its initiator type, else the owner's chat. */
-export const agentOriginOf = (conversation: { isSubAgentConversation?: boolean | null; initiatorType?: string | null; delegatedFromMessageId?: number | null }): string => {
+/** The origin of a conversation: a sub-agent's, its initiator type, a Slack conversation, else the owner's chat. */
+export const agentOriginOf = (conversation: {
+  isSubAgentConversation?: boolean | null;
+  initiatorType?: string | null;
+  delegatedFromMessageId?: number | null;
+  chatPlace?: { provider?: string | null } | null;
+}): string => {
   if (conversation.isSubAgentConversation === true || (conversation.delegatedFromMessageId ?? null) !== null) return "DELEGATION";
+  if (!conversation.initiatorType && conversation.chatPlace?.provider === "SLACK") return "SLACK";
   return conversation.initiatorType ? conversation.initiatorType : "OWNER";
 };
 

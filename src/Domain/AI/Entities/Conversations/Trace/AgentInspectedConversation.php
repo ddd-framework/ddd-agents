@@ -106,4 +106,7 @@ class AgentInspectedConversation extends ValueObject
 
     /** @var int Sub-agent conversations of the tree */
     public int $subAgentCount = 0;
+
+    /** @var AgentTraceChatPlace|null Where the conversation runs in a chat channel (the channel chip of the list); null outside one */
+    public ?AgentTraceChatPlace $chatPlace = null;
 }

@@ -190,7 +190,7 @@ const describeOutcomeFiles = (outcome: ConversationToolCallOutcome, words: Outco
  * against the detach window, and whether the work ran in the step or as a job. Nothing for a step without an outcome
  * and without a wait.
  */
-export const StepOutcomeFacts = ({ step, showsFilesAction = true }: { step: AgentInspectStep; showsFilesAction?: boolean }) => {
+export const StepOutcomeFacts = ({ step, showsFilesAction = true, showsWait = true }: { step: AgentInspectStep; showsFilesAction?: boolean; showsWait?: boolean }) => {
   const { t } = useTranslate();
   const words = useOutcomeWords();
   const { showInTab } = useAgentInspectScope();
@@ -239,7 +239,7 @@ export const StepOutcomeFacts = ({ step, showsFilesAction = true }: { step: Agen
           ))}
         </ul>
       ) : null}
-      {wait !== null && wait.exceeds ? (
+      {showsWait && wait !== null && wait.exceeds ? (
         <div className="flex flex-col gap-1.5 rounded-lg bg-warning/10 px-3 py-2">
           <p className="text-xs font-semibold">
             {job !== null
@@ -259,9 +259,13 @@ export const StepOutcomeFacts = ({ step, showsFilesAction = true }: { step: Agen
         {step.runsAsBackgroundJobTool ? (
           <Tag size="sm">{job !== null ? t("%job% in the background", { context: "agent-step-outcome", replacements: { job: jobLabel ?? "" } }) : t("ran in the step, no background job", { context: "agent-step-outcome" })}</Tag>
         ) : null}
-        {showsFilesAction && showInTab && files !== null && step.stepId ? (
+        {showsFilesAction && showInTab && files !== null && step.fileCount !== 0 && step.stepId ? (
           <InspectActionButton icon={<FolderOpen aria-hidden />} onClick={() => showInTab?.("files", { stepId: step.stepId, turnNumber: step.turnNumber ?? undefined })} testId="agent-step-show-files">
-            {t("{count, plural, one {Show # file} other {Show # files}}", { context: "agent-step-outcome", count: (outcome?.fileReferences.length ?? 0) + (outcome?.omittedFileReferenceCount ?? 0) })}
+            {t("{count, plural, one {Show # file} other {Show # files}}", {
+              context: "agent-step-outcome",
+              // the one count of the conversation where the server sends it; else the files the outcome names
+              count: step.fileCount ?? (outcome?.fileReferences.length ?? 0) + (outcome?.omittedFileReferenceCount ?? 0),
+            })}
           </InspectActionButton>
         ) : null}
       </div>

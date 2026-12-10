@@ -790,7 +790,12 @@ export interface AgentConnectionChatConversationSummary {
   lastInboundAt?: string | null;
   lastAgentActivityAt?: string | null;
   endedAt?: string | null;
+  /** The messages read: the rounds people started plus those read along (older rows count more). */
   messagesRead?: number;
+  /** The rounds people started in the conversation. */
+  roundCount?: number;
+  /** The messages read along without an answer. */
+  readAlongCount?: number;
   answersPosted?: number;
   filesTaken?: number;
   corrections?: number;
@@ -861,6 +866,8 @@ export interface AgentConnectionChatTurnTrace {
   costInUSD?: number;
   /** The chat's link to the message that started it. */
   permalink?: string | null;
+  /** The round of the agent conversation it is (the number the analysis shows); null when none matches. */
+  turnNumber?: number | null;
   /** How many chat messages the turn took. */
   messageCount?: number;
 }
@@ -871,6 +878,8 @@ export interface AgentConnectionChatConversationsResponse {
   metrics?: AgentConnectionChatConversationMetrics | null;
   /** Set while the backend's database lacks the chat conversations' schema (its DDL has not run): the list is empty then. */
   schemaMissingNote?: string | null;
+  /** The address of the Slack workspace the channel links open in (`https://<workspace>.slack.com/`); null when not known. */
+  workspaceUrl?: string | null;
 }
 
 /** `GET /connections/{connectionId}/chatConversations/{conversationId}`. */
@@ -888,6 +897,14 @@ export interface AgentConnectionChatConversationResponse {
   aiConversationId?: number | null;
   /** Whether a turn of the conversation runs right now; absent from a server before 0.41. */
   isRunning?: boolean | null;
+  /** The conversation in Slack (the thread, else the channel) in its workspace; null for a reader who is no member of the channel. */
+  link?: string | null;
+  /** Slack has the conversation, the reader is no member of the channel. */
+  isLinkHidden?: boolean | null;
+  /** Until when the agent reads the place without being mentioned; null when that does not end it. */
+  watchedUntil?: string | null;
+  /** The other people's conversations of the same thread. */
+  peerConversations?: AdminWireSet<AgentConnectionChatConversationSummary> | null;
 }
 
 /** How one chat message renders in the admin's transcript, through the agent chat's renderer. */
@@ -945,7 +962,7 @@ export interface AgentConnectionChatConversationArg extends AgentConnectionIdArg
 }
 
 /** What opens in place of the tabs of a Slack connection: the conversations of one channel, or one conversation (`agentConnectionThreadId`). */
-export type AgentConnectionSlackChatView = { kind: "channel"; channelId: string } | { kind: "conversation"; conversationId: number };
+export type AgentConnectionSlackChatView = { kind: "channel"; channelId: string } | { kind: "conversation"; conversationId: number; turnNumber?: number | null };
 
 // ---- Permissions management (since the permissions release, `AdminAgentConnectionPermissionsTrait`) ----------------------------------
 

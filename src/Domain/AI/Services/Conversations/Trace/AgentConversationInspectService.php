@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Trace;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatPlace;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionModel;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadModel;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatSchemaService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionInboundService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTaskPlanItem;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectRunsPage;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectConversationFilesQuery;
@@ -192,7 +202,87 @@ class AgentConversationInspectService extends Service
             $agentInspectedConversation->firstOwnerTextExcerpt = $this->buildListTextExcerpt($textExcerptsRow['firstOwnerText'] !== null ? (string)$textExcerptsRow['firstOwnerText'] : null);
             $agentInspectedConversation->lastAnswerTextExcerpt = $this->buildListTextExcerpt($textExcerptsRow['lastAnswerText'] !== null ? (string)$textExcerptsRow['lastAnswerText'] : null);
         }
+        $this->applyChatPlaces($agentInspectedConversationById);
         return $agentInspectedConversations;
+    }
+
+    /**
+     * `EXISTS (…)` over the Slack conversations of the listed conversation (with {@see AgentInspectFilters::$chatChannelId}
+     * of that channel only); null where the chat tables are not there (before their DDL, or AgentConnections off).
+     */
+    protected function buildChatThreadExistsSql(string $alias, AgentInspectFilters $filters, AgentInspectSqlStatement $statement): ?string
+    {
+        if (!$this->isChatConnectionAvailable()) {
+            return null;
+        }
+        $threadsTable = DBAgentConnectionThreadModel::getTableName();
+        $connectionsTable = DBAgentConnectionModel::getTableName();
+        $channelSql = $filters->origin === AgentInspectFilters::ORIGIN_SLACK && $filters->chatChannelId !== null && $filters->chatChannelId !== ''
+            ? ' AND `chatThread`.`externalChannelId` = ' . $statement->bind('chatChannelId', $filters->chatChannelId)
+            : '';
+        return "EXISTS (SELECT 1 FROM `{$threadsTable}` `chatThread` JOIN `{$connectionsTable}` `chatConnection` ON `chatConnection`.`id` = `chatThread`.`agentConnectionId`"
+            . " WHERE `chatThread`.`aiConversationId` = `{$alias}`.`id` AND `chatConnection`.`provider` = " . $statement->bind('chatProvider', AgentConnection::PROVIDER_SLACK) . $channelSql . ')';
+    }
+
+    /**
+     * Sets where each listed conversation runs in a Slack channel (one read of the threads of the page); nothing where
+     * the chat tables are not there.
+     *
+     * @param array<int, AgentInspectedConversation> $agentInspectedConversationById
+     */
+    protected function applyChatPlaces(array $agentInspectedConversationById): void
+    {
+        if ($agentInspectedConversationById === [] || !$this->isChatConnectionAvailable()) {
+            return;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionThreads::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId IN (:aiConversationIds)")->setParameter('aiConversationIds', array_keys($agentInspectedConversationById))
+                ->orderBy("$alias.id", 'ASC');
+            $agentConnectionThreads = $repository->find($queryBuilder, false) ?? AgentConnectionThreads::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        /** @var AgentConnectionInboundService $agentConnectionInboundService */
+        $agentConnectionInboundService = DDDService::instance()->getService(AgentConnectionInboundService::class);
+        $connectionsById = [];
+        foreach ($agentConnectionThreads->getElements() as $agentConnectionThread) {
+            $agentInspectedConversation = $agentInspectedConversationById[(int)$agentConnectionThread->aiConversationId] ?? null;
+            if ($agentInspectedConversation === null || $agentInspectedConversation->chatPlace !== null) {
+                continue;
+            }
+            $agentConnectionId = (int)$agentConnectionThread->agentConnectionId;
+            $connectionsById[$agentConnectionId] ??= $agentConnectionsService->findIgnoringRights($agentConnectionId);
+            $agentConnection = $connectionsById[$agentConnectionId];
+            if ($agentConnection === null) {
+                continue;
+            }
+            $agentTraceChatPlace = new AgentTraceChatPlace();
+            $agentTraceChatPlace->agentConnectionId = $agentConnectionId;
+            $agentTraceChatPlace->agentConnectionThreadId = (int)$agentConnectionThread->id;
+            $agentTraceChatPlace->provider = $agentConnection->provider ?? null;
+            $agentTraceChatPlace->channelId = (string)$agentConnectionThread->externalChannelId;
+            $agentTraceChatPlace->scope = $agentConnectionThread->getEffectiveScope();
+            $agentTraceChatPlace->place = $agentTraceChatPlace->scope === AgentConnectionThread::SCOPE_DIRECT
+                ? null
+                : $agentConnectionInboundService->buildChannelLabel($agentConnectionInboundService->findAddressOfChannel($agentConnection, $agentTraceChatPlace->channelId), $agentTraceChatPlace->channelId);
+            $agentInspectedConversation->chatPlace = $agentTraceChatPlace;
+        }
+    }
+
+    protected function isChatConnectionAvailable(): bool
+    {
+        if (!AgentConnectionsConfiguration::current()->isEnabled()) {
+            return false;
+        }
+        /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
+        $agentConnectionChatSchemaService = DDDService::instance()->getService(AgentConnectionChatSchemaService::class);
+        return $agentConnectionChatSchemaService->isChatSchemaComplete();
     }
 
     /**
@@ -530,8 +620,11 @@ class AgentConversationInspectService extends Service
         if ($filters->runStates !== null && $filters->runStates !== []) {
             $conditions[] = "`{$alias}`.`runState` IN (" . $statement->bind('runStates', array_values(array_map('strval', $filters->runStates)), ArrayParameterType::STRING) . ')';
         }
+        $chatThreadSql = $this->buildChatThreadExistsSql($alias, $filters, $statement);
         if ($filters->origin === AgentInspectFilters::ORIGIN_OWNER) {
-            $conditions[] = "`{$alias}`.`initiatorType` IS NULL";
+            $conditions[] = "`{$alias}`.`initiatorType` IS NULL" . ($chatThreadSql !== null ? " AND NOT {$chatThreadSql}" : '');
+        } elseif ($filters->origin === AgentInspectFilters::ORIGIN_SLACK) {
+            $conditions[] = $chatThreadSql ?? '1 = 0';
         } elseif ($filters->origin !== null && $filters->origin !== '' && $filters->origin !== AgentInspectFilters::ORIGIN_DELEGATION) {
             $conditions[] = "`{$alias}`.`initiatorType` = " . $statement->bind('initiatorType', $filters->origin);
         }

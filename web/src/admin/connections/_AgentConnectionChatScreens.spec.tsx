@@ -55,13 +55,17 @@ const conversation: AgentConnectionChatConversationResponse = {
   },
 };
 
-const renderPanel = (chatConversations = vi.fn((_arg: AgentConnectionChatConversationsArg) => conversations)) =>
+const renderPanel = (
+  chatConversations = vi.fn((_arg: AgentConnectionChatConversationsArg) => conversations),
+  { chatConversation = conversation, renderRoundTrace }: { chatConversation?: AgentConnectionChatConversationResponse; renderRoundTrace?: (args: { aiConversationId: number; turnNumber: number }) => ReactNode } = {},
+) =>
   render(
     withProviders(
       <AgentConnectionsPanel
         accountId={7}
         texts={{ agentName: "Ada" }}
         buildConversationHref={(aiConversationId) => `/agent/conversations/${aiConversationId}`}
+        renderRoundTrace={renderRoundTrace}
         selectedSlackConnectionId={9}
         slackTab="conversations"
         api={createStaticAgentConnectionsApi({
@@ -70,7 +74,7 @@ const renderPanel = (chatConversations = vi.fn((_arg: AgentConnectionChatConvers
           slackChannels: () => ({ channels: { elements: [{ channelId: "C1", name: "support", memberCount: 4, botIsMember: true, addressId: 301 }] }, workspaceRead: { status: "READ" }, botName: "helper" }),
           chatConversations: chatConversations,
           chatChannelConversations: () => conversations,
-          chatConversation: () => conversation,
+          chatConversation: () => chatConversation,
         })}
       />,
     ),
@@ -126,5 +130,53 @@ describe("the Slack conversations", () => {
     fireEvent.click(view.getByRole("radio", { name: "Corrections" }));
     expect(view.queryByText("11 campaigns run right now.")).toBeNull();
     expect(view.getByText("that was not for you")).toBeTruthy();
+  });
+});
+
+describe("the Slack conversation and its analysis", () => {
+  const withRounds: AgentConnectionChatConversationResponse = {
+    ...conversation,
+    conversation: { ...conversation.conversation, state: "RUNNING", endedAt: null },
+    turns: {
+      elements: [
+        { ownerMessageIndex: 0, trigger: "MENTION", decidedBy: "MENTION", rightsAccountId: 8, aiModelNames: ["OPENAI.GPT6_LUNA"], toolNames: ["findCampaigns"], durationSeconds: 14, costInUSD: 0.0075, turnNumber: 1 },
+        { ownerMessageIndex: 13, trigger: "CORRECTION", decidedBy: "CLASSIFIER", rightsAccountId: 8, aiModelNames: ["OPENAI.GPT6_LUNA"], toolNames: [], durationSeconds: 2, costInUSD: 0.0036, turnNumber: 2 },
+      ],
+    },
+    link: null,
+    isLinkHidden: true,
+    watchedUntil: "2026-12-08T00:40:00+00:00",
+    peerConversations: { elements: [{ agentConnectionThreadId: 12, aiConversationId: 330, channelId: "C1", scope: "THREAD", state: "RUNNING", authorName: "Jana Kraus" }] },
+  };
+
+  it("follows a round with the analysis' round block, links each answer to its round and names the others of the thread", async () => {
+    const renderRoundTrace = vi.fn(({ turnNumber }: { aiConversationId: number; turnNumber: number }) => <p>round block {turnNumber}</p>);
+    renderPanel(undefined, { chatConversation: withRounds, renderRoundTrace });
+    fireEvent.click(within(screen.getByTestId("agent-connection-chat-conversations")).getByText("How many campaigns run?"));
+    const view = within(screen.getByTestId("agent-connection-chat-conversation"));
+    // a picked message shows its round as the analysis does; the raw trace with tool names is not shown
+    fireEvent.click(view.getByText("that was not for you"));
+    expect(within(await screen.findByTestId("agent-connection-chat-round")).getByText("round block 2")).toBeTruthy();
+    expect(screen.queryByTestId("agent-connection-chat-trace")).toBeNull();
+    // under the answer of round 1: follow it here, or open it in the analysis
+    const roundLinks = within(view.getByTestId("agent-connection-chat-round-links"));
+    expect(roundLinks.getByRole("link", { name: /Round 1 in the analysis/ }).getAttribute("href")).toBe("/agent/conversations/297?round=1");
+    fireEvent.click(roundLinks.getByText("Follow round 1"));
+    expect(within(screen.getByTestId("agent-connection-chat-round")).getByText("round block 1")).toBeTruthy();
+    expect(renderRoundTrace).toHaveBeenCalledWith({ aiConversationId: 297, turnNumber: 1 });
+    // the head: analysis, the locked Slack link of a reader who is not in the channel, the watch
+    expect(view.getByTestId("agent-connection-chat-analysis").getAttribute("href")).toBe("/agent/conversations/297");
+    expect(view.getByTestId("agent-connection-chat-slack-locked")).toBeTruthy();
+    expect(view.getByTestId("agent-connection-chat-watch").textContent).toContain("Thread watched until");
+    // another person of the same thread: a conversation of their own
+    expect(within(view.getByTestId("agent-connection-chat-peers")).getByText("Jana")).toBeTruthy();
+  });
+
+  it("keeps the facts of the turn where the host binds no round block", async () => {
+    renderPanel(undefined, { chatConversation: withRounds });
+    fireEvent.click(within(screen.getByTestId("agent-connection-chat-conversations")).getByText("How many campaigns run?"));
+    fireEvent.click(within(screen.getByTestId("agent-connection-chat-conversation")).getByText("that was not for you"));
+    expect(await screen.findByTestId("agent-connection-chat-trace")).toBeTruthy();
+    expect(screen.queryByTestId("agent-connection-chat-round")).toBeNull();
   });
 });

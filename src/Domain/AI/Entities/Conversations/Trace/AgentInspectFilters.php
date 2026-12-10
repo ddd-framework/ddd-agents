@@ -57,6 +57,9 @@ class AgentInspectFilters extends ValueObject
     /** @var string The origin of a sub-agent's conversation */
     public const string ORIGIN_DELEGATION = 'DELEGATION';
 
+    /** @var string The origin of a conversation the agent holds in a Slack channel, thread or direct message (no initiator type either) */
+    public const string ORIGIN_SLACK = 'SLACK';
+
     /** @var DateTime|null Only conversations with activity at or after this moment */
     public ?DateTime $activeFrom = null;
 
@@ -85,11 +88,15 @@ class AgentInspectFilters extends ValueObject
     public ?array $runStates = null;
 
     /**
-     * @var string|null Only conversations of this origin: {@see self::ORIGIN_OWNER}, {@see self::ORIGIN_DELEGATION} or
+     * @var string|null Only conversations of this origin: {@see self::ORIGIN_OWNER} (without a Slack conversation),
+     *     {@see self::ORIGIN_SLACK}, {@see self::ORIGIN_DELEGATION} or
      *     an initiator type of the conversation (`SCHEDULE`, `ADMIN_TASK`, `PHONE_CALL`, `EXTERNAL_AGENT`, one of the
      *     application's own)
      */
     public ?string $origin = null;
+
+    /** @var string|null With {@see self::ORIGIN_SLACK}: only the conversations of this channel */
+    public ?string $chatChannelId = null;
 
     /** @var string|null Only conversations with a model call of this model */
     public ?string $modelName = null;

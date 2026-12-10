@@ -378,8 +378,15 @@ export const agentConnectionChatToolCountsOf = (turn: Pick<AgentConnectionChatTu
   return [...counts].map(([name, count]) => ({ name, count }));
 };
 
-/** A Slack link that opens a channel (`app_redirect`, works in every workspace the viewer is in). */
-export const agentConnectionSlackChannelHref = (channelId: string): string => `https://slack.com/app_redirect?channel=${encodeURIComponent(channelId)}`;
+/**
+ * A Slack link that opens a channel in its workspace (`https://<workspace>.slack.com/archives/<channel>`); null without a
+ * known workspace (never `app_redirect`: it opens the workspace the browser used last).
+ */
+export const agentConnectionSlackChannelHref = (workspaceUrl: string | null | undefined, channelId: string): string | null => {
+  if (typeof workspaceUrl !== "string" || !/^[A-Za-z0-9]{1,64}$/.test(channelId)) return null;
+  const match = /^https:\/\/([a-z0-9][a-z0-9-]*(?:\.enterprise)?\.slack\.com)\/?$/i.exec(workspaceUrl.trim());
+  return match === null ? null : `https://${match[1].toLowerCase()}/archives/${channelId}`;
+};
 
 /** A link of the chat is followed only when it is an https address. */
 export const safeAgentConnectionChatHref = (href: string | null | undefined): string | null => {

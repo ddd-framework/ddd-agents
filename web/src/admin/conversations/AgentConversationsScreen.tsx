@@ -91,6 +91,7 @@ import {
   isAgentRunLive,
   isKnownAgentRunState,
 } from "./inspect-format";
+import { AgentChatPlaceChip, type AgentChatConversationHrefBuilder } from "./chat-links";
 import { LiveDot } from "./inspect-parts";
 import { useQueryLoader } from "./use-query-loader";
 
@@ -107,6 +108,8 @@ export interface AgentConversationsScreenProps {
   buildConversationHref?: (conversationId: number) => string | null;
   /** Opens a conversation from a click anywhere on its row (the host's `router.push`). */
   onOpenConversation?: (conversationId: number) => void;
+  /** The route of a conversation in its chat connection's view (the Slack page): the channel chip of a row links there. */
+  buildChatConversationHref?: AgentChatConversationHrefBuilder;
   /** The host's router link; default `AdminUiProvider.linkComponent`, else a plain `<a>`. */
   linkComponent?: PageLinkComponent;
   /** A cost in the host's currency and format. Default: US dollars. */
@@ -331,6 +334,7 @@ export const AgentConversationsScreen = ({
   headerActions,
   buildConversationHref,
   onOpenConversation,
+  buildChatConversationHref,
   linkComponent,
   formatCost: formatCostOfHost,
   pageSize = 50,
@@ -399,6 +403,14 @@ export const AgentConversationsScreen = ({
   const listQuery = api.useConversationsQuery(listArg, { pollingInterval: hasLiveRow ? livePollingIntervalMs : 0 });
 
   const conversations = wireElementsOf(listQuery.data?.conversations);
+  // the channels of the filter: those the listed Slack conversations run in, the picked one kept while it lists none
+  const seenChatChannelsRef = useRef(new Map<string, string>());
+  for (const conversation of conversations) {
+    const chatPlace = conversation.chatPlace ?? null;
+    if (chatPlace?.channelId && chatPlace.scope !== "DIRECT") seenChatChannelsRef.current.set(chatPlace.channelId, chatPlace.place || chatPlace.channelId);
+  }
+  const chatChannelOptions: FilterOption[] = [...seenChatChannelsRef.current].map(([value, label]) => ({ value, label: `#${label}` }));
+  if (list.values.channel !== "" && !seenChatChannelsRef.current.has(list.values.channel)) chatChannelOptions.push({ value: list.values.channel, label: list.values.channel });
   const hasMore = listQuery.data?.hasMore === true;
   const accountLabelById = useMemo(() => agentInspectLabelsById(listQuery.data?.accountLabels), [listQuery.data?.accountLabels]);
   const agentSpaceLabelById = useMemo(() => agentInspectLabelsById(listQuery.data?.agentSpaceLabels), [listQuery.data?.agentSpaceLabels]);
@@ -624,6 +636,21 @@ export const AgentConversationsScreen = ({
       ),
     },
     {
+      id: "channel",
+      header: t("Channel", { context: "agent-conversation-column" }),
+      width: "0.8fr",
+      minWidth: 120,
+      cell: (conversation) => {
+        const chatPlace = conversation.chatPlace ?? null;
+        if (chatPlace === null) return <EmptyValue />;
+        const href =
+          chatPlace.agentConnectionId && chatPlace.agentConnectionThreadId
+            ? (buildChatConversationHref?.({ agentConnectionId: chatPlace.agentConnectionId, agentConnectionThreadId: chatPlace.agentConnectionThreadId }) ?? null)
+            : null;
+        return <AgentChatPlaceChip provider={chatPlace.provider} place={chatPlace.place} scope={chatPlace.scope} href={href} linkComponent={Link} />;
+      },
+    },
+    {
       id: "state",
       header: t("State", { context: "agent-conversation-column" }),
       width: "content",
@@ -844,9 +871,18 @@ export const AgentConversationsScreen = ({
                 label={t("Origin", { context: "agent-conversation-filter" })}
                 allLabel={t("All", { context: "agent-conversation-filter" })}
                 value={list.values.origin}
-                onChange={(value) => setFilter("origin", value)}
+                onChange={(value) => list.setValues({ origin: value, channel: value === "SLACK" ? list.values.channel : "", page: "" })}
                 options={allOriginOptions}
               />
+              {list.values.origin === "SLACK" ? (
+                <FilterSelect
+                  label={t("Channel", { context: "agent-conversation-filter" })}
+                  allLabel={t("All", { context: "agent-conversation-filter" })}
+                  value={list.values.channel}
+                  onChange={(value) => setFilter("channel", value)}
+                  options={chatChannelOptions}
+                />
+              ) : null}
               {textOrSelect("model", t("Model", { context: "agent-conversation-filter" }), t("Model name"), modelOptions)}
               {textOrSelect("tool", t("Tool", { context: "agent-conversation-filter" }), t("Tool name"), toolOptions)}
               {textOrSelect("skill", t("Loaded skill", { context: "agent-conversation-filter" }), t("Skill name"), skillOptions)}

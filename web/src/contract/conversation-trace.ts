@@ -583,6 +583,16 @@ export interface ConversationTurnSummary {
   originPlace: string | null;
   /** The provider of that place (`SLACK`). */
   originProvider: string | null;
+  /** The request in its author's own words when it came from a chat channel (not the wrapper the agent read). */
+  originText?: string | null;
+  /** The request's message in the channel: only for a member of the channel. */
+  originLink?: string | null;
+  /** A link exists, the reader is no member of the channel. */
+  isOriginLinkHidden?: boolean;
+  /** The stored chat message of the request (its place in the chat connection's view). */
+  originThreadMessageId?: number | null;
+  /** What the agent read along in the channel after the round, up to the next one. */
+  readAlongAfter?: ConversationTraceChatReadAlong | null;
   outcomeState: ConversationTurnOutcomeState | null;
   /** The first characters of the final answer. */
   answerExcerpt: string | null;
@@ -594,6 +604,46 @@ export interface ConversationTurnSummary {
   stepCount: number;
   attemptGroups: ConversationTraceAttemptGroup[];
   notableIssues: ConversationTraceNotableIssue[];
+}
+
+/** The messages of a chat channel read along after a round without an answer (`AgentTraceChatReadAlong`). */
+export interface ConversationTraceChatReadAlong {
+  messageCount: number;
+  firstAuthorName: string | null;
+  firstPostedAt: string | null;
+  firstThreadMessageId: number | null;
+}
+
+/** Another person's conversation in the same chat thread. */
+export interface ConversationTraceChatPeer {
+  agentConnectionThreadId: number;
+  aiConversationId: number;
+  authorName: string | null;
+  /** `RUNNING`, `ENDED` or `LASTING`. */
+  state: string;
+}
+
+/** Where a conversation runs in a chat channel (`AgentTraceChatThread`). */
+export interface ConversationTraceChatThread {
+  agentConnectionId: number;
+  /** The conversation in the chat connection's view. */
+  agentConnectionThreadId: number;
+  provider: string | null;
+  /** The channel's label; null for a direct conversation. */
+  place: string | null;
+  /** `CHANNEL`, `THREAD` or `DIRECT`. */
+  scope: string;
+  /** `RUNNING`, `ENDED` or `LASTING`. */
+  state: string;
+  /** Until when the agent reads the place without being mentioned; null when that does not end it. */
+  watchedUntil: string | null;
+  endedAt: string | null;
+  roundCount: number;
+  readAlongCount: number;
+  /** The conversation in the channel: only for a member of the channel. */
+  link: string | null;
+  isLinkHidden: boolean;
+  peerConversations: ConversationTraceChatPeer[];
 }
 
 /** Whether an answer reached its chat channel (`AgentTraceChatDelivery`). */
@@ -778,6 +828,13 @@ export interface ConversationTraceStep {
   detachWindowMs?: number | null;
   /** Files the call stored that the malware scan still holds; null when none or unknown. */
   pendingScanFileCount?: number | null;
+  /**
+   * Files of the conversation this step stored or named first (each file once, at its first step): the steps add up to
+   * the round's count. Null when unknown (an older server, a step that is no tool call).
+   */
+  fileCount?: number | null;
+  /** The run of this step counts (a line at the step, the round's chip); null for a step that is no run. */
+  isCountedRun?: boolean | null;
   /** Debug level: the arguments of the call as JSON. */
   argumentsJson: string | null;
   isArgumentsCut: boolean;
@@ -884,6 +941,8 @@ export interface ConversationTurnTraces {
   traceViewPolicy: ConversationTraceViewPolicy | null;
   /** The union of the notable issues of the window's rounds, oldest round first; empty at RESULT and without any. */
   notableIssues?: ConversationTraceNotableIssue[];
+  /** Where the conversation runs in a chat channel; null outside one. */
+  chatThread?: ConversationTraceChatThread | null;
 }
 
 /** Which turns a trace read returns. Without options: the newest turns, as many as the server's default window holds. */

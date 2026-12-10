@@ -14,7 +14,7 @@ import englishPluralTexts from "./provider/english-plural-texts.json";
 const packageDir = path.resolve(__dirname, "..");
 const generatorScript = path.join(packageDir, "scripts", "i18n-keys.mjs");
 const committedManifestText = () => fs.readFileSync(path.join(packageDir, "src", "i18n-keys.json"), "utf-8");
-const generateManifestText = (): string => execFileSync(process.execPath, [generatorScript], { cwd: packageDir, encoding: "utf-8" });
+const generateManifestText = (): string => execFileSync(process.execPath, [generatorScript], { cwd: packageDir, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 });
 
 interface I18nKeyEntry {
   key: string;

@@ -461,4 +461,9 @@ export interface TraceHostBindings {
    * "2×"); null or an empty list for none.
    */
   renderStepMeta?: (step: TraceStep, viewMode: TraceViewMode) => ReactNode[] | null;
+  /**
+   * The host's line under the row of a step, shown whether the row is open or closed (a run at its step: what it did,
+   * how long, how it ended; live with its phase while it runs). Null or undefined adds nothing.
+   */
+  renderStepFooter?: (step: TraceStep, viewMode: TraceViewMode) => ReactNode;
 }

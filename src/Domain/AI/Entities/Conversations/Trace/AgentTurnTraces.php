@@ -64,6 +64,9 @@ class AgentTurnTraces extends ObjectSet
     /** @var int|null The position of the newest row read (`indexInConversation`): the next follow-up read asks after it */
     public ?int $newestMessageIndex = null;
 
+    /** @var AgentTraceChatThread|null Where the conversation runs in a chat channel; null outside one */
+    public ?AgentTraceChatThread $chatThread = null;
+
     /** @var bool Whether the conversation holds a live turn (running, queued or waiting for its sub-agents) */
     public bool $isRunLive = false;
 

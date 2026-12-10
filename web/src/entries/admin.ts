@@ -555,8 +555,47 @@ export {
   type AgentConversationDetailTab,
   type AgentInspectHeadTileWithTaskPlan,
 } from "../admin/conversations/AgentConversationDetailScreen";
-export { WorkspacePanel, type WorkspacePanelProps, AGENT_FILE_STATE, AGENT_FILE_STATE_CONTEXT, groupWorkspaceFiles, buildStepOutcomeMap } from "../admin/conversations/WorkspacePanel";
+export {
+  WorkspacePanel,
+  type WorkspacePanelProps,
+  type WorkspaceRoundFacts,
+  AGENT_FILE_STATE,
+  AGENT_FILE_STATE_CONTEXT,
+  groupWorkspaceFiles,
+  groupFileGroupsByRound,
+  buildStepOutcomeMap,
+  buildRoundFactsMap,
+  SelectedFile,
+} from "../admin/conversations/WorkspacePanel";
 export { RoundSummary, type RoundSummaryProps, NotableIssueChip, initialsOfName, describeRoundNow } from "../admin/conversations/RoundSummary";
+export {
+  RoundWorkspaceBlock,
+  type RoundWorkspaceBlockProps,
+  RoundSideFacts,
+  type RoundSideFactsProps,
+  RoundWorkspaceSheet,
+  type RoundWorkspaceSheetProps,
+  buildStepNumbers,
+  ROUND_BLOCK_TILE_COUNT,
+} from "../admin/conversations/RoundWorkspaceBlock";
+export { RoundRunLine, isCountedRunStep } from "../admin/conversations/RoundRunLine";
+export { WorkspaceFileTile, type WorkspaceFileTileProps, CHECKERBOARD_STYLE, isPictureFile } from "../admin/conversations/WorkspaceFileTile";
+export { AgentConversationRoundTrace, type AgentConversationRoundTraceProps } from "../admin/conversations/AgentConversationRoundTrace";
+export {
+  AGENT_INSPECT_ROUND_KEY,
+  AgentChatPlaceChip,
+  type AgentChatPlaceChipProps,
+  type AgentChatConversationHrefBuilder,
+  type AgentChatConversationTarget,
+  buildAgentInspectRoundHref,
+  ChatReadAlongLine,
+  type ChatReadAlongLineProps,
+  ChatRoundLinks,
+  type ChatRoundLinksProps,
+  describeChatWatch,
+  readAgentInspectRound,
+} from "../admin/conversations/chat-links";
+export { describeBackgroundJob, type BackgroundJobFacts, AGENT_BACKGROUND_JOB_KIND_TEXTS, AGENT_BACKGROUND_JOB_KIND_CONTEXT } from "../admin/conversations/background-job-words";
 export { RoundFilter, type RoundFilterProps, ROUND_FILTER_MAX_CHIPS, filterChipClassName } from "../admin/conversations/RoundFilter";
 export { RunsTimeline, type RunsTimelineProps, layoutRunsTimeline, type RunsTimelineLayout, type RunsTimelineBar } from "../admin/conversations/RunsTimeline";
 export { useIsNarrowScreen, NARROW_SCREEN_MAX_WIDTH_PX } from "../admin/conversations/use-narrow-screen";
@@ -669,6 +708,7 @@ export {
   type AgentInspectFilePreviewOptions,
   type AgentInspectFileSelection,
   type AgentInspectRenderFilePreview,
+  type AgentInspectRenderFileThumbnail,
   type AgentInspectSubjectFilter,
   type AgentInspectDriveFileReference,
   type AgentInspectFilteredTab,
@@ -1065,6 +1105,16 @@ export {
   type AgentConnectionSlackTab,
   isAgentConnectionSlackTab,
 } from "../admin/connections/AgentConnectionSlackDetail";
+export {
+  AGENT_SLACK_PAGE_PARAMETERS,
+  AgentSlackScreen,
+  type AgentSlackScreenProps,
+  type AgentSlackPageLocation,
+  agentSlackPageParametersOf,
+  buildAgentSlackPageQuery,
+  findAgentSlackConnection,
+  readAgentSlackPageLocation,
+} from "../admin/connections/AgentSlackScreen";
 export { AGENT_CONNECTIONS_URL_KEYS, AgentConnectionsPanel, type AgentConnectionsPanelParts, type AgentConnectionsPanelProps } from "../admin/connections/AgentConnectionsPanel";
 export { AgentConnectionsScreen, type AgentConnectionsScreenProps } from "../admin/connections/AgentConnectionsScreen";
 // the permissions of the connections (purpose, places, profile, explainer, history, ceilings; since the permissions release)

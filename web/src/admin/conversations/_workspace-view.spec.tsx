@@ -94,6 +94,10 @@ const wireWorkspace = {
   },
 };
 
+/** The file rows of the panel by their file name (the rounds stand newest first). */
+const fileRowsByName = (): Record<string, HTMLElement> =>
+  Object.fromEntries(screen.getAllByTestId("agent-workspace-file").map((row) => [row.querySelector("[title]")?.textContent ?? "", row]));
+
 describe("the workspace view", () => {
   it("lists every file with its state, source and marks, the missing ones and the sums; the round filter changes the filter", () => {
     const onFilterChange = vi.fn();
@@ -102,7 +106,7 @@ describe("the workspace view", () => {
     const panel = screen.getByTestId("agent-workspace-panel");
     expect(screen.queryByText("old files")).toBeNull();
     expect(screen.getByTestId("agent-workspace-sums").textContent).toBe("74 files · 2.2 MB · 24 released · 50 in the scan");
-    const [hero, logo, secret] = screen.getAllByTestId("agent-workspace-file");
+    const { "hero.webp": hero, "logo.svg": logo, "secret.pdf": secret } = fileRowsByName();
     expect(hero.getAttribute("data-state")).toBe("PENDING_SCAN");
     expect(hero.textContent).toContain("hero.webp");
     expect(hero.textContent).toContain("example.com/img/hero.webp");
@@ -122,7 +126,7 @@ describe("the workspace view", () => {
     const renderFilePreview = vi.fn(() => <p>preview</p>);
     const buildDriveFileHref = vi.fn((file: { driveNodeId: number | null }) => `/drive?node=${file.driveNodeId}`);
     renderInScope(<WorkspacePanel turnNumber={null} stepId={null} backgroundJobId={null} onFilterChange={() => undefined} fallback={null} />, { workspaceFiles: () => wireWorkspace }, { renderFilePreview, buildDriveFileHref } as Partial<AgentInspectScope>);
-    const [hero, logo, secret] = screen.getAllByTestId("agent-workspace-file");
+    const { "hero.webp": hero, "logo.svg": logo, "secret.pdf": secret } = fileRowsByName();
     fireEvent.click(hero);
     expect(screen.getByTestId("agent-workspace-selected-file").textContent).toContain("The malware scan still checks this file.");
     expect(renderFilePreview).not.toHaveBeenCalled();
@@ -382,7 +386,7 @@ describe("the workspace view", () => {
       window.matchMedia = ((query: string) => ({ matches: query.includes("max-width: 639px"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
       renderInScope(<WorkspacePanel turnNumber={null} stepId={null} backgroundJobId={null} onFilterChange={() => undefined} fallback={null} />, { workspaceFiles: () => wireWorkspace });
       expect(screen.queryByTestId("agent-workspace-file-sheet")).toBeNull();
-      fireEvent.click(screen.getAllByTestId("agent-workspace-file")[1]);
+      fireEvent.click(fileRowsByName()["logo.svg"]);
       const sheet = screen.getByTestId("agent-workspace-file-sheet");
       expect(within(sheet).getByTestId("agent-workspace-selected-file").textContent).toContain("logo.svg");
       fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));

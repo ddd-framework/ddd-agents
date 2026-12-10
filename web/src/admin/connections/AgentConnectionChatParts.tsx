@@ -1,7 +1,7 @@
 import { useFormatLocale, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusBadge } from "@mgamadeus/ddd-admin-ui/list";
-import { Button, cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@mgamadeus/ddd-admin-ui/primitives";
-import { Bot, ChevronRight, ExternalLink, Hash, Lock, Reply, User } from "lucide-react";
+import { Button, cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
+import { Bot, ChartNoAxesGantt, ChevronRight, ExternalLink, Hash, Lock, Reply, User } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import {
   AGENT_CONNECTION_CHAT_SCOPE_LABEL,
@@ -131,12 +131,30 @@ export const AgentConnectionChatStateCell = ({ summary, note }: { summary: Agent
 );
 
 /** The numbers of a conversation in one line: read, answers, files. */
+/**
+ * "3 read · 2 rounds · 1 read along": the messages read are the rounds people started plus those read along, so the
+ * numbers add up (an older row without the split: its stored count of read messages).
+ */
+export const agentConnectionChatReadCountsOf = (
+  summary: Pick<AgentConnectionChatConversationSummary, "messagesRead" | "roundCount" | "readAlongCount">,
+  t: (key: string, options?: { context?: string; count?: number; replacements?: Record<string, string | number> }) => string,
+): string => {
+  const roundCount = summary.roundCount ?? 0;
+  const readAlongCount = summary.readAlongCount ?? 0;
+  if (roundCount + readAlongCount === 0) return t("%count% read", { context: "agent-connection-chat", replacements: { count: summary.messagesRead ?? 0 } });
+  return [
+    t("%count% read", { context: "agent-connection-chat", replacements: { count: roundCount + readAlongCount } }),
+    t("{count, plural, one {# round} other {# rounds}}", { context: "agent-connection-chat-counts", count: roundCount }),
+    t("%count% read along", { context: "agent-connection-chat-counts", replacements: { count: readAlongCount } }),
+  ].join(" · ");
+};
+
 export const AgentConnectionChatCounts = ({ summary }: { summary: AgentConnectionChatConversationSummary }) => {
   const { t } = useTranslate();
   const files = summary.filesTaken ?? 0;
   return (
     <span className="text-sm text-muted-foreground">
-      {t("%count% read", { context: "agent-connection-chat", replacements: { count: summary.messagesRead ?? 0 } })} ·{" "}
+      {agentConnectionChatReadCountsOf(summary, t)} ·{" "}
       <span className="font-semibold text-foreground">{(summary.answersPosted ?? 0) === 1 ? t("1 answer", { context: "agent-connection-chat" }) : t("%count% answers", { context: "agent-connection-chat", replacements: { count: summary.answersPosted ?? 0 } })}</span>
       {files > 0 && <> · {files === 1 ? t("1 file", { context: "agent-connection-chat" }) : t("%count% files", { context: "agent-connection-chat", replacements: { count: files } })}</>}
     </span>
@@ -152,6 +170,8 @@ export interface AgentConnectionChatConversationsTableProps {
   onOpenConversation: (summary: AgentConnectionChatConversationSummary) => void;
   /** A model's name in words. */
   describeModelName?: (modelName: string) => string | null;
+  /** The address of the Slack workspace (from the list's read): "Open in Slack" opens the channel there; null: no such link. */
+  workspaceUrl?: string | null;
   "aria-label": string;
 }
 
@@ -160,9 +180,10 @@ export interface AgentConnectionChatConversationsTableProps {
  * person, the numbers, the state with its line, the model, the last activity, and "Open in Slack" / "Open
  * conversation". A row opens its conversation.
  */
-export const AgentConnectionChatConversationsTable = ({ conversations, showChannel = true, stateNoteOf, onOpenConversation, describeModelName, "aria-label": ariaLabel }: AgentConnectionChatConversationsTableProps) => {
+export const AgentConnectionChatConversationsTable = ({ conversations, showChannel = true, stateNoteOf, onOpenConversation, describeModelName, workspaceUrl = null, "aria-label": ariaLabel }: AgentConnectionChatConversationsTableProps) => {
   const { t } = useTranslate();
-  const { texts } = useAgentConnectionsContext();
+  const { texts, chat } = useAgentConnectionsContext();
+  const Link = useLinkComponent();
   const { moment } = useAgentConnectionChatTimeFormat();
   const titleOf = (summary: AgentConnectionChatConversationSummary, scope: AgentConnectionChatScope) =>
     summary.title ?? (scope === "DIRECT" ? t("Direct message", { context: "agent-connection-chat" }) : t("Conversation with %agentName%", { context: "agent-connection-chat", replacements: { agentName: texts.agentName } }));
@@ -240,10 +261,24 @@ export const AgentConnectionChatConversationsTable = ({ conversations, showChann
                 <TableCell className="text-sm whitespace-nowrap text-muted-foreground">{moment(summary.lastInboundAt ?? summary.lastAgentActivityAt ?? summary.openedAt)}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">
                   <span className="inline-flex gap-1">
-                    {scope !== "DIRECT" && (
+                    {(() => {
+                      const analysisHref = summary.aiConversationId ? (chat.buildConversationHref?.(summary.aiConversationId) ?? null) : null;
+                      return analysisHref !== null ? (
+                        <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={analysisHref} data-testid="agent-connection-chat-analysis" aria-label={t("Analysis", { context: "agent-connection-chat" })}>
+                              <ChartNoAxesGantt aria-hidden />
+                              {/* the word from wide screens on; the table keeps its columns at desktop width */}
+                              <span className="hidden 2xl:inline">{t("Analysis", { context: "agent-connection-chat" })}</span>
+                            </Link>
+                          </Button>
+                        </span>
+                      ) : null;
+                    })()}
+                    {scope !== "DIRECT" && agentConnectionSlackChannelHref(workspaceUrl, summary.channelId) !== null && (
                       <Button asChild variant="ghost" size="icon-sm">
                         <a
-                          href={agentConnectionSlackChannelHref(summary.channelId)}
+                          href={agentConnectionSlackChannelHref(workspaceUrl, summary.channelId) ?? undefined}
                           target="_blank"
                           rel="noreferrer noopener"
                           aria-label={t("Open in Slack", { context: "agent-connection-chat" })}

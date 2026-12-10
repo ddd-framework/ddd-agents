@@ -25,4 +25,8 @@ class AdminAgentConnectionChatConversationsGetResponseDto extends RestResponseDt
      */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $schemaMissingNote = null;
+
+    /** @var string|null The address of the Slack workspace (`https://<workspace>.slack.com/`) the channel links open in; null when not known */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?string $workspaceUrl = null;
 }

@@ -283,6 +283,8 @@ class AgentConversationTraceService extends Service
             }
         }
         $decisionRecords = $options->isDebug() ? $this->findDecisionRecords($conversation) : new AgentDecisionRecords();
+        // the one count of the conversation's files, by step: the steps, the round summary and the tabs read the same
+        $fileCountsByStepId = $options->isResultOnly() ? [] : $this->findFileCountsByStepId($conversation, $messages);
 
         $turnEventGroups = $this->groupTurnEventsByTurnPosition($turnEvents, $turnMessageGroups, $firstTurnPosition, $lastTurnPosition);
         for ($turnPosition = $firstTurnPosition; $turnPosition <= $lastTurnPosition; $turnPosition++) {
@@ -308,6 +310,9 @@ class AgentConversationTraceService extends Service
             $runningLoadedCapabilities = $agentTraceTurnBuild->runningLoadedCapabilities;
             $this->applyQueuedOwnerMessages($agentTurnTrace, $conversation, $turnPosition, $turnMessageGroups->getTurnMessages($turnPosition), $queuedOwnerMessageFacts, $messages);
             $agentTurnTrace->isRunning = $agentTurnTraces->isRunLive && $turnPosition === $turnMessageGroups->count() - 1;
+            if (!$options->isResultOnly()) {
+                $this->applyFileCounts($agentTurnTrace, $fileCountsByStepId);
+            }
             // the round's summary and its notable issues, from the steps before any filter or reduction
             $this->getTurnSummaryService()->applySummary($agentTurnTrace);
             // never at RESULT: which turns the filter keeps would tell a reader of the answers which records the run changed
@@ -321,6 +326,46 @@ class AgentConversationTraceService extends Service
         }
         $this->applyRoundFacts($conversation, $agentTurnTraces, $options);
         return $agentTurnTraces;
+    }
+
+    /**
+     * The files of each tool-call step by the one count of the conversation (each file once, at the first step that
+     * stored or named it), and the round's sum of them. A tool-call step without files counts 0.
+     *
+     * @param array<string, int> $fileCountsByStepId
+     */
+    protected function applyFileCounts(AgentTurnTrace $agentTurnTrace, array $fileCountsByStepId): void
+    {
+        $roundFileCount = 0;
+        foreach ($agentTurnTrace->steps->getElements() as $agentTraceStep) {
+            if ($agentTraceStep->kind !== AgentTraceStep::KIND_TOOL_CALL) {
+                continue;
+            }
+            $agentTraceStep->fileCount = $fileCountsByStepId[(string)$agentTraceStep->stepId] ?? 0;
+            $roundFileCount += $agentTraceStep->fileCount;
+        }
+        $agentTurnTrace->fileCount = $roundFileCount;
+    }
+
+    /**
+     * The file count by step id of the whole conversation ({@see AgentConversationWorkspaceService::countFilesByStepId()}):
+     * one read of the conversation's file changes per trace.
+     *
+     * @return array<string, int>
+     */
+    protected function findFileCountsByStepId(AIConversation $conversation, AIConversationMessages $messages): array
+    {
+        /** @var AgentConversationWorkspaceService $agentConversationWorkspaceService */
+        $agentConversationWorkspaceService = DDDService::instance()->getService(AgentConversationWorkspaceService::class);
+        return $agentConversationWorkspaceService->countFilesByStepIdOfFileChanges($this->findFileChangesOfConversation($conversation), $messages);
+    }
+
+    /** Every file change of the conversation (the one count of its files) */
+    protected function findFileChangesOfConversation(AIConversation $conversation): AIConversationFileChanges
+    {
+        /** @var AIConversationFileChangesService $aIConversationFileChangesService */
+        $aIConversationFileChangesService = DDDService::instance()->getService(AIConversationFileChangesService::class);
+        return $aIConversationFileChangesService->findOfConversation($conversation);
     }
 
     /**
@@ -343,6 +388,11 @@ class AgentConversationTraceService extends Service
                 $agentTurnTrace->summary->originAuthorName = $agentTraceChatOrigin->authorName;
                 $agentTurnTrace->summary->originPlace = $agentTraceChatOrigin->place;
                 $agentTurnTrace->summary->originProvider = $agentTraceChatOrigin->provider;
+                $agentTurnTrace->summary->originText = $agentTraceChatOrigin->text;
+                $agentTurnTrace->summary->originLink = $agentTraceChatOrigin->link;
+                $agentTurnTrace->summary->isOriginLinkHidden = $agentTraceChatOrigin->isLinkHidden;
+                $agentTurnTrace->summary->originThreadMessageId = $agentTraceChatOrigin->threadMessageId;
+                $agentTurnTrace->summary->readAlongAfter = $agentTraceChatOrigin->readAlongAfter;
             }
         }
         if ($options->isResultOnly()) {
@@ -1641,13 +1691,15 @@ class AgentConversationTraceService extends Service
     }
 
     /**
-     * The foreground facts of a call of a background-job tool: how long
+     * The foreground facts of a call of a background-job tool, or of a call that announced a job through a phase (a
+     * page capture): how long
      * the call held the turn (its duration; for a detached call the time until it detached; the foreground phases it
      * reported when longer) against the detach window. A call of any other tool keeps both null.
      */
     protected function applyForegroundFacts(AgentTraceStep $agentTraceStep, ToolCall $toolCall, string $toolName): void
     {
-        if ($toolName === '' || !MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolRunsAsBackgroundJob::class)) {
+        $announcesBackgroundJob = $toolCall->outcome?->announcesBackgroundJob() ?? false;
+        if ($toolName === '' || (!$announcesBackgroundJob && !MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolRunsAsBackgroundJob::class))) {
             return;
         }
         $agentTraceStep->runsAsBackgroundJobTool = true;

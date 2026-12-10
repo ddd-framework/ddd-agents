@@ -348,7 +348,9 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
   const sandboxHrefOf = (path: string, fileChangeId: number | null | undefined): string | null =>
     conversationId === null ? null : (host?.buildSandboxHref?.(conversationId, fileChangeId != null ? { path, fileChangeId } : { path }) ?? null);
 
-  return (
+  // the host's line under the closed row (a run at its step), shown whether the row is open or not
+  const stepFooter = host?.renderStepFooter?.(step, viewMode) ?? null;
+  const row = (
     <ToolStepRow
       icon={host?.resolveToolIcon?.(step) ?? readTraceStepIcon(step)}
       state={state}
@@ -401,6 +403,15 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
         </>
       ) : null}
     </ToolStepRow>
+  );
+  if (stepFooter === null || stepFooter === false) return row;
+  return (
+    <>
+      {row}
+      <div className={styles.stepFooter} data-slot="trace-step-footer">
+        {stepFooter}
+      </div>
+    </>
   );
 };
 

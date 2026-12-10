@@ -3,7 +3,8 @@ import type { PageLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
 import { createContext, type ReactNode, useContext } from "react";
 import type { TraceDescribeMount, TraceFileChange, TraceHostBindings } from "../../chat/trace/trace-types";
 import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
-import type { ConversationTraceLevel } from "../../contract/conversation-trace";
+import type { ConversationTraceChatThread, ConversationTraceLevel } from "../../contract/conversation-trace";
+import type { AgentChatConversationHrefBuilder } from "./chat-links";
 import type { AgentInspectApi } from "./agent-inspect-api";
 import type { AgentInspectFileChange, AgentInspectStep } from "./agent-inspect-types";
 import type { AgentTraceFrameAttributes } from "./inspect-parts";
@@ -50,6 +51,13 @@ export interface AgentInspectFilePreviewOptions {
  */
 export type AgentInspectRenderFilePreview = (fileChange: AgentInspectFileChange, options?: AgentInspectFilePreviewOptions) => ReactNode;
 
+/**
+ * The host's thumbnail of a stored file, drawn to fill a tile of `pixelSize` (the tile clips it). `fallback` is what
+ * the tile shows without a picture (the file's type): the host shows it while the thumbnail loads or when the drive has
+ * none.
+ */
+export type AgentInspectRenderFileThumbnail = (fileChange: AgentInspectFileChange, pixelSize: number, fallback: ReactNode) => ReactNode;
+
 /** What the parts of the conversation detail share. */
 export interface AgentInspectScope {
   api: AgentInspectApi;
@@ -89,6 +97,11 @@ export interface AgentInspectScope {
   fileSelection: AgentInspectFileSelection;
   /** The host's preview of a changed file as it is stored; see `AgentInspectRenderFilePreview`. */
   renderFilePreview?: AgentInspectRenderFilePreview;
+  /**
+   * The host's small picture of a stored file (a thumbnail from its file storage), for the tiles of the workspace;
+   * asked only for a released file the reader may see. Null or absent: the tile shows the file's type.
+   */
+  renderFileThumbnail?: AgentInspectRenderFileThumbnail;
   /** The host's highlighter, for the source of a file rebuilt from a recorded change; without it the source stays plain. */
   loadCodeHighlighter?: CodeHighlighterLoader;
   /** The host's facts of the conversation's live workspace (state, usage, a link to its screen), above the sandbox tab. */
@@ -113,6 +126,12 @@ export interface AgentInspectScope {
    * Asked only for a file the reader may see in the drive.
    */
   buildDriveFileHref?: (file: AgentInspectDriveFileReference) => string | null;
+  /** Where the conversation runs in a chat channel (from the trace); null outside one. */
+  chatThread?: ConversationTraceChatThread | null;
+  /** The host's route of the conversation in its chat connection's view (the Slack page), at a round. */
+  buildChatConversationHref?: AgentChatConversationHrefBuilder;
+  /** One round alone, narrow (the round block of the chat view): no Debug, no tabs, no links into the tabs. */
+  isRoundOnly?: boolean;
 }
 
 /** The tabs a link of a round or a step opens with a filter. */

@@ -57,7 +57,14 @@ class AgentConnectionChatConversationSummary extends ValueObject
 
     public ?DateTime $endedAt = null;
 
+    /** @var int The messages the agent read in the conversation, as counted while it ran (older rows: more than {@see $roundCount} + {@see $readAlongCount}) */
     public int $messagesRead = 0;
+
+    /** @var int The rounds people started in the conversation (a burst of messages starts one round) */
+    public int $roundCount = 0;
+
+    /** @var int The messages the agent read along without answering them */
+    public int $readAlongCount = 0;
 
     public int $answersPosted = 0;
 

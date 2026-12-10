@@ -37,8 +37,11 @@ class AgentConnectionChatTurnTrace extends ValueObject
 
     public float $costInUSD = 0.0;
 
-    /** @var string|null The Slack link of the message that started it */
+    /** @var string|null The Slack link of the message that started it: in its workspace where the workspace is known, else the link Slack named */
     public ?string $permalink = null;
+
+    /** @var int|null The round of the agent conversation it is (the number the analysis shows); null when no round matches */
+    public ?int $turnNumber = null;
 
     /** @var int How many chat messages the turn took (a burst) */
     public int $messageCount = 0;

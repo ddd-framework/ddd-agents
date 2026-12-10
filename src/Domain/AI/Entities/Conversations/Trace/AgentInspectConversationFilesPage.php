@@ -20,7 +20,7 @@ class AgentInspectConversationFilesPage extends ValueObject
     /** @var int The files matching the filters (all pages) */
     public int $totalCount = 0;
 
-    /** @var int Every file of the conversation, without filters */
+    /** @var int Every file of the conversation, without filters (each file once): the head tile and the tab's counter */
     public int $allFileCount = 0;
 
     /** @var int The bytes of every file of the conversation */
@@ -38,6 +38,22 @@ class AgentInspectConversationFilesPage extends ValueObject
     /** @var int Files without a state for the reader ("nur Name und Quelle") */
     public int $withoutStateCount = 0;
 
+    /** @var int The bytes of the files matching the filters (a round's strip: the round's size) */
+    public int $matchingByteCount = 0;
+
+    /** @var int Released files among those matching the filters (for the reader) */
+    public int $matchingReleasedCount = 0;
+
+    /** @var int Files waiting for the scan among those matching the filters (for the reader) */
+    public int $matchingPendingScanCount = 0;
+
+    /** @var int Blocked or quarantined files among those matching the filters (for the reader) */
+    public int $matchingBlockedCount = 0;
+
+    /**
+     * @var AgentInspectRoundCounts The files per round, all filters but the round applied. A file counts once, in the
+     *      round of the first step that stored or named it: the same count as the round summary, its steps and the head
+     */
     public AgentInspectRoundCounts $roundCounts;
 
     public AgentInspectMissingFiles $missingFiles;

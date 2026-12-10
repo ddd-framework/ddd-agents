@@ -100,6 +100,13 @@ class AgentConversationWorkspaceService extends Service
             }
             if ($this->matchesFilters($conversationFile, $agentInspectConversationFilesQuery, true)) {
                 $matchingFiles[] = $conversationFile;
+                $agentInspectConversationFilesPage->matchingByteCount += (int)($conversationFile->file->sizeAfter ?? 0);
+                match (true) {
+                    $conversationFile->state === AgentConversationFileState::STATE_RELEASED => $agentInspectConversationFilesPage->matchingReleasedCount++,
+                    $conversationFile->state === AgentConversationFileState::STATE_PENDING_SCAN => $agentInspectConversationFilesPage->matchingPendingScanCount++,
+                    in_array($conversationFile->state, [AgentConversationFileState::STATE_BLOCKED, AgentConversationFileState::STATE_QUARANTINED], true) => $agentInspectConversationFilesPage->matchingBlockedCount++,
+                    default => null,
+                };
             }
         }
         $agentInspectConversationFilesPage->roundCounts = AgentInspectRoundCounts::ofCounts($countsByTurnNumber);
@@ -150,26 +157,35 @@ class AgentConversationWorkspaceService extends Service
      * @param AIConversationMessages $toolCallMessages the tool-call rows, keyed by id
      * @return AgentInspectConversationFile[]
      */
-    protected function buildConversationFiles(AIConversationFileChanges $fileChanges, AIConversationMessages $toolCallMessages, AgentConversationRounds $agentConversationRounds): array
+    protected function buildConversationFiles(AIConversationFileChanges $fileChanges, AIConversationMessages $toolCallMessages, ?AgentConversationRounds $agentConversationRounds): array
     {
         $conversationFiles = [];
-        $recordedReferenceKeys = [];
-        foreach ($fileChanges->getElements() as $fileChange) {
+        // one entry per file: a file changed twice (written, then edited; stored by a call, then by its job's check)
+        // stays at the first step that stored it and carries the facts of its newest change
+        $conversationFilesByReferenceKey = [];
+        foreach ($this->sortFileChangesOldestFirst($fileChanges) as $fileChange) {
             // a created folder is no file of the list: the folders show as groups ("by folder")
             if (($fileChange->changeType ?? null) === AIConversationFileChange::CHANGE_DIRECTORY_CREATED) {
+                continue;
+            }
+            $referenceKey = AgentConversationFileReference::buildReferenceKey($fileChange->mountName ?? null, (string)($fileChange->path ?? ''));
+            $knownConversationFile = $conversationFilesByReferenceKey[$referenceKey] ?? null;
+            if ($knownConversationFile !== null) {
+                $knownConversationFile->file = AgentTraceFileChange::fromFileChange($fileChange);
                 continue;
             }
             $conversationFile = new AgentInspectConversationFile();
             $conversationFile->origin = AgentInspectConversationFile::ORIGIN_FILE_CHANGE;
             $conversationFile->file = AgentTraceFileChange::fromFileChange($fileChange);
             $toolCallMessageId = $fileChange->aiConversationMessageId ?? null;
-            $conversationFile->turnNumber = $agentConversationRounds->findTurnNumberOfToolCallMessageId($toolCallMessageId);
+            $conversationFile->turnNumber = $agentConversationRounds?->findTurnNumberOfToolCallMessageId($toolCallMessageId);
             $toolCallMessage = $toolCallMessageId !== null ? $toolCallMessages->getByUniqueKey(AIConversationMessage::uniqueKeyStatic($toolCallMessageId)) : null;
             $conversationFile->stepId = $toolCallMessage !== null ? AgentTraceStep::buildStepIdOfMessage($toolCallMessage->id ?? null, $toolCallMessage->indexInConversation ?? null, AgentTraceStep::STEP_PART_CALL) : null;
             $conversationFile->folder = $this->buildFolder((string)($fileChange->path ?? ''));
-            $recordedReferenceKeys[AgentConversationFileReference::buildReferenceKey($fileChange->mountName ?? null, (string)($fileChange->path ?? ''))] = true;
+            $conversationFilesByReferenceKey[$referenceKey] = $conversationFile;
             $conversationFiles[] = $conversationFile;
         }
+        $recordedReferenceKeys = array_fill_keys(array_keys($conversationFilesByReferenceKey), true);
         foreach ($toolCallMessages->getElements() as $toolCallMessage) {
             $toolCallOutcome = $toolCallMessage->toolCall->outcome ?? null;
             if (!$toolCallOutcome instanceof ToolCallOutcome || $this->isPostOutcome($toolCallOutcome)) {
@@ -197,7 +213,7 @@ class AgentConversationWorkspaceService extends Service
                 if ($toolCallOutcome->target?->kind === ToolCallOutcomeTarget::KIND_URL) {
                     $conversationFile->file->sourceUrl = $toolCallOutcome->target->label;
                 }
-                $conversationFile->turnNumber = $agentConversationRounds->findTurnNumberOfToolCallMessageId(isset($toolCallMessage->id) ? (int)$toolCallMessage->id : null);
+                $conversationFile->turnNumber = $agentConversationRounds?->findTurnNumberOfToolCallMessageId(isset($toolCallMessage->id) ? (int)$toolCallMessage->id : null);
                 $conversationFile->stepId = AgentTraceStep::buildStepIdOfMessage($toolCallMessage->id ?? null, $toolCallMessage->indexInConversation ?? null, AgentTraceStep::STEP_PART_CALL);
                 $conversationFile->folder = $this->buildFolder($toolCallOutcomeFileReference->path);
                 $conversationFiles[] = $conversationFile;
@@ -207,6 +223,49 @@ class AgentConversationWorkspaceService extends Service
             => [$leftFile->turnNumber ?? PHP_INT_MAX, (int)($leftFile->file->aiConversationMessageId ?? 0), (string)$leftFile->file->path]
             <=> [$rightFile->turnNumber ?? PHP_INT_MAX, (int)($rightFile->file->aiConversationMessageId ?? 0), (string)$rightFile->file->path]);
         return $conversationFiles;
+    }
+
+    /**
+     * The file changes oldest first (by their call's row, then by id): the first step that stored a file keeps it.
+     *
+     * @return AIConversationFileChange[]
+     */
+    protected function sortFileChangesOldestFirst(AIConversationFileChanges $fileChanges): array
+    {
+        $sortedFileChanges = $fileChanges->getElements();
+        usort($sortedFileChanges, static fn (AIConversationFileChange $leftFileChange, AIConversationFileChange $rightFileChange): int
+            => [(int)($leftFileChange->aiConversationMessageId ?? PHP_INT_MAX), (int)($leftFileChange->id ?? 0)]
+            <=> [(int)($rightFileChange->aiConversationMessageId ?? PHP_INT_MAX), (int)($rightFileChange->id ?? 0)]);
+        return $sortedFileChanges;
+    }
+
+    /**
+     * The one count of a conversation's files, by step: how many files each step stored or named first (each file
+     * once, at its first step, as the tab lists it). The round summary, the line of a steps block, the head tile and the
+     * tab's counter all read it, so the steps add up to the round and the rounds to the conversation.
+     *
+     * @param AIConversationMessages $messages the conversation's rows (the trace's read); its tool-call rows are used
+     * @return array<string, int> the file count by step id; a step without files is absent
+     */
+    public function countFilesByStepId(AIConversation $conversation, AIConversationMessages $messages): array
+    {
+        return $this->countFilesByStepIdOfFileChanges($this->findFileChangesOfConversation($conversation), $messages);
+    }
+
+    /**
+     * {@see countFilesByStepId()} over file changes already read. Pure.
+     *
+     * @return array<string, int>
+     */
+    public function countFilesByStepIdOfFileChanges(AIConversationFileChanges $fileChanges, AIConversationMessages $messages): array
+    {
+        $fileCountsByStepId = [];
+        foreach ($this->buildConversationFiles($fileChanges, $this->collectToolCallMessages($messages), null) as $conversationFile) {
+            if ($conversationFile->stepId !== null) {
+                $fileCountsByStepId[$conversationFile->stepId] = ($fileCountsByStepId[$conversationFile->stepId] ?? 0) + 1;
+            }
+        }
+        return $fileCountsByStepId;
     }
 
     /**
@@ -368,9 +427,11 @@ class AgentConversationWorkspaceService extends Service
     // ---- the tab "Hintergrund-Jobs" ----
 
     /**
-     * Every run of a background-job tool of the conversation, newest first: a detached call with its
-     * job, a call that ended in its step without one ("lief im Schritt"), and a job of the tree without a row in this
-     * conversation (a sub-agent's). `$turnNumber` filters the runs; the counts per round count every run.
+     * Every run of the conversation, newest first: a call of a background-job tool or a call that announced a job
+     * ({@see ToolCallOutcome::announcesBackgroundJob()}), detached with its job or ended in its step ("lief im Schritt"),
+     * a call a job of the tree names as its start, and a job of the tree without a row in this conversation (a
+     * sub-agent's). Each run says whether it counts ({@see AgentInspectRun::countsAsRun()}); the counts per round and
+     * the conversation's count are those of the counted runs. `$turnNumber` filters the list, not the counts.
      */
     public function findRuns(AIConversation $conversation, AgentBackgroundJobs $backgroundJobsOfRoot, ?int $turnNumber): AgentInspectRunsPage
     {
@@ -378,29 +439,43 @@ class AgentConversationWorkspaceService extends Service
         $agentConversationRounds = $this->getTraceService()->buildRoundsOfMessages($messages, $conversation);
         $toolCallMessages = $this->collectToolCallMessages($messages);
         $jobsById = [];
+        $jobsByToolCallMessageId = [];
         foreach ($backgroundJobsOfRoot->getElements() as $agentBackgroundJob) {
-            if (isset($agentBackgroundJob->id)) {
-                $jobsById[(int)$agentBackgroundJob->id] = $agentBackgroundJob;
+            if (!isset($agentBackgroundJob->id)) {
+                continue;
+            }
+            $jobsById[(int)$agentBackgroundJob->id] = $agentBackgroundJob;
+            if (($agentBackgroundJob->toolCallMessageId ?? null) !== null) {
+                $jobsByToolCallMessageId[(int)$agentBackgroundJob->toolCallMessageId] ??= $agentBackgroundJob;
             }
         }
-        $fileCountsByMessageId = [];
+        $fileCountsByStepId = [];
         $fileCountsByJobId = [];
-        foreach ($this->findFileChangesOfConversation($conversation)->getElements() as $fileChange) {
-            if (($fileChange->agentBackgroundJobId ?? null) !== null) {
-                $fileCountsByJobId[(int)$fileChange->agentBackgroundJobId] = ($fileCountsByJobId[(int)$fileChange->agentBackgroundJobId] ?? 0) + 1;
+        foreach ($this->buildConversationFiles($this->findFileChangesOfConversation($conversation), $toolCallMessages, null) as $conversationFile) {
+            if ($conversationFile->stepId !== null) {
+                $fileCountsByStepId[$conversationFile->stepId] = ($fileCountsByStepId[$conversationFile->stepId] ?? 0) + 1;
             }
-            if (($fileChange->aiConversationMessageId ?? null) !== null) {
-                $fileCountsByMessageId[(int)$fileChange->aiConversationMessageId] = ($fileCountsByMessageId[(int)$fileChange->aiConversationMessageId] ?? 0) + 1;
+            if (($conversationFile->file->agentBackgroundJobId ?? null) !== null) {
+                $fileCountsByJobId[(int)$conversationFile->file->agentBackgroundJobId] = ($fileCountsByJobId[(int)$conversationFile->file->agentBackgroundJobId] ?? 0) + 1;
             }
         }
         $detachWindowMs = $this->getDetachWindowMs();
         $runs = [];
         $listedJobIds = [];
         foreach ($toolCallMessages->getElements() as $toolCallMessage) {
-            $toolCallMessageId = $toolCallMessage->id;
+            $toolCallMessageId = (int)$toolCallMessage->id;
             $toolCall = $toolCallMessage->toolCall;
             $toolName = (string)($toolCall->name ?? '');
-            if ($toolName === '' || ($toolCall->isBackgroundJobResult ?? false) || !MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolRunsAsBackgroundJob::class)) {
+            if ($toolName === '' || ($toolCall->isBackgroundJobResult ?? false)) {
+                continue;
+            }
+            $agentBackgroundJob = ($toolCall->backgroundJobId ?? null) !== null ? ($jobsById[(int)$toolCall->backgroundJobId] ?? null) : null;
+            $agentBackgroundJob ??= $jobsByToolCallMessageId[$toolCallMessageId] ?? null;
+            $toolCallOutcome = $toolCall->outcome ?? null;
+            $isRun = $agentBackgroundJob !== null
+                || ($toolCallOutcome instanceof ToolCallOutcome && $toolCallOutcome->announcesBackgroundJob())
+                || MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolRunsAsBackgroundJob::class);
+            if (!$isRun) {
                 continue;
             }
             $agentInspectRun = new AgentInspectRun();
@@ -408,27 +483,24 @@ class AgentConversationWorkspaceService extends Service
             $agentInspectRun->toolName = $toolName;
             $agentInspectRun->turnNumber = $agentConversationRounds->findTurnNumberOfToolCallMessageId($toolCallMessageId);
             $agentInspectRun->stepId = AgentTraceStep::buildStepIdOfMessage($toolCallMessageId, $toolCallMessage->indexInConversation ?? null, AgentTraceStep::STEP_PART_CALL);
-            $agentInspectRun->outcome = $toolCall->outcome ?? null;
+            $agentInspectRun->outcome = $toolCallOutcome instanceof ToolCallOutcome ? $toolCallOutcome : null;
             $agentInspectRun->startedAt = $toolCallMessage->getCreatedTime();
-            $agentInspectRun->foregroundMs = ($toolCall->durationSeconds ?? null) !== null ? (int)round((float)$toolCall->durationSeconds * 1000) : null;
+            $durationMs = ($toolCall->durationSeconds ?? null) !== null ? (int)round((float)$toolCall->durationSeconds * 1000) : null;
+            $phaseForegroundMs = $agentInspectRun->outcome?->findForegroundMs();
+            $agentInspectRun->foregroundMs = $durationMs !== null || $phaseForegroundMs !== null ? max($durationMs ?? 0, $phaseForegroundMs ?? 0) : null;
             $agentInspectRun->detachWindowMs = $detachWindowMs;
-            $agentBackgroundJob = ($toolCall->backgroundJobId ?? null) !== null ? ($jobsById[(int)$toolCall->backgroundJobId] ?? null) : null;
+            $agentInspectRun->fileCount = $fileCountsByStepId[$agentInspectRun->stepId] ?? 0;
             if ($agentBackgroundJob !== null) {
                 $agentInspectRun->kind = AgentInspectRun::KIND_JOB;
                 $this->applyJob($agentInspectRun, $agentBackgroundJob);
                 $listedJobIds[(int)$agentBackgroundJob->id] = true;
-                $agentInspectRun->fileCount = $fileCountsByJobId[(int)$agentBackgroundJob->id] ?? 0;
             } else {
                 $agentInspectRun->kind = AgentInspectRun::KIND_IN_STEP;
                 $agentInspectRun->state = $toolCall->status ?? null;
-                $agentInspectRun->durationMs = $agentInspectRun->foregroundMs;
+                $agentInspectRun->durationMs = $durationMs;
                 $agentInspectRun->endedAt = $agentInspectRun->startedAt !== null && $agentInspectRun->durationMs !== null
                     ? (clone $agentInspectRun->startedAt)->modify('+' . (int)round($agentInspectRun->durationMs / 1000) . ' seconds')
                     : null;
-            }
-            $agentInspectRun->fileCount += $fileCountsByMessageId[$toolCallMessageId] ?? 0;
-            if ($agentInspectRun->fileCount === 0) {
-                $agentInspectRun->fileCount = ($agentInspectRun->outcome?->fileReferences?->count() ?? 0) + ($agentInspectRun->outcome?->omittedFileReferenceCount ?? 0);
             }
             $runs[] = $agentInspectRun;
         }
@@ -450,8 +522,21 @@ class AgentConversationWorkspaceService extends Service
         $countsByTurnNumber = [];
         $agentInspectRunsPage = new AgentInspectRunsPage();
         foreach ($runs as $agentInspectRun) {
-            if ($agentInspectRun->turnNumber !== null) {
-                $countsByTurnNumber[$agentInspectRun->turnNumber] = ($countsByTurnNumber[$agentInspectRun->turnNumber] ?? 0) + 1;
+            $agentInspectRun->isCounted = AgentInspectRun::countsAsRun(
+                $agentInspectRun->kind === AgentInspectRun::KIND_JOB,
+                $agentInspectRun->fileCount,
+                $agentInspectRun->outcome,
+                in_array($agentInspectRun->state, [AIConversationMessage::STATUS_FAILED, AgentBackgroundJob::STATE_FAILED], true),
+                $agentInspectRun->foregroundMs !== null && $agentInspectRun->foregroundMs > $detachWindowMs
+            );
+            if ($agentInspectRun->isCounted) {
+                $agentInspectRunsPage->countedRunCount++;
+                if ($agentInspectRun->turnNumber !== null) {
+                    $countsByTurnNumber[$agentInspectRun->turnNumber] = ($countsByTurnNumber[$agentInspectRun->turnNumber] ?? 0) + 1;
+                }
+            }
+            if ($this->isRunRunning($agentInspectRun)) {
+                $agentInspectRunsPage->hasRunningRun = true;
             }
             if ($turnNumber === null || $agentInspectRun->turnNumber === $turnNumber) {
                 $agentInspectRunsPage->runs->add($agentInspectRun);
@@ -459,6 +544,15 @@ class AgentConversationWorkspaceService extends Service
         }
         $agentInspectRunsPage->roundCounts = AgentInspectRoundCounts::ofCounts($countsByTurnNumber);
         return $agentInspectRunsPage;
+    }
+
+    /** A run still runs: its job runs, or its call has not ended */
+    protected function isRunRunning(AgentInspectRun $agentInspectRun): bool
+    {
+        if ($agentInspectRun->backgroundJob !== null) {
+            return ($agentInspectRun->backgroundJob->state ?? null) === AgentBackgroundJob::STATE_RUNNING;
+        }
+        return in_array($agentInspectRun->state, [AIConversationMessage::STATUS_RUNNING, AIConversationMessage::STATUS_PENDING], true);
     }
 
     protected function applyJob(AgentInspectRun $agentInspectRun, AgentBackgroundJob $agentBackgroundJob): void

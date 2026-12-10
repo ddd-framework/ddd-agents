@@ -26,6 +26,21 @@ class AgentTraceChatOrigin extends ValueObject
     /** @var string|null The provider of the chat connection (for example `SLACK`) */
     public ?string $provider = null;
 
+    /** @var string|null The request in its author's own words (the chat message) */
+    public ?string $text = null;
+
+    /** @var string|null The request's message in the channel; null for a reader who is no member of the channel */
+    public ?string $link = null;
+
+    /** @var bool The channel has the message, the reader is no member: the link is kept back */
+    public bool $isLinkHidden = false;
+
+    /** @var int|null The stored chat message of the request */
+    public ?int $threadMessageId = null;
+
+    /** What the agent read along after the round, up to the next one */
+    public ?AgentTraceChatReadAlong $readAlongAfter = null;
+
     public static function of(int $turnNumber, ?string $authorName, ?string $place, ?string $provider): static
     {
         $agentTraceChatOrigin = new static();

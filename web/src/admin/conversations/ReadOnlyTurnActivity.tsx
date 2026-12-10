@@ -9,6 +9,7 @@ import { useConversationActivity } from "../../chat/controller/use-conversation-
 import { formatTraceClock, readTraceMoment } from "../../chat/trace/trace-format";
 import { useTraceNow } from "../../chat/trace/trace-parts";
 import type { ConversationBackgroundJob } from "../../contract/conversation";
+import { describeBackgroundJob } from "./background-job-words";
 import { LiveDot } from "./inspect-parts";
 
 export interface ReadOnlyTurnActivityProps {
@@ -49,8 +50,10 @@ const BackgroundJobLine = ({ backgroundJob, now }: { backgroundJob: Conversation
     <li className="flex min-w-0 items-start gap-2" data-testid="agent-read-only-activity-job">
       <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" aria-hidden />
       <span className="min-w-0 flex-1 break-words">
-        {/* the job by its label, never by its number (as the owner's running-job line) */}
-        <span className="font-semibold">{backgroundJob.label || t("Background job", { context: "agent-background-jobs" })}</span>
+        {/* the job by its kind in the reader's language, never by its number; the stored label is the provider's text */}
+        <span className="font-semibold" title={backgroundJob.label || undefined}>
+          {describeBackgroundJob({ kind: backgroundJob.kind, toolName: null, label: backgroundJob.label }, (text, options) => t(text, options))}
+        </span>
         <span className="text-muted-foreground">
           {time !== null ? ` · ${time}` : ""}
           {backgroundJob.liveStatus === "WAITING_FOR_HOST" ? ` · ${t("waits for the host", { context: "agent-read-only-activity" })}` : ""}

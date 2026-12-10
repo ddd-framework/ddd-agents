@@ -2,10 +2,11 @@ import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusBadge } from "@mgamadeus/ddd-admin-ui/list";
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, cn, SegmentedControl, useLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
-import { Check, Clock, ExternalLink, FileText, Hash, History, Image as ImageIcon, ListTree, Reply, Settings2, User } from "lucide-react";
+import { ChartNoAxesGantt, Check, Clock, ExternalLink, FileText, Hash, History, Image as ImageIcon, ListTree, Lock, Reply, Settings2, User } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminConversationTranscriptMessage as ConversationTranscriptMessage, AdminConversationTranscriptScope as ConversationTranscriptScope } from "../conversations/lazy-transcript";
 import { createReadOnlyConversationClient } from "../../chat/transcript/read-only-conversation-client";
+import { buildAgentInspectRoundHref } from "../conversations/chat-links";
 import { LiveDot } from "../conversations/inspect-parts";
 import { useInspectLiveSignal } from "../conversations/use-inspect-live-signal";
 import { isAgentConnectionChatAnswerFoldedIntoCard } from "./agent-connection-chat-read-client";
@@ -33,7 +34,6 @@ import {
   agentConnectionChatScopeOf,
   agentConnectionChatSilentReadsOf,
   agentConnectionChatToolCountsOf,
-  agentConnectionSlackChannelHref,
   buildAgentConnectionChatTranscript,
   isAgentConnectionChatMessageShown,
   safeAgentConnectionChatHref,
@@ -50,7 +50,15 @@ import type {
   AgentConnectionSummary,
 } from "./agent-connections-types";
 import { AGENT_CONNECTION_CHAT_LIST_LIMIT, AGENT_CONNECTION_CHAT_POLLING_MS } from "./AgentConnectionChatConversationsTab";
-import { AgentConnectionChatAgentAvatar, AgentConnectionChatChannelChip, AgentConnectionChatPeople, AgentConnectionChatPersonDisc, useAgentConnectionChatTimeFormat } from "./AgentConnectionChatParts";
+import { AgentConnectionChatAgentAvatar, AgentConnectionChatChannelChip, AgentConnectionChatPeople, AgentConnectionChatPersonDisc, agentConnectionChatReadCountsOf, useAgentConnectionChatTimeFormat } from "./AgentConnectionChatParts";
+
+/** The round of the selected message; null without one. */
+const selectedEntryTurnNumber = (entries: readonly AgentConnectionChatTranscriptEntry[], selectedPosition: number | null): number | null =>
+  selectedPosition === null ? null : (entries.find((entry) => entry.position === selectedPosition)?.turn?.turnNumber ?? null);
+
+/** The agent's last post of its turn: the answer under which the round's links stand. */
+const isLastPostOfTurn = (entries: readonly AgentConnectionChatTranscriptEntry[], postEntry: AgentConnectionChatTranscriptEntry): boolean =>
+  !entries.some((entry) => entry.position > postEntry.position && entry.turn === postEntry.turn && entry.message.marker === "AGENT_POST");
 
 /** Stands in for the detail of an api object without it. */
 const NO_CONVERSATION_QUERY: NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationQuery"]> = () => ({ isLoading: false, isFetching: false, isSuccess: false, isError: false, refetch: () => undefined });
@@ -218,8 +226,11 @@ const Trace = ({ id, entry, entries, summary }: TraceProps) => {
 export interface AgentConnectionChatConversationViewProps {
   connection: AgentConnectionSummary;
   conversationId: number;
-  /** Opens another conversation (a thread that became one of its own). */
+  /** Opens another conversation (a thread that became one of its own, another person's conversation of the thread). */
   onOpenConversation: (conversationId: number) => void;
+  /** The round shown in "Follow it" when the host keeps it (the URL, `round`); with it pass `onTurnNumberChange`. */
+  turnNumber?: number | null;
+  onTurnNumberChange?: (turnNumber: number | null) => void;
 }
 
 /**
@@ -231,7 +242,7 @@ export interface AgentConnectionChatConversationViewProps {
  * message (its turn: trigger, decision, rights, models, duration, cost, tools, what was read without answering, links
  * to the message and the whole run). The text of another person's direct message is hidden by the server.
  */
-export const AgentConnectionChatConversationView = ({ connection, conversationId, onOpenConversation }: AgentConnectionChatConversationViewProps) => {
+export const AgentConnectionChatConversationView = ({ connection, conversationId, onOpenConversation, turnNumber: hostTurnNumber, onTurnNumberChange }: AgentConnectionChatConversationViewProps) => {
   const { t } = useTranslate();
   const { api, texts, chat, sharedAgentSpaceId } = useAgentConnectionsContext();
   const { time, moment } = useAgentConnectionChatTimeFormat();
@@ -251,6 +262,9 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
   const address = summary !== null ? findAgentConnectionAddressOf(wireElementsOf(detail?.addresses), summary.channelId) : null;
   const [filter, setFilter] = useState<AgentConnectionChatTranscriptFilter>("all");
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
+  const [ownTurnNumber, setOwnTurnNumber] = useState<number | null>(null);
+  const requestedTurnNumber = hostTurnNumber !== undefined ? hostTurnNumber : ownTurnNumber;
+  const Link = useLinkComponent();
   const agentName = texts.agentName;
   const traceId = `agent-connection-chat-trace-${conversationId}`;
 
@@ -285,9 +299,10 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
   // the newest message that started a turn is selected until the reader picks another
   useEffect(() => {
     if (selectedPosition !== null && selectedPosition < entries.length) return;
-    const newestTrigger = [...entries].reverse().find((entry) => entry.message.triggersTurn === true) ?? entries[entries.length - 1];
+    const requestedTrigger = requestedTurnNumber !== null ? entries.find((entry) => entry.turn?.turnNumber === requestedTurnNumber && entry.message.triggersTurn === true) : undefined;
+    const newestTrigger = requestedTrigger ?? [...entries].reverse().find((entry) => entry.message.triggersTurn === true) ?? entries[entries.length - 1];
     if (newestTrigger !== undefined) setSelectedPosition(newestTrigger.position);
-  }, [entries, selectedPosition]);
+  }, [entries, selectedPosition, requestedTurnNumber]);
   useEffect(() => setSelectedPosition(null), [conversationId]);
 
   const people = useMemo(() => [...new Set(messages.map((message) => message.authorName).filter((name): name is string => typeof name === "string" && name !== ""))], [messages]);
@@ -307,7 +322,25 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
   const lastSwitch = [...entries].reverse().find((entry) => entry.modelSwitch !== null) ?? null;
   const switchedAt = lastSwitch !== null ? agentConnectionChatDateOf(lastSwitch.message.postedAt) : null;
   const spaceName = summary.agentSpaceId != null ? (summary.agentSpaceId === sharedAgentSpaceId ? texts.sharedAgentSpaceName : t("Space #%id%", { replacements: { id: summary.agentSpaceId } })) : null;
-  const slackHref = safeAgentConnectionChatHref(firstMessage?.permalink) ?? (scope !== "DIRECT" ? agentConnectionSlackChannelHref(summary.channelId) : null);
+  // the conversation in its workspace, for a member of the channel only (the server keeps it back from the others)
+  const slackHref = safeAgentConnectionChatHref(query.data?.link);
+  const isSlackLinkHidden = query.data?.isLinkHidden === true;
+  const analysisHref = aiConversationId !== null ? (chat.buildConversationHref?.(aiConversationId) ?? null) : null;
+  const watchedUntil = agentConnectionChatDateOf(query.data?.watchedUntil ?? null) ?? cooldownEnd;
+  const peerConversations = wireElementsOf(query.data?.peerConversations);
+  const roundTotal = turns.reduce((highest, turn) => Math.max(highest, turn.turnNumber ?? 0), 0);
+  const selectedTurnNumber = requestedTurnNumber ?? selectedEntryTurnNumber(entries, selectedPosition);
+  const roundTrace =
+    chat.renderRoundTrace && aiConversationId !== null && selectedTurnNumber !== null ? chat.renderRoundTrace({ aiConversationId, turnNumber: selectedTurnNumber }) : null;
+  const followRound = (turnNumber: number) => {
+    const trigger = entries.find((entry) => entry.turn?.turnNumber === turnNumber && entry.message.triggersTurn === true);
+    if (trigger !== undefined) setSelectedPosition(trigger.position);
+    setOwnTurnNumber(turnNumber);
+    onTurnNumberChange?.(turnNumber);
+    if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023px)").matches) {
+      window.requestAnimationFrame(() => document.getElementById(traceId)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  };
   const title = summary.title ?? (scope === "DIRECT" ? t("Direct message", { context: "agent-connection-chat" }) : t("Conversation with %agentName%", { context: "agent-connection-chat", replacements: { agentName } }));
   const selected = entries.find((entry) => entry.position === selectedPosition) ?? null;
   const shownEntries = entries.filter(
@@ -344,6 +377,9 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
   // below lg the trace stands under the transcript: a picked message brings it into view
   const selectMessage = (position: number) => {
     setSelectedPosition(position);
+    const turnNumberOfMessage = entries.find((entry) => entry.position === position)?.turn?.turnNumber ?? null;
+    setOwnTurnNumber(turnNumberOfMessage);
+    onTurnNumberChange?.(turnNumberOfMessage);
     if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023px)").matches) {
       window.requestAnimationFrame(() => document.getElementById(traceId)?.scrollIntoView({ behavior: "smooth", block: "start" }));
     }
@@ -375,6 +411,24 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
         onSelect={() => selectMessage(entry.position)}
       />,
     );
+    const answeredTurnNumber = entry.message.marker === "AGENT_POST" ? (entry.turn?.turnNumber ?? null) : null;
+    if (answeredTurnNumber !== null && isLastPostOfTurn(entries, entry)) {
+      const roundAnalysisHref = buildAgentInspectRoundHref(analysisHref, answeredTurnNumber);
+      rows.push(
+        <div key={`round-links-${entry.position}`} className="flex flex-wrap items-center gap-2 pl-11 text-xs" data-testid="agent-connection-chat-round-links">
+          <button type="button" className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold text-primary-emphasis hover:border-primary" onClick={() => followRound(answeredTurnNumber)}>
+            <ListTree aria-hidden className="size-3" />
+            {t("Follow round %number%", { context: "agent-connection-chat-round", replacements: { number: answeredTurnNumber } })}
+          </button>
+          {roundAnalysisHref !== null ? (
+            <Link href={roundAnalysisHref} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold text-primary-emphasis hover:border-primary">
+              <ChartNoAxesGantt aria-hidden className="size-3" />
+              {t("Round %number% in the analysis", { context: "agent-connection-chat-round", replacements: { number: answeredTurnNumber } })}
+            </Link>
+          ) : null}
+        </div>,
+      );
+    }
   }
   if (filter === "all") {
     for (const thread of pendingThreads) if (opened !== null && (agentConnectionChatDateOf(thread.openedAt)?.getTime() ?? 0) >= opened.getTime()) rows.push(threadEvent(thread));
@@ -413,7 +467,13 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
           ) : null}
           <span className="inline-flex items-center gap-1.5">
             <StatusBadge value={summary.state} map={AGENT_CONNECTION_CHAT_STATE} />
-            {cooldownEnd !== null && <span className="text-xs text-muted-foreground">{t("ends %time%", { context: "agent-connection-chat", replacements: { time: time(cooldownEnd) } })}</span>}
+            {watchedUntil !== null && summary.state !== "ENDED" ? (
+              <span className="text-xs text-muted-foreground" data-testid="agent-connection-chat-watch">
+                {scope === "THREAD"
+                  ? t("Thread watched until %time%", { context: "agent-chat-watch", replacements: { time: time(watchedUntil) } })
+                  : t("Channel watched until %time%", { context: "agent-chat-watch", replacements: { time: time(watchedUntil) } })}
+              </span>
+            ) : null}
           </span>
           {modelLabel !== null && (
             <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs">
@@ -426,16 +486,56 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
               )}
             </span>
           )}
-          {slackHref !== null && (
+          {analysisHref !== null ? (
+            <Button asChild variant="outline" size="sm">
+              <Link href={analysisHref} data-testid="agent-connection-chat-analysis">
+                <ChartNoAxesGantt aria-hidden />
+                {t("Analysis", { context: "agent-connection-chat" })}
+              </Link>
+            </Button>
+          ) : null}
+          {slackHref !== null ? (
             <Button asChild variant="outline" size="sm">
               <a href={slackHref} target="_blank" rel="noreferrer noopener">
                 <ExternalLink aria-hidden />
                 {t("In Slack", { context: "agent-connection-chat" })}
               </a>
             </Button>
-          )}
+          ) : isSlackLinkHidden ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled
+              title={t("Only members of the channel open the message in Slack.", { context: "agent-chat-link" })}
+              data-testid="agent-connection-chat-slack-locked"
+            >
+              <Lock aria-hidden />
+              {t("In Slack", { context: "agent-connection-chat" })}
+            </Button>
+          ) : null}
         </div>
       </div>
+
+      {peerConversations.length > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground" data-testid="agent-connection-chat-peers">
+          <span>{t("Also in this thread:", { context: "agent-connection-chat" })}</span>
+          {peerConversations.map((peer) => (
+            <button
+              key={peer.agentConnectionThreadId}
+              type="button"
+              className="inline-flex items-center gap-1.5 font-semibold text-primary-emphasis hover:underline"
+              onClick={() => onOpenConversation(peer.agentConnectionThreadId)}
+            >
+              <AgentConnectionChatPersonDisc name={peer.authorName} />
+              {agentConnectionChatFirstNameOf(peer.authorName) ?? t("Conversation #%id%", { replacements: { id: peer.agentConnectionThreadId } })}
+              {peer.state !== "ENDED" ? <span className="font-normal text-muted-foreground">({t("running", { context: "agent-connection-chat-peer" })})</span> : null}
+              <span aria-hidden>→</span>
+            </button>
+          ))}
+          <span className="text-xs">{t("Each person has a conversation of their own.", { context: "agent-connection-chat" })}</span>
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="max-w-full overflow-x-auto">
@@ -449,7 +549,7 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
         <span className="ml-auto flex items-center gap-2">
           <AgentConnectionChatPeople names={people.slice(0, 6)} />
           <span className="text-xs text-muted-foreground">
-            {t("%count% read", { context: "agent-connection-chat", replacements: { count: summary.messagesRead ?? 0 } })} · {answers === 1 ? t("1 answer", { context: "agent-connection-chat" }) : t("%count% answers", { context: "agent-connection-chat", replacements: { count: answers } })}
+            {agentConnectionChatReadCountsOf(summary, t)} · {answers === 1 ? t("1 answer", { context: "agent-connection-chat" }) : t("%count% answers", { context: "agent-connection-chat", replacements: { count: answers } })}
             {files > 0 && <> · {files === 1 ? t("1 file", { context: "agent-connection-chat" }) : t("%count% files", { context: "agent-connection-chat", replacements: { count: files } })}</>}
           </span>
         </span>
@@ -490,7 +590,29 @@ export const AgentConnectionChatConversationView = ({ connection, conversationId
           </div>
           </ConversationTranscriptScope>
         </div>
-        {selected !== null && <Trace id={traceId} entry={selected} entries={entries} summary={summary} />}
+        {roundTrace !== null && selectedTurnNumber !== null ? (
+          <aside
+            id={traceId}
+            className="min-w-0 scroll-mt-4 space-y-3 rounded-xl border bg-muted/20 p-3 sm:p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-[30rem] lg:shrink-0 lg:overflow-y-auto xl:w-[34rem]"
+            aria-label={t("Follow it", { context: "agent-connection-chat-round" })}
+            data-testid="agent-connection-chat-round"
+            data-turn-number={selectedTurnNumber}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                {t("Follow it · round %number% of %total%", { context: "agent-connection-chat-round", replacements: { number: selectedTurnNumber, total: Math.max(roundTotal, selectedTurnNumber) } })}
+              </p>
+              {buildAgentInspectRoundHref(analysisHref, selectedTurnNumber) !== null ? (
+                <Link href={buildAgentInspectRoundHref(analysisHref, selectedTurnNumber) ?? ""} className="ml-auto text-xs font-semibold text-primary-emphasis hover:underline">
+                  {t("In the analysis", { context: "agent-connection-chat-round" })}
+                </Link>
+              ) : null}
+            </div>
+            {roundTrace}
+          </aside>
+        ) : (
+          selected !== null && <Trace id={traceId} entry={selected} entries={entries} summary={summary} />
+        )}
       </div>
       <ReadOnlyViewNote
         ownerName={null}

@@ -44,6 +44,21 @@ class AgentTurnSummary extends ValueObject
     /** @var string|null The provider of that connection (`SLACK`) */
     public ?string $originProvider = null;
 
+    /** @var string|null The request in its author's own words when it came from a chat channel (the message, without the wrapper the agent read it in) */
+    public ?string $originText = null;
+
+    /** @var string|null The request's message in the channel; null for a reader who is no member of the channel */
+    public ?string $originLink = null;
+
+    /** @var bool The channel has the message, the reader is no member: the link is kept back */
+    public bool $isOriginLinkHidden = false;
+
+    /** @var int|null The stored chat message of the request (its place in the chat connection's view) */
+    public ?int $originThreadMessageId = null;
+
+    /** @var AgentTraceChatReadAlong|null What the agent read along in the channel after the round, up to the next one */
+    public ?AgentTraceChatReadAlong $readAlongAfter = null;
+
     #[Choice(choices: self::OUTCOMES)]
     public string $outcomeState = self::OUTCOME_ANSWERED;
 

@@ -146,6 +146,29 @@ class AgentConnectionThread extends Entity
         return $now->getTimestamp() - $lastActivity->getTimestamp() < $cooldownMinutes * 60;
     }
 
+    /**
+     * Until when a running conversation reads its place without being mentioned: under WATCH the cooldown after the
+     * agent's last post or mention ({@see isWithinWatchCooldown()}); null for a direct conversation, another behaviour
+     * (ALWAYS lasts, the others read only when asked) or an ended one.
+     */
+    public function findWatchEnd(?AgentConnectionAddress $agentConnectionAddress): ?DateTime
+    {
+        if ($this->isEnded() || $this->getEffectiveScope() === self::SCOPE_DIRECT) {
+            return null;
+        }
+        if (($agentConnectionAddress?->getEffectiveBehaviour() ?? AgentConnectionAddress::BEHAVIOUR_WATCH) !== AgentConnectionAddress::BEHAVIOUR_WATCH) {
+            return null;
+        }
+        $lastActivity = $this->lastAgentActivityAt ?? ($this->lastInboundAt ?? null);
+        if (!$lastActivity instanceof DateTime) {
+            return null;
+        }
+        $cooldownMinutes = $agentConnectionAddress?->getWatchCooldownMinutes() ?? AgentConnectionAddress::DEFAULT_WATCH_COOLDOWN_MINUTES;
+        $watchEnd = clone $lastActivity;
+        $watchEnd->modify('+' . $cooldownMinutes . ' minutes');
+        return $watchEnd;
+    }
+
     public function uniqueKey(): string
     {
         if (isset($this->id)) {

@@ -10,6 +10,7 @@ import { readTraceMoment } from "../../chat/trace/trace-format";
 import { useTraceNow } from "../../chat/trace/trace-parts";
 import { UntrustedContentText } from "../../chat/trace/UntrustedContentText";
 import { mapAgentInspectBackgroundJobs, mapAgentInspectRuns } from "./agent-inspect-mappers";
+import { describeBackgroundJob } from "./background-job-words";
 import type { AgentInspectBackgroundJob, AgentInspectRun } from "./agent-inspect-types";
 import { InspectActionButton } from "./inspect-parts";
 import { useAgentInspectScope } from "./inspect-scope";
@@ -113,8 +114,9 @@ const BackgroundJobRow = ({ backgroundJob, formatMoment }: BackgroundJobRowProps
     <li className="flex flex-col gap-1.5 px-3 py-2.5" data-testid="agent-background-job" data-background-job-id={backgroundJob.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {backgroundJob.kind ? <Tag size="sm">{backgroundJob.kind}</Tag> : null}
-        <span className="truncate text-sm font-medium" title={backgroundJob.label}>
-          {backgroundJob.label || t("Background job", { context: "agent-background-jobs" })}
+        {/* the stored label is the provider's English text for the agent: the tooltip, for the diagnosis */}
+        <span className="truncate text-sm font-medium" title={backgroundJob.label || undefined}>
+          {describeBackgroundJob({ kind: backgroundJob.kind, toolName: backgroundJob.toolName, label: backgroundJob.label }, (text, options) => t(text, options))}
         </span>
         <span className="text-xs text-muted-foreground tabular-nums">#{backgroundJob.id}</span>
         {isKnownBackgroundJobState(state) ? (
@@ -198,7 +200,9 @@ const RunRow = ({ run, formatMoment }: { run: AgentInspectRun; formatMoment: (va
   const job = run.backgroundJob;
   const sentence = run.outcome
     ? composeOutcomeSentence(run.outcome, words.translate, words.formatNumber)
-    : job?.label || describeToolInWords(run.toolName, null) || t("Background job", { context: "agent-background-jobs" });
+    : job !== null
+      ? describeBackgroundJob({ kind: job.kind, toolName: job.toolName ?? run.toolName, label: job.label }, words.translate)
+      : describeToolInWords(run.toolName, null) || t("Background job", { context: "agent-background-jobs" });
   const state: AgentBackgroundJobStateValue | null =
     job !== null ? (isKnownBackgroundJobState(job.state) ? job.state : null) : run.state !== null && Object.hasOwn(IN_STEP_STATES, run.state) ? IN_STEP_STATES[run.state] : null;
   const outcomeStatus = run.outcome?.status ?? null;
@@ -301,7 +305,7 @@ const RunsList = ({ turnNumber, onTurnNumberChange, formatMoment }: { turnNumber
     );
   }
   if (runs === null) return <Skeleton className="h-32 w-full rounded-2xl" />;
-  const allCount = runs.roundCounts.reduce((sum, roundCount) => sum + roundCount.count, 0);
+  const allCount = runs.countedRunCount;
   const stateFilters: { value: AgentRunStateFilter; label: string; count: number }[] = [
     { value: "ALL", label: t("All", { context: "agent-run-filter" }), count: runs.runs.length },
     { value: "RUNNING", label: t("Running", { context: "agent-run-filter" }), count: runs.runs.filter(isRunRunning).length },
@@ -309,6 +313,9 @@ const RunsList = ({ turnNumber, onTurnNumberChange, formatMoment }: { turnNumber
     { value: "WITH_HINT", label: t("With a hint", { context: "agent-run-filter" }), count: runs.runs.filter(hasRunHint).length },
   ];
   const shownRuns = runs.runs.filter((run) => matchesRunStateFilter(run, stateFilter));
+  // a short run (no job, no file, no notice, inside the window) is listed apart and not counted
+  const countedRuns = shownRuns.filter((run) => run.isCounted);
+  const shortRuns = shownRuns.filter((run) => !run.isCounted);
   return (
     <div className="flex flex-col gap-2" data-testid="agent-runs-panel">
       <RunsTimeline runs={runs.runs} turnNumber={turnNumber} nowMs={nowMs} locale={locale} formatDuration={words.format.duration} onOpenStep={openStepDetail} />
@@ -333,7 +340,7 @@ const RunsList = ({ turnNumber, onTurnNumberChange, formatMoment }: { turnNumber
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">
-        {t("Every run of a background tool, newest first: detached as a job, or ended within its step.", { context: "agent-run" })}
+        {t("Every run, newest first: detached as a job, or ended within its step. Short runs are listed below and not counted.", { context: "agent-run" })}
       </p>
       {runs.runs.length === 0 ? (
         <StatusCallout
@@ -344,15 +351,39 @@ const RunsList = ({ turnNumber, onTurnNumberChange, formatMoment }: { turnNumber
       ) : shownRuns.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="agent-runs-none-matching">{t("No run matches the filter.", { context: "agent-run-filter" })}</p>
       ) : (
-        <Card className="gap-0 py-0">
-          <CardContent className="px-0">
-            <ul className="divide-y divide-border">
-              {shownRuns.map((run, position) => (
-                <RunRow key={`${run.kind}-${run.backgroundJob?.id ?? run.toolCallMessageId ?? position}`} run={run} formatMoment={formatMoment} />
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+        <>
+          {countedRuns.length > 0 ? (
+            <Card className="gap-0 py-0">
+              <CardContent className="px-0">
+                <ul className="divide-y divide-border">
+                  {countedRuns.map((run, position) => (
+                    <RunRow key={`${run.kind}-${run.backgroundJob?.id ?? run.toolCallMessageId ?? position}`} run={run} formatMoment={formatMoment} />
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
+          {shortRuns.length > 0 ? (
+            <Disclosure
+              size="sm"
+              title={t("{count, plural, one {# short run · not counted} other {# short runs · not counted}}", { context: "agent-run", count: shortRuns.length })}
+              className="agent-runs-short"
+            >
+              <p className="mb-1.5 text-xs text-muted-foreground">
+                {t("Ended in their step within the detach window, without a file and without a notice.", { context: "agent-run" })}
+              </p>
+              <Card className="gap-0 py-0">
+                <CardContent className="px-0">
+                  <ul className="divide-y divide-border">
+                    {shortRuns.map((run, position) => (
+                      <RunRow key={`short-${run.toolCallMessageId ?? position}`} run={run} formatMoment={formatMoment} />
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            </Disclosure>
+          ) : null}
+        </>
       )}
     </div>
   );

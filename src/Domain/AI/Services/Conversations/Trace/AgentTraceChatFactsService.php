@@ -13,8 +13,12 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatDelivery;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatOrigin;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatOrigins;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatReadAlong;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatReadAlongs;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceChatThread;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTrace;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTraces;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatConversationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatSchemaService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionInboundService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
@@ -38,8 +42,13 @@ class AgentTraceChatFactsService extends Service
     /** The most thread rows one window reads */
     public const int MAX_ROWS = 2000;
 
+    /** The most characters of a request's own text */
+    public const int ORIGIN_TEXT_MAX_CHARS = 2000;
+
     /**
-     * Sets the origin of each round's request and the delivery of each final answer.
+     * Sets the origin of each round's request (author, channel, the person's own text, its link for a member of the
+     * channel, what was read along after the round), the delivery of each final answer and, on the window, where the
+     * conversation runs ({@see AgentTurnTraces::$chatThread}).
      *
      * @return AgentTraceChatOrigins the origin of each round, keyed by turn number; empty outside a channel
      */
@@ -59,6 +68,9 @@ class AgentTraceChatFactsService extends Service
             $provider = $agentConnection?->provider ?? null;
             $threadMessages = $this->findRowsOfConversation($agentConnectionThreads, (int)$conversation->id);
             $isReaderMember = $this->isReaderMemberOfChannel($agentConnectionThread, $threadMessages);
+            $agentConnectionChatConversationsService = $this->getChatConversationsService();
+            $workspaceUrl = $agentConnection !== null ? $agentConnectionChatConversationsService->findWorkspaceUrl($agentConnection) : null;
+            $readAlongByRequestIndex = static::collectReadAlongAfterRequests($threadMessages);
             $inboundByIndex = [];
             $postsByIndex = [];
             foreach ($threadMessages->getElements() as $threadMessage) {
@@ -75,8 +87,20 @@ class AgentTraceChatFactsService extends Service
             foreach ($agentTurnTraces->getElements() as $agentTurnTrace) {
                 $inboundMessage = $agentTurnTrace->initiatorMessageIndex !== null ? ($inboundByIndex[$agentTurnTrace->initiatorMessageIndex] ?? null) : null;
                 $agentTraceChatOrigin = AgentTraceChatOrigin::of($agentTurnTrace->turnNumber, $inboundMessage?->authorName, $place, $provider);
+                if ($inboundMessage !== null) {
+                    $originText = trim((string)($inboundMessage->text ?? ''));
+                    $agentTraceChatOrigin->text = $originText !== '' ? mb_substr($originText, 0, static::ORIGIN_TEXT_MAX_CHARS) : null;
+                    $agentTraceChatOrigin->threadMessageId = isset($inboundMessage->id) ? (int)$inboundMessage->id : null;
+                    $originLink = $agentConnectionChatConversationsService->findLinkOfMessage($workspaceUrl, $agentConnectionThread, $inboundMessage);
+                    $agentTraceChatOrigin->link = $isReaderMember ? $originLink : null;
+                    $agentTraceChatOrigin->isLinkHidden = $originLink !== null && !$isReaderMember;
+                    $agentTraceChatOrigin->readAlongAfter = $readAlongByRequestIndex->getAfterRequestIndex((int)$inboundMessage->conversationMessageIndex);
+                }
                 $agentTraceChatOrigins->add($agentTraceChatOrigin);
                 $this->applyDeliveries($agentTurnTrace, $postsByIndex, $agentConnectionThread, $place, $provider, $isReaderMember);
+            }
+            if ($agentConnection !== null) {
+                $agentTurnTraces->chatThread = $this->buildChatThread($agentConnection, $agentConnectionThread, $threadMessages, $place, $isReaderMember);
             }
             return $agentTraceChatOrigins;
         } catch (Throwable $chatFactsFailure) {
@@ -92,7 +116,7 @@ class AgentTraceChatFactsService extends Service
      * Whether the signed-in reader is a member of the channel: the reader opened the thread or wrote in it through a
      * linked identity. A reader who only oversees sees that and when a post arrived, never the jump to the provider.
      */
-    protected function isReaderMemberOfChannel(AgentConnectionThread $agentConnectionThread, AgentConnectionThreadMessages $threadMessages): bool
+    public function isReaderMemberOfChannel(AgentConnectionThread $agentConnectionThread, AgentConnectionThreadMessages $threadMessages): bool
     {
         $readerAccountId = AuthService::instance()->getAccount()?->id;
         if ($readerAccountId === null) {
@@ -107,6 +131,74 @@ class AgentTraceChatFactsService extends Service
             }
         }
         return false;
+    }
+
+    /**
+     * Where the conversation runs: its row in the chat connection, the channel, state and watch, the read counts, the
+     * link for a member of the channel and the other people's conversations of the same thread.
+     */
+    protected function buildChatThread(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionThreadMessages $threadMessages, ?string $place, bool $isReaderMember): AgentTraceChatThread
+    {
+        $agentConnectionChatConversationsService = $this->getChatConversationsService();
+        $agentConnectionAddress = $agentConnectionChatConversationsService->findAddressOfThread($agentConnection, $agentConnectionThread);
+        $agentTraceChatThread = new AgentTraceChatThread();
+        $agentTraceChatThread->agentConnectionId = (int)$agentConnection->id;
+        $agentTraceChatThread->agentConnectionThreadId = (int)$agentConnectionThread->id;
+        $agentTraceChatThread->provider = $agentConnection->provider ?? null;
+        $agentTraceChatThread->place = $place;
+        $agentTraceChatThread->scope = $agentConnectionThread->getEffectiveScope();
+        $agentTraceChatThread->state = AgentConnectionChatConversationsService::findState($agentConnectionThread, $agentConnectionAddress);
+        $agentTraceChatThread->watchedUntil = $agentConnectionThread->findWatchEnd($agentConnectionAddress);
+        $agentTraceChatThread->endedAt = $agentConnectionThread->endedAt ?? null;
+        $agentConnectionThreads = AgentConnectionThreads::newInstance();
+        $agentConnectionThreads->add($agentConnectionThread);
+        $readCount = $agentConnectionChatConversationsService->findReadCounts($agentConnectionThreads)->getOfThread((int)$agentConnectionThread->id);
+        $agentTraceChatThread->roundCount = $readCount?->roundCount ?? 0;
+        $agentTraceChatThread->readAlongCount = $readCount?->readAlongCount ?? 0;
+        $link = $agentConnectionChatConversationsService->findLinkOfThread($agentConnection, $agentConnectionThread, $threadMessages);
+        $agentTraceChatThread->link = $isReaderMember ? $link : null;
+        $agentTraceChatThread->isLinkHidden = $link !== null && !$isReaderMember;
+        $peerConversations = $agentConnectionChatConversationsService->findPeerConversations($agentConnection, $agentConnectionThread);
+        $agentTraceChatThread->peerConversations = $peerConversations->count() > 0 ? $peerConversations : null;
+        return $agentTraceChatThread;
+    }
+
+    /**
+     * The messages read along after each request, up to the next request, keyed by the index of the request's row in
+     * the conversation (the rows in the order they were read).
+     *
+     */
+    public static function collectReadAlongAfterRequests(AgentConnectionThreadMessages $threadMessages): AgentTraceChatReadAlongs
+    {
+        $readAlongByRequestIndex = new AgentTraceChatReadAlongs();
+        $requestIndex = null;
+        foreach ($threadMessages->getElements() as $threadMessage) {
+            if ($threadMessage->startsATurn() && $threadMessage->conversationMessageIndex !== null) {
+                $requestIndex = (int)$threadMessage->conversationMessageIndex;
+                continue;
+            }
+            if ($requestIndex === null || $threadMessage->marker !== AgentConnectionThreadMessage::MARKER_READ_SILENT) {
+                continue;
+            }
+            $agentTraceChatReadAlong = $readAlongByRequestIndex->getAfterRequestIndex($requestIndex);
+            if ($agentTraceChatReadAlong === null) {
+                $agentTraceChatReadAlong = new AgentTraceChatReadAlong();
+                $agentTraceChatReadAlong->requestMessageIndex = $requestIndex;
+                $agentTraceChatReadAlong->firstAuthorName = $threadMessage->authorName;
+                $agentTraceChatReadAlong->firstPostedAt = $threadMessage->postedAt ?? null;
+                $agentTraceChatReadAlong->firstThreadMessageId = isset($threadMessage->id) ? (int)$threadMessage->id : null;
+                $readAlongByRequestIndex->add($agentTraceChatReadAlong);
+            }
+            $agentTraceChatReadAlong->messageCount++;
+        }
+        return $readAlongByRequestIndex;
+    }
+
+    protected function getChatConversationsService(): AgentConnectionChatConversationsService
+    {
+        /** @var AgentConnectionChatConversationsService $agentConnectionChatConversationsService */
+        $agentConnectionChatConversationsService = DDDService::instance()->getService(AgentConnectionChatConversationsService::class);
+        return $agentConnectionChatConversationsService;
     }
 
     /** @param array<int, AgentConnectionThreadMessage> $postsByIndex */

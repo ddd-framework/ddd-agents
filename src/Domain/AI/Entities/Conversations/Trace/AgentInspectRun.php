@@ -56,4 +56,20 @@ class AgentInspectRun extends ValueObject
 
     /** @var AgentBackgroundJob|null The job (only for {@see KIND_JOB}) */
     public ?AgentBackgroundJob $backgroundJob = null;
+
+    /**
+     * @var bool Whether the run counts: in the round's chip, in the tab's counter and with a line at its step. A short
+     * run that never detached and carries no file and no notice is listed, but not counted ({@see countsAsRun()}).
+     */
+    public bool $isCounted = true;
+
+    /**
+     * The rule of the counted runs, one place for the tab, the round summary and the steps: a run counts when it
+     * detached into a job, stored files, carries a notice of its outcome, failed, or held the turn longer than the
+     * detach window. A short read that ended in its step without any of these is listed only.
+     */
+    public static function countsAsRun(bool $detached, int $fileCount, ?ToolCallOutcome $toolCallOutcome, bool $failed, bool $exceedsDetachWindow): bool
+    {
+        return $detached || $fileCount > 0 || $failed || $exceedsDetachWindow || ($toolCallOutcome?->carriesNotice() ?? false);
+    }
 }

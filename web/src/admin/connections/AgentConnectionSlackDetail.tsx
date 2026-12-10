@@ -1,19 +1,18 @@
 import { m, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { notify, toFormSubmitError } from "@mgamadeus/ddd-admin-ui/logic";
 import { EntityTabs } from "@mgamadeus/ddd-admin-ui/page";
-import { Button, Card, CardContent } from "@mgamadeus/ddd-admin-ui/primitives";
-import { ArrowLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { Button, Card, CardContent, useLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
+import { ArrowLeft, ChevronRight, Pause, Play, Settings2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { wireCreatedTimeOf, wireElementsOf } from "../wire/admin-wire";
 import {
-  AGENT_CONNECTION_LAST_ERROR_CONTEXT,
   AGENT_CONNECTION_OPERATION_CONTEXT,
   AGENT_CONNECTION_OUTCOME_CONTEXT,
-  agentConnectionLastErrorSummaryOf,
-  agentConnectionLevelsWithCeilingsOf,
   agentConnectionNameOf,
   agentConnectionOperationLabelOf,
   agentConnectionOutcomeLabelOf,
+  AGENT_CONNECTION_LAST_ERROR_CONTEXT,
+  agentConnectionLastErrorSummaryOf,
 } from "./agent-connection-format";
 import { agentConnectionSlackChannelLabel } from "./agent-connection-slack";
 import { useAgentConnectionsContext } from "./agent-connections-context";
@@ -24,12 +23,12 @@ import { AgentConnectionChatConversationView } from "./AgentConnectionChatConver
 import { AgentConnectionSlackAccountsTab } from "./AgentConnectionSlackAccountsTab";
 import { AgentConnectionSlackChannelsTab, NO_SLACK_WORKSPACE_QUERY } from "./AgentConnectionSlackChannelsTab";
 import { ProviderMark } from "./connection-logos";
-import { AgentConnectionRelativeTime, AgentConnectionStatusBadge, CapabilityLevelChips } from "./connection-parts";
+import { AgentConnectionRelativeTime, AgentConnectionStatusBadge } from "./connection-parts";
 
 /** The tabs of the Slack connection's view. */
-export type AgentConnectionSlackTab = "overview" | "channels" | "conversations" | "accounts" | "log";
+export type AgentConnectionSlackTab = "channels" | "conversations" | "accounts" | "log";
 
-export const AGENT_CONNECTION_SLACK_TABS: readonly AgentConnectionSlackTab[] = ["overview", "channels", "conversations", "accounts", "log"];
+export const AGENT_CONNECTION_SLACK_TABS: readonly AgentConnectionSlackTab[] = ["channels", "conversations", "accounts", "log"];
 
 export const isAgentConnectionSlackTab = (value: unknown): value is AgentConnectionSlackTab => typeof value === "string" && (AGENT_CONNECTION_SLACK_TABS as readonly string[]).includes(value);
 
@@ -43,58 +42,16 @@ export interface AgentConnectionSlackDetailProps {
   /** The channel or conversation open in place of the tabs when the host keeps it (the URL); with it pass `onChatViewChange`. */
   chatView?: AgentConnectionSlackChatView | null;
   onChatViewChange?: (view: AgentConnectionSlackChatView | null) => void;
-  /** Back to the list of connections. */
-  onBack: () => void;
+  /** Back to the list of connections; absent on the Slack page (no back button). */
+  onBack?: () => void;
+  /**
+   * `connection` (default): the connection opened from the list, with back, status and pause. `page`: the Slack page of
+   * the menu ("Slack" under the agent), headed by the workspace and the bot, with a link to the connection.
+   */
+  variant?: "connection" | "page";
+  /** The route of the connection itself (levels, pause, its log) for the page's "Connection" link; null: no link. */
+  connectionHref?: string | null;
 }
-
-/** The overview: the workspace, the levels, when it was connected and used, how many channels and people are set up. */
-const OverviewTab = ({ connection }: { connection: AgentConnectionSummary }) => {
-  const { t } = useTranslate();
-  const { api } = useAgentConnectionsContext();
-  const { currentData: detail } = api.useAgentConnectionQuery({ connectionId: connection.connectionId });
-  const releasedCount = wireElementsOf(detail?.addresses).length;
-  const linkedCount = wireElementsOf(detail?.accountLinks).length;
-  return (
-    <div className="space-y-4" data-testid="agent-connection-slack-overview">
-      <CapabilityLevelChips provider={connection.provider} levels={agentConnectionLevelsWithCeilingsOf(connection)} />
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("Workspace", { context: "agent-connection-slack" })}</dt>
-          <dd className="font-medium">{connection.externalAddress ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("Released channels", { context: "agent-connection-slack" })}</dt>
-          <dd className="font-medium">{releasedCount}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("Linked people", { context: "agent-connection-slack" })}</dt>
-          <dd className="font-medium">{linkedCount}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("Connected", { context: "agent-connection-date" })}</dt>
-          <dd className="font-medium">
-            <AgentConnectionRelativeTime value={connection.connectedAt} fallback="—" />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("Last used")}</dt>
-          <dd className="font-medium">
-            <AgentConnectionRelativeTime value={connection.lastUsedAt} fallback={t("never", { context: "agent-connection-last-used" })} />
-          </dd>
-        </div>
-      </dl>
-      {connection.lastErrorText && (
-        <div className="space-y-1 text-sm" data-testid="agent-connection-slack-last-error" data-last-error-kind={connection.lastErrorKind ?? undefined}>
-          <p className="text-destructive">{t(agentConnectionLastErrorSummaryOf(connection.lastErrorKind), { context: AGENT_CONNECTION_LAST_ERROR_CONTEXT })}</p>
-          <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer">{t("Details", { context: "agent-connection-last-error" })}</summary>
-            <p className="mt-1 break-words">{connection.lastErrorText}</p>
-          </details>
-        </div>
-      )}
-    </div>
-  );
-};
 
 /** The log: the latest audit rows of the connection (what was done, by whom, the outcome). */
 const LogTab = ({ connection }: { connection: AgentConnectionSummary }) => {
@@ -122,15 +79,22 @@ const LogTab = ({ connection }: { connection: AgentConnectionSummary }) => {
   );
 };
 
+/** The host of a workspace address (`example.slack.com`); null without one. */
+const workspaceHostOf = (workspaceUrl: string | null | undefined): string | null => {
+  const match = typeof workspaceUrl === "string" ? /^https:\/\/([^/]+)\/?$/.exec(workspaceUrl.trim()) : null;
+  return match !== null ? match[1] : null;
+};
+
 /**
  * The agent's Slack connection opened from the list: header with status and "Pause" / "Resume"
- * (`POST connections/{id}/settings` `paused`), and the tabs Overview · Channels · Conversations · Linked accounts · Log
+ * (`POST connections/{id}/settings` `paused`), and the tabs Channels · Conversations · Accounts · Log
  * with their counts. The channels and the people come from the bot's workspace (`GET connections/{id}/slack/channels`,
- * `…/slack/users`); the conversations from `GET connections/{id}/chatConversations`; overview and log from
+ * `…/slack/users`); the conversations from `GET connections/{id}/chatConversations`; the log from
  * the connection's detail. A channel's conversations and one conversation open in place of the
  * tabs, with a trail back.
  */
-export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChange, chatView: hostChatView, onChatViewChange, onBack }: AgentConnectionSlackDetailProps) => {
+export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChange, chatView: hostChatView, onChatViewChange, onBack, variant = "connection", connectionHref = null }: AgentConnectionSlackDetailProps) => {
+  const Link = useLinkComponent();
   const { t } = useTranslate();
   const { api, writesAllowed, texts } = useAgentConnectionsContext();
   const [ownTab, setOwnTab] = useState<AgentConnectionSlackTab>("channels");
@@ -172,6 +136,7 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
   };
 
   const openConversation = (conversationId: number) => setChatView({ kind: "conversation", conversationId });
+  const workspaceHost = workspaceHostOf(allConversations?.workspaceUrl);
   const openChannel = (channelId: string) => setChatView({ kind: "channel", channelId });
 
   if (chatView !== null && hasChat) {
@@ -202,7 +167,13 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
           {chatView.kind === "channel" ? (
             <AgentConnectionChatChannelView connection={connection} channelId={chatView.channelId} onOpenConversation={openConversation} />
           ) : (
-            <AgentConnectionChatConversationView connection={connection} conversationId={chatView.conversationId} onOpenConversation={openConversation} />
+            <AgentConnectionChatConversationView
+              connection={connection}
+              conversationId={chatView.conversationId}
+              onOpenConversation={openConversation}
+              turnNumber={chatView.turnNumber ?? null}
+              onTurnNumberChange={(turnNumber) => setChatView({ kind: "conversation", conversationId: chatView.conversationId, turnNumber })}
+            />
           )}
         </CardContent>
       </Card>
@@ -212,10 +183,36 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
   return (
     <Card className="gap-0 py-0" data-testid="agent-connection-slack-detail" data-connection-id={connection.connectionId}>
       <CardContent className="space-y-5 p-4 sm:p-5">
+        {variant === "page" ? (
+          <div className="flex flex-wrap items-center gap-3" data-testid="agent-slack-page-head">
+            <ProviderMark provider={connection.provider} />
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="text-sm break-words text-muted-foreground">
+                {workspaceHost !== null || connection.externalAddress
+                  ? t("Workspace %workspace% · bot “%botName%”. Where %agentName% reads along, who it talks to there and what it did.", {
+                      context: "agent-slack-page",
+                      replacements: { workspace: workspaceHost ?? connection.externalAddress ?? "", botName, agentName: texts.agentName },
+                    })
+                  : t("Bot “%botName%”. Where %agentName% reads along, who it talks to there and what it did.", { context: "agent-slack-page", replacements: { botName, agentName: texts.agentName } })}
+              </p>
+            </div>
+            <AgentConnectionStatusBadge status={connection.status} />
+            {connectionHref !== null ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={connectionHref} data-testid="agent-slack-page-connection">
+                  <Settings2 aria-hidden />
+                  {t("Connection", { context: "agent-slack-page" })}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="ghost" size="icon-sm" onClick={onBack} aria-label={t("Back to the connections")}>
-            <ArrowLeft />
-          </Button>
+          {onBack ? (
+            <Button type="button" variant="ghost" size="icon-sm" onClick={onBack} aria-label={t("Back to the connections")}>
+              <ArrowLeft />
+            </Button>
+          ) : null}
           <ProviderMark provider={connection.provider} />
           <div className="min-w-0 flex-1 basis-56">
             <h2 className="truncate text-lg font-semibold">{name}</h2>
@@ -233,6 +230,16 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
             </Button>
           )}
         </div>
+        )}
+        {connection.lastErrorText && (
+          <div className="space-y-1 text-sm" data-testid="agent-connection-slack-last-error" data-last-error-kind={connection.lastErrorKind ?? undefined}>
+            <p className="text-destructive">{t(agentConnectionLastErrorSummaryOf(connection.lastErrorKind), { context: AGENT_CONNECTION_LAST_ERROR_CONTEXT })}</p>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer">{t("Details", { context: "agent-connection-last-error" })}</summary>
+              <p className="mt-1 break-words">{connection.lastErrorText}</p>
+            </details>
+          </div>
+        )}
         <EntityTabs
           aria-label={t("Sections of the Slack connection")}
           variant="pill"
@@ -241,14 +248,12 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
             if (isAgentConnectionSlackTab(id)) setTab(id);
           }}
           tabs={[
-            { id: "overview", label: m("Overview", { context: "agent-connection-slack" }), context: "agent-connection-slack" },
             { id: "channels", label: m("Channels", { context: "agent-connection-slack" }), context: "agent-connection-slack", count: detail !== undefined ? releasedCount : null },
             ...(hasChat ? [{ id: "conversations", label: m("Conversations", { context: "agent-connection-slack" }), context: "agent-connection-slack", count: conversationCount }] : []),
-            { id: "accounts", label: m("Linked accounts", { context: "agent-connection-slack" }), context: "agent-connection-slack", count: detail !== undefined ? linkedCount : null },
+            { id: "accounts", label: m("Accounts", { context: "agent-connection-slack" }), context: "agent-connection-slack", count: detail !== undefined ? linkedCount : null },
             { id: "log", label: m("Log", { context: "agent-connection-slack" }), context: "agent-connection-slack" },
           ]}
         />
-        {tab === "overview" && <OverviewTab connection={connection} />}
         {tab === "channels" && <AgentConnectionSlackChannelsTab connection={connection} onOpenChannel={hasChat ? openChannel : undefined} />}
         {tab === "conversations" && hasChat && <AgentConnectionChatConversationsTab connection={connection} onOpenConversation={openConversation} />}
         {tab === "accounts" && <AgentConnectionSlackAccountsTab connection={connection} />}

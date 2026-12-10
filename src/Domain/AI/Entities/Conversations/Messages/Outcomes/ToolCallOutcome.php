@@ -227,6 +227,37 @@ class ToolCallOutcome extends ValueObject
     }
 
     /**
+     * Whether the outcome carries a notice worth a reader's look: a warning or an error among its issues, or a result
+     * that is partial, empty or failed. An info and a stop (a call that detached) are no notice.
+     */
+    public function carriesNotice(): bool
+    {
+        if (in_array($this->status, [self::STATUS_PARTIAL, self::STATUS_NOTHING, self::STATUS_FAILED], true)) {
+            return true;
+        }
+        foreach ($this->issues?->getElements() ?? [] as $toolCallOutcomeIssue) {
+            if ($toolCallOutcomeIssue->severity !== ToolCallOutcomeIssue::SEVERITY_INFO) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the call announced a background job: one of its phases is followed by a job when its budget runs out (a
+     * page capture). Such a call is a run like a call of a background-job tool, whether it detached or ended in its step.
+     */
+    public function announcesBackgroundJob(): bool
+    {
+        foreach ($this->phases?->getElements() ?? [] as $toolCallPhase) {
+            if ($toolCallPhase->followedByKey === ToolCallPhase::FOLLOWED_BY_BACKGROUND_JOB) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * A stored or posted outcome read back into a typed one: an array or object from the `toolCall` column, a
      * Messenger payload or a child process. Null for anything that is no outcome; never throws.
      */

@@ -27,6 +27,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Domain\AI\Services\Conversations\Trace\AgentTraceChatFactsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionChatChannelConversationsGetRequestDto;
@@ -112,6 +113,23 @@ trait AdminAgentConnectionChatConversationsTrait
             : $agentConnectionChatConversationsService->buildMessageRenderings($agentConnection, $agentConnectionThread, $responseDto->messages);
         $responseDto->aiConversationId = isset($agentConnectionThread->aiConversationId) ? (int)$agentConnectionThread->aiConversationId : null;
         $responseDto->isRunning = $responseDto->aiConversationId !== null && $this->isChatConversationRunning($responseDto->aiConversationId);
+        $agentConnectionChatConversationsService->applyWorkspaceLinks($agentConnection, $agentConnectionThread, $responseDto->messages, $responseDto->turns);
+        $responseDto->peerConversations = $agentConnectionChatConversationsService->findPeerConversations($agentConnection, $agentConnectionThread);
+        $this->hideTitlesOfOthersDirectConversations($account, $responseDto->peerConversations);
+        $watchEnd = $agentConnectionThread->findWatchEnd($agentConnectionChatConversationsService->findAddressOfThread($agentConnection, $agentConnectionThread));
+        $responseDto->watchedUntil = $watchEnd?->format(DATE_ATOM);
+        $link = $agentConnectionChatConversationsService->findLinkOfThread($agentConnection, $agentConnectionThread, $responseDto->messages);
+        $isReaderMember = $this->getChatFactsServiceOfEndpoints()->isReaderMemberOfChannel($agentConnectionThread, $responseDto->messages);
+        $responseDto->link = $isReaderMember ? $link : null;
+        $responseDto->isLinkHidden = $link !== null && !$isReaderMember;
+        if (!$isReaderMember) {
+            foreach ($responseDto->messages->getElements() as $agentConnectionThreadMessage) {
+                $agentConnectionThreadMessage->addPropertiesToHide('permalink');
+            }
+            foreach ($responseDto->turns->getElements() as $turnTrace) {
+                $turnTrace->permalink = null;
+            }
+        }
         if ($isTextHidden) {
             foreach ($responseDto->messages->getElements() as $agentConnectionThreadMessage) {
                 $agentConnectionThreadMessage->addPropertiesToHide('text', 'files', 'permalink');
@@ -277,6 +295,7 @@ trait AdminAgentConnectionChatConversationsTrait
         $responseDto = new AdminAgentConnectionChatConversationsGetResponseDto();
         $responseDto->conversations = $summaries;
         $responseDto->metrics = $agentConnectionChatConversationsService->buildMetrics($summaries, $agentConnection);
+        $responseDto->workspaceUrl = $agentConnectionChatConversationsService->findWorkspaceUrl($agentConnection);
         return $responseDto;
     }
 
@@ -316,6 +335,13 @@ trait AdminAgentConnectionChatConversationsTrait
         /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
         $agentConnectionChatSchemaService = DDDService::instance()->getService(AgentConnectionChatSchemaService::class);
         return $agentConnectionChatSchemaService->findChatSchemaMissingReason();
+    }
+
+    protected function getChatFactsServiceOfEndpoints(): AgentTraceChatFactsService
+    {
+        /** @var AgentTraceChatFactsService $agentTraceChatFactsService */
+        $agentTraceChatFactsService = DDDService::instance()->getService(AgentTraceChatFactsService::class);
+        return $agentTraceChatFactsService;
     }
 
     protected function getChatConversationsServiceOfEndpoints(): AgentConnectionChatConversationsService

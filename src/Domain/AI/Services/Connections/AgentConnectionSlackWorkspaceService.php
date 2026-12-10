@@ -23,6 +23,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Domain\AI\Libs\Connections\Slack\SlackWorkspaceLinks;
 use Throwable;
 
 /**
@@ -116,6 +117,16 @@ class AgentConnectionSlackWorkspaceService extends Service
     {
         $botName = trim((string)$this->findBotIdentity($agentConnection)?->botName);
         return $botName !== '' ? $botName : null;
+    }
+
+    /**
+     * The address of the workspace (`https://<workspace>.slack.com/`, Slack `auth.test` names it), read with the bot's
+     * identity ({@see findBotIdentity()}); null when it cannot be read. Links into Slack carry it, so they open in this
+     * workspace ({@see SlackWorkspaceLinks}).
+     */
+    public function findWorkspaceUrl(AgentConnection $agentConnection): ?string
+    {
+        return SlackWorkspaceLinks::normalizeWorkspaceUrl($this->findBotIdentity($agentConnection)?->teamUrl ?? null);
     }
 
     /**

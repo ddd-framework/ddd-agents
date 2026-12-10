@@ -57,6 +57,12 @@ export interface AgentConnectionsChatBindings {
   }) => AgentsConversationClient;
   /** The attributes of the element around the transcript: the selector of the host's mapping of the `--agents-*` colours. */
   transcriptFrameAttributes?: Readonly<Record<`data-${string}`, string>>;
+  /**
+   * One round of the agent conversation as its analysis shows it ("Follow it": summary, readable steps with their
+   * runs, the round's workspace), narrow: the host renders `AgentConversationRoundTrace` with its inspection API.
+   * Absent: the view shows the facts of the selected message's turn.
+   */
+  renderRoundTrace?: (args: { aiConversationId: number; turnNumber: number }) => ReactNode;
 }
 
 /** What every part of the connections panel reads: the api, the viewer, the rights, the host's texts, marks and adapters. */

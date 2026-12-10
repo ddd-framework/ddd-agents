@@ -44,6 +44,8 @@ import type {
   ConversationToolCallOutcomeTargetKind,
   ConversationTraceAttemptGroup,
   ConversationTraceChatDelivery,
+  ConversationTraceChatReadAlong,
+  ConversationTraceChatThread,
   ConversationTraceNotableIssue,
   ConversationTraceNotableIssueKind,
   ConversationTurnOutcomeState,
@@ -86,6 +88,9 @@ import type {
   WireTurnTraceTotals,
   WireToolCallOutcome,
   WireTraceChatDelivery,
+  WireTraceChatPeer,
+  WireTraceChatReadAlong,
+  WireTraceChatThread,
   WireTraceNotableIssue,
   WireTurnSummary,
 } from "./agents-http-trace-wire";
@@ -556,6 +561,11 @@ export const mapWireTurnSummary = (wireSummary: WireTurnSummary | null | undefin
     originAuthorName: readStringOrNull(wireSummary.originAuthorName),
     originPlace: readStringOrNull(wireSummary.originPlace),
     originProvider: readStringOrNull(wireSummary.originProvider),
+    originText: readStringOrNull(wireSummary.originText) || null,
+    originLink: readStringOrNull(wireSummary.originLink) || null,
+    isOriginLinkHidden: wireSummary.originLink == null && wireSummary.isOriginLinkHidden === true,
+    originThreadMessageId: readNumberOrNull(wireSummary.originThreadMessageId),
+    readAlongAfter: mapWireTraceChatReadAlong(wireSummary.readAlongAfter),
     outcomeState: readVocabularyValue(TURN_OUTCOME_STATES, wireSummary.outcomeState),
     answerExcerpt: readStringOrNull(wireSummary.answerExcerpt) || null,
     durationMs: readNumberOrNull(wireSummary.durationMs),
@@ -588,6 +598,52 @@ export const mapWireTurnSummary = (wireSummary: WireTurnSummary | null | undefin
 };
 
 /** Whether an answer reached its chat channel (`AgentTraceChatDelivery`); null outside a channel. */
+/** What was read along after a round; null without any. */
+export const mapWireTraceChatReadAlong = (wireReadAlong: WireTraceChatReadAlong | null | undefined): ConversationTraceChatReadAlong | null => {
+  if (!isWireObject(wireReadAlong)) return null;
+  const messageCount = readNumberOrNull(wireReadAlong.messageCount) ?? 0;
+  if (messageCount <= 0) return null;
+  return {
+    messageCount,
+    firstAuthorName: readStringOrNull(wireReadAlong.firstAuthorName),
+    firstPostedAt: readStringOrNull(wireReadAlong.firstPostedAt),
+    firstThreadMessageId: readNumberOrNull(wireReadAlong.firstThreadMessageId),
+  };
+};
+
+/** Where a conversation runs in a chat channel; null outside one. */
+export const mapWireTraceChatThread = (wireThread: unknown): ConversationTraceChatThread | null => {
+  if (!isWireObject(wireThread as WireTraceChatThread | null | undefined)) return null;
+  const thread = wireThread as WireTraceChatThread;
+  const agentConnectionId = readNumberOrNull(thread.agentConnectionId);
+  const agentConnectionThreadId = readNumberOrNull(thread.agentConnectionThreadId);
+  if (agentConnectionId === null || agentConnectionThreadId === null) return null;
+  const link = readStringOrNull(thread.link) || null;
+  return {
+    agentConnectionId,
+    agentConnectionThreadId,
+    provider: readStringOrNull(thread.provider),
+    place: readStringOrNull(thread.place),
+    scope: readStringOrNull(thread.scope) ?? "THREAD",
+    state: readStringOrNull(thread.state) ?? "RUNNING",
+    watchedUntil: readStringOrNull(thread.watchedUntil),
+    endedAt: readStringOrNull(thread.endedAt),
+    roundCount: readNumberOrNull(thread.roundCount) ?? 0,
+    readAlongCount: readNumberOrNull(thread.readAlongCount) ?? 0,
+    link,
+    isLinkHidden: link === null && thread.isLinkHidden === true,
+    peerConversations: readWireSetElements(thread.peerConversations as WireTraceChatPeer[] | null | undefined)
+      .filter(isWireObject)
+      .map((peer) => ({
+        agentConnectionThreadId: readNumberOrNull(peer.agentConnectionThreadId) ?? 0,
+        aiConversationId: readNumberOrNull(peer.aiConversationId) ?? 0,
+        authorName: readStringOrNull(peer.authorName),
+        state: readStringOrNull(peer.state) ?? "RUNNING",
+      }))
+      .filter((peer) => peer.agentConnectionThreadId > 0),
+  };
+};
+
 export const mapWireTraceChatDelivery = (wireDelivery: WireTraceChatDelivery | null | undefined): ConversationTraceChatDelivery | null => {
   if (!isWireObject(wireDelivery)) return null;
   return {
@@ -805,6 +861,8 @@ export const mapWireTraceStep = (wireStep: WireTraceStep, position: number): Con
     foregroundMs: readNumberOrNull(wireStep.foregroundMs),
     detachWindowMs: readNumberOrNull(wireStep.detachWindowMs),
     pendingScanFileCount: readNumberOrNull(wireStep.pendingScanFileCount) ?? undefined,
+    fileCount: readNumberOrNull(wireStep.fileCount),
+    isCountedRun: typeof wireStep.isCountedRun === "boolean" ? wireStep.isCountedRun : null,
   };
 };
 
@@ -942,6 +1000,7 @@ export const mapWireTurnTraces = (response: WireTurnTracesResponse | null | unde
     // the policy sits beside the traces in the response DTO (or on the traces themselves)
     // absent from a server that sends none (an older one, the level RESULT)
     notableIssues: wireTraces.notableIssues == null ? undefined : mapWireTraceNotableIssues(wireTraces.notableIssues),
+    chatThread: mapWireTraceChatThread(wireTraces.chatThread),
     traceViewPolicy: mapWireTraceViewPolicy(
       (response as Record<string, unknown> | null | undefined)?.traceViewPolicy ?? (wireTraces as Record<string, unknown>).traceViewPolicy,
     ),

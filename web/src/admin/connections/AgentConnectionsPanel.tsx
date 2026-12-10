@@ -207,6 +207,8 @@ export interface AgentConnectionsPanelProps {
   buildTranscriptClient?: AgentConnectionsChatBindings["buildTranscriptClient"];
   /** The selector of the host's mapping of the `--agents-*` colours around a transcript. */
   transcriptFrameAttributes?: AgentConnectionsChatBindings["transcriptFrameAttributes"];
+  /** One round of a conversation as its analysis shows it, for "Follow it" in the Slack conversation view. */
+  renderRoundTrace?: AgentConnectionsChatBindings["renderRoundTrace"];
   /**
    * False: no permission screens (a host whose backend does not mount `AdminAgentConnectionPermissionsTrait`). Default
    * true; the screens also need the hooks of the api (`useAgentConnectionPermissionsQuery`, since the permissions release). With them the
@@ -935,11 +937,11 @@ const isPurposeMissing = (profile: AgentConnectionPermissionProfile | null): boo
  * renewed one, a consent merged into an existing connection, a refusal, a connection the server could not share),
  * wherever it is mounted, and then removes the return parameters through the adapter.
  */
-export const AgentConnectionsPanel = ({ api, accountId, writesAllowed = true, oauth = null, surface = AGENT_CONNECTIONS_PAGE_SURFACE, texts, logos, buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes, ...content }: AgentConnectionsPanelProps) => {
+export const AgentConnectionsPanel = ({ api, accountId, writesAllowed = true, oauth = null, surface = AGENT_CONNECTIONS_PAGE_SURFACE, texts, logos, buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes, renderRoundTrace, ...content }: AgentConnectionsPanelProps) => {
   const query = api.useAgentConnectionsQuery();
   const chat = useMemo(
-    (): AgentConnectionsChatBindings => ({ buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes }),
-    [buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes],
+    (): AgentConnectionsChatBindings => ({ buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes, renderRoundTrace }),
+    [buildConversationHref, describeModelName, buildTranscriptClient, transcriptFrameAttributes, renderRoundTrace],
   );
   const connections = query.data?.connections ?? EMPTY_CONNECTIONS;
   const viewer = useMemo(() => ({ accountId, mayManageSystemConnections: query.data?.mayManageSystemConnections ?? false }), [accountId, query.data?.mayManageSystemConnections]);

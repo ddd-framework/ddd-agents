@@ -970,6 +970,7 @@ trait AdminAgentConversationsInspectTrait
         $runStates = array_values(array_filter(array_map('trim', explode(',', (string)$requestDto->runStates)), static fn (string $runState): bool => $runState !== ''));
         $filters->runStates = $runStates !== [] ? $runStates : null;
         $filters->origin = $this->parseInspectText($requestDto->origin);
+        $filters->chatChannelId = $this->parseInspectText($requestDto->chatChannelId);
         $filters->modelName = $this->parseInspectText($requestDto->modelName);
         $filters->toolName = $this->parseInspectText($requestDto->toolName);
         $filters->loadedSkillName = $this->parseInspectText($requestDto->loadedSkillName);

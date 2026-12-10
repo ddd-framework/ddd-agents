@@ -1,6 +1,7 @@
 import type {
   ConversationFileChange,
   ConversationToolCallOutcome,
+  ConversationTraceChatThread,
   ConversationTraceDecision,
   ConversationTraceNotableIssue,
   ConversationTraceLevel,
@@ -36,7 +37,7 @@ export const AGENT_INSPECT_RUN_STATES = ["IDLE", "QUEUED", "RUNNING", "AWAITING_
 export type AgentInspectRunState = (typeof AGENT_INSPECT_RUN_STATES)[number];
 
 /** The origins the package itself knows; an application adds its own initiator types. */
-export const AGENT_INSPECT_ORIGINS = ["OWNER", "DELEGATION", "SCHEDULE", "ADMIN_TASK", "PHONE_CALL", "EXTERNAL_AGENT"] as const;
+export const AGENT_INSPECT_ORIGINS = ["OWNER", "SLACK", "DELEGATION", "SCHEDULE", "ADMIN_TASK", "PHONE_CALL", "EXTERNAL_AGENT"] as const;
 
 // ── List and metrics ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -79,6 +80,21 @@ export interface AgentInspectedConversation {
   /** Those models as the model catalog names them ("GPT-6 Luna"), in the order of the names. */
   modelLabels?: string[] | null;
   subAgentCount?: number | null;
+  /** Where the conversation runs in a chat channel (the channel chip); absent outside one. */
+  chatPlace?: AgentInspectChatPlace | null;
+}
+
+/** `AgentTraceChatPlace`: where a listed conversation runs in a chat channel. */
+export interface AgentInspectChatPlace {
+  agentConnectionId?: number | null;
+  /** The conversation in the chat connection's view. */
+  agentConnectionThreadId?: number | null;
+  provider?: string | null;
+  channelId?: string | null;
+  /** The channel's label; null for a direct conversation. */
+  place?: string | null;
+  /** `CHANNEL`, `THREAD` or `DIRECT`. */
+  scope?: string | null;
 }
 
 /** The filters of `GET /list` and `GET /metrics`, as the request carries them. */
@@ -92,6 +108,8 @@ export interface AgentInspectListArg {
   runStates?: readonly string[];
   purposeName?: string;
   origin?: string;
+  /** With origin `SLACK`: only the conversations of this channel. */
+  chatChannelId?: string;
   modelName?: string;
   toolName?: string;
   loadedSkillName?: string;
@@ -374,6 +392,8 @@ export interface AgentInspectTrace {
   runState: string | null;
   /** The union of the notable issues of the loaded rounds ("Notable in the conversation"); empty without any. */
   notableIssues: ConversationTraceNotableIssue[];
+  /** Where the conversation runs in a chat channel; null outside one. */
+  chatThread: ConversationTraceChatThread | null;
 }
 
 // ── Delegation, sandbox, files ───────────────────────────────────────────────────────────────────────────────────
@@ -783,6 +803,13 @@ export interface AgentInspectWorkspace {
   blockedCount: number;
   /** Files without a state for the reader (no drive right, no drive file). */
   withoutStateCount: number;
+  /** Bytes of the files that match the filter (a round's size when the filter is a round). */
+  matchingByteCount: number;
+  /** Released / waiting for the scan / blocked among the files that match the filter (for the reader). */
+  matchingReleasedCount: number;
+  matchingPendingScanCount: number;
+  matchingBlockedCount: number;
+  /** Files per round, each file once in the round of the first step that stored or named it (the one count). */
   roundCounts: AgentInspectRoundCount[];
   missingFiles: AgentInspectMissingFile[];
   limit: number;
@@ -808,6 +835,8 @@ export interface AgentInspectRunsArg extends AgentInspectConversationArg {
 export interface AgentInspectRunsResponse {
   runs?: unknown;
   roundCounts?: unknown;
+  countedRunCount?: unknown;
+  hasRunningRun?: unknown;
 }
 
 /** One run of a background-job tool (`AgentInspectRun`): detached as a job, or ended in its step. */
@@ -827,10 +856,19 @@ export interface AgentInspectRun {
   outcome: ConversationToolCallOutcome | null;
   fileCount: number;
   backgroundJob: AgentInspectBackgroundJob | null;
+  /**
+   * The run counts (chip, tab counter, line at its step): it detached, stored files, carries a notice, failed or held
+   * the turn past the detach window. A short run without any of these is listed only ("kurz").
+   */
+  isCounted: boolean;
 }
 
-/** The runs of the conversation and their counts per round. */
+/** The runs of the conversation and their counts per round (counted runs only). */
 export interface AgentInspectRuns {
   runs: AgentInspectRun[];
   roundCounts: AgentInspectRoundCount[];
+  /** Counted runs of the conversation, whatever the filter: the tab's counter. */
+  countedRunCount: number;
+  /** A run of the conversation still runs, whatever the filter: the live dot of the tab's counter. */
+  hasRunningRun: boolean;
 }

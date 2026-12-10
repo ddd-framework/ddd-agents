@@ -133,6 +133,7 @@ export const buildAgentInspectListQuery = (arg: AgentInspectListArg = {}, withPa
     runStates: joined(arg.runStates),
     purposeName: arg.purposeName,
     origin: arg.origin,
+    chatChannelId: arg.chatChannelId,
     modelName: arg.modelName,
     toolName: arg.toolName,
     loadedSkillName: arg.loadedSkillName,

@@ -147,6 +147,7 @@ export const AgentConnectionChatChannelView = ({ connection, channelId, onOpenCo
   const label = agentConnectionSlackChannelLabel(channel?.name ?? address?.displayName ?? channelId);
 
   const conversations = useMemo(() => sortAgentConnectionChatConversations(wireElementsOf(query.data?.conversations)), [query.data]);
+  const channelHref = agentConnectionSlackChannelHref(query.data?.workspaceUrl, channelId);
   const { today, earlier } = useMemo(() => {
     const now = new Date();
     const groups: { today: AgentConnectionChatConversationSummary[]; earlier: AgentConnectionChatConversationSummary[] } = { today: [], earlier: [] };
@@ -187,12 +188,14 @@ export const AgentConnectionChatChannelView = ({ connection, channelId, onOpenCo
             {connection.name ?? connection.externalAddress ?? ""}
           </p>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <a href={agentConnectionSlackChannelHref(channelId)} target="_blank" rel="noreferrer noopener">
-            <ExternalLink aria-hidden />
-            {t("Open in Slack", { context: "agent-connection-chat" })}
-          </a>
-        </Button>
+        {channelHref !== null ? (
+          <Button asChild variant="outline" size="sm">
+            <a href={channelHref} target="_blank" rel="noreferrer noopener">
+              <ExternalLink aria-hidden />
+              {t("Open in Slack", { context: "agent-connection-chat" })}
+            </a>
+          </Button>
+        ) : null}
         {address !== null && (
           <Button type="button" variant="outline" size="sm" onClick={() => setIsEditing(true)} disabled={!writesAllowed}>
             <Pencil aria-hidden />
@@ -242,6 +245,7 @@ export const AgentConnectionChatChannelView = ({ connection, channelId, onOpenCo
                 conversations={today}
                 showChannel={false}
                 stateNoteOf={stateNoteOf}
+          workspaceUrl={query.data?.workspaceUrl ?? null}
                 describeModelName={chat.describeModelName}
                 onOpenConversation={(summary) => onOpenConversation(summary.agentConnectionThreadId)}
               />
@@ -263,6 +267,7 @@ export const AgentConnectionChatChannelView = ({ connection, channelId, onOpenCo
                 conversations={showAllEarlier ? earlier : earlier.slice(0, EARLIER_PREVIEW_COUNT)}
                 showChannel={false}
                 stateNoteOf={stateNoteOf}
+          workspaceUrl={query.data?.workspaceUrl ?? null}
                 describeModelName={chat.describeModelName}
                 onOpenConversation={(summary) => onOpenConversation(summary.agentConnectionThreadId)}
               />

@@ -29,7 +29,7 @@ import { BackgroundJobsPanel } from "./BackgroundJobsPanel";
 import { ReadOnlyViewNote } from "./ReadOnlyViewNote";
 import { LiveRoundStrip } from "./LiveRoundStrip";
 import { LiveRoundFactsContext } from "./live-round-facts";
-import { buildStepOutcomeMap } from "./WorkspacePanel";
+import { buildRoundFactsMap, buildStepOutcomeMap } from "./WorkspacePanel";
 import type { ActivityFacts } from "../../chat/controller/use-conversation-activity";
 import { mapAgentInspectWorkspace } from "./agent-inspect-mappers";
 import { useRunsRead, useWorkspaceFilesRead } from "./optional-reads";
@@ -78,6 +78,7 @@ import { AGENT_INSPECT_TURN_PAGE_SIZE, collectAgentInspectModelCalls, findAgentI
 import { readSubjectFilter, SubjectFilterNote, WorkedRecordsPanel } from "./WorkedRecordsPanel";
 import { useQueryLoader } from "./use-query-loader";
 import { useInspectLiveSignal } from "./use-inspect-live-signal";
+import { AgentChatPlaceChip, type AgentChatConversationHrefBuilder, ChatRoundLinks, describeChatWatch } from "./chat-links";
 import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
 import { createReadOnlyConversationClient } from "../../chat/transcript/read-only-conversation-client";
 
@@ -176,6 +177,11 @@ export interface AgentConversationDetailScreenProps {
    * for a change the host answers null for, the tabs show that fallback themselves.
    */
   renderFilePreview?: AgentInspectScope["renderFilePreview"];
+  /**
+   * A small picture of a stored file (a thumbnail from the host's file storage), for the tiles of the workspace;
+   * asked only for a released file the reader may see. Without it the tiles show the file's type.
+   */
+  renderFileThumbnail?: AgentInspectScope["renderFileThumbnail"];
   /** The facts of the conversation's live workspace (state, usage, a link to its screen), above the sandbox tab. */
   renderSandboxFacts?: (header: AgentInspectConversationHeader) => ReactNode;
   /** The display name of a model by its catalog name ("GPT-6 Luna"), for the models the trace does not name itself. */
@@ -210,6 +216,16 @@ export interface AgentConversationDetailScreenProps {
    * default) or the files ("FILES"). Without a plan the files take it.
    */
   headTileWithTaskPlan?: AgentInspectHeadTileWithTaskPlan;
+  /**
+   * The route of the conversation in its chat connection's view (the Slack page), at a round: the origin chip of the
+   * head, the links of each round ("In the Slack conversation") and the read-along lines lead there.
+   */
+  buildChatConversationHref?: AgentChatConversationHrefBuilder;
+  /**
+   * Shows this round alone, narrow and without the head, the tabs and Debug: the round block of the chat view
+   * ("Follow it"), read through the same routes as the analysis.
+   */
+  onlyTurnNumber?: number | null;
 }
 
 interface HeaderCardsProps {
@@ -489,6 +505,7 @@ export const AgentConversationDetailScreen = ({
   turnPageSize = AGENT_INSPECT_TURN_PAGE_SIZE,
   headerActions,
   renderFilePreview,
+  renderFileThumbnail,
   renderSandboxFacts,
   describeModelName,
   describeSubjectKind,
@@ -499,14 +516,17 @@ export const AgentConversationDetailScreen = ({
   transcriptClient: transcriptClientOfHost,
   buildDriveFileHref,
   headTileWithTaskPlan = "PLAN",
+  buildChatConversationHref,
+  onlyTurnNumber = null,
 }: AgentConversationDetailScreenProps) => {
+  const isRoundOnly = onlyTurnNumber !== null;
   const { t } = useTranslate();
   const locale = useFormatLocale();
   const providerLink = useLinkComponent();
   const Link = linkComponent ?? providerLink;
   const debugSwitchId = useId();
   const url = useUrlListState(AGENT_CONVERSATION_DETAIL_KEYS, { adapter: urlStateAdapter, pushKeys: ["tab", "step"], debounceMs: 0 });
-  const isDebug = isDebugAllowed && url.values.debug === "1";
+  const isDebug = isDebugAllowed && !isRoundOnly && url.values.debug === "1";
   const level: ConversationTraceLevel = isDebug ? "DEBUG" : "STEPS";
   const pageSize = Math.min(100, Math.max(1, Math.floor(turnPageSize)));
   const costOf = useMemo(() => formatCost ?? ((costInUsd: number) => formatAgentInspectCost(costInUsd, locale)), [formatCost, locale]);
@@ -532,6 +552,7 @@ export const AgentConversationDetailScreen = ({
   const [liveRoundFacts, setLiveRoundFacts] = useState<ActivityFacts | null>(null);
   // the outcomes of the loaded steps: the workspace's group heads word their step with them
   const stepOutcomesOfTrace = useMemo(() => buildStepOutcomeMap(trace), [trace]);
+  const roundFactsOfTrace = useMemo(() => buildRoundFactsMap(trace), [trace]);
   const isHeaderRunLive = header?.isRunLive === true || AGENT_LIVE_RUN_STATES.includes(header?.runState ?? "");
   useEffect(() => setIsRunLive(isHeaderRunLive || trace?.isRunLive === true), [isHeaderRunLive, trace]);
 
@@ -602,11 +623,18 @@ export const AgentConversationDetailScreen = ({
   const workspaceSumsQuery = useWorkspaceFilesRead(api, { conversationId, limit: 1 }, { skip: api.useWorkspaceFilesQuery === undefined });
   const workspaceSums = useMemo(() => (workspaceSumsQuery.data ? mapAgentInspectWorkspace(workspaceSumsQuery.data) : null), [workspaceSumsQuery.data]);
   const runsQuery = useRunsRead(api, { conversationId }, { skip: api.useRunsQuery === undefined });
-  const runCount = useMemo(() => (runsQuery.data ? mapAgentInspectRuns(runsQuery.data).runs.length : null), [runsQuery.data]);
+  // the counted runs (the same rule as the round's chip) and whether one runs: the tab's counter and its live dot
+  const runFacts = useMemo(() => {
+    if (!runsQuery.data) return null;
+    const runs = mapAgentInspectRuns(runsQuery.data);
+    return { countedRunCount: runs.countedRunCount, hasRunningRun: runs.hasRunningRun };
+  }, [runsQuery.data]);
   const { refetch: refetchWorkspaceSums } = workspaceSumsQuery;
+  const { refetch: refetchRuns } = runsQuery;
   useEffect(() => {
     if (signalCount > 0 && api.useWorkspaceFilesQuery !== undefined) void refetchWorkspaceSums();
-  }, [signalCount, refetchWorkspaceSums, api.useWorkspaceFilesQuery]);
+    if (signalCount > 0 && api.useRunsQuery !== undefined) void refetchRuns();
+  }, [signalCount, refetchWorkspaceSums, refetchRuns, api.useWorkspaceFilesQuery, api.useRunsQuery]);
   const [evalCaseMessageId, setEvalCaseMessageId] = useState<number | null>(null);
   const openEvalCase = useMemo(() => (qualityApi && isDebug ? (messageId: number) => setEvalCaseMessageId(messageId) : undefined), [qualityApi, isDebug]);
   const selectedFilePath = url.values.file === "" ? null : url.values.file;
@@ -666,6 +694,7 @@ export const AgentConversationDetailScreen = ({
       openEvalCase,
       fileSelection,
       renderFilePreview,
+      renderFileThumbnail,
       loadCodeHighlighter,
       renderSandboxFacts: sandboxFacts,
       describeModelName,
@@ -675,6 +704,9 @@ export const AgentConversationDetailScreen = ({
       showInTab,
       tabFilter,
       buildDriveFileHref,
+      chatThread: trace?.chatThread ?? null,
+      buildChatConversationHref,
+      isRoundOnly,
     }),
     [
       api,
@@ -700,6 +732,7 @@ export const AgentConversationDetailScreen = ({
       openEvalCase,
       fileSelection,
       renderFilePreview,
+      renderFileThumbnail,
       loadCodeHighlighter,
       sandboxFacts,
       describeModelName,
@@ -709,6 +742,9 @@ export const AgentConversationDetailScreen = ({
       showInTab,
       tabFilter,
       buildDriveFileHref,
+      trace?.chatThread,
+      buildChatConversationHref,
+      isRoundOnly,
     ],
   );
 
@@ -729,9 +765,10 @@ export const AgentConversationDetailScreen = ({
             ? header?.modelCallCount
             : tab === "files" && (workspaceSums?.allFileCount ?? 0) > 0
               ? workspaceSums?.allFileCount
-              : tab === "backgroundJobs" && (runCount ?? 0) > 0
-                ? (runCount ?? undefined)
+              : tab === "backgroundJobs" && (runFacts?.countedRunCount ?? 0) > 0
+                ? runFacts?.countedRunCount
                 : undefined,
+    icon: tab === "backgroundJobs" && runFacts?.hasRunningRun ? <LiveDot label={t("A run is still running", { context: "agent-run" })} /> : undefined,
   }));
 
   // With Debug on the steps always show verbose (the switches of the debug bar choose what); Short and Normal are the
@@ -781,6 +818,10 @@ export const AgentConversationDetailScreen = ({
   const fallbackTitle = t("Conversation #%id%", { replacements: { id: conversationId } });
   const runState = header?.runState ?? null;
   const originWords = origin ? (Object.hasOwn(AGENT_ORIGIN_LABELS, origin) ? t(AGENT_ORIGIN_LABELS[origin], { context: AGENT_ORIGIN_CONTEXT }) : origin) : null;
+  const chatThread = trace?.chatThread ?? null;
+  const chatWatchLine = chatThread !== null ? describeChatWatch(chatThread, locale, t) : null;
+  const chatViewHref =
+    chatThread !== null ? (buildChatConversationHref?.({ agentConnectionId: chatThread.agentConnectionId, agentConnectionThreadId: chatThread.agentConnectionThreadId }) ?? null) : null;
   const refresh = () => {
     void conversationQuery.refetch();
     void sandboxQuery.refetch();
@@ -795,6 +836,32 @@ export const AgentConversationDetailScreen = ({
       separatorBefore: driveMenuItems.length > 0,
     },
   ];
+
+  if (isRoundOnly) {
+    // the round block of the chat view: the round alone, its step drawer, nothing of the head and the tabs
+    return (
+      <AgentInspectScopeProvider value={scope}>
+        <div className="flex min-w-0 flex-col gap-3" data-testid="agent-conversation-round" data-turn-number={onlyTurnNumber}>
+          <LiveRoundFactsContext.Provider value={isRunLive ? liveRoundFacts : null}>
+            <ConversationTurns
+              viewMode="normal"
+              debugSwitches={null}
+              refreshCount={refreshCount + signalCount}
+              includeTruncated={false}
+              ownerLabel={accountLabel?.label ?? t("Owner", { context: "agent-turn-author" })}
+              onFocusSearchChange={setIsSearchingFocus}
+              livePollingIntervalMs={isLiveSubscribed ? 0 : livePollingIntervalMs}
+              turnPageSize={pageSize}
+              onTraceChange={setTrace}
+              onlyTurnNumber={onlyTurnNumber}
+            />
+          </LiveRoundFactsContext.Provider>
+          <StepDetailDialog stepId={openStepId} step={openStep} isLoading={isStepStillLoading} canSwitchToDebug={false} onClose={() => url.setValue("step", "")} />
+          {dialogs}
+        </div>
+      </AgentInspectScopeProvider>
+    );
+  }
 
   return (
     <AgentInspectScopeProvider value={scope}>
@@ -834,7 +901,24 @@ export const AgentConversationDetailScreen = ({
                   {t("Purpose", { context: "agent-conversation-chip" })} <span className="font-mono">{header.purposeName}</span>
                 </Tag>
               ) : null}
-              {originWords ? <Tag size="sm">{originWords}</Tag> : null}
+              {chatThread !== null ? (
+                <AgentChatPlaceChip
+                  provider={chatThread.provider}
+                  place={chatThread.place}
+                  scope={chatThread.scope}
+                  showsScope
+                  href={buildChatConversationHref?.({ agentConnectionId: chatThread.agentConnectionId, agentConnectionThreadId: chatThread.agentConnectionThreadId }) ?? null}
+                  linkComponent={Link}
+                  className="py-1 text-xs"
+                />
+              ) : originWords ? (
+                <Tag size="sm">{originWords}</Tag>
+              ) : null}
+              {chatWatchLine !== null ? (
+                <span className="text-xs text-muted-foreground" data-testid="agent-inspect-chat-watch">
+                  {chatWatchLine}
+                </span>
+              ) : null}
               <Tag size="sm">{t("ID %id%", { replacements: { id: conversationId } })}</Tag>
               {header.storesFullRequestSnapshots ? <Tag size="sm">{t("stores sent payloads")}</Tag> : null}
               {parentHref !== null ? (
@@ -957,8 +1041,20 @@ export const AgentConversationDetailScreen = ({
                   turnPageSize={pageSize}
                   onTraceChange={setTrace}
                   focusMessageId={/^\d+$/.test(url.values.message) ? Number(url.values.message) : null}
+                  focusTurnNumber={roundFilter}
                 />
                 </LiveRoundFactsContext.Provider>
+                {chatThread !== null ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground" data-testid="agent-inspect-chat-footer">
+                    <span className="font-semibold text-foreground">
+                      {chatThread.state === "ENDED"
+                        ? t("The conversation ran in Slack", { context: "agent-chat-footer" })
+                        : t("Goes on in Slack", { context: "agent-chat-footer" })}
+                    </span>
+                    {chatWatchLine !== null ? <span>· {chatWatchLine}</span> : null}
+                    <ChatRoundLinks chatViewHref={chatViewHref} channelHref={chatThread.link} isLinkHidden={chatThread.isLinkHidden} linkComponent={Link} />
+                  </div>
+                ) : null}
                 <div ref={newestAnchorRef} aria-hidden />
                 <ReadOnlyViewNote ownerName={accountLabel?.label ?? null} isLive={isLiveSubscribed || isRunLive} newestAnchorRef={newestAnchorRef} />
               </>
@@ -979,6 +1075,7 @@ export const AgentConversationDetailScreen = ({
                 }
                 fallback={<FilesPanel />}
                 stepOutcomes={stepOutcomesOfTrace}
+                roundFacts={roundFactsOfTrace}
               />
             ) : null}
             {activeTab === "records" ? <WorkedRecordsPanel /> : null}

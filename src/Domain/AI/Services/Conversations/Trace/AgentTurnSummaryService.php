@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileRefere
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileStates;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectRun;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceAttemptGroup;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceAttemptGroups;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceNotableIssue;
@@ -58,9 +59,19 @@ class AgentTurnSummaryService extends Service
         $agentTurnSummary->stepCount = $toolCallSteps->count();
         foreach ($toolCallSteps->getElements() as $toolCallStep) {
             $agentTurnSummary->fileCount += $this->countFilesOfStep($toolCallStep);
-            // a run: a call of a background-job tool, or a call that started a job of its own (a site download)
+            // a run: a call of a background-job tool, a call that announced a job, or a call that started a job of its
+            // own (a site download); it counts only by the rule of the counted runs (a short read does not)
             if (($toolCallStep->runsAsBackgroundJobTool || ($toolCallStep->backgroundJob ?? null) !== null) && $toolCallStep->resultOfBackgroundJobId === null) {
-                $agentTurnSummary->runCount++;
+                $toolCallStep->isCountedRun = AgentInspectRun::countsAsRun(
+                    ($toolCallStep->backgroundJob ?? null) !== null,
+                    $this->countFilesOfStep($toolCallStep),
+                    $toolCallStep->outcome,
+                    $this->isFailedStep($toolCallStep),
+                    $toolCallStep->exceedsDetachWindow()
+                );
+                if ($toolCallStep->isCountedRun) {
+                    $agentTurnSummary->runCount++;
+                }
             }
         }
         $agentTurnSummary->attemptGroups = $this->applyAttemptGroups($toolCallSteps);
@@ -291,9 +302,16 @@ class AgentTurnSummaryService extends Service
             || $agentTraceStep->outcome?->status === ToolCallOutcome::STATUS_FAILED;
     }
 
-    /** The files of a step: its recorded file changes, else the files its outcome names */
+    /**
+     * The files of a step: the one count of the conversation ({@see AgentTraceStep::$fileCount}, each file once at its
+     * first step); without it (a trace built without the conversation's files) its recorded file changes, else the
+     * files its outcome names
+     */
     protected function countFilesOfStep(AgentTraceStep $agentTraceStep): int
     {
+        if ($agentTraceStep->fileCount !== null) {
+            return $agentTraceStep->fileCount;
+        }
         $fileChangeCount = isset($agentTraceStep->fileChanges) ? $agentTraceStep->fileChanges->count() : 0;
         $outcomeFileCount = ($agentTraceStep->outcome?->fileReferences?->count() ?? 0) + ($agentTraceStep->outcome?->omittedFileReferenceCount ?? 0);
         return max($fileChangeCount, $outcomeFileCount);

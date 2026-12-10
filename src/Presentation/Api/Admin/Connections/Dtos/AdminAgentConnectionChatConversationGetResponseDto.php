@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Presentation\Api\Admin\Connections\Dtos;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessages;
+use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationSummaries;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationSummary;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatMessageRenderings;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatTurnTraces;
@@ -36,4 +37,16 @@ class AdminAgentConnectionChatConversationGetResponseDto extends RestResponseDto
 
     /** @var bool Whether a turn of the conversation runs right now */
     public bool $isRunning = false;
+
+    /** @var string|null The conversation in Slack (the thread, else the channel) in its workspace; null for a reader who is no member of the channel */
+    public ?string $link = null;
+
+    /** @var bool Slack has the conversation, the reader is no member of the channel: the link is kept back */
+    public bool $isLinkHidden = false;
+
+    /** @var string|null Until when the agent reads the conversation without being mentioned (its watch); null when it does not end that way or has ended */
+    public ?string $watchedUntil = null;
+
+    /** The other conversations of the same thread (each person has a conversation of their own) */
+    public AgentConnectionChatConversationSummaries $peerConversations;
 }

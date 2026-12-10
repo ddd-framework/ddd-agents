@@ -214,6 +214,7 @@ export const AgentConnectionChatConversationsTab = ({ connection, onOpenConversa
           aria-label={t("Conversations", { context: "agent-connection-chat" })}
           conversations={conversations}
           stateNoteOf={stateNoteOf}
+          workspaceUrl={query.data?.workspaceUrl ?? null}
           describeModelName={chat.describeModelName}
           onOpenConversation={(summary) => onOpenConversation(summary.agentConnectionThreadId)}
         />
