@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.48.0
 
 - feat(inspect): the round view of a conversation (workspace and runs inside the round).
   - One count of the files: each file once, keyed by mount and path, at the first step that stored or named it
