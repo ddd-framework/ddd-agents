@@ -145,6 +145,13 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
 - **Without an answer:** the configured chain decides; if it resolves to the conversation's own earlier applied
   decision (the anchor), that is applied under `on` with `decidedBy` `anchor`, so an outage never flips the owner back.
   Undetermined words skip the anchor here too.
+- **A turn without owner words keeps the conversation's language:** a turn a signal started (a step click, a job
+  result) adds no owner row, so the stamp of the newest owner message applies as it is. A newer owner row WITHOUT
+  words (`AIConversationMessage::carriesWords()` false: an attachment alone, an empty text) starts no decision; the
+  applied stamp of the earlier owner turn carries over it
+  (`AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()`, read by
+  `AIConversation::getAppliedReplyLanguageDecision()` and by the language of a stopped turn). Only a conversation
+  without an applied decision falls back to the configured language; a shadow or fallback stamp is never carried.
 - **Service:** `AgentReplyLanguageDecisionsService`.
 
 ### `skillPreload` (`SITE_SKILL_PRELOAD`)

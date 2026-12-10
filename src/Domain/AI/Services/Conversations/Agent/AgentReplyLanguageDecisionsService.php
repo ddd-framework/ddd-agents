@@ -37,7 +37,8 @@ class AgentReplyLanguageDecisionsService extends Service
 
     /**
      * The reply-language site's part of the turn-start request, or null when the site does not run for
-     * this turn: site `off`, a delegation, no owner words (turn 1, a signal-started run), a chunk resume of an already
+     * this turn: site `off`, a delegation, no owner words (turn 1, a signal-started run, an owner row without words —
+     * the conversation's applied decision then carries, {@see AIConversation::getAppliedReplyLanguageDecision()}), a chunk resume of an already
      * decided owner message, or a USER-ABSENT run — which the platform stamps itself here
      * ({@see stampPlatformReplyLanguageForUserAbsentRun()}). Otherwise the configured and supported codes, the standing
      * directives exactly as the context build renders them, the sticky anchor and the decision before the model answered.
@@ -48,12 +49,10 @@ class AgentReplyLanguageDecisionsService extends Service
     {
         $languageEligible = $decisionModelSettings->siteModeForConversation(AgentDecisionModelSettings::SITE_REPLY_LANGUAGE, $conversation) !== AgentDecisionModelSettings::MODE_OFF && !$conversation->isDelegation();
         $newestOwnerMessage = $conversation->getNewestUserMessage();
-        if ($languageEligible && (
-            $newestOwnerMessage === null
-            || ($newestOwnerMessage->messageType ?? null) !== AIConversationMessage::MESSAGE_TEXT
-            || trim((string)($newestOwnerMessage->message ?? '')) === ''
-        )) {
-            $languageEligible = false; // no owner words → no language decision; the configured chain decides, as before
+        if ($languageEligible && ($newestOwnerMessage === null || !$newestOwnerMessage->carriesWords())) {
+            // no owner words → no language decision: the conversation's applied decision carries
+            // (AIConversation::getAppliedReplyLanguageDecision()); only a conversation without one falls to the configured chain
+            $languageEligible = false;
         }
         $ownerMessageIndex = $newestOwnerMessage?->indexInConversation ?? null;
         if ($languageEligible && $ownerMessageIndex === null) {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Decisions;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -120,6 +122,21 @@ class AgentReplyLanguageDecision extends AgentDecision
         $decision->source = self::SOURCE_CONFIG;
         $decision->decidedBy = self::DECIDED_BY_PLATFORM;
         return $decision;
+    }
+
+    /**
+     * Whether an applied decision of an EARLIER owner turn carries over a newer owner row without words (an attachment
+     * alone, an empty text): such a row measures no language and starts no decision, so the conversation keeps its
+     * language instead of falling back to the configured one. False for a row with words (its own decision runs) and
+     * for a row that is not newer than the stamp.
+     */
+    public static function carriesOverOwnerRowWithoutWords(self $replyLanguageDecision, AIConversationMessage $newestOwnerMessage): bool
+    {
+        return $replyLanguageDecision->isApplied()
+            && $replyLanguageDecision->ownerMessageIndex !== null
+            && isset($newestOwnerMessage->indexInConversation)
+            && $replyLanguageDecision->ownerMessageIndex < $newestOwnerMessage->indexInConversation
+            && !$newestOwnerMessage->carriesWords();
     }
 
     /** True when the language was measured from the owner's own words in the current turn (request or written). */

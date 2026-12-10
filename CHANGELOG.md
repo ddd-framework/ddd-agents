@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- fix(reply-language): a turn without owner words keeps the conversation's reply language. A newer owner row without
+  words (`AIConversationMessage::carriesWords()` false: an attachment alone, an empty text) no longer drops the applied
+  decision of the earlier owner turn to the configured language
+  (`AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()`, in `AIConversation::getAppliedReplyLanguageDecision()`
+  and in the language of a stopped turn). A turn a signal started (a step click) adds no owner row and keeps the stamp
+  of the newest owner message as before. Only a conversation without an applied decision uses the configured
+  language. Seen in a host's judged runs: German conversations answered in English (configured language) after a
+  turn without owner words.
+
 ## 0.50.1
 
 - feat(drives): the agent's own material with content from outside says both who made it and where its content came

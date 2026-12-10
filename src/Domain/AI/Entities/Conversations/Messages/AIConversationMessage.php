@@ -2079,6 +2079,16 @@ class AIConversationMessage extends Entity
             && in_array($this->role ?? null, [self::ROLE_USER, self::ROLE_ASSISTANT], true);
     }
 
+    /**
+     * Whether this row carries words the reply language can be measured on: a TEXT with something written in it. An
+     * owner row without words (an attachment alone, an empty text) does not decide the reply language: the
+     * conversation's decision carries ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::getAppliedReplyLanguageDecision()}).
+     */
+    public function carriesWords(): bool
+    {
+        return ($this->messageType ?? null) === self::MESSAGE_TEXT && trim((string)($this->message ?? '')) !== '';
+    }
+
     /** The owner's own TEXT: the user role, authored by the user (a legacy row with a null author is not). */
     public function isOwnerText(): bool
     {
