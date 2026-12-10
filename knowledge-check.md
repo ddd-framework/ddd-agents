@@ -1,57 +1,63 @@
-# Knowledge check 0.50.2
+# Knowledge check 0.50.3
 
-Version: 0.50.2
-Since: e3cb0456
+Version: 0.50.3
+Since: v0.50.2
 
 ## Changelog entries
 
-- fix(reply-language): a turn without owner words keeps the conversation's reply language. A newer owner row without words (`AIConversationMessage::carriesWords()` false: an attachment alone, an empty text) no longer drops the applied decision of the earlier owner turn to the configured language (`AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()`, in `AIConversation::getAppliedReplyLanguageDecision()` and in the language of a stopped turn). A turn a signal started (a step click) adds no owner row and keeps the stamp of the newest owner message as before. Only a conversation without an applied decision uses the configured language. Seen in a host's judged runs: German conversations answered in English (configured language) after a turn without owner words. — `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md, `replyLanguage`, the bullet "A turn without owner words keeps the conversation's language"; `ddd-module-agents-loop-specialist` › references/run-claims-release-and-recovery.md, "The stop text is the platform's" (this pass: the carry-over for the stopped turn).
+- fix(evals): the picture check after a run (`expect.imagesAfterRun`) reads a picture with transparency twice: by its transparency and laid onto white (`AgentEvalImageChecksService::buildFingerprintReadings()`, answering the set `AgentEvalImageFingerprints`; `AgentEvalImageFingerprintsService::fingerprintBytes()` with `$isFlattenedOntoWhite`), the best pair of readings against the references counts (`AgentEvalImageFingerprints::findBestSimilarityWith()`; references cached as readings by `AgentEvalImageChecksService::getReferenceFingerprints()`). A logo on an opaque fill with transparent surroundings, e.g. a round emblem padded onto a transparent canvas to reach a slot's minimum size, had the outline of its fill as its ink and missed its opaque reference (0.48 and 0.73 against 0.78 in a host's scenarios; the same case reads 0.96 now). — `ddd-module-agents-observability-specialist` › references/evaluation-fixtures.md, the picture check after a run (`imagesAfterRun`: the second reading laid onto white, `AgentEvalImageFingerprintsService::flattenOntoWhite()`, the best pair of readings).
+- fix(task-plan): a finished plan whose item is `blocked` with `requiresUserAction` is not retired while an owner step of the conversation is still open (`AIConversationTaskPlanRecordService::isTaskPlanWaitingForAnOpenOwnerStep()`, `TaskPlanItems::hasBlockedItemsAwaitingTheOwner()`, `AgentStepConfirmationsService::hasOpenStepsOfConversation()`). Before, the plan retired at the accepted final answer, the step click opened a turn by a signal (which reopens no finished plan), and `set_task_status` on the item that waited for the click answered "No task plan exists yet". — `ddd-module-agents-loop-specialist` › references/task-plan-and-long-tasks.md, the retirement of a finished plan (this pass: the hold is bounded by the step expiry `OwnerConsentSettings::$stepConfirmationOpenHours`, any open step counts, a failed lookup lets the plan retire, the two trace events).
+- fix(evals): the owner's click of an evaluation run (`[[ownerStep:run]]` / `[[ownerStep:discard]]`) looks for the open step among every stored row of the conversation (`AgentEvalRunnerService::findMessagesShownToTheOwner()`, moved up from the judged run, which read the stored rows already), not only the rows in memory. The loop replaces the set in memory with the context tail past the compaction cover edge, and a tool call run in a child process writes its widget row only to the database, below rows written later; the click then answered `noStepShown` while the step stayed open. — `ddd-module-agents-observability-specialist` › references/evaluation-fixtures.md, `followUpPrompts` (the click looks among every stored row).
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AIConversationMessage::carriesWords()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationMessage.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::carriesOverOwnerRowWithoutWords()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
+| `AIConversationTaskPlanRecordService::isTaskPlanWaitingForAnOpenOwnerStep()` | src/Domain/AI/Services/Conversations/Agent/AIConversationTaskPlanRecordService.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
+| `AgentEvalImageChecksService::buildFingerprintReadings()` | src/Domain/AI/Services/Eval/AgentEvalImageChecksService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageChecksService::getReferenceFingerprints()` | src/Domain/AI/Services/Eval/AgentEvalImageChecksService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageFingerprints` | src/Domain/AI/Entities/Evals/AgentEvalImageFingerprints.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalImageFingerprintsService::flattenOntoWhite()` | src/Domain/AI/Services/Eval/AgentEvalImageFingerprintsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentStepConfirmationsService::hasOpenStepsOfConversation()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
+| `TaskPlanItems::hasBlockedItemsAwaitingTheOwner()` | src/Domain/AI/Entities/Conversations/Agent/TaskPlanItems.php | .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change.
-  `ddd-module-agents-decisions-and-guards-specialist` already routes the reply-language site; its description names it.
-- References and READMEs updated: decision-sites.md (with the change); run-claims-release-and-recovery.md (this pass:
-  the stop text said "the decision of that turn, else the configured language", which no longer held for a newest
-  owner row without words).
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the protected
-  reader of the newest owner row's index now returns the row (`AIConversationRunClaimsService::findNewestOwnerAuthoredMessage()`);
-  no knowledge named the old one. The `replyLanguage` "When:" bullet ("not for a turn without owner words") still
-  holds: no decision runs, the earlier stamp is read. No other package links the changed text.
-- `ddd-standards` / untrusted input: no token, link, secret, env variable or setting; no new sink.
+Done by a session that did not build the change, over `git diff v0.50.2` and the `## Unreleased` entries.
+
+- Skills new or updated, their `description` triggers: no new skill, no description change. The observability skill
+  already routes eval fixtures, picture checks and owner-step clicks ("an eval case is written or run"); the loop skill
+  routes the task plan.
+- References and READMEs updated: evaluation-fixtures.md and task-plan-and-long-tasks.md (with the change);
+  task-plan-and-long-tasks.md (this pass: the bound of the hold, which steps count, fail-open, trace events).
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here):
+  `AgentEvalJudgedRunService::findMessagesShownToTheOwner()` moved up to `AgentEvalRunnerService` (protected, same
+  signature; the judged run inherits it); no knowledge named the judged-run copy. `AgentEvalImageChecksService::getReferenceFingerprint()`
+  stays (the first reading). No other package links the changed text.
+- `ddd-standards` / untrusted input: no token, link, secret, env variable or setting. The picture decode keeps
+  `RasterImageDecoder` / `SvgRasterizer`; `flattenOntoWhite()` composites an already decoded `Imagick`, no new sink.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "A German conversation answers in English after the owner sent only a picture; why, and which stamp applies?" →
-    `ddd-module-agents-decisions-and-guards-specialist` (decision-sites.md, `replyLanguage`).
-  - "In which language is the 'Stopped.' text written when the owner's last row was an attachment?" →
-    `ddd-module-agents-loop-specialist` (run-claims-release-and-recovery.md, the stop text).
+  - "An eval's `imagesAfterRun` fails a round transparent logo at 0.5 against its opaque reference; how is a picture
+    with transparency read?" → `ddd-module-agents-observability-specialist` (evaluation-fixtures.md, picture check).
+  - "After the owner clicked Run, `set_task_status` answered 'No task plan exists yet'; when is a finished plan kept?"
+    → `ddd-module-agents-loop-specialist` (task-plan-and-long-tasks.md, retirement).
+  - "A scripted `[[ownerStep:run]]` fails with `noStepShown` although the step is open after a compaction" →
+    `ddd-module-agents-observability-specialist` (evaluation-fixtures.md, `followUpPrompts`).
 
 ## Review findings
 
-- (a) holds: a newest owner row with words carries nothing (`carriesWords()` true → `carriesOverOwnerRowWithoutWords()`
-  false); its own decision runs, until then `getAppliedReplyLanguageDecision()` is null. Test
-  `testAnOwnerRowWithWordsIsDecidedAnewAndCarriesNothing`; the stopped-turn path by
-  `AIConversationStoppedTurnFactsDatabaseTest::testADecisionOfAnEarlierTurnDoesNotNameTheLanguageOfTheStoppedTurn`.
-- (b) holds: both readers require `isApplied()` (`decidedBy` jev / anchor / platform, a language code); shadow and
-  `fallback:*` stamps fail it. Tested for shadow; fallback follows from the same check.
-- (c) holds: a step click is a SIGNAL row written with `AUTHOR_AGENT` (`AIConversationMessagesService::appendInboundSignal()`),
-  so the newest owner row stays the stamped one. Test
-  `AgentReplyLanguageWithoutOwnerWordsTest::testAStepClickKeepsTheDecisionOfTheNewestOwnerMessage`.
-- (d) holds: the backticks are rewritten for PostgreSQL by Core's DBAL middleware (`BacktickQuoteConnection`), as in
-  the neighbouring raw reads of the service (`findRunStateById()`, `holdsRunClaim()`); `ORDER BY … DESC LIMIT 1` is
-  portable and walks the unique index (`aiConversationId`, `indexInConversation`). Selecting `message` reads one row's
-  text, acceptable; the trim stays in PHP (SQL `TRIM` strips spaces only). Both existing stopped-turn language tests run
-  the new query; a probe with a blank owner row (carried `de`) passed on MariaDB and PostgreSQL (not committed).
-- (e) holds: the configured language applies when no applied stamp exists, or when the newest owner row has words and
-  no stamp of its own yet (its decision runs). A USER-ABSENT platform stamp can carry over a later attachment-only row;
-  it names the configured language, so nothing changes.
-- (f) holds: the `## Unreleased` entry names both symbols, the two readers, the unchanged signal case and the
-  configured-language fallback; hosts need no change.
-- Note (not blocking): no committed integration case for the carry-over branch of the stopped turn; the docblock line
-  of `resolveLanguageCodeOfStoppedTurn()` exceeds 120 characters.
+- (b) The plan hold cannot keep a plan alive forever: `AgentStepConfirmationsService::hasOpenStepsOfConversation()`
+  counts a step only while `AgentStepConfirmation::isOpen()` (OPEN and not expired); every step gets `expiresAt` when
+  stored (`stepConfirmationOpenHours`, at least 1 h; a bundle member takes the head's). After the expiry the plan
+  retires at the next accepted final answer; until a next turn it stays active but finished (no run is driven by it).
+  Note: any open step of the conversation holds the plan, not only the one the blocked item waits for; still bounded.
+  Tests: `AIConversationTaskPlanRecordServiceRetirementWaitsForOwnerStepTest` (held, released, no lookup without a
+  blocked item); no test drives an expired step through the hold (expiry is `isOpen()`'s).
+- (c) The click's lookup is scoped to the conversation (`aiConversationId` in every page of
+  `AIConversationMessagesService::findAllMessagesForConversationInOrder()`), keyset-paged by 100 and capped at
+  `CONTEXT_MESSAGE_WINDOW` × `MAX_CONTEXT_WINDOWS` (5,000 rows, newest first), once per scripted click, evaluation
+  path only (the judged run read the same rows per turn before). Bounded, not free: a full read of up to 5,000 rows per
+  click.
+- (d) No untrusted-content signal touched.
+- (e) No object list on the public surface: the readings are the set `AgentEvalImageFingerprints`; the reference
+  cache `AgentEvalImageChecksService::$referenceFingerprints` is a protected per-process map, never returned.

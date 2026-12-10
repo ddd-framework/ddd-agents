@@ -298,7 +298,11 @@ step is not retired either (`AIConversationTaskPlanRecordService::isTaskPlanWait
 conversation is still open and unexpired (`AgentStepConfirmationsService::hasOpenStepsOfConversation()`). The click
 opens a turn by a signal, which reopens no finished plan, so a retired plan would leave `set_task_status` on the
 waiting item with "No task plan exists yet"; the plan retires at the first accepted final answer after no step is
-open any more. `get_task_plans` (`GetTaskPlansTool`) reads the finished plans. A finished plan reopens for
+open any more. The hold is bounded: a step expires `OwnerConsentSettings::$stepConfirmationOpenHours` after it was
+stored (`AI.ownerConsent`, 24 by default, at least 1; a step joining a bundle takes the head's expiry), any open step
+of the conversation counts (not only the one the item names), and a failed lookup lets the plan retire (trace
+`turn.planDynamics.openOwnerStepLookupFailed`; a held retirement traces `turn.planDynamics.retirementWaitsForOwnerStep`).
+`get_task_plans` (`GetTaskPlansTool`) reads the finished plans. A finished plan reopens for
 the owner's very next message when the turn right before wrote and retired it (`TaskPlan::reopensForOwnerTurn()`,
 `reopen()`), so an amendment adds items instead of starting over. The reopen
 (`AgentPlanDynamicsDecisionsService::reopenFinishedTaskPlanOfThePreviousOwnerTurnIfDue()`) records the platform's
