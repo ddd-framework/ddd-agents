@@ -65,6 +65,14 @@ Host steps:
    `AI.agentConnections.nonProductionAllowedRecipients`; drop `furtherEnvironmentVariableNames` from the host's
    `config/app/AI/agentApplicationNames.php` and the env lines it pointed at.
 5. Eval scripts that set `AGENT_UNLOAD_GRANULARITY` / `AGENT_SUB_SKILL_TOOL_DISCOVERY` inline pass the options instead.
+6. **These config keys are no longer read** (remove them from your override files; a kept key is silently ignored):
+   `AI.agentConnections.adapters.<ADAPTER>.clientIdEnvironmentVariable`,
+   `AI.agentConnections.nonProductionAllowedRecipientsEnvironmentVariable`,
+   `AI.agentApplicationNames.furtherEnvironmentVariableNames`.
+7. Tests that set a mode through `$_ENV` use the test API of Core 4.0 instead: `SubSkillToolDiscovery::ENVIRONMENT_VARIABLE`
+   is gone (`Config::overrideSettingForTest(SubSkillToolDiscovery::SETTING, …)`), and so is
+   `ContextRetentionSettings::ENV_UNLOAD_GRANULARITY` (override `AI.contextRetention.unloadGranularity`); reset with
+   `Config::resetSettingOverridesForTest()`.
 
 ## 0.50.2
 
