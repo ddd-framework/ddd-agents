@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.50.3
 
 - fix(evals): the picture check after a run (`expect.imagesAfterRun`) reads a picture with transparency twice: by its
   transparency and laid onto white (`AgentEvalImageChecksService::buildFingerprintReadings()`, answering the set
