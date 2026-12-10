@@ -1077,7 +1077,9 @@ proposes the smallest permission that lets the step run and never changes one; t
 The way out "through your own account" (`AgentConnectionOperationsService::canOwnerRequestRunStep()`) is named only
 for a creating or sending operation (`AgentConnectionAccess::OWNER_REQUEST_OPERATIONS`; never a change, a removal or a
 read) and only when the connection's own level and the application's ceiling reach the step: the request skips the
-release of the place, never those two, so a calendar on READ gets no such offer. The wording follows the kind of step:
+release of the place, never those two, so a calendar on READ gets no such offer. It asks the gate's own hook
+`AgentConnectionsService::mayUseOnOwnerRequest()` (a host that forbids or narrows the request there gets no offer) and
+offers nothing in an unattended run, where the gate refuses the request. The wording follows the kind of step:
 only a SEND (a mail, a chat post) says "send it"; every other step is worded neutrally. Model and owner read the same
 question (`AgentConnectionOperationsService::buildOwnerRequestOfferQuestion()`, owner-facing keys `ownerRequest.offer`
 for a send, `ownerRequest.offerStep` otherwise); the widget and the Slack cards decide by

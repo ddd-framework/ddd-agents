@@ -121,6 +121,36 @@ class AgentConnectionPermissionRefusalWidgetTest extends UnitTestCase
         self::assertFalse($refusalWidget->offersOwnerRequest);
     }
 
+    public function testNoOwnAccountOfferWhenTheApplicationCeilingStaysBelowTheStep(): void
+    {
+        $operationsService = $this->buildOperationsService(capability: 'CALENDAR', connectionLevel: 'WRITE_WITH_APPROVAL');
+        $operationsService->inMemoryAgentConnectionsService->capabilityLevelCeilings = ['CALENDAR' => 'READ'];
+        $agentConnectionOperation = AgentConnectionOperation::create($this->buildMailConnection(), 'CALENDAR', 'CREATE', 'createCalendarEvent', self::OWNER_ACCOUNT_ID, $this->buildCallProvenance(self::OWNER_ACCOUNT_ID));
+
+        self::assertStringNotContainsString('own account', $operationsService->buildWaysOutGuidanceOfRefusal($agentConnectionOperation, 'WRITE_WITH_APPROVAL'), 'the request never lifts the application\'s ceiling');
+        self::assertFalse($operationsService->buildPermissionRefusalWidget($agentConnectionOperation, 'WRITE_WITH_APPROVAL', self::AGENT_SPACE_ID)?->offersOwnerRequest);
+    }
+
+    public function testNoOwnAccountOfferWhereTheHostForbidsTheOwnersRequest(): void
+    {
+        $operationsService = $this->buildOperationsService();
+        $operationsService->inMemoryAgentConnectionsService->forbidsOwnerRequest = true;
+        $agentConnectionOperation = AgentConnectionOperation::create($this->buildMailConnection(), 'MAIL', 'SEND', 'sendMail', self::OWNER_ACCOUNT_ID, $this->buildCallProvenance(self::OWNER_ACCOUNT_ID));
+
+        self::assertStringNotContainsString('own account', $operationsService->buildWaysOutGuidanceOfRefusal($agentConnectionOperation, 'SEND_WITH_APPROVAL'), 'the gate would refuse the request (mayUseOnOwnerRequest)');
+        self::assertFalse($operationsService->buildPermissionRefusalWidget($agentConnectionOperation, 'SEND_WITH_APPROVAL', self::AGENT_SPACE_ID)?->offersOwnerRequest);
+    }
+
+    public function testNoOwnAccountOfferInAnUnattendedRun(): void
+    {
+        $operationsService = $this->buildOperationsService();
+        $callProvenance = $this->buildCallProvenance(self::OWNER_ACCOUNT_ID);
+        $callProvenance->scheduleId = 5;
+        $agentConnectionOperation = AgentConnectionOperation::create($this->buildMailConnection(), 'MAIL', 'SEND', 'sendMail', self::OWNER_ACCOUNT_ID, $callProvenance);
+
+        self::assertStringNotContainsString('own account', $operationsService->buildWaysOutGuidanceOfRefusal($agentConnectionOperation, 'SEND_WITH_APPROVAL'), 'the gate refuses the request while the owner is away');
+    }
+
     public function testNoOwnAccountOfferForAChangeOfAnExistingItem(): void
     {
         $operationsService = $this->buildOperationsService(capability: 'CALENDAR', connectionLevel: 'WRITE_WITH_APPROVAL');

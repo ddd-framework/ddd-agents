@@ -15,6 +15,11 @@
   ceiling stays below the step (a calendar on READ) gets no "through your own account" offer
   (`AgentConnectionOperationsService::canOwnerRequestRunStep()`); raising its level is the way out. A host that
   translates `ownerRequest.offer` or the Slack keys adds the new `…Step` keys.
+- **The own-account offer follows the gate's own answer.** `AgentConnectionOperationsService::canOwnerRequestRunStep()`
+  asked the switch (`AgentConnectionsService::isOwnerRequestAllowed()`), not the gate's host hook
+  `AgentConnectionsService::mayUseOnOwnerRequest()`, so a host that forbids or narrows the owner's request there still
+  saw the offer, and the request was refused again. It now asks that hook, and it offers nothing in an unattended run
+  (a schedule, an admin task), where the gate refuses the request anyway.
 
 ## 1.1.2
 

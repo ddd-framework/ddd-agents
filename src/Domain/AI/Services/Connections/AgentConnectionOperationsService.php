@@ -1011,16 +1011,25 @@ class AgentConnectionOperationsService
 
     /**
      * Whether the owner's explicit request could run the refused step: a creating or sending operation
-     * ({@see AgentConnectionAccess::OWNER_REQUEST_OPERATIONS}; never a change, a removal or a read), the switch on, not
-     * already the request, and the connection's own level and the application's ceiling reach `$neededLevel` — the
-     * request skips only the release of the place, so a connection that itself stays below the step (a calendar on
-     * "read") is never offered this path.
+     * ({@see AgentConnectionAccess::OWNER_REQUEST_OPERATIONS}; never a change, a removal or a read), not already the
+     * request, not an unattended run (the gate refuses the request there), the gate's own answer for the request
+     * ({@see AgentConnectionsService::mayUseOnOwnerRequest()}: the owner, the switch, and whatever a host narrows there),
+     * and the connection's own level and the application's ceiling reach `$neededLevel` — the request skips only the
+     * release of the place, so a connection that itself stays below the step (a calendar on "read") is never offered
+     * this path.
      */
     protected function canOwnerRequestRunStep(AgentConnectionOperation $agentConnectionOperation, string $neededLevel): bool
     {
+        $agentConnection = $agentConnectionOperation->agentConnection;
         if (!in_array($agentConnectionOperation->operation, AgentConnectionAccess::OWNER_REQUEST_OPERATIONS, true)
             || $agentConnectionOperation->accessKind === AgentConnectionAccess::KIND_OWNER_REQUEST
-            || !$this->getAgentConnectionsService()->isOwnerRequestAllowed($agentConnectionOperation->agentConnection)) {
+            || !isset($agentConnection->id) || $this->isRunUnattended($agentConnectionOperation)) {
+            return false;
+        }
+        $ownerRequestReach = AgentConnectionReach::ofCall($agentConnectionOperation->callProvenance)
+            ->withOwnerRequest((int)$agentConnection->id, $agentConnectionOperation->capability, $agentConnectionOperation->operation);
+        if (!$this->getAgentConnectionsService()->mayUseOnOwnerRequest($agentConnection, $agentConnectionOperation->capability,
+            $agentConnectionOperation->operation, $ownerRequestReach, (int)$agentConnectionOperation->actingAccountId)) {
             return false;
         }
         return !in_array($this->findLimitKindOfGap($agentConnectionOperation, $neededLevel),

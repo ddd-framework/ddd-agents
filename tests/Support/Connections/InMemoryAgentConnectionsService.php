@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 
 /** The connections service on in-memory releases, permissions, memberships and one OAuth adapter (no database) */
@@ -40,6 +41,9 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
 
     /** @var array<string, string> the application's `capabilityLevelCeilings` of the test (capability => highest level) */
     public array $capabilityLevelCeilings = [];
+
+    /** Whether the host forbids the owner's explicit request ({@see mayUseOnOwnerRequest()}) in this test */
+    public bool $forbidsOwnerRequest = false;
 
     public function __construct()
     {
@@ -133,6 +137,11 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
     protected function recordSettingChange(AgentConnection $agentConnection, string $operation, int $accountId, string $text): void
     {
         $this->recordedSettingChanges[] = $text;
+    }
+
+    public function mayUseOnOwnerRequest(AgentConnection $agentConnection, string $capability, string $operation, AgentConnectionReach $agentConnectionReach, int $accountId): bool
+    {
+        return !$this->forbidsOwnerRequest && parent::mayUseOnOwnerRequest($agentConnection, $capability, $operation, $agentConnectionReach, $accountId);
     }
 
     public function findHighestAllowedLevel(AgentConnection $agentConnection, string $capability): string
