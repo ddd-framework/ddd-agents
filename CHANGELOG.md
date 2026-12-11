@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.5
 
 - **Clear owner words are no longer answered in the configured language because of a URL or a neighbour language.**
   A message in plain German with a Luxembourg URL got the written answer de 0.89 / lb 0.11 (confidence 0.88), below
