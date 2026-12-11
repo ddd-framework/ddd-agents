@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
 **BREAKING: major release 2.0.0.** The connections admin is one page per account (tabs rights, channels, people,
 folders, signature, history) with one write per fact. Removed: the route `POST /connections/{id}/level`, the shared
