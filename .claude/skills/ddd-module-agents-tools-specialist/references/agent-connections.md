@@ -822,6 +822,39 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   `AgentConnectionsService::setTeamFolderLevel()`; the gate `requireTeamFolderLevel()`; drive answers `placeLevels`),
   profile rows `steps` (`AgentConnectionPermission::LEVEL_STEPS`). `POST connections/{id}/level` is gone. The sweep
   ends sign-ins abandoned for a day (`endAbandonedSignIns()`).
+  - *Tabs and links:* `AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_RIGHTS`,
+    `AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_CHANNELS`, `AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_PEOPLE`,
+    `AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_FOLDERS`, `AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_SIGNATURE`,
+    `AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_HISTORY` (the path segment after `<id>/`); the web side routes them with `AgentConnectionAccountScreen` (admin views, admin exports).
+  - *Purposes of older accounts:* `AdminAgentConnectionPermissionsTrait::confirmAgentConnectionPurposes()` takes
+    `AgentConnectionPurposeConfirmations` of `AgentConnectionPurposeConfirmation` {connectionId, purpose};
+    `AgentConnectionPermissionSettingsService::requirePurposeConfirmable()` checks every one first (one refusal stores
+    nothing), `AgentConnectionPermissionSettingsService::confirmPurpose()` stores the purpose and one PURPOSE history
+    entry without `fromValue` (not revertible), never a level.
+  - *Steps:* `AgentConnectionPermission::stepsOfCapability()` (the levels a picker offers for a capability, lowest
+    first, one per distinct meaning), `AgentConnectionPermission::stepOfLevel()` (the step a stored level shows as),
+    `AgentConnectionPermissionRow::$steps`.
+  - *Owner's standard account:* `AgentConnectionsService::setOwnerMainOfCapability()` (refused without an owner or for
+    a capability the connection does not offer), `AgentConnectionsService::isOwnerMainOfCapability()`,
+    `AgentConnectionsService::isOwnerMainOfAnyCapability()`; `AgentConnectionChoiceTable::$placeKey` (`owner` or
+    `space-<id>`, `GET connections/choice?ownPlace=1`). Data step: `AgentConnectionsService::moveLegacyDefaultsToOwnerPlace()`
+    reads the old column `AgentConnectionsService::LEGACY_DEFAULT_COLUMN` only while it exists and answers
+    `AgentConnectionLegacyDefaultMoves` of `AgentConnectionLegacyDefaultMove` {agentConnectionId, ownerAccountId,
+    capability, result}; the command `app:agent:connections:redesign-data-step` prints them (dry run, `--apply`).
+  - *Folder step per team:* `AgentConnectionScopeBoundary::KIND_FOLDER_LEVEL` (a system kind, dropped by
+    `normalized()`), `AgentConnectionScopeBoundary::ofFolderLevel()`, `AgentConnectionScopeBoundary::isFolderLevelLine()`,
+    `AgentConnectionScopeBoundary::$level`; `AgentConnectionScopeBoundaries::findFolderLevel()` (null = as the account),
+    `AgentConnectionScopeBoundaries::withFolderLevel()`, `AgentConnectionScopeBoundaries::withFolderLevelsOf()` (a
+    replacing release keeps the lines). Route `AdminAgentConnectionDrivesTrait::setAgentConnectionDriveRootTeamLevel()`;
+    the release it writes: `AgentConnectionsService::findReleaseCoveringDriveRoot()`. The gate:
+    `AgentConnectionDrivePlaceLevelsService::findTeamFolderLevelOfOperation()` and
+    `AgentConnectionDrivePlaceLevelsService::findTeamFolderLevelsOfSpace()` (drive root id => step). The drive answers:
+    `AgentConnectionDriveRoot::$placeLevels` (`AgentConnectionDriveRootPlaceLevels` of `AgentConnectionDriveRootPlaceLevel`
+    {placeKey, agentSpaceId, filesLevel, effectiveFilesLevel}), filled by `AgentConnectionDriveReleasesService::fillPlaceLevels()`.
+  - *Action log:* `AdminAgentConnectionsTrait::listAgentConnectionActions()` (`limit` 1–200, `offset`, `totalCount`)
+    reads `AgentConnectionActionsService::findPageOfConnection()` and `AgentConnectionActionsService::countOfConnection()`.
+  - *Abandoned sign-ins:* `AgentConnectionsService::endAbandonedSignIns()` ends IN_PROGRESS rows older than
+    `AgentConnectionsService::ABANDONED_SIGN_IN_SECONDS` (one day): deleted when nothing references them, else REVOKED.
 - **Levels as data.** `AgentConnectionSummaryDto::$capabilityLevels` (`AgentConnectionCapabilityLevels` of
   `AgentConnectionCapabilityLevel` {capability, level, ceiling}, `buildCapabilityLevels()`): the level the account may
   use here and its cap (the application's `findHighestAllowedLevel()` lowered to the ceiling of the share that reaches

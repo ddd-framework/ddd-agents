@@ -64,7 +64,7 @@ The trace, inspect and drive routes are explained in `ddd-module-agents-observab
 
 `@mgamadeus/ddd-agents/admin` exports the screens (`AgentControlPanelScreen`, `AgentConversationsScreen`,
 `AgentConversationDetailScreen`, `AgentQualityScreen`, `AgentQualityEvalRunScreen`, `AgentSkillCatalogScreen`,
-`AgentConnectionsScreen`), the panels (`AgentSchedulesPanel`, `AgentConnectionsPanel`, `SkillLoadSourcesPanel`,
+`AgentConnectionsScreen`, `AgentConnectionAccountScreen`), the panels (`AgentSchedulesPanel`, `SkillLoadSourcesPanel`,
 `SkillPurposesPanel`, `SharedBlocksPanel`, `ContextCompositionPanel`, `SentPayloadPanel`, …) and one api factory per
 trait: `createAgentControlPanelApi`, `createAgentInspectApi`, `createAgentInspectContextApi`, `createAgentQualityApi`,
 `createAgentSchedulesApi`, `createAgentSkillCatalogApi`, `createAgentConnectionsApi`, each with a
@@ -279,10 +279,9 @@ A screen that finds a connection whose owner must connect again (EXPIRED, or GRA
 `needsAgentConnectionReconnect()`) links "Reconnect" to the connections page with
 `?connection=<id>&reconnect=1`: `buildAgentConnectionReconnectSearch({connectionId})` builds the query string,
 `readAgentConnectionReconnectRequest(searchParams)` reads it back (`null` unless `reconnect=1` names a valid id;
-parameter names `AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS`). The host passes the request to `AgentConnectionsPanel`
-as `reconnectRequest`; once the list is loaded the panel scrolls to the connection and starts its reconnect once, then
-calls `onReconnectRequestHandled`, where the host drops the parameters so a reload does not start it again. A
-reconnect address opens no drive selection. A connection card renames its connection in place (the pencil, for a
+parameter names `AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS`). Since 2.0.0 the host redirects that list link to the
+account page `<id>/rights?reconnect=1` (`agentConnectionsRedirectOf()`), where `AgentConnectionAccountScreen` starts
+the reconnect once. A reconnect address opens no drive selection. A connection card renames its connection in place (the pencil, for a
 caller who may rename): the field takes the width of the line (at least 12rem, never below 10rem), on a narrow card
 Save and Cancel wrap below it and the menu stays at the top right; the whole name is selected, Enter saves, Escape
 cancels, and only `displayName` is sent (`POST connections/{id}/settings`). The connection routes, levels, releases and drive roots:
@@ -297,7 +296,7 @@ auto-append, the versions (view, compare, restore) and a test mail. The hooks ar
 route calls `requireConnectionsAccount()` (the access hook) first. Reading needs a connection the account may read;
 the comparison with the provider (which can write a version `READ_FROM_PROVIDER`) and every write need one it may
 change. The test mail goes only to a send-as address of the mailbox. Before the tables exist, the list answers without
-versions and writes answer 400 with the missing tables named. `AgentConnectionsPanel` / `AgentConnectionsScreen` take
+versions and writes answer 400 with the missing tables named. `AgentConnectionAccountScreen` takes
 `onDraftSignatureWithAgent(connectionId, address)`: the host opens its chat with a prefilled request ("Let the agent
 design it"); without it the drawer does not offer that. Storing in Gmail needs the signature permission, which the
 drawer asks for with a reconsent (`withMailSignaturePermission`).
@@ -309,10 +308,10 @@ The tile and the table row of the agent's Slack bot name its channels ("4 channe
 actions menu). It opens `AgentConnectionSlackDetail` in place of the list: header with status and Pause / Resume
 (`paused` of `POST connections/{id}/settings`), the tabs Channels, Conversations, Linked accounts, Log
 (`AgentConnectionSlackTab`; since 0.48.0 no tab Overview: the last error stands under the header, and `AgentSlackScreen`
-is the same detail as a page of its own: `ddd-module-agents-observability-specialist` (turn-trace-and-inspect). Every server value is shown through a translated label: the Log names each row's operation and outcome by its English key (context `agent-connection-operation` / `agent-connection-outcome`; an unknown value: "Other action" / "Other outcome"), the server's `outcomeText` only as the tooltip; the header of the detail and the connection card name the last error by `lastErrorKind` (context `agent-connection-last-error`), its text only as a detail (since 0.33.2). `AgentConnectionsPanel` props: `slackChannels` (false: no channel screens; they also need
-the api's optional hooks `useAgentConnectionSlackChannelsQuery` and siblings), `selectedSlackConnectionId` /
-`onSelectedSlackConnectionChange` and `slackTab` / `onSlackTabChange` (a host keeps them in the URL; a selected id not
-in the list or not manageable is reported once and dropped).
+is the same detail as a page of its own: `ddd-module-agents-observability-specialist` (turn-trace-and-inspect). Every server value is shown through a translated label: the Log names each row's operation and outcome by its English key (context `agent-connection-operation` / `agent-connection-outcome`; an unknown value: "Other action" / "Other outcome"), the server's `outcomeText` only as the tooltip; the header of the detail and the connection card name the last error by `lastErrorKind` (context `agent-connection-last-error`), its text only as a detail (since 0.33.2). Since 2.0.0 the channels and the people of the Slack bot are the tabs
+`channels` and `people` of its account page (`AgentConnectionAccountScreen`, the api's optional hooks
+`useAgentConnectionSlackChannelsQuery` and siblings); its conversations stay on the Slack screen
+(`slackConversationsHref`). The older list link `?slack=<id>` redirects to `<id>/channels`.
 
 - **Channels** (`AgentConnectionSlackChannelsTab`): the released channels as a table (channel with private mark and
   members, what the bot does there, what it posts on its own, whom it answers, the right a linked admin needs or "All
