@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\ClientTools;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientPresence;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientPresences;
 use DDD\Domain\AI\Entities\ClientTools\AgentUIState;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\Conversations\Realtime\AgentRealtimeChannelService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Cache\Cache;
@@ -101,8 +102,8 @@ class AgentClientPresenceService extends Service
                 }
             }
             $sharedCache->setMultiple([
-                static::CONVERSATION_KEY_PREFIX . $conversationId => $cacheEntries,
-                static::ACCOUNT_KEY_PREFIX . $accountId => $agentClientPresence->toCacheEntry(),
+                static::buildPresenceKey(static::CONVERSATION_KEY_PREFIX, $conversationId) => $cacheEntries,
+                static::buildPresenceKey(static::ACCOUNT_KEY_PREFIX, $accountId) => $agentClientPresence->toCacheEntry(),
             ], static::PRESENCE_TTL_SECONDS);
         } catch (Throwable $presenceFailure) {
             DDDService::instance()->getLogger()->warning('[AgentUI] client statement skipped', ['conversationId' => $conversationId, 'reason' => $presenceFailure->getMessage()]);
@@ -133,7 +134,7 @@ class AgentClientPresenceService extends Service
         }
         try {
             $now = (new DateTime())->getTimestamp();
-            $statementCacheKey = static::ACCOUNT_WITHOUT_CONVERSATION_KEY_PREFIX . $accountId;
+            $statementCacheKey = static::buildPresenceKey(static::ACCOUNT_WITHOUT_CONVERSATION_KEY_PREFIX, $accountId);
             $newestStatedPresence = AgentClientPresence::fromCacheEntry($this->readSharedCacheValue($statementCacheKey));
             if ($newestStatedPresence !== null && $now - $newestStatedPresence->lastSeenAt < static::STATEMENT_THROTTLE_SECONDS) {
                 return;
@@ -158,7 +159,7 @@ class AgentClientPresenceService extends Service
     public function findPresencesOfConversation(int $conversationId): AgentClientPresences
     {
         $agentClientPresences = new AgentClientPresences();
-        $sharedCacheValue = $this->readSharedCacheValue(static::CONVERSATION_KEY_PREFIX . $conversationId);
+        $sharedCacheValue = $this->readSharedCacheValue(static::buildPresenceKey(static::CONVERSATION_KEY_PREFIX, $conversationId));
         $statements = [];
         foreach (is_array($sharedCacheValue) ? $sharedCacheValue : [] as $cacheEntry) {
             $agentClientPresence = AgentClientPresence::fromCacheEntry($cacheEntry);
@@ -188,12 +189,21 @@ class AgentClientPresenceService extends Service
     {
         $now = new DateTime();
         foreach ([static::ACCOUNT_KEY_PREFIX, static::ACCOUNT_WITHOUT_CONVERSATION_KEY_PREFIX] as $accountKeyPrefix) {
-            $agentClientPresence = AgentClientPresence::fromCacheEntry($this->readSharedCacheValue($accountKeyPrefix . $accountId));
+            $agentClientPresence = AgentClientPresence::fromCacheEntry($this->readSharedCacheValue(static::buildPresenceKey($accountKeyPrefix, $accountId)));
             if ($agentClientPresence !== null && $agentClientPresence->isFresh($now)) {
                 return $agentClientPresence;
             }
         }
         return null;
+    }
+
+    /**
+     * The key of a presence statement: one of the key prefixes and the id of the conversation or the account, in the
+     * active database scope ({@see AgentDatabaseScopeCacheKeys}; unchanged without one)
+     */
+    public static function buildPresenceKey(string $keyPrefix, int $conversationOrAccountId): string
+    {
+        return AgentDatabaseScopeCacheKeys::buildScopedKey($keyPrefix . $conversationOrAccountId);
     }
 
     public static function compareNewestFirst(AgentClientPresence $firstPresence, AgentClientPresence $secondPresence): int

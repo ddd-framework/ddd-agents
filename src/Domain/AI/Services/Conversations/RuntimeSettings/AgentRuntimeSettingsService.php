@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingChan
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingChanges;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettings;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
 use DDD\Domain\AI\Repo\DB\Conversations\RuntimeSettings\DBAgentRuntimeSetting;
 use DDD\Domain\AI\Repo\DB\Conversations\RuntimeSettings\DBAgentRuntimeSettingChangeModel;
@@ -67,7 +68,7 @@ class AgentRuntimeSettingsService extends EntitiesService
     /** @var string The prefix of the cache key of one environment's values */
     public const string SETTINGS_CACHE_KEY_PREFIX = 'agentRuntimeSettingsValues_';
 
-    /** @var array<string, AgentRuntimeSettingsValues|null> The values for new conversations per environment; null = none */
+    /** @var array<string, AgentRuntimeSettingsValues|null> The values for new conversations per environment (in the active database scope, {@see buildEnvironmentMemoKey()}); null = none */
     protected static array $valuesForNewConversationsByEnvironment = [];
 
     /** @var array<string, int> When the values of an environment were last read (unix seconds) */
@@ -264,10 +265,11 @@ class AgentRuntimeSettingsService extends EntitiesService
     public function findValuesForNewConversations(): ?AgentRuntimeSettingsValues
     {
         $environment = AIConversationsService::currentEnvironment();
+        $environmentMemoKey = static::buildEnvironmentMemoKey($environment);
         $now = time();
-        if (array_key_exists($environment, static::$valuesForNewConversationsByEnvironment)
-            && $now - (static::$valuesReadAtByEnvironment[$environment] ?? 0) < static::SETTINGS_CACHE_SECONDS) {
-            return static::$valuesForNewConversationsByEnvironment[$environment];
+        if (array_key_exists($environmentMemoKey, static::$valuesForNewConversationsByEnvironment)
+            && $now - (static::$valuesReadAtByEnvironment[$environmentMemoKey] ?? 0) < static::SETTINGS_CACHE_SECONDS) {
+            return static::$valuesForNewConversationsByEnvironment[$environmentMemoKey];
         }
         $agentRuntimeSettingsValues = null;
         try {
@@ -275,9 +277,27 @@ class AgentRuntimeSettingsService extends EntitiesService
         } catch (Throwable $readError) {
             $this->logFailedReadOnce('the read of the settings', $readError);
         }
-        static::$valuesForNewConversationsByEnvironment[$environment] = $agentRuntimeSettingsValues;
-        static::$valuesReadAtByEnvironment[$environment] = $now;
+        static::$valuesForNewConversationsByEnvironment[$environmentMemoKey] = $agentRuntimeSettingsValues;
+        static::$valuesReadAtByEnvironment[$environmentMemoKey] = $now;
         return $agentRuntimeSettingsValues;
+    }
+
+    /**
+     * The key of one environment's values in the process memo: the environment, in the active database scope
+     * ({@see AgentDatabaseScopeCacheKeys}; the environment alone without one)
+     */
+    public static function buildEnvironmentMemoKey(string $environment): string
+    {
+        return AgentDatabaseScopeCacheKeys::buildScopedKey($environment);
+    }
+
+    /**
+     * The key of one environment's row in the process cache group, in the active database scope
+     * ({@see AgentDatabaseScopeCacheKeys}; unchanged without one)
+     */
+    public static function buildSettingsCacheKey(string $environment): string
+    {
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(static::SETTINGS_CACHE_KEY_PREFIX . $environment);
     }
 
     /**
@@ -360,9 +380,10 @@ class AgentRuntimeSettingsService extends EntitiesService
             static::$failedReadWasLogged = false;
             return;
         }
-        unset(static::$valuesForNewConversationsByEnvironment[$environment], static::$valuesReadAtByEnvironment[$environment]);
+        $environmentMemoKey = static::buildEnvironmentMemoKey($environment);
+        unset(static::$valuesForNewConversationsByEnvironment[$environmentMemoKey], static::$valuesReadAtByEnvironment[$environmentMemoKey]);
         try {
-            Cache::instance(Cache::CACHE_GROUP_APC)->delete(static::SETTINGS_CACHE_KEY_PREFIX . $environment);
+            Cache::instance(Cache::CACHE_GROUP_APC)->delete(static::buildSettingsCacheKey($environment));
         } catch (Throwable $cacheError) {
             $this->logFailedReadOnce('the process cache group', $cacheError);
         }
@@ -413,7 +434,7 @@ class AgentRuntimeSettingsService extends EntitiesService
      */
     protected function readValuesThroughProcessCache(string $environment): ?AgentRuntimeSettingsValues
     {
-        $cacheKey = static::SETTINGS_CACHE_KEY_PREFIX . $environment;
+        $cacheKey = static::buildSettingsCacheKey($environment);
         $cache = null;
         try {
             $cache = Cache::instance(Cache::CACHE_GROUP_APC);

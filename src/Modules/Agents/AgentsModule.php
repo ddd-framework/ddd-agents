@@ -24,7 +24,7 @@ use Ratchet\Client\Connector;
  *   `…\Entities\WebSearch\`;
  * - `DDD\Domain\AI\Exceptions\Connections\`, `…\Exceptions\Conversations\`, `…\Exceptions\Evals\`, `…\Exceptions\Texts\Embeddings\`, `…\Exceptions\Voice\`;
  * - `DDD\Domain\AI\Interfaces\`, `DDD\Domain\AI\MessageHandlers\`;
- * - `DDD\Domain\AI\Libs\RecordedRuns\`, `DDD\Domain\AI\Libs\Connections\`, `DDD\Domain\AI\Libs\Settings\`, `DDD\Domain\AI\Listeners\Conversations\`,
+ * - `DDD\Domain\AI\Libs\Caches\`, `DDD\Domain\AI\Libs\RecordedRuns\`, `DDD\Domain\AI\Libs\Connections\`, `DDD\Domain\AI\Libs\Settings\`, `DDD\Domain\AI\Listeners\Conversations\`,
  *   `DDD\Domain\AI\Listeners\Connections\`, `DDD\Domain\AI\Traits\Connections\`,
  *   `DDD\Domain\AI\Messenger\Conversations\`, `DDD\Domain\AI\Traits\Conversations\`;
  * - `DDD\Domain\AI\Repo\Argus\Conversations\`, `…\Repo\Argus\Guard\`, `…\Repo\Argus\Mandates\`, `…\Repo\Argus\WebSearch\`,
@@ -48,11 +48,12 @@ use Ratchet\Client\Connector;
  *
  * Every `Services` namespace of the module is public ({@see getPublicServiceNamespaces()}). What is no service lives
  * outside them and stays private: the recorded-run clock and id sources (a static library, `Libs\RecordedRuns`), the
- * listener interfaces and the transaction listener (`Listeners\Conversations`), the worker state resetter
- * (`Messenger\Conversations`, reached through its tag), the console stream (`Presentation\Mcp\Agents`, built with
- * `new`), the trace log trait (`Traits\Conversations`) and the console commands (`Symfony\Commands\Agents`, reached
- * through the console tag their `#[AsCommand]` attribute gives them; an application command of the same name
- * replaces one, as for every command below `DDD\Symfony\Commands\`).
+ * scope part of the cache keys (a static library, `Libs\Caches`), the listener interfaces and the transaction
+ * listener (`Listeners\Conversations`), the worker state resetter (`Messenger\Conversations`, reached through its tag),
+ * the console stream (`Presentation\Mcp\Agents`, built with `new`), the trace log trait (`Traits\Conversations`) and
+ * the console commands (`Symfony\Commands\Agents`, reached through the console tag their `#[AsCommand]` attribute
+ * gives them; an application command of the same name replaces one, as for every command below
+ * `DDD\Symfony\Commands\`).
  *
  * One part works only with a library the package suggests and does not require
  * ({@see getNamespacesRequiringClasses()}): the session worker of a voice call, which holds a WebSocket to the voice
@@ -94,6 +95,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Exceptions\\Texts\\Embeddings\\',
         'DDD\\Domain\\AI\\Exceptions\\Voice\\',
         'DDD\\Domain\\AI\\Interfaces\\',
+        'DDD\\Domain\\AI\\Libs\\Caches\\',
         'DDD\\Domain\\AI\\Libs\\Connections\\',
         'DDD\\Domain\\AI\\Libs\\RecordedRuns\\',
         'DDD\\Domain\\AI\\Libs\\Settings\\',

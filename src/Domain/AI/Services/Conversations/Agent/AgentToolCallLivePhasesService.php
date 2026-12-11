@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallLivePhase;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallLivePhases;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhase;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhases;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\Service;
@@ -106,7 +107,7 @@ class AgentToolCallLivePhasesService extends Service
 
     public static function buildLivePhasesKey(int $conversationId): string
     {
-        return 'agent.toolCallLivePhases.' . $conversationId;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agent.toolCallLivePhases.' . $conversationId);
     }
 
     protected function cache(): ?Cache

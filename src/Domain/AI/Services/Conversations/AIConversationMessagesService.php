@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations;
 
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
@@ -81,6 +82,7 @@ use DDD\Infrastructure\Cache\Cache;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonValueKind;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
+use DDD\Domain\Base\Repo\DB\Dialect\Locks\MariaDbLockService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -2538,7 +2540,7 @@ class AIConversationMessagesService extends EntitiesService
         }
         foreach ($heldLockNames as $heldLockName) {
             try {
-                EntityManagerFactory::getInstance()->getConnection()->fetchOne('SELECT RELEASE_LOCK(:name)', ['name' => $heldLockName]);
+                EntityManagerFactory::getInstance()->getConnection()->fetchOne('SELECT RELEASE_LOCK(:name)', ['name' => static::buildMessageIndexServerLockName($heldLockName)]);
             } catch (\Throwable) {
                 // the lock expires with the session
             }
@@ -3581,7 +3583,17 @@ class AIConversationMessagesService extends EntitiesService
         if (static::isMessageIndexLockHeldForOneTransaction()) {
             return EntityManagerFactory::getDialect()->acquireTransactionLock($connection, $lockName, 3);
         }
-        return (int)$connection->fetchOne('SELECT GET_LOCK(:name, 3)', ['name' => $lockName]) === 1;
+        return (int)$connection->fetchOne('SELECT GET_LOCK(:name, 3)', ['name' => static::buildMessageIndexServerLockName($lockName)]) === 1;
+    }
+
+    /**
+     * The name the MariaDB server sees for a session lock of the message index: `GET_LOCK` names are server-wide, not
+     * per database, so the active database scope goes in front, as Core does for its named locks
+     * (`MariaDbLockService::buildScopedServerLockName()`, the scope without its generation); unchanged without a scope.
+     */
+    public static function buildMessageIndexServerLockName(string $lockName): string
+    {
+        return MariaDbLockService::buildScopedServerLockName(EntityManagerFactory::getActiveScope(), $lockName);
     }
 
     /**
@@ -3596,7 +3608,7 @@ class AIConversationMessagesService extends EntitiesService
                 EntityManagerFactory::getDialect()->releaseTransactionLock($connection, $lockName);
                 return;
             }
-            $connection->executeStatement('SELECT RELEASE_LOCK(:name)', ['name' => $lockName]);
+            $connection->executeStatement('SELECT RELEASE_LOCK(:name)', ['name' => static::buildMessageIndexServerLockName($lockName)]);
         } catch (\Throwable) {
             // the lock expires with the connection
         }
@@ -4482,7 +4494,7 @@ class AIConversationMessagesService extends EntitiesService
         $storedCursor = null;
         try {
             $redisCache = Cache::instance(Cache::CACHE_GROUP_REDIS);
-            $storedCursor = $redisCache->get(self::DEBUG_PAYLOAD_STRIP_CURSOR_CACHE_KEY);
+            $storedCursor = $redisCache->get(AgentDatabaseScopeCacheKeys::buildScopedKey(self::DEBUG_PAYLOAD_STRIP_CURSOR_CACHE_KEY));
         } catch (\Throwable) {
             $redisCache = null;
         }
@@ -4555,7 +4567,7 @@ class AIConversationMessagesService extends EntitiesService
             $windowStartId = $windowEndId + 1;
             if (!$dryRun && $redisCache !== null) {
                 try {
-                    $redisCache->set(self::DEBUG_PAYLOAD_STRIP_CURSOR_CACHE_KEY, $windowStartId, 180 * 86400);
+                    $redisCache->set(AgentDatabaseScopeCacheKeys::buildScopedKey(self::DEBUG_PAYLOAD_STRIP_CURSOR_CACHE_KEY), $windowStartId, 180 * 86400);
                 } catch (\Throwable) {
                     $redisCache = null;
                 }
@@ -4727,7 +4739,7 @@ class AIConversationMessagesService extends EntitiesService
         if ($onlyConversationId === null) {
             try {
                 $redisCache = Cache::instance(Cache::CACHE_GROUP_REDIS);
-                $storedCursor = $redisCache->get(self::LOADED_CAPABILITIES_COMPACT_CURSOR_CACHE_KEY);
+                $storedCursor = $redisCache->get(AgentDatabaseScopeCacheKeys::buildScopedKey(self::LOADED_CAPABILITIES_COMPACT_CURSOR_CACHE_KEY));
             } catch (\Throwable) {
                 $redisCache = null;
             }
@@ -4774,7 +4786,7 @@ class AIConversationMessagesService extends EntitiesService
             }
             if (!$dryRun && $redisCache !== null) {
                 try {
-                    $redisCache->set(self::LOADED_CAPABILITIES_COMPACT_CURSOR_CACHE_KEY, $cursor, 180 * 86400);
+                    $redisCache->set(AgentDatabaseScopeCacheKeys::buildScopedKey(self::LOADED_CAPABILITIES_COMPACT_CURSOR_CACHE_KEY), $cursor, 180 * 86400);
                 } catch (\Throwable) {
                     $redisCache = null;
                 }

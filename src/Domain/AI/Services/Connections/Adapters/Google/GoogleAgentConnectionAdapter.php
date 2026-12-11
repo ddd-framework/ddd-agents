@@ -17,6 +17,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailLabelsAgentConnectionAdapter;
 use DDD\Domain\AI\Traits\Connections\GoogleDriveAgentConnectionAdapterTrait;
@@ -360,7 +361,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements Mai
         $agentConnection = $this->requireConnection();
         $agentConnectionCredentialSetsService = $this->getCredentialSetsService();
         $cache = $this->getRefreshLockCache();
-        $lockKey = 'agentConnectionTokenRefresh_' . (int)$agentConnection->id;
+        $lockKey = AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionTokenRefresh_' . (int)$agentConnection->id);
         $lockToken = $this->acquireRefreshLock($cache, $lockKey);
         if ($lockToken === null && !$this->canCacheHoldLocks($cache)) {
             return $this->refreshAndStoreAccessTokenWhenDue();

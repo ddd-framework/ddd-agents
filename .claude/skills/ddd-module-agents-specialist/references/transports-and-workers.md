@@ -73,6 +73,43 @@ host lists none of them; its own middlewares run after them.
   handler with `RESET_WORKER_STATE_BEFORE_JOB` false skips the reset; a synchronous dispatch inside a request runs no
   resetter.
 
+## Several tenant databases in one worker (database scopes)
+
+A worker that serves several tenants switches the active database scope between jobs (Core's
+`EntityManagerFactory::setActiveScope()`, skill `ddd-service-specialist` › `references/database-scopes.md`). Ids repeat
+across tenant databases, so the package separates the tenants in the shared caches by key, never by clearing a cache:
+every cache, lock and counter key built from database content gets the scope part of
+`AgentDatabaseScopeCacheKeys::buildScopeKeyPart()` in front (`AgentDatabaseScopeCacheKeys::buildScopedKey()`;
+`scope-<16 hex of the scope's sha1>.`, the scope without its generation, so two generations of one tenant share their
+keys and locks). Without an active scope the part is empty and every key is byte-identical to before. No host step.
+
+| Keys with the scope part | Where |
+|---|---|
+| base system prompt, template, space context, inputs versions (`agent.baseSystemPrompt.`, `agent.spaceContext.`, `agent.baseSystemPromptInputsVersion.`) | `AgentBaseSystemPromptCacheService::buildCacheKey()`, `AgentBaseSystemPromptCacheService::buildTemplateCacheKey()`, `AgentBaseSystemPromptCacheService::buildAgentSpaceContextCacheKey()`, `AgentBaseSystemPromptCacheService::buildInputsVersionKey()` |
+| admin reads (control panel, inspect, quality, population, skill catalog) | `AgentAdminReadCacheService::buildCacheKey()` |
+| realtime mailboxes, client presence statements | `AgentRealtimeChannelService` (the mailbox and its lock), `AgentClientPresenceService::buildPresenceKey()` |
+| activity lines: narrator lock, hourly calls, line budget, reader stamp, step generation, narration schedule, lines, turn feed, current turn | `AgentActivityLinesService`, `AgentActivityTurnFeed::buildCacheKey()`, `AgentActivityTurnFeed::buildCurrentTurnPointerKey()` |
+| live tool phases, model switch continuations (and their take claim) | `AgentToolCallLivePhasesService::buildLivePhasesKey()`, `AgentConversationModelSwitchContinuationsService::buildCacheKey()` |
+| connections: read cache and its generation, Google token refresh lock, drive root places and checks, Slack workspace reads, bot identity, channel names, retry stamps, the once-per-hour line claims | `AgentConnectionReadCacheService`, `GoogleAgentConnectionAdapter`, `AgentConnectionDriveRootPathsService`, `AgentConnectionSlackWorkspaceService`, `AgentConnectionInboundService` |
+| voice: end after goodbye, answering client | `AgentVoiceCallsService`, `AgentVoiceRingService` |
+| runtime settings (process cache group and process memo) | `AgentRuntimeSettingsService::buildSettingsCacheKey()`, `AgentRuntimeSettingsService::buildEnvironmentMemoKey()` |
+| cursors of the request-snapshot strip and the loaded-capabilities compaction | `AIConversationMessagesService` |
+| `Agent.UI` screens opened per owner message | `AgentUIMCPPackage::buildCounterKeyOfUserTurn()` |
+| the evaluation screens of an account | `AgentScriptedUIClientService` |
+
+The MariaDB session lock of the message index (`GET_LOCK`, server-wide) takes the scope like Core's named locks:
+`AIConversationMessagesService::buildMessageIndexServerLockName()` (`MariaDbLockService::buildScopedServerLockName()`).
+The other named database locks of the package (entry-point start, delegation capacity, the message index on
+PostgreSQL) go through Core's `SqlDialect` and get the scope there.
+
+Unchanged on purpose: content-addressed keys (tool pictures and document texts by sha256), keys of code and
+configuration (MCP documentation), random ids (client tool requests and answers, probe keys), ids the provider issues
+(voice session leases and billed seconds), platform-wide keys (the decision model's circuit breaker, inbound drops and
+their warning throttle: an inbound event can be dropped before a tenant is known), and the schema verdicts of
+`AgentConnectionAddedColumnsSchemaService` (keyed by the active connection's driver, host, port and database). The
+package publishes on no realtime channel itself: channel names are the host's (its transport hooks and listener
+credential, whose `listenPath` the web client takes as it comes); a host with scopes puts the tenant into them.
+
 ## Pools, limits and the stop grace
 
 `examples/workers.yaml` is a consumer list in the format of the framework's worker list (`config/system/workers.yaml`

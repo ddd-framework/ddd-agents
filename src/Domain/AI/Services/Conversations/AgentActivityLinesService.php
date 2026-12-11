@@ -18,6 +18,7 @@ use DDD\Domain\AI\Entities\Conversations\Purposes\BackgroundMechanicalOperationP
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolShowsNoActivityLine;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\MessageHandlers\AgentActivityLinesNarrateMessage;
 use DDD\Domain\AI\Repo\Argus\Conversations\Agent\ArgusAgentActivityLines;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
@@ -180,9 +181,9 @@ class AgentActivityLinesService extends Service
             return $elements;
         }
         $conversationId = (int)($conversation->id ?? 0);
-        $lockKey = "agentActivity:lock:{$conversationId}";
-        $callsKey = 'agentActivity:calls:' . $conversationId . ':' . gmdate('YmdH');
-        $linesKey = "agentActivity:lines:{$conversationId}";
+        $lockKey = AgentDatabaseScopeCacheKeys::buildScopedKey("agentActivity:lock:{$conversationId}");
+        $callsKey = AgentDatabaseScopeCacheKeys::buildScopedKey('agentActivity:calls:' . $conversationId . ':' . gmdate('YmdH'));
+        $linesKey = AgentDatabaseScopeCacheKeys::buildScopedKey("agentActivity:lines:{$conversationId}");
         try {
             $narratorLockToken = null;
             if ((int)$cache->get($callsKey) >= self::MAX_NARRATOR_CALLS_PER_CONVERSATION_AND_HOUR
@@ -438,17 +439,17 @@ class AgentActivityLinesService extends Service
 
     protected static function buildReaderStampKey(int $rootConversationId): string
     {
-        return "agentActivity:reader:{$rootConversationId}";
+        return AgentDatabaseScopeCacheKeys::buildScopedKey("agentActivity:reader:{$rootConversationId}");
     }
 
     protected static function buildStepGenerationKey(int $rootConversationId): string
     {
-        return "agentActivity:stepGeneration:{$rootConversationId}";
+        return AgentDatabaseScopeCacheKeys::buildScopedKey("agentActivity:stepGeneration:{$rootConversationId}");
     }
 
     protected static function buildNarrationScheduledKey(int $rootConversationId): string
     {
-        return "agentActivity:narrationScheduled:{$rootConversationId}";
+        return AgentDatabaseScopeCacheKeys::buildScopedKey("agentActivity:narrationScheduled:{$rootConversationId}");
     }
 
     /**
@@ -560,9 +561,9 @@ class AgentActivityLinesService extends Service
     {
         if ($element->kind === AgentActivityLine::KIND_TURN_START) {
             // one sentence for the owner message, whatever the state: the line stays when the turn's first step supersedes it
-            return 'agentActivity:line:' . self::LINE_CACHE_VERSION . ":turnStart:{$element->toolCallMessageId}:{$languageCode}";
+            return AgentDatabaseScopeCacheKeys::buildScopedKey('agentActivity:line:' . self::LINE_CACHE_VERSION . ":turnStart:{$element->toolCallMessageId}:{$languageCode}");
         }
-        return 'agentActivity:line:' . self::LINE_CACHE_VERSION . ":{$element->toolCallMessageId}:{$element->state}:{$languageCode}";
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentActivity:line:' . self::LINE_CACHE_VERSION . ":{$element->toolCallMessageId}:{$element->state}:{$languageCode}");
     }
 
     /**

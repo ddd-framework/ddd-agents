@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Activity;
 
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -41,13 +42,13 @@ class AgentActivityTurnFeed extends ValueObject
 
     public static function buildCacheKey(int $rootConversationId, int $turnInitiatorIndex): string
     {
-        return "agentActivity:turnFeed:{$rootConversationId}:{$turnInitiatorIndex}";
+        return AgentDatabaseScopeCacheKeys::buildScopedKey("agentActivity:turnFeed:{$rootConversationId}:{$turnInitiatorIndex}");
     }
 
     /** The key that names the turn the newest narration of the root covered. */
     public static function buildCurrentTurnPointerKey(int $rootConversationId): string
     {
-        return "agentActivity:currentTurn:{$rootConversationId}";
+        return AgentDatabaseScopeCacheKeys::buildScopedKey("agentActivity:currentTurn:{$rootConversationId}");
     }
 
     public static function buildForTurn(

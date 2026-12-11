@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMissingScopeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRateLimitedException;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Domain\Base\Entities\ObjectSet;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -135,7 +136,7 @@ class AgentConnectionSlackWorkspaceService extends Service
      */
     public function findBotIdentity(AgentConnection $agentConnection): ?AgentConnectionSlackBotIdentity
     {
-        $cacheKey = 'agentConnectionSlackBotIdentity_' . (int)$agentConnection->id;
+        $cacheKey = AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionSlackBotIdentity_' . (int)$agentConnection->id);
         $cachedBotIdentity = $this->readCache($cacheKey);
         if ($cachedBotIdentity instanceof AgentConnectionSlackBotIdentity && $cachedBotIdentity->botUserId !== '') {
             return $cachedBotIdentity;
@@ -238,7 +239,7 @@ class AgentConnectionSlackWorkspaceService extends Service
 
     protected function getChannelNameCacheKey(AgentConnection $agentConnection, string $channelId): string
     {
-        return 'agentConnectionSlackChannelName_' . (int)$agentConnection->id . '_' . preg_replace('/[^A-Za-z0-9]/', '', $channelId);
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionSlackChannelName_' . (int)$agentConnection->id . '_' . preg_replace('/[^A-Za-z0-9]/', '', $channelId));
     }
 
     protected function setBotMembershipInCachedChannels(AgentConnection $agentConnection, string $channelId, bool $botIsMember): void
@@ -277,7 +278,7 @@ class AgentConnectionSlackWorkspaceService extends Service
 
     protected function getWorkspaceCacheKey(AgentConnection $agentConnection, string $readKind): string
     {
-        return 'agentConnectionSlackWorkspace_' . $readKind . '_' . (int)$agentConnection->id;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionSlackWorkspace_' . $readKind . '_' . (int)$agentConnection->id);
     }
 
     /**
@@ -452,7 +453,7 @@ class AgentConnectionSlackWorkspaceService extends Service
 
     protected function getRetryUntilKey(AgentConnection $agentConnection): string
     {
-        return 'agentConnectionSlackRetryUntil_' . (int)$agentConnection->id;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionSlackRetryUntil_' . (int)$agentConnection->id);
     }
 
     /** A cached value; null on a miss or when the cache fails (never an error) */

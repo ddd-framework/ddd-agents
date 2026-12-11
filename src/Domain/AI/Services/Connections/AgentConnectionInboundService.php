@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
@@ -1300,6 +1301,8 @@ class AgentConnectionInboundService
     /** One claim of a fixed line per hour and cache key (see {@see claimHourlyLimitLine()}) */
     protected function claimLineOncePerHour(string $cacheKey): bool
     {
+        // the key names a connection id: the active database scope's part in front ({@see AgentDatabaseScopeCacheKeys})
+        $cacheKey = AgentDatabaseScopeCacheKeys::buildScopedKey($cacheKey);
         /** @var AgentConnectionLockCacheService $agentConnectionLockCacheService */
         $agentConnectionLockCacheService = DDDService::instance()->getService(AgentConnectionLockCacheService::class);
         $cache = $agentConnectionLockCacheService->getLockAndCounterCache();

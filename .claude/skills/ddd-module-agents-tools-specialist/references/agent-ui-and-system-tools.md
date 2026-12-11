@@ -130,7 +130,8 @@ skill text:
 - (d) `isClientListening(audience)`: the transport's answer, else a fresh presence (for an account audience also the
   one a client without a conversation states with the account-level realtime read).
 
-Every message also sits in a mailbox in the shared cache (at most 20 per audience, until it expires or is cleared);
+Every message also sits in a mailbox in the shared cache (at most 20 per audience, until it expires or is cleared; its
+key carries the active database scope, `AgentDatabaseScopeCacheKeys`);
 the run-state read delivers the open ones (`realtimeMessages`). A host binds its push channel (WebSocket, Firebase,
 SSE …) by overriding the four hooks in a same-path subclass: `publishMessageToTransport()` (true = the transport took
 it), `clearMessageOnTransport()`, `issueListenerCredential()`, `askTransportWhetherClientIsListening()` (null = cannot

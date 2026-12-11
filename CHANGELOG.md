@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Tenants of a worker that switches database scopes are kept apart in the shared caches by key, never by clearing a
+  cache.** No host step. Every cache, lock and counter key the package builds from database content (an id of an
+  account, space, conversation, connection or call, or a value read from a table) gets the active scope in front:
+  `AgentDatabaseScopeCacheKeys::buildScopeKeyPart()` / `buildScopedKey()` (new static library `DDD\Domain\AI\Libs\Caches\`),
+  `scope-<16 hex>.`, the scope without its generation. Without an active scope (every host that does not switch) the
+  keys are byte-identical. Covered: the base system prompt, its template, the space context and the inputs versions;
+  the admin read cache; the realtime mailboxes and the client presence statements; the activity lines (locks, budgets,
+  turn feed); live tool phases; model switch continuations; the connection read cache and its generations, the Google
+  token refresh lock, the drive root places, the Slack workspace reads and the once-per-hour line claims; the voice
+  end-after-goodbye and answering-client keys; the runtime settings (cache group and process memo); the cursors of the
+  snapshot strip and the capabilities compaction; the `Agent.UI` screen counters; the evaluation screens. The MariaDB
+  session lock of the message index takes the scope like Core's named locks
+  (`AIConversationMessagesService::buildMessageIndexServerLockName()`). New key builders:
+  `AgentClientPresenceService::buildPresenceKey()`, `AgentUIMCPPackage::buildCounterKeyOfUserTurn()`,
+  `AgentRuntimeSettingsService::buildSettingsCacheKey()` / `buildEnvironmentMemoKey()`,
+  `AgentBaseSystemPromptCacheService::buildInputsVersionKey()`. Content-addressed, configuration, random-id,
+  provider-id and platform-wide keys stay as they are; the list: skill `ddd-module-agents-specialist` ›
+  `references/transports-and-workers.md`. Requires `mgamadeus/ddd` ^4.1.0.
+
 ## 1.1.5
 
 - **Clear owner words are no longer answered in the configured language because of a URL or a neighbour language.**

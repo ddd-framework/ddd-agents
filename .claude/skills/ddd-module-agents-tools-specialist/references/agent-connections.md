@@ -607,7 +607,8 @@ the generic one) and the provider's text only as a detail or tooltip.
 ## Locks and counters of the connections (0.24.1)
 
 Two things of the connections need a cache that every web and worker process shares and that takes locks and counters:
-the token refresh lock of the Google adapter (`agentConnectionTokenRefresh_<id>`: parallel calls wait for one refresh
+the token refresh lock of the Google adapter (`agentConnectionTokenRefresh_<id>`, with the active database scope in
+front in a worker that switches tenant databases: parallel calls wait for one refresh
 and read its stored token) and the generation counter of the read cache (`AgentConnectionReadCacheService`:
 `invalidateConnection()` bumps it with `increment()`, `remember()` reads it with `getCounter()` — one key space, and
 the cached results live in the same cache). `AgentConnectionLockCacheService::getLockAndCounterCache()` picks the group:

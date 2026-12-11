@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents;
 
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientToolAnswer;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequest;
@@ -524,10 +525,16 @@ class AgentUIMCPPackage extends MCPPackage
         }
         try {
             // the counter key space of increment(), never get(): a value read there never sees the counter
-            return static::getSharedCache()?->getCounter($keyPrefix . $sourceUserMessageId) ?? 0;
+            return static::getSharedCache()?->getCounter(static::buildCounterKeyOfUserTurn($keyPrefix, $sourceUserMessageId)) ?? 0;
         } catch (Throwable) {
             return 0;
         }
+    }
+
+    /** The key of a counter of the user's message: `$keyPrefix` + the message id, in the active database scope ({@see AgentDatabaseScopeCacheKeys}) */
+    public static function buildCounterKeyOfUserTurn(string $keyPrefix, int $sourceUserMessageId): string
+    {
+        return AgentDatabaseScopeCacheKeys::buildScopedKey($keyPrefix . $sourceUserMessageId);
     }
 
     /** Adds one to a counter of the user's message (atomic; nothing without a shared cache) */
@@ -538,7 +545,7 @@ class AgentUIMCPPackage extends MCPPackage
             return;
         }
         try {
-            static::getSharedCache()?->increment($keyPrefix . $sourceUserMessageId, 1, static::OPENED_SCREENS_TTL_SECONDS);
+            static::getSharedCache()?->increment(static::buildCounterKeyOfUserTurn($keyPrefix, $sourceUserMessageId), 1, static::OPENED_SCREENS_TTL_SECONDS);
         } catch (Throwable) {
             // a cache without counters: the rows of the turn still cap the next steps
         }

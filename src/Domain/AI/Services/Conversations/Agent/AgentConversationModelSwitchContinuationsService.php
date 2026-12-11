@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ModelSwitchConversationSignalSource;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener;
 use DDD\Domain\AI\Services\Connections\AgentConnectionThreadRepliesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionLockCacheService;
@@ -41,7 +42,7 @@ class AgentConversationModelSwitchContinuationsService implements AIConversation
 
     public static function buildCacheKey(int $conversationId): string
     {
-        return 'agentModelSwitchContinuation_' . $conversationId;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentModelSwitchContinuation_' . $conversationId);
     }
 
     /** Whether a continuation can be kept for another worker: a shared cache group that takes locks */

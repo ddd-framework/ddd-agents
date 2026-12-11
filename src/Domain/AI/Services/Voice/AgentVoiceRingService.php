@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Voice\AgentVoiceConfiguration;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceRingCallerContext;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceRingPayload;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationTurnStartListener;
 use DDD\Domain\AI\Services\Conversations\Realtime\AgentRealtimeChannelService;
 use DDD\Domain\AI\Services\Conversations\TraceEvents\AIConversationTraceEventsService;
@@ -504,7 +505,7 @@ class AgentVoiceRingService extends Service implements AIConversationTurnStartLi
 
     protected function buildAnsweringClientCacheKey(AgentVoiceCall $agentVoiceCall): string
     {
-        return static::ANSWERING_CLIENT_CACHE_KEY_PREFIX . (int)$agentVoiceCall->id;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(static::ANSWERING_CLIENT_CACHE_KEY_PREFIX . (int)$agentVoiceCall->id);
     }
 
     /**

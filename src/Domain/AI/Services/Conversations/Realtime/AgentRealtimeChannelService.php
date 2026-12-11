@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Realtime\AgentRealtimeMessages;
 use DDD\Domain\AI\Entities\Conversations\Realtime\AgentRealtimeMessageType;
 use DDD\Domain\AI\Entities\Conversations\Realtime\AgentRealtimeMessageTypes;
 use DDD\Domain\AI\Entities\Conversations\Realtime\AgentRealtimeSendResult;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\ClientTools\AgentClientPresenceService;
 use DDD\Domain\AI\Services\ClientTools\AgentUIRealtimeMessageTypeProviderService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
@@ -439,7 +440,7 @@ class AgentRealtimeChannelService extends Service
 
     protected function buildMailboxKey(string $mailboxName): string
     {
-        return static::MAILBOX_KEY_PREFIX . $mailboxName;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(static::MAILBOX_KEY_PREFIX . $mailboxName);
     }
 
     /** @return array<string, mixed> The channel's configuration (`config/app/AI/agentRealtimeChannel.php`) */

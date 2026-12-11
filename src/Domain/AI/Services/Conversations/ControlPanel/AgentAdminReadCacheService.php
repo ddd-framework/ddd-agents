@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\ControlPanel;
 
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -51,8 +52,8 @@ class AgentAdminReadCacheService extends Service
      */
     public static function buildCacheKey(string $readName, array $inputs): string
     {
-        return static::CACHE_KEY_PREFIX . static::FORMAT_VERSION . '.' . preg_replace('/[^A-Za-z0-9.]+/', '-', $readName)
-            . '.' . sha1((string)json_encode(static::normalizeCacheKeyInput($inputs)));
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(static::CACHE_KEY_PREFIX . static::FORMAT_VERSION . '.' . preg_replace('/[^A-Za-z0-9.]+/', '-', $readName)
+            . '.' . sha1((string)json_encode(static::normalizeCacheKeyInput($inputs))));
     }
 
     /**

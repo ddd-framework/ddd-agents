@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Eval;
 
 use DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequest;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Services\ClientTools\AgentClientToolRequestsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentEvalAccountsService;
@@ -469,7 +470,7 @@ class AgentScriptedUIClientService extends Service
 
     protected function buildCacheKey(int $accountId): string
     {
-        return static::CACHE_KEY_PREFIX . $accountId;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(static::CACHE_KEY_PREFIX . $accountId);
     }
 
     protected function getAgentEvalAccountsService(): AgentEvalAccountsService

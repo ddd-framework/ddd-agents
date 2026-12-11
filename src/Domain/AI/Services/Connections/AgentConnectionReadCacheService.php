@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Connections;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCachedProviderCall;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionProviderCall;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\DDDService;
 use Throwable;
@@ -43,7 +44,7 @@ class AgentConnectionReadCacheService
             return $providerCall();
         }
         $resultCache = $this->getResultCache();
-        $cacheKey = 'agentConnectionRead_' . (int)$agentConnection->id . '_' . $generation . '_' . sha1($accessFingerprint . "\n" . $providerCall->method . "\n" . $providerCall->cacheQuery);
+        $cacheKey = AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionRead_' . (int)$agentConnection->id . '_' . $generation . '_' . sha1($accessFingerprint . "\n" . $providerCall->method . "\n" . $providerCall->cacheQuery));
         try {
             $cached = $resultCache->get($cacheKey);
         } catch (Throwable) {
@@ -89,7 +90,7 @@ class AgentConnectionReadCacheService
 
     protected function getGenerationKey(int $agentConnectionId): string
     {
-        return 'agentConnectionReadGeneration_' . $agentConnectionId;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionReadGeneration_' . $agentConnectionId);
     }
 
     /** The cache of the generation counters: the lock and counter cache of the connections, shared by every process */

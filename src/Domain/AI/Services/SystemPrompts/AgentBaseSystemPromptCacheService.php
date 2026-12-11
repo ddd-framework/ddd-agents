@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\SystemPrompts;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\SystemPrompts\AgentBaseSystemPromptInputsVersionBump;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Listeners\Conversations\AgentBaseSystemPromptTransactionEndListener;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -47,7 +48,10 @@ use WeakMap;
  *    setting, and what the application names for the conversation's space
  *    ({@see buildPromptInputsFingerprint()}, {@see findUnversionedPromptInputsOfAgentSpace()}),
  *  - a fingerprint of the two prompt files (a deploy that changes them changes the key),
- *  - {@see BUILD_FORMAT_VERSION}, raised by hand when the PHP that composes the prompt changes its text.
+ *  - {@see BUILD_FORMAT_VERSION}, raised by hand when the PHP that composes the prompt changes its text,
+ *  - in front, the active database scope of a process that switches tenant databases
+ *    ({@see AgentDatabaseScopeCacheKeys}; nothing without one): ids repeat across tenants. The inputs version keys
+ *    carry it too.
  * A lost version token is replaced by a new one, never read as an old value: a prompt cached under a token is always
  * younger than the token.
  *
@@ -201,13 +205,13 @@ class AgentBaseSystemPromptCacheService extends Service
         $agentSpaceId = (int)($conversation->agentSpaceId ?? 0);
         $planDynamicsMode = AgentDecisionModelSettings::current()->siteModeForConversation(AgentDecisionModelSettings::SITE_PLAN_DYNAMICS, $conversation);
         $account = $conversation->account ?? null;
-        return self::CACHE_KEY_PREFIX . self::TEMPLATE_BUILD_FORMAT_VERSION
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(self::CACHE_KEY_PREFIX . self::TEMPLATE_BUILD_FORMAT_VERSION
             . '.' . $accountId
             . '.' . $agentSpaceId
             . '.' . $planDynamicsMode
             . '.' . ($accountId > 0 ? $this->findInputsVersion(self::INPUTS_VERSION_LEVEL_ACCOUNT, $accountId) : '-')
             . '.' . $this->buildPromptFilesFingerprint()
-            . '.' . substr(md5((string)json_encode(['productName' => $account->customProductName ?? null])), 0, 12);
+            . '.' . substr(md5((string)json_encode(['productName' => $account->customProductName ?? null])), 0, 12));
     }
 
     /** The template built from the conversation's account and prompt files (no model call, no data of its space). */
@@ -331,10 +335,10 @@ class AgentBaseSystemPromptCacheService extends Service
     public function buildAgentSpaceContextCacheKey(AIConversation $conversation): string
     {
         $agentSpaceId = (int)($conversation->agentSpaceId ?? 0);
-        return self::AGENT_SPACE_CONTEXT_CACHE_KEY_PREFIX . self::AGENT_SPACE_CONTEXT_BUILD_FORMAT_VERSION
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(self::AGENT_SPACE_CONTEXT_CACHE_KEY_PREFIX . self::AGENT_SPACE_CONTEXT_BUILD_FORMAT_VERSION
             . '.' . $agentSpaceId
             . '.' . $this->findInputsVersion(self::INPUTS_VERSION_LEVEL_AGENT_SPACE, $agentSpaceId)
-            . '.' . substr(md5((string)json_encode($this->findUnversionedPromptInputsOfAgentSpace($conversation))), 0, 12);
+            . '.' . substr(md5((string)json_encode($this->findUnversionedPromptInputsOfAgentSpace($conversation))), 0, 12));
     }
 
     /**
@@ -428,14 +432,14 @@ class AgentBaseSystemPromptCacheService extends Service
         $accountId = (int)($conversation->accountId ?? 0);
         $agentSpaceId = (int)($conversation->agentSpaceId ?? 0);
         $planDynamicsMode = AgentDecisionModelSettings::current()->siteModeForConversation(AgentDecisionModelSettings::SITE_PLAN_DYNAMICS, $conversation);
-        return self::CACHE_KEY_PREFIX . self::BUILD_FORMAT_VERSION
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(self::CACHE_KEY_PREFIX . self::BUILD_FORMAT_VERSION
             . '.' . $accountId
             . '.' . $agentSpaceId
             . '.' . $planDynamicsMode
             . '.' . ($agentSpaceId > 0 ? $this->findInputsVersion(self::INPUTS_VERSION_LEVEL_AGENT_SPACE, $agentSpaceId) : '-')
             . '.' . ($accountId > 0 ? $this->findInputsVersion(self::INPUTS_VERSION_LEVEL_ACCOUNT, $accountId) : '-')
             . '.' . $this->buildPromptFilesFingerprint()
-            . '.' . $this->buildPromptInputsFingerprint($conversation);
+            . '.' . $this->buildPromptInputsFingerprint($conversation));
     }
 
     /**
@@ -479,7 +483,7 @@ class AgentBaseSystemPromptCacheService extends Service
      */
     public function findInputsVersion(string $level, int $id): string
     {
-        $inputsVersionKey = self::INPUTS_VERSION_KEY_PREFIX . $level . '.' . $id;
+        $inputsVersionKey = $this->buildInputsVersionKey($level, $id);
         $inputsVersion = $this->readCacheValue($inputsVersionKey);
         if ($inputsVersion !== null && $inputsVersion !== '') {
             return $inputsVersion;
@@ -543,7 +547,16 @@ class AgentBaseSystemPromptCacheService extends Service
 
     protected function writeInputsVersionToken(string $level, int $id): void
     {
-        $this->writeCacheValue(self::INPUTS_VERSION_KEY_PREFIX . $level . '.' . $id, $this->generateInputsVersionToken(), self::INPUTS_VERSION_TTL_SECONDS);
+        $this->writeCacheValue($this->buildInputsVersionKey($level, $id), $this->generateInputsVersionToken(), self::INPUTS_VERSION_TTL_SECONDS);
+    }
+
+    /**
+     * The key of the inputs version token of one space or account, in the active database scope
+     * ({@see AgentDatabaseScopeCacheKeys}; unchanged without one)
+     */
+    public function buildInputsVersionKey(string $level, int $id): string
+    {
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(self::INPUTS_VERSION_KEY_PREFIX . $level . '.' . $id);
     }
 
     /** The database connection the prompt's inputs are written on, while a transaction is open on it; null otherwise. */

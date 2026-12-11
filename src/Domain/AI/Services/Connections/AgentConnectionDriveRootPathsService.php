@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Cache\Cache;
@@ -298,7 +299,7 @@ class AgentConnectionDriveRootPathsService
 
     protected function getPlacesKey(AgentConnection $agentConnection): string
     {
-        return 'agentConnectionDriveRootPlaces_' . (int)($agentConnection->id ?? 0);
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionDriveRootPlaces_' . (int)($agentConnection->id ?? 0));
     }
 
     /** The section of the item at the top of a chain (it has no parent) */
@@ -346,6 +347,6 @@ class AgentConnectionDriveRootPathsService
 
     protected function getLastCheckedKey(AgentConnectionDriveRoot $agentConnectionDriveRoot): string
     {
-        return 'agentConnectionDriveRootCheckedAt_' . (int)$agentConnectionDriveRoot->id;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentConnectionDriveRootCheckedAt_' . (int)$agentConnectionDriveRoot->id);
     }
 }

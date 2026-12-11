@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Voice\AgentVoiceConfiguration;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCalls;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationPurposeRunsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
@@ -748,7 +749,7 @@ class AgentVoiceCallsService extends EntitiesService
 
     protected static function buildEndAfterGoodbyeCacheKey(int $callId): string
     {
-        return 'voice-call-end-after-goodbye-' . $callId;
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('voice-call-end-after-goodbye-' . $callId);
     }
 
     /** Whether this process runs in production, which adopts a stale call that has no conversation. */
