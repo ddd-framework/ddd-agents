@@ -403,7 +403,8 @@ setAgentsEnvironment({ ...environment, phoneLayout: {} });
 - **What the package lays out:** the thread (16 px gutter, 20 px between turns, 12 px inside a turn, the last 24 px
   free, type 15 / 22, the own message at most 84 % wide, radius 20, padding 10 / 14), the agent's name 14 / 20 600, the
   step summary (a single row, text 13 / 20, on a 44 px button over the column), step rows 13 / 18, widgets over the
-  whole column (radius 16, padding 12), the composer (at rest the 40 px paperclip beside a 44 px pill; open the box with 16 px
+  whole column (radius 16, padding 12), the composer (at rest the 40 px paperclip beside a 44 px pill, its right slot at least 40 px wide with its controls centred, so a
+  32 px voice start button stands concentric in the end cap; open the box with 16 px
   corners, padding 12 / 10 / 10 / 12, text 16 / 22 for one to five lines, the tools row of 40 px controls; 8 px above the
   keys; "Return" of a touch keyboard adds a line), the attachment rows of
   `ConversationMessageInputAttachmentsPreviewStrip` (44 px, a 32 px tile, the name cut in the middle, the count line,

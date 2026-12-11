@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **On a phone the voice start button sits concentric in the resting composer's pill.** No host step. The action
+  slot of the resting pill is at least one control (40 px) wide and centres what it holds: the 32 px voice start
+  button stood 2 px from the pill's right edge and 6 px from its top and bottom, now 6 px on all three sides. A 40 px
+  control (the send button) keeps its place.
+
 ## 1.1.7
 
 - **A background job that ended no longer shows as running.** No host step. Every end of a job (the end a check reads,

@@ -337,8 +337,12 @@ $phone-gap: 8px;
     display: none;
   }
 
+  // the slot is at least one control wide and centres what it holds: a control smaller than 40 px (the 32 px voice
+  // start button) stands concentric in the pill's end cap, as far from the right edge as from top and bottom
   .actions {
     flex-shrink: 0;
+    justify-content: center;
+    min-width: $phone-control-size;
     min-height: $phone-control-size;
   }
 }
