@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.6
 
 - **Tenants of a worker that switches database scopes are kept apart in the shared caches by key, never by clearing a
   cache.** No host step. Every cache, lock and counter key the package builds from database content (an id of an
