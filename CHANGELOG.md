@@ -9,7 +9,7 @@
   report stamp) set `updated` too. A job read with an end state never carries a live status
   (`AgentBackgroundJob::clearLiveStatusWhenEnded()`, applied by `DBAgentBackgroundJob::postProcessAfterMapping()` and
   the trace), so rows an older version stored with `state = SUCCEEDED` and `liveStatus = RUNNING` show as ended without
-  a migration.
+  a migration. A read whose select leaves `liveStatus` out gets none filled in (added by the knowledge pass).
 - **The text excerpts of the admin conversations list keep code as written.** No host step. The excerpt reader of the
   list screen (`AgentConversationsScreen`) keeps the content of inline code spans and fenced code blocks verbatim (only
   the backticks, fences and info string go) and strips `**` / `__` only where they pair up as bold, never inside a

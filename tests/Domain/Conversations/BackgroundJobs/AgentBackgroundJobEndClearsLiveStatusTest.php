@@ -137,6 +137,21 @@ class AgentBackgroundJobEndClearsLiveStatusTest extends UnitTestCase
         self::assertSame(AgentBackgroundJob::LIVE_STATUS_WAITING_FOR_HOST, AgentTraceBackgroundJob::fromBackgroundJob($runningJob)->liveStatus);
     }
 
+    public function testAnEndedJobReadWithoutItsLiveStatusInTheSelectGetsNoneFilledIn(): void
+    {
+        $narrowlySelectedJob = AgentBackgroundJob::newInstance();
+        $narrowlySelectedJob->id = 98;
+        $narrowlySelectedJob->state = AgentBackgroundJob::STATE_SUCCEEDED;
+        unset($narrowlySelectedJob->liveStatus);
+
+        $narrowlySelectedJob->clearLiveStatusWhenEnded();
+
+        self::assertFalse(
+            (new \ReflectionProperty(AgentBackgroundJob::class, 'liveStatus'))->isInitialized($narrowlySelectedJob),
+            'a select without liveStatus stays without it (postProcessAfterMapping only clears a loaded value)'
+        );
+    }
+
     /** A running job of the root after one check that read it running: its row carries `liveStatus = RUNNING`. */
     protected function storeJobWithRunningReading(): AgentBackgroundJob
     {

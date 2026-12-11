@@ -289,11 +289,12 @@ class AgentBackgroundJob extends Entity
     /**
      * Clears {@see $liveStatus} of a job that has ended: the last reading belongs to the running work, and a terminal
      * state wins over it. Every end clears the column; this covers rows stored before that (an end that left the last
-     * reading `RUNNING`) and a job ended in memory. A running job keeps its reading.
+     * reading `RUNNING`) and a job ended in memory. A running job keeps its reading; a job read without the column (a
+     * narrowed select) gets none filled in.
      */
     public function clearLiveStatusWhenEnded(): void
     {
-        if ($this->hasEnded()) {
+        if ($this->hasEnded() && isset($this->liveStatus)) {
             $this->liveStatus = null;
         }
     }

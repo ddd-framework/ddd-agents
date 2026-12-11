@@ -55,7 +55,7 @@ documents and runs a long command answers after about 30 s, not 60 s. Every prov
 | `kind`, `reference`, `label` | the provider's key; where it finds its work (only the provider reads it); what owner and model read |
 | `state` | `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED`, `LOST` (`AgentBackgroundJob::STATES`, `ENDED_STATES`) |
 | `delivery` | `RESUME` (the end wakes the conversation) or `WITHOUT_RESUME` (the end waits for its next turn) |
-| `liveStatus`, `liveNote` | the last reading: `RUNNING` or `WAITING_FOR_HOST` (the provider answered a wait itself), with its note; every end statement sets `liveStatus` to NULL (the note stays) and `updated`, and a job read with an end state never carries one (`AgentBackgroundJob::clearLiveStatusWhenEnded()`, also for rows stored before) |
+| `liveStatus`, `liveNote` | the last reading: `RUNNING` or `WAITING_FOR_HOST` (the provider answered a wait itself), with its note; every end statement sets `liveStatus` to NULL (the note stays) and `updated`, and a job read with an end state never carries one (`AgentBackgroundJob::clearLiveStatusWhenEnded()`, also for rows stored before; a select without `liveStatus` gets none filled in) |
 | `startedAt`, `dueAt`, `deadlineAt` | start; the known end of a wake-up; after the deadline the job ends `TIMED_OUT` |
 | `nextCheckAt`, `lastCheckedAt`, `checkCount` | the check chain; `nextCheckAt` is null after the end and for providers that report themselves |
 | `endedAt`, `reportedAt`, `reportKind` | the end; the exactly-once stamp of the report and how it was reported |
