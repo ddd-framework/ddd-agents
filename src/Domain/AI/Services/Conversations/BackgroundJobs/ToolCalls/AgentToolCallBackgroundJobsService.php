@@ -546,8 +546,8 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
             return;
         }
         $this->getConnection()->executeStatement(
-            'UPDATE `' . $this->getJobTableName() . '` SET `deadlineAt` = :movedDeadlineAt WHERE `id` = :id AND `state` = :running AND `deadlineAt` < :movedDeadlineAt',
-            ['movedDeadlineAt' => $this->formatMoment($movedDeadlineAt), 'id' => (int)$agentBackgroundJob->id, 'running' => AgentBackgroundJob::STATE_RUNNING]
+            'UPDATE `' . $this->getJobTableName() . '` SET `deadlineAt` = :movedDeadlineAt, `updated` = :claimedAt WHERE `id` = :id AND `state` = :running AND `deadlineAt` < :movedDeadlineAt',
+            ['movedDeadlineAt' => $this->formatMoment($movedDeadlineAt), 'claimedAt' => $this->formatMoment($claimedAt), 'id' => (int)$agentBackgroundJob->id, 'running' => AgentBackgroundJob::STATE_RUNNING]
         );
         DoctrineEntityRegistry::getInstance()->forgetEntity(DBAgentBackgroundJob::class, (int)$agentBackgroundJob->id);
         $agentBackgroundJob->deadlineAt = $movedDeadlineAt;
@@ -1563,7 +1563,7 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
 
     /**
      * The job of a call the turn answered itself (the outcome inside the window, a failed start): ended and reported
-     * (`TOOL_RESULT`) in ONE statement, where it still runs — no notification, the lost-report pass never sees it ended
+     * (`TOOL_RESULT`, `liveStatus = NULL`, `updated`) in ONE statement, where it still runs — no notification, the lost-report pass never sees it ended
      * and unreported.
      *
      * @return bool false: a stop or the deadline ended the job first
@@ -1574,7 +1574,7 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
         $now = $this->createNow();
         $ended = (int)$this->getConnection()->executeStatement(
             'UPDATE `' . $this->getJobTableName() . '` SET `state` = :endState, `endedAt` = :now, `nextCheckAt` = NULL,'
-            . ' `reportedAt` = :now, `reportKind` = :reportKind WHERE `id` = :id AND `state` = :running',
+            . ' `liveStatus` = NULL, `updated` = :now, `reportedAt` = :now, `reportKind` = :reportKind WHERE `id` = :id AND `state` = :running',
             [
                 'endState' => $endState,
                 'now' => $this->formatMoment($now),
@@ -1592,6 +1592,7 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
             $agentBackgroundJob->nextCheckAt = null;
             $agentBackgroundJob->reportedAt = $now;
             $agentBackgroundJob->reportKind = AgentBackgroundJob::REPORT_KIND_TOOL_RESULT;
+            $agentBackgroundJob->clearLiveStatusWhenEnded();
             $this->aiTrace('backgroundJob.reported', ['agentBackgroundJobId' => $agentBackgroundJob->id ?? null, 'reportKind' => AgentBackgroundJob::REPORT_KIND_TOOL_RESULT]);
         }
         return $ended;

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **A background job that ended no longer shows as running.** No host step. Every end of a job (the end a check reads,
+  a job no provider knows, the deadline of the check and of the reaper, the agent's and the owner's stop, the stamp of
+  a stopped, cancelled or deleted conversation, a tool call the turn answered itself) clears `liveStatus` and sets
+  `updated` in the same statement; the other writes of the row (check claim, reading, moved check or deadline, outcome,
+  report stamp) set `updated` too. A job read with an end state never carries a live status
+  (`AgentBackgroundJob::clearLiveStatusWhenEnded()`, applied by `DBAgentBackgroundJob::postProcessAfterMapping()` and
+  the trace), so rows an older version stored with `state = SUCCEEDED` and `liveStatus = RUNNING` show as ended without
+  a migration.
+
 ## 1.1.6
 
 - **Tenants of a worker that switches database scopes are kept apart in the shared caches by key, never by clearing a

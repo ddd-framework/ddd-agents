@@ -16,6 +16,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\Base\Repo\DB\DBEntity;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Common\Entities\Roles\Role;
@@ -203,6 +204,99 @@ class AgentBackgroundJobsDatabaseTest extends DelegationTreeDatabaseTestCase
         self::assertSame(AgentBackgroundJob::STATE_CANCELLED, $stoppedJob->state);
         self::assertSame(AgentBackgroundJob::REPORT_KIND_OWNER_STOP, $stoppedJob->reportKind);
         self::assertNull($stoppedJob->reportedAt ?? null, 'unreported until its notification');
+    }
+
+    public function testEveryEndStatementClearsTheLiveStatusAndSetsUpdated(): void
+    {
+        $succeededJob = $this->insertJobWithStaleReading();
+        self::assertTrue($this->agentBackgroundJobsService->endJob($succeededJob, AgentBackgroundJob::STATE_SUCCEEDED));
+        $this->assertStoredEndWithoutLiveStatus((int)$succeededJob->id, AgentBackgroundJob::STATE_SUCCEEDED);
+
+        $failedJob = $this->insertJobWithStaleReading();
+        self::assertTrue($this->agentBackgroundJobsService->claimEndOfJob($failedJob, AgentBackgroundJob::STATE_FAILED));
+        $this->assertStoredEndWithoutLiveStatus((int)$failedJob->id, AgentBackgroundJob::STATE_FAILED);
+
+        $timedOutJob = $this->insertJobWithStaleReading(['nextCheckAt' => null, 'deadlineAt' => $this->formatMomentSecondsAgo(5)]);
+        self::assertSame(1, $this->agentBackgroundJobsService->endJobsPastDeadline());
+        $this->assertStoredEndWithoutLiveStatus((int)$timedOutJob->id, AgentBackgroundJob::STATE_TIMED_OUT);
+
+        $rootConversation = $this->buildConversation(self::PARENT_CONVERSATION_ID);
+        $stoppedByAgentJob = $this->insertJobWithStaleReading();
+        self::assertNotNull($this->agentBackgroundJobsService->stopJobByAgent($rootConversation, (int)$stoppedByAgentJob->id));
+        $this->assertStoredEndWithoutLiveStatus((int)$stoppedByAgentJob->id, AgentBackgroundJob::STATE_CANCELLED);
+
+        $stoppedByOwnerJob = $this->insertJobWithStaleReading();
+        $stopStatement = new \ReflectionMethod($this->agentBackgroundJobsService, 'updateStopByOwner');
+        self::assertTrue($stopStatement->invoke($this->agentBackgroundJobsService, $stoppedByOwnerJob, self::PARENT_CONVERSATION_ID, DateTime::fromTimestamp(time())));
+        $this->assertStoredEndWithoutLiveStatus((int)$stoppedByOwnerJob->id, AgentBackgroundJob::STATE_CANCELLED);
+
+        $answeredByTheTurnJob = $this->insertJobWithStaleReading();
+        /** @var AgentToolCallBackgroundJobsService $agentToolCallBackgroundJobsService */
+        $agentToolCallBackgroundJobsService = DDDService::instance()->getService(AgentToolCallBackgroundJobsService::class);
+        self::assertTrue($agentToolCallBackgroundJobsService->endJobAsReportedByTheTurn($answeredByTheTurnJob, AgentBackgroundJob::STATE_SUCCEEDED));
+        $this->assertStoredEndWithoutLiveStatus((int)$answeredByTheTurnJob->id, AgentBackgroundJob::STATE_SUCCEEDED);
+
+        $stampedJob = $this->insertJobWithStaleReading();
+        $connection = $this->getDatabaseConnection();
+        $connection->beginTransaction();
+        try {
+            $this->agentBackgroundJobsService->stampJobsOfStoppedConversationEndedAndReported($rootConversation, DateTime::fromTimestamp(time()), AgentBackgroundJob::REPORT_KIND_RUN_CANCEL);
+            $connection->commit();
+        } catch (Throwable $stampFailure) {
+            $connection->rollBack();
+            throw $stampFailure;
+        }
+        $this->assertStoredEndWithoutLiveStatus((int)$stampedJob->id, AgentBackgroundJob::STATE_CANCELLED);
+    }
+
+    public function testALegacyRowEndedWithAStaleReadingIsReadWithoutIt(): void
+    {
+        $legacyJob = $this->insertRunningJob(['state' => AgentBackgroundJob::STATE_SUCCEEDED, 'nextCheckAt' => null, 'endedAt' => $this->formatMomentSecondsAgo(60)]);
+        $runningJob = $this->insertRunningJob();
+        $this->getDatabaseConnection()->executeStatement(
+            'UPDATE `' . DBAgentBackgroundJobModel::getTableName() . '` SET `liveStatus` = :liveStatus, `updated` = NULL',
+            ['liveStatus' => AgentBackgroundJob::LIVE_STATUS_RUNNING]
+        );
+
+        self::assertSame(AgentBackgroundJob::LIVE_STATUS_RUNNING, $this->readStoredRow((int)$legacyJob->id)['liveStatus'], 'the row itself stays as it was');
+        self::assertNull($this->agentBackgroundJobsService->findJobWithoutCache((int)$legacyJob->id)->liveStatus, 'the end state wins over the stale reading');
+        self::assertSame(AgentBackgroundJob::LIVE_STATUS_RUNNING, $this->agentBackgroundJobsService->findJobWithoutCache((int)$runningJob->id)->liveStatus, 'a running job keeps its reading');
+        $jobsOfRoot = $this->agentBackgroundJobsService->findJobsOfRootConversation($this->buildConversation(self::PARENT_CONVERSATION_ID));
+        foreach ($jobsOfRoot->getElements() as $jobOfRoot) {
+            self::assertSame($jobOfRoot->hasEnded() ? null : AgentBackgroundJob::LIVE_STATUS_RUNNING, $jobOfRoot->liveStatus, 'a set read the same way');
+        }
+    }
+
+    /**
+     * A running job whose row carries the reading `RUNNING` and no `updated` (the shape a stale end left behind).
+     *
+     * @param array<string, mixed> $overrides
+     */
+    protected function insertJobWithStaleReading(array $overrides = []): AgentBackgroundJob
+    {
+        $agentBackgroundJob = $this->insertRunningJob($overrides);
+        $this->getDatabaseConnection()->executeStatement(
+            'UPDATE `' . DBAgentBackgroundJobModel::getTableName() . '` SET `liveStatus` = :liveStatus, `updated` = NULL WHERE `id` = :id',
+            ['liveStatus' => AgentBackgroundJob::LIVE_STATUS_RUNNING, 'id' => (int)$agentBackgroundJob->id]
+        );
+        return $this->agentBackgroundJobsService->findJobWithoutCache((int)$agentBackgroundJob->id);
+    }
+
+    protected function assertStoredEndWithoutLiveStatus(int $agentBackgroundJobId, string $endState): void
+    {
+        $storedRow = $this->readStoredRow($agentBackgroundJobId);
+        self::assertSame($endState, $storedRow['state']);
+        self::assertNull($storedRow['liveStatus'], 'job ' . $agentBackgroundJobId . ': the end clears the live status');
+        self::assertNotNull($storedRow['updated'], 'job ' . $agentBackgroundJobId . ': the end sets updated');
+    }
+
+    /** @return array<string, mixed> */
+    protected function readStoredRow(int $agentBackgroundJobId): array
+    {
+        return $this->getDatabaseConnection()->fetchAssociative(
+            'SELECT `state`, `liveStatus`, `updated` FROM `' . DBAgentBackgroundJobModel::getTableName() . '` WHERE `id` = :id',
+            ['id' => $agentBackgroundJobId]
+        );
     }
 
     public function testTheJobsSinceTheOwnersNewestMessageAreCounted(): void

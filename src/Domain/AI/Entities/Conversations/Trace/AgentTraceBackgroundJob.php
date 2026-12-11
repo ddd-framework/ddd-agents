@@ -68,7 +68,8 @@ class AgentTraceBackgroundJob extends ValueObject
         $agentTraceBackgroundJob->kind = $agentBackgroundJob->kind ?? null;
         $agentTraceBackgroundJob->label = $agentBackgroundJob->label ?? null;
         $agentTraceBackgroundJob->state = $agentBackgroundJob->state ?? null;
-        $agentTraceBackgroundJob->liveStatus = $agentBackgroundJob->liveStatus ?? null;
+        // a terminal state wins over a stale last reading
+        $agentTraceBackgroundJob->liveStatus = $agentBackgroundJob->hasEnded() ? null : ($agentBackgroundJob->liveStatus ?? null);
         $agentTraceBackgroundJob->startedAt = $agentBackgroundJob->startedAt ?? null;
         $agentTraceBackgroundJob->endedAt = $agentBackgroundJob->endedAt ?? null;
         $agentTraceBackgroundJob->deadlineAt = $agentBackgroundJob->deadlineAt ?? null;

@@ -211,7 +211,10 @@ class AgentBackgroundJob extends Entity
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $delivery;
 
-    /** @var string|null The last reading ({@see self::LIVE_STATUSES}); null before the first */
+    /**
+     * @var string|null The last reading ({@see self::LIVE_STATUSES}); null before the first and after the end (every
+     * end clears it; a row stored with a reading after its end is read without it, {@see clearLiveStatusWhenEnded()})
+     */
     #[Choice(choices: self::LIVE_STATUSES)]
     #[Length(max: 32)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
@@ -281,6 +284,18 @@ class AgentBackgroundJob extends Entity
     public function isReported(): bool
     {
         return ($this->reportedAt ?? null) !== null;
+    }
+
+    /**
+     * Clears {@see $liveStatus} of a job that has ended: the last reading belongs to the running work, and a terminal
+     * state wins over it. Every end clears the column; this covers rows stored before that (an end that left the last
+     * reading `RUNNING`) and a job ended in memory. A running job keeps its reading.
+     */
+    public function clearLiveStatusWhenEnded(): void
+    {
+        if ($this->hasEnded()) {
+            $this->liveStatus = null;
+        }
     }
 
     /** Whether the end wakes the conversation. */

@@ -494,6 +494,7 @@ class AgentBackgroundJobsService extends EntitiesService
         $agentBackgroundJob->state = $endState;
         $agentBackgroundJob->endedAt = $endedAt;
         $agentBackgroundJob->nextCheckAt = null;
+        $agentBackgroundJob->clearLiveStatusWhenEnded();
         $this->aiTrace('backgroundJob.ended', ['agentBackgroundJobId' => $agentBackgroundJob->id ?? null, 'state' => $endState]);
         return true;
     }
@@ -573,6 +574,7 @@ class AgentBackgroundJobsService extends EntitiesService
         $agentBackgroundJob->reportedAt = $stoppedAt;
         $agentBackgroundJob->reportKind = AgentBackgroundJob::REPORT_KIND_AGENT_STOP;
         $agentBackgroundJob->nextCheckAt = null;
+        $agentBackgroundJob->clearLiveStatusWhenEnded();
         $this->aiTrace('backgroundJob.cancelled', ['agentBackgroundJobId' => $agentBackgroundJob->id ?? null, 'reportKind' => AgentBackgroundJob::REPORT_KIND_AGENT_STOP]);
         $agentBackgroundJobProvider = $this->providersService()->findProviderOfKind((string)$agentBackgroundJob->kind);
         if ($agentBackgroundJobProvider !== null) {
@@ -603,6 +605,7 @@ class AgentBackgroundJobsService extends EntitiesService
         $agentBackgroundJob->endedAt = $stoppedAt;
         $agentBackgroundJob->delivery = AgentBackgroundJob::DELIVERY_WITHOUT_RESUME;
         $agentBackgroundJob->nextCheckAt = null;
+        $agentBackgroundJob->clearLiveStatusWhenEnded();
         // the provider's cancel reads the stop as it will be stamped (the report below stamps it)
         $agentBackgroundJob->reportKind = AgentBackgroundJob::REPORT_KIND_OWNER_STOP;
         $this->aiTrace('backgroundJob.cancelled', ['agentBackgroundJobId' => $agentBackgroundJob->id, 'reportKind' => AgentBackgroundJob::REPORT_KIND_OWNER_STOP]);
@@ -1356,7 +1359,7 @@ class AgentBackgroundJobsService extends EntitiesService
     protected function claimCheckChain(AgentBackgroundJob $agentBackgroundJob, string $expectedNextCheckAt, DateTime $now): bool
     {
         $claimed = (int)$this->getConnection()->executeStatement(
-            'UPDATE `' . $this->getTableName() . '` SET `lastCheckedAt` = :now, `checkCount` = `checkCount` + 1'
+            'UPDATE `' . $this->getTableName() . '` SET `lastCheckedAt` = :now, `checkCount` = `checkCount` + 1, `updated` = :now'
             . ' WHERE `id` = :id AND `state` = :running AND `nextCheckAt` = :expectedNextCheckAt',
             ['now' => $this->formatMoment($now), 'id' => (int)$agentBackgroundJob->id, 'running' => AgentBackgroundJob::STATE_RUNNING, 'expectedNextCheckAt' => $expectedNextCheckAt]
         ) === 1;
@@ -1373,9 +1376,10 @@ class AgentBackgroundJobsService extends EntitiesService
     protected function storeReadingAndNextCheck(AgentBackgroundJob $agentBackgroundJob, string $expectedNextCheckAt, string $liveStatus, ?string $liveNote, DateTime $followingCheckAt): bool
     {
         $stored = (int)$this->getConnection()->executeStatement(
-            'UPDATE `' . $this->getTableName() . '` SET `liveStatus` = :liveStatus, `liveNote` = :liveNote, `nextCheckAt` = :followingCheckAt'
-            . ' WHERE `id` = :id AND `state` = :running AND `nextCheckAt` = :expectedNextCheckAt',
+            'UPDATE `' . $this->getTableName() . '` SET `liveStatus` = :liveStatus, `liveNote` = :liveNote, `nextCheckAt` = :followingCheckAt,'
+            . ' `updated` = :updatedAt WHERE `id` = :id AND `state` = :running AND `nextCheckAt` = :expectedNextCheckAt',
             [
+                'updatedAt' => $this->formatMoment($this->createNow()),
                 'liveStatus' => $liveStatus,
                 'liveNote' => $liveNote,
                 'followingCheckAt' => $this->formatMoment($followingCheckAt),
@@ -1400,9 +1404,10 @@ class AgentBackgroundJobsService extends EntitiesService
             return false;
         }
         $moved = (int)$this->getConnection()->executeStatement(
-            'UPDATE `' . $this->getTableName() . '` SET `nextCheckAt` = :followingCheckAt'
+            'UPDATE `' . $this->getTableName() . '` SET `nextCheckAt` = :followingCheckAt, `updated` = :updatedAt'
             . ' WHERE `id` = :id AND `state` = :running AND `nextCheckAt` = :expectedNextCheckAt',
             [
+                'updatedAt' => $this->formatMoment($this->createNow()),
                 'followingCheckAt' => $this->formatMoment($followingCheckAt),
                 'id' => (int)$agentBackgroundJob->id,
                 'running' => AgentBackgroundJob::STATE_RUNNING,
@@ -1414,8 +1419,8 @@ class AgentBackgroundJobsService extends EntitiesService
     }
 
     /**
-     * The end claim: `state`, `endedAt`, `nextCheckAt = NULL`, the live note of the job (when it carries one) where the
-     * job is RUNNING.
+     * The end claim: `state`, `endedAt`, `nextCheckAt = NULL`, `liveStatus = NULL` (the last reading no longer holds),
+     * `updated`, the live note of the job (when it carries one) where the job is RUNNING.
      *
      * @throws Throwable
      */
@@ -1423,7 +1428,7 @@ class AgentBackgroundJobsService extends EntitiesService
     {
         $ended = (int)$this->getConnection()->executeStatement(
             'UPDATE `' . $this->getTableName() . '` SET `state` = :endState, `endedAt` = :endedAt, `nextCheckAt` = NULL,'
-            . ' `liveNote` = COALESCE(:liveNote, `liveNote`) WHERE `id` = :id AND `state` = :running',
+            . ' `liveStatus` = NULL, `updated` = :endedAt, `liveNote` = COALESCE(:liveNote, `liveNote`) WHERE `id` = :id AND `state` = :running',
             [
                 'endState' => $endState,
                 'endedAt' => $this->formatMoment($endedAt),
@@ -1438,7 +1443,8 @@ class AgentBackgroundJobsService extends EntitiesService
 
     /**
      * The outcome column, once: written only where no outcome is stored yet (two collectors of a job that ended without
-     * one: the second, whose collection may have failed, never overwrites the first). No other column is written.
+     * one: the second, whose collection may have failed, never overwrites the first). No other column is written but
+     * `updated`.
      *
      * @return bool false: an outcome was stored already
      * @throws Throwable
@@ -1450,8 +1456,9 @@ class AgentBackgroundJobsService extends EntitiesService
             return false;
         }
         $stored = (int)$this->getConnection()->executeStatement(
-            'UPDATE `' . $this->getTableName() . '` SET `outcome` = :outcome WHERE `id` = :id AND `outcome` IS NULL',
+            'UPDATE `' . $this->getTableName() . '` SET `outcome` = :outcome, `updated` = :updatedAt WHERE `id` = :id AND `outcome` IS NULL',
             [
+                'updatedAt' => $this->formatMoment($this->createNow()),
                 'outcome' => json_encode($agentBackgroundJobOutcome->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 'id' => (int)$agentBackgroundJob->id,
             ]
@@ -1468,7 +1475,7 @@ class AgentBackgroundJobsService extends EntitiesService
     protected function updateReportStamp(AgentBackgroundJob $agentBackgroundJob, string $reportKind, DateTime $reportedAt): bool
     {
         $stamped = (int)$this->getConnection()->executeStatement(
-            'UPDATE `' . $this->getTableName() . '` SET `reportedAt` = :reportedAt, `reportKind` = :reportKind'
+            'UPDATE `' . $this->getTableName() . '` SET `reportedAt` = :reportedAt, `reportKind` = :reportKind, `updated` = :reportedAt'
             . ' WHERE `id` = :id AND `reportedAt` IS NULL',
             ['reportedAt' => $this->formatMoment($reportedAt), 'reportKind' => $reportKind, 'id' => (int)$agentBackgroundJob->id]
         ) === 1;
@@ -1478,7 +1485,7 @@ class AgentBackgroundJobsService extends EntitiesService
 
     /**
      * The agent's stop: CANCELLED (a job that ended keeps its state), `endedAt` kept or set, reported `AGENT_STOP`,
-     * `nextCheckAt = NULL` where the root's job is unreported.
+     * `nextCheckAt = NULL`, `liveStatus = NULL`, `updated` where the root's job is unreported.
      *
      * @throws Throwable
      */
@@ -1486,8 +1493,8 @@ class AgentBackgroundJobsService extends EntitiesService
     {
         $stopped = (int)$this->getConnection()->executeStatement(
             'UPDATE `' . $this->getTableName() . '` SET `state` = :cancelled,'
-            . ' `endedAt` = :stoppedAt, `reportedAt` = :stoppedAt, `reportKind` = :agentStop, `nextCheckAt` = NULL'
-            . ' WHERE `id` = :id AND `rootConversationId` = :rootConversationId AND `state` = :running AND `reportedAt` IS NULL',
+            . ' `endedAt` = :stoppedAt, `reportedAt` = :stoppedAt, `reportKind` = :agentStop, `nextCheckAt` = NULL,'
+            . ' `liveStatus` = NULL, `updated` = :stoppedAt WHERE `id` = :id AND `rootConversationId` = :rootConversationId AND `state` = :running AND `reportedAt` IS NULL',
             [
                 'running' => AgentBackgroundJob::STATE_RUNNING,
                 'cancelled' => AgentBackgroundJob::STATE_CANCELLED,
@@ -1502,8 +1509,8 @@ class AgentBackgroundJobsService extends EntitiesService
     }
 
     /**
-     * The owner's stop: CANCELLED, `endedAt`, `delivery = WITHOUT_RESUME`, `nextCheckAt = NULL`, `reportKind = OWNER_STOP`
-     * where the root's job is RUNNING and unreported.
+     * The owner's stop: CANCELLED, `endedAt`, `delivery = WITHOUT_RESUME`, `nextCheckAt = NULL`, `reportKind = OWNER_STOP`,
+     * `liveStatus = NULL`, `updated` where the root's job is RUNNING and unreported.
      *
      * @throws Throwable
      */
@@ -1513,7 +1520,7 @@ class AgentBackgroundJobsService extends EntitiesService
             // `reportKind` names the owner's stop in the same statement (`reportedAt` stays NULL until the notification):
             // a lost notification is recognised as the owner's stop by it, not by the state CANCELLED alone
             'UPDATE `' . $this->getTableName() . '` SET `state` = :cancelled, `endedAt` = :stoppedAt, `delivery` = :withoutResume, `nextCheckAt` = NULL,'
-            . ' `reportKind` = :ownerStop WHERE `id` = :id AND `rootConversationId` = :rootConversationId AND `state` = :running AND `reportedAt` IS NULL',
+            . ' `liveStatus` = NULL, `updated` = :stoppedAt, `reportKind` = :ownerStop WHERE `id` = :id AND `rootConversationId` = :rootConversationId AND `state` = :running AND `reportedAt` IS NULL',
             [
                 'ownerStop' => AgentBackgroundJob::REPORT_KIND_OWNER_STOP,
                 'cancelled' => AgentBackgroundJob::STATE_CANCELLED,
@@ -1530,7 +1537,8 @@ class AgentBackgroundJobsService extends EntitiesService
 
     /**
      * The stamp of a stop, inside the caller's transaction: the root's unreported rows read `FOR UPDATE`, then one
-     * statement stamps them all. Returns the ids of the rows that were RUNNING.
+     * statement stamps them all (every row is ended afterwards: `liveStatus = NULL`, `updated`). Returns the ids of the
+     * rows that were RUNNING.
      *
      * @return int[]
      * @throws Throwable
@@ -1547,8 +1555,8 @@ class AgentBackgroundJobsService extends EntitiesService
         }
         $connection->executeStatement(
             'UPDATE `' . $this->getTableName() . '` SET `reportedAt` = :at, `reportKind` = :reportKind,'
-            . ' `state` = CASE WHEN `state` = :running THEN :cancelled ELSE `state` END, `endedAt` = COALESCE(`endedAt`, :at), `nextCheckAt` = NULL'
-            . ' WHERE `rootConversationId` = :rootConversationId AND `reportedAt` IS NULL',
+            . ' `state` = CASE WHEN `state` = :running THEN :cancelled ELSE `state` END, `endedAt` = COALESCE(`endedAt`, :at), `nextCheckAt` = NULL,'
+            . ' `liveStatus` = NULL, `updated` = :at WHERE `rootConversationId` = :rootConversationId AND `reportedAt` IS NULL',
             [
                 'at' => $this->formatMoment($at),
                 'reportKind' => $reportKind,

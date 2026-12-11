@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs;
 
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
+use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntity;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineModel;
@@ -16,7 +17,8 @@ use DDD\Infrastructure\Services\DDDService;
  * The background jobs of conversations: readable exactly when the conversation is, on the row's own copy of the
  * conversation's account ({@see AgentAccountRightsService::applyAccountReadRights()}, no join). Update and delete
  * follow the read rights; nothing is created with the rights on (the service writes with the rights lifted, or by
- * atomic SQL). No registry cache: a job's row changes under every check.
+ * atomic SQL). No registry cache: a job's row changes under every check. A job read with an end state carries no
+ * live status, also a row an older version stored with its last reading ({@see postProcessAfterMapping()}).
  *
  * @method AgentBackgroundJob find(DoctrineQueryBuilder|string|int $idOrQueryBuilder, bool $useEntityRegistryCache = true, ?DoctrineModel &$loadedOrmInstance = null, bool $deferredCaching = false)
  * @property DBAgentBackgroundJobModel $ormInstance
@@ -55,5 +57,17 @@ class DBAgentBackgroundJob extends DBEntity
         }
         $queryBuilder->andWhere('1 = 0');
         return true;
+    }
+
+    /**
+     * A terminal state wins over a stale live status: a row whose end left the last reading in place (rows stored
+     * before every end cleared it) is read without it. Only clears a loaded value, never fills one in.
+     */
+    public function postProcessAfterMapping(DefaultObject|null &$entity): DefaultObject|null
+    {
+        if ($entity instanceof AgentBackgroundJob) {
+            $entity->clearLiveStatusWhenEnded();
+        }
+        return parent::postProcessAfterMapping($entity);
     }
 }

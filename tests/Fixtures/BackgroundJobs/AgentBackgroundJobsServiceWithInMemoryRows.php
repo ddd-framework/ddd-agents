@@ -240,6 +240,7 @@ class AgentBackgroundJobsServiceWithInMemoryRows extends AgentBackgroundJobsServ
         $row->state = $endState;
         $row->endedAt = $endedAt;
         $row->nextCheckAt = null;
+        $row->liveStatus = null;
         $row->liveNote = $agentBackgroundJob->liveNote ?? $row->liveNote;
         return true;
     }
@@ -278,6 +279,7 @@ class AgentBackgroundJobsServiceWithInMemoryRows extends AgentBackgroundJobsServ
         $row->reportedAt = $stoppedAt;
         $row->reportKind = AgentBackgroundJob::REPORT_KIND_AGENT_STOP;
         $row->nextCheckAt = null;
+        $row->liveStatus = null;
         return true;
     }
 
@@ -291,6 +293,7 @@ class AgentBackgroundJobsServiceWithInMemoryRows extends AgentBackgroundJobsServ
         $row->endedAt = $stoppedAt;
         $row->delivery = AgentBackgroundJob::DELIVERY_WITHOUT_RESUME;
         $row->nextCheckAt = null;
+        $row->liveStatus = null;
         $row->reportKind = AgentBackgroundJob::REPORT_KIND_OWNER_STOP;
         return true;
     }
@@ -310,6 +313,7 @@ class AgentBackgroundJobsServiceWithInMemoryRows extends AgentBackgroundJobsServ
             $row->reportKind = $reportKind;
             $row->endedAt = $row->endedAt ?? $at;
             $row->nextCheckAt = null;
+            $row->liveStatus = null;
         }
         return $runningJobIds;
     }
