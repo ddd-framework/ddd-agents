@@ -168,6 +168,47 @@ class AgentConnectionScopeBoundaries extends ObjectSet
         return $mergedBoundaries;
     }
 
+    /**
+     * The step of a folder for the team of this release ({@see AgentConnectionScopeBoundary::KIND_FOLDER_LEVEL}); null =
+     * as the account
+     */
+    public function findFolderLevel(int $agentConnectionDriveRootId): ?string
+    {
+        foreach ($this->getElements() as $scopeBoundary) {
+            if ($scopeBoundary->isFolderLevelLine() && $scopeBoundary->value === (string)$agentConnectionDriveRootId) {
+                return $scopeBoundary->level;
+            }
+        }
+        return null;
+    }
+
+    /** A copy with the folder's team step set (`$level`) or removed (null) */
+    public function withFolderLevel(int $agentConnectionDriveRootId, ?string $level): static
+    {
+        $changedBoundaries = $this->withBoundary(AgentConnectionScopeBoundary::KIND_FOLDER_LEVEL, (string)$agentConnectionDriveRootId, false);
+        if ($level !== null) {
+            $folderLevelLine = AgentConnectionScopeBoundary::ofFolderLevel($agentConnectionDriveRootId, $level);
+            $changedBoundaries->add($folderLevelLine);
+        }
+        return $changedBoundaries;
+    }
+
+    /** A copy that carries the folder steps of `$otherBoundaries` (a release that replaces another keeps them) */
+    public function withFolderLevelsOf(?AgentConnectionScopeBoundaries $otherBoundaries): static
+    {
+        $changedBoundaries = new static();
+        foreach ($this->getElements() as $scopeBoundary) {
+            $changedBoundaries->add($scopeBoundary);
+        }
+        foreach ($otherBoundaries?->getElements() ?? [] as $otherBoundary) {
+            if ($otherBoundary->isFolderLevelLine() && $otherBoundary->level !== null && $changedBoundaries->findFolderLevel((int)$otherBoundary->value) === null) {
+                $folderLevelLine = AgentConnectionScopeBoundary::ofFolderLevel((int)$otherBoundary->value, $otherBoundary->level);
+                $changedBoundaries->add($folderLevelLine);
+            }
+        }
+        return $changedBoundaries;
+    }
+
     /** Only the kinds a request may set ({@see AgentConnectionScopeBoundary::KINDS}) and non-empty values, each once */
     public function normalized(): static
     {
@@ -187,7 +228,8 @@ class AgentConnectionScopeBoundaries extends ObjectSet
     {
         $lines = [];
         foreach ($this->getElements() as $scopeBoundary) {
-            $lines[] = $scopeBoundary->kind . ':' . $scopeBoundary->value . ($scopeBoundary->agentSpaceId !== null ? '@' . $scopeBoundary->agentSpaceId : '');
+            $lines[] = $scopeBoundary->kind . ':' . $scopeBoundary->value . ($scopeBoundary->agentSpaceId !== null ? '@' . $scopeBoundary->agentSpaceId : '')
+                . ($scopeBoundary->level !== null ? '=' . $scopeBoundary->level : '');
         }
         sort($lines);
         return implode("\n", $lines);

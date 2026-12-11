@@ -1,8 +1,9 @@
 import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusCallout, StatusCalloutAction } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@mgamadeus/ddd-admin-ui/primitives";
-import { Archive, Bot, Globe, Lock, MessagesSquare, Pencil, Plus, RefreshCw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Archive, ChevronRight, Globe, Lock, MessagesSquare, Plus, RefreshCw, Users } from "lucide-react";
+import { useAgentConnectionTeamNameOf } from "./account/use-team-names";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { wireElementsOf } from "../wire/admin-wire";
 import { agentConnectionChatCountsByChannel } from "./agent-connection-chat";
 import {
@@ -75,6 +76,10 @@ export interface AgentConnectionSlackChannelsTabProps {
   connection: AgentConnectionSummary;
   /** Opens the conversations of a released channel; without it the table has no conversation column and no link. */
   onOpenChannel?: (channelId: string) => void;
+  /** A channel whose drawer opens once the channels are there (the deep link `?channel=` of the account page). */
+  openChannelId?: string | null;
+  /** Below the tables (the account page: where the conversations are). */
+  footer?: ReactNode;
 }
 
 /** Stands in for the chat list of an api object without it. */
@@ -87,9 +92,10 @@ const NO_CHANNEL_CHAT_QUERY: NonNullable<AgentConnectionsApi["useAgentConnection
  * that are not released yet, each with "Release", and how to invite the bot into another one (`/invite @<bot>`). The
  * workspace read is cached on the server; "Refresh" asks Slack again.
  */
-export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: AgentConnectionSlackChannelsTabProps) => {
+export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel, openChannelId = null, footer }: AgentConnectionSlackChannelsTabProps) => {
   const { t } = useTranslate();
-  const { api, writesAllowed } = useAgentConnectionsContext();
+  const { api, writesAllowed, texts } = useAgentConnectionsContext();
+  const teamNameOf = useAgentConnectionTeamNameOf();
   const connectionId = connection.connectionId;
   const [refresh, setRefresh] = useState(false);
   const useChannels = api.useAgentConnectionSlackChannelsQuery ?? NO_SLACK_WORKSPACE_QUERY<AgentConnectionSlackChannelsResponse>;
@@ -104,6 +110,15 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
   const useConversations = api.useAgentConnectionChatConversationsQuery ?? NO_CHANNEL_CHAT_QUERY;
   const { data: conversations } = useConversations({ connectionId, limit: 200 }, { skip: onOpenChannel === undefined });
   const countsByChannel = useMemo(() => agentConnectionChatCountsByChannel(wireElementsOf(conversations?.conversations)), [conversations]);
+
+  // the deep link: the channel's drawer once, when its address (or the channel) is known
+  const openedChannel = useRef<string | null>(null);
+  useEffect(() => {
+    if (openChannelId === null || openedChannel.current === openChannelId || channelsQuery.currentData === undefined || detail === undefined) return;
+    openedChannel.current = openChannelId;
+    const address = findAgentConnectionAddressOf(addresses, openChannelId);
+    setDrawer(address !== null ? { kind: "edit", address } : { kind: "release", channelId: openChannelId });
+  }, [openChannelId, channelsQuery.currentData, detail, addresses]);
 
   const askSlackAgain = () => {
     if (!refresh) setRefresh(true);
@@ -127,10 +142,11 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
   return (
     <div className="space-y-4" data-testid="agent-connection-slack-channels">
       <div className="flex flex-wrap items-start gap-3">
-        <div className="flex min-w-0 flex-1 basis-80 items-start gap-2.5 rounded-xl bg-primary/5 p-3 text-sm">
-          <Bot aria-hidden className="mt-0.5 size-4 shrink-0 text-primary-emphasis" />
-          <p>
-            {t("%botName% is like a colleague in released channels: addressed, it answers; otherwise it reads along and stays silent. In every other channel it reads nothing. To release a channel, %botName% has to be a member there:", { replacements: { botName } })}{" "}
+        {/* one line of explanation: where the agent is, and how a new channel comes in */}
+        <div className="grid min-w-0 flex-1 basis-80 gap-0.5 text-sm">
+          <p className="font-semibold">{t("%agentName% is only in these channels.", { context: "agent-connection-slack", replacements: { agentName: texts.agentName } })}</p>
+          <p className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
+            {t("New channel: invite it first, then add it here:", { context: "agent-connection-slack" })}
             {botName !== "" && <AgentConnectionSlackInviteHint botName={botName} />}
           </p>
         </div>
@@ -141,7 +157,7 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
           </Button>
           <Button type="button" size="sm" onClick={() => setDrawer({ kind: "release", channelId: null })} disabled={!writesAllowed || channelsQuery.currentData === undefined}>
             <Plus aria-hidden />
-            {t("Release a channel", { context: "agent-connection-slack" })}
+            {t("Add channel", { context: "agent-connection-slack" })}
           </Button>
         </div>
       </div>
@@ -151,16 +167,17 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
       {isLoading ? (
         <p className="text-sm text-muted-foreground">{t("Loading channels")}</p>
       ) : groups.released.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("No channel is released yet.", { context: "agent-connection-slack" })}</p>
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("No channel added yet.", { context: "agent-connection-slack" })}</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("Channel", { context: "agent-connection-slack" })}</TableHead>
-                <TableHead>{t("What %botName% does here", { replacements: { botName } })}</TableHead>
+                <TableHead>{t("How %botName% takes part", { context: "agent-connection-slack", replacements: { botName: texts.agentName } })}</TableHead>
                 <TableHead>{t("Posts on its own", { context: "agent-connection-slack" })}</TableHead>
-                <TableHead>{t("Reads along", { context: "agent-connection-slack" })}</TableHead>
+                <TableHead>{t("Who writes", { context: "agent-connection-slack" })}</TableHead>
+                <TableHead>{t("Team", { context: "agent-connection-slack" })}</TableHead>
                 {onOpenChannel !== undefined && <TableHead>{t("Conversations", { context: "agent-connection-slack" })}</TableHead>}
                 <TableHead>{t("Last active", { context: "agent-connection-slack" })}</TableHead>
                 <TableHead>
@@ -175,7 +192,15 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
                 const postingUse = isAgentConnectionAddressPostingUse(address?.postingUse) ? address.postingUse : "NONE";
                 const label = agentConnectionSlackChannelLabel(channel.name);
                 return (
-                  <TableRow key={channel.channelId} data-channel-id={channel.channelId}>
+                  <TableRow
+                    key={channel.channelId}
+                    data-channel-id={channel.channelId}
+                    className={address !== null ? "cursor-pointer" : undefined}
+                    onClick={(event) => {
+                      if (address === null || (event.target as HTMLElement).closest("button,a") !== null) return;
+                      setDrawer({ kind: "edit", address });
+                    }}
+                  >
                     <TableCell>
                       <span className="flex items-center gap-1.5 font-medium">
                         {label}
@@ -195,6 +220,16 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
                       {postingUse === "NONE" ? <span className="text-muted-foreground">—</span> : <span className="rounded-full border px-2 py-0.5 text-xs font-medium">{t(AGENT_CONNECTION_ADDRESS_POSTING_TEXT[postingUse].label, { context: "agent-connection-slack" })}</span>}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{t(AGENT_CONNECTION_ADDRESS_AUDIENCE_SHORT_LABEL[address?.audience === "EXTERNAL" ? "EXTERNAL" : "INTERNAL"], { context: "agent-connection-slack" })}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">
+                      {teamNameOf(address?.agentSpaceId) !== null ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium">
+                          <Users aria-hidden className="size-3.5 text-muted-foreground" />
+                          {teamNameOf(address?.agentSpaceId)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     {onOpenChannel !== undefined && <TableCell className="whitespace-nowrap">{conversationsCell(channel.channelId)}</TableCell>}
                     <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
                       <AgentConnectionRelativeTime value={channel.lastActiveAt} fallback="—" />
@@ -207,7 +242,7 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
                       )}
                       {address !== null && (
                         <Button type="button" variant="ghost" size="icon-sm" aria-label={t("Edit %channel%", { replacements: { channel: label } })} onClick={() => setDrawer({ kind: "edit", address })} disabled={!writesAllowed}>
-                          <Pencil />
+                          <ChevronRight />
                         </Button>
                       )}
                     </TableCell>
@@ -223,7 +258,7 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
         <section className="space-y-2" aria-labelledby={`slack-joined-${connectionId}`} data-testid="agent-connection-slack-joined">
           <div className="flex flex-wrap items-baseline gap-x-3">
             <h3 id={`slack-joined-${connectionId}`} className="text-sm font-semibold">
-              {t("%botName% is in, but not released", { replacements: { botName } })}
+              {t("Invited, but not added yet", { context: "agent-connection-slack" })}
             </h3>
             <span className="text-sm text-muted-foreground">{t("%botName% reads nothing here and does not answer", { replacements: { botName } })}</span>
           </div>
@@ -242,7 +277,7 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
                   )}
                 </span>
                 <Button type="button" variant="outline" size="sm" onClick={() => setDrawer({ kind: "release", channelId: channel.channelId })} disabled={!writesAllowed}>
-                  {t("Release", { context: "agent-connection-slack" })}
+                  {t("Add", { context: "agent-connection-slack" })}
                 </Button>
               </li>
             ))}
@@ -250,6 +285,7 @@ export const AgentConnectionSlackChannelsTab = ({ connection, onOpenChannel }: A
         </section>
       )}
 
+      {footer}
 
       <AgentConnectionSlackChannelDrawer
         connection={drawer !== null ? connection : null}

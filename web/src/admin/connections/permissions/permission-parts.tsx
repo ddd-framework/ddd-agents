@@ -91,7 +91,7 @@ export const PurposeChip = ({ purpose, isConfirmed = true, className }: { purpos
 };
 
 /** The look of a level: off dashed, reading plain, "… with approval" in the warning tone, "on its own" in the brand tone. */
-const levelChipClassOf = (level: AgentConnectionLevel): string => {
+export const levelChipClassOf = (level: AgentConnectionLevel): string => {
   switch (level) {
     case "OFF":
       return "border border-dashed border-input bg-transparent text-muted-foreground font-medium";
@@ -105,7 +105,7 @@ const levelChipClassOf = (level: AgentConnectionLevel): string => {
   }
 };
 
-const LevelIcon = ({ level }: { level: AgentConnectionLevel }) => {
+export const LevelIcon = ({ level }: { level: AgentConnectionLevel }) => {
   const className = "size-3 shrink-0";
   switch (level) {
     case "OFF":

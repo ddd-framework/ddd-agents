@@ -66,7 +66,7 @@ class AgentConnectionMainConnectionTest extends UnitTestCase
             self::assertStringContainsString('Several FILES connections', $refused->getMessage());
         }
 
-        $this->secondConnection->isDefaultForItsCapabilities = true;
+        $this->agentConnectionsService->ownerMainConnectionIds[] = (int)$this->secondConnection->id;
         self::assertSame($this->secondConnection, $this->agentConnectionsService->resolveConnectionForCapability($both, $files, null, self::SPACE_ID), 'the old default when no main one');
 
         $this->agentConnectionsService->setMainConnectionOfAgentSpace($this->firstConnection, self::SPACE_ID, $files, true, self::OWNER_ACCOUNT_ID);

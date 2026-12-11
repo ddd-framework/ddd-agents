@@ -34,6 +34,7 @@ import {
   isAgentConnectionConsentRequiredMessage,
   isAgentConnectionLevel,
 } from "./agent-connection-format";
+import type { AgentConnectionsApi } from "./agent-connections-api";
 import { useAgentConnectionLevelHelp, useAgentConnectionsContext, useAgentConnectionVisibilityOptions } from "./agent-connections-context";
 import type { AgentConnectionLevel, AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
 import { useAgentConnect } from "./use-agent-connect";
@@ -67,6 +68,11 @@ export interface AgentConnectionDriveScopeDialogProps {
  * `rootKind`), then the picker opens for certain areas. Only whoever manages the connection changes anything (as in
  * the drawer); without write access the form is read only.
  */
+/** Stands in for the place level hook of an api without the permissions: every save fails. */
+const NO_PLACE_LEVEL = (() => [() => ({ unwrap: () => Promise.reject(new Error("This server does not set levels here.")) }), { isLoading: false }]) as unknown as NonNullable<
+  AgentConnectionsApi["useSetAgentConnectionPlaceLevelMutation"]
+>;
+
 export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClose }: AgentConnectionDriveScopeDialogProps) => {
   const { t } = useTranslate();
   const { api, writesAllowed, viewer, sharedAgentSpaceId, texts } = useAgentConnectionsContext();
@@ -79,8 +85,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
   const rootsQuery = api.useAgentConnectionDriveRootsQuery({ connectionId: connectionId ?? 0 }, { skip: connectionId === undefined });
   const isGoogle = connection?.provider === "GOOGLE";
   const { currentData: detail } = api.useAgentConnectionQuery({ connectionId: connectionId ?? 0 }, { skip: connectionId === undefined });
-  const [saveSettings, settingsState] = api.useUpdateAgentConnectionSettingsMutation();
-  const [saveLevel, levelState] = api.useSetAgentConnectionLevelMutation();
+  const [savePlaceLevel, levelState] = (api.useSetAgentConnectionPlaceLevelMutation ?? NO_PLACE_LEVEL)();
   const [addRoot, addState] = api.useAddAgentConnectionDriveRootMutation();
   const [removeRoot, removeState] = api.useRemoveAgentConnectionDriveRootMutation();
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
@@ -128,7 +133,6 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
   const hasMyDriveRoot = findActiveAgentConnectionDriveRuleRoot(roots, "MY_DRIVE") !== null;
   const keepsWholeAccount = choice === "WHOLE_ACCOUNT" || (choice === "LATER" && hasWholeAccountRoot);
   const keepsMyDrive = !isMyDriveShareable && (choice === "MY_DRIVE" || (choice === "LATER" && hasMyDriveRoot));
-  const keepsOwnerAlone = keepsWholeAccount || keepsMyDrive;
 
   // a choice that became impossible (the visibility changed) falls back to certain areas
   useEffect(() => {
@@ -164,7 +168,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
     savedFilesLevel,
     roots,
   });
-  const isPending = settingsState.isLoading || levelState.isLoading || addState.isLoading || removeState.isLoading || connect.isPending;
+  const isPending = levelState.isLoading || addState.isLoading || removeState.isLoading || connect.isPending;
   const isDirty = plan.visibility !== null || plan.filesLevel !== null || plan.ruleKind !== null || plan.removeRuleKinds.length > 0;
   const itemRootCount = roots.filter((root) => !isAgentConnectionDriveRootEnded(root) && !isAgentConnectionDriveRuleRoot(root)).length;
   const agentName = texts.agentName;
@@ -182,23 +186,11 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
       for (const ruleKind of plan.removeRuleKinds) {
         await removeRoot({ connectionId, rootKind: ruleKind }).unwrap();
       }
-      if (plan.visibility !== null) {
-        await saveSettings({
-          connectionId,
-          visibility: plan.visibility,
-          targetAgentSpaceId: plan.visibility === "AGENT_SPACE" ? sharedAgentSpaceId : null,
-          // the drive dialog shares the files of the connection, nothing else
-          sharedCapabilities: plan.visibility === "AGENT_SPACE" ? ["FILES"] : null,
-        }).unwrap();
-      }
+      // sharing lives on the account's tab "Rechte"; the level of Files is the owner's cell (`placeLevel`, place owner)
       let consentLevel: AgentConnectionLevel | null = plan.filesLevel !== null && needsConsent ? plan.filesLevel : null;
       if (plan.filesLevel !== null && consentLevel === null) {
         try {
-          await saveLevel({
-            connectionId,
-            capability: "FILES",
-            level: plan.filesLevel,
-          }).unwrap();
+          await savePlaceLevel({ connectionId, placeKey: "owner", capability: "FILES", level: plan.filesLevel }).unwrap();
         } catch (error) {
           if (!isGoogle || !isAgentConnectionConsentRequiredMessage(toFormSubmitError(error, "").message)) throw error;
           consentLevel = plan.filesLevel;
@@ -438,35 +430,6 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
           />
         )}
         <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-          <FormFieldFrame
-            label={t("Visible to", { context: "agent-connection" })}
-            description={
-              keepsWholeAccount
-                ? t("“Everything” keeps the connection yours alone.", {
-                    context: "agent-connection-drive-scope",
-                  })
-                : keepsMyDrive
-                  ? t("“My Drive” keeps the connection yours alone.", {
-                      context: "agent-connection-drive-scope",
-                    })
-                  : `${texts.sharedVisibilityHelp} ${t("Shared from here: the files only, for reading; mail, calendar and contacts stay with you.", { context: "agent-connection-drive-scope" })}`
-            }
-          >
-            {() => (
-              <SegmentedControl
-                aria-label={t("Visible to", { context: "agent-connection" })}
-                value={visibility}
-                onValueChange={setVisibility}
-                options={visibilityOptions.map((option) => {
-                  const isOff =
-                    !canManage || !writesAllowed || (option.value === "OWNER_ONLY" && isAgentOwned) || (option.value === "AGENT_SPACE" && (sharedAgentSpaceId === null || keepsOwnerAlone));
-                  return isOff ? { ...option, disabled: true } : option;
-                })}
-                height={36}
-                fullWidth
-              />
-            )}
-          </FormFieldFrame>
           <FormFieldFrame
             label={t("Level of Files", {
               context: "agent-connection-drive-scope",

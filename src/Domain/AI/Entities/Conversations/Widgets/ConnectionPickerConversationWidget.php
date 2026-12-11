@@ -91,11 +91,11 @@ class ConnectionPickerConversationWidget extends ConversationWidget implements A
     }
 
     /**
-     * Adds one connection; a thirteenth is left out.
+     * Adds one connection; a thirteenth is left out. `$isDefault`: the owner's standard account of the capability.
      *
      * @return bool Whether the option was added
      */
-    public function addOption(AgentConnection $agentConnection, string $effectiveLevel, bool $isUsableForStep): bool
+    public function addOption(AgentConnection $agentConnection, string $effectiveLevel, bool $isUsableForStep, bool $isDefault = false): bool
     {
         if (count($this->options) >= self::MAX_OPTIONS || !isset($agentConnection->id)) {
             return false;
@@ -107,7 +107,7 @@ class ConnectionPickerConversationWidget extends ConversationWidget implements A
             'externalAddress' => $agentConnection->externalAddress,
             'status' => $agentConnection->status,
             'level' => $effectiveLevel,
-            'isDefault' => $agentConnection->isDefaultForItsCapabilities,
+            'isDefault' => $isDefault,
             'isUsableForStep' => $isUsableForStep,
         ]);
         return true;

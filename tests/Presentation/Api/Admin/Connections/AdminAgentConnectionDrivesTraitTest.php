@@ -46,7 +46,6 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionMainPostRequ
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsOverviewMCPPackage;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReleasePostRequestDto;
-use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSettingsPostRequestDto;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveReleasesService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveRootReleasesService;
@@ -484,13 +483,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::assertSame(['root', 'drive-1', 'drive-2'], $this->itemIdsOf($responseDto->driveRootRuleResolutions->getElements()[0]->resolvedItems), 'My Drive first');
         self::assertSame(2, $responseDto->driveRootRuleResolutions->getElements()[0]->resolvedDriveCount, 'shared drives only');
 
-        $settingsRequest = new AdminAgentConnectionSettingsPostRequestDto();
-        $settingsRequest->connectionId = self::CONNECTION_ID;
-        $settingsRequest->visibility = AgentConnectionsService::VISIBILITY_AGENT_SPACE;
-        $settingsRequest->targetAgentSpaceId = self::SPACE_A;
-        $settingsRequest->sharedCapabilities = [AgentConnectionPermission::CAPABILITY_FILES];
+        // since the connections redesign a share is the release route alone (the settings carry name and pause only)
         $this->addFilesPermission();
-        $this->assertRefusedForRoot('Whole account', fn() => $this->controller->updateAgentConnectionSettings($settingsRequest), 'not shared with a space');
         $releaseRequest = new AdminAgentConnectionReleasePostRequestDto();
         $releaseRequest->connectionId = self::CONNECTION_ID;
         $releaseRequest->agentSpaceId = self::SPACE_A;
@@ -520,13 +514,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::assertSame(0, $ruleResolution->resolvedDriveCount);
         self::assertSame([], $responseDto->myDriveRootShareableAgentSpaceIds, 'no space by default');
 
-        $settingsRequest = new AdminAgentConnectionSettingsPostRequestDto();
-        $settingsRequest->connectionId = self::CONNECTION_ID;
-        $settingsRequest->visibility = AgentConnectionsService::VISIBILITY_AGENT_SPACE;
-        $settingsRequest->targetAgentSpaceId = self::SPACE_A;
-        $settingsRequest->sharedCapabilities = [AgentConnectionPermission::CAPABILITY_FILES];
+        // since the connections redesign a share is the release route alone (the settings carry name and pause only)
         $this->addFilesPermission();
-        $this->assertRefusedForMyDrive(fn() => $this->controller->updateAgentConnectionSettings($settingsRequest), 'stays with the connection\'s owner');
         $releaseRequest = new AdminAgentConnectionReleasePostRequestDto();
         $releaseRequest->connectionId = self::CONNECTION_ID;
         $releaseRequest->agentSpaceId = self::SPACE_A;
@@ -615,12 +604,7 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         $this->addRoot('mydrive-folder');
         self::assertSame(['mydrive-folder'], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER), 'a folder inside My Drive is a folder root');
 
-        // a FOLDER boundary line the settings add
-        $settingsRequest = new AdminAgentConnectionSettingsPostRequestDto();
-        $settingsRequest->connectionId = self::CONNECTION_ID;
-        $settingsRequest->scopeBoundaries = $this->folderBoundaries('mydrive-folder', '0AMyDriveTop');
-        $this->assertRefusedNaming(fn() => $this->controller->updateAgentConnectionSettings($settingsRequest), 'is the whole "My Drive"', 'a settings boundary of the top folder');
-        self::assertSame(['mydrive-folder'], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER), 'the boundaries stay as stored');
+        // a FOLDER boundary line (since the connections redesign no settings route writes boundaries; the service check stays)
         $agentConnectionsService->requireScopeBoundariesWithoutWholeMyDrive($this->agentConnection, $this->folderBoundaries('mydrive-folder', 'shared-1'));
 
         // a FOLDER boundary line of a release

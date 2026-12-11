@@ -138,6 +138,43 @@ class AgentConnectionPermissionSettingsService
         return $changePreview;
     }
 
+    /**
+     * Confirms what an account is for without touching anything else: the purpose, when and by whom; no level, place,
+     * approver, switch or main mark changes (an account connected before purposes existed keeps its values). One
+     * PURPOSE history entry from "not chosen" (so a revert of it is refused: it would apply the preset). Refused: an account whose purpose is confirmed already (a real change is
+     * {@see setPurpose()} with its preview), PERSONAL for an account without an owner.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function confirmPurpose(AgentConnection $agentConnection, string $purpose, int $accountId): void
+    {
+        $this->requirePurposeConfirmable($agentConnection, $purpose);
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentConnection->purpose = $purpose;
+        $agentConnection->purposeConfirmedAt = new DateTime();
+        $agentConnection->purposeConfirmedByAccountId = $accountId;
+        $agentConnectionsService->persistPropertiesIgnoringRights($agentConnection, 'purpose', 'purposeConfirmedAt', 'purposeConfirmedByAccountId');
+        $this->getPermissionChangesService()->recordChange($agentConnection, AgentConnectionPermissionChange::KIND_PURPOSE, null, null, null, $purpose,
+            AgentConnectionPermissionChange::TRIGGER_SETTINGS, $accountId, 'confirmed, no level changed', true);
+    }
+
+    /**
+     * The checks of {@see confirmPurpose()} without writing (a caller confirming several accounts checks all first)
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requirePurposeConfirmable(AgentConnection $agentConnection, string $purpose): void
+    {
+        $this->requireSchema();
+        $this->requirePurpose($purpose);
+        if (($agentConnection->purposeConfirmedAt ?? null) !== null) {
+            throw new AgentConnectionRefusedException(sprintf('What "%s" is for is confirmed already: change it on the account page, which shows what the change does.', $agentConnection->getLabel()));
+        }
+        if ($purpose === AgentConnection::PURPOSE_PERSONAL && ($agentConnection->isAgentOwned() || $agentConnection->accountId === null)) {
+            throw new AgentConnectionRefusedException(sprintf('"%s" has no owner: it can be the agent\'s or a team\'s account, not a personal one.', $agentConnection->getLabel()));
+        }
+    }
+
     /** The lines of `$changePreview` that apply: every lowering, the raises named in `$acceptedLineKeys` */
     protected function applyLines(AgentConnection $agentConnection, AgentConnectionPermissionChangePreview $changePreview, int $accountId, array $acceptedLineKeys, bool $keepReleases): void
     {
@@ -430,7 +467,7 @@ class AgentConnectionPermissionSettingsService
                     $this->setPlaceLevel($agentConnection, $permissionChange->agentSpaceId, (string)$permissionChange->capability, $fromValue, $accountId);
                     break;
                 case AgentConnectionPermissionChange::KIND_MAIN_CONNECTION:
-                    $agentConnectionsService->setMainConnectionOfAgentSpace($agentConnection, (int)$permissionChange->agentSpaceId, (string)$permissionChange->capability, $fromValue === 'YES', $accountId);
+                    $agentConnectionsService->setMainConnectionOfAgentSpace($agentConnection, $permissionChange->agentSpaceId !== null ? (int)$permissionChange->agentSpaceId : null, (string)$permissionChange->capability, $fromValue === 'YES', $accountId);
                     break;
                 case AgentConnectionPermissionChange::KIND_APPROVER:
                     $this->setApproverRule($agentConnection, $fromValue, $accountId);

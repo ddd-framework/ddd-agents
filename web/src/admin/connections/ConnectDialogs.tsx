@@ -1,18 +1,20 @@
 import { FormDialog, FormErrors, FormFieldFrame } from "@mgamadeus/ddd-admin-ui/form";
 import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { type FormSubmitError, notify, toFormSubmitError } from "@mgamadeus/ddd-admin-ui/logic";
-import { cn, Input, SegmentedControl } from "@mgamadeus/ddd-admin-ui/primitives";
+import { cn, Input } from "@mgamadeus/ddd-admin-ui/primitives";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AGENT_CONNECTION_CAPABILITY_CONTEXT, AGENT_CONNECTION_CAPABILITY_LABEL, agentConnectionPortOf, GOOGLE_CONNECT_CAPABILITIES } from "./agent-connection-format";
-import { useAgentConnectionsContext, useAgentConnectionVisibilityOptions } from "./agent-connections-context";
-import type { AgentConnectionCapability, AgentConnectionVisibility } from "./agent-connections-types";
+import { useAgentConnectionsContext } from "./agent-connections-context";
+import type { AgentConnectionCapability } from "./agent-connections-types";
 import { CapabilityIcon, ProviderLogo } from "./connection-logos";
 import { useAgentConnect } from "./use-agent-connect";
 
 interface ConnectDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The account exists (IMAP, Slack): the host opens its page, where question 1 waits. */
+  onConnected?: (connectionId: number) => void;
 }
 
 /**
@@ -22,11 +24,9 @@ interface ConnectDialogProps {
  */
 export const ConnectGoogleDialog = ({ open, onOpenChange }: ConnectDialogProps) => {
   const { t } = useTranslate();
-  const { writesAllowed, sharedAgentSpaceId, texts } = useAgentConnectionsContext();
-  const visibilityOptions = useAgentConnectionVisibilityOptions();
+  const { writesAllowed, texts } = useAgentConnectionsContext();
   const [name, setName] = useState("");
   const [capabilities, setCapabilities] = useState<AgentConnectionCapability[]>([...GOOGLE_CONNECT_CAPABILITIES]);
-  const [visibility, setVisibility] = useState<AgentConnectionVisibility>("OWNER_ONLY");
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
   const connect = useAgentConnect();
 
@@ -35,7 +35,6 @@ export const ConnectGoogleDialog = ({ open, onOpenChange }: ConnectDialogProps) 
     if (!open) return;
     setName("");
     setCapabilities([...GOOGLE_CONNECT_CAPABILITIES]);
-    setVisibility("OWNER_ONLY");
     setSubmitError(null);
   }, [open]);
 
@@ -43,7 +42,8 @@ export const ConnectGoogleDialog = ({ open, onOpenChange }: ConnectDialogProps) 
     if (!writesAllowed || capabilities.length === 0) return;
     setSubmitError(null);
     try {
-      await connect.start({ provider: "GOOGLE", displayName: name, capabilities, visibility, targetAgentSpaceId: sharedAgentSpaceId });
+      // who uses the account is answered on its page (question 1), never here
+      await connect.start({ provider: "GOOGLE", displayName: name, capabilities, visibility: "OWNER_ONLY" });
     } catch (error) {
       const failure = toFormSubmitError(error, t("Google could not be connected"));
       setSubmitError(failure);
@@ -61,7 +61,7 @@ export const ConnectGoogleDialog = ({ open, onOpenChange }: ConnectDialogProps) 
           {t("Connect Google")}
         </span>
       }
-      description={t("%agentName% starts with read access. You raise the levels once the account is connected.", { replacements: { agentName: texts.agentName } })}
+      description={t("After the sign-in at Google, one question on the account's page, then %agentName% starts.", { context: "agent-connection-account", replacements: { agentName: texts.agentName } })}
       submitLabel={t("Continue to Google")}
       pendingLabel={t("Opening Google…")}
       isPending={connect.isPending}
@@ -108,17 +108,6 @@ export const ConnectGoogleDialog = ({ open, onOpenChange }: ConnectDialogProps) 
             </fieldset>
           )}
         </FormFieldFrame>
-        <FormFieldFrame label={t("Visible to", { context: "agent-connection" })} description={sharedAgentSpaceId !== null ? texts.sharedVisibilityHelp : texts.noShareTargetHelp}>
-          {() => (
-            <SegmentedControl
-              aria-label={t("Visible to", { context: "agent-connection" })}
-              value={visibility}
-              onValueChange={setVisibility}
-              options={visibilityOptions.map((option) => (option.value === "AGENT_SPACE" && sharedAgentSpaceId === null ? { ...option, disabled: true } : option))}
-              height={36}
-            />
-          )}
-        </FormFieldFrame>
       </div>
     </FormDialog>
   );
@@ -139,23 +128,18 @@ const EMPTY_IMAP_FORM: ImapForm = { displayName: "", fromAddress: "", username: 
 
 /**
  * "IMAP / SMTP" (any other mailbox): the server checks the login before it stores the connection
- * (`POST connections/imap`, the password stored encrypted). Sharing is a second request once the connection exists
- * (`POST connections/{id}/settings`), as the connect takes no visibility.
+ * (`POST connections/imap`, the password stored encrypted). Who uses it is answered on its page afterwards.
  */
-export const ConnectImapDialog = ({ open, onOpenChange }: ConnectDialogProps) => {
+export const ConnectImapDialog = ({ open, onOpenChange, onConnected }: ConnectDialogProps) => {
   const { t } = useTranslate();
-  const { api, writesAllowed, sharedAgentSpaceId, texts } = useAgentConnectionsContext();
-  const visibilityOptions = useAgentConnectionVisibilityOptions();
+  const { api, writesAllowed, texts } = useAgentConnectionsContext();
   const [form, setForm] = useState<ImapForm>(EMPTY_IMAP_FORM);
-  const [visibility, setVisibility] = useState<AgentConnectionVisibility>("OWNER_ONLY");
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
   const [connectImap, connectState] = api.useConnectAgentConnectionImapMutation();
-  const [saveSettings, settingsState] = api.useUpdateAgentConnectionSettingsMutation();
 
   useEffect(() => {
     if (!open) return;
     setForm(EMPTY_IMAP_FORM);
-    setVisibility("OWNER_ONLY");
     setSubmitError(null);
   }, [open]);
 
@@ -183,12 +167,9 @@ export const ConnectImapDialog = ({ open, onOpenChange }: ConnectDialogProps) =>
         smtpPort: agentConnectionPortOf(form.smtpPort),
       }).unwrap();
       const connectionId = response.connection?.connectionId;
-      if (visibility === "AGENT_SPACE" && connectionId !== undefined && sharedAgentSpaceId !== null) {
-        // a mailbox has mail alone: the space gets it for reading (a share names what the space gets)
-        await saveSettings({ connectionId, visibility, targetAgentSpaceId: sharedAgentSpaceId, sharedCapabilities: ["MAIL"] }).unwrap();
-      }
       notify.success(t("Mailbox connected"));
       onOpenChange(false);
+      if (connectionId !== undefined) onConnected?.(connectionId);
     } catch (error) {
       const failure = toFormSubmitError(error, t("The mailbox could not be connected"));
       setSubmitError(failure);
@@ -220,7 +201,7 @@ export const ConnectImapDialog = ({ open, onOpenChange }: ConnectDialogProps) =>
       description={t("The server checks the login first. The password is stored encrypted.")}
       submitLabel={t("Connect", { context: "agent-connection" })}
       pendingLabel={t("Checking the login…")}
-      isPending={connectState.isLoading || settingsState.isLoading}
+      isPending={connectState.isLoading}
       isDirty={form.fromAddress !== "" || form.password !== ""}
       submitDisabled={!writesAllowed || !isComplete}
       className="sm:max-w-xl"
@@ -246,17 +227,6 @@ export const ConnectImapDialog = ({ open, onOpenChange }: ConnectDialogProps) =>
           {textField("smtpHost", t("SMTP server"), { placeholder: "smtp.example.com", required: true })}
           {textField("smtpPort", t("Port"), { required: true })}
         </div>
-        <FormFieldFrame label={t("Visible to", { context: "agent-connection" })}>
-          {() => (
-            <SegmentedControl
-              aria-label={t("Visible to", { context: "agent-connection" })}
-              value={visibility}
-              onValueChange={setVisibility}
-              options={visibilityOptions.map((option) => (option.value === "AGENT_SPACE" && sharedAgentSpaceId === null ? { ...option, disabled: true } : option))}
-              height={36}
-            />
-          )}
-        </FormFieldFrame>
       </div>
     </FormDialog>
   );
@@ -266,7 +236,7 @@ export const ConnectImapDialog = ({ open, onOpenChange }: ConnectDialogProps) =>
  * "Slack": the agent's Slack bot as a system connection of the shared space (`POST system/slack`, the system right
  * only). The bot's token is a server secret; this only names the connection.
  */
-export const ConnectSlackDialog = ({ open, onOpenChange }: ConnectDialogProps) => {
+export const ConnectSlackDialog = ({ open, onOpenChange, onConnected }: ConnectDialogProps) => {
   const { t } = useTranslate();
   const { api, writesAllowed, texts } = useAgentConnectionsContext();
   const [name, setName] = useState("");
@@ -283,9 +253,11 @@ export const ConnectSlackDialog = ({ open, onOpenChange }: ConnectDialogProps) =
     if (!writesAllowed) return;
     setSubmitError(null);
     try {
-      await connectSlack({ displayName: name.trim() || null }).unwrap();
+      const response = await connectSlack({ displayName: name.trim() || null }).unwrap();
       notify.success(t("Slack connected"));
       onOpenChange(false);
+      const connectionId = response.connection?.connectionId;
+      if (connectionId !== undefined) onConnected?.(connectionId);
     } catch (error) {
       const failure = toFormSubmitError(error, t("Slack could not be connected"));
       setSubmitError(failure);

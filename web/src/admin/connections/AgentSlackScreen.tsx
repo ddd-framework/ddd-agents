@@ -27,8 +27,8 @@ export interface AgentSlackScreenProps {
   /** The channel or conversation (with its round) open in place of the tabs, when the host keeps it. */
   chatView?: AgentConnectionSlackChatView | null;
   onChatViewChange?: (view: AgentConnectionSlackChatView | null) => void;
-  /** The route of the connection itself (levels, pause, its log) under the connections; null: no link. */
-  buildConnectionHref?: (connectionId: number) => string | null;
+  /** The account page of the connection (tab "Channels"; with a channel its drawer): the page's "Settings"; null: no link. */
+  buildConnectionHref?: (connectionId: number, channelId?: string) => string | null;
 }
 
 /** The agent's Slack bot among the connections the reader may manage; the first one when there are several. */
@@ -68,6 +68,7 @@ export const AgentSlackScreen = ({ api, accountId, writesAllowed = true, texts, 
         connection={slackConnection}
         variant="page"
         connectionHref={buildConnectionHref?.(slackConnection.connectionId) ?? null}
+        channelSettingsHref={buildConnectionHref !== undefined ? (channelId) => buildConnectionHref(slackConnection.connectionId, channelId) : undefined}
         tab={tab}
         onTabChange={onTabChange}
         chatView={chatView}

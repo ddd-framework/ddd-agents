@@ -206,7 +206,8 @@ class AgentConnectionOperationsService
     {
         $this->requireUsableConnection($agentConnectionOperation);
         $this->requireNewNamesWithoutUnsafeCharacters($agentConnectionOperation);
-        $level = $this->requireLevel($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []));
+        $neededLevel = AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []);
+        $level = $this->requireTeamFolderLevel($agentConnectionOperation, $this->requireLevel($agentConnectionOperation, $neededLevel), $neededLevel);
         // the place of a connected drive the write touches: READ refuses it here (an approved request too: the level may
         // have been lowered since), WRITE_WITH_APPROVAL asks for consent below, SEND_BY_RULE writes without it
         $drivePlaceLevel = $this->findPlaceFilesLevelOfOperation($agentConnectionOperation);
@@ -298,6 +299,48 @@ class AgentConnectionOperationsService
         $ownerConsentsService->markConsentUsed($agentConnectionOperation->callProvenance, $ownerConsentReservation);
         $this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SENT);
         return $sendResult;
+    }
+
+    /**
+     * The level of a file write in a team's folder: `$level` lowered to the folder's step for the team of the space
+     * ({@see AgentConnectionDrivePlaceLevelsService::findTeamFolderLevelOfOperation()}); refused like a release gap
+     * when that step is below `$neededLevel`. Every other step (a read, another capability, the owner's own reach, a
+     * release without folder steps) keeps `$level` and reads nothing at the provider.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requireTeamFolderLevel(AgentConnectionOperation $agentConnectionOperation, string $level, string $neededLevel): string
+    {
+        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES
+            || in_array($agentConnectionOperation->operation, static::READ_OPERATIONS, true)
+            || $agentConnectionOperation->getReach()->agentSpaceId === null
+            || $agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_RELEASE
+        ) {
+            return $level;
+        }
+        $agentConnectionDrivePlaceLevelsService = $this->getDrivePlaceLevelsService();
+        if ($agentConnectionDrivePlaceLevelsService->findTeamFolderLevelsOfSpace($agentConnectionOperation->agentConnection, (int)$agentConnectionOperation->getReach()->agentSpaceId) === []) {
+            return $level;
+        }
+        $driveAdapter = $this->findDriveAdapterOfConnection($agentConnectionOperation->agentConnection);
+        $teamFolderLevel = $driveAdapter !== null ? $agentConnectionDrivePlaceLevelsService->findTeamFolderLevelOfOperation($agentConnectionOperation, $driveAdapter) : null;
+        if ($teamFolderLevel === null) {
+            return $level;
+        }
+        if (AgentConnectionPermission::rankOfLevel($teamFolderLevel) < AgentConnectionPermission::rankOfLevel($neededLevel)) {
+            $this->recordPermissionRefusal($agentConnectionOperation, AgentConnectionPermissionCell::LIMIT_RELEASE, $teamFolderLevel, $neededLevel, 'the folder\'s step for this team');
+            $this->refuse(
+                $agentConnectionOperation,
+                AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+                UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf(
+                    'In this team the folder allows FILES only at level %s through the connection "%s"; this step needs %s. The connection\'s owner can raise the folder\'s step for the team on the account page (tab folders).',
+                    $teamFolderLevel,
+                    $agentConnectionOperation->agentConnection->getLabel(),
+                    $neededLevel
+                ))
+            );
+        }
+        return AgentConnectionPermission::lowerLevel($level, $teamFolderLevel);
     }
 
     /**
@@ -558,7 +601,8 @@ class AgentConnectionOperationsService
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, 'Only a person\'s own step in a management screen runs without a confirmation; a tool call never does.');
         }
         $this->requireUsableConnection($agentConnectionOperation);
-        $this->requireLevel($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []));
+        $neededLevel = AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []);
+        $this->requireTeamFolderLevel($agentConnectionOperation, $this->requireLevel($agentConnectionOperation, $neededLevel), $neededLevel);
         // the team works with the place's level: a place set to READ refuses a person's write too (an upload, a copy, a
         // rename, a move, a trash), the other levels let it through
         $this->requirePlaceAllowsPersonWrites($agentConnectionOperation, $this->findPlaceFilesLevelOfOperation($agentConnectionOperation));
@@ -917,7 +961,7 @@ class AgentConnectionOperationsService
             (int)$agentConnectionOperation->actingAccountId,
             $offersOwnerRequest,
             !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null ? $agentConnectionsService->describeAccount((int)$agentConnection->accountId) : null,
-            $this->getPermissionProposalsService()->buildProfileLink($agentConnection, $agentConnectionOperation->capability, $placeKey)
+            $this->getPermissionProposalsService()->buildProfileLink($agentConnection, $agentConnectionOperation->capability, $placeKey, false, $agentConnectionOperation->refusalChangeId)
         );
         if ($refusalWidget->offersOwnerRequest && $refusalWidget->findAgentConnectionId() === null && static::isChatConnectionTurn($agentConnectionOperation)) {
             $refusalWidget->asOwnerRequestOffer();
@@ -949,7 +993,8 @@ class AgentConnectionOperationsService
     /** Writes a REFUSED entry of the history (nothing before the DDL; a failure here never hides the refusal) */
     protected function recordPermissionRefusal(AgentConnectionOperation $agentConnectionOperation, string $limitKind, string $effectiveLevel, string $neededLevel, ?string $note): void
     {
-        $this->getPermissionChangesService()->recordRefusal($agentConnectionOperation, $limitKind, $effectiveLevel, $neededLevel, $this->describePlaceOfOperation($agentConnectionOperation), $note);
+        $refusalChange = $this->getPermissionChangesService()->recordRefusal($agentConnectionOperation, $limitKind, $effectiveLevel, $neededLevel, $this->describePlaceOfOperation($agentConnectionOperation), $note);
+        $agentConnectionOperation->refusalChangeId = isset($refusalChange?->id) ? (int)$refusalChange->id : $agentConnectionOperation->refusalChangeId;
     }
 
     /** Which limit stops a step below its level: the connection's own level, the release, or the application's ceiling */
@@ -1079,9 +1124,10 @@ class AgentConnectionOperationsService
             $limitKind = $this->findLimitKindOfGap($agentConnectionOperation, $neededLevel);
             // a gap of the place (not released, capped there, a personal account in a space): the refusal with its chain
             // and ways out; raising the connection's own level would not help, so no button to the connection settings
+            // the history entry first: the refusal's link names it
+            $this->recordPermissionRefusal($agentConnectionOperation, $limitKind, $level, $neededLevel, null);
             $refusalShown = in_array($limitKind, static::PLACE_LIMIT_KINDS, true) && $this->showPermissionRefusal($agentConnectionOperation, $neededLevel);
             $offerWritten = !$refusalShown && $this->offerToExtendPermission($agentConnectionOperation, $neededLevel);
-            $this->recordPermissionRefusal($agentConnectionOperation, $limitKind, $level, $neededLevel, null);
             $this->refuse(
                 $agentConnectionOperation,
                 AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,

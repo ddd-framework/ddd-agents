@@ -19,7 +19,7 @@ export const AgentConnectionOwnerRequestRulesDialog = ({ open, onClose }: { open
     t("Only you. %agentName% recognises you by the account that writes (in Slack: your linked account). If someone else asks for your account, %agentName% says no.", { context: "agent-connection-owner-request", replacements: { agentName } }),
     t("Only this one thing: one mail, one draft, one event, one file stored. Afterwards everything is as before: no release.", { context: "agent-connection-owner-request" }),
     t("No reading, no follow-up steps. %agentName% does not search or read in your account for it. Text and attachments come from the conversation.", { context: "agent-connection-owner-request", replacements: { agentName } }),
-    t("Your yes, only with you. The level of your connection applies, as in your personal chat: “… with approval” asks, “On its own” sends without a click where the rule fits.", { context: "agent-connection-owner-request" }),
+    t("Your yes, every time: %agentName% waits for your click on exactly this step, whatever the level of the account.", { context: "agent-connection-owner-request", replacements: { agentName } }),
   ];
   const scope = [
     { capability: t("Mail", { context: "agent-connection-capability" }), yes: t("send one mail, create a draft", { context: "agent-connection-owner-request" }), no: t("search, read, reply to a mail in the mailbox", { context: "agent-connection-owner-request" }) },

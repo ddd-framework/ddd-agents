@@ -117,7 +117,8 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   caps each capability (`AgentConnectionCapabilityCeilings`) and names what the space gets (0.21.0): a capability the
   ceilings do not name stays OFF there, and `releaseToAgentSpace()` (`POST connections/{id}/release`) without
   `capabilityCeilings`, or with ceilings that leave every capability OFF after the application's limits, is refused
-  (400). A share through `POST …/settings` (`setVisibility()` AGENT_SPACE) names what the space gets with
+  (400). Since the connections redesign `POST …/settings` carries name and pause only; the service share
+  `setVisibility()` AGENT_SPACE (a connect-time share, tools) names what the space gets with
   `sharedCapabilities`, each at the ceiling of the host hook `buildShareCeilingsOfCapabilities()` (default READ,
   through `buildReadCeilingsOfCapabilities()`), lowered afterwards to the connection's own level
   (`buildCappedShareCeilingsOfCapabilities()`; see [Share ceilings](#share-ceilings-0232)); left out (null) or an empty
@@ -701,8 +702,7 @@ request's fields; fix the target per work context, create the space first, or th
 the context already has a connection; the service still checks the share), `resolveReconsentLevelRequests()` (the
 levels of an incremental consent; each still checked by `requireLevelAllowed()`; an empty set asks again for the
 current levels), `buildReleaseCeilings()` (the ceilings of
-`POST …/release`; still capped and refused when nothing is left), `resolveSharedCapabilities()` (the
-`sharedCapabilities` of a share through `POST …/settings`), `buildOAuthCallbackReturnUrl()` (0.21.1: where the browser
+`POST …/release`; still capped and refused when nothing is left), `buildOAuthCallbackReturnUrl()` (0.21.1: where the browser
 lands after the consent, default public base URL + `settingsPagePath`; must answer a URL of the application). A class
 method of the same name replaces the trait method. The connection detail reads addresses and account links through
 `AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()` (0.21.3, without rights;
@@ -807,11 +807,21 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   of the read cache leave it out (it changes no access). Ending the share of the whole connection with the space
   revokes that release and drops the mark; a roots-only release written then does not carry it. Resolution without a named connection
   (`resolveConnectionForCapability(…, $agentSpaceId)`, the tools pass the conversation's space): the only connection
-  offering the capability, then the space's main one (`findMainConnectionOfAgentSpace()`), then the older
-  per-connection `isDefaultForItsCapabilities`, else the refusal "Several … name one". An owner's unshared connection
-  has no release, so its default stays the per-connection flag. Summary field `mainInAgentSpaces`
-  (`AgentConnectionMainMarks` of `AgentConnectionMainMark` {agentSpaceId, capability}; `findMainMarksOfConnection()`
-  over the spaces the reach admits); the drive answer's `mainFilesAgentSpaceIds`.
+  offering the capability, then the space's main one (`findMainConnectionOfAgentSpace()`), then the owner's standard
+  account of the capability (`isOwnerMainOfCapability()`: `AgentConnectionPermission::$isMain`, the main mark of the
+  place "owner", set with `POST /main` and `agentSpaceId` null or `setOwnerMainOfCapability()`, one per owner and
+  capability; it replaced the per-connection `isDefaultForItsCapabilities`, data step
+  `app:agent:connections:redesign-data-step`), else the refusal "Several … name one". Summary field `mainInAgentSpaces`
+  (`AgentConnectionMainMarks` of `AgentConnectionMainMark` {agentSpaceId, capability}, agentSpaceId null = the owner's
+  place; `findMainMarksOfConnection()` over the spaces the reach admits); the drive answer's `mainFilesAgentSpaceIds`.
+- **The account page (connections redesign).** Links the package builds open `<settingsPagePath>/<id>/<tab>`
+  (`AgentConnectionsConfiguration::buildConnectionPageUrl()`, tabs `CONNECTION_PAGE_TAB_*`); a refusal link carries
+  `refusal=<REFUSED history id>` (`AgentConnectionOperation::$refusalChangeId`). Routes: `POST connections/purposes/confirm`
+  (purpose only, no level: `confirmPurpose()`), `GET connections/{id}/actions` (paged log), `POST
+  driveRoots/{id}/teamLevel` (a folder's FILES step for a team: `FOLDER_LEVEL` line of that release,
+  `AgentConnectionsService::setTeamFolderLevel()`; the gate `requireTeamFolderLevel()`; drive answers `placeLevels`),
+  profile rows `steps` (`AgentConnectionPermission::LEVEL_STEPS`). `POST connections/{id}/level` is gone. The sweep
+  ends sign-ins abandoned for a day (`endAbandonedSignIns()`).
 - **Levels as data.** `AgentConnectionSummaryDto::$capabilityLevels` (`AgentConnectionCapabilityLevels` of
   `AgentConnectionCapabilityLevel` {capability, level, ceiling}, `buildCapabilityLevels()`): the level the account may
   use here and its cap (the application's `findHighestAllowedLevel()` lowered to the ceiling of the share that reaches

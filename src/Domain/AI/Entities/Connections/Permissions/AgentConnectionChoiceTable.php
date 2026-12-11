@@ -13,7 +13,10 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class AgentConnectionChoiceTable extends ValueObject
 {
-    public int $agentSpaceId = 0;
+    public ?int $agentSpaceId = null;
+
+    /** @var string The place: "owner" (the viewer's own conversations) or "space-<id>" */
+    public string $placeKey = '';
 
     public string $agentSpaceLabel = '';
 

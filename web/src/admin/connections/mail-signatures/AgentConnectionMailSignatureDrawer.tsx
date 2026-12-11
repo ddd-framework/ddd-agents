@@ -27,6 +27,8 @@ export interface AgentConnectionMailSignatureDrawerProps {
   onAskAgentToDesign?: (connectionId: number, address: string) => void;
   /** Asks the provider for the signature permission again (the connection's reconnect); left out = the hint names it only. */
   onGrantSignaturePermission?: () => void;
+  /** `inline`: the account page's tab "Signatur" (a card, always open); default `drawer`. */
+  variant?: "drawer" | "inline";
 }
 
 /** What each origin of a version is called. */
@@ -85,7 +87,7 @@ const SignaturePreviews = ({ version }: { version: AgentConnectionMailSignatureV
  * here only); "Append automatically"; the versions newest first with View, Compare and Restore. A Google connection
  * without the signature permission shows the hint to grant it. Reads and writes `connections/{id}/mailSignatures*`.
  */
-export const AgentConnectionMailSignatureDrawer = ({ connection, onClose, onAskAgentToDesign, onGrantSignaturePermission }: AgentConnectionMailSignatureDrawerProps) => {
+export const AgentConnectionMailSignatureDrawer = ({ connection, onClose, onAskAgentToDesign, onGrantSignaturePermission, variant = "drawer" }: AgentConnectionMailSignatureDrawerProps) => {
   const { t } = useTranslate();
   const confirm = useConfirm();
   const { api, writesAllowed } = useAgentConnectionsContext();
@@ -180,20 +182,8 @@ export const AgentConnectionMailSignatureDrawer = ({ connection, onClose, onAskA
     if (isSaved) setEditText(null);
   };
 
-  return (
-    <FormDrawer
-      open={connection !== null}
-      onClose={onClose}
-      title={
-        <span className="flex items-center gap-3">
-          <ProviderMark provider={connection?.provider} size="sm" />
-          <span className="min-w-0">
-            <span className="block">{t("Signature", { context: "mail-signature" })}</span>
-            <span className="block truncate text-sm font-normal text-muted-foreground">{[name, connection?.externalAddress].filter(Boolean).join(" · ")}</span>
-          </span>
-        </span>
-      }
-    >
+  const content = (
+    <>
       <div className="space-y-5" data-testid="agent-connection-mail-signature-drawer">
         <FormErrors error={submitError} />
         {useMailSignaturesQuery === undefined && <StatusCallout tone="info" title={t("This server keeps no signatures.")} />}
@@ -400,6 +390,24 @@ export const AgentConnectionMailSignatureDrawer = ({ connection, onClose, onAskA
       >
         <Textarea value={editText ?? ""} onChange={(event) => setEditText(event.target.value)} rows={6} aria-label={t("Signature", { context: "mail-signature" })} />
       </FormDialog>
+    </>
+  );
+  if (variant === "inline") return <div className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5" data-testid="agent-connection-signature-tab">{content}</div>;
+  return (
+    <FormDrawer
+      open={connection !== null}
+      onClose={onClose}
+      title={
+        <span className="flex items-center gap-3">
+          <ProviderMark provider={connection?.provider} size="sm" />
+          <span className="min-w-0">
+            <span className="block">{t("Signature", { context: "mail-signature" })}</span>
+            <span className="block truncate text-sm font-normal text-muted-foreground">{[name, connection?.externalAddress].filter(Boolean).join(" · ")}</span>
+          </span>
+        </span>
+      }
+    >
+      {content}
     </FormDrawer>
   );
 };

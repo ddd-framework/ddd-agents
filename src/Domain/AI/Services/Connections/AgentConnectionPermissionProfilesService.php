@@ -202,6 +202,7 @@ class AgentConnectionPermissionProfilesService
                 $permissionRow->allowedLevels[] = $level;
             }
         }
+        $permissionRow->steps = AgentConnectionPermission::stepsOfCapability($capability);
         foreach ($profile->places->getElements() as $place) {
             $permissionCell = $this->buildCell($agentConnection, $permissionRow, $place, $profile, $mayChange);
             $permissionRow->cells->add($permissionCell);
@@ -240,6 +241,7 @@ class AgentConnectionPermissionProfilesService
             $permissionCell->limitKind = $isResting ? AgentConnectionPermissionCell::LIMIT_RESTING : $permissionRow->ownLimitKind;
             $permissionCell->isFollowing = true;
             $permissionCell->highestSelectableLevel = end($permissionRow->allowedLevels) ?: AgentConnectionPermission::LEVEL_OFF;
+            $permissionCell->isMain = $agentConnectionsService->isOwnerMainOfCapability($agentConnection, $capability);
             return $permissionCell;
         }
         $agentSpaceId = (int)$place->agentSpaceId;
@@ -791,21 +793,35 @@ class AgentConnectionPermissionProfilesService
     }
 
     /**
-     * "Which connection does the agent take?" in one space, built from the profiles: per capability the
+     * "Which connection does the agent take?" in one place (a space, or with `$agentSpaceId` null the viewer's own
+     * conversations over the viewer's own accounts), built from the profiles: per capability the
      * main connection, the others that may act there, the ones that may not (a personal connection with the switch on
      * marked "only on its owner's request"). A connection whose capability is off is not listed for it.
      *
      * @param AgentConnections $agentConnections the connections the viewer sees
      * @param array<int, bool> $mayChangeByConnectionId whether the viewer may change each connection
      */
-    public function buildConnectionChoice(int $agentSpaceId, AgentConnections $agentConnections, int $viewerAccountId, array $mayChangeByConnectionId = []): AgentConnectionChoiceTable
+    public function buildConnectionChoice(?int $agentSpaceId, AgentConnections $agentConnections, int $viewerAccountId, array $mayChangeByConnectionId = []): AgentConnectionChoiceTable
     {
         $agentConnectionsService = $this->getAgentConnectionsService();
         $choiceTable = AgentConnectionChoiceTable::newInstance();
         $choiceTable->agentSpaceId = $agentSpaceId;
-        $choiceTable->agentSpaceLabel = $agentConnectionsService->describeAgentSpace($agentSpaceId);
-        $choiceTable->agentSpaceDescription = $agentConnectionsService->describeAgentSpaceMembers($agentSpaceId);
-        $placeKey = self::buildPlaceKeyOfSpace($agentSpaceId);
+        if ($agentSpaceId === null) {
+            // the viewer's own conversations: the viewer's own accounts only
+            $choiceTable->placeKey = self::PLACE_KEY_OWNER;
+            $ownConnections = AgentConnections::newInstance();
+            foreach ($agentConnections->getElements() as $agentConnection) {
+                if (!$agentConnection->isAgentOwned() && (int)($agentConnection->accountId ?? 0) === $viewerAccountId) {
+                    $ownConnections->add($agentConnection);
+                }
+            }
+            $agentConnections = $ownConnections;
+        } else {
+            $choiceTable->placeKey = self::buildPlaceKeyOfSpace($agentSpaceId);
+            $choiceTable->agentSpaceLabel = $agentConnectionsService->describeAgentSpace($agentSpaceId);
+            $choiceTable->agentSpaceDescription = $agentConnectionsService->describeAgentSpaceMembers($agentSpaceId);
+        }
+        $placeKey = $choiceTable->placeKey;
         /** @var array<string, AgentConnectionChoiceRow> $rowsByCapability */
         $rowsByCapability = [];
         foreach ($agentConnections->getElements() as $agentConnection) {

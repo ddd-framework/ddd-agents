@@ -206,7 +206,7 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
         $summaryDto->capabilityLevels = $withCapabilityLevels ? $agentConnectionsService->buildCapabilityLevels($agentConnection, $accountId, $agentConnectionReach) : null;
         $summaryDto->mainInAgentSpaces = $agentConnectionsService->findMainMarksOfConnection($agentConnection, $agentConnectionReach);
         $summaryDto->scopeBoundaries = $agentConnection->scopeBoundaries ?? null;
-        $summaryDto->isDefault = $agentConnection->isDefaultForItsCapabilities;
+        $summaryDto->isDefault = $agentConnectionsService->isOwnerMainOfAnyCapability($agentConnection);
         $summaryDto->lastErrorText = $agentConnection->lastErrorText;
         $summaryDto->lastErrorKind = $agentConnection->getLastErrorKind();
         $summaryDto->lastUsedAt = $agentConnection->lastUsedAt;

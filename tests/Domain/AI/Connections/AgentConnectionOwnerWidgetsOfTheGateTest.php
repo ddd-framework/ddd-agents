@@ -48,7 +48,7 @@ class AgentConnectionOwnerWidgetsOfTheGateTest extends UnitTestCase
             self::assertSame([12, 15], array_map(static fn(AgentConnection $agentConnection): int => (int)$agentConnection->id, $choiceRequired->candidateConnections?->getElements() ?? []));
             self::assertStringContainsString('Several MAIL connections are available', $choiceRequired->getMessage(), 'the refusal text stays as before');
         }
-        $officeConnection->isDefaultForItsCapabilities = true;
+        $agentConnectionsService->ownerMainConnectionIds[] = 15;
         self::assertSame(15, (int)$agentConnectionsService->resolveConnectionForCapability($usableConnections, AgentConnectionPermission::CAPABILITY_MAIL, null)->id, 'the default needs no pick');
     }
 

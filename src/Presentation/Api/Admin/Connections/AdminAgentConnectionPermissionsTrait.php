@@ -42,6 +42,9 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionPlaceLevelPr
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionPresetsGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionPurposePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionPurposePreviewGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionPurposesConfirmPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionsGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionsGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReadBoundaryChoicesGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReadBoundaryChoicesGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReadBoundaryPostRequestDto;
@@ -116,8 +119,8 @@ trait AdminAgentConnectionPermissionsTrait
         $agentConnections = $this->findPermissionConnectionsOfAccount($account);
         $responseDto = new AdminAgentConnectionChoiceGetResponseDto();
         $responseDto->agentSpaces = $profilesService->findChoiceAgentSpaces($agentConnections);
-        $agentSpaceId = $requestDto->agentSpaceId ?? ($responseDto->agentSpaces[0]->referenceId ?? null);
-        if ($agentSpaceId === null) {
+        $agentSpaceId = $requestDto->ownPlace ? null : ($requestDto->agentSpaceId ?? ($responseDto->agentSpaces[0]->referenceId ?? null));
+        if ($agentSpaceId === null && !$requestDto->ownPlace) {
             return $responseDto;
         }
         $mayChangeByConnectionId = [];
@@ -167,6 +170,29 @@ trait AdminAgentConnectionPermissionsTrait
         $responseDto->preview = $this->getPermissionSettingsServiceOfEndpoints()->setPurpose($agentConnection, $requestDto->purpose, (int)$account->id, $acceptedLineKeys, $requestDto->keepReleases);
         $responseDto->profile = $this->buildPermissionProfile($this->reloadConnection($agentConnection), $account);
         return $responseDto;
+    }
+
+    /**
+     * Confirms what several accounts are for (an account connected before purposes existed): stores the purpose only,
+     * never a level, place, approver or main mark. Every row is checked first (manageable, not confirmed yet, a purpose
+     * that fits): one refusal stores nothing. Answers the list.
+     */
+    #[Post('/connections/purposes/confirm')]
+    #[Summary('AgentConnections Confirm Purposes')]
+    public function confirmAgentConnectionPurposes(AdminAgentConnectionPurposesConfirmPostRequestDto $requestDto): AdminAgentConnectionsGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $permissionSettingsService = $this->getPermissionSettingsServiceOfEndpoints();
+        $confirmations = [];
+        foreach ($requestDto->confirmations->getElements() as $purposeConfirmation) {
+            $agentConnection = $this->requireManageableConnection($account, $purposeConfirmation->connectionId);
+            $permissionSettingsService->requirePurposeConfirmable($agentConnection, $purposeConfirmation->purpose);
+            $confirmations[] = [$agentConnection, $purposeConfirmation->purpose];
+        }
+        foreach ($confirmations as [$agentConnection, $purpose]) {
+            $permissionSettingsService->confirmPurpose($agentConnection, $purpose, (int)$account->id);
+        }
+        return $this->listAgentConnections(new AdminAgentConnectionsGetRequestDto());
     }
 
     /** What setting one capability in one place would do: the approvals that lapse, the schedules that stop */

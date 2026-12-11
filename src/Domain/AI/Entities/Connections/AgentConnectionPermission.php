@@ -79,6 +79,38 @@ class AgentConnectionPermission extends Entity
         self::CAPABILITY_MESSAGING => [self::LEVEL_READ => 'read', self::LEVEL_DRAFT => 'draft', self::LEVEL_WRITE_WITH_APPROVAL => 'draft', self::LEVEL_DELETE_WITH_APPROVAL => 'draft', self::LEVEL_SEND_WITH_APPROVAL => 'send with approval', self::LEVEL_SEND_BY_RULE => 'send by rule'],
     ];
 
+    /**
+     * @var array<string, string[]> The steps a person chooses from per capability, lowest first: one level per distinct
+     * meaning (a level that adds nothing for the capability, e.g. DRAFT of a calendar, is left out). A stored level
+     * outside the list reads as the highest step not above it ({@see stepOfLevel()}). OFF is no step.
+     */
+    public const array LEVEL_STEPS = [
+        self::CAPABILITY_MAIL => [self::LEVEL_READ, self::LEVEL_DRAFT, self::LEVEL_WRITE_WITH_APPROVAL, self::LEVEL_DELETE_WITH_APPROVAL, self::LEVEL_SEND_WITH_APPROVAL, self::LEVEL_SEND_BY_RULE],
+        self::CAPABILITY_CALENDAR => [self::LEVEL_READ, self::LEVEL_WRITE_WITH_APPROVAL, self::LEVEL_DELETE_WITH_APPROVAL, self::LEVEL_SEND_WITH_APPROVAL, self::LEVEL_SEND_BY_RULE],
+        self::CAPABILITY_CONTACTS => [self::LEVEL_READ, self::LEVEL_WRITE_WITH_APPROVAL, self::LEVEL_DELETE_WITH_APPROVAL, self::LEVEL_SEND_BY_RULE],
+        self::CAPABILITY_FILES => [self::LEVEL_READ, self::LEVEL_WRITE_WITH_APPROVAL, self::LEVEL_DELETE_WITH_APPROVAL, self::LEVEL_SEND_WITH_APPROVAL, self::LEVEL_SEND_BY_RULE],
+        self::CAPABILITY_CHAT => [self::LEVEL_READ, self::LEVEL_DRAFT, self::LEVEL_DELETE_WITH_APPROVAL, self::LEVEL_SEND_WITH_APPROVAL, self::LEVEL_SEND_BY_RULE],
+        self::CAPABILITY_MESSAGING => [self::LEVEL_READ, self::LEVEL_DRAFT, self::LEVEL_SEND_WITH_APPROVAL, self::LEVEL_SEND_BY_RULE],
+    ];
+
+    /** @return string[] The steps of a capability ({@see LEVEL_STEPS}); every level for a capability the list does not know */
+    public static function stepsOfCapability(string $capability): array
+    {
+        return self::LEVEL_STEPS[$capability] ?? array_values(array_diff(self::LEVELS, [self::LEVEL_OFF]));
+    }
+
+    /** The step a stored level reads as: the highest step of the capability not above it; OFF stays OFF */
+    public static function stepOfLevel(string $capability, string $level): string
+    {
+        $stepOfLevel = self::LEVEL_OFF;
+        foreach (static::stepsOfCapability($capability) as $step) {
+            if (static::rankOfLevel($step) <= static::rankOfLevel($level)) {
+                $stepOfLevel = $step;
+            }
+        }
+        return $stepOfLevel;
+    }
+
     /** @var string[] Operations that remove something (a merge deletes its donor): always the delete level and a person's yes */
     public const array REMOVING_OPERATIONS = ['DELETE', 'MERGE'];
 
@@ -116,6 +148,14 @@ class AgentConnectionPermission extends Entity
     #[Length(max: 20)]
     #[Choice(choices: self::LEVELS)]
     public string $level = self::LEVEL_READ;
+
+    /**
+     * @var bool The owner's standard account for this capability in the owner's own conversations: the one the agent
+     * takes there when the person names none (the main mark of the place "owner"; a space's main mark stands on the
+     * release, {@see AgentConnectionCapabilityCeiling::$isMainInAgentSpace}). One per owner and capability. Replaces
+     * the per-connection `isDefaultForItsCapabilities` (connections redesign).
+     */
+    public bool $isMain = false;
 
     public ?int $grantedByAccountId = null;
 

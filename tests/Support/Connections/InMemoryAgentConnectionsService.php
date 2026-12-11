@@ -154,6 +154,19 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
         return $this->permissions;
     }
 
+    /** @var int[] The connections that are their owner's standard account of every capability (the permissions are shared here) */
+    public array $ownerMainConnectionIds = [];
+
+    public function isOwnerMainOfCapability(AgentConnection $agentConnection, string $capability): bool
+    {
+        return in_array((int)($agentConnection->id ?? 0), $this->ownerMainConnectionIds, true);
+    }
+
+    public function isOwnerMainOfAnyCapability(AgentConnection $agentConnection): bool
+    {
+        return in_array((int)($agentConnection->id ?? 0), $this->ownerMainConnectionIds, true);
+    }
+
     public function isConversationReadByOthers(int $aIConversationId, AgentConnection $agentConnection): bool
     {
         return in_array($aIConversationId, $this->conversationIdsReadByOthers, true);

@@ -44,7 +44,8 @@ export interface AgentConnectionCapabilityLevelEntry {
 
 /** One agent space in which a connection is the main connection of one capability (`AgentConnectionMainMark`). */
 export interface AgentConnectionMainMark {
-  agentSpaceId?: number;
+  /** null = the owner's own conversations. */
+  agentSpaceId?: number | null;
   capability?: string;
 }
 
@@ -191,29 +192,23 @@ export interface AgentConnectionIdArg {
 }
 
 /** `POST /connections/{connectionId}/level`. */
-export interface AgentConnectionLevelArg extends AgentConnectionIdArg {
-  capability: string;
-  level: string;
-}
-
-/** `POST /connections/{connectionId}/settings`: a field that is not sent stays as it is. */
+/**
+ * `POST /connections/{connectionId}/settings`: name and pause only (sharing: `release` / `placeLevel`; reading limits:
+ * `readBoundary`; the standard account: `main`). A field that is not sent stays as it is.
+ */
 export interface AgentConnectionSettingsArg extends AgentConnectionIdArg {
   displayName?: string | null;
-  visibility?: AgentConnectionVisibility | null;
-  targetAgentSpaceId?: number | null;
-  /** With `visibility` AGENT_SPACE: the capabilities the space gets, each at most READ (required: left out or empty is refused). */
-  sharedCapabilities?: string[] | null;
-  scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
-  isDefaultForItsCapabilities?: boolean | null;
+  /** Pause (true) or resume (false); every provider, only between CONNECTED and PAUSED. */
   paused?: boolean | null;
 }
 
 /**
- * `POST /connections/{connectionId}/main`: makes the connection the main one of a capability in a space it is shared
- * with (`isMain` true; the former main one there is cleared), or clears that (false).
+ * `POST /connections/{connectionId}/main`: makes the connection the standard of a capability in one place (`isMain`
+ * true; the former standard there is cleared), or clears that (false). `agentSpaceId` null = the owner's own
+ * conversations.
  */
 export interface AgentConnectionMainArg extends AgentConnectionIdArg {
-  agentSpaceId: number;
+  agentSpaceId: number | null;
   capability: string;
   isMain: boolean;
 }
@@ -409,7 +404,30 @@ export interface AgentConnectionDriveRoot {
    * `SEND_BY_RULE` (`false`). `null` or absent = the agent does not delete there.
    */
   deletesNeedConsent?: boolean | null;
+  /** One line per recipient: the owner, then each team (since the connections redesign; absent from an older server). */
+  placeLevels?: AdminWireSet<AgentConnectionDriveRootPlaceLevel> | null;
   changeHistory?: AdminWireChangeHistory | null;
+}
+
+/**
+ * One recipient of a folder (`placeLevels` of a drive root, since the connections redesign): the owner's own
+ * conversations (`placeKey` "owner") or one team (`space-<id>`), with the folder's own step there.
+ */
+export interface AgentConnectionDriveRootPlaceLevel {
+  placeKey?: string;
+  agentSpaceId?: number | null;
+  /** The folder's own step for this recipient as stored; null = "wie der Account". */
+  filesLevel?: AgentConnectionDrivePlaceFilesLevel | (string & {}) | null;
+  /** What the agent works with there in this folder (the lowest of the account, the team's share and the folder's steps). */
+  effectiveFilesLevel?: string | null;
+}
+
+/** `POST /driveRoots/{driveRootId}/teamLevel`: the folder's own step for one team; null = "wie der Account". */
+export interface AgentConnectionDriveRootTeamLevelArg {
+  driveRootId: number;
+  agentSpaceId: number;
+  /** A FILES level (READ, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL, SEND_BY_RULE); null = "wie der Account". */
+  filesLevel: string | null;
 }
 
 /** The levels a place of a connected drive may take; null = as the connection. */
@@ -1135,7 +1153,10 @@ export interface AgentConnectionChoiceRow {
 
 /** "Which connection does the agent take?" in one space (`AgentConnectionChoiceTable`). */
 export interface AgentConnectionChoiceTable {
-  agentSpaceId?: number;
+  /** Null for the owner's own conversations (`ownPlace`). */
+  agentSpaceId?: number | null;
+  /** `owner` or `space-<id>`. */
+  placeKey?: string | null;
   agentSpaceLabel?: string;
   agentSpaceDescription?: string | null;
   rows?: AdminWireSet<AgentConnectionChoiceRow> | null;
@@ -1143,6 +1164,8 @@ export interface AgentConnectionChoiceTable {
 
 /** `GET /connections/choice?agentSpaceId=`. */
 export interface AgentConnectionChoiceArg {
+  /** True: the table of the viewer's own conversations (C4b). */
+  ownPlace?: boolean;
   /** Absent = the first space the connections reach. */
   agentSpaceId?: number | null;
 }
@@ -1156,6 +1179,8 @@ export interface AgentConnectionChoiceResponse {
 /** One capability of a profile, or a drive root with a release of its own as a sub-row (`AgentConnectionPermissionRow`). */
 export interface AgentConnectionPermissionRow {
   capability?: string;
+  /** The steps a picker offers for this capability, lowest first, one per distinct meaning (since the connections redesign). */
+  steps?: string[] | null;
   /** The level set on the connection. */
   connectionLevel?: string;
   /** The connection's level after the application's ceiling and the provider's consent. */
@@ -1210,6 +1235,27 @@ export interface AgentConnectionPermissionProfile {
   lastErrorKind?: string | null;
   cappedCapabilities?: AdminWireSet<string> | null;
   consentMissingCapabilities?: AdminWireSet<string> | null;
+}
+
+/** One purpose to confirm (`POST /connections/purposes/confirm`): stores the answer only, no level changes. */
+export interface AgentConnectionPurposeConfirmation {
+  connectionId: number;
+  purpose: AgentConnectionPurpose;
+}
+
+export interface AgentConnectionPurposesConfirmArg {
+  confirmations: AgentConnectionPurposeConfirmation[];
+}
+
+/** `GET /connections/{connectionId}/actions`: "the agent's steps", newest first. */
+export interface AgentConnectionActionsArg extends AgentConnectionIdArg {
+  limit?: number;
+  offset?: number;
+}
+
+export interface AgentConnectionActionsResponse {
+  actions?: AdminWireSet<AgentConnectionAction> | AgentConnectionAction[] | null;
+  totalCount?: number;
 }
 
 /** One line of a purpose change, a preset reset or one cell (`AgentConnectionPermissionChangeLine`). */

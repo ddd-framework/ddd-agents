@@ -1,11 +1,11 @@
 import { ConfirmContext, type ConfirmOptions } from "@mgamadeus/ddd-admin-ui/logic";
 import { TooltipProvider } from "@mgamadeus/ddd-admin-ui/primitives";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { type AgentConnectionsOAuthAdapter, serializePendingAgentConnect } from "./agent-connection-oauth";
 import { createStaticAgentConnectionsApi, type StaticAgentConnectionsData } from "./agent-connections-api";
 import type { AgentConnectionDriveRootsResponse, AgentConnectionSummary } from "./agent-connections-types";
-import { AgentConnectionsPanel } from "./AgentConnectionsPanel";
+import { AgentConnectionAccountScreen } from "./account/AgentConnectionAccountScreen";
+import { buildAgentConnectionsHrefs } from "./account/agent-connection-account-values";
 
 const VIEWER_ACCOUNT_ID = 7;
 
@@ -19,7 +19,7 @@ beforeAll(() => {
 const fresh: AgentConnectionSummary = {
   connectionId: 5,
   name: "Test mailbox",
-  provider: "FAKE",
+  provider: "GOOGLE",
   externalAddress: "person@example.com",
   ownership: "ACCOUNT_GRANTED",
   ownerAccountId: VIEWER_ACCOUNT_ID,
@@ -57,7 +57,7 @@ const rootsAnswer = (further: Partial<AgentConnectionDriveRootsResponse> = {}): 
 interface RenderOptions {
   connection?: AgentConnectionSummary;
   data?: StaticAgentConnectionsData;
-  /** Without it the dialog is opened from "Drives and folders". */
+  /** True (default): "Mehr zeigen" of the tab "Ordner" opens the dialog at once. */
   afterConnect?: boolean;
   writesAllowed?: boolean;
 }
@@ -83,9 +83,10 @@ const renderAfterConnect = ({ connection = fresh, data = {}, afterConnect = true
       calls.settings(arg);
       return { connection };
     },
-    setLevel: (arg) => {
+    permissions: () => ({ profiles: { elements: [] } }),
+    setPlaceLevel: (arg) => {
       calls.level(arg);
-      return { connection };
+      return {};
     },
     addDriveRoot: (arg) => {
       calls.add(arg);
@@ -97,39 +98,25 @@ const renderAfterConnect = ({ connection = fresh, data = {}, afterConnect = true
     },
     ...data,
   });
-  const oauth: AgentConnectionsOAuthAdapter = {
-    returnParameters: afterConnect ? { connected: String(connection.connectionId), connectError: null } : null,
-    clearReturnParameters: vi.fn(),
-    readPending: () =>
-      afterConnect
-        ? serializePendingAgentConnect({
-            startedConnectionId: connection.connectionId,
-            typedName: "",
-            reconnectOf: null,
-            extendOf: null,
-            surface: "page",
-          })
-        : null,
-    writePending: vi.fn(),
-  };
   render(
     <TooltipProvider>
       <ConfirmContext.Provider value={confirm}>
-        <AgentConnectionsPanel
+        <AgentConnectionAccountScreen
           api={api}
           accountId={VIEWER_ACCOUNT_ID}
-          oauth={oauth}
           writesAllowed={writesAllowed}
           texts={{ agentName: "Ada" }}
-          // after a connect the panel keeps the open drive itself; else the host holds it open on this connection
-          selectedDrive={afterConnect ? undefined : { connectionId: connection.connectionId, driveRootId: null }}
-          onSelectedDriveChange={afterConnect ? undefined : vi.fn()}
-          isItemSearchAvailable
-          isSharedDrivesSectionAvailable
+          connectionId={connection.connectionId}
+          tab="folders"
+          search={new URLSearchParams()}
+          hrefs={buildAgentConnectionsHrefs("/agent/connections")}
+          onNavigate={() => undefined}
         />
       </ConfirmContext.Provider>
     </TooltipProvider>,
   );
+  const showMore = screen.queryByRole("button", { name: "Show more …" });
+  if (afterConnect && showMore !== null) fireEvent.click(showMore);
   return { calls, confirm };
 };
 
@@ -193,24 +180,25 @@ describe("What may the agent see? after a connect", () => {
     await waitFor(() => expect(screen.queryByTestId("agent-connection-drive-scope-dialog")).toBeNull());
   });
 
-  it("offers My Drive only while the connection is visible to its owner alone by default, with a warning, and then keeps it so", async () => {
-    const { calls } = renderAfterConnect({
-      data: {
-        driveRoots: () => rootsAnswer({ supportedRootKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "MY_DRIVE"] }),
-      },
+  it("offers My Drive only while the connection is its owner's alone by default, with a warning", async () => {
+    const shared = renderAfterConnect({
+      data: { driveRoots: () => rootsAnswer({ supportedRootKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "MY_DRIVE"] }) },
     });
     expect(radioOf("MY_DRIVE").disabled).toBe(true);
     expect(choiceOf("MY_DRIVE").dataset.blocker).toBe("onlyMe");
-    fireEvent.click(dialog().getByRole("radio", { name: "Just for me" }));
+    cleanup();
+    const { calls } = renderAfterConnect({
+      connection: { ...fresh, visibility: "OWNER_ONLY" },
+      data: { driveRoots: () => rootsAnswer({ supportedRootKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "MY_DRIVE"], connectionAgentSpaceIds: [] }) },
+    });
     await waitFor(() => expect(radioOf("MY_DRIVE").disabled).toBe(false));
     fireEvent.click(radioOf("MY_DRIVE"));
     expect(dialog().getByText("Ada may then open every file of My Drive")).toBeTruthy();
-    expect(dialog().getByRole("radio", { name: "For the shared space" }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(dialog().getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.add).toHaveBeenCalledWith({ connectionId: 5, rootKind: "MY_DRIVE", releaseWay: "PERSON_ROOT" }));
-    expect(calls.settings).toHaveBeenCalledWith({ connectionId: 5, visibility: "OWNER_ONLY", targetAgentSpaceId: null, sharedCapabilities: null });
+    expect(calls.settings).not.toHaveBeenCalled();
+    expect(shared.calls.settings).not.toHaveBeenCalled();
   });
-
   it("offers My Drive to a shared connection where the application allows the share", async () => {
     const { calls } = renderAfterConnect({
       data: {
@@ -221,47 +209,27 @@ describe("What may the agent see? after a connect", () => {
     expect(choiceOf("MY_DRIVE").dataset.blocker).toBeUndefined();
     fireEvent.click(radioOf("MY_DRIVE"));
     expect(dialog().getByText("Private documents too, also for everyone the connection is shared with.")).toBeTruthy();
-    expect(dialog().getByRole("radio", { name: "For the shared space" }).getAttribute("aria-disabled")).not.toBe("true");
     fireEvent.click(dialog().getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.add).toHaveBeenCalledWith({ connectionId: 5, rootKind: "MY_DRIVE", releaseWay: "PERSON_ROOT" }));
     expect(calls.settings).not.toHaveBeenCalled();
   });
 
-  it("offers everything only while the connection is visible to its owner alone, with a warning, and then keeps it so", async () => {
-    const { calls } = renderAfterConnect({
-      data: {
-        driveRoots: () =>
-          rootsAnswer({
-            supportedRootKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT"],
-          }),
-      },
-    });
+  it("offers everything only while the connection is its owner's alone, with a warning", async () => {
+    renderAfterConnect({ data: { driveRoots: () => rootsAnswer({ supportedRootKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT"] }) } });
     expect(radioOf("WHOLE_ACCOUNT").disabled).toBe(true);
     expect(choiceOf("WHOLE_ACCOUNT").dataset.blocker).toBe("onlyMe");
-    fireEvent.click(dialog().getByRole("radio", { name: "Just for me" }));
+    cleanup();
+    const { calls } = renderAfterConnect({
+      connection: { ...fresh, visibility: "OWNER_ONLY" },
+      data: { driveRoots: () => rootsAnswer({ supportedRootKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT"], connectionAgentSpaceIds: [] }) },
+    });
     await waitFor(() => expect(radioOf("WHOLE_ACCOUNT").disabled).toBe(false));
     fireEvent.click(radioOf("WHOLE_ACCOUNT"));
     expect(dialog().getByText("Ada may then open every file of this account")).toBeTruthy();
-    // sharing is off while everything is chosen
-    expect(dialog().getByRole("radio", { name: "For the shared space" }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(dialog().getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(calls.add).toHaveBeenCalledWith({
-        connectionId: 5,
-        rootKind: "WHOLE_ACCOUNT",
-        releaseWay: "PERSON_ROOT",
-      }),
-    );
-    expect(calls.settings).toHaveBeenCalledWith({
-      connectionId: 5,
-      visibility: "OWNER_ONLY",
-      targetAgentSpaceId: null,
-      sharedCapabilities: null,
-    });
-    // the visibility is saved before the rule
-    expect(calls.settings.mock.invocationCallOrder[0]).toBeLessThan(calls.add.mock.invocationCallOrder[0] ?? 0);
+    await waitFor(() => expect(calls.add).toHaveBeenCalledWith({ connectionId: 5, rootKind: "WHOLE_ACCOUNT", releaseWay: "PERSON_ROOT" }));
+    expect(calls.settings).not.toHaveBeenCalled();
   });
-
   it("offers no Files level above what the application allows", async () => {
     renderAfterConnect({
       data: { detail: () => ({ connection: { connectionId: 5 }, allowedLevels: { elements: [{ capability: "FILES", level: "READ" }] } }) },
@@ -280,6 +248,7 @@ describe("What may the agent see? after a connect", () => {
     await waitFor(() =>
       expect(calls.level).toHaveBeenCalledWith({
         connectionId: 5,
+        placeKey: "owner",
         capability: "FILES",
         level: "WRITE_WITH_APPROVAL",
       }),
@@ -301,14 +270,8 @@ describe("What may the agent see? after a connect", () => {
 
   it("is read only without write access", () => {
     renderAfterConnect({ writesAllowed: false });
-    expect(radioOf("LATER").disabled).toBe(true);
-    expect(
-      (
-        dialog().getByRole("button", {
-          name: "Continue to the folders",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Show more …" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Add folder" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -347,7 +310,7 @@ describe("What may the agent see? from Drives and folders", () => {
       afterConnect: false,
       data: { driveRoots: () => withRule("ACTIVE") },
     });
-    fireEvent.click(await screen.findByTestId("agent-connection-drive-scope-open"));
+    fireEvent.click(await screen.findByRole("button", { name: "Show more …" }));
     expect(radioOf("ALL_SHARED_DRIVES").checked).toBe(true);
     expect(within(choiceOf("ALL_SHARED_DRIVES")).getByText("Active · now 2 shared drives")).toBeTruthy();
   });
@@ -357,7 +320,7 @@ describe("What may the agent see? from Drives and folders", () => {
       afterConnect: false,
       data: { driveRoots: () => withRule("ACTIVE") },
     });
-    fireEvent.click(await screen.findByTestId("agent-connection-drive-scope-open"));
+    fireEvent.click(await screen.findByRole("button", { name: "Show more …" }));
     fireEvent.click(radioOf("AREAS"));
     expect(screen.getByTestId("agent-connection-drive-scope-ends").textContent).toBe("Saving ends: All shared drives");
     fireEvent.click(dialog().getByRole("button", { name: "Continue to the folders" }));
@@ -369,52 +332,32 @@ describe("What may the agent see? from Drives and folders", () => {
     );
   });
 
-  it("lists the rule first with what it covers, and removes it by its kind", async () => {
+  it("lists the rule as a folder row and removes it by its kind from the folder's drawer", async () => {
     const { calls, confirm } = renderAfterConnect({
       afterConnect: false,
       data: { driveRoots: () => withRule("ACTIVE") },
     });
-    const group = await waitFor(() => {
-      const element = document.querySelector<HTMLElement>('[data-drive-root-group="RULE"]');
-      if (element === null) throw new Error("no rule group");
+    const row = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>('tr[data-drive-root-id="40"]');
+      if (element === null) throw new Error("no rule row");
       return element;
     });
-    expect(within(group).getByRole("heading").textContent).toBe("Automatic");
-    const row = within(group);
-    expect(row.getByText("All shared drives")).toBeTruthy();
-    expect(row.getByText("Automatic · now 2 shared drives")).toBeTruthy();
-    expect(row.queryByTestId("agent-connection-drive-root-spaces")).toBeNull();
-    fireEvent.click(row.getByRole("button", { name: "Show the drives" }));
-    expect([...group.querySelectorAll<HTMLElement>("[data-rule-item]")].map((item) => item.dataset.ruleItem)).toEqual(["drive-a", "drive-m"]);
-    fireEvent.click(row.getByRole("button", { name: "Remove" }));
+    expect(within(row).getByText("All shared drives")).toBeTruthy();
+    fireEvent.click(row);
+    fireEvent.click(within(screen.getByTestId("agent-connection-folder-drawer")).getByRole("button", { name: "Remove folder" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(calls.remove).toHaveBeenCalledWith({
-        connectionId: 5,
-        rootKind: "ALL_SHARED_DRIVES",
-      }),
-    );
+    await waitFor(() => expect(calls.remove).toHaveBeenCalledWith({ connectionId: 5, itemId: undefined, rootKind: "ALL_SHARED_DRIVES" }));
   });
-
-  it("attaches an ended rule again by its kind", async () => {
-    const { calls } = renderAfterConnect({
-      afterConnect: false,
-      data: { driveRoots: () => withRule("REVOKED") },
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Attach again" }));
-    await waitFor(() =>
-      expect(calls.add).toHaveBeenCalledWith({
-        connectionId: 5,
-        rootKind: "ALL_SHARED_DRIVES",
-        releaseWay: "PERSON_ROOT",
-      }),
-    );
+  it("leaves an ended rule out of the folders", async () => {
+    renderAfterConnect({ afterConnect: false, data: { driveRoots: () => withRule("REVOKED") } });
+    await screen.findByTestId("agent-connection-folders-tab");
+    expect(document.querySelector('tr[data-drive-root-id="40"]')).toBeNull();
   });
 });
 
 describe("search filters of the picker", () => {
   const openPicker = async () => {
-    fireEvent.click(await screen.findByTestId("agent-connection-drive-add"));
+    fireEvent.click(await screen.findByRole("button", { name: "Add folder" }));
     fireEvent.click(screen.getByTestId("agent-connection-drive-search-filters-toggle"));
     return within(screen.getByTestId("agent-connection-drive-search-filters"));
   };

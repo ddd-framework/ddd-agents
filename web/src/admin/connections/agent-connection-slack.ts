@@ -37,8 +37,8 @@ export const AGENT_CONNECTION_ADDRESS_AUDIENCES: readonly AgentConnectionAddress
 /** The name of a behaviour and what it means (`%botName%`: the bot's name in the workspace). */
 export const AGENT_CONNECTION_ADDRESS_BEHAVIOUR_TEXT: Readonly<Record<AgentConnectionAddressBehaviour, { label: string; hint: string }>> = {
   READ_WHEN_ASKED: {
-    label: m("Only when asked", { context: "agent-connection-slack" }),
-    hint: m("%botName% never answers here and does not read along. In the admin you can ask %botName% to read the channel.", { context: "agent-connection-slack" }),
+    label: m("Only when addressed", { context: "agent-connection-slack" }),
+    hint: m("%botName% answers when someone addresses it with @%botName% and reads nothing else here.", { context: "agent-connection-slack" }),
   },
   WATCH: {
     label: m("Reads along once addressed", { context: "agent-connection-slack" }),

@@ -39,6 +39,7 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootFil
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootItemPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootReleasePostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootTeamLevelPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootReleaseRevokePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootReleasesGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootRevokePostRequestDto;
@@ -467,6 +468,22 @@ trait AdminAgentConnectionDrivesTrait
         return $this->buildDriveRootsWriteResponse($agentConnection, 'Level of the place changed.', $account);
     }
 
+    /**
+     * The step of one folder for one team (C7 of the connections redesign): `filesLevel` a FILES level up to the
+     * account's and the team's, or null for "as the account". The folder must be shared with the team. Answers the
+     * folders with their recipients (`placeLevels`).
+     */
+    #[Post('/driveRoots/{driveRootId}/teamLevel', requirements: ['driveRootId' => '\d+'])]
+    #[Summary('AgentConnection Drive Root Team Level')]
+    public function setAgentConnectionDriveRootTeamLevel(AdminAgentConnectionDriveRootTeamLevelPostRequestDto $requestDto): AdminAgentConnectionDriveRootsGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnectionDriveRoot = $this->requireDriveRoot($requestDto->driveRootId);
+        $agentConnection = $this->requireManageableConnection($account, (int)$agentConnectionDriveRoot->agentConnectionId);
+        $this->getAgentConnectionsServiceOfEndpoints()->setTeamFolderLevel($agentConnection, $agentConnectionDriveRoot, $requestDto->agentSpaceId, $requestDto->filesLevel, (int)$account->id);
+        return $this->buildDriveRootsWriteResponse($agentConnection, 'Folder step of the team set.', $account);
+    }
+
     /** Restricts a root to agent spaces without naming one: no space uses it until it is released to one */
     #[Post('/driveRoots/{driveRootId}/restrict', requirements: ['driveRootId' => '\d+'])]
     #[Summary('AgentConnection Restrict Drive Root To Agent Spaces')]
@@ -576,6 +593,8 @@ trait AdminAgentConnectionDrivesTrait
         $drivePlaceLevelsService->fillEffectiveFilesLevels($agentConnection, $responseDto->driveRoots);
         // the FILES level of each space's share: as the connection (null) or fixed, and what the agent works with there
         $driveReleasesService->fillTeamFilesLevels($agentConnection, $responseDto->driveRootReleases, $responseDto->driveRoots);
+        // who gets each folder and at which step (the owner, each team)
+        $driveReleasesService->fillPlaceLevels($agentConnection, $responseDto->driveRoots);
         $responseDto->note = $note;
         return $responseDto;
     }

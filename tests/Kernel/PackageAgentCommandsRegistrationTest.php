@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Kernel;
 
 use DDD\Symfony\Commands\Agents\AgentConnectionsInboundDropsCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsSeedFakeCommand;
+use DDD\Symfony\Commands\Agents\AgentConnectionsRedesignDataStepCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsTeamSharesFollowConnectionCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsSlackSocketModeCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsSweepCommand;
@@ -136,6 +137,7 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
         'app:agent:connections:inbound-drops' => AgentConnectionsInboundDropsCommand::class,
         'app:agent:connections:seed-fake' => AgentConnectionsSeedFakeCommand::class,
         'app:agent:connections:team-shares-follow-connection' => AgentConnectionsTeamSharesFollowConnectionCommand::class,
+        'app:agent:connections:redesign-data-step' => AgentConnectionsRedesignDataStepCommand::class,
     ];
 
     /** @var string The tool-call child: run by name, never listed */
@@ -179,12 +181,12 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
 
         $visibleCommandNames = array_keys(self::COMMAND_CLASSES_BY_NAME);
         $visibleCommandNames = array_values(array_diff($visibleCommandNames, [self::HIDDEN_COMMAND_NAME]));
-        self::assertCount(57, $visibleCommandNames);
+        self::assertCount(58, $visibleCommandNames);
         self::assertSame([], array_values(array_diff($visibleCommandNames, $listedCommandNames)), 'every visible command is listed');
         self::assertNotContains(self::HIDDEN_COMMAND_NAME, $listedCommandNames);
         self::assertContains(self::HIDDEN_COMMAND_NAME, $hiddenCommandNames);
         $textListProcess = $this->runConsoleScript('list', '--raw');
-        self::assertSame(57, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 57 visible commands');
+        self::assertSame(58, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 58 visible commands');
 
         $helpProcess = $this->runConsoleScript('help', self::HIDDEN_COMMAND_NAME);
         self::assertSame(0, $helpProcess->getExitCode(), $helpProcess->getErrorOutput());

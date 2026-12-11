@@ -52,8 +52,17 @@ class AgentConnectionScopeBoundary extends ValueObject
 
     public const string DRIVE_ROOTS_ONLY_VALUE = 'FILES';
 
+    /**
+     * @var string The step of one folder (drive root) for the team of a release: {@see $value} is the root's id
+     * (`AgentConnectionDriveRoot::$id`), {@see $level} one of `AgentConnectionDriveRoot::PLACE_FILES_LEVELS`. It only
+     * lowers what the team may do in that folder (the strictest of it and the root's own `filesLevel` decides a write
+     * there); it never opens a folder or a capability. No line = the folder works for the team as the account does.
+     * Stands on a release, never on a connection; written by the drive releases service only (connections redesign).
+     */
+    public const string KIND_FOLDER_LEVEL = 'FOLDER_LEVEL';
+
     /** @var string[] kinds the package writes itself: never taken from a request ({@see AgentConnectionScopeBoundaries::normalized()}) */
-    public const array SYSTEM_KINDS = [self::KIND_FOLDER_AGENT_SPACE, self::KIND_FOLDER_RULE, self::KIND_DRIVE_ROOTS_ONLY];
+    public const array SYSTEM_KINDS = [self::KIND_FOLDER_AGENT_SPACE, self::KIND_FOLDER_RULE, self::KIND_DRIVE_ROOTS_ONLY, self::KIND_FOLDER_LEVEL];
 
     public const array ALL_KINDS = [...self::KINDS, ...self::SYSTEM_KINDS];
 
@@ -67,6 +76,9 @@ class AgentConnectionScopeBoundary extends ValueObject
 
     /** @var int|null {@see KIND_FOLDER_AGENT_SPACE}: the agent space that may use the drive root; null on every other line */
     public ?int $agentSpaceId = null;
+
+    /** @var string|null {@see KIND_FOLDER_LEVEL}: the folder's step for the release's team; null on every other line */
+    public ?string $level = null;
 
     public static function of(string $kind, string $value): static
     {
@@ -85,6 +97,19 @@ class AgentConnectionScopeBoundary extends ValueObject
         $scopeBoundary = static::of(self::KIND_FOLDER_AGENT_SPACE, $itemId);
         $scopeBoundary->agentSpaceId = $agentSpaceId;
         return $scopeBoundary;
+    }
+
+    /** The step of a folder for the team of a release ({@see KIND_FOLDER_LEVEL}) */
+    public static function ofFolderLevel(int $agentConnectionDriveRootId, string $level): static
+    {
+        $scopeBoundary = static::of(self::KIND_FOLDER_LEVEL, (string)$agentConnectionDriveRootId);
+        $scopeBoundary->level = $level;
+        return $scopeBoundary;
+    }
+
+    public function isFolderLevelLine(): bool
+    {
+        return $this->kind === self::KIND_FOLDER_LEVEL;
     }
 
     public function isDriveRootAgentSpaceLine(): bool

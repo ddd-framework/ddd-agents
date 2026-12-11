@@ -12,6 +12,8 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootPlaceLevel;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootPlaceLevels;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootReleases;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
@@ -616,8 +618,64 @@ class AgentConnectionDriveReleasesService
             }
             $agentConnectionDriveRootRelease->teamFilesLevel = $spaceRelease->findExplicitCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES);
             $effectiveLevel = AgentConnectionPermission::lowerLevel($connectionFilesLevel, $spaceRelease->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES));
+            // the folder's own step for this team lowers it further
+            $folderLevel = ($spaceRelease->scopeBoundaries ?? null)?->findFolderLevel((int)$agentConnectionDriveRootRelease->agentConnectionDriveRootId);
+            if ($folderLevel !== null) {
+                $effectiveLevel = AgentConnectionPermission::lowerLevel($effectiveLevel, $folderLevel);
+            }
             $releasedRoot = $rootsById[(int)$agentConnectionDriveRootRelease->agentConnectionDriveRootId] ?? null;
             $agentConnectionDriveRootRelease->effectiveTeamFilesLevel = $releasedRoot !== null ? $releasedRoot->findEffectiveFilesLevelUnder($effectiveLevel) : $effectiveLevel;
+        }
+    }
+
+    /**
+     * Fills {@see AgentConnectionDriveRoot::$placeLevels} of every active root of a drive answer: the owner's place (an
+     * account with an owner: the root's own level) and each team that uses the folder (the release that covers it,
+     * {@see AgentConnectionsService::findReleaseCoveringDriveRoot()}, with the folder's line there). The effective level
+     * of a team is the lowest of the account's FILES level, the team's FILES step, the folder's line and the root's own
+     * place level. Read only. Call after {@see AgentConnectionDrivePlaceLevelsService::fillEffectiveFilesLevels()}.
+     */
+    public function fillPlaceLevels(AgentConnection $agentConnection, AgentConnectionDriveRoots $agentConnectionDriveRoots): void
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $connectionFilesLevel = $agentConnectionsService->findOwnLevelOfCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES);
+        $releasedAgentSpaceIds = [];
+        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->agentSpaceId !== null) {
+                $releasedAgentSpaceIds[(int)$agentConnectionRelease->agentSpaceId] = true;
+            }
+        }
+        foreach ($agentConnectionDriveRoots->getElements() as $agentConnectionDriveRoot) {
+            $placeLevels = AgentConnectionDriveRootPlaceLevels::newInstance();
+            if (!$agentConnectionDriveRoot->isActive() || !isset($agentConnectionDriveRoot->id)) {
+                $agentConnectionDriveRoot->placeLevels = $placeLevels;
+                continue;
+            }
+            if (!$agentConnection->isAgentOwned() && $agentConnection->accountId !== null) {
+                $ownerPlaceLevel = AgentConnectionDriveRootPlaceLevel::newInstance();
+                $ownerPlaceLevel->placeKey = AgentConnectionPermissionProfilesService::PLACE_KEY_OWNER;
+                $ownerPlaceLevel->filesLevel = $agentConnectionDriveRoot->filesLevel;
+                $ownerPlaceLevel->effectiveFilesLevel = $agentConnectionDriveRoot->findEffectiveFilesLevelUnder($connectionFilesLevel);
+                $placeLevels->add($ownerPlaceLevel);
+            }
+            foreach (array_keys($releasedAgentSpaceIds) as $agentSpaceId) {
+                $coveringRelease = $agentConnectionsService->findReleaseCoveringDriveRoot($agentConnection, $agentConnectionDriveRoot, $agentSpaceId);
+                if ($coveringRelease === null) {
+                    continue;
+                }
+                $folderLevel = ($coveringRelease->scopeBoundaries ?? null)?->findFolderLevel((int)$agentConnectionDriveRoot->id);
+                $teamLevel = AgentConnectionPermission::lowerLevel($connectionFilesLevel, $coveringRelease->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES));
+                if ($folderLevel !== null) {
+                    $teamLevel = AgentConnectionPermission::lowerLevel($teamLevel, $folderLevel);
+                }
+                $teamPlaceLevel = AgentConnectionDriveRootPlaceLevel::newInstance();
+                $teamPlaceLevel->placeKey = AgentConnectionPermissionProfilesService::buildPlaceKeyOfSpace($agentSpaceId);
+                $teamPlaceLevel->agentSpaceId = $agentSpaceId;
+                $teamPlaceLevel->filesLevel = $folderLevel;
+                $teamPlaceLevel->effectiveFilesLevel = $agentConnectionDriveRoot->findEffectiveFilesLevelUnder($teamLevel);
+                $placeLevels->add($teamPlaceLevel);
+            }
+            $agentConnectionDriveRoot->placeLevels = $placeLevels;
         }
     }
 

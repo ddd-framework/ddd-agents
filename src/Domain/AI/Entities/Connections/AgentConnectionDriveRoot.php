@@ -163,6 +163,14 @@ class AgentConnectionDriveRoot extends Entity
     public ?string $effectiveFilesLevel = null;
 
     /**
+     * @var AgentConnectionDriveRootPlaceLevels|null Who gets this folder and at which step: the owner's place and every
+     * team the folder is shared with ({@see AgentConnectionDriveRootPlaceLevel}). Filled on the drive answers only,
+     * never stored.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?AgentConnectionDriveRootPlaceLevels $placeLevels = null;
+
+    /**
      * @var bool|null Whether a write of the agent in this place (create, rename, move, copy into) waits for a person's
      * yes, from the levels alone: true = it asks, false = it writes without asking (an untrusted read of the turn still
      * makes it ask), null = the agent does not write here (the place is READ, the connection's level is below a write,

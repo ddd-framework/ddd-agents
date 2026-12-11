@@ -6,6 +6,7 @@ namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\AgentConnectionApprovalRequestsService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionTriggersRunService;
 use DDD\Infrastructure\Services\DDDService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -38,6 +39,9 @@ class AgentConnectionsSweepCommand extends AgentConsoleCommand
             /** @var AgentConnectionApprovalRequestsService $agentConnectionApprovalRequestsService */
             $agentConnectionApprovalRequestsService = DDDService::instance()->getService(AgentConnectionApprovalRequestsService::class);
             $output->writeln('expired approval requests: ' . $agentConnectionApprovalRequestsService->expireOpenRequests());
+            /** @var AgentConnectionsService $agentConnectionsService */
+            $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+            $output->writeln('abandoned sign-ins ended: ' . $agentConnectionsService->endAbandonedSignIns());
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }

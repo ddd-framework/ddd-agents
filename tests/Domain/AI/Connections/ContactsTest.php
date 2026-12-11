@@ -385,7 +385,7 @@ class ContactsTest extends UnitTestCase
     {
         $contactsPackage = new RecordingContactsMCPPackage();
         $officeConnection = RecordingContactsMCPPackage::buildConnection(15, 'Office', 'office@example.org');
-        $officeConnection->isDefaultForItsCapabilities = true;
+        $contactsPackage->inMemoryConnectionsService->ownerMainConnectionIds[] = 15;
         $contactsPackage->usableConnections->add($officeConnection);
         $agentConnectionPermission = AgentConnectionPermission::newInstance();
         $agentConnectionPermission->id = 1;

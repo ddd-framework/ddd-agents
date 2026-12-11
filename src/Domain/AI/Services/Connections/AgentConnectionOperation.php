@@ -59,6 +59,9 @@ class AgentConnectionOperation
     /** @var int|null The permission row of an approved order that covers this step (set by the gate, written to the audit) */
     public ?int $coveringMandateId = null;
 
+    /** @var int|null The REFUSED history entry this step wrote (the refusal's link names it, so the page tells who, where and when) */
+    public ?int $refusalChangeId = null;
+
     /**
      * @var bool The post is the agent's answer in the chat thread its conversation runs in (the person asked there, e.g.
      * "poste mir die Bilder hier"): it goes out like the agent's text answer there, without an approval; limits hold

@@ -173,9 +173,6 @@ class AgentConnection extends Entity
      */
     public ?AgentConnectionScopeBoundaries $scopeBoundaries;
 
-    /** @var bool The connection the agent uses for a capability when no connection is named (a default, never a limit) */
-    public bool $isDefaultForItsCapabilities = false;
-
     /** @var string|null The external identity a person recognises: the mailbox address, the workspace name */
     #[Length(max: 255)]
     public ?string $externalAddress = null;

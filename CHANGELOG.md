@@ -1,5 +1,79 @@
 # Changelog
 
+## Unreleased
+
+**BREAKING: major release 2.0.0.** The connections admin is one page per account (tabs rights, channels, people,
+folders, signature, history) with one write per fact. Removed: the route `POST /connections/{id}/level`, the shared
+settings fields of `POST /connections/{id}/settings`, `AgentConnection::$isDefaultForItsCapabilities` with its column,
+the host seam `resolveSharedCapabilities()` and the older web connection components. A host adopts it with the steps
+at the end of this entry.
+
+- **BREAKING: `POST /connections/{id}/level` is removed** (404). A cell write is `POST /connections/{id}/placeLevel`
+  with the place `owner`; the request DTO `AdminAgentConnectionLevelPostRequestDto` is deleted.
+- **BREAKING: `POST /connections/{id}/settings` takes `displayName` and `paused` only** (pause for every provider).
+  `visibility`, `targetAgentSpaceId`, `sharedCapabilities`, `scopeBoundaries` and `isDefaultForItsCapabilities` are
+  no longer read: sharing is `POST …/release` or `…/placeLevel`, reading limits `POST …/readBoundary`, the standard
+  account `POST …/main`. **BREAKING: the controller seam `resolveSharedCapabilities()` no longer exists**; a host
+  override of it is dead code and can go.
+- **BREAKING: the standard account of the owner's own conversations is a mark per capability on the owner's
+  permission row** (`AgentConnectionPermission::$isMain`, column `AgentConnectionPermissions.isMain`).
+  `AgentConnection::$isDefaultForItsCapabilities` is removed. `POST /connections/{id}/main` takes `agentSpaceId` null
+  for the owner's own conversations (`AgentConnectionMainMark::$agentSpaceId` nullable); `GET /connections/choice`
+  takes `ownPlace=1` and answers `placeKey` with a nullable `agentSpaceId`. The MCP summary's `isDefault` and the
+  connection picker's default come from the owner's standard account per capability. Data step
+  `app:agent:connections:redesign-data-step` (below).
+- `POST /connections/purposes/confirm` (new): confirms what several older accounts are for; stores the purpose only,
+  never a level, one PURPOSE history entry without a `fromValue` (not revertible); one refusal stores nothing
+  (`AgentConnectionPermissionSettingsService::confirmPurpose()`, `requirePurposeConfirmable()`).
+- Every profile row names its picker steps (`AgentConnectionPermissionRow::$steps`, `AgentConnectionPermission::LEVEL_STEPS`,
+  `stepsOfCapability()`, `stepOfLevel()`); the owner's cell carries `isMain`.
+- `GET /connections/{id}/actions` (new): the action log of an account, paged (`limit` 1–200, `offset`, `totalCount`).
+- A folder (drive root) has its own FILES step per team: a `FOLDER_LEVEL` line in the release of that space
+  (`AgentConnectionScopeBoundary::KIND_FOLDER_LEVEL`, `POST /driveRoots/{id}/teamLevel`), kept when the release is
+  replaced, never taken from a request; it only lowers. The drive answers carry `placeLevels` per root (the owner and
+  each team, `AgentConnectionDriveRootPlaceLevel`). No data step: a folder without a line works as before.
+- The links the package builds (refusal, owner request, proposal, chat messages) open the account page
+  `<settingsPagePath>/<id>/rights?capability=…&place=…[&cell=edit][&refusal=<id>]`
+  (`AgentConnectionsConfiguration::buildConnectionPageUrl()`, `CONNECTION_PAGE_TAB_*`); a refusal link names its
+  REFUSED history entry (`AgentConnectionOperation::$refusalChangeId`).
+- `app:agent:connections:sweep` ends sign-ins abandoned for a day (`AgentConnectionsService::endAbandonedSignIns()`:
+  deleted when nothing references them, else REVOKED); `GET /connections` no longer lists IN_PROGRESS rows.
+- **BREAKING (web, `@mgamadeus/ddd-agents/admin`):** the account page and the new list are package components
+  (`AgentConnectionAccountScreen`, `AgentConnectionsScreen` now from the list screen with `AgentConnectionsHostProps`
+  and the host's `hrefOf`, `buildAgentConnectionsHrefs`, `agentConnectionsRedirectOf`, `AGENT_CONNECTION_ACCOUNT_TABS`,
+  `AGENT_CONNECTIONS_LIST_TABS`). Removed exports: `AgentConnectionsPanel` (`AgentConnectionsPanelParts`,
+  `AgentConnectionsPanelProps`, `AGENT_CONNECTIONS_URL_KEYS`), `AgentConnectionApproverDialog`,
+  `AgentConnectionCardPermissions`, `AgentConnectionCompareCheckbox`, `AgentConnectionCompareSelection`,
+  `AgentConnectionLevelArg`, `AgentConnectionPermissionCeilings`, `AgentConnectionPermissionCellEditor`
+  (`AgentConnectionPermissionCellEdit`), `AgentConnectionPermissionChoice`, `AgentConnectionPermissionExplainer`,
+  `AgentConnectionPermissionGroupHeading`, `AgentConnectionPermissionPresets`, `AgentConnectionPermissionProfileView`,
+  `AgentConnectionPermissionRuleStrip`, `AgentConnectionPermissionsActions`, `AgentConnectionPermissionsComparison`,
+  `AgentConnectionRecentlyStopped` (with their props types). The Slack bot's channels and people are tabs of its
+  account; its conversations stay on the Slack screen.
+
+**Host steps (in this order):**
+
+1. Additive DDL: `AgentConnectionPermissions.isMain` (boolean, default false, with its index), e.g. the schema diff of
+   the tables `AgentConnectionPermissions` and `AgentConnections` without drops.
+2. Data step: `app:agent:connections:redesign-data-step` (a dry run lists what would move), then `--apply`. Each
+   connection that carried `isDefaultForItsCapabilities` becomes the owner's standard account for every capability
+   above OFF; a capability where the owner already has another standard account is skipped and listed. Idempotent;
+   no level, release or access changes; without the old column it reports nothing to move.
+3. Deploy the code; then `app:mcp:clear-cache --onlyPackageCaches`.
+4. Drop DDL: the schema diff with drops removes `AgentConnections.isDefaultForItsCapabilities` and its index.
+5. Page route `<settingsPagePath>/[connectionId]/[[...tab]]` rendering `AgentConnectionAccountScreen` (tabs `rights`,
+   `channels`, `people`, `folders`, `signature`, `history`; query `capability`, `place`, `needed`, `cell=edit`,
+   `refusal`, `channel`, `folder`, `reconnect=1`) and the list at `<settingsPagePath>` (`?tab=standard`,
+   `?tab=history`); the host passes `hrefOf` / navigation.
+6. Redirects of the older query links on the list page (they stay in chat history and chat messages):
+   `?profile=<id>` → `/<id>`; `?levels=<id>&capability=&level=` → `/<id>?capability=…&place=owner&cell=edit&needed=…`;
+   `?connection=<id>&driveRoot=<rootId>` → `/<id>/folders?folder=<rootId>`; `?slack=<id>` → `/<id>/channels`;
+   `?connection=<id>&reconnect=1` → `/<id>/rights?reconnect=1`; the OAuth return `?connected=<id>` → `/<id>/rights`
+   (`agentConnectionsRedirectOf()` computes them).
+7. Text keys: the new web keys of `web/src/i18n-keys.json` (account page, list, pickers); the six level names ending in
+   "… with approval" read as "asks first" in the new screens: retranslate these six in every language.
+8. A host screen that embedded the removed connections panel links to the account pages instead.
+
 ## 1.1.9
 
 - **Fixed (security of the budget cap): a cron that does not fire every day passed the firings-per-day cap on the

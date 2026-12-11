@@ -15,12 +15,12 @@ use DDD\Domain\Base\Entities\ObjectSet;
  */
 class AgentConnectionMainMarks extends ObjectSet
 {
-    /** @return int[] the spaces in which the connection is the main one of `$capability` */
+    /** @return int[] the spaces in which the connection is the main one of `$capability` (the owner's place left out) */
     public function getAgentSpaceIdsOfCapability(string $capability): array
     {
         $agentSpaceIds = [];
         foreach ($this->getElements() as $agentConnectionMainMark) {
-            if ($agentConnectionMainMark->capability === $capability) {
+            if ($agentConnectionMainMark->capability === $capability && $agentConnectionMainMark->agentSpaceId !== null) {
                 $agentSpaceIds[] = $agentConnectionMainMark->agentSpaceId;
             }
         }

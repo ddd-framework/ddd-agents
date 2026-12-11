@@ -47,7 +47,7 @@ class AgentConnectionPermissionRefusalWidgetTest extends UnitTestCase
         self::assertSame(40, $refusalWidget->findAgentConnectionId());
         self::assertSame('SEND_WITH_APPROVAL', $refusalWidget->releaseLevel);
         self::assertSame('OFF', $refusalWidget->findReleaseLevelBefore());
-        self::assertStringContainsString('profile=12', (string)$refusalWidget->permissionLink);
+        self::assertStringContainsString('/12/rights?', (string)$refusalWidget->permissionLink);
         self::assertStringContainsString('place=space-7', (string)$refusalWidget->permissionLink);
         $fields = WidgetBlocks::fromMarkdown($refusalWidget->buildWidgetBlock())->findFirstBlockOfTypes(ConnectionPermissionRefusalConversationWidget::WIDGET_TYPE)?->getFieldsAsArray() ?? [];
         self::assertSame(['CONNECTION_LEVEL', 'RELEASE', 'APPLICATION_CEILING'], array_column($fields['limits'], 'kind'));

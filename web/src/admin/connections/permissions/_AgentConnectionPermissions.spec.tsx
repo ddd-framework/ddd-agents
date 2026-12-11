@@ -8,8 +8,9 @@ import { AgentConnectionsProvider } from "../agent-connections-context";
 import type { AgentConnectionPermissionProfile } from "../agent-connections-types";
 import type { AgentConnectionPermissionsLocation } from "./agent-connection-permissions-values";
 import { AgentConnectionPermissionHistory } from "./AgentConnectionPermissionHistory";
-import { AgentConnectionPermissionProfileView } from "./AgentConnectionPermissionProfileView";
-import { AgentConnectionsPanel } from "../AgentConnectionsPanel";
+import { AgentConnectionAccountScreen } from "../account/AgentConnectionAccountScreen";
+import { AgentConnectionsScreen } from "../account/AgentConnectionsListScreen";
+import { buildAgentConnectionsHrefs } from "../account/agent-connection-account-values";
 import { AgentConnectionPurposeDialog } from "./AgentConnectionPurposeDialog";
 import { PermissionsNavigationProvider } from "./permissions-navigation";
 
@@ -82,115 +83,104 @@ const renderWith = (
     </TooltipProvider>,
   );
 
-describe("the permission profile", () => {
-  it("shows what the connection is for, the places, the three limits and the matrix with the owner's per-request path", async () => {
-    renderWith({ permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }) }, <AgentConnectionPermissionProfileView connectionId={12} cell={null} />);
+const LIST_CONNECTIONS = [
+  { connectionId: 12, name: "Work mail", provider: "GOOGLE", externalAddress: "anna@example.com", ownership: "ACCOUNT_GRANTED", ownerAccountId: 7, visibility: "OWNER_ONLY", status: "CONNECTED", levels: "MAIL=SEND_WITH_APPROVAL (send with approval)" },
+] as const;
 
-    const view = await screen.findByTestId("agent-connection-permission-profile");
-    expect(screen.getByTestId("permission-profile-sentence").textContent).toBe("Mail: Send with approval. Only for you.");
-    expect(screen.getByTestId("permission-rule-strip").querySelectorAll("li")).toHaveLength(4);
-    const matrix = screen.getByTestId("permission-matrix");
-    expect(within(matrix).getAllByRole("columnheader").map((header) => header.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("Only me"), expect.stringContaining("Sales")]));
-    expect(within(matrix).getByTestId("cell-owner-request").textContent).toContain("on your request");
+const renderAccount = (data: StaticAgentConnectionsData, search = "") =>
+  render(
+    <TooltipProvider>
+      <ConfirmContext.Provider value={() => Promise.resolve(true)}>
+        <AgentConnectionAccountScreen
+          api={createStaticAgentConnectionsApi({ list: () => ({ connections: [...LIST_CONNECTIONS], connectableProviders: ["GOOGLE"], mayManageSystemConnections: false, shareableAgentSpaceIds: [5] }), ...data })}
+          accountId={7}
+          texts={{ agentName: AGENT_NAME }}
+          connectionId={12}
+          tab="rights"
+          search={new URLSearchParams(search)}
+          hrefs={buildAgentConnectionsHrefs("/agent/connections")}
+          onNavigate={() => undefined}
+        />
+      </ConfirmContext.Provider>
+    </TooltipProvider>,
+  );
+
+describe("the account's rights", () => {
+  it("asks the three questions: whose, what per capability, for whom with one row per team and the owner's request", async () => {
+    renderAccount({ permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }) });
+    const whose = await screen.findByTestId("agent-connection-question-whose");
+    expect(within(whose).getByText("Yours")).toBeTruthy();
+    const mail = document.querySelector<HTMLElement>('[data-testid="agent-connection-capability-row"][data-capability="MAIL"]')!;
+    expect(within(mail).getByTestId("agent-connection-step-picker").getAttribute("data-level")).toBe("SEND_WITH_APPROVAL");
+    const whom = within(screen.getByTestId("agent-connection-question-whom"));
+    expect(whom.getByText("In your own conversations")).toBeTruthy();
+    const sales = within(document.querySelector<HTMLElement>('[data-testid="agent-connection-team-row"][data-place="space-5"]')!);
+    expect(sales.getByText("Sales")).toBeTruthy();
+    expect(sales.getByRole("switch").getAttribute("aria-checked")).toBe("false");
     expect(screen.getByTestId("agent-connection-owner-request")).toBeTruthy();
-    // the host's agent name, never a fixed one
-    expect(view.textContent).toContain(AGENT_NAME);
+    expect(screen.getByTestId("agent-connection-box")).toBeTruthy();
   });
 
-  it("opens the explainer of the linked cell: the three limits, the one that stops, and the ways out", async () => {
-    const explainPermission = vi.fn(() => ({
-      explanation: {
-        agentConnectionId: 12,
-        connectionLabel: "Work mail",
-        capability: "MAIL",
-        placeKey: "space-5",
-        placeLabel: "Sales",
-        neededLevel: "SEND_WITH_APPROVAL",
-        effectiveLevel: "OFF",
-        stoppingLimitKind: "RELEASE",
-        limits: {
-          elements: [
-            { kind: "CONNECTION_LEVEL", level: "SEND_WITH_APPROVAL", isEnough: true },
-            { kind: "RELEASE", level: "OFF", isEnough: false, reasonKind: "NOT_RELEASED" },
-            { kind: "APPLICATION_CEILING", level: "SEND_BY_RULE", isEnough: true },
-          ],
-        },
-        isViewerAbleToChange: true,
-        changeableByLabel: "Anna",
-        waysOut: { elements: [{ kind: "RELEASE_HERE", level: "SEND_WITH_APPROVAL" }, { kind: "OWNER_REQUEST" }] },
+  it("tells a viewer who cannot change the account whose it is, with every control off", async () => {
+    const colleagues = { ...profile, mayChange: false, isViewerOwner: false, ownerLabel: "Jana" };
+    renderAccount({ permissions: () => ({ profiles: { elements: [colleagues] } }), permissionProfile: () => ({ profile: colleagues }) });
+    const notice = await screen.findByTestId("agent-connection-view-only");
+    expect(notice.textContent).toContain("This account belongs to Jana");
+    const mail = document.querySelector<HTMLElement>('[data-testid="agent-connection-capability-row"][data-capability="MAIL"]')!;
+    expect((within(mail).getByTestId("agent-connection-step-picker") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shares the account with a team: every capability follows the account there", async () => {
+    const setPlaceLevel = vi.fn(() => ({}));
+    renderAccount({ permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }), setPlaceLevel });
+    const sales = await waitFor(() => document.querySelector<HTMLElement>('[data-testid="agent-connection-team-row"][data-place="space-5"]')!);
+    fireEvent.click(within(sales).getByRole("switch"));
+    await waitFor(() => expect(setPlaceLevel).toHaveBeenCalledWith({ connectionId: 12, placeKey: "space-5", capability: "MAIL", level: "FOLLOWS_CONNECTION" }));
+  });
+
+  it("names what ends before a lowering and applies it only on “Lower”", async () => {
+    const setPlaceLevel = vi.fn(() => ({}));
+    const placeLevelPreview = vi.fn(() => ({ preview: { lines: { elements: [] }, lapsingApprovals: { elements: [{ summary: "Mail to Ben" }] }, stoppingSchedules: { elements: [] } } }));
+    renderAccount({ permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }), setPlaceLevel, placeLevelPreview } as StaticAgentConnectionsData);
+    const mail = await waitFor(() => document.querySelector<HTMLElement>('[data-testid="agent-connection-capability-row"][data-capability="MAIL"]')!);
+    fireEvent.click(within(mail).getByTestId("agent-connection-step-picker"));
+    const options = await screen.findByTestId("agent-connection-step-options");
+    fireEvent.click(within(options.querySelector<HTMLElement>('[data-step="READ"]')!).getByRole("button"));
+    const lowering = await screen.findByTestId("agent-connection-lowering");
+    await waitFor(() => expect(lowering.textContent).toContain("Mail to Ben"));
+    expect(setPlaceLevel).not.toHaveBeenCalled();
+    fireEvent.click(within(lowering).getByRole("button", { name: "Lower" }));
+    await waitFor(() => expect(setPlaceLevel).toHaveBeenCalledWith({ connectionId: 12, placeKey: "owner", capability: "MAIL", level: "READ" }));
+  });
+
+  it("opens the notice of a refusal link with the fix that shares the capability with the team", async () => {
+    renderAccount(
+      {
+        permissions: () => ({ profiles: { elements: [profile] } }),
+        permissionProfile: () => ({ profile }),
+        explainPermission: () => ({ explanation: { neededLevel: "SEND_WITH_APPROVAL", stoppingLimitKind: "RELEASE", placeLabel: "Sales", isViewerAbleToChange: true, waysOut: { elements: [{ kind: "RELEASE" }, { kind: "OWNER_REQUEST" }] } } }),
+        permissionChanges: () => ({ changes: { elements: [] } }),
       },
-    }));
-    renderWith(
-      { permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }), explainPermission },
-      <AgentConnectionPermissionProfileView connectionId={12} cell={{ capability: "MAIL", placeKey: "space-5", neededLevel: "SEND_WITH_APPROVAL" }} />,
+      "capability=MAIL&place=space-5&needed=SEND_WITH_APPROVAL",
     );
-
-    const explainer = await screen.findByTestId("agent-connection-permission-explainer");
-    expect(explainPermission).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 12, capability: "MAIL", placeKey: "space-5", neededLevel: "SEND_WITH_APPROVAL" }));
-    expect([...explainer.querySelectorAll("[data-limit-kind]")].map((limit) => limit.getAttribute("data-limit-kind"))).toEqual(["CONNECTION_LEVEL", "RELEASE", "APPLICATION_CEILING"]);
-    expect([...explainer.querySelectorAll("[data-stops]")].map((limit) => limit.getAttribute("data-limit-kind"))).toEqual(["RELEASE"]);
-    expect([...explainer.querySelectorAll("[data-way-out]")].map((wayOut) => wayOut.getAttribute("data-way-out"))).toEqual(["RELEASE_HERE", "OWNER_REQUEST"]);
+    const notice = within(await screen.findByTestId("agent-connection-why-notice"));
+    expect(notice.getByText("Mail is not shared with Sales.")).toBeTruthy();
+    expect(notice.getByRole("button", { name: "Share Mail with Sales …" })).toBeTruthy();
+    expect(notice.getByText("Just this once:")).toBeTruthy();
   });
 
-  it("adds a space from “Where the agent may use it” through the panel's sharing dialog, only where the person may change it", async () => {
-    const addSpace = vi.fn();
-    renderWith({ permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }) }, <AgentConnectionPermissionProfileView connectionId={12} cell={null} />, undefined, undefined, addSpace);
-
-    fireEvent.click(await screen.findByTestId("permission-profile-add-space"));
-    expect(addSpace).toHaveBeenCalledWith(12);
-  });
-
-  it("offers no “Add space” where the panel has no sharing dialog", async () => {
-    renderWith({ permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }) }, <AgentConnectionPermissionProfileView connectionId={12} cell={null} />);
-
-    await screen.findByTestId("agent-connection-permission-profile");
-    expect(screen.queryByTestId("permission-profile-add-space")).toBeNull();
-  });
-
-  it("opens the cell's editor from the link of a direct message card (“View in the admin”), and drops the link's cell", async () => {
-    const navigate = vi.fn();
-    renderWith(
-      { permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }) },
-      <AgentConnectionPermissionProfileView connectionId={12} cell={{ capability: "MAIL", placeKey: "space-5", neededLevel: null, opensEditor: true }} />,
-      navigate,
-    );
-
-    expect(await screen.findByTestId("agent-connection-cell-editor")).toBeTruthy();
-    expect(navigate).toHaveBeenCalledWith({ view: "profile", connectionId: 12, cell: null });
-  });
-
-  it("opens the linked editor once under a navigation that is a new object on every render, and never the explainer", async () => {
-    let renders = 0;
-    const LiveProfile = () => {
-      const [cell, setCell] = useState<AgentConnectionPermissionsLocation["cell"] | null>({ capability: "MAIL", placeKey: "space-5", neededLevel: null, opensEditor: true });
-      renders++;
-      return (
-        <PermissionsNavigationProvider navigation={{ location: null, navigate: (location) => setCell(location?.cell ?? null) }}>
-          <AgentConnectionPermissionProfileView connectionId={12} cell={cell} />
-        </PermissionsNavigationProvider>
-      );
-    };
-    renderWith({ permissions: () => ({ profiles: { elements: [profile] } }), permissionProfile: () => ({ profile }) }, <LiveProfile />);
-
-    expect(await screen.findByTestId("agent-connection-cell-editor")).toBeTruthy();
-    const rendersAfterOpening = renders;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(renders).toBe(rendersAfterOpening);
-    expect(screen.queryByText("Why may Ava not do this here?")).toBeNull();
-  });
-
-  it("keeps the explainer for a person who may not change the linked cell", async () => {
-    const navigate = vi.fn();
-    const readOnlyProfile: AgentConnectionPermissionProfile = { ...profile, mayChange: false };
-    renderWith(
-      { permissions: () => ({ profiles: { elements: [readOnlyProfile] } }), permissionProfile: () => ({ profile: readOnlyProfile }) },
-      <AgentConnectionPermissionProfileView connectionId={12} cell={{ capability: "MAIL", placeKey: "space-5", neededLevel: null, opensEditor: true }} />,
-      navigate,
-    );
-
-    await screen.findByTestId("agent-connection-permission-profile");
-    expect(screen.queryByTestId("agent-connection-cell-editor")).toBeNull();
-    expect(navigate).not.toHaveBeenCalled();
+  it("asks question 1 of a new account first: three answers, the starting values, nothing else yet", async () => {
+    const fresh = { ...profile, purpose: null, isPurposeConfirmed: false };
+    const setPurpose = vi.fn(() => ({}));
+    const purposePreview = vi.fn(() => ({ preview: { lines: { elements: [{ lineKey: "LEVEL:MAIL:", field: "LEVEL", capability: "MAIL", fromValue: "READ", toValue: "SEND_WITH_APPROVAL", isRaise: true }] } } }));
+    renderAccount({ permissions: () => ({ profiles: { elements: [fresh] } }), permissionProfile: () => ({ profile: fresh }), purposePreview, setPurpose } as StaticAgentConnectionsData);
+    const setup = await screen.findByTestId("agent-connection-purpose-setup");
+    expect(setup.querySelectorAll("[data-purpose]")).toHaveLength(3);
+    expect(screen.queryByTestId("agent-connection-question-what")).toBeNull();
+    fireEvent.click(setup.querySelector('[data-purpose="PERSONAL"]') as HTMLElement);
+    await waitFor(() => expect(setup.textContent).toContain("Mail: Send with approval"));
+    fireEvent.click(within(setup).getByRole("button", { name: "Take it like this" }));
+    await waitFor(() => expect(setPurpose).toHaveBeenCalledWith({ connectionId: 12, purpose: "PERSONAL", acceptedLineKeys: ["LEVEL:MAIL:"] }));
   });
 });
 
@@ -280,36 +270,50 @@ describe("the history", () => {
   });
 });
 
-describe("the list with the permissions", () => {
-  it("groups the tiles by purpose, shows each one's purpose and opens its profile in place of the list", async () => {
-    const onPermissionsLocationChange = vi.fn();
-    const unsorted: AgentConnectionPermissionProfile = { ...profile, agentConnectionId: 13, label: "Old mail", purpose: null, isPurposeConfirmed: false };
+describe("the list of accounts", () => {
+  it("shows the accounts as tiles leading to their pages, never one still signing in, the disconnected ones closed", async () => {
     render(
       <TooltipProvider>
-        <AgentConnectionsPanel
+        <AgentConnectionsScreen
           accountId={7}
           texts={{ agentName: AGENT_NAME }}
-          onPermissionsLocationChange={onPermissionsLocationChange}
+          hrefs={buildAgentConnectionsHrefs("/agent/connections")}
+          onNavigate={() => undefined}
           api={createStaticAgentConnectionsApi({
             list: () => ({
               connections: [
                 { connectionId: 12, name: "Work mail", provider: "GOOGLE", ownership: "ACCOUNT_GRANTED", ownerAccountId: 7, visibility: "OWNER_ONLY", status: "CONNECTED", levels: "MAIL=SEND_WITH_APPROVAL (send with approval)" },
-                { connectionId: 13, name: "Old mail", provider: "GOOGLE", ownership: "ACCOUNT_GRANTED", ownerAccountId: 7, visibility: "OWNER_ONLY", status: "CONNECTED", levels: "MAIL=READ (read)" },
+                { connectionId: 14, name: "Half way", provider: "GOOGLE", ownership: "ACCOUNT_GRANTED", ownerAccountId: 7, visibility: "OWNER_ONLY", status: "IN_PROGRESS", levels: "" },
+                { connectionId: 15, name: "Gone", provider: "GOOGLE", ownership: "ACCOUNT_GRANTED", ownerAccountId: 7, visibility: "OWNER_ONLY", status: "REVOKED", levels: "MAIL=READ (read)" },
               ],
             }),
-            permissions: () => ({ profiles: { elements: [profile, unsorted] } }),
-            permissionProfile: () => ({ profile }),
+            permissions: () => ({ profiles: { elements: [profile] } }),
           })}
         />
       </TooltipProvider>,
     );
+    const tiles = within(await screen.findByTestId("agent-connections-tiles"));
+    expect(tiles.getByText("Work mail").closest("a")?.getAttribute("href")).toBe("/agent/connections/12");
+    expect(screen.queryByText("Half way")).toBeNull();
+    expect(within(screen.getByTestId("agent-connections-closed")).getByText("Gone")).toBeTruthy();
+  });
 
-    const grouped = await screen.findByTestId("agent-connections-grouped");
-    expect([...grouped.querySelectorAll("[data-permission-group]")].map((heading) => heading.getAttribute("data-permission-group"))).toEqual(["UNSORTED", "PERSONAL"]);
-    expect(screen.getAllByTestId("agent-connection-card-permissions")).toHaveLength(2);
-    fireEvent.click(within(document.querySelector('[data-connection-id="12"]') as HTMLElement).getByTestId("agent-connection-open-profile"));
-    expect(onPermissionsLocationChange).toHaveBeenCalledWith({ view: "profile", connectionId: 12, cell: null });
-    expect(await screen.findByTestId("agent-connection-permission-profile")).toBeTruthy();
-    expect(screen.queryByTestId("agent-connections-grouped")).toBeNull();
+  it("confirms the purposes of accounts from before in one step, without a level change", async () => {
+    const confirmPurposes = vi.fn(() => ({ connections: [], connectableProviders: [], mayManageSystemConnections: false, shareableAgentSpaceIds: [] }));
+    const old = { ...profile, isPurposeConfirmed: false };
+    render(
+      <TooltipProvider>
+        <AgentConnectionsScreen
+          accountId={7}
+          texts={{ agentName: AGENT_NAME }}
+          hrefs={buildAgentConnectionsHrefs("/agent/connections")}
+          onNavigate={() => undefined}
+          api={createStaticAgentConnectionsApi({ list: () => ({ connections: [...LIST_CONNECTIONS] }), permissions: () => ({ profiles: { elements: [old] } }), confirmPurposes })}
+        />
+      </TooltipProvider>,
+    );
+    const notice = within(await screen.findByTestId("agent-connection-purpose-confirm"));
+    fireEvent.click(notice.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(confirmPurposes).toHaveBeenCalledWith({ confirmations: [{ connectionId: 12, purpose: "PERSONAL" }] }));
   });
 });

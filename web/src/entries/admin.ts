@@ -827,7 +827,6 @@ export type {
   AgentConnectionIdArg,
   AgentConnectionImapArg,
   AgentConnectionLevel,
-  AgentConnectionLevelArg,
   AgentConnectionLevelRequest,
   AgentConnectionMainArg,
   AgentConnectionMainMark,
@@ -1051,7 +1050,7 @@ export {
   isAgentConnectionSlackBot,
   isAgentConnectionSlackChannelPickable,
 } from "../admin/connections/agent-connection-slack";
-export { AgentConnectionChannelsSummary } from "../admin/connections/AgentConnectionCard";
+export { AgentConnectionChannelsSummary } from "../admin/connections/AgentConnectionChannelsSummary";
 export { AgentConnectionSlackAccountsTab, type AgentConnectionSlackAccountsTabProps } from "../admin/connections/AgentConnectionSlackAccountsTab";
 export { AgentConnectionSlackChannelDrawer, type AgentConnectionSlackChannelDrawerProps, AgentConnectionSlackInviteHint } from "../admin/connections/AgentConnectionSlackChannelDrawer";
 export { AgentConnectionSlackChannelsTab, type AgentConnectionSlackChannelsTabProps, AgentConnectionSlackWorkspaceNotice } from "../admin/connections/AgentConnectionSlackChannelsTab";
@@ -1115,8 +1114,29 @@ export {
   findAgentSlackConnection,
   readAgentSlackPageLocation,
 } from "../admin/connections/AgentSlackScreen";
-export { AGENT_CONNECTIONS_URL_KEYS, AgentConnectionsPanel, type AgentConnectionsPanelParts, type AgentConnectionsPanelProps } from "../admin/connections/AgentConnectionsPanel";
-export { AgentConnectionsScreen, type AgentConnectionsScreenProps } from "../admin/connections/AgentConnectionsScreen";
+export { AgentConnectionsScreen, type AgentConnectionsScreenProps } from "../admin/connections/account/AgentConnectionsListScreen";
+export { type AgentConnectionAccountLabel, AgentConnectionAccountScreen, type AgentConnectionAccountScreenProps } from "../admin/connections/account/AgentConnectionAccountScreen";
+export type { AgentConnectionsHostProps } from "../admin/connections/account/AgentConnectionsRoot";
+export {
+  AGENT_CONNECTION_ACCOUNT_LINK_PARAMETERS,
+  AGENT_CONNECTION_ACCOUNT_TABS,
+  AGENT_CONNECTIONS_LIST_TAB_PARAMETER,
+  AGENT_CONNECTIONS_LIST_TABS,
+  type AgentConnectionAccountNotice,
+  type AgentConnectionAccountTab,
+  type AgentConnectionsHrefs,
+  type AgentConnectionsListTab,
+  type AgentConnectionsRedirect,
+  agentConnectionAccountTabOf,
+  agentConnectionAccountTabsOf,
+  agentConnectionHrefOfPermissionsLocation,
+  agentConnectionsRedirectOf,
+  agentConnectionStepsOf,
+  buildAgentConnectionsHrefs,
+  isAgentConnectionAccountTab,
+  isAgentConnectionsListTab,
+  readAgentConnectionAccountNotice,
+} from "../admin/connections/account/agent-connection-account-values";
 // the permissions of the connections (purpose, places, profile, explainer, history, ceilings; since the permissions release)
 export {
   AGENT_CONNECTION_APPROVER_RULES,
@@ -1197,26 +1217,9 @@ export {
   agentConnectionCellLimitToneOf,
   agentConnectionPermissionGroupTitleContextOf,
 } from "../admin/connections/permissions/agent-connection-permissions-format";
-export { AgentConnectionApproverDialog, type AgentConnectionApproverDialogProps } from "../admin/connections/permissions/AgentConnectionApproverDialog";
 export { AgentConnectionOwnerRequestRulesDialog, AgentConnectionOwnerRequestSwitch } from "../admin/connections/permissions/AgentConnectionOwnerRequest";
-export { type AgentConnectionPermissionCellEdit, AgentConnectionPermissionCellEditor, type AgentConnectionPermissionCellEditorProps } from "../admin/connections/permissions/AgentConnectionPermissionCellEditor";
-export { AgentConnectionPermissionCeilings } from "../admin/connections/permissions/AgentConnectionPermissionCeilings";
-export { AgentConnectionPermissionExplainer, type AgentConnectionPermissionExplainerProps } from "../admin/connections/permissions/AgentConnectionPermissionExplainer";
 export { AGENT_CONNECTION_HISTORY_DEFAULT_RANGE, AGENT_CONNECTION_HISTORY_PAGE_SIZE, AgentConnectionPermissionHistory } from "../admin/connections/permissions/AgentConnectionPermissionHistory";
-export { AgentConnectionPermissionChoice } from "../admin/connections/permissions/AgentConnectionPermissionChoice";
-export { AgentConnectionPermissionPresets } from "../admin/connections/permissions/AgentConnectionPermissionPresets";
 export { AgentConnectionReadBoundaryEditor, type AgentConnectionReadBoundaryEditorProps } from "../admin/connections/permissions/AgentConnectionReadBoundaryEditor";
-export { AgentConnectionPermissionProfileView, type AgentConnectionPermissionProfileViewProps, AgentConnectionPermissionRuleStrip } from "../admin/connections/permissions/AgentConnectionPermissionProfileView";
-export { AgentConnectionPermissionsComparison } from "../admin/connections/permissions/AgentConnectionPermissionsComparison";
-export {
-  AgentConnectionCardPermissions,
-  type AgentConnectionCardPermissionsProps,
-  AgentConnectionCompareCheckbox,
-  type AgentConnectionCompareSelection,
-  AgentConnectionPermissionGroupHeading,
-  AgentConnectionPermissionsActions,
-  AgentConnectionRecentlyStopped,
-} from "../admin/connections/permissions/AgentConnectionPermissionsList";
 export { AgentConnectionChangeConsequences, AgentConnectionPurposeDialog, type AgentConnectionPurposeDialogProps } from "../admin/connections/permissions/AgentConnectionPurposeDialog";
 export { type AgentConnectionPermissionsNavigation, PermissionsNavigationProvider as AgentConnectionPermissionsNavigationProvider, usePermissionsNavigation as useAgentConnectionPermissionsNavigation } from "../admin/connections/permissions/permissions-navigation";
 export { hasAgentConnectionPermissionsApi } from "../admin/connections/permissions/use-permissions-api";

@@ -269,6 +269,75 @@ class AgentConnectionDrivePlaceLevelsService extends Service
     }
 
     /**
+     * The FILES level the team of the operation's space has in the folders the step touches: the strictest folder step
+     * ({@see \DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary::KIND_FOLDER_LEVEL}) of the
+     * connection's release to that space among the active roots that contain the step's item or its target folder.
+     * Null when the step does not run through a release (the owner's own reach, an owner request), when the release has
+     * no folder step (nothing is read at the provider then), or when no root with a step contains the item.
+     *
+     * @throws AgentConnectionRefusedException the provider refuses to read the item or the folder
+     */
+    public function findTeamFolderLevelOfOperation(AgentConnectionOperation $agentConnectionOperation, DriveAgentConnectionAdapter $driveAdapter): ?string
+    {
+        $agentSpaceId = $agentConnectionOperation->getReach()->agentSpaceId;
+        if ($agentSpaceId === null || $agentConnectionOperation->accessKind !== AgentConnectionAccess::KIND_RELEASE) {
+            return null;
+        }
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $folderLevelsByRootId = $this->findTeamFolderLevelsOfSpace($agentConnection, (int)$agentSpaceId);
+        if ($folderLevelsByRootId === []) {
+            return null;
+        }
+        $touchedItemIds = [];
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        foreach ([$stepArguments->itemId, $stepArguments->parentFolderId] as $namedItemId) {
+            if ($namedItemId !== null && trim($namedItemId) !== '') {
+                $touchedItemIds = [...$touchedItemIds, ...$this->getDriveScopeService()->findItemAndAncestorIds($driveAdapter, $namedItemId)];
+            }
+        }
+        if ($touchedItemIds === []) {
+            return null;
+        }
+        $teamFolderLevel = null;
+        foreach ($this->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
+            $folderLevel = $folderLevelsByRootId[(int)($agentConnectionDriveRoot->id ?? 0)] ?? null;
+            if ($folderLevel === null || !$agentConnectionDriveRoot->isActive()
+                || array_intersect($this->findItemIdsOfRoot($agentConnection, $agentConnectionDriveRoot), $touchedItemIds) === []) {
+                continue;
+            }
+            // a stored value no level knows counts as READ (fail closed)
+            $folderLevel = in_array($folderLevel, AgentConnectionPermission::LEVELS, true) ? $folderLevel : AgentConnectionPermission::LEVEL_READ;
+            $teamFolderLevel = $teamFolderLevel === null ? $folderLevel : AgentConnectionPermission::lowerLevel($teamFolderLevel, $folderLevel);
+        }
+        return $teamFolderLevel;
+    }
+
+    /**
+     * The folder steps of the connection's active release to the space, by root id ({@see
+     * \DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries::findFolderLevel()})
+     *
+     * @return array<int, string>
+     */
+    public function findTeamFolderLevelsOfSpace(AgentConnection $agentConnection, int $agentSpaceId): array
+    {
+        $folderLevelsByRootId = [];
+        foreach ($this->getAgentConnectionsService()->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ((int)$agentConnectionRelease->agentSpaceId !== $agentSpaceId) {
+                continue;
+            }
+            foreach (($agentConnectionRelease->scopeBoundaries ?? null)?->getElements() ?? [] as $scopeBoundary) {
+                if ($scopeBoundary->isFolderLevelLine() && $scopeBoundary->level !== null && ctype_digit($scopeBoundary->value)) {
+                    $rootId = (int)$scopeBoundary->value;
+                    $folderLevelsByRootId[$rootId] = isset($folderLevelsByRootId[$rootId])
+                        ? AgentConnectionPermission::lowerLevel($folderLevelsByRootId[$rootId], $scopeBoundary->level)
+                        : $scopeBoundary->level;
+                }
+            }
+        }
+        return $folderLevelsByRootId;
+    }
+
+    /**
      * The provider ids a root stands for: its item, or for a rule root what the rule resolves to now (cached by the
      * rules service; a provider failure resolves to nothing)
      *

@@ -27,6 +27,14 @@ class AgentConnectionsConfiguration extends ValueObject
     /** @var string The environment variable of the public base URL, when the config names none (a platform value) */
     public const string DEFAULT_PUBLIC_BASE_URL_ENVIRONMENT_VARIABLE = 'APP_PUBLIC_URL';
 
+    /** @var string The tabs of an account's page ({@see buildConnectionPageUrl()}) */
+    public const string CONNECTION_PAGE_TAB_RIGHTS = 'rights';
+    public const string CONNECTION_PAGE_TAB_CHANNELS = 'channels';
+    public const string CONNECTION_PAGE_TAB_PEOPLE = 'people';
+    public const string CONNECTION_PAGE_TAB_FOLDERS = 'folders';
+    public const string CONNECTION_PAGE_TAB_SIGNATURE = 'signature';
+    public const string CONNECTION_PAGE_TAB_HISTORY = 'history';
+
     /** @var array<string, mixed> The raw configuration */
     protected array $configuration = [];
 
@@ -162,6 +170,19 @@ class AgentConnectionsConfiguration extends ValueObject
     public function getSettingsPagePath(): string
     {
         return (string)($this->configuration['settingsPagePath'] ?? '/');
+    }
+
+    /**
+     * The absolute URL of one account's page: `<public base URL><settingsPagePath>/<connectionId>/<tab>` with
+     * `$queryParameters` (since the connections redesign; the host routes the page and redirects its older
+     * `?profile=<id>` links)
+     *
+     * @param array<string, string|int> $queryParameters
+     */
+    public function buildConnectionPageUrl(int $agentConnectionId, string $tab = self::CONNECTION_PAGE_TAB_RIGHTS, array $queryParameters = []): string
+    {
+        return rtrim($this->getPublicBaseUrl(), '/') . rtrim($this->getSettingsPagePath(), '/') . '/' . $agentConnectionId . '/' . rawurlencode($tab)
+            . ($queryParameters !== [] ? '?' . http_build_query($queryParameters) : '');
     }
 
     /** @var int The default of `mailAttachmentMaxBytes`: 25 MiB, the largest attachment a common mailbox accepts */

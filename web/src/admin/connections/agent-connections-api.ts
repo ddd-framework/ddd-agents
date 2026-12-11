@@ -60,7 +60,10 @@ import type {
   AgentConnectionDriveRootsResponse,
   AgentConnectionIdArg,
   AgentConnectionImapArg,
-  AgentConnectionLevelArg,
+  AgentConnectionActionsArg,
+  AgentConnectionActionsResponse,
+  AgentConnectionDriveRootTeamLevelArg,
+  AgentConnectionPurposesConfirmArg,
   AgentConnectionMainArg,
   AgentConnectionOAuthStartArg,
   AgentConnectionOAuthStartResponse,
@@ -92,7 +95,6 @@ export interface AgentConnectionsApi extends AgentConnectionMailSignaturesHooks 
   /** `GET /connections/{connectionId}`: levels, releases, channels, account links, granted scopes and levels, audit rows. */
   useAgentConnectionQuery: ApiQueryHook<AgentConnectionIdArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/level`. */
-  useSetAgentConnectionLevelMutation: ApiMutationHook<AgentConnectionLevelArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/settings`: name, visibility, boundaries, default flag, pause. */
   useUpdateAgentConnectionSettingsMutation: ApiMutationHook<AgentConnectionSettingsArg, AgentConnectionDetailResponse>;
   /**
@@ -215,6 +217,12 @@ export interface AgentConnectionsApi extends AgentConnectionMailSignaturesHooks 
   useSetAgentConnectionReadBoundaryMutation?: ApiMutationHook<AgentConnectionReadBoundaryArg, AgentConnectionPermissionProfileResponse>;
   /** `GET /connections/{connectionId}/readBoundary/choices?capability`: what can be picked, with names. */
   useAgentConnectionReadBoundaryChoicesQuery?: ApiQueryHook<AgentConnectionReadBoundaryChoicesArg, AgentConnectionReadBoundaryChoicesResponse>;
+  /** `POST /connections/purposes/confirm`: stores what old accounts are for, no level changes (since the connections redesign). */
+  useConfirmAgentConnectionPurposesMutation?: ApiMutationHook<AgentConnectionPurposesConfirmArg, AgentConnectionsResponse>;
+  /** `GET /connections/{id}/actions`: "the agent's steps", paged (since the connections redesign). */
+  useAgentConnectionActionsQuery?: ApiQueryHook<AgentConnectionActionsArg, AgentConnectionActionsResponse>;
+  /** `POST /driveRoots/{id}/teamLevel`: a folder's own step for one team (since the connections redesign). */
+  useSetAgentConnectionDriveRootTeamLevelMutation?: ApiMutationHook<AgentConnectionDriveRootTeamLevelArg, AgentConnectionDriveRootsResponse>;
 }
 
 export interface CreateAgentConnectionsApiOptions {
@@ -244,7 +252,8 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
   return {
     adminUiAgentConnections: { kind: "query", request: requests.list, providesTags: [LIST] },
     adminUiAgentConnection: { kind: "query", request: requests.detail, providesTags: [DETAIL] },
-    adminUiAgentConnectionSetLevel: { kind: "mutation", request: requests.setLevel, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionConfirmPurposes: { kind: "mutation", request: requests.confirmPurposes, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionActions: { kind: "query", request: requests.actions, providesTags: [DETAIL] },
     adminUiAgentConnectionUpdateSettings: { kind: "mutation", request: requests.updateSettings, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionSetMain: { kind: "mutation", request: requests.setMain, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionRelease: { kind: "mutation", request: requests.release, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
@@ -283,6 +292,7 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnectionRestrictDriveRoot: { kind: "mutation", request: requests.restrictDriveRoot, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionFollowConnectionWithDriveRoot: { kind: "mutation", request: requests.followConnectionWithDriveRoot, invalidatesTags: [DRIVES, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionSetDriveRootFilesLevel: { kind: "mutation", request: requests.setDriveRootFilesLevel, invalidatesTags: [DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionSetDriveRootTeamLevel: { kind: "mutation", request: requests.setDriveRootTeamLevel, invalidatesTags: [DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionPermissions: { kind: "query", request: requests.permissions, providesTags: [PERMISSIONS] },
     adminUiAgentConnectionPermissionProfile: { kind: "query", request: requests.permissionProfile, providesTags: [PERMISSIONS] },
     adminUiAgentConnectionPurposePreview: { kind: "query", request: requests.purposePreview, providesTags: [PERMISSIONS] },
@@ -312,7 +322,9 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
   injectEndpointsOnce(baseApi, `agentConnections:${trimApiPrefix(apiPrefix)}`, [AGENT_CONNECTIONS_TAG], agentConnectionsEndpointDefinitions(apiPrefix), (hookOf) => ({
     useAgentConnectionsQuery: hookOf("adminUiAgentConnections") as AgentConnectionsApi["useAgentConnectionsQuery"],
     useAgentConnectionQuery: hookOf("adminUiAgentConnection") as AgentConnectionsApi["useAgentConnectionQuery"],
-    useSetAgentConnectionLevelMutation: hookOf("adminUiAgentConnectionSetLevel") as AgentConnectionsApi["useSetAgentConnectionLevelMutation"],
+    useConfirmAgentConnectionPurposesMutation: hookOf("adminUiAgentConnectionConfirmPurposes") as NonNullable<AgentConnectionsApi["useConfirmAgentConnectionPurposesMutation"]>,
+    useAgentConnectionActionsQuery: hookOf("adminUiAgentConnectionActions") as NonNullable<AgentConnectionsApi["useAgentConnectionActionsQuery"]>,
+    useSetAgentConnectionDriveRootTeamLevelMutation: hookOf("adminUiAgentConnectionSetDriveRootTeamLevel") as NonNullable<AgentConnectionsApi["useSetAgentConnectionDriveRootTeamLevelMutation"]>,
     useUpdateAgentConnectionSettingsMutation: hookOf("adminUiAgentConnectionUpdateSettings") as AgentConnectionsApi["useUpdateAgentConnectionSettingsMutation"],
     useSetAgentConnectionMainMutation: hookOf("adminUiAgentConnectionSetMain") as AgentConnectionsApi["useSetAgentConnectionMainMutation"],
     useReleaseAgentConnectionMutation: hookOf("adminUiAgentConnectionRelease") as AgentConnectionsApi["useReleaseAgentConnectionMutation"],
@@ -374,7 +386,9 @@ type Answer<TResponse> = TResponse | Promise<TResponse>;
 export interface StaticAgentConnectionsData {
   list?: () => AgentConnectionsResponse | StaticQueryFailure | undefined;
   detail?: (arg: AgentConnectionIdArg) => AgentConnectionDetailResponse | StaticQueryFailure | undefined;
-  setLevel?: (arg: AgentConnectionLevelArg) => Answer<AgentConnectionDetailResponse>;
+  confirmPurposes?: (arg: AgentConnectionPurposesConfirmArg) => Answer<AgentConnectionsResponse>;
+  actions?: (arg: AgentConnectionActionsArg) => AgentConnectionActionsResponse | StaticQueryFailure | undefined;
+  setDriveRootTeamLevel?: (arg: AgentConnectionDriveRootTeamLevelArg) => Answer<AgentConnectionDriveRootsResponse>;
   updateSettings?: (arg: AgentConnectionSettingsArg) => Answer<AgentConnectionDetailResponse>;
   setMain?: (arg: AgentConnectionMainArg) => Answer<AgentConnectionDetailResponse>;
   release?: (arg: AgentConnectionReleaseArg) => Answer<AgentConnectionDetailResponse>;
@@ -436,7 +450,9 @@ const EMPTY_DETAIL = (connectionId: number): AgentConnectionDetailResponse => ({
 export const createStaticAgentConnectionsApi = (data: StaticAgentConnectionsData): AgentConnectionsApi => ({
   useAgentConnectionsQuery: staticQueryHook(() => data.list?.()),
   useAgentConnectionQuery: staticQueryHook((arg) => data.detail?.(arg)),
-  useSetAgentConnectionLevelMutation: staticMutationHook((arg) => data.setLevel?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
+  useConfirmAgentConnectionPurposesMutation: staticMutationHook((arg) => data.confirmPurposes?.(arg) ?? { connections: [], connectableProviders: [], mayManageSystemConnections: false, shareableAgentSpaceIds: [] }),
+  useAgentConnectionActionsQuery: staticQueryHook((arg) => data.actions?.(arg)),
+  useSetAgentConnectionDriveRootTeamLevelMutation: staticMutationHook((arg) => data.setDriveRootTeamLevel?.(arg) ?? {}),
   useUpdateAgentConnectionSettingsMutation: staticMutationHook((arg) => data.updateSettings?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useSetAgentConnectionMainMutation: staticMutationHook((arg) => data.setMain?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useReleaseAgentConnectionMutation: staticMutationHook((arg) => data.release?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),

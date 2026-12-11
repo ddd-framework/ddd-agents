@@ -38,7 +38,9 @@ import type {
   AgentConnectionDriveRootsArg,
   AgentConnectionIdArg,
   AgentConnectionImapArg,
-  AgentConnectionLevelArg,
+  AgentConnectionActionsArg,
+  AgentConnectionDriveRootTeamLevelArg,
+  AgentConnectionPurposesConfirmArg,
   AgentConnectionMainArg,
   AgentConnectionOAuthStartArg,
   AgentConnectionReleaseArg,
@@ -96,9 +98,16 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
   return {
     list: (): AgentConnectionsRequest => ({ url: `${prefix}/connections` }),
     detail: ({ connectionId }: AgentConnectionIdArg): AgentConnectionsRequest => ({ url: connectionUrl(connectionId) }),
-    setLevel: ({ connectionId, ...body }: AgentConnectionLevelArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "level"), body),
     updateSettings: ({ connectionId, ...body }: AgentConnectionSettingsArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "settings"), body),
-    setMain: ({ connectionId, ...body }: AgentConnectionMainArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "main"), body),
+    // agentSpaceId null = the owner's own conversations (sent as null)
+    setMain: ({ connectionId, agentSpaceId, capability, isMain }: AgentConnectionMainArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "main"), { agentSpaceId, capability, isMain }),
+    // stores the answers only: no level changes
+    confirmPurposes: ({ confirmations }: AgentConnectionPurposesConfirmArg): AgentConnectionsRequest =>
+      post(`${prefix}/connections/purposes/confirm`, { confirmations: confirmations.map(({ connectionId, purpose }) => ({ connectionId, purpose })) }),
+    // "the agent's steps", newest first
+    actions: ({ connectionId, limit, offset }: AgentConnectionActionsArg): AgentConnectionsRequest => ({
+      url: `${connectionUrl(connectionId, "actions")}${agentConnectionsQueryStringOf({ limit, offset: offset != null && offset > 0 ? offset : undefined })}`,
+    }),
     release: ({ connectionId, ...body }: AgentConnectionReleaseArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "release"), body),
     disconnect: ({ connectionId }: AgentConnectionIdArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "disconnect")),
     startOAuth: ({ provider, ...body }: AgentConnectionOAuthStartArg): AgentConnectionsRequest => post(`${prefix}/oauth/${encodeURIComponent(provider.toLowerCase())}/start`, body),
@@ -173,6 +182,8 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
     followConnectionWithDriveRoot: ({ driveRootId }: AgentConnectionDriveRootRevokeArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "followConnection")),
     // null is sent: the place is as its connection again
     setDriveRootFilesLevel: ({ driveRootId, filesLevel }: AgentConnectionDriveRootFilesLevelArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "filesLevel"), { filesLevel }),
+    // the folder's own step for one team; null is sent: "wie der Account"
+    setDriveRootTeamLevel: ({ driveRootId, agentSpaceId, filesLevel }: AgentConnectionDriveRootTeamLevelArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "teamLevel"), { agentSpaceId, filesLevel }),
     // ---- permissions (since the permissions release): the profiles, the purpose, one place level, the approver, the switch, the history
     // the list of profiles, or only the named ones (the comparison)
     permissions: (arg: AgentConnectionPermissionsArg | void): AgentConnectionsRequest => ({
@@ -204,7 +215,7 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
     }),
     presets: (): AgentConnectionsRequest => ({ url: `${prefix}/connections/presets` }),
     connectionChoice: (arg: AgentConnectionChoiceArg | void): AgentConnectionsRequest => ({
-      url: `${prefix}/connections/choice${agentConnectionsQueryStringOf({ agentSpaceId: arg?.agentSpaceId ?? undefined })}`,
+      url: `${prefix}/connections/choice${agentConnectionsQueryStringOf({ agentSpaceId: arg?.agentSpaceId ?? undefined, ownPlace: arg?.ownPlace === true ? 1 : undefined })}`,
     }),
     setReadBoundary: ({ connectionId, placeKey, capability, values }: AgentConnectionReadBoundaryArg): AgentConnectionsRequest =>
       post(connectionUrl(connectionId, "readBoundary"), { placeKey, capability, values: [...values] }),

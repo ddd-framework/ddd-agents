@@ -187,19 +187,21 @@ class AgentConnectionPermissionProposalsService
     }
 
     /**
-     * The deep link into the profile's cell: the settings page with `profile`, `capability` and `place`; it opens the
-     * cell's explainer, with `$opensCellEditor` the cell's editor for a person who may change it (the explainer for
-     * anyone else)
+     * The deep link into the account page's tab "rights" at one capability and place
+     * ({@see AgentConnectionsConfiguration::buildConnectionPageUrl()}): `capability` and `place`; with `$opensCellEditor`
+     * the cell's editor for a person who may change it (the explanation for anyone else); with `$refusalChangeId` the
+     * REFUSED history entry the page names (who, where, when)
      */
-    public function buildProfileLink(AgentConnection $agentConnection, string $capability, string $placeKey, bool $opensCellEditor = false): string
+    public function buildProfileLink(AgentConnection $agentConnection, string $capability, string $placeKey, bool $opensCellEditor = false, ?int $refusalChangeId = null): string
     {
-        $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
-        $linkParameters = ['profile' => (int)$agentConnection->id, 'capability' => $capability, 'place' => $placeKey];
+        $linkParameters = ['capability' => $capability, 'place' => $placeKey];
         if ($opensCellEditor) {
             $linkParameters['cell'] = static::LINK_CELL_EDITOR;
         }
-        return rtrim($agentConnectionsConfiguration->getPublicBaseUrl(), '/') . $agentConnectionsConfiguration->getSettingsPagePath()
-            . '?' . http_build_query($linkParameters);
+        if ($refusalChangeId !== null) {
+            $linkParameters['refusal'] = $refusalChangeId;
+        }
+        return AgentConnectionsConfiguration::current()->buildConnectionPageUrl((int)$agentConnection->id, AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_RIGHTS, $linkParameters);
     }
 
     protected function getAgentConnectionsService(): AgentConnectionsService

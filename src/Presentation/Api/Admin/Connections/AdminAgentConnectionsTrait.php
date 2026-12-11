@@ -50,10 +50,11 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAddressRemov
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionApprovalAnswerPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionApprovalsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionApprovalsGetResponseDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionActionsGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionActionsGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionImapPostRequestDto;
-use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionLevelPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionMainPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthCallbackGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthStartPostRequestDto;
@@ -76,7 +77,7 @@ use Throwable;
 /**
  * The connection endpoints of an admin API: the account's own connections ("my connections"), the connections the
  * agent may use for it, the system connections, the connect flows (OAuth with its callback, IMAP/SMTP, the Slack bot),
- * levels, name, visibility and boundaries, releases, channels and account links of a system connection (release and
+ * name and pause, releases, the standard account per place, channels and account links of a system connection (release and
  * take back a channel, link and unlink a chat user, the bot's workspace channels and people of a Slack connection, the
  * host's choices of the channel form), the approval list. An application mounts them with one controller that sets the prefix, the tag and the gates:
  *
@@ -112,7 +113,8 @@ trait AdminAgentConnectionsTrait
             $visibleConnections = [...$visibleConnections, ...$agentConnectionsService->findOfStage(null, true)->getElements()];
         }
         foreach ($visibleConnections as $agentConnection) {
-            if (isset($seenIds[$agentConnection->id])) {
+            // a sign-in that never completed cannot be resumed (the sweep ends it): never a row of the list
+            if (isset($seenIds[$agentConnection->id]) || $agentConnection->status === AgentConnection::STATUS_IN_PROGRESS) {
                 continue;
             }
             $seenIds[$agentConnection->id] = true;
@@ -146,18 +148,25 @@ trait AdminAgentConnectionsTrait
         return $this->buildDetail($agentConnection, $account);
     }
 
-    /** Sets the level of one capability of a connection (owner, or the system right for a system connection). */
-    #[Post('/connections/{connectionId}/level', requirements: ['connectionId' => '\d+'])]
-    #[Summary('AgentConnection Set Level')]
-    public function setAgentConnectionLevel(AdminAgentConnectionLevelPostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
+    /** One page of what the agent did with the account (every provider), newest first, with the total */
+    #[Get('/connections/{connectionId}/actions', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Actions')]
+    public function listAgentConnectionActions(AdminAgentConnectionActionsGetRequestDto $requestDto): AdminAgentConnectionActionsGetResponseDto
     {
         $account = $this->requireConnectionsAccount();
-        $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
-        $this->getAgentConnectionsServiceOfEndpoints()->setLevel($agentConnection, $requestDto->capability, $requestDto->level, (int)$account->id);
-        return $this->buildDetail($agentConnection, $account);
+        $agentConnection = $this->requireReadableConnection($account, $requestDto->connectionId);
+        $actionsService = $this->getActionsServiceOfEndpoints();
+        $responseDto = new AdminAgentConnectionActionsGetResponseDto();
+        $responseDto->actions = $actionsService->findPageOfConnection((int)$agentConnection->id, min(200, max(1, $requestDto->limit)), max(0, $requestDto->offset));
+        $responseDto->totalCount = $actionsService->countOfConnection((int)$agentConnection->id);
+        return $responseDto;
     }
 
-    /** Changes name, boundaries, default flag, pause state or visibility of a connection; every change is audited. */
+    /**
+     * Changes the name or the pause state of a connection; every change is audited. Pausing works for every provider
+     * (CONNECTED ↔ PAUSED). Sharing is `release` / `placeLevel`, reading limits `readBoundary`, the standard account
+     * `main`: since the connections redesign this route carries nothing else.
+     */
     #[Post('/connections/{connectionId}/settings', requirements: ['connectionId' => '\d+'])]
     #[Summary('AgentConnection Update Settings')]
     public function updateAgentConnectionSettings(AdminAgentConnectionSettingsPostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
@@ -172,19 +181,6 @@ trait AdminAgentConnectionsTrait
             $changes[] = 'name';
             $changedPropertyNames[] = 'displayName';
         }
-        if ($requestDto->scopeBoundaries !== null) {
-            // a FOLDER line the request adds is never the whole My Drive (that is the rule root MY_DRIVE, with its gate)
-            $agentConnectionsService->requireScopeBoundariesWithoutWholeMyDrive($agentConnection, $requestDto->scopeBoundaries);
-            // the lines the package writes itself (a drive root's agent spaces) are never taken from or dropped by a request
-            $agentConnection->scopeBoundaries = $requestDto->scopeBoundaries->normalized()->withSystemBoundariesOf($agentConnection->scopeBoundaries ?? null);
-            $changes[] = 'boundaries';
-            $changedPropertyNames[] = 'scopeBoundaries';
-        }
-        if ($requestDto->isDefaultForItsCapabilities !== null) {
-            $agentConnection->isDefaultForItsCapabilities = $requestDto->isDefaultForItsCapabilities;
-            $changes[] = 'default';
-            $changedPropertyNames[] = 'isDefaultForItsCapabilities';
-        }
         if ($requestDto->paused !== null && in_array($agentConnection->status, [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_PAUSED], true)) {
             $agentConnection->status = $requestDto->paused ? AgentConnection::STATUS_PAUSED : AgentConnection::STATUS_CONNECTED;
             $agentConnection->consecutiveErrorCount = 0;
@@ -195,10 +191,6 @@ trait AdminAgentConnectionsTrait
         if ($changes !== []) {
             $agentConnectionsService->persistPropertiesIgnoringRights($agentConnection, ...$changedPropertyNames);
             $this->getActionsServiceOfEndpoints()->recordAdministration($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, (int)$account->id, implode(', ', $changes));
-        }
-        if ($requestDto->visibility !== null) {
-            // a share is refused by the service while a root stays with the owner (whole account, whole My Drive)
-            $agentConnectionsService->setVisibility($agentConnection, $requestDto->visibility, (int)$account->id, $requestDto->targetAgentSpaceId, $this->resolveSharedCapabilities($requestDto, $agentConnection, $account));
         }
         return $this->buildDetail($agentConnection, $account);
     }
@@ -354,19 +346,6 @@ trait AdminAgentConnectionsTrait
     protected function buildReleaseCeilings(AdminAgentConnectionReleasePostRequestDto $requestDto, AgentConnection $agentConnection, Account $account): ?AgentConnectionCapabilityCeilings
     {
         return $requestDto->capabilityCeilings;
-    }
-
-    /**
-     * Seam: what a share of the whole connection to a space releases; null or an empty list is refused for
-     * AGENT_SPACE. The level of each is decided by the service
-     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionsService::buildShareCeilingsOfCapabilities()}, default
-     * READ, never above the connection's own level)
-     *
-     * @return string[]|null AgentConnectionPermission::CAPABILITY_*
-     */
-    protected function resolveSharedCapabilities(AdminAgentConnectionSettingsPostRequestDto $requestDto, AgentConnection $agentConnection, Account $account): ?array
-    {
-        return $requestDto->sharedCapabilities;
     }
 
     protected function buildOAuthStartResponse(AgentConnectionOAuthStart $agentConnectionOAuthStart, string $redirectUri): AdminAgentConnectionOAuthStartPostResponseDto

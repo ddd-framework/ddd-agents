@@ -4,7 +4,8 @@ import { notify, toFormSubmitError, useConfirm } from "@mgamadeus/ddd-admin-ui/l
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Checkbox, cn, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@mgamadeus/ddd-admin-ui/primitives";
 import { parseDddDateTime } from "@mgamadeus/ddd-web/contract";
-import { ArrowLeft, Download, Undo2 } from "lucide-react";
+import { ArrowLeft, Download, Hand, Undo2 } from "lucide-react";
+import { useAgentConnectionTeamNameOf } from "../account/use-team-names";
 import { useId, useMemo, useState } from "react";
 import { useIsNarrowScreen } from "../../conversations/use-narrow-screen";
 import { wireElementsOf } from "../../wire/admin-wire";
@@ -24,7 +25,7 @@ import {
   agentConnectionPlaceKeyOfAgentSpace,
   isAgentConnectionPermissionChangeRevertible,
 } from "./agent-connection-permissions-format";
-import { PermissionsViewHeader } from "./AgentConnectionPermissionProfileView";
+import { PageHeader } from "@mgamadeus/ddd-admin-ui/page";
 import { ChangeValues, PermissionLevelChip, usePermissionWords } from "./permission-parts";
 import { usePermissionsNavigation } from "./permissions-navigation";
 import { usePermissionsApi } from "./use-permissions-api";
@@ -64,7 +65,7 @@ const nameOf = (names: readonly AgentConnectionPermissionName[], kind: string, r
  * the old value back). Filters: connection, kind, capability, place, person, time range (the last 30 days first), with
  * or without the stopped steps, a search over the loaded entries. "Export" saves every entry of the filters as CSV.
  */
-export const AgentConnectionPermissionHistory = ({ connectionId, today = () => new Date() }: { connectionId: number | null; today?: () => Date }) => {
+export const AgentConnectionPermissionHistory = ({ connectionId, today = () => new Date(), embedded = false }: { connectionId: number | null; today?: () => Date; /** In a tab of a page: no way back, no heading. */ embedded?: boolean }) => {
   const { t } = useTranslate();
   const { agentName, capabilityLabel, levelLabel, limitLabel } = usePermissionWords();
   const { writesAllowed } = useAgentConnectionsContext();
@@ -100,6 +101,7 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
   };
   const query = permissionsApi.useChangesQuery({ ...filters, limit: pages * AGENT_CONNECTION_HISTORY_PAGE_SIZE });
   const [revert, revertState] = permissionsApi.useRevertMutation();
+  const teamNameOf = useAgentConnectionTeamNameOf();
   const [exportChanges, exportState] = permissionsApi.useExportChangesMutation();
   const names = wireElementsOf(query.data?.names);
   const changes = wireElementsOf(query.data?.changes);
@@ -141,8 +143,9 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
   };
   const connectionNameOf = (change: AgentConnectionPermissionChange): string =>
     change.agentConnectionId == null ? t("Every connection", { context: "agent-connection-permissions" }) : nameOf(names, "CONNECTION", change.agentConnectionId);
+  // a team by its name, read on the client (never the server's English description of a space)
   const placeOf = (change: AgentConnectionPermissionChange): string =>
-    change.placeLabel ?? (change.agentSpaceId != null ? nameOf(names, "AGENT_SPACE", change.agentSpaceId) : change.agentConnectionId == null ? t("everywhere", { context: "agent-connection-permissions" }) : t("Connection", { context: "agent-connection-permissions" }));
+    (change.agentSpaceId != null ? teamNameOf(change.agentSpaceId) : null) ?? change.placeLabel ?? (change.agentSpaceId != null ? nameOf(names, "AGENT_SPACE", change.agentSpaceId) : change.agentConnectionId == null ? t("everywhere", { context: "agent-connection-permissions" }) : t("Connection", { context: "agent-connection-permissions" }));
   const kindLabelOf = (change: AgentConnectionPermissionChange): string => {
     const label = AGENT_CONNECTION_CHANGE_KIND_LABEL[(change.kind ?? "") as AgentConnectionPermissionChangeKind];
     return label !== undefined ? t(label, { context: "agent-connection-change-kind" }) : (change.kind ?? "");
@@ -244,6 +247,32 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
     </span>
   );
 
+  /** One change as a sentence: "Mail im Admin-Team: nicht geteilt.", "Dateien: Lesen › Löschen mit Rückfrage". */
+  const sentenceOf = (change: AgentConnectionPermissionChange) => {
+    const subject = [
+      connectionId === null ? connectionNameOf(change) : null,
+      change.capability != null ? capabilityLabel(change.capability) : kindLabelOf(change),
+      change.agentSpaceId != null ? t("in %place%", { context: "agent-connection-permissions", replacements: { place: placeOf(change) } }) : null,
+    ]
+      .filter((part): part is string => part !== null && part !== "")
+      .join(" ");
+    const notes = noteOf(change);
+    return (
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {change.kind === "REFUSED" && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
+            <Hand aria-hidden className="size-3" />
+            {t("stopped", { context: "agent-connection-permissions" })}
+          </span>
+        )}
+        <span className="text-foreground">{subject}:</span>
+        {changeCell(change)}
+        {change.hasEffect === false && <span className="text-xs font-semibold text-warning">{t("without effect where it was meant", { context: "agent-connection-permissions" })}</span>}
+        {notes.length > 0 && <span className="text-xs text-muted-foreground">{notes.join(" · ")}</span>}
+      </span>
+    );
+  };
+
   const filterSelect = (label: string, value: string, onChange: (value: string) => void, options: { value: string; label: string }[]) => (
     <Select
       value={value}
@@ -268,16 +297,20 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
 
   return (
     <div className="grid gap-4" data-testid="agent-connection-permission-history">
-      <Button type="button" variant="ghost" size="sm" onClick={() => navigation.navigate(connectionId !== null ? { view: "profile", connectionId, cell: null } : null)} className="-ml-2 w-fit">
-        <ArrowLeft aria-hidden />
-        {connectionId !== null ? t("Profile", { context: "agent-connection-permissions" }) : t("Connections")}
-      </Button>
-      <PermissionsViewHeader
-        title={t("History of the permissions", { context: "agent-connection-permissions" })}
-        description={t("Every change of purpose, levels, releases and ceilings: who, when, from, to. And where %agentName% was stopped and where it used your account on your request.", { context: "agent-connection-permissions", replacements: { agentName } })}
-      />
+      {!embedded && (
+        <>
+          <Button type="button" variant="ghost" size="sm" onClick={() => navigation.navigate(connectionId !== null ? { view: "profile", connectionId, cell: null } : null)} className="-ml-2 w-fit">
+            <ArrowLeft aria-hidden />
+            {connectionId !== null ? t("Profile", { context: "agent-connection-permissions" }) : t("Connections")}
+          </Button>
+          <PageHeader
+            title={t("History of the permissions", { context: "agent-connection-permissions" })}
+            description={t("Every change of purpose, levels, releases and ceilings: who, when, from, to. And where %agentName% was stopped and where it used your account on your request.", { context: "agent-connection-permissions", replacements: { agentName } })}
+          />
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <SearchField value={searchTerm} onChange={setSearchTerm} placeholder={t("Connection, person, place", { context: "agent-connection-permissions" })} aria-label={t("Search the history", { context: "agent-connection-permissions" })} className="w-full sm:w-60" />
+        {!embedded && <SearchField value={searchTerm} onChange={setSearchTerm} placeholder={t("Connection, person, place", { context: "agent-connection-permissions" })} aria-label={t("Search the history", { context: "agent-connection-permissions" })} className="w-full sm:w-60" />}
         {connectionId === null &&
           filterSelect(
             t("Connection", { context: "agent-connection-permissions" }),
@@ -285,7 +318,8 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
             (value) => navigation.navigate({ view: "history", connectionId: value === ALL ? null : Number(value) }),
             profileList.map((profile) => ({ value: String(profile.agentConnectionId), label: profile.label ?? "" })),
           )}
-        {filterSelect(
+        {!embedded &&
+          filterSelect(
           t("Kind", { context: "agent-connection-permissions" }),
           kind,
           setKind,
@@ -368,7 +402,7 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
           </Label>
         </span>
         <span className="grow" />
-        <span className="text-xs text-muted-foreground">{t("%count% entries", { context: "agent-connection-permissions", replacements: { count: shown.length } })}</span>
+        {!embedded && <span className="text-xs text-muted-foreground">{t("%count% entries", { context: "agent-connection-permissions", replacements: { count: shown.length } })}</span>}
         <Button type="button" variant="outline" size="sm" onClick={() => void handleExport()} disabled={exportState.isLoading} data-testid="permission-history-export">
           <Download aria-hidden />
           {t("Export", { context: "agent-connection-permissions" })}
@@ -377,7 +411,39 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
       {query.isError && <StatusCallout tone="destructive" title={toFormSubmitError(query.error, t("The history could not be loaded", { context: "agent-connection-permissions" })).message} />}
       {query.isLoading && <p className="text-sm text-muted-foreground">{t("Loading…")}</p>}
       {query.isSuccess && shown.length === 0 && <p className="text-sm text-muted-foreground">{t("No entry yet.", { context: "agent-connection-permissions" })}</p>}
-      {shown.length > 0 && !isNarrowScreen && (
+      {shown.length > 0 && embedded && !isNarrowScreen && (
+        // when, who, and what changed as one sentence; the actions at the end of the row
+        <div className="overflow-x-auto rounded-2xl border bg-card" data-testid="permission-history-sentences">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs font-semibold text-muted-foreground">
+                <th className="w-40 px-4 py-2.5">{t("When", { context: "agent-connection-permissions" })}</th>
+                <th className="w-44 px-4 py-2.5">{t("Who", { context: "agent-connection-permissions" })}</th>
+                <th className="px-4 py-2.5">{t("What changed", { context: "agent-connection-permissions" })}</th>
+                <th className="px-4 py-2.5">
+                  <span className="sr-only">{t("Actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((change) => {
+                const isRevertible = isAgentConnectionPermissionChangeRevertible(change) && mayChangeConnection(change.agentConnectionId);
+                return (
+                  <tr key={String(change.id)} className="border-b align-middle last:border-b-0" data-change-kind={change.kind} data-change-id={String(change.id)}>
+                    <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{timeOf(change)}</td>
+                    <td className="px-4 py-3 font-semibold">{whoOf(change)}</td>
+                    <td className="px-4 py-3">{sentenceOf(change)}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <span className="inline-flex items-center gap-3">{actionsOf(change, isRevertible)}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {shown.length > 0 && !embedded && !isNarrowScreen && (
         <div className="overflow-x-auto rounded-2xl border bg-card">
           <table className="w-full min-w-[56rem] text-sm">
             <thead>

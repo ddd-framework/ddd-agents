@@ -12,4 +12,8 @@ class AdminAgentConnectionChoiceGetRequestDto extends RequestDto
     /** @var int|null The agent space; empty = the first of the spaces the listed connections reach */
     #[Parameter(in: Parameter::QUERY, required: false)]
     public ?int $agentSpaceId = null;
+
+    /** @var bool The viewer's own conversations (the place "owner") instead of a space */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public bool $ownPlace = false;
 }

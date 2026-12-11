@@ -13,14 +13,14 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
  */
 class AgentConnectionMainMark extends ValueObject
 {
-    /** @var int The agent space */
-    public int $agentSpaceId = 0;
+    /** @var int|null The agent space; null = the owner's own conversations (the place "owner") */
+    public ?int $agentSpaceId = null;
 
     /** @var string The capability (MAIL, CALENDAR, CONTACTS, FILES, CHAT) */
     #[Choice(choices: AgentConnectionPermission::CAPABILITIES)]
     public string $capability = AgentConnectionPermission::CAPABILITY_MAIL;
 
-    public static function of(int $agentSpaceId, string $capability): static
+    public static function of(?int $agentSpaceId, string $capability): static
     {
         $agentConnectionMainMark = static::newInstance();
         $agentConnectionMainMark->agentSpaceId = $agentSpaceId;
@@ -30,6 +30,6 @@ class AgentConnectionMainMark extends ValueObject
 
     public function uniqueKey(): string
     {
-        return static::uniqueKeyStatic($this->agentSpaceId . ':' . $this->capability);
+        return static::uniqueKeyStatic(($this->agentSpaceId ?? 'owner') . ':' . $this->capability);
     }
 }

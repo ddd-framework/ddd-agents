@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createStaticAgentConnectionsApi } from "./agent-connections-api";
 import type { AgentConnectionChatConversationResponse, AgentConnectionChatConversationsArg, AgentConnectionChatConversationsResponse, AgentConnectionSummary } from "./agent-connections-types";
-import { AgentConnectionsPanel } from "./AgentConnectionsPanel";
+import { AgentSlackScreen } from "./AgentSlackScreen";
 
 const confirm = vi.fn(async (_options: ConfirmOptions) => true);
 
@@ -61,13 +61,10 @@ const renderPanel = (
 ) =>
   render(
     withProviders(
-      <AgentConnectionsPanel
+      <AgentSlackScreen
         accountId={7}
         texts={{ agentName: "Ada" }}
-        buildConversationHref={(aiConversationId) => `/agent/conversations/${aiConversationId}`}
-        renderRoundTrace={renderRoundTrace}
-        selectedSlackConnectionId={9}
-        slackTab="conversations"
+        chat={{ buildConversationHref: (aiConversationId) => `/agent/conversations/${aiConversationId}`, renderRoundTrace }}
         api={createStaticAgentConnectionsApi({
           list: () => ({ connections: [slackBot], connectableProviders: ["SLACK"], mayManageSystemConnections: true, shareableAgentSpaceIds: [5] }),
           detail: () => ({ connection: slackBot, addresses: { elements: [{ id: 301, externalAddress: "C1", displayName: "#support", behaviour: "ALWAYS", postingUse: "NONE", audience: "INTERNAL" }] } }),

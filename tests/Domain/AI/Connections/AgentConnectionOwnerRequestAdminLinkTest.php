@@ -31,8 +31,9 @@ class AgentConnectionOwnerRequestAdminLinkTest extends UnitTestCase
         $link = $this->buildService($this->buildConnection(12, 'Work mail'))->buildAdminLinkOf($this->buildStep('Work mail', AgentConnectionsMailMCPPackage::class, 'sendMail'), $this->buildThread());
 
         self::assertNotNull($link);
+        self::assertStringEndsWith('/12/rights', (string)parse_url($link, PHP_URL_PATH), 'the account page, tab rights');
         parse_str((string)parse_url($link, PHP_URL_QUERY), $linkParameters);
-        self::assertSame(['profile' => '12', 'capability' => 'MAIL', 'place' => 'space-7', 'cell' => 'edit'], $linkParameters);
+        self::assertSame(['capability' => 'MAIL', 'place' => 'space-7', 'cell' => 'edit'], $linkParameters);
     }
 
     public function testTheCapabilityIsTheOneTheStepsToolDeclares(): void

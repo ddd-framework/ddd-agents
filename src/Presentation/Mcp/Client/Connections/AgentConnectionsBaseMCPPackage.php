@@ -152,7 +152,7 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
                 $effectiveLevel = $agentConnectionsService->getEffectiveLevel($agentConnection, $choiceRequired->capability, $actingAccountId, $agentConnectionReach);
                 $isUsableForStep = $agentConnection->status === AgentConnection::STATUS_CONNECTED
                     && AgentConnectionPermission::rankOfLevel($effectiveLevel) >= AgentConnectionPermission::rankOfLevel($neededLevel ?? AgentConnectionPermission::LEVEL_READ);
-                $connectionPickerWidget->addOption($agentConnection, $effectiveLevel, $isUsableForStep);
+                $connectionPickerWidget->addOption($agentConnection, $effectiveLevel, $isUsableForStep, $agentConnectionsService->isOwnerMainOfCapability($agentConnection, $choiceRequired->capability));
             }
             if (!$connectionPickerWidget->hasChoice()) {
                 return false;

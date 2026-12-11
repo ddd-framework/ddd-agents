@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPurposePreset;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPurposeBackfill;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeiling;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityLevel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityLevels;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMainMark;
@@ -48,7 +49,9 @@ use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\Base\Services\EntitiesService;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChanges;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Cache\CacheCapabilityUnavailableException;
 use DDD\Infrastructure\Services\IssuesLogService;
@@ -780,9 +783,14 @@ class AgentConnectionsService extends EntitiesService
         }
         $cappedCeilings = $cappedCeilings->withMainCapabilitiesOf($previousCeilings);
         $previousRelease = null;
+        // the folders' own team steps of the space carry over to the release that replaces it
+        $previousFolderLevelBoundaries = AgentConnectionScopeBoundaries::newInstance();
         foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $activeRelease) {
             if ((int)$activeRelease->agentSpaceId === $agentSpaceId && !$activeRelease->isDriveRootsOnly()) {
                 $previousRelease = $activeRelease;
+            }
+            if ((int)$activeRelease->agentSpaceId === $agentSpaceId) {
+                $previousFolderLevelBoundaries = $previousFolderLevelBoundaries->withFolderLevelsOf($activeRelease->scopeBoundaries ?? null);
             }
         }
         $this->isReplacingRelease = true;
@@ -792,8 +800,8 @@ class AgentConnectionsService extends EntitiesService
             $this->isReplacingRelease = false;
         }
         $agentConnectionRelease = $this->createRelease($agentConnection, $agentSpaceId, $cappedCeilings, $changedByAccountId);
-        if ($normalizedReleaseScopeBoundaries !== null) {
-            $agentConnectionRelease->scopeBoundaries = $normalizedReleaseScopeBoundaries;
+        if ($normalizedReleaseScopeBoundaries !== null || $previousFolderLevelBoundaries->count() > 0) {
+            $agentConnectionRelease->scopeBoundaries = ($normalizedReleaseScopeBoundaries ?? AgentConnectionScopeBoundaries::newInstance())->withFolderLevelsOf($previousFolderLevelBoundaries);
             $this->persistRelease($agentConnectionRelease);
         }
         foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
@@ -916,7 +924,8 @@ class AgentConnectionsService extends EntitiesService
         $capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([
             AgentConnectionPermission::CAPABILITY_FILES => $filesCeiling,
         ]);
-        $scopeBoundaries = AgentConnectionScopeBoundaries::forDriveRootsOnly($driveRootItemIds);
+        // the folders' own team steps stay (a folder that left the release keeps no line: its root id is no longer used there)
+        $scopeBoundaries = AgentConnectionScopeBoundaries::forDriveRootsOnly($driveRootItemIds)->withFolderLevelsOf($driveRootsOnlyRelease?->scopeBoundaries ?? null);
         if ($driveRootsOnlyRelease !== null
             && $driveRootsOnlyRelease->capabilityCeilings?->fingerprintText() === $capabilityCeilings->fingerprintText()
             && $driveRootsOnlyRelease->scopeBoundaries?->fingerprintText() === $scopeBoundaries->fingerprintText()) {
@@ -1580,8 +1589,8 @@ class AgentConnectionsService extends EntitiesService
     /**
      * The connection a tool call names: an id, its display name (case-insensitive) or its external address. Without a
      * reference: the only one that offers the capability; else the main connection of the capability in the call's
-     * agent space `$agentSpaceId` ({@see findMainConnectionOfAgentSpace()}, since 0.25.0); else the connection marked
-     * `isDefaultForItsCapabilities` (the older per-connection default, still honoured).
+     * agent space `$agentSpaceId` ({@see findMainConnectionOfAgentSpace()}, since 0.25.0); else the owner's standard
+     * account of the capability ({@see isOwnerMainOfCapability()}, the main mark of the place "owner").
      *
      * @throws AgentConnectionRefusedException none, unknown, or several and none named
      */
@@ -1646,7 +1655,7 @@ class AgentConnectionsService extends EntitiesService
             }
         }
         foreach ($offeringConnections as $agentConnection) {
-            if ($agentConnection->isDefaultForItsCapabilities) {
+            if ($this->isOwnerMainOfCapability($agentConnection, $capability)) {
                 return $agentConnection;
             }
         }
@@ -1662,11 +1671,10 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
-     * Makes a connection the default of its capabilities for its owner: the owner's pick with "always use this one" on
-     * a connection picker. Only the connection's owner (an account's own connection) sets it; the owner's other
-     * connections that offer the same capability lose their default flag, so the next tool call without `connection`
-     * resolves to this one. Returns the connection, or null when `$accountId` may not set it (another account's
-     * connection, a system connection, a connection that does not offer the capability).
+     * Makes a connection its owner's standard account of `$capability` (the owner's pick with "always use this one" on
+     * a connection picker): the main mark of the place "owner" ({@see setOwnerMainOfCapability()}). Returns the
+     * connection, or null when `$accountId` may not set it (another account's connection, a system connection, a
+     * connection that does not offer the capability).
      */
     public function rememberDefaultConnection(int $connectionId, string $capability, int $accountId): ?AgentConnection
     {
@@ -1675,19 +1683,84 @@ class AgentConnectionsService extends EntitiesService
             || !$this->offersCapability($agentConnection, $capability)) {
             return null;
         }
-        foreach ($this->findConnectionsOfAccountInStatuses($accountId, AgentConnectionReach::inSpace(null), [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_GRANT_REVOKED, AgentConnection::STATUS_PAUSED])->getElements() as $otherConnection) {
-            if ((int)$otherConnection->id === $connectionId || !$otherConnection->isDefaultForItsCapabilities || (int)($otherConnection->accountId ?? 0) !== $accountId
-                || $otherConnection->isAgentOwned() || !$this->offersCapability($otherConnection, $capability)) {
+        $this->setOwnerMainOfCapability($agentConnection, $capability, true, $accountId);
+        return $agentConnection;
+    }
+
+    /** Whether the connection is its owner's standard account of `$capability` (the place "owner"; the capability above OFF) */
+    public function isOwnerMainOfCapability(AgentConnection $agentConnection, string $capability): bool
+    {
+        foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === $capability && $agentConnectionPermission->isMain && $agentConnectionPermission->level !== AgentConnectionPermission::LEVEL_OFF) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the connection is its owner's standard account of any capability */
+    public function isOwnerMainOfAnyCapability(AgentConnection $agentConnection): bool
+    {
+        foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->isMain && $agentConnectionPermission->level !== AgentConnectionPermission::LEVEL_OFF) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Sets or clears the owner's standard account of `$capability` (the main mark of the place "owner", stored on the
+     * connection's permission row): setting it clears the mark of the owner's other connections for that capability,
+     * one per owner and capability. Only an account's own connection (an account of the agent has no owner's place);
+     * audited as a MAIN_CONNECTION change without a space.
+     *
+     * @throws AgentConnectionRefusedException no owner, or the capability not offered
+     */
+    public function setOwnerMainOfCapability(AgentConnection $agentConnection, string $capability, bool $isMain, int $changedByAccountId): void
+    {
+        if ($agentConnection->isAgentOwned() || $agentConnection->accountId === null) {
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" has no owner: its standard is chosen per team.");
+        }
+        if ($isMain && !$this->offersCapability($agentConnection, $capability)) {
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" does not offer $capability.");
+        }
+        $ownerAccountId = (int)$agentConnection->accountId;
+        if ($this->isOwnerMainOfCapability($agentConnection, $capability) === $isMain) {
+            return;
+        }
+        if ($isMain) {
+            foreach ($this->findConnectionsOfAccountInStatuses($ownerAccountId, AgentConnectionReach::inSpace(null), [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_GRANT_REVOKED, AgentConnection::STATUS_PAUSED])->getElements() as $otherConnection) {
+                if ((int)$otherConnection->id === (int)$agentConnection->id || $otherConnection->isAgentOwned() || (int)($otherConnection->accountId ?? 0) !== $ownerAccountId) {
+                    continue;
+                }
+                $this->storeOwnerMainOfCapability($otherConnection, $capability, false);
+            }
+        }
+        $this->storeOwnerMainOfCapability($agentConnection, $capability, $isMain);
+        $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_MAIN_CONNECTION, $capability, null, $isMain ? 'NO' : 'YES', $isMain ? 'YES' : 'NO', $changedByAccountId);
+        $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, $changedByAccountId, sprintf(
+            '%s standard account for %s in the owner\'s own conversations',
+            $isMain ? 'made the' : 'no longer the',
+            $capability
+        ));
+    }
+
+    /** Writes `isMain` of the connection's permission row of `$capability` (nothing when the row is missing or equal) */
+    protected function storeOwnerMainOfCapability(AgentConnection $agentConnection, string $capability, bool $isMain): void
+    {
+        foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability !== $capability || $agentConnectionPermission->isMain === $isMain) {
                 continue;
             }
-            $otherConnection->isDefaultForItsCapabilities = false;
-            $this->persistPropertiesIgnoringRights($otherConnection, 'isDefaultForItsCapabilities');
+            DDDService::instance()->deactivateEntityRightsRestrictions();
+            try {
+                $agentConnectionPermission->isMain = $isMain;
+                $agentConnectionPermission->updatePartialIgnoringRights('isMain');
+            } finally {
+                DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+            }
         }
-        if (!$agentConnection->isDefaultForItsCapabilities) {
-            $agentConnection->isDefaultForItsCapabilities = true;
-            $this->persistPropertiesIgnoringRights($agentConnection, 'isDefaultForItsCapabilities');
-        }
-        return $agentConnection;
     }
 
     /** Whether the connection has the capability at a level above OFF. */
@@ -1734,7 +1807,7 @@ class AgentConnectionsService extends EntitiesService
         $agentConnectionStatusView->externalAddress = $agentConnection->externalAddress;
         $agentConnectionStatusView->status = $agentConnection->status;
         $agentConnectionStatusView->visibility = $this->getVisibility($agentConnection);
-        $agentConnectionStatusView->isDefault = $agentConnection->isDefaultForItsCapabilities;
+        $agentConnectionStatusView->isDefault = $this->isOwnerMainOfAnyCapability($agentConnection);
         $agentConnectionStatusView->isAgentOwned = $agentConnection->isAgentOwned();
         $agentConnectionStatusView->mayManage = !$agentConnection->isAgentOwned() && (int)($agentConnection->accountId ?? 0) === $accountId;
         $agentConnectionStatusView->lastErrorText = $agentConnection->status === AgentConnection::STATUS_ERROR ? $agentConnection->lastErrorText : null;
@@ -1786,7 +1859,7 @@ class AgentConnectionsService extends EntitiesService
 
     /**
      * Makes the connection the main connection of `$capability` in the agent space (`$isMain` true), or clears that mark
-     * (false). The mark stands on the connection's active release to the space, in its JSON ceilings (no table of its
+     * (false). `$agentSpaceId` null: the owner's own conversations ({@see setOwnerMainOfCapability()}). The mark stands on the connection's active release to the space, in its JSON ceilings (no table of its
      * own): the connection must be released to the space with that capability above OFF (a share of the whole
      * connection or a release for drive roots only). Setting it clears the mark of every other connection released to
      * the space for that capability: one main per space and capability. Audited on the connection.
@@ -1798,11 +1871,15 @@ class AgentConnectionsService extends EntitiesService
      * @throws AgentConnectionRefusedException not shareable with that space by this account, not released there, or the
      *     capability not released there
      */
-    public function setMainConnectionOfAgentSpace(AgentConnection $agentConnection, int $agentSpaceId, string $capability, bool $isMain, int $changedByAccountId): void
+    public function setMainConnectionOfAgentSpace(AgentConnection $agentConnection, ?int $agentSpaceId, string $capability, bool $isMain, int $changedByAccountId): void
     {
         $capability = strtoupper(trim($capability));
         if (!in_array($capability, AgentConnectionPermission::CAPABILITIES, true)) {
             throw new AgentConnectionRefusedException('capability: one of ' . implode(', ', AgentConnectionPermission::CAPABILITIES) . '.');
+        }
+        if ($agentSpaceId === null) {
+            $this->setOwnerMainOfCapability($agentConnection, $capability, $isMain, $changedByAccountId);
+            return;
         }
         if (!in_array($agentSpaceId, $this->findShareableAgentSpaceIdsOfAccount($agentConnection, $changedByAccountId), true)
             || !$this->mayShareToAgentSpace($agentConnection, $changedByAccountId, $agentSpaceId)) {
@@ -1860,11 +1937,20 @@ class AgentConnectionsService extends EntitiesService
 
     /**
      * The agent spaces and capabilities in which the connection is the main connection, of the spaces `$agentConnectionReach`
-     * admits (a conversation: its own space; a management view: every space)
+     * admits (a conversation: its own space; a management view: every space), and the owner's own place (agent space
+     * null) for the capabilities it is the owner's standard of
      */
     public function findMainMarksOfConnection(AgentConnection $agentConnection, AgentConnectionReach $agentConnectionReach): AgentConnectionMainMarks
     {
         $agentConnectionMainMarks = AgentConnectionMainMarks::newInstance();
+        if (!$agentConnection->isAgentOwned()) {
+            foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+                if ($agentConnectionPermission->isMain && $agentConnectionPermission->level !== AgentConnectionPermission::LEVEL_OFF) {
+                    $agentConnectionMainMark = AgentConnectionMainMark::of(null, (string)$agentConnectionPermission->capability);
+                    $agentConnectionMainMarks->add($agentConnectionMainMark);
+                }
+            }
+        }
         foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             if ($agentConnectionRelease->agentSpaceId === null || !$agentConnectionReach->admitsReleaseTo((int)$agentConnectionRelease->agentSpaceId)) {
                 continue;
@@ -2502,6 +2588,254 @@ class AgentConnectionsService extends EntitiesService
             $purposeBackfill->writtenCount++;
         }
         return $purposeBackfill;
+    }
+
+    /**
+     * Sets the step of one folder (drive root) for the team of a space: the FILES level the agent works with there in
+     * that folder, never above the account's FILES level or the team's FILES step; null = as the account ("wie der
+     * Account"). Stored in the space's release as a FOLDER_LEVEL line
+     * ({@see AgentConnectionScopeBoundary::KIND_FOLDER_LEVEL}); nothing else of the release changes, except in a
+     * release for drive roots only whose FILES step is a fixed cap below what this folder asks for: that step then
+     * follows the account and every other folder of the release keeps its level as its own line (no folder widens).
+     * The caller checked that the account manages the connection; here it must also be allowed to share with the space.
+     *
+     * @throws AgentConnectionRefusedException the folder is not shared with the team, a level above the account's or the
+     *     team's, an unknown level, no right to share with the space
+     */
+    public function setTeamFolderLevel(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $agentSpaceId, ?string $level, int $changedByAccountId): void
+    {
+        $level = $level !== null && trim($level) !== '' ? strtoupper(trim($level)) : null;
+        if ($level !== null && (!in_array($level, AgentConnectionPermission::LEVELS, true) || $level === AgentConnectionPermission::LEVEL_OFF)) {
+            throw new AgentConnectionRefusedException('filesLevel: one of ' . implode(', ', array_diff(AgentConnectionPermission::LEVELS, [AgentConnectionPermission::LEVEL_OFF])) . ', or null for "as the account". To take a folder from a team, stop sharing it there.');
+        }
+        if ((int)$agentConnectionDriveRoot->agentConnectionId !== (int)$agentConnection->id || !isset($agentConnectionDriveRoot->id) || !$agentConnectionDriveRoot->isActive()) {
+            throw new AgentConnectionRefusedException('Only an active folder of this connection gets a step for a team.');
+        }
+        if (!in_array($agentSpaceId, $this->findShareableAgentSpaceIdsOfAccount($agentConnection, $changedByAccountId), true)
+            || !$this->mayShareToAgentSpace($agentConnection, $changedByAccountId, $agentSpaceId)) {
+            throw new AgentConnectionRefusedException('This account cannot change what this connection is in that space.');
+        }
+        $rootId = (int)$agentConnectionDriveRoot->id;
+        $spaceRelease = $this->findReleaseCoveringDriveRoot($agentConnection, $agentConnectionDriveRoot, $agentSpaceId);
+        if ($spaceRelease === null) {
+            throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf(
+                'The folder "%s" is not shared with that team: share it (or the account) with the team first.',
+                (string)($agentConnectionDriveRoot->itemName ?? $agentConnectionDriveRoot->itemId ?? $rootId)
+            )));
+        }
+        $connectionFilesLevel = $this->findOwnLevelOfCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES);
+        $askedLevel = $level ?? $connectionFilesLevel;
+        if (AgentConnectionPermission::rankOfLevel($askedLevel) > AgentConnectionPermission::rankOfLevel($connectionFilesLevel)) {
+            throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf(
+                'filesLevel %s is above the FILES level of the connection "%s" (%s): a folder is never above its account.',
+                $askedLevel,
+                $agentConnection->getLabel(),
+                $connectionFilesLevel
+            )));
+        }
+        $teamCeiling = $spaceRelease->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES);
+        $scopeBoundaries = ($spaceRelease->scopeBoundaries ?? null) ?? AgentConnectionScopeBoundaries::newInstance();
+        $capabilityCeilings = $spaceRelease->capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]);
+        if (AgentConnectionPermission::rankOfLevel($askedLevel) > AgentConnectionPermission::rankOfLevel($teamCeiling)) {
+            if (!$spaceRelease->isDriveRootsOnly()) {
+                throw new AgentConnectionRefusedException(sprintf(
+                    'filesLevel %s is above the team\'s FILES step (%s): raise the team\'s step for files first, then the folder.',
+                    $askedLevel,
+                    $teamCeiling
+                ));
+            }
+            // a release for folders only: its FILES step follows the account from now on, every other folder keeps
+            // the fixed step it had as its own line
+            foreach ($this->findDriveRootIdsOfDriveRootsOnlyRelease($agentConnection, $agentSpaceId) as $otherRootId) {
+                if ($otherRootId !== $rootId && $scopeBoundaries->findFolderLevel($otherRootId) === null) {
+                    $scopeBoundaries = $scopeBoundaries->withFolderLevel($otherRootId, $teamCeiling);
+                }
+            }
+            $filesCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionRelease::CEILING_AS_CONNECTION]);
+            $capabilityCeilings = $filesCeilings->withMainCapabilitiesOf($capabilityCeilings);
+        }
+        $previousLevel = $scopeBoundaries->findFolderLevel($rootId);
+        $spaceRelease->scopeBoundaries = $scopeBoundaries->withFolderLevel($rootId, $level);
+        $spaceRelease->capabilityCeilings = $capabilityCeilings;
+        $this->invalidateReadCache($agentConnection);
+        $this->persistRelease($spaceRelease);
+        $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_FOLDER_RELEASE, AgentConnectionPermission::CAPABILITY_FILES, $agentSpaceId,
+            $previousLevel ?? AgentConnectionPermissionChangesService::VALUE_FOLLOWS_CONNECTION, $level ?? AgentConnectionPermissionChangesService::VALUE_FOLLOWS_CONNECTION, $changedByAccountId,
+            mb_substr('folder ' . (string)($agentConnectionDriveRoot->itemName ?? $agentConnectionDriveRoot->itemId ?? $rootId), 0, 200));
+        $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, $changedByAccountId, sprintf(
+            'folder %d in space %d: %s',
+            $rootId,
+            $agentSpaceId,
+            $level ?? 'as the account'
+        ));
+    }
+
+    /**
+     * The active release of the connection to the space through which the team uses the root: the release for drive
+     * roots only when the root is restricted to spaces and released there, else the share of the whole connection
+     * with FILES above OFF; null when the team does not use the root
+     */
+    public function findReleaseCoveringDriveRoot(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $agentSpaceId): ?AgentConnectionRelease
+    {
+        $isReleasedToSpace = in_array($agentSpaceId, $this->getDriveReleasesService()->findRootReleasesOfConnection($agentConnection)->getActiveAgentSpaceIdsOfRoot((int)$agentConnectionDriveRoot->id), true);
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ((int)$agentConnectionRelease->agentSpaceId !== $agentSpaceId || $agentConnectionRelease->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES) === AgentConnectionPermission::LEVEL_OFF) {
+                continue;
+            }
+            if ($agentConnectionDriveRoot->isRestrictedToAgentSpaces() ? $isReleasedToSpace : !$agentConnectionRelease->isDriveRootsOnly()) {
+                return $agentConnectionRelease;
+            }
+        }
+        return null;
+    }
+
+    /** @return int[] The roots the connection's release for drive roots only to the space stands for (restricted, released there, active) */
+    protected function findDriveRootIdsOfDriveRootsOnlyRelease(AgentConnection $agentConnection, int $agentSpaceId): array
+    {
+        $agentConnectionDriveReleasesService = $this->getDriveReleasesService();
+        $agentConnectionDriveRootReleases = $agentConnectionDriveReleasesService->findRootReleasesOfConnection($agentConnection);
+        $rootIds = [];
+        foreach ($agentConnectionDriveReleasesService->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
+            if (isset($agentConnectionDriveRoot->id) && $agentConnectionDriveRoot->isActive() && $agentConnectionDriveRoot->isRestrictedToAgentSpaces()
+                && in_array($agentSpaceId, $agentConnectionDriveRootReleases->getActiveAgentSpaceIdsOfRoot((int)$agentConnectionDriveRoot->id), true)) {
+                $rootIds[] = (int)$agentConnectionDriveRoot->id;
+            }
+        }
+        return $rootIds;
+    }
+
+    protected function getDriveReleasesService(): AgentConnectionDriveReleasesService
+    {
+        /** @var AgentConnectionDriveReleasesService $agentConnectionDriveReleasesService */
+        $agentConnectionDriveReleasesService = DDDService::instance()->getService(AgentConnectionDriveReleasesService::class);
+        return $agentConnectionDriveReleasesService;
+    }
+
+    /** @var string The column of the per-connection default the connections redesign replaced (read by the data step only) */
+    public const string LEGACY_DEFAULT_COLUMN = 'isDefaultForItsCapabilities';
+
+    /**
+     * The data step of the connections redesign for the standard account: every connection whose legacy column
+     * `isDefaultForItsCapabilities` is set becomes its owner's standard account (`isMain` of its permission rows above
+     * OFF) for each capability no other connection of the same owner is the standard of already. Idempotent (a set mark
+     * is skipped), changes no level, no release and no access: the resolution order stays the same (the per-connection
+     * default came after the space's main connection, so does the owner's mark). Without the column (a new
+     * installation, or after its drop): nothing to do. `$apply` false = a dry run that writes nothing.
+     *
+     * @return array<int, array{connectionId: int, ownerAccountId: int, capability: string, result: string}>
+     */
+    public function moveLegacyDefaultsToOwnerPlace(bool $apply): array
+    {
+        $databaseConnection = EntityManagerFactory::getInstance()->getConnection();
+        $connectionTableName = (string)DBAgentConnectionModel::getTableName();
+        $platform = $databaseConnection->getDatabasePlatform();
+        // the table name quoted: PostgreSQL folds an unquoted mixed-case name to lower case
+        $columnNames = [];
+        foreach ($databaseConnection->createSchemaManager()->listTableColumns($platform->quoteSingleIdentifier($connectionTableName)) as $columnKey => $tableColumn) {
+            $columnNames[] = strtolower(trim((string)$tableColumn->getName(), '"`'));
+        }
+        if (!in_array(strtolower(static::LEGACY_DEFAULT_COLUMN), $columnNames, true)) {
+            return [];
+        }
+        $flaggedConnectionIds = array_map('intval', $databaseConnection->fetchFirstColumn(sprintf(
+            'SELECT %s FROM %s WHERE %s = %s ORDER BY %s DESC',
+            $platform->quoteSingleIdentifier('id'),
+            $platform->quoteSingleIdentifier($connectionTableName),
+            $platform->quoteSingleIdentifier(static::LEGACY_DEFAULT_COLUMN),
+            $platform->convertBooleans(true),
+            $platform->quoteSingleIdentifier('id')
+        )));
+        $lines = [];
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            foreach ($flaggedConnectionIds as $flaggedConnectionId) {
+                $agentConnection = $this->findIgnoringRights($flaggedConnectionId);
+                if ($agentConnection === null || $agentConnection->isAgentOwned() || $agentConnection->accountId === null) {
+                    $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => 0, 'capability' => '-', 'result' => 'skipped: no owner (an account of the agent has no owner\'s place)'];
+                    continue;
+                }
+                $ownerAccountId = (int)$agentConnection->accountId;
+                foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+                    $capability = (string)$agentConnectionPermission->capability;
+                    if ($agentConnectionPermission->level === AgentConnectionPermission::LEVEL_OFF) {
+                        continue;
+                    }
+                    if ($agentConnectionPermission->isMain) {
+                        $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => $ownerAccountId, 'capability' => $capability, 'result' => 'already the standard'];
+                        continue;
+                    }
+                    $otherStandard = null;
+                    foreach ($this->findConnectionsOfAccountInStatuses($ownerAccountId, AgentConnectionReach::inSpace(null), AgentConnection::STATUSES)->getElements() as $otherConnection) {
+                        if ((int)$otherConnection->id !== $flaggedConnectionId && (int)($otherConnection->accountId ?? 0) === $ownerAccountId && $this->isOwnerMainOfCapability($otherConnection, $capability)) {
+                            $otherStandard = $otherConnection;
+                        }
+                    }
+                    if ($otherStandard !== null) {
+                        $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => $ownerAccountId, 'capability' => $capability, 'result' => 'skipped: connection #' . $otherStandard->id . ' is the standard already'];
+                        continue;
+                    }
+                    if ($apply) {
+                        $this->storeOwnerMainOfCapability($agentConnection, $capability, true);
+                        $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_MAIN_CONNECTION, $capability, null, 'NO', 'YES', null, 'data step: the former default of the connection', true);
+                    }
+                    $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => $ownerAccountId, 'capability' => $capability, 'result' => $apply ? 'made the standard' : 'would become the standard'];
+                }
+            }
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $lines;
+    }
+
+    /** @var int Seconds after which a sign-in that never completed counts as abandoned (its state expired long before) */
+    public const int ABANDONED_SIGN_IN_SECONDS = 86400;
+
+    /**
+     * Ends the sign-ins that never completed (IN_PROGRESS older than {@see ABANDONED_SIGN_IN_SECONDS}; such a sign-in
+     * cannot be resumed, its state expired): a row nothing hangs on (no history entry, no action) is deleted, any other
+     * is set REVOKED and kept (its history and log stay). Run by the sweep. Returns how many rows were ended.
+     */
+    public function endAbandonedSignIns(): int
+    {
+        $abandonedBefore = DateTime::fromTimestamp(time() - static::ABANDONED_SIGN_IN_SECONDS);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnections::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.status = :inProgress")->setParameter('inProgress', AgentConnection::STATUS_IN_PROGRESS)
+                ->andWhere("$alias.created < :abandonedBefore")->setParameter('abandonedBefore', $abandonedBefore)
+                ->orderBy("$alias.id", 'ASC');
+            $abandonedConnections = $repository->find($queryBuilder, false) ?? AgentConnections::newInstance();
+            $endedCount = 0;
+            foreach ($abandonedConnections->getElements() as $agentConnection) {
+                if ($this->hasHistoryOrActions($agentConnection)) {
+                    $agentConnection->status = AgentConnection::STATUS_REVOKED;
+                    $this->persistPropertiesIgnoringRights($agentConnection, 'status');
+                } else {
+                    $agentConnection->delete();
+                }
+                $endedCount++;
+            }
+            return $endedCount;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /** Whether a history entry or an action names the connection (then the row is never deleted) */
+    protected function hasHistoryOrActions(AgentConnection $agentConnection): bool
+    {
+        /** @var AgentConnectionActionsService $agentConnectionActionsService */
+        $agentConnectionActionsService = DDDService::instance()->getService(AgentConnectionActionsService::class);
+        if ($agentConnectionActionsService->countOfConnection((int)$agentConnection->id) > 0) {
+            return true;
+        }
+        $repository = AgentConnectionPermissionChanges::getRepoClassInstance();
+        $alias = $repository::getBaseModelAlias();
+        $queryBuilder = $repository::createQueryBuilder(true);
+        $queryBuilder->select("COUNT($alias.id)")->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id);
+        return (int)$queryBuilder->getQuery()->getSingleScalarResult() > 0;
     }
 
     /** The connections of this stage, optionally of one owner account or only the system connections; newest first */

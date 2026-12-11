@@ -108,7 +108,8 @@ export interface AgentConnectionNameProps {
   canRename: boolean;
   editRequest: AgentConnectionNameEditRequest | null;
   onEditRequestHandled: () => void;
-  size?: "md" | "sm";
+  /** `lg`: the title of an account's page, with the worded "Rename" button. */
+  size?: "lg" | "md" | "sm";
 }
 
 /**
@@ -193,9 +194,26 @@ export const AgentConnectionName = ({ connectionId, name, canRename, editRequest
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      <span className={cn("truncate font-semibold", size === "md" ? "text-base" : "text-sm")}>{name}</span>
-      {canRename && (
+    <div className={cn("flex min-w-0 items-center", size === "lg" ? "gap-3" : "gap-1")}>
+      <span className={cn("truncate", size === "lg" ? "text-2xl font-bold tracking-tight" : "font-semibold", size === "md" && "text-base", size === "sm" && "text-sm")}>{name}</span>
+      {canRename && size === "lg" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 shrink-0 gap-1.5 px-2 font-semibold"
+          onClick={() => {
+            setDraft(name);
+            setIsEditing(true);
+          }}
+          disabled={!writesAllowed}
+          aria-label={t("Rename %name%", { replacements: { name } })}
+        >
+          <Pencil aria-hidden className="size-3.5" />
+          {t("Rename", { context: "agent-connection-account" })}
+        </Button>
+      )}
+      {canRename && size !== "lg" && (
         <Button
           type="button"
           variant="ghost"
@@ -312,7 +330,7 @@ interface AddConnectionMenuProps {
 }
 
 /**
- * "Add connection": the one primary action, a menu of the providers with their marks. Google and IMAP/SMTP connect an
+ * "Account verbinden": the one primary action, a menu of the providers with their marks. Google and IMAP/SMTP connect an
  * account of the person; Slack is the agent's own bot (only with the system right). A provider the server cannot
  * connect here is shown but off.
  */
@@ -330,7 +348,7 @@ export const AddConnectionMenu = ({ providers, connectableProviders, disabled, o
       <DropdownMenuTrigger asChild>
         <Button size={size} disabled={disabled} data-testid="agent-connection-add">
           <Plus aria-hidden />
-          {t("Add connection")}
+          {t("Connect account", { context: "agent-connection-account" })}
           <ChevronDown aria-hidden className="opacity-70" />
         </Button>
       </DropdownMenuTrigger>

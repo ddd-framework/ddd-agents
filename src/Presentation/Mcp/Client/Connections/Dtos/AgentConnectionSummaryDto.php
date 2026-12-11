@@ -62,7 +62,7 @@ class AgentConnectionSummaryDto extends ValueObject
     public ?AgentConnectionMainMarks $mainInAgentSpaces = null;
     /** @var AgentConnectionScopeBoundaries|null the connection's own boundaries; empty = the whole granted account */
     public ?AgentConnectionScopeBoundaries $scopeBoundaries = null;
-    /** @var bool the older per-connection default (`isDefaultForItsCapabilities`): used after the space's main connection */
+    /** @var bool the owner's standard account of at least one capability (the main mark of the place "owner", `mainInAgentSpaces` names which): used after the space's main connection */
     public bool $isDefault = false;
     /** @var string|null the provider's last error as written (a detail; screens show the summary of `lastErrorKind`) */
     public ?string $lastErrorText = null;

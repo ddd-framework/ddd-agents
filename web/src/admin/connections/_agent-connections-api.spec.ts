@@ -11,8 +11,9 @@ describe("buildAgentConnectionsRequests", () => {
     expect(requests.approvals({ includeAnswered: true })).toEqual({ url: "/api/admin/agent-connections/approvals?includeAnswered=1" });
   });
 
-  it("posts level, settings, release and disconnect of a connection with the path id kept out of the body", () => {
-    expect(requests.setLevel({ connectionId: 12, capability: "MAIL", level: "DRAFT" })).toEqual({ url: "/api/admin/agent-connections/connections/12/level", method: "POST", body: { capability: "MAIL", level: "DRAFT" } });
+  it("posts the main mark, settings, release and disconnect of a connection with the path id kept out of the body", () => {
+    expect("setLevel" in requests).toBe(false);
+    expect(requests.setMain({ connectionId: 12, agentSpaceId: null, capability: "MAIL", isMain: true }).body).toEqual({ agentSpaceId: null, capability: "MAIL", isMain: true });
     expect(requests.setMain({ connectionId: 12, agentSpaceId: 13, capability: "FILES", isMain: true })).toEqual({
       url: "/api/admin/agent-connections/connections/12/main",
       method: "POST",
@@ -130,13 +131,22 @@ describe("the permission requests", () => {
     expect(requests.presets()).toEqual({ url: `${base}/presets` });
     expect(requests.connectionChoice({ agentSpaceId: 5 })).toEqual({ url: `${base}/choice?agentSpaceId=5` });
     expect(requests.connectionChoice()).toEqual({ url: `${base}/choice` });
+    expect(requests.connectionChoice({ ownPlace: true })).toEqual({ url: `${base}/choice?ownPlace=1` });
+    // the connections redesign: purposes confirmed without a level change, "the agent's steps", a folder's team line
+    expect(requests.confirmPurposes({ confirmations: [{ connectionId: 12, purpose: "PERSONAL" }] })).toEqual({ url: `${base}/purposes/confirm`, method: "POST", body: { confirmations: [{ connectionId: 12, purpose: "PERSONAL" }] } });
+    expect(requests.actions({ connectionId: 12, limit: 50, offset: 100 })).toEqual({ url: `${base}/12/actions?limit=50&offset=100` });
+    expect(requests.setDriveRootTeamLevel({ driveRootId: 31, agentSpaceId: 5, filesLevel: "DELETE_WITH_APPROVAL" })).toEqual({
+      url: "/api/admin/agent-connections/driveRoots/31/teamLevel",
+      method: "POST",
+      body: { agentSpaceId: 5, filesLevel: "DELETE_WITH_APPROVAL" },
+    });
     expect(requests.readBoundaryChoices({ connectionId: 12, capability: "MAIL" })).toEqual({ url: `${base}/12/readBoundary/choices?capability=MAIL` });
     expect(requests.setReadBoundary({ connectionId: 12, placeKey: "owner", capability: "MAIL", values: ["INBOX"] })).toEqual({ url: `${base}/12/readBoundary`, method: "POST", body: { placeKey: "owner", capability: "MAIL", values: ["INBOX"] } });
   });
 
   it("refreshes profiles and history after every permission write, the list and the connection after a purpose", () => {
     const definitions = agentConnectionsEndpointDefinitions("/api/admin/agent-connections") as Record<string, { kind: string; providesTags?: unknown; invalidatesTags?: unknown }>;
-    for (const name of ["SetPurpose", "SetPlaceLevel", "SetApprover", "SetOwnerRequest", "RevertPermissionChange", "SetReadBoundary", "SetLevel", "Disconnect"]) {
+    for (const name of ["SetPurpose", "SetPlaceLevel", "SetApprover", "SetOwnerRequest", "RevertPermissionChange", "SetReadBoundary", "Disconnect", "ConfirmPurposes", "SetDriveRootTeamLevel"]) {
       expect(definitions[`adminUiAgentConnection${name}`]?.invalidatesTags).toEqual(expect.arrayContaining([{ type: "AdminUiAgentConnections", id: "PERMISSIONS" }, { type: "AdminUiAgentConnections", id: "PERMISSION_HISTORY" }]));
     }
     expect(definitions.adminUiAgentConnectionSetPurpose?.invalidatesTags).toEqual(expect.arrayContaining([{ type: "AdminUiAgentConnections", id: "LIST" }, { type: "AdminUiAgentConnections", id: "DETAIL" }]));
@@ -150,6 +160,7 @@ describe("agentConnectionsEndpointDefinitions", () => {
     const queries = Object.entries(definitions).filter(([, definition]) => definition.kind === "query").map(([name]) => name);
     expect(queries.sort()).toEqual([
       "adminUiAgentConnection",
+      "adminUiAgentConnectionActions",
       "adminUiAgentConnectionApprovals",
       "adminUiAgentConnectionAddressChoices",
       "adminUiAgentConnectionCeilings",
@@ -177,7 +188,7 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnectionSlackUsers",
       "adminUiAgentConnections",
     ].sort());
-    expect(Object.keys(definitions)).toHaveLength(64);
+    expect(Object.keys(definitions)).toHaveLength(66);
   });
 
   it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {

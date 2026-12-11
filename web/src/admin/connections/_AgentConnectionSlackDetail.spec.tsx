@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createStaticAgentConnectionsApi, type StaticAgentConnectionsData } from "./agent-connections-api";
 import type { AgentConnectionAddressArg, AgentConnectionSlackChannelsResponse, AgentConnectionSlackUsersResponse, AgentConnectionSummary } from "./agent-connections-types";
-import { AgentConnectionsPanel } from "./AgentConnectionsPanel";
+import { AgentConnectionAccountScreen } from "./account/AgentConnectionAccountScreen";
+import { AgentConnectionsScreen } from "./account/AgentConnectionsListScreen";
+import { type AgentConnectionAccountTab, buildAgentConnectionsHrefs } from "./account/agent-connection-account-values";
 
 const confirm = vi.fn(async (_options: ConfirmOptions) => true);
 
@@ -77,30 +79,32 @@ const apiOf = (further: StaticAgentConnectionsData = {}) =>
     ...further,
   });
 
-const renderPanel = (api = apiOf()) => render(withProviders(<AgentConnectionsPanel accountId={VIEWER_ACCOUNT_ID} texts={{ agentName: "Ada" }} api={api} />));
+const hrefs = buildAgentConnectionsHrefs("/agent/connections");
+
+const renderPanel = (api = apiOf(), tab: AgentConnectionAccountTab = "channels") =>
+  render(
+    withProviders(
+      <AgentConnectionAccountScreen accountId={VIEWER_ACCOUNT_ID} texts={{ agentName: "Ada" }} api={api} connectionId={9} tab={tab} search={new URLSearchParams()} hrefs={hrefs} onNavigate={() => undefined} />,
+    ),
+  );
 
 /** A channel row of the drawer's picker (the "not released yet" list has rows of the same channels). */
 const pickerRowOf = (channelId: string): HTMLElement => document.querySelector<HTMLElement>(`ul[role="radiogroup"] li[data-channel-id="${channelId}"]`)!;
 
-const openChannels = () => {
-  fireEvent.click(within(document.querySelector<HTMLElement>('[data-connection-id="9"]')!).getByTestId("agent-connection-channels"));
-  return screen.getByTestId("agent-connection-slack-detail");
-};
+const openChannels = () => screen.getByTestId("agent-connection-account");
 
 describe("the Slack connection's channels", () => {
   it("names the released channels and where the bot posts in the list, with a way to manage them", () => {
-    renderPanel();
-    const card = within(document.querySelector<HTMLElement>('[data-connection-id="9"]')!);
-    expect(card.getByTestId("agent-connection-channels-summary").textContent).toBe("1 channel · #support gets reports");
-    expect(card.getByRole("button", { name: "Manage channels" })).toBeTruthy();
+    render(withProviders(<AgentConnectionsScreen accountId={VIEWER_ACCOUNT_ID} texts={{ agentName: "Ada" }} api={apiOf()} hrefs={hrefs} onNavigate={() => undefined} />));
+    const tile = document.querySelector<HTMLElement>('[data-testid="agent-connection-tile"][data-connection-id="9"]')!;
+    expect(within(tile).getByTestId("agent-connection-channels-summary").textContent).toBe("1 channel · #support gets reports");
+    expect(tile.getAttribute("href")).toBe("/agent/connections/9");
   });
 
   it("opens in place of the list with status, pause and the released channels, then the ones the bot is in", () => {
     renderPanel();
     const detail = within(openChannels());
-    expect(detail.getByText("helper")).toBeTruthy();
-    expect(detail.getByRole("button", { name: "Pause" })).toBeTruthy();
-    expect(screen.queryByText("Status quick filters")).toBeNull();
+    expect(detail.getAllByText("helper").length).toBeGreaterThan(0);
 
     const releasedRow = within(document.querySelector<HTMLElement>('tr[data-channel-id="C1"]')!);
     expect(releasedRow.getByText("#support")).toBeTruthy();
@@ -113,19 +117,17 @@ describe("the Slack connection's channels", () => {
 
     const joined = within(screen.getByTestId("agent-connection-slack-joined"));
     expect(joined.getByText("#finance")).toBeTruthy();
-    expect(joined.getByText("Invited", { exact: false })).toBeTruthy();
+    expect(within(document.querySelector<HTMLElement>('[data-testid="agent-connection-slack-joined"] li[data-channel-id]')!).getByText("Invited", { exact: false })).toBeTruthy();
     expect(joined.queryByText("#announcements")).toBeNull();
     expect(screen.getAllByText("/invite @helper").length).toBeGreaterThan(0);
 
-    fireEvent.click(detail.getByRole("button", { name: "Back to the connections" }));
-    expect(screen.queryByTestId("agent-connection-slack-detail")).toBeNull();
   });
 
   it("releases a channel the bot is in, never one without it, with the whole release: behaviour, cooldown, mention, posting, space", async () => {
     const upsertAddress = vi.fn((_arg: AgentConnectionAddressArg) => detailOf() as never);
     renderPanel(apiOf({ upsertAddress }));
     openChannels();
-    fireEvent.click(screen.getByRole("button", { name: "Release a channel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
 
     const announcements = within(pickerRowOf("C2"));
     expect((announcements.getByRole("radio") as HTMLButtonElement).disabled).toBe(true);
@@ -201,9 +203,7 @@ describe("the Slack connection's linked accounts", () => {
   it("lists the people with how they are linked and links or unlinks them", async () => {
     const linkAccount = vi.fn(() => detailOf() as never);
     const unlinkAccount = vi.fn(() => detailOf() as never);
-    renderPanel(apiOf({ linkAccount, unlinkAccount }));
-    const detail = within(openChannels());
-    fireEvent.click(detail.getByText("Accounts"));
+    renderPanel(apiOf({ linkAccount, unlinkAccount }), "people");
 
     const ana = within(document.querySelector<HTMLElement>('tr[data-user-id="U1"]')!);
     expect(ana.getByText("ana@example.com")).toBeTruthy();
@@ -223,9 +223,9 @@ describe("the Slack connection's linked accounts", () => {
       { id: 2, operation: "SEND", outcome: "AWAITING_APPROVAL", outcomeText: "waiting for the owner's yes", changeHistory: { createdTime: "2026-12-06 10:01:00" } },
       { id: 3, operation: "TELEPORT", outcome: "SOMETHING_NEW", outcomeText: "connected Slack bot to the moon", changeHistory: { createdTime: "2026-12-06 10:02:00" } },
     ] } };
-    renderPanel(apiOf({ detail: () => detail }));
-    fireEvent.click(within(openChannels()).getByText("Log"));
-    const log = within(screen.getByTestId("agent-connection-slack-log"));
+    renderPanel(apiOf({ detail: () => detail, actions: () => ({ actions: detail.actions, totalCount: 3 }) }), "history");
+    fireEvent.click(screen.getByRole("radio", { name: "Ada's steps" }));
+    const log = within(screen.getByTestId("agent-connection-steps"));
     for (const label of ["Settings changed", "Done", "Sent", "Waiting for approval", "Other action", "Other outcome"]) expect(log.getByText(label)).toBeTruthy();
     for (const raw of ["SETTINGS", "SEND", "TELEPORT", "DONE", "AWAITING_APPROVAL", "SOMETHING_NEW", "released channel C1", "waiting for the owner's yes", "connected Slack bot to the moon"]) {
       expect(log.queryByText(raw)).toBeNull();
@@ -237,7 +237,7 @@ describe("the Slack connection's linked accounts", () => {
     const failing: AgentConnectionSummary = { ...slackBot, lastErrorText: "permalink: Slack chat.getPermalink answered message_not_found.", lastErrorKind: "ITEM_NOT_FOUND" };
     renderPanel(apiOf({ list: () => ({ connections: [failing], connectableProviders: ["SLACK"], mayManageSystemConnections: true, shareableAgentSpaceIds: [5] }), detail: () => ({ ...detailOf(), connection: failing }) }));
     openChannels();
-    const lastError = screen.getByTestId("agent-connection-slack-last-error");
+    const lastError = screen.getByTestId("agent-connection-last-error");
     expect(within(lastError).getByText("The provider did not find an item it was asked for.")).toBeTruthy();
     // the raw text only inside the closed details
     expect(lastError.querySelector("details")?.hasAttribute("open")).toBe(false);

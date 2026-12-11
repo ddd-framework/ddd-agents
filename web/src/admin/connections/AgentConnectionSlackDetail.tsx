@@ -49,8 +49,10 @@ export interface AgentConnectionSlackDetailProps {
    * the menu ("Slack" under the agent), headed by the workspace and the bot, with a link to the connection.
    */
   variant?: "connection" | "page";
-  /** The route of the connection itself (levels, pause, its log) for the page's "Connection" link; null: no link. */
+  /** The route of the connection itself (its account page, tab "Channels") for the page's "Settings" link; null: no link. */
   connectionHref?: string | null;
+  /** The settings of one channel on the account page (its channel drawer), for the channel view of the page. */
+  channelSettingsHref?: (channelId: string) => string | null;
 }
 
 /** The log: the latest audit rows of the connection (what was done, by whom, the outcome). */
@@ -93,12 +95,14 @@ const workspaceHostOf = (workspaceUrl: string | null | undefined): string | null
  * the connection's detail. A channel's conversations and one conversation open in place of the
  * tabs, with a trail back.
  */
-export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChange, chatView: hostChatView, onChatViewChange, onBack, variant = "connection", connectionHref = null }: AgentConnectionSlackDetailProps) => {
+export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChange, chatView: hostChatView, onChatViewChange, onBack, variant = "connection", connectionHref = null, channelSettingsHref }: AgentConnectionSlackDetailProps) => {
   const Link = useLinkComponent();
   const { t } = useTranslate();
   const { api, writesAllowed, texts } = useAgentConnectionsContext();
   const [ownTab, setOwnTab] = useState<AgentConnectionSlackTab>("channels");
-  const tab = hostTab ?? ownTab;
+  const hasChatHooks = api.useAgentConnectionChatConversationsQuery !== undefined;
+  // the Slack page keeps the conversations only: channels, people and log live on the account page
+  const tab: AgentConnectionSlackTab = variant === "page" && hasChatHooks ? "conversations" : (hostTab ?? ownTab);
   const [ownChatView, setOwnChatView] = useState<AgentConnectionSlackChatView | null>(null);
   const chatView = hostChatView !== undefined ? hostChatView : ownChatView;
   const setChatView = (next: AgentConnectionSlackChatView | null) => {
@@ -161,6 +165,14 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
               <>
                 <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
                 <span className="font-medium text-foreground">{agentConnectionSlackChannelLabel(channel?.name ?? chatView.channelId)}</span>
+                {(channelSettingsHref?.(chatView.channelId) ?? null) !== null && (
+                  <Button asChild variant="outline" size="sm" className="ml-auto">
+                    <Link href={channelSettingsHref?.(chatView.channelId) ?? ""} data-testid="agent-slack-channel-settings">
+                      <Settings2 aria-hidden />
+                      {t("Settings", { context: "agent-slack-page" })}
+                    </Link>
+                  </Button>
+                )}
               </>
             )}
           </nav>
@@ -201,7 +213,7 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
               <Button asChild variant="outline" size="sm">
                 <Link href={connectionHref} data-testid="agent-slack-page-connection">
                   <Settings2 aria-hidden />
-                  {t("Connection", { context: "agent-slack-page" })}
+                  {t("Settings", { context: "agent-slack-page" })}
                 </Link>
               </Button>
             ) : null}
@@ -240,7 +252,7 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
             </details>
           </div>
         )}
-        <EntityTabs
+        {variant !== "page" && <EntityTabs
           aria-label={t("Sections of the Slack connection")}
           variant="pill"
           activeId={tab}
@@ -253,7 +265,7 @@ export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChan
             { id: "accounts", label: m("Accounts", { context: "agent-connection-slack" }), context: "agent-connection-slack", count: detail !== undefined ? linkedCount : null },
             { id: "log", label: m("Log", { context: "agent-connection-slack" }), context: "agent-connection-slack" },
           ]}
-        />
+        />}
         {tab === "channels" && <AgentConnectionSlackChannelsTab connection={connection} onOpenChannel={hasChat ? openChannel : undefined} />}
         {tab === "conversations" && hasChat && <AgentConnectionChatConversationsTab connection={connection} onOpenConversation={openConversation} />}
         {tab === "accounts" && <AgentConnectionSlackAccountsTab connection={connection} />}

@@ -139,14 +139,36 @@ class AgentConnectionActionsService extends EntitiesService
     /** The newest actions of a connection (the settings screen) */
     public function findLatestOfConnection(int $agentConnectionId, int $limit = 50): AgentConnectionActions
     {
+        return $this->findPageOfConnection($agentConnectionId, $limit, 0);
+    }
+
+    /** One page of the actions of a connection, newest first ("what the agent did with this account") */
+    public function findPageOfConnection(int $agentConnectionId, int $limit, int $offset): AgentConnectionActions
+    {
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $repository = AgentConnectionActions::getRepoClassInstance();
             $alias = $repository::getBaseModelAlias();
             $queryBuilder = $repository::createQueryBuilder(true);
             $queryBuilder->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', $agentConnectionId)
-                ->orderBy("$alias.id", 'DESC')->setMaxResults(max(1, $limit));
+                ->orderBy("$alias.id", 'DESC')->setMaxResults(max(1, $limit))->setFirstResult(max(0, $offset));
             return $repository->find($queryBuilder, false) ?? AgentConnectionActions::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /** How many actions a connection has */
+    public function countOfConnection(int $agentConnectionId): int
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionActions::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->select("COUNT($alias.id)")
+                ->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', $agentConnectionId);
+            return (int)$queryBuilder->getQuery()->getSingleScalarResult();
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }

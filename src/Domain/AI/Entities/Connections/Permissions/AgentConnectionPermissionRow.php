@@ -30,6 +30,12 @@ class AgentConnectionPermissionRow extends ValueObject
     /** @var string[] The levels the viewer may set (the application's ceiling) */
     public array $allowedLevels = [];
 
+    /**
+     * @var string[] The steps a picker offers for this capability, lowest first: one level per distinct meaning
+     * ({@see AgentConnectionPermission::stepsOfCapability()}); a step not in `allowedLevels` shows locked
+     */
+    public array $steps = [];
+
     /** @var int|null A sub-row: the drive root (folder) with a release of its own */
     public ?int $driveRootId = null;
 
