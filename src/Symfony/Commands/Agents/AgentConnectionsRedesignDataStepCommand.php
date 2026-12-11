@@ -45,15 +45,15 @@ class AgentConnectionsRedesignDataStepCommand extends AgentConsoleCommand
         $isApplying = (bool)$input->getOption(static::OPTION_APPLY);
         /** @var AgentConnectionsService $agentConnectionsService */
         $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
-        $lines = $agentConnectionsService->moveLegacyDefaultsToOwnerPlace($isApplying);
-        if ($lines === []) {
+        $agentConnectionLegacyDefaultMoves = $agentConnectionsService->moveLegacyDefaultsToOwnerPlace($isApplying);
+        if ($agentConnectionLegacyDefaultMoves->count() === 0) {
             $symfonyStyle->success('No connection carries the former default (or its column is gone): nothing to move.');
             return self::SUCCESS;
         }
         $table = new Table($output);
         $table->setHeaders(['Connection', 'Owner account', 'Capability', 'Result']);
-        foreach ($lines as $line) {
-            $table->addRow([(string)$line['connectionId'], (string)$line['ownerAccountId'], $line['capability'], $line['result']]);
+        foreach ($agentConnectionLegacyDefaultMoves->getElements() as $agentConnectionLegacyDefaultMove) {
+            $table->addRow([(string)$agentConnectionLegacyDefaultMove->agentConnectionId, (string)$agentConnectionLegacyDefaultMove->ownerAccountId, $agentConnectionLegacyDefaultMove->capability, $agentConnectionLegacyDefaultMove->result]);
         }
         $table->render();
         if (!$isApplying) {

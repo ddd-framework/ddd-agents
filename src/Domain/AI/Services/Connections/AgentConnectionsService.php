@@ -6,6 +6,8 @@ namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionLegacyDefaultMove;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionLegacyDefaultMoves;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPurposePreset;
 use DDD\Domain\AI\Entities\Connections\Permissions\AgentConnectionPurposeBackfill;
@@ -2722,9 +2724,9 @@ class AgentConnectionsService extends EntitiesService
      * default came after the space's main connection, so does the owner's mark). Without the column (a new
      * installation, or after its drop): nothing to do. `$apply` false = a dry run that writes nothing.
      *
-     * @return array<int, array{connectionId: int, ownerAccountId: int, capability: string, result: string}>
+     * @return AgentConnectionLegacyDefaultMoves One line per connection and capability, empty when nothing is to move
      */
-    public function moveLegacyDefaultsToOwnerPlace(bool $apply): array
+    public function moveLegacyDefaultsToOwnerPlace(bool $apply): AgentConnectionLegacyDefaultMoves
     {
         $databaseConnection = EntityManagerFactory::getInstance()->getConnection();
         $connectionTableName = (string)DBAgentConnectionModel::getTableName();
@@ -2735,7 +2737,7 @@ class AgentConnectionsService extends EntitiesService
             $columnNames[] = strtolower(trim((string)$tableColumn->getName(), '"`'));
         }
         if (!in_array(strtolower(static::LEGACY_DEFAULT_COLUMN), $columnNames, true)) {
-            return [];
+            return AgentConnectionLegacyDefaultMoves::newInstance();
         }
         $flaggedConnectionIds = array_map('intval', $databaseConnection->fetchFirstColumn(sprintf(
             'SELECT %s FROM %s WHERE %s = %s ORDER BY %s DESC',
@@ -2745,13 +2747,14 @@ class AgentConnectionsService extends EntitiesService
             $platform->convertBooleans(true),
             $platform->quoteSingleIdentifier('id')
         )));
-        $lines = [];
+        $agentConnectionLegacyDefaultMoves = AgentConnectionLegacyDefaultMoves::newInstance();
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             foreach ($flaggedConnectionIds as $flaggedConnectionId) {
                 $agentConnection = $this->findIgnoringRights($flaggedConnectionId);
                 if ($agentConnection === null || $agentConnection->isAgentOwned() || $agentConnection->accountId === null) {
-                    $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => 0, 'capability' => '-', 'result' => 'skipped: no owner (an account of the agent has no owner\'s place)'];
+                    $agentConnectionLegacyDefaultMove = AgentConnectionLegacyDefaultMove::create($flaggedConnectionId, 0, AgentConnectionLegacyDefaultMove::CAPABILITY_WHOLE_CONNECTION, AgentConnectionLegacyDefaultMove::RESULT_SKIPPED_NO_OWNER);
+                    $agentConnectionLegacyDefaultMoves->add($agentConnectionLegacyDefaultMove);
                     continue;
                 }
                 $ownerAccountId = (int)$agentConnection->accountId;
@@ -2761,7 +2764,8 @@ class AgentConnectionsService extends EntitiesService
                         continue;
                     }
                     if ($agentConnectionPermission->isMain) {
-                        $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => $ownerAccountId, 'capability' => $capability, 'result' => 'already the standard'];
+                        $agentConnectionLegacyDefaultMove = AgentConnectionLegacyDefaultMove::create($flaggedConnectionId, $ownerAccountId, $capability, AgentConnectionLegacyDefaultMove::RESULT_ALREADY_STANDARD);
+                        $agentConnectionLegacyDefaultMoves->add($agentConnectionLegacyDefaultMove);
                         continue;
                     }
                     $otherStandard = null;
@@ -2771,20 +2775,22 @@ class AgentConnectionsService extends EntitiesService
                         }
                     }
                     if ($otherStandard !== null) {
-                        $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => $ownerAccountId, 'capability' => $capability, 'result' => 'skipped: connection #' . $otherStandard->id . ' is the standard already'];
+                        $agentConnectionLegacyDefaultMove = AgentConnectionLegacyDefaultMove::create($flaggedConnectionId, $ownerAccountId, $capability, AgentConnectionLegacyDefaultMove::buildResultSkippedForOtherStandard((int)$otherStandard->id));
+                        $agentConnectionLegacyDefaultMoves->add($agentConnectionLegacyDefaultMove);
                         continue;
                     }
                     if ($apply) {
                         $this->storeOwnerMainOfCapability($agentConnection, $capability, true);
                         $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_MAIN_CONNECTION, $capability, null, 'NO', 'YES', null, 'data step: the former default of the connection', true);
                     }
-                    $lines[] = ['connectionId' => $flaggedConnectionId, 'ownerAccountId' => $ownerAccountId, 'capability' => $capability, 'result' => $apply ? 'made the standard' : 'would become the standard'];
+                    $agentConnectionLegacyDefaultMove = AgentConnectionLegacyDefaultMove::create($flaggedConnectionId, $ownerAccountId, $capability, $apply ? AgentConnectionLegacyDefaultMove::RESULT_MADE_STANDARD : AgentConnectionLegacyDefaultMove::RESULT_WOULD_BECOME_STANDARD);
+                    $agentConnectionLegacyDefaultMoves->add($agentConnectionLegacyDefaultMove);
                 }
             }
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
-        return $lines;
+        return $agentConnectionLegacyDefaultMoves;
     }
 
     /** @var int Seconds after which a sign-in that never completed counts as abandoned (its state expired long before) */
