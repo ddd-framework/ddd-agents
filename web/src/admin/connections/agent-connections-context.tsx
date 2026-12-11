@@ -136,7 +136,7 @@ export const AgentConnectionsProvider = ({ api, writesAllowed, viewer, sharedAge
 
 export const useAgentConnectionsContext = (): AgentConnectionsContextValue => {
   const value = useContext(AgentConnectionsContext);
-  if (value === null) throw new Error("The parts of the connections panel render inside an AgentConnectionsProvider (AgentConnectionsPanel mounts one).");
+  if (value === null) throw new Error("The parts of the connections panel render inside an AgentConnectionsProvider (AgentConnectionsScreen, AgentConnectionAccountScreen and AgentSlackScreen mount one).");
   return value;
 };
 

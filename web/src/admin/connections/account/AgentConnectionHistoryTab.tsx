@@ -11,7 +11,7 @@ import { usePermissionWords } from "../permissions/permission-parts";
 import { useAgentConnectionAccount } from "./account-context";
 
 
-/** One page of the agent's steps (C6). */
+/** One page of the agent's steps. */
 const ACTIONS_PAGE_SIZE = 50;
 
 /** "the agent's steps": what the agent did with the account, newest first, page by page (`GET connections/{id}/actions`). */

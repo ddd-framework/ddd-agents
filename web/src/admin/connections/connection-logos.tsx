@@ -15,7 +15,7 @@ import { useAgentConnectionsContext } from "./agent-connections-context";
 /*
  * The marks of the connection providers the package ships (Google, Slack) and of Google's products: the inline SVGs of
  * `widgets/_shared/connections/connection-marks.tsx` (one source for the widgets and these screens) at this area's
- * sizes. A host adds or replaces marks with `AgentConnectionsPanelProps.logos`.
+ * sizes. A host adds or replaces marks with `logos` of `AgentConnectionsHostProps`.
  */
 
 /** A mark takes a class for its size. */

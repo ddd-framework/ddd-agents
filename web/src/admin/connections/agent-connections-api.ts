@@ -86,7 +86,7 @@ export const AGENT_CONNECTIONS_TAG = "AdminUiAgentConnections";
 /**
  * The hooks `createAgentConnectionsApi` returns: every route of `AdminAgentConnectionsTrait` a browser calls with the
  * session, and the drive routes of `AdminAgentConnectionDrivesTrait` (a host that does not mount that trait answers
- * 404 there: the panel then shows no drive section, see `AgentConnectionsPanelProps.driveRoots`). The OAuth callback
+ * 404 there: the account page then shows no folders). The OAuth callback
  * (`GET /oauth/{provider}/callback`) is opened by the provider's redirect, never by a hook.
  */
 export interface AgentConnectionsApi extends AgentConnectionMailSignaturesHooks {
@@ -94,8 +94,7 @@ export interface AgentConnectionsApi extends AgentConnectionMailSignaturesHooks 
   useAgentConnectionsQuery: ApiQueryHook<void, AgentConnectionsResponse>;
   /** `GET /connections/{connectionId}`: levels, releases, channels, account links, granted scopes and levels, audit rows. */
   useAgentConnectionQuery: ApiQueryHook<AgentConnectionIdArg, AgentConnectionDetailResponse>;
-  /** `POST /connections/{connectionId}/level`. */
-  /** `POST /connections/{connectionId}/settings`: name, visibility, boundaries, default flag, pause. */
+  /** `POST /connections/{connectionId}/settings`: name and pause only (since 2.0.0). */
   useUpdateAgentConnectionSettingsMutation: ApiMutationHook<AgentConnectionSettingsArg, AgentConnectionDetailResponse>;
   /**
    * `POST /connections/{connectionId}/main`: the main connection of a capability in a space it is shared with (since

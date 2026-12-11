@@ -126,8 +126,8 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   (`shareTargetAgentSpaceId`; the request's `visibility` / `targetAgentSpaceId`, or what the host seam
   `resolveConnectShareTarget()` answers, still checked by `resolveShareTarget()`) releases the capabilities picked at
   the start (`capabilities`) that the grant covers, through the same `setVisibility()`
-  (`AgentConnectionConnectsService::shareConnectionChosenAtConnect()`). The sharing dialog and the levels drawer tick nothing by default and name the drive roots that go
-  along with Files, the drive dialog shares FILES alone, the IMAP connect sends `sharedCapabilities: ["MAIL"]`; a
+  (`AgentConnectionConnectsService::shareConnectionChosenAtConnect()`). The account page's step pickers tick nothing by default and name the drive roots that go
+  along with Files, the folder release shares FILES alone, the IMAP connect sends `sharedCapabilities: ["MAIL"]`; a
   release for released drive roots only is FILES alone and does not make the connection AGENT_SPACE, see
   agent-files-and-connected-drives.md. A release also narrows boundaries
   (`AgentConnectionScopeBoundaries`, kinds FOLDER, LABEL, CALENDAR, CONTACT_LABEL, CONTACT_SOURCE; disjoint = nothing).
@@ -142,7 +142,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   and `setLevel()` (a higher level is refused: `requireLevelAllowed()`), on every release and share (each ceiling
   lowered: `capCeilingsToAllowedLevels()`), on the initial levels (`ensurePermissions()`), and at read time for a
   level stored before the limit (`getEffectiveLevel()`). The connection detail carries `allowedLevels`
-  (`AgentConnectionLevelRequests`, per capability); the levels drawer and the drive scope dialog offer nothing above
+  (`AgentConnectionLevelRequests`, per capability); the step pickers of the account page offer nothing above
   it (the stored level stays shown).
 - **Tools above the application's ceiling are not offered.** Every tool of a connection package declares the
   operation of its main step: `#[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]` (optional
@@ -766,7 +766,7 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   (`AgentConnectionOperationsService::runOutwardStep()`, `isCoveredByRule()`); a removal waits for a yes (except in a
   drive place set to `SEND_BY_RULE`, see Levels). Lift
   to WRITE_WITH_APPROVAL or SEND_WITH_APPROVAL to keep a person's yes on every write.
-- **The package's screens** still say "for reading only" in the sharing dialog (web texts); a host that lifts shares
+- **The package's screens** still say "for reading only" where a team gets an account (web texts); a host that lifts shares
   says so in its own words. `listConnections` and `explainLowerLevel()` read the stored ceiling and need no change.
 
 ## Connection board: revoked grants, main connection, levels as data (0.25.0)
@@ -811,7 +811,9 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   account of the capability (`isOwnerMainOfCapability()`: `AgentConnectionPermission::$isMain`, the main mark of the
   place "owner", set with `POST /main` and `agentSpaceId` null or `setOwnerMainOfCapability()`, one per owner and
   capability; it replaced the per-connection `isDefaultForItsCapabilities`, data step
-  `app:agent:connections:redesign-data-step`), else the refusal "Several … name one". Summary field `mainInAgentSpaces`
+  `app:agent:connections:redesign-data-step`; the connection picker widget marks it as the default per capability, the
+  MCP connections summary's and the status view's `isDefault` say "standard account of any capability",
+  `isOwnerMainOfAnyCapability()`), else the refusal "Several … name one". Summary field `mainInAgentSpaces`
   (`AgentConnectionMainMarks` of `AgentConnectionMainMark` {agentSpaceId, capability}, agentSpaceId null = the owner's
   place; `findMainMarksOfConnection()` over the spaces the reach admits); the drive answer's `mainFilesAgentSpaceIds`.
 - **The account page (connections redesign).** Links the package builds open `<settingsPagePath>/<id>/<tab>`
@@ -846,7 +848,13 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
     `AgentConnectionScopeBoundary::$level`; `AgentConnectionScopeBoundaries::findFolderLevel()` (null = as the account),
     `AgentConnectionScopeBoundaries::withFolderLevel()`, `AgentConnectionScopeBoundaries::withFolderLevelsOf()` (a
     replacing release keeps the lines). Route `AdminAgentConnectionDrivesTrait::setAgentConnectionDriveRootTeamLevel()`;
-    the release it writes: `AgentConnectionsService::findReleaseCoveringDriveRoot()`. The gate:
+    the release it writes: `AgentConnectionsService::findReleaseCoveringDriveRoot()` (none: 400, share the folder or the
+    account with the team first). The step only lowers: null = as the account, OFF refused (stop sharing instead), a
+    step above the connection's FILES level refused, above the team's FILES ceiling refused for a whole-account share;
+    a folders-only release then follows the account and pins every other folder at the old ceiling as its own line.
+    History kind FOLDER_RELEASE. The gate (a FILES write through a
+    release in a space; reads and the owner's own reach unchanged; below the needed level a refusal with the limit
+    RELEASE):
     `AgentConnectionDrivePlaceLevelsService::findTeamFolderLevelOfOperation()` and
     `AgentConnectionDrivePlaceLevelsService::findTeamFolderLevelsOfSpace()` (drive root id => step). The drive answers:
     `AgentConnectionDriveRoot::$placeLevels` (`AgentConnectionDriveRootPlaceLevels` of `AgentConnectionDriveRootPlaceLevel`
@@ -854,7 +862,8 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   - *Action log:* `AdminAgentConnectionsTrait::listAgentConnectionActions()` (`limit` 1–200, `offset`, `totalCount`)
     reads `AgentConnectionActionsService::findPageOfConnection()` and `AgentConnectionActionsService::countOfConnection()`.
   - *Abandoned sign-ins:* `AgentConnectionsService::endAbandonedSignIns()` ends IN_PROGRESS rows older than
-    `AgentConnectionsService::ABANDONED_SIGN_IN_SECONDS` (one day): deleted when nothing references them, else REVOKED.
+    `AgentConnectionsService::ABANDONED_SIGN_IN_SECONDS` (one day): deleted when nothing references them, else REVOKED;
+    run by `app:agent:connections:sweep`. `GET connections` no longer lists IN_PROGRESS rows.
 - **Levels as data.** `AgentConnectionSummaryDto::$capabilityLevels` (`AgentConnectionCapabilityLevels` of
   `AgentConnectionCapabilityLevel` {capability, level, ceiling}, `buildCapabilityLevels()`): the level the account may
   use here and its cap (the application's `findHighestAllowedLevel()` lowered to the ceiling of the share that reaches

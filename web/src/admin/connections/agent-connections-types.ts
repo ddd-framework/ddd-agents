@@ -73,7 +73,7 @@ export interface AgentConnectionSummary {
   /** The agent spaces and capabilities in which this connection is the main one (since 0.25.0). */
   mainInAgentSpaces?: AdminWireSet<AgentConnectionMainMark> | null;
   scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
-  /** The older per-connection default (`isDefaultForItsCapabilities`), used after a space's main connection. */
+  /** Not sent since 2.0.0: the owner's standard account is `isMain` of the owner's cell in the permission profile. */
   isDefault?: boolean;
   /** The provider's last error as written: a detail (tooltip); the screens show the summary of `lastErrorKind`. */
   lastErrorText?: string | null;
@@ -191,7 +191,6 @@ export interface AgentConnectionIdArg {
   connectionId: number;
 }
 
-/** `POST /connections/{connectionId}/level`. */
 /**
  * `POST /connections/{connectionId}/settings`: name and pause only (sharing: `release` / `placeLevel`; reading limits:
  * `readBoundary`; the standard account: `main`). A field that is not sent stays as it is.

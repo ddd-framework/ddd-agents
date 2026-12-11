@@ -41,7 +41,8 @@ return [
     // (APCu loaded but switched off for the CLI) makes the refresh run without the lock; one that cannot count makes
     // provider reads bypass the read cache.
     'lockCacheGroup' => null,
-    // where the browser lands after a connect (relative to the public base URL)
+    // where the browser lands after a connect (relative to the public base URL), and the base of the account pages the
+    // package links to (<path>/<connectionId>/<tab>, the host routes them)
     'settingsPagePath' => '/admin/agent/connections',
     // recipients of these e-mail domains count as the team (a standing rule may reach them without a yes); empty = none
     'internalEmailDomains' => [],

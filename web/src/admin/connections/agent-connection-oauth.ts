@@ -24,7 +24,7 @@ export interface PendingAgentConnect {
   reconnectOf: number | null;
   /** The connection whose levels an extension consent raises; `null` for a connect. */
   extendOf: number | null;
-  /** The surface that started it (`AgentConnectionsPanelProps.surface`). */
+  /** The surface that started it (`AgentConnectionsProvider` `surface`; the screens use `AGENT_CONNECTIONS_PAGE_SURFACE`). */
   surface: string;
 }
 

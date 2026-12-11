@@ -547,7 +547,7 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   this release is the space's **team share** of its roots, and its level follows the connection, see [the level of a
   team share](#the-level-of-a-team-share)), no mail, calendar or contacts, one FOLDER line per released root. It follows the
   roots (taken back, following the connection again, ended: the line goes; with the last root the release is revoked).
-  A share of the whole connection to the space (`POST connections/{id}/settings` or `POST connections/{id}/release`)
+  A share of the whole connection to the space (`POST connections/{id}/release`, `…/placeLevel`, or the service's `setVisibility()` AGENT_SPACE)
   replaces it and is never changed by a root release; when OWNER_ONLY ends that share, the release for the roots
   released there is written again (FILES fixed at READ: the owner just narrowed the sharing). A connection whose own FILES level is OFF gets no such release (it
   would grant nothing): its roots show "not in effect yet". It does not count as sharing:
@@ -701,7 +701,7 @@ connection.
   for its decision, with `AgentConnectionDrivePlaceLevel::placeDecidesWithoutConsentUnder()`), so they cannot drift
   from the enforcement. They describe the levels only: an untrusted read in the turn still makes a step ask, a release
   to a space may lower the level there, and with nested places the strictest decides an item in both. Before the DDL
-  of the column every root reads as its connection (no error). The drives drawer shows them beside the effective level
+  of the column every root reads as its connection (no error). The folder drawer of the account page shows them beside the effective level
   ("Ada writes without asking, asks before deleting", "… writes and deletes without asking", "… asks before every write
   and delete"; context `agent-connection-drive`), nothing where the agent does not write or the server sends no facts.
 - **The release of a root to a space keeps its own ceiling.** `filesLevel` of `POST /driveRoots/{id}/releases` is the
@@ -714,8 +714,9 @@ connection.
   the repositories (`AgentConnectionDriveRootSchemaRepoTrait` on `AgentConnectionAddedColumnsRepoTrait`, `AgentConnectionAddedColumnsRepoSetTrait`) select and
   write without it, every place is as its connection, the gate asks nothing extra, the answer says
   `placeFilesLevelsAvailable: false` and the change answers 409 (`ConflictException`).
-- **The screen:** the drives drawer shows "Files here" per active root once `placeFilesLevelsAvailable` is true
-  (`AgentConnectionDrivePlaceLevel`): as the connection, read only, write with consent, write without consent — the
+- **The screen** (since 2.0.0 the tab `folders` of the account page, `AgentConnectionAccountScreen`): a folder's drawer
+  shows one line per place from `placeLevels` (the owner, saved through `POST /driveRoots/{id}/filesLevel`, and each
+  team, through `POST /driveRoots/{id}/teamLevel`) once `placeFilesLevelsAvailable` is true: as the connection, read only, write with consent, write without consent — the
   levels above the connection are not offered — and the effective level; a viewer who does not manage the connection
   sees the level without the control.
 - **Writes through a mount of another package** (a drive store that mounts the connected drive) honour the level only

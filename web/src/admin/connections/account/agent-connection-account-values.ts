@@ -94,7 +94,7 @@ export interface AgentConnectionAccountNotice {
   capability: string | null;
   placeKey: string | null;
   neededLevel: AgentConnectionLevel | null;
-  /** The id of the REFUSED change the link carries (B5). */
+  /** The id of the REFUSED change the link carries. */
   refusalChangeId: number | null;
   /** The link asks for the row's picker with the step preselected. */
   opensPicker: boolean;
@@ -216,7 +216,7 @@ export const AGENT_CONNECTION_FALLBACK_STEPS: Readonly<Record<AgentConnectionCap
   MESSAGING: ["OFF", "READ", "SEND_WITH_APPROVAL", "SEND_BY_RULE"],
 };
 
-/** The steps a picker offers for one capability: the row's `steps` (C5), else the fallback. */
+/** The steps a picker offers for one capability: the row's `steps`, else the fallback. */
 export const agentConnectionStepsOf = (row: Pick<AgentConnectionPermissionRow, "steps"> | null | undefined, capability: string): AgentConnectionLevel[] => {
   const levels = (row?.steps ?? []).filter(isAgentConnectionPermissionLevel);
   // "Aus" always heads the steps, also when the server lists only the steps above it

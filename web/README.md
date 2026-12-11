@@ -1209,6 +1209,39 @@ its scan state only while the server's `AI.conversationFiles.scanStateForEveryRe
 level RESULT gets both reads empty. Server side: skill `ddd-module-agents-observability-specialist`,
 turn-trace-and-inspect, section 10a.
 
+### The connections pages (`/admin`, since 2.0.0)
+
+Two pages: the list `AgentConnectionsScreen` (tabs `accounts`, `standard` while there is a choice, `history`; `?tab=`)
+and one page per account `AgentConnectionAccountScreen` (tabs `rights`, `channels` and `people` of the Slack bot,
+`folders` with files, `signature` with mail, `history`; `agentConnectionAccountTabsOf()`). Both take
+`AgentConnectionsHostProps` (`api`, `accountId`, `writesAllowed`, `oauth`, `texts`, `logos`, `chat`), the host's
+`hrefs` (`buildAgentConnectionsHrefs(basePath)` builds the shape of the server's links,
+`AgentConnectionsConfiguration::buildConnectionPageUrl()`) and `onNavigate`. The account page reads its query
+(`capability`, `place`, `needed`, `cell=edit`, `refusal`, `channel`, `folder`, `reconnect=1`) from `search`:
+
+```tsx
+// <settingsPagePath>/[connectionId]/[[...tab]]
+const hrefs = buildAgentConnectionsHrefs("/agent/connections");
+<AgentConnectionAccountScreen
+  api={agentConnectionsApi}
+  accountId={accountId}
+  connectionId={Number(params.connectionId)}
+  tab={agentConnectionAccountTabOf(params.tab?.[0])}
+  search={searchParams}
+  hrefs={hrefs}
+  onNavigate={(href, options) => (options?.replace ? router.replace(href) : router.push(href))}
+  onLabelChange={setBreadcrumb}
+  slackConversationsHref="/agent/slack?tab=conversations"
+/>;
+
+// <settingsPagePath>: forward the older query links first (they stay in chat history)
+const redirect = agentConnectionsRedirectOf(searchParams);
+if (redirect !== null) router.replace(redirect.kind === "account" ? hrefs.account(redirect.connectionId, redirect.tab, redirect.query) : hrefs.list(redirect.tab));
+<AgentConnectionsScreen api={agentConnectionsApi} accountId={accountId} hrefs={hrefs} onNavigate={router.push} tab={listTab} />;
+```
+
+The older panel (`AgentConnectionsPanel`) with its drawers and dialogs is removed.
+
 ### The connections without the screens (`/admin/connections-api`, `/connections/pure`)
 
 `/admin/connections-api` holds the connections without screens, icons or texts: `createAgentConnectionsApi` (with its
@@ -1223,7 +1256,7 @@ that installs no admin-ui and sends the requests itself (its own client, a worke
 import { buildAgentConnectionsRequests, canManageAgentConnection } from "@mgamadeus/ddd-agents/connections/pure";
 
 const requests = buildAgentConnectionsRequests("/api/admin/agent-connections");
-const { url, method, body } = requests.setLevel({ connectionId: 12, capability: "MAIL", level: "DRAFT" });
+const { url, method, body } = requests.setPlaceLevel({ connectionId: 12, placeKey: "owner", capability: "MAIL", level: "DRAFT" });
 await fetch(url, { method: method ?? "GET", body: body === undefined ? undefined : JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 ```
 
@@ -1232,9 +1265,11 @@ A request is `AgentConnectionsRequest` (`url` with its query string, `method`, `
 
 ### The Slack bot's channels and people (`/admin`, since 0.32.0)
 
-`AgentConnectionsPanel` opens the agent's Slack bot in place of the list ("Manage channels"): `AgentConnectionSlackDetail`
-with the tabs Channels (released channels, the ones the bot is in but not released, `/invite @<bot>`, the
-release and edit drawer `AgentConnectionSlackChannelDrawer`), Accounts (link to an admin, unlink) and Log (each
+Since 2.0.0 the channels and people of the agent's Slack bot are the tabs `channels` and `people` of its account page
+(`AgentConnectionAccountScreen`; `?channel=<id>` opens a channel's drawer); its conversations stay on the Slack page
+(`slackConversationsHref`). The parts: Channels (released channels, the ones the bot is in but not released,
+`/invite @<bot>`, the release and edit drawer `AgentConnectionSlackChannelDrawer`), people (link to an admin, unlink)
+and the log in the tab `history` (each
 row's operation and outcome as translated labels, contexts `agent-connection-operation` and `agent-connection-outcome`,
 the server's words only as the tooltip; the last error under the head and on the connection card as a translated
 summary of `lastErrorKind`, context `agent-connection-last-error`, its text only as a detail; since 0.33.2). It
@@ -1242,20 +1277,7 @@ needs the backend routes `GET connections/{id}/slack/channels`, `…/slack/users
 `POST …/addresses/remove`, `…/accountLinks/remove`; `createAgentConnectionsApi` injects them as optional hooks
 (`useAgentConnectionSlackChannelsQuery`, `useAgentConnectionSlackUsersQuery`, `useAgentConnectionAddressChoicesQuery`,
 `useRemoveAgentConnectionAddressMutation`, `useUnlinkAgentConnectionAccountMutation`; an api object a host builds itself
-without them shows no channel screens). A host keeps the open connection and tab in its URL:
-
-```tsx
-<AgentConnectionsPanel
-  api={agentConnectionsApi}
-  accountId={accountId}
-  selectedSlackConnectionId={slackConnectionId}
-  onSelectedSlackConnectionChange={(connectionId) => setSearch({ slack: connectionId })}
-  slackTab={slackTab}
-  onSlackTabChange={(tab) => setSearch({ slackTab: tab })}
-/>
-```
-
-`slackChannels={false}` switches the screens off. The texts are English keys in the context `agent-connection-slack`
+without them shows no channel tabs). The older link `?slack=<id>` redirects to `<id>/channels`. The texts are English keys in the context `agent-connection-slack`
 (`i18n-keys.json`); the bot is named by the workspace's bot name, else the connection's name.
 
 
@@ -1284,7 +1306,7 @@ The two views of one conversation link to each other per round:
     buildConversationHref: (aiConversationId) => `/agent/conversations/${aiConversationId}`,
     renderRoundTrace: ({ aiConversationId, turnNumber }) => <AgentConversationRoundTrace api={agentInspectApi} conversationId={aiConversationId} turnNumber={turnNumber} />,
   }}
-  buildConnectionHref={(connectionId) => `/agent/connections?slack=${connectionId}`}
+  buildConnectionHref={(connectionId, channelId) => hrefs.account(connectionId, "channels", channelId ? { channel: channelId } : null)}
 />
 ```
 
@@ -1310,17 +1332,17 @@ the DDL of 0.33 first); `createAgentConnectionsApi` injects them as optional hoo
 or conversation in its URL and binds the links into its own screens:
 
 ```tsx
-<AgentConnectionsPanel
+<AgentSlackScreen
   api={agentConnectionsApi}
   accountId={accountId}
-  selectedSlackConnectionId={slackConnectionId}
-  onSelectedSlackConnectionChange={(connectionId) => setSearch({ slack: connectionId })}
-  slackTab={slackTab}
-  onSlackTabChange={(tab) => setSearch({ slackTab: tab })}
-  slackChatView={slackChatView}
-  onSlackChatViewChange={(view) => setSlackChatView(view)}
-  buildConversationHref={(aiConversationId) => `/admin/agent/conversations/${aiConversationId}`}
-  describeModelName={(modelName) => modelLabels[modelName] ?? null}
+  tab={slackTab}
+  onTabChange={(tab) => setSearch({ tab })}
+  chatView={slackChatView}
+  onChatViewChange={(view) => setSlackChatView(view)}
+  chat={{
+    buildConversationHref: (aiConversationId) => `/admin/agent/conversations/${aiConversationId}`,
+    describeModelName: (modelName) => modelLabels[modelName] ?? null,
+  }}
   texts={{ sharedAgentSpaceName: "Team space" }}
 />
 ```
@@ -1350,8 +1372,8 @@ direct conversation is shown to its own person only (the backend sends none to o
 
 ### Mail signatures (`/admin`, widgets, since 0.43.0)
 
-The menu of a mail connection (`hasAgentConnectionMailAccess()`, in `./admin`, `./admin/connections-api` and
-`./connections/pure`) opens the drawer "Signature": per send-as address the signature as a recipient sees it (light and
+A mail account (`hasAgentConnectionMailAccess()`, in `./admin`, `./admin/connections-api` and
+`./connections/pure`) has the tab `signature` on its account page (since 2.0.0; before, the drawer of its menu): per send-as address the signature as a recipient sees it (light and
 dark in a sandboxed frame, and as text), its source (GMAIL or MANAGED), auto-append, the versions (view, compare,
 restore), a test mail to the mailbox's own address and, without Gmail's signature permission, the hint to consent once
 more. It needs the backend routes of `AdminAgentConnectionMailSignaturesTrait` (`GET connections/{id}/mailSignatures`,
@@ -1359,19 +1381,18 @@ more. It needs the backend routes of `AdminAgentConnectionMailSignaturesTrait` (
 injects them as optional hooks (`useAgentConnectionMailSignaturesQuery`, `useSetAgentConnectionMailSignatureMutation`,
 `useRevertAgentConnectionMailSignatureMutation`, `useUpdateAgentConnectionMailSignatureSettingsMutation`,
 `useLoadAgentConnectionMailSignatureFromProviderMutation`, `useSendAgentConnectionMailSignatureTestMailMutation`;
-without them the menu shows no "Signature"). A host lets the agent design a signature by opening its chat with a
+without them there is no tab `signature`). A host lets the agent design a signature by opening its chat with a
 prefilled request:
 
 ```tsx
-<AgentConnectionsPanel
-  api={agentConnectionsApi}
-  accountId={accountId}
+<AgentConnectionAccountScreen
+  {...accountPageProps}
   onDraftSignatureWithAgent={(connectionId, address) =>
     openAgentChat({ prompt: `Design a mail signature for ${address} (connection ${connectionId}).` })}
 />
 ```
 
-Without `onDraftSignatureWithAgent` the drawer offers no "Let the agent design it". The texts are English keys in the
+Without `onDraftSignatureWithAgent` the tab offers no "Let the agent design it". The texts are English keys in the
 contexts `agent-connection-mail-signature-*`.
 
 The chat draws three new widgets: `MailSignatureProposal` (the signature found in the sent mails, its evidence and
@@ -1388,7 +1409,7 @@ stays loadable without `window`); until then a message shows as plain text.
 ```tsx
 import {
   AgentConversationDetailScreen,
-  AgentConnectionsPanel,
+  AgentSlackScreen,
   createAgentConnectionChatReadClient,
   createAgentInspectReadClient,
   readAgentConnectionChatRealtimeToken,
@@ -1410,13 +1431,14 @@ const transcriptClient = useMemo(
 
 <AgentConversationDetailScreen api={agentInspectApi} conversationId={conversationId} transcriptClient={transcriptClient} />;
 
-<AgentConnectionsPanel
+<AgentSlackScreen
   api={agentConnectionsApi}
   accountId={accountId}
-  buildTranscriptClient={({ connectionId, conversationId, describeAnswerVia }) =>
-    createAgentConnectionChatReadClient({ baseApi: adminApi, apiPrefix: "/api/admin/agent-connections", dispatch, connectionId, conversationId, describeAnswerVia })
-  }
-  transcriptFrameAttributes={{ "data-agents-theme": "admin" }}
+  chat={{
+    buildTranscriptClient: ({ connectionId, conversationId, describeAnswerVia }) =>
+      createAgentConnectionChatReadClient({ baseApi: adminApi, apiPrefix: "/api/admin/agent-connections", dispatch, connectionId, conversationId, describeAnswerVia }),
+    transcriptFrameAttributes: { "data-agents-theme": "admin" },
+  }}
 />;
 ```
 

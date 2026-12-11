@@ -613,6 +613,12 @@ helpers below are also exported without the screens by `@mgamadeus/ddd-agents/ad
 builders, wire types, values and OAuth helpers without any package by `@mgamadeus/ddd-agents/connections/pure`
 ([admin-views](admin-views.md)).
 
+Since 2.0.0 the screens are the list page (`AgentConnectionsScreen`) and one page per account
+(`AgentConnectionAccountScreen`); the panel with its drawers and dialogs (levels, drives, sharing, cell editor,
+explainer, comparison, presets, approver) is removed. The query links of the older page (`?levels=`,
+`?connection=&driveRoot=`, `?connection=&reconnect=1`, `?profile=`, `?compare=`, `?slack=`) and their builders and
+readers below stay exported: they are older links a host forwards with `agentConnectionsRedirectOf()`.
+
 | Export | Kind | What |
 |---|---|---|
 | `AGENT_CONNECTIONS_TAG` | constant | The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`). |
@@ -855,7 +861,10 @@ profile of one connection (places × capabilities, the three limits per cell), t
 editor, the read boundary, the comparison, "which connection does the agent take", the presets, the application's
 ceilings and the history. They read the routes of `AdminAgentConnectionPermissionsTrait`
 (skill `ddd-module-agents-tools-specialist` › references/agent-connections.md, "Permissions management (since 0.47.0)");
-a host whose api lacks them (`hasAgentConnectionPermissionsApi`) shows the connections without these parts. Object
+a host whose api lacks them (`hasAgentConnectionPermissionsApi`) shows the connections without these parts. Since
+2.0.0 they are the tabs `rights` and `history` of the account page and the list tabs "Standard accounts" and
+"History"; the explainer, cell editor, comparison, presets and ceilings components are removed (the values of the
+comparison stay exported). Object
 lists of the profiles arrive as wire sets (`{elements: [...]}`) and are read with `wireElementsOf`.
 
 Values, readers and the location helpers (also on `./admin/connections-api` and `./connections/pure`):

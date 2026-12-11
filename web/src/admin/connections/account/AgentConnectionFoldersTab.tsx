@@ -58,7 +58,7 @@ interface FolderDrawerProps {
  * One folder: "For whom, and what may the agent do there?" — one line per recipient: the owner ("Für Sie") and each
  * team, each with its step ("Wie der Account" / "Nur lesen" / "Ändern mit Rückfrage"). A team line has a switch: on
  * shares the folder with the team (a release of the root), off takes it back. Saving sends only what changed: the owner
- * line through `driveRoots/{id}/filesLevel`, a team line through `driveRoots/{id}/teamLevel` (C7).
+ * line through `driveRoots/{id}/filesLevel`, a team line through `driveRoots/{id}/teamLevel`.
  */
 const FolderDrawer = ({ connection, root, teamLabels, accountTeamIds, releasableTeamIds, releaseIdOf, onClose, name }: FolderDrawerProps) => {
   const { t } = useTranslate();
