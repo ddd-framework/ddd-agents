@@ -1,98 +1,78 @@
-# Knowledge check 1.1.5
+# Knowledge check 1.1.6
 
-Version: 1.1.5
-Since: v1.1.4
+Version: 1.1.6
+Since: v1.1.5
 
 ## Changelog entries
 
-- **Clear owner words are no longer answered in the configured language because of a URL or a neighbour language**
-  (cleaning shared with the deterministic check, start-and-end sample, margin rule of the written answer, settings
-  file `config/app/AI/replyLanguage.php`, `writtenDecidedByMargin` in outcome and trace, `app:agent:decision-fixtures`
-  like the live site). — `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md (section
-  reply language: "Sees", margin rule, "Words without a language"); `ddd-module-agents-specialist` ›
-  references/config-map.md (row `replyLanguage.php`) and source-ownership.tsv; `ddd-module-agents-observability-specialist`
-  › references/turn-trace-and-inspect.md (trace field).
-- **The cleaning of the owner's words keeps more real words; the sample never splits a word** (bare-host ending,
-  inline code after a letter or across a line, word-boundary cut, margin 1.0 off also for a one-answer
-  distribution; added by this pass). — `ddd-module-agents-decisions-and-guards-specialist` ›
-  references/decision-sites.md (same section).
-- **A broken config file no longer hides behind the scan-state default** (`AgentConversationFileStatesService::isScanStateShownToEveryReader()`
-  through `Config::getSetting()`, read before the provider's guarded call). — `ddd-module-agents-observability-specialist`
-  › references/turn-trace-and-inspect.md (section 10a); `ddd-module-agents-specialist` › references/config-map.md
-  (row `conversationFiles.php`).
+- **Tenants of a worker that switches database scopes are kept apart in the shared caches by key, never by clearing a cache.** No host step. Every cache, lock and counter key the package builds from database content (an id of an account, space, conversation, connection or call, or a value read from a table) gets the active scope in front: `AgentDatabaseScopeCacheKeys::buildScopeKeyPart()` / `buildScopedKey()` (new static library `DDD\Domain\AI\Libs\Caches\`), `scope-<16 hex>.`, the scope without its generation. Without an active scope (every host that does not switch) the keys are byte-identical. Covered: the base system prompt, its template, the space context and the inputs versions; the admin read cache; the realtime mailboxes and the client presence statements; the activity lines (locks, budgets, turn feed); live tool phases; model switch continuations; the connection read cache and its generations, the Google token refresh lock, the drive root places, the Slack workspace reads and the once-per-hour line claims; the voice end-after-goodbye and answering-client keys; the runtime settings (cache group and process memo); the cursors of the snapshot strip and the capabilities compaction; the `Agent.UI` screen counters; the evaluation screens. The MariaDB session lock of the message index takes the scope like Core's named locks (`AIConversationMessagesService::buildMessageIndexServerLockName()`). New key builders: `AgentClientPresenceService::buildPresenceKey()`, `AgentUIMCPPackage::buildCounterKeyOfUserTurn()`, `AgentRuntimeSettingsService::buildSettingsCacheKey()` / `buildEnvironmentMemoKey()`, `AgentBaseSystemPromptCacheService::buildInputsVersionKey()`. Content-addressed, configuration, random-id, provider-id and platform-wide keys stay as they are; the list: skill `ddd-module-agents-specialist` › `references/transports-and-workers.md`. Requires `mgamadeus/ddd` ^4.1.0. — `ddd-module-agents-specialist` › references/transports-and-workers.md (section "Several tenant databases in one worker"), SKILL.md task table row, source-ownership.tsv (`Libs/Caches`); `ddd-module-agents-tools-specialist` › references/agent-connections.md (Google refresh lock); `ddd-module-agents-widgets-specialist` › references/agent-ui-and-system-tools.md (mailbox key).
+- **The process memo of root purposes is kept per database scope** (added by the knowledge pass): a worker that switched tenants read the purpose of the other tenant's root conversation with the same id outside a run, and with it the blocked tools of a delegation child. `AIConversationPurposesService::buildRootConversationMemoKey()`; unchanged without a scope. A host that already switches scopes deploys this version without overlap of old and new workers (old and new processes use different keys for the overlap). — `ddd-module-agents-specialist` › references/transports-and-workers.md (table row, rolling-deploy paragraph, process memos paragraph).
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentReplyLanguageDecision::$writtenProbabilities` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_GAP` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_MAX_CHARACTERS` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_WORDS_AT_END` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_WORDS_AT_START` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::TOKENS_WITHOUT_LANGUAGE_EVIDENCE_PATTERNS` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::isClearWrittenLeaderByMargin()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageDecision::removeTokensWithoutLanguageEvidence()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentReplyLanguageSettings` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentReplyLanguageSettings.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `ArgusAgentTurnStartDecision::$writtenProbabilities` | src/Domain/AI/Repo/Argus/Conversations/Decisions/ArgusAgentTurnStartDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `ArgusAgentTurnStartDecision::getLanguageAnswerChoices()` | src/Domain/AI/Repo/Argus/Conversations/Decisions/ArgusAgentTurnStartDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
+| `AIConversationMessagesService::buildMessageIndexServerLockName()` | src/Domain/AI/Services/Conversations/AIConversationMessagesService.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
+| `AIConversationPurposesService::buildRootConversationMemoKey()` | src/Domain/AI/Services/Conversations/Purposes/AIConversationPurposesService.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
+| `AgentBaseSystemPromptCacheService::buildInputsVersionKey()` | src/Domain/AI/Services/SystemPrompts/AgentBaseSystemPromptCacheService.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
+| `AgentClientPresenceService::buildPresenceKey()` | src/Domain/AI/Services/ClientTools/AgentClientPresenceService.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
+| `AgentDatabaseScopeCacheKeys` | src/Domain/AI/Libs/Caches/AgentDatabaseScopeCacheKeys.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
+| `AgentRuntimeSettingsService::buildEnvironmentMemoKey()` | src/Domain/AI/Services/Conversations/RuntimeSettings/AgentRuntimeSettingsService.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
+| `AgentRuntimeSettingsService::buildSettingsCacheKey()` | src/Domain/AI/Services/Conversations/RuntimeSettings/AgentRuntimeSettingsService.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
+| `AgentUIMCPPackage::buildCounterKeyOfUserTurn()` | src/Presentation/Mcp/Client/Agents/AgentUIMCPPackage.php | .claude/skills/ddd-module-agents-specialist/references/transports-and-workers.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no `description` change needed.
-  `ddd-module-agents-decisions-and-guards-specialist` already routes "a reply comes in the wrong language" and
-  "tuning a site"; `ddd-module-agents-observability-specialist` already routes "a file lacks its scan state".
-- References and READMEs updated: decision-sites.md, config-map.md, source-ownership.tsv, turn-trace-and-inspect.md
-  (feature commits). Completed by this pass: decision-sites.md names the bare-host ending rule, inline code that never
-  opens after a letter, the word-boundary cut, and that at the default probability (0.8) a valid distribution
-  (sum about 1) already leads by about 0.55, so the margin setting only binds when a host lowers the probability
-  below about 0.75; CHANGELOG entry for the fixes.
+- Skills new or updated, their `description` triggers: no new skill. The `ddd-module-agents-specialist` description
+  is at the 1,024-character limit and names "workers" but not database scopes; a scope question reaches Core's
+  `ddd-service-specialist` (its description names "a worker serves several tenant databases"), and the agents skill's
+  task table routes to transports-and-workers.md. No description change.
+- References and READMEs updated: transports-and-workers.md, SKILL.md task row, source-ownership.tsv,
+  agent-connections.md, agent-ui-and-system-tools.md (feature commit). Completed by this pass: the purpose memo row,
+  the rolling-deploy note for hosts that already switch scopes, the paragraph on process memos vs per-job memos;
+  CHANGELOG entry for the fix. Fixed: transports-and-workers.md named Core's reference as a backticked local path
+  (`DeveloperSkillNamesExistTest` failed: no such file); now plain text after the skill name.
 - Checked in the code (adversarial review):
-  - (a) Margin rule and mixed messages: it fires only when the written answer is the unique top language with at
-    least 0.8 (abstentions removed, no renormalisation), so an English sentence with a German quote decides English
-    only when the model itself puts 0.8 on English; a real mix (0.6 / 0.4) stays no answer and falls to directive or
-    configured language. Code-heavy messages lose the code before the question and the count; what remains decides
-    or is undetermined. Residual: a short ask followed by a long pasted text in another language is read in the
-    language of the paste (start 30 + end 30 words), as before with the last 40 words. Defect fixed: a margin of 1.0
-    did not switch the rule off for a one-answer distribution (`{"de": 1.0}` with a stated confidence of 0.85 leads by
-    exactly 1.0); now an explicit off switch (test).
-  - (b) Stripping real words: hyphenated compounds (`E-Mail-Adresse`, `Max-Planck-Institut`), `z.B.`, `d.h.`, `bzw.`,
-    `Dr. med.`, `und/oder`, `km/h`, umlauts and ß stay (tests). Defects fixed: the bare-host pattern took any
-    lower-case `word.word` (`gut.danke`, `ja.nein`, `fertig.danke` — a missing space after a full stop), so "ok.danke
-    dir" became undetermined; now the ending must have two or three letters or be a common longer one (`info`,
-    `shop`, `online`, …). The inline-code pattern (already in 1.1.4 for the count, now also before the question)
-    took everything between two backtick apostrophes (`hab`s gemacht, geht`s`); now it never opens right after a
-    letter and never spans a line (tests). Accepted residual: a token with two slashes counts as a path
-    (`ja/nein/vielleicht`, `Mo./Di./Mi.`), and a lower-case typo with a two- or three-letter word after the dot
-    (`das.ist`) as a host.
-  - (c) Sampling: `mb_substr` never broke a UTF-8 sequence, but a part longer than 300 characters was cut inside a
-    word (long German compounds). Fixed: start and end are cut at a word boundary; a single word longer than the
-    part is still cut (test, also checks valid UTF-8). A decomposed accent (NFD) can only be split in that single-word
-    case.
-  - (d) Borderline short messages now undetermined (a lower-case host or identifier no longer counts as a word):
-    the written answer and the anchor abstain, a request of the turn still decides, else the newest standing
-    directive, else the configured language `AIConversation::resolveUserLanguageCode()` (the confirmed language of
-    the conversation or its space, else the application default; a host that keeps the account language elsewhere
-    overrides `AgentSpacesService::findKnownUserLanguageCode()`). Safe: such tokens carried country evidence
-    (`.lu`), not the owner's language.
-  - (e) Per key: `Config::getSetting()` reads the application tier for the full dot path and falls back to the
-    package tier when the application has no value, so an application `replyLanguage.php` with one key keeps the
-    package value of the other. Confirmed with a real temporary application config root (test).
-  - (f) Scan-state switch outside the provider's try: a missing key (the package ships no `conversationFiles.php`)
-    answers null and the default true; listing still works without any such file (test with a real config root).
-    Only a file that cannot be read now throws — intended.
-- `ddd-standards`: the new settings are a config file read with `Config::getSetting()` (no env variable); no token,
-  secret or foreign-input sink in the diff.
-- Stale knowledge removed: none found (no reference still says "last 40 words" or "never throws" for these sites).
-  `AIConversationOwnerTurns::buildRecentOwnerWords()` keeps its default of 40 for its other callers.
+  - (a) Byte-identical without a scope: every changed site wraps exactly the v1.1.5 expression in
+    `AgentDatabaseScopeCacheKeys::buildScopedKey()`, which prepends `''` when `EntityManagerFactory::getActiveScope()`
+    is null (checked per site in the diff against v1.1.5; literals pinned for ten sites in
+    `AgentDatabaseScopeCacheKeySitesTest`). Message index lock: `MariaDbLockService::buildScopedServerLockName(null, $name)`
+    returns the name unchanged; acquire, release and the job-reset release (`forgetClaimFencedWriteStateForNewJob()`)
+    all use the builder on the raw name kept in `AIConversationMessageIndexLock`, so no double prefix. With a scope the
+    session lock now carries the same server name as Core's transaction-lock branch (`MariaDbDialect::acquireTransactionLock()`,
+    raw scope without generation), so the two lock modes still exclude each other. Realtime mailbox: writer
+    (`changeMailbox()`), its cache lock and reader (`findOpenMessages()`) go through the one `buildMailboxKey()`; no
+    other process reads the key. Rolling deploy: a host without scopes sees identical keys and lock names; a host that
+    already switches scopes has an overlap window with different keys (documented: deploy without overlap).
+  - (b) Missed sites in `src/` (grep of `Cache::instance`, `acquireLock`, `GET_LOCK`, `RELEASE_LOCK`, `increment(`,
+    `getCounter(`, apcu): none left among shared caches. Unscoped on purpose and verified: client tool requests and
+    answers and the answer claim (`random_int` ids), probe keys (random), voice session leases and billed seconds
+    (provider session id), tool pictures and document texts (sha256), MCP documentation (code), decision circuit
+    breaker (platform), inbound drops (platform diagnostics, no text), schema verdicts (keyed by driver, host, port,
+    dbname of the active connection), entry-point start and delegation locks (Core `LockService` /
+    `acquireTransactionLock`, scoped by Core). Defect found and fixed: the process memo
+    `AIConversationPurposesService::$purposeNameByRootConversationId` (outside a run, kept across jobs, not cleared by
+    the job reset) was keyed by the bare root id; a worker that switched tenants answered a child's root purpose (and
+    so its blocked tools) from the other tenant. Now keyed by `buildRootConversationMemoKey()` (test). Observation, not
+    changed: L3 objects of the tool picture store are `<prefix><space id or account-id>/<sha256>` in the store the host
+    names; with one bucket for several tenants an erase of one tenant's conversation can delete an object another
+    tenant's space with the same id shows with identical bytes (a placeholder then stands in; no content crosses
+    tenants because the key holds the sha256). A per-tenant object store (Core `createObjectStorageFromSettings()`)
+    avoids it.
+  - (c) `DDD\Domain\AI\Libs\Caches\` is in `AgentsModule::OWNED_NAMESPACES` (returned by `getOwnedNamespaces()`);
+    no other installed package ships `Domain/AI/Libs`. `tests/Contract/ModuleNamespacesTest.php` passes.
+  - (d) Process memos: `AgentRuntimeSettingsService` memo and its read-time map share `buildEnvironmentMemoKey()`,
+    invalidation (`forget…`) builds the same key in the scope of the writer; the APC group key uses
+    `buildSettingsCacheKey()` on read and delete. Correct. Other static memos are code or config (skills, purposes,
+    catalogs) or reset per job (`MCPToolExecutorService::resetToolBlocksForNewJob()`, run tokens, held message index
+    locks); `GoogleContactsAgentConnectionAdapterTrait::$warmedUpContactSources` keyed by connection id only skips a
+    warm-up request (harmless).
+- `ddd-standards`: no own token, secret, setting or foreign-input sink in the diff.
+- Stale knowledge removed: none found (no reference names the old unscoped key forms as the only form).
 - Public repository: the diff names no application, person or local path.
 - Trigger questions (a fresh session picks the right skill):
-  - "A German message with a .lu link was answered in English. Why, and which setting decides?" →
-    `ddd-module-agents-decisions-and-guards-specialist` (decision-sites.md, reply language: cleaning, margin rule,
-    `AI.replyLanguage`).
-  - "How do I make the written reply language stricter again in my app?" → `ddd-module-agents-specialist`
-    (config-map.md row `replyLanguage.php`) → decisions-and-guards (margin 1.0 switches the rule off).
-  - "The file list of a conversation fails with a config error since 1.1.5." →
-    `ddd-module-agents-observability-specialist` (turn-trace-and-inspect.md section 10a: a config file that cannot be
-    read throws).
+  - "Our Messenger worker switches tenant databases with setActiveScope(); can the agent package mix caches or locks
+    of two tenants?" → `ddd-service-specialist` (database-scopes.md) → `ddd-module-agents-specialist`
+    (transports-and-workers.md, "Several tenant databases in one worker").
+  - "Which agent cache keys stay platform-wide and why does the tool picture cache not carry the scope?" →
+    `ddd-module-agents-specialist` (transports-and-workers.md, "Unchanged on purpose").

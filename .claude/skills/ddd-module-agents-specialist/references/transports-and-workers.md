@@ -76,7 +76,7 @@ host lists none of them; its own middlewares run after them.
 ## Several tenant databases in one worker (database scopes)
 
 A worker that serves several tenants switches the active database scope between jobs (Core's
-`EntityManagerFactory::setActiveScope()`, skill `ddd-service-specialist` › `references/database-scopes.md`). Ids repeat
+`EntityManagerFactory::setActiveScope()`, skill `ddd-service-specialist` › references/database-scopes.md). Ids repeat
 across tenant databases, so the package separates the tenants in the shared caches by key, never by clearing a cache:
 every cache, lock and counter key built from database content gets the scope part of
 `AgentDatabaseScopeCacheKeys::buildScopeKeyPart()` in front (`AgentDatabaseScopeCacheKeys::buildScopedKey()`;
@@ -93,6 +93,7 @@ keys and locks). Without an active scope the part is empty and every key is byte
 | connections: read cache and its generation, Google token refresh lock, drive root places and checks, Slack workspace reads, bot identity, channel names, retry stamps, the once-per-hour line claims | `AgentConnectionReadCacheService`, `GoogleAgentConnectionAdapter`, `AgentConnectionDriveRootPathsService`, `AgentConnectionSlackWorkspaceService`, `AgentConnectionInboundService` |
 | voice: end after goodbye, answering client | `AgentVoiceCallsService`, `AgentVoiceRingService` |
 | runtime settings (process cache group and process memo) | `AgentRuntimeSettingsService::buildSettingsCacheKey()`, `AgentRuntimeSettingsService::buildEnvironmentMemoKey()` |
+| purpose names of delegation roots read outside a run (process memo, kept across jobs; it decides a child's tool surface) | `AIConversationPurposesService::buildRootConversationMemoKey()` |
 | cursors of the request-snapshot strip and the loaded-capabilities compaction | `AIConversationMessagesService` |
 | `Agent.UI` screens opened per owner message | `AgentUIMCPPackage::buildCounterKeyOfUserTurn()` |
 | the evaluation screens of an account | `AgentScriptedUIClientService` |
@@ -101,6 +102,16 @@ The MariaDB session lock of the message index (`GET_LOCK`, server-wide) takes th
 `AIConversationMessagesService::buildMessageIndexServerLockName()` (`MariaDbLockService::buildScopedServerLockName()`).
 The other named database locks of the package (entry-point start, delegation capacity, the message index on
 PostgreSQL) go through Core's `SqlDialect` and get the scope there.
+
+A host that already switches scopes and deploys this version while older processes still run: for the overlap the
+old processes use the keys without the scope part, the new ones with it — realtime mailbox entries, presence and
+cached reads are not shared between them, and their cache locks and the message index session lock do not exclude
+each other. Deploy such a host without overlap of old and new workers. A host without scopes is not affected (its
+keys do not change).
+
+The process memos that outlive a job and hold database content are scoped the same way (runtime settings, root
+purposes); the per-job memos (tool blocks of the executor, claimed run tokens, held message index locks) are
+cleared by the job reset of every job (`AgentWorkerStateResetter`).
 
 Unchanged on purpose: content-addressed keys (tool pictures and document texts by sha256), keys of code and
 configuration (MCP documentation), random ids (client tool requests and answers, probe keys), ids the provider issues
