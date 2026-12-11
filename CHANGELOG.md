@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.8
 
 - **On a phone the voice start button sits concentric in the resting composer's pill.** No host step. The action
   slot of the resting pill is at least one control (40 px) wide and centres what it holds: the 32 px voice start
