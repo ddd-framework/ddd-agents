@@ -429,7 +429,8 @@ turn of a conversation the agent runs in a chat channel (`AgentTraceChatOrigins`
 `STATE_PENDING_SCAN`, `STATE_BLOCKED`, `STATE_QUARANTINED`, `STATE_MISSING`; `isVisibleToReader`). Without a provider
 nothing has a state; a failing provider is logged and answers none. One switch:
 `AI.conversationFiles.scanStateForEveryReader` (`CONFIG_SCAN_STATE_FOR_EVERY_READER`, default true,
-`isScanStateShownToEveryReader()`): on, a file outside the reader's drive rights gets ONLY its scan state through the
+`isScanStateShownToEveryReader()`, read with `Config::getSetting()`: a missing key keeps the default, a config file that
+cannot be read throws instead of falling back): on, a file outside the reader's drive rights gets ONLY its scan state through the
 provider's state-only read (`$withStateOutsideReaderRights`); off, no state outside them. Either way the service strips
 `driveNodeId`, `driveSpaceId` and `refusalReason` of such a file, so preview, link and download stay bound to the
 reader's own drive rights. The server also removes node, space, versions and diff preview from such a step

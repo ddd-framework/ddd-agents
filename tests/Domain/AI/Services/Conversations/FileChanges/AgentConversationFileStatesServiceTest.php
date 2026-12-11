@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileRefere
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileReferences;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileState;
 use DDD\Domain\AI\Services\Conversations\FileChanges\AgentConversationFileStatesService;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -51,6 +52,27 @@ class AgentConversationFileStatesServiceTest extends UnitTestCase
         self::assertFalse($fileStatesProvider->askedWithStateOutsideReaderRights);
         self::assertNull($states->findOfReferenceKey('secret|Plan.pdf')?->state);
         self::assertSame(AgentConversationFileState::STATE_RELEASED, $states->findOfReferenceKey('|own.png')?->state);
+    }
+
+    protected function tearDown(): void
+    {
+        Config::resetSettingOverridesForTest();
+        parent::tearDown();
+    }
+
+    public function testTheSwitchIsReadAsASettingAndAMissingKeyKeepsThePackageDefault(): void
+    {
+        $fileStatesService = new AgentConversationFileStatesService();
+
+        Config::overrideSettingForTest(AgentConversationFileStatesService::CONFIG_SCAN_STATE_FOR_EVERY_READER, false);
+        self::assertFalse($fileStatesService->isScanStateShownToEveryReader(), 'the application value is read');
+
+        Config::overrideSettingForTest(AgentConversationFileStatesService::CONFIG_SCAN_STATE_FOR_EVERY_READER, true);
+        self::assertTrue($fileStatesService->isScanStateShownToEveryReader());
+
+        // null takes the application value away: the key is missing, the package default applies
+        Config::overrideSettingForTest(AgentConversationFileStatesService::CONFIG_SCAN_STATE_FOR_EVERY_READER, null);
+        self::assertSame(AgentConversationFileStatesService::DEFAULT_SCAN_STATE_FOR_EVERY_READER, $fileStatesService->isScanStateShownToEveryReader());
     }
 
     protected function buildReferences(): AgentConversationFileReferences

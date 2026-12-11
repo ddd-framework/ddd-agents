@@ -26,6 +26,12 @@
     `writtenDecidedByMargin`. `resolveByRecency()` takes the distribution and the settings as two optional last
     arguments (without them: the plain floor, as before). `app:agent:decision-fixtures` cleans, samples and resolves
     like the live site.
+- **A broken config file no longer hides behind the scan-state default.**
+  `AgentConversationFileStatesService::isScanStateShownToEveryReader()` reads `AI.conversationFiles.scanStateForEveryReader`
+  with `Config::getSetting()`; only a missing key takes the default (true). The catch of every error is gone, and the
+  switch is read before the provider's guarded call, so a config file that cannot be read throws instead of silently
+  answering the default.
+
 ## 1.1.4
 
 - **A tool call the model echoed as text no longer reaches the owner.** A model sometimes wrote a call as visible text

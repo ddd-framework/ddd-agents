@@ -24,7 +24,8 @@ use Throwable;
  * - false: the scan state follows preview and download, so a file the reader cannot see in the drive is listed with
  *   name and source only.
  *
- * Without a provider every file is answered without a state. Never throws.
+ * Without a provider every file is answered without a state. A provider failure is logged and answered without
+ * states; a config file that cannot be read throws.
  */
 class AgentConversationFileStatesService extends Service
 {
@@ -61,14 +62,15 @@ class AgentConversationFileStatesService extends Service
         return null;
     }
 
-    /** Whether every reader sees the scan state, also of a file outside the reader's drive rights (the switch) */
+    /**
+     * Whether every reader sees the scan state, also of a file outside the reader's drive rights (the switch), read
+     * with `Config::getSetting()`: the application's value, else the package default
+     * {@see DEFAULT_SCAN_STATE_FOR_EVERY_READER} for a missing key. A config file that cannot be read throws.
+     */
     public function isScanStateShownToEveryReader(): bool
     {
-        try {
-            return (bool)(Config::get(self::CONFIG_SCAN_STATE_FOR_EVERY_READER) ?? self::DEFAULT_SCAN_STATE_FOR_EVERY_READER);
-        } catch (Throwable) {
-            return self::DEFAULT_SCAN_STATE_FOR_EVERY_READER;
-        }
+        $settingValue = Config::getSetting(self::CONFIG_SCAN_STATE_FOR_EVERY_READER);
+        return $settingValue === null ? self::DEFAULT_SCAN_STATE_FOR_EVERY_READER : (bool)$settingValue;
     }
 
     /**
@@ -81,11 +83,12 @@ class AgentConversationFileStatesService extends Service
         if ($agentConversationFileStatesProvider === null || $agentConversationFileReferences->count() === 0) {
             return new AgentConversationFileStates();
         }
+        // outside the provider's try: a config file that cannot be read surfaces, it is no provider failure
+        $isScanStateShownToEveryReader = $this->isScanStateShownToEveryReader();
         try {
             $references = $agentConversationFileReferences->count() > self::MAX_REFERENCES_PER_CALL
                 ? $this->sliceReferences($agentConversationFileReferences)
                 : $agentConversationFileReferences;
-            $isScanStateShownToEveryReader = $this->isScanStateShownToEveryReader();
             $agentConversationFileStates = $agentConversationFileStatesProvider->findFileStates($conversation, $references, $isScanStateShownToEveryReader);
         } catch (Throwable $providerFailure) {
             DDDService::instance()->getLogger()->warning('[AgentConversationFileStates] states not read', [
