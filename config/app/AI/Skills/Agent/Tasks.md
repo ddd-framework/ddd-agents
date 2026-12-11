@@ -53,8 +53,8 @@ previous run's outcome line and continues from it.
 - **Repeatedly → `createRecurringTaskSchedule`**: a cron whose digits are LOCAL time of day (`"0 7 * * 1"` = Mondays
   07:00 local time; the schedule carries its own zone — never convert). Pass `timezoneIdentifier` only when the user
   names another zone. The firings per day are capped per account (the tool names the cap when a cron exceeds it; for
-  most accounts a few a day, so an hourly cron is refused). A recurring run that finds nothing
-  worth reporting sends no mail.
+  most accounts a few a day, so an hourly cron is refused; counted on a day the cron fires, so a weekdays-only cron
+  is not cheaper). A recurring run that finds nothing worth reporting sends no mail.
 - **Changing an existing task → `updateTaskSchedule`**: task text, title, timing, cron, report channel — in place,
   NEVER delete and recreate (that orphans the run history). A one-time task moves only while it has not run; a new
   cron applies to recurring tasks only. Only when the owner speaks of THAT task: an order for another report or

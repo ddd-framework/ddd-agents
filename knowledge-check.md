@@ -1,34 +1,45 @@
-# Knowledge check 1.1.8
+# Knowledge check 1.1.9
 
-Version: 1.1.8
-Since: v1.1.7
+Version: 1.1.9
+Since: v1.1.8
 
 ## Changelog entries
 
-- **On a phone the voice start button sits concentric in the resting composer's pill.** No host step. The action slot of the resting pill is at least one control (40 px) wide and centres what it holds: the 32 px voice start button stood 2 px from the pill's right edge and 6 px from its top and bottom, now 6 px on all three sides. A 40 px control (the send button) keeps its place. — `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (phone layout, "What the package lays out", the resting composer); web/README.md (phone table, row Composer; added by this pass).
+- **Fixed (security of the budget cap): a cron that does not fire every day passed the firings-per-day cap on the days it did not fire.** No host step. `AIConversationScheduleCreationLimits::countCronFiringsPerDay()` counted the next 24 hours as they came: a weekday cron (`*/5 8-18 * * 1-5`, 132 firings a weekday) counted 0 on a Saturday and passed a cap of 4, a monthly one passed on almost every day. It now counts a day the cron fires on (day-of-month, month and day-of-week set to `*`, `buildEveryDayCronExpression()`). An existing schedule is not re-checked: the cap applies on its next create or cron edit. — `ddd-module-agents-autonomy-specialist` › references/schedules-and-unattended-runs.md (creation limits, "The cap counts a day the cron fires on"; the "frequency floor" bullet points to it, added by this pass); agent skill `Agent.Tasks` (config/app/AI/Skills/Agent/Tasks.md, `createRecurringTaskSchedule`: a weekdays-only cron is not cheaper, added by this pass).
 
 ## New symbols
 
-None: no public symbol is new since v1.1.7.
+| Symbol | Declared in | Knowledge |
+|---|---|---|
+| `AIConversationScheduleCreationLimits::buildEveryDayCronExpression()` | src/Domain/AI/Entities/Conversations/Schedules/AIConversationScheduleCreationLimits.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/schedules-and-unattended-runs.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill, no description change. The widgets skill's
-  description names "runs on a phone" and its task table routes the chat on a phone to chat-window-parts.md.
-- References and READMEs updated: chat-window-parts.md (feature commit; this pass names the 32 px as the start
-  button's default size, `--agents-voice-start-button-size`, and rewraps the lines); web/README.md phone table, row
-  Composer, gets the slot rule (the feature commit left it out).
-- Checked in the code: the rule sits in `.phoneComposer[data-agents-composer="rest"] .actions` only; `.actions` is
-  a flex row (`display: flex`, `align-items: center`), so `justify-content: center` with `min-width: 40px` centres a
-  narrower control. Geometry: the pill is 44 px with 2 px right padding, the slot 40 px, the start button 2rem: 4 + 2 =
-  6 px from the right, (44 − 32) / 2 = 6 px from top and bottom. A 40 px control fills the slot and stays where it
-  was; several host controls make the slot wider than 40 px and centring changes nothing. The open box is untouched.
+- Skills new or updated, their `description` triggers: no new skill, no description change. The autonomy skill's
+  description already names "is refused for its firings a day".
+- References and READMEs updated: schedules-and-unattended-runs.md (feature commit: the new bullet; this pass: the
+  "frequency floor counts per wall-clock day" bullet now says it counts the every-day cron, so the two bullets read as
+  one rule); config/app/AI/Skills/Agent/Tasks.md (this pass: the cap is counted on a day the cron fires, so the model
+  does not offer a weekdays-only cron as a way under the cap). No README names the count.
+- Checked in the code: `countCronFiringsPerDay()` counts a clone of the schedule with `buildEveryDayCronExpression()`
+  (fields 3–5 set to `*`, a non five-field string unchanged, so `@daily` and unparseable expressions behave as
+  before); the wall-clock window and the count caps (50 / 1440) are unchanged. The only callers are
+  `AgentTasksMCPPackage::refuseCronAboveTheFiringsPerDay()` on create and on a cron edit (`updateTaskSchedule`), so
+  "not re-checked until the next create or cron edit" holds. `findShortestSecondsBetweenCronFirings()` still reads the
+  original cron over 8 days; the reference's example (`*/5 8-18 * * 1-5` passes with cap 288 and minimum 300) still
+  holds (132 ≤ 288). The tool's refusal names the every-day count ("fires 132× per day"), which matches the reference.
+- host-limit-settings.md (`maxCronFiringsPerDay` row, Schedules bullet) and config/app/AI/agentTasks.php describe the
+  cap value and hooks only, not how it is counted: no change needed.
 - `ddd-standards`: no token, secret, setting or foreign-input sink in the diff.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): none found; no
-  skill, reference or README placed the start button at the pill's edge. The voice skill (adopting-voice.md,
-  routes-ring-tools-and-admin.md) and README.md name the start button without its position.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): none renamed or
+  removed; the one near-contradiction (the "frequency floor" bullet describing the count without the every-day
+  expression) is fixed above. The worked example of the create flow (`countCronFiringsPerDay($schedule, new
+  DateTime())`) calls the same signature and stays correct.
 - Public repository: the diff names no application, person or local path.
 - Trigger questions (a fresh session picks the right skill):
-  - "On a phone the voice button in the empty composer hugs the right edge of the pill; is that the package?" →
-    `ddd-module-agents-widgets-specialist` (chat-window-parts.md, phone layout): no, since 1.1.8 it stands
-    concentric in the end cap; a host that changed `--agents-voice-start-button-size` gets it centred too.
+  - "An agent created a schedule `*/5 8-18 * * 1-5` on a Saturday although the account may fire 4 times a day; why
+    did the cap not refuse it?" → `ddd-module-agents-autonomy-specialist` (schedules-and-unattended-runs.md, creation
+    limits): before 1.1.9 the next 24 hours were counted; since 1.1.9 the cron counts as on a day it fires (132) and is
+    refused; existing schedules are checked on their next cron edit.
+  - "How many firings per day does a monthly cron `0,30 * 1 * *` count against the cap?" →
+    `ddd-module-agents-autonomy-specialist` (same reference): 48, on every day, via `buildEveryDayCronExpression()`.

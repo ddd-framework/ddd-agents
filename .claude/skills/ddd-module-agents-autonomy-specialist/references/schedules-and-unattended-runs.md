@@ -375,8 +375,8 @@ model belongs to the context skill `ddd-module-agents-context-specialist`.
   the purpose). `ScheduleRunPurpose::countsTowardsSingleActiveSchedule()` leaves out a task that does not do the whole
   work (e.g. a test round on named records). The form option names the existing task
   (`AgentScheduleRunPurposeOption::$existingScheduleId`, `$existingScheduleLabel`).
-- **The frequency floor counts per wall-clock day.** `countCronFiringsPerDay()` counts the firings from now to the
-  same local time the next day in the schedule's zone (`AIConversationSchedule::computeWallClockWindowEnd()`): 24
+- **The frequency floor counts per wall-clock day.** `countCronFiringsPerDay()` counts the firings (of the every-day
+  cron, next bullet) from now to the same local time the next day in the schedule's zone (`AIConversationSchedule::computeWallClockWindowEnd()`): 24
   elapsed hours on a normal day, 23 on the day of the change to summer time, 25 on the day back. A cron with N fixed
   times of day therefore counts N at every hour of the year (counted in elapsed hours, `0 6,10,14,18 * * *` in
   Europe/Berlin counted 5 on the eve of the spring change between 17:00 and 18:00 and was refused). An interval cron
