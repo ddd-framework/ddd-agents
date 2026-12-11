@@ -113,4 +113,27 @@ class AIConversationScheduleCronFiringsPerDayTest extends UnitTestCase
         // 23 elapsed hours: 02:00 does not exist on the day of the change
         self::assertSame(23, AIConversationScheduleCreationLimits::countCronFiringsPerDay($hourlySchedule, static::buildMomentFromLocalTime('2027-03-27 17:30', 'Europe/Berlin')));
     }
+
+    public function testAWeekdayCronCountsItsFiringsOnAWeekendToo(): void
+    {
+        // 2027-03-20 is a Saturday: the next 24 hours hold no firing of a weekday cron, a weekday holds 132
+        $weekdaySchedule = $this->buildSchedule('*/5 8-18 * * 1-5', 'UTC');
+
+        self::assertSame(132, AIConversationScheduleCreationLimits::countCronFiringsPerDay($weekdaySchedule, static::buildMomentFromLocalTime('2027-03-20 17:30', 'UTC'), 1000));
+        self::assertGreaterThan(4, AIConversationScheduleCreationLimits::countCronFiringsPerDay($weekdaySchedule, static::buildMomentFromLocalTime('2027-03-20 17:30', 'UTC')));
+    }
+
+    public function testAMonthlyCronCountsTheFiringsOfItsDay(): void
+    {
+        $monthlySchedule = $this->buildSchedule('0,30 * 1 * *', 'UTC');
+
+        self::assertSame(48, AIConversationScheduleCreationLimits::countCronFiringsPerDay($monthlySchedule, static::buildMomentFromLocalTime('2027-03-20 17:30', 'UTC'), 1000));
+    }
+
+    public function testTheEveryDayExpressionKeepsMinuteAndHourOnly(): void
+    {
+        self::assertSame('*/5 8-18 * * *', AIConversationScheduleCreationLimits::buildEveryDayCronExpression('*/5 8-18 * * 1-5'));
+        self::assertSame('0 9 * * *', AIConversationScheduleCreationLimits::buildEveryDayCronExpression(' 0  9 1 */2 * '));
+        self::assertSame('@daily', AIConversationScheduleCreationLimits::buildEveryDayCronExpression('@daily'));
+    }
 }

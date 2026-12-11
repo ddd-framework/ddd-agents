@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed (security of the budget cap): a cron that does not fire every day passed the firings-per-day cap on the
+  days it did not fire.** No host step. `AIConversationScheduleCreationLimits::countCronFiringsPerDay()` counted the
+  next 24 hours as they came: a weekday cron (`*/5 8-18 * * 1-5`, 132 firings a weekday) counted 0 on a Saturday and
+  passed a cap of 4, a monthly one passed on almost every day. It now counts a day the cron fires on (day-of-month,
+  month and day-of-week set to `*`, `buildEveryDayCronExpression()`). An existing schedule is not re-checked: the cap
+  applies on its next create or cron edit.
+
 ## 1.1.8
 
 - **On a phone the voice start button sits concentric in the resting composer's pill.** No host step. The action

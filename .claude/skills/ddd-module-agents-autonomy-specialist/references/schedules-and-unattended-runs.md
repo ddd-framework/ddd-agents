@@ -382,6 +382,11 @@ model belongs to the context skill `ddd-module-agents-context-specialist`.
   Europe/Berlin counted 5 on the eve of the spring change between 17:00 and 18:00 and was refused). An interval cron
   counts the slots of that wall-clock day (hourly: 23 on the spring day). The window of `countCronFiringsWithinDays()`
   and `computeCronOccurrencesWithinDays()` is N wall-clock days the same way (the monthly cost estimate, the agenda).
+- **The cap counts a day the cron fires on.** `countCronFiringsPerDay()` counts the cron with day-of-month, month and
+  day-of-week set to `*` (`AIConversationScheduleCreationLimits::buildEveryDayCronExpression()`; a non five-field
+  expression such as `@daily` stays as it is): a weekday cron `*/5 8-18 * * 1-5` counts 132 on a Saturday too, a
+  monthly one counts the firings of its day on every day. Before 1.1.9 the next 24 hours were counted as they came, so
+  such a cron counted 0 on a day it did not fire and passed every cap.
 - **A scheduled run never administers schedules.** The purpose says so, and every tool call of the run and of its
   sub-agents carries the `scheduleId` in `AgentToolCallProvenance`. The package's schedule tools refuse such a call; a
   host's own create, change, pause, resume and delete tools must refuse a call whose provenance has a `scheduleId` — otherwise a

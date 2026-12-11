@@ -144,15 +144,33 @@ class AIConversationScheduleCreationLimits extends ValueObject
      * unparseable expression counts 0 — the cron validation of the create / edit answers it with its own message.
      * Counted up to {@see CRON_FIRINGS_COUNT_CAP}; for an account whose cap (`$maxCronFiringsPerDay`) reaches that,
      * up to {@see CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS} — a count that stops below the cap would let any cron pass.
+     * The count is the one of a day the cron fires on ({@see buildEveryDayCronExpression()}): counting the next 24 hours
+     * as they come let a weekday cron pass on a weekend (0 firings on Saturday) and a monthly one on every other day.
      */
     public static function countCronFiringsPerDay(AIConversationSchedule $schedule, DateTime $now, int $maxCronFiringsPerDay = self::MAX_CRON_FIRINGS_PER_DAY): int
     {
         $countCap = $maxCronFiringsPerDay < self::CRON_FIRINGS_COUNT_CAP ? self::CRON_FIRINGS_COUNT_CAP : self::CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS;
+        $everyDaySchedule = clone $schedule;
+        $everyDaySchedule->schedule = self::buildEveryDayCronExpression((string)$schedule->schedule);
         try {
-            return $schedule->countCronFiringsWithinDays($now, 1, countCap: $countCap);
+            return $everyDaySchedule->countCronFiringsWithinDays($now, 1, countCap: $countCap);
         } catch (Throwable) {
             return 0;
         }
+    }
+
+    /**
+     * The cron with its day-of-month, month and day-of-week fields set to `*`: it fires on every day exactly as the
+     * original fires on each day it fires at all (minute and hour fields decide the firings within a day). A string that
+     * is not a five-field expression (`@daily`, unparseable) is returned as is.
+     */
+    public static function buildEveryDayCronExpression(string $cronExpression): string
+    {
+        $fields = preg_split('/\s+/', trim($cronExpression));
+        if ($fields === false || count($fields) !== 5) {
+            return $cronExpression;
+        }
+        return $fields[0] . ' ' . $fields[1] . ' * * *';
     }
 
     /**
