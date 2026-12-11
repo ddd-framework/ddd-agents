@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.7
 
 - **A background job that ended no longer shows as running.** No host step. Every end of a job (the end a check reads,
   a job no provider knows, the deadline of the check and of the reaper, the agent's and the owner's stop, the stamp of
