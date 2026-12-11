@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileRefere
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileState;
 use DDD\Domain\AI\Services\Conversations\FileChanges\AgentConversationFileStatesService;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Tests\Agents\Support\TemporaryApplicationConfigDirectory;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -73,6 +74,23 @@ class AgentConversationFileStatesServiceTest extends UnitTestCase
         // null takes the application value away: the key is missing, the package default applies
         Config::overrideSettingForTest(AgentConversationFileStatesService::CONFIG_SCAN_STATE_FOR_EVERY_READER, null);
         self::assertSame(AgentConversationFileStatesService::DEFAULT_SCAN_STATE_FOR_EVERY_READER, $fileStatesService->isScanStateShownToEveryReader());
+    }
+
+    public function testWithoutAnyConfigFileTheListingKeepsThePackageDefault(): void
+    {
+        // no override and no conversationFiles.php in any root (the package ships none): no throw, the default
+        $temporaryApplicationConfigDirectory = TemporaryApplicationConfigDirectory::create(['AI/unrelated' => ['key' => 1]]);
+        try {
+            $fileStatesProvider = new AgentConversationFileStatesProviderDouble();
+            $fileStatesService = new AgentConversationFileStatesService();
+            $fileStatesService->setAgentConversationFileStatesProviders([$fileStatesProvider]);
+
+            self::assertSame(AgentConversationFileStatesService::DEFAULT_SCAN_STATE_FOR_EVERY_READER, $fileStatesService->isScanStateShownToEveryReader());
+            $states = $fileStatesService->findFileStates(new AIConversation(), $this->buildReferences());
+            self::assertSame(AgentConversationFileState::STATE_RELEASED, $states->findOfReferenceKey('|own.png')?->state);
+        } finally {
+            $temporaryApplicationConfigDirectory->remove();
+        }
     }
 
     protected function buildReferences(): AgentConversationFileReferences

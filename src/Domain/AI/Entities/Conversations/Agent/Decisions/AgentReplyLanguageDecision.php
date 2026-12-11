@@ -84,15 +84,17 @@ class AgentReplyLanguageDecision extends AgentDecision
      * Step 1 of {@see writtenEvidenceIsUndetermined()}: the tokens removed before a word may carry a language — code
      * (fenced, inline, identifiers such as `snake_case`, `Foo::bar`, `$a->b`, `call()`), URLs (also a bare lower-case
      * host such as `example.lu`), e-mail addresses, file paths, @mentions and #tags. A country domain reads as
-     * evidence of that country's language, so the language question never sees these either.
+     * evidence of that country's language, so the language question never sees these either. Words stay: a bare host
+     * ends in two or three letters or a common longer ending (`info`, `shop`, …), so a missing space after a full stop
+     * (`gut.danke`) is no host; inline code never opens right after a letter (`geht`s`) and never spans a line.
      */
     public const array TOKENS_WITHOUT_LANGUAGE_EVIDENCE_PATTERNS = [
         '/```.*?```/su',
-        '/`[^`]*`/u',
+        '/(?<!\p{L})`[^`\n]*`/u',
         '~(?:https?://|www\.)\S+~iu',
         '/\S+@\S+\.\S+/u',
         '/(?<!\S)[@#]\S+/u',
-        '~(?<!\S)(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]\S*)?(?=[.,;:!?)\]"\']*(?:\s|$))~u',
+        '~(?<!\S)(?:[a-z0-9-]+\.)+(?:[a-z]{2,3}|info|shop|online|store|site|cloud|tech|email)(?:[/:?#]\S*)?(?=[.,;:!?)\]"\']*(?:\s|$))~u',
         '#(?<!\S)(?:~|\.{1,2})?/\S+#u',
         '~(?<!\S)[A-Za-z]:\\\\\S*~u',
         '~(?<!\S)\S*(?:/\S*/|\\\\)\S*~u',
@@ -210,8 +212,8 @@ class AgentReplyLanguageDecision extends AgentDecision
      * 1. A request in this turn (a real code, confidence ≥ the minimum) — youngest, and it outranks the written
      *    language of the same turn ("Antworte bitte auf Rumänisch" written in German → ro).
      * 2. The written language of this turn (a real code, confidence ≥ the minimum) — also now. Below the minimum it
- *    still decides when `$agentReplyLanguageSettings` is given and it is a clear leader of `$writtenProbabilities`
- *    ({@see isClearWrittenLeaderByMargin()}); the request, the directive and the anchor keep the plain minimum.
+     *    still decides when `$agentReplyLanguageSettings` is given and it is a clear leader of `$writtenProbabilities`
+     *    ({@see isClearWrittenLeaderByMargin()}); the request, the directive and the anchor keep the plain minimum.
      * 3. The younger of the conversation's anchor and the standing directive, by their instants; a source without
      *    an instant ranks oldest of the two; a directive that abstained (`none` / `conflicting` / low confidence)
      *    is skipped.
@@ -239,8 +241,8 @@ class AgentReplyLanguageDecision extends AgentDecision
      * @param string[] $supportedLanguageCodes the closed answer set; a code outside it is treated as an abstention
      * @param float $minimumConfidence
      * @param bool $writtenEvidenceUndetermined the owner's words of this turn carry no language: written and anchor abstain
- * @param AgentDecisionAnswerProbabilities|null $writtenProbabilities the validated distribution of the written answer
- * @param AgentReplyLanguageSettings|null $agentReplyLanguageSettings null = no margin rule (the plain minimum only)
+     * @param AgentDecisionAnswerProbabilities|null $writtenProbabilities the validated distribution of the written answer
+     * @param AgentReplyLanguageSettings|null $agentReplyLanguageSettings null = no margin rule (the plain minimum only)
      * @return AgentReplyLanguageResolution
      */
     public static function resolveByRecency(
@@ -295,7 +297,7 @@ class AgentReplyLanguageDecision extends AgentDecision
      * model). Deterministic, before the model's answer is weighed:
      *
      * 1. Removed first: code, URLs, e-mail addresses, file paths, @mentions and #tags
- *    ({@see removeTokensWithoutLanguageEvidence()}).
+     *    ({@see removeTokensWithoutLanguageEvidence()}).
      * 2. Every remaining token is cut to its letters at both ends; a token without a letter (an emoji, a number, a
      *    symbol) is dropped, so is a name in `$namesWithoutLanguageEvidence` (the agent's and the product's name,
      *    compared word by word in lower case) and a token of `$languageNeutralTokens` (greetings, acknowledgements,
@@ -417,15 +419,16 @@ class AgentReplyLanguageDecision extends AgentDecision
             if (mb_strlen($wholeText) <= $maxCharacters) {
                 return $wholeText;
             }
-            return rtrim(mb_substr($wholeText, 0, $partMaxCharacters)) . self::LANGUAGE_SAMPLE_GAP
-                . ltrim(mb_substr($wholeText, -$partMaxCharacters));
+            return self::cutStartAtWordBoundary($wholeText, $partMaxCharacters) . self::LANGUAGE_SAMPLE_GAP
+                . self::cutEndAtWordBoundary($wholeText, $partMaxCharacters);
         }
         $startText = implode(' ', array_slice($words, 0, $wordsAtStart));
         if ($wordsAtEnd === 0) {
-            return rtrim(mb_substr($startText, 0, $partMaxCharacters));
+            return self::cutStartAtWordBoundary($startText, $partMaxCharacters);
         }
         $endText = implode(' ', array_slice($words, -$wordsAtEnd));
-        return rtrim(mb_substr($startText, 0, $partMaxCharacters)) . self::LANGUAGE_SAMPLE_GAP . ltrim(mb_substr($endText, -$partMaxCharacters));
+        return self::cutStartAtWordBoundary($startText, $partMaxCharacters) . self::LANGUAGE_SAMPLE_GAP
+            . self::cutEndAtWordBoundary($endText, $partMaxCharacters);
     }
 
     /**
@@ -441,7 +444,11 @@ class AgentReplyLanguageDecision extends AgentDecision
         array $supportedLanguageCodes,
         AgentReplyLanguageSettings $agentReplyLanguageSettings
     ): bool {
-        if ($writtenProbabilities === null || !self::isDecisiveLanguage($languageCode, 1.0, $supportedLanguageCodes, 0.0)) {
+        // a margin of 1.0 switches the rule off, also for a one-answer distribution ({"de": 1.0} leads by 1.0)
+        if ($writtenProbabilities === null
+            || $agentReplyLanguageSettings->minimumWrittenMarginOverSecondLanguage >= 1.0
+            || !self::isDecisiveLanguage($languageCode, 1.0, $supportedLanguageCodes, 0.0)
+        ) {
             return false;
         }
         $languageProbabilities = $writtenProbabilities;
@@ -451,6 +458,45 @@ class AgentReplyLanguageDecision extends AgentDecision
         return $languageProbabilities->isUniqueTop((string)$languageCode)
             && $languageProbabilities->getTopProbability() >= $agentReplyLanguageSettings->minimumWrittenProbabilityWithMargin
             && $languageProbabilities->getMarginOverSecond() >= $agentReplyLanguageSettings->minimumWrittenMarginOverSecondLanguage;
+    }
+
+    /**
+     * The first `$maxCharacters` characters of `$text`, ending at a word boundary: a word the cut would split is left
+     * out, unless it is the only word (then it is cut).
+     */
+    protected static function cutStartAtWordBoundary(string $text, int $maxCharacters): string
+    {
+        if (mb_strlen($text) <= $maxCharacters) {
+            return $text;
+        }
+        $cutText = mb_substr($text, 0, $maxCharacters);
+        if (mb_substr($text, $maxCharacters, 1) !== ' ') {
+            $lastSpacePosition = mb_strrpos($cutText, ' ');
+            if ($lastSpacePosition !== false) {
+                $cutText = mb_substr($cutText, 0, $lastSpacePosition);
+            }
+        }
+        return rtrim($cutText);
+    }
+
+    /**
+     * The last `$maxCharacters` characters of `$text`, starting at a word boundary: a word the cut would split is left
+     * out, unless it is the only word (then it is cut).
+     */
+    protected static function cutEndAtWordBoundary(string $text, int $maxCharacters): string
+    {
+        $textLength = mb_strlen($text);
+        if ($textLength <= $maxCharacters) {
+            return $text;
+        }
+        $cutText = mb_substr($text, -$maxCharacters);
+        if (mb_substr($text, $textLength - $maxCharacters - 1, 1) !== ' ') {
+            $firstSpacePosition = mb_strpos($cutText, ' ');
+            if ($firstSpacePosition !== false) {
+                $cutText = mb_substr($cutText, $firstSpacePosition + 1);
+            }
+        }
+        return ltrim($cutText);
     }
 
     /** @return string[] the non-empty whitespace-separated words of `$text` */

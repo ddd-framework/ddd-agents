@@ -26,6 +26,11 @@
     `writtenDecidedByMargin`. `resolveByRecency()` takes the distribution and the settings as two optional last
     arguments (without them: the plain floor, as before). `app:agent:decision-fixtures` cleans, samples and resolves
     like the live site.
+- **The cleaning of the owner's words keeps more real words; the sample never splits a word.** A bare host needs an
+  ending of two or three letters or a common longer one (`info`, `shop`, `online`, …), so a missing space after a full
+  stop (`gut.danke`, `ja.nein`) stays words; inline code never opens right after a letter (`geht`s`, `hab`s`) and never
+  spans a line. The start and the end of a sampled message are cut at a word boundary. A margin of 1.0 now switches the
+  margin rule off also for a one-answer distribution (`{"de": 1.0}` with a stated confidence below 0.9).
 - **A broken config file no longer hides behind the scan-state default.**
   `AgentConversationFileStatesService::isScanStateShownToEveryReader()` reads `AI.conversationFiles.scanStateForEveryReader`
   with `Config::getSetting()`; only a missing key takes the default (true). The catch of every error is gone, and the

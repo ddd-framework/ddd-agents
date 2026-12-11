@@ -84,4 +84,30 @@ class AgentReplyLanguageOwnerWordsSampleTest extends UnitTestCase
             mb_strlen(AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion($manyWords, 30, 30, 100))
         );
     }
+
+    public function testAMissingSpaceAfterAFullStopAndABacktickApostropheKeepTheWords(): void
+    {
+        self::assertSame('ja.nein gut.danke fertig.danke dir', AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion('ja.nein gut.danke fertig.danke dir'));
+        self::assertSame('Ich hab`s gemacht, geht`s jetzt?', AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion('Ich hab`s gemacht, geht`s jetzt?'));
+        self::assertSame('Größe Straße Übermaß E-Mail-Adresse Max-Planck-Institut z.B. bzw. Dr. med.', AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion('Größe Straße Übermaß E-Mail-Adresse Max-Planck-Institut z.B. bzw. Dr. med.'));
+        self::assertFalse(AgentReplyLanguageDecision::writtenEvidenceIsUndetermined('ok.danke dir'), 'two lower-case words stay two words');
+        // hosts with a two- or three-letter or a common longer ending still go
+        self::assertSame('schau auf und', AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion('schau auf example.info und shop.de'));
+        // inline code still goes, but never across a line
+        self::assertSame('siehe dann', AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion('siehe `make export` dann'));
+    }
+
+    public function testACutNeverSplitsAWord(): void
+    {
+        $longWords = str_repeat('Rechnungsprüfungsübermittlung ', 10);
+        $sample = AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion($longWords . 'mittendrin ' . $longWords, 30, 30, 100);
+
+        [$startText, $endText] = explode(AgentReplyLanguageDecision::LANGUAGE_SAMPLE_GAP, $sample);
+        foreach ([...explode(' ', $startText), ...explode(' ', $endText)] as $sampledWord) {
+            self::assertSame('Rechnungsprüfungsübermittlung', $sampledWord);
+        }
+        self::assertTrue(mb_check_encoding($sample, 'UTF-8'));
+        self::assertLessThanOrEqual(50, mb_strlen($startText));
+        self::assertLessThanOrEqual(50, mb_strlen($endText));
+    }
 }

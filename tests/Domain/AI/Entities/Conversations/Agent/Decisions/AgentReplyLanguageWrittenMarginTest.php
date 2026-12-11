@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecis
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageResolution;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageSettings;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Tests\Agents\Support\TemporaryApplicationConfigDirectory;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -115,5 +116,30 @@ class AgentReplyLanguageWrittenMarginTest extends UnitTestCase
         $agentReplyLanguageSettings = AgentReplyLanguageSettings::current();
         self::assertSame(AgentReplyLanguageSettings::DEFAULT_MINIMUM_WRITTEN_PROBABILITY_WITH_MARGIN, $agentReplyLanguageSettings->minimumWrittenProbabilityWithMargin, 'no number: the default');
         self::assertSame(AgentReplyLanguageSettings::DEFAULT_MINIMUM_WRITTEN_MARGIN_OVER_SECOND_LANGUAGE, $agentReplyLanguageSettings->minimumWrittenMarginOverSecondLanguage, 'outside 0 … 1: the default');
+    }
+
+    public function testAMarginOfOneSwitchesTheRuleOffAlsoForAOneAnswerDistribution(): void
+    {
+        // {"de": 1.0} leads by exactly 1.0: the switch must still hold when the stated confidence is below the floor
+        $switchedOff = AgentReplyLanguageSettings::forThresholds(0.8, 1.0);
+
+        self::assertSame(AgentReplyLanguageDecision::SOURCE_CONFIG, $this->resolveWritten('de', 0.85, ['de' => 1.0], $switchedOff)->source);
+        self::assertSame(AgentReplyLanguageDecision::SOURCE_WRITTEN, $this->resolveWritten('de', 0.85, ['de' => 1.0], AgentReplyLanguageSettings::current())->source);
+    }
+
+    public function testAnApplicationFileWithOneKeyKeepsThePackageValueOfTheOther(): void
+    {
+        $temporaryApplicationConfigDirectory = TemporaryApplicationConfigDirectory::create(['AI/replyLanguage' => ['minimumWrittenProbabilityWithMargin' => 0.85]]);
+        try {
+            $agentReplyLanguageSettings = AgentReplyLanguageSettings::current();
+            self::assertSame(0.85, $agentReplyLanguageSettings->minimumWrittenProbabilityWithMargin, 'the application key is read');
+            self::assertSame(
+                AgentReplyLanguageSettings::DEFAULT_MINIMUM_WRITTEN_MARGIN_OVER_SECOND_LANGUAGE,
+                $agentReplyLanguageSettings->minimumWrittenMarginOverSecondLanguage,
+                'the key the application leaves out keeps the package value'
+            );
+        } finally {
+            $temporaryApplicationConfigDirectory->remove();
+        }
     }
 }

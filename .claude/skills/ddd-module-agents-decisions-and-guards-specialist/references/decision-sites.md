@@ -123,7 +123,8 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   a country domain (`.lu`, `.ro`) never reads as evidence of that country's language; a message longer than
   `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_WORDS_AT_START` + `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_WORDS_AT_END`
   (30 + 30) words keeps its first and its last words, joined by `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_GAP`, each
-  part at most half of `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_MAX_CHARACTERS` (600). Words that are
+  part at most half of `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_MAX_CHARACTERS` (600), cut at a word boundary
+  (a single word longer than the part is cut). Words that are
   nothing but such tokens (a bare URL) go as they are; the deterministic check then finds them undetermined.
 - **Returns:** three facts — the language the owner writes, the one the owner asks for, the one the directives
   prescribe — each with an abstention.
@@ -136,7 +137,9 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   `AI.replyLanguage.minimumWrittenMarginOverSecondLanguage` (0.5). Two neighbour languages (de/lb, cs/sk) share the
   mass of a clear answer: de 0.89 / lb 0.11 decides German, de 0.6 / lb 0.4 stays no answer. Settings
   (`config/app/AI/replyLanguage.php`, `AgentReplyLanguageSettings::current()`, per key; a margin of 1.0 switches the
-  rule off; override point `getReplyLanguageSettings()`). Without a valid distribution the plain 0.9 holds. The
+  rule off, also for a one-answer distribution; override point `getReplyLanguageSettings()`). A valid distribution
+  sums to about 1, so with the default probability (0.8) the lead is at least about 0.55 anyway: the margin only
+  binds when a host lowers the probability below about 0.75. Without a valid distribution the plain 0.9 holds. The
   question reads the distribution of the written answer (`ArgusAgentTurnStartDecision::$writtenProbabilities`, answer
   set `ArgusAgentTurnStartDecision::getLanguageAnswerChoices()`), the stamp keeps it validated
   (`AgentReplyLanguageDecision::$writtenProbabilities`); the outcome and the trace carry `writtenDecidedByMargin`. The stamp lands on the
@@ -147,7 +150,9 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   and answers keep one language. Without such a directive the cue is unchanged.
 - **Words without a language:** checked in every turn, in PHP, before the answer is weighed
   (`AgentReplyLanguageDecision::writtenEvidenceIsUndetermined()`). Code (fenced, inline, identifiers such as
-  snake_case, Class::method, call()), URLs (also a bare lower-case host such as `example.lu`), e-mail addresses, file
+  snake_case, Class::method, call(); inline code never opens right after a letter, so "geht`s" stays, and never spans
+  a line), URLs (also a bare lower-case host such as `example.lu` whose ending has two or three letters or is a
+  common longer one such as `info`, `shop`, so "gut.danke" without a space stays words), e-mail addresses, file
   paths, @mentions and #tags are removed (`removeTokensWithoutLanguageEvidence()`, shared with the question); tokens without a letter (emojis, numbers), the persona's agent and product name and the tokens of
   `LANGUAGE_NEUTRAL_TOKENS` ("hey", "hi", "ok", "thx", "lol", laughter; a stretched "heyyy" counts as "hey") are
   dropped. Fewer than `MINIMUM_RUNNING_WORDS` (2) lower-case words left = undetermined: "hey sam", "ok", "danke",
