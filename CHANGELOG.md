@@ -10,6 +10,10 @@
   (`AgentBackgroundJob::clearLiveStatusWhenEnded()`, applied by `DBAgentBackgroundJob::postProcessAfterMapping()` and
   the trace), so rows an older version stored with `state = SUCCEEDED` and `liveStatus = RUNNING` show as ended without
   a migration.
+- **The text excerpts of the admin conversations list keep code as written.** No host step. The excerpt reader of the
+  list screen (`AgentConversationsScreen`) keeps the content of inline code spans and fenced code blocks verbatim (only
+  the backticks, fences and info string go) and strips `**` / `__` only where they pair up as bold, never inside a
+  word: `python3 -c "print(2**10)"` no longer reads `print(210)`. The CSV export uses the same reader.
 
 ## 1.1.6
 

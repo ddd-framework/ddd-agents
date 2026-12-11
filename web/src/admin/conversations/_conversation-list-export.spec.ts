@@ -81,6 +81,31 @@ describe("a cell of the export", () => {
     expect(readAgentConversationExcerpt(null)).toBeNull();
   });
 
+  it("keeps a power operator that pairs with nothing", () => {
+    expect(readAgentConversationExcerpt('python3 -c "print(2**10)"')).toBe('python3 -c "print(2**10)"');
+    expect(readAgentConversationExcerpt("2**10 and 3**4")).toBe("2**10 and 3**4");
+    expect(readAgentConversationExcerpt("** not bold **")).toBe("** not bold **");
+    expect(readAgentConversationExcerpt("snake__case__name and a__b")).toBe("snake__case__name and a__b");
+  });
+
+  it("keeps the content of code verbatim", () => {
+    expect(readAgentConversationExcerpt('Run `python3 -c "print(2**10)"` now')).toBe('Run python3 -c "print(2**10)" now');
+    expect(readAgentConversationExcerpt("Try:\n```python\nprint(2**10)\nx = **kwargs** and __init__\n```\nDone **ok**")).toBe(
+      "Try: print(2**10) x = **kwargs** and __init__ Done ok",
+    );
+    // the server folds the excerpt onto one line: a fence becomes a span of three backticks
+    expect(readAgentConversationExcerpt("```python print(2**10) **x** ``` and **bold**")).toBe("python print(2**10) **x** and bold");
+    // a block the excerpt cut has no closing fence: the rest is code
+    expect(readAgentConversationExcerpt("See ```bash echo **a** b")).toBe("See bash echo **a** b");
+    expect(readAgentConversationExcerpt("``a ` b`` and it`s")).toBe("a ` b and it`s");
+  });
+
+  it("strips bold that pairs up, also next to code and nested", () => {
+    expect(readAgentConversationExcerpt("**`2**10`** is 1024, __really__")).toBe("2**10 is 1024, really");
+    expect(readAgentConversationExcerpt("**outer __inner__ text**")).toBe("outer inner text");
+    expect(readAgentConversationExcerpt("# Title\n**a** **b**")).toBe("Title a b");
+  });
+
   it("writes a moment of the server as UTC", () => {
     expect(formatAgentConversationExportMoment("2026-11-28 21:07:49")).toBe("2026-11-28T21:07:49Z");
     expect(formatAgentConversationExportMoment(null)).toBeNull();

@@ -39,14 +39,55 @@ export type AgentConversationExportCell = string | number | null | undefined;
 
 export type AgentConversationExportRow = Readonly<Record<AgentConversationExportColumn, AgentConversationExportCell>>;
 
+/** Marks the place of a code part while the prose around it loses its Markdown (private use characters). */
+const CODE_PLACEHOLDER_START = "\uE000";
+const CODE_PLACEHOLDER_END = "\uE001";
+
+/** A fenced code block on lines of its own: its info string (`python`) is dropped, its lines kept; unclosed: to the end. */
+const FENCED_CODE_BLOCK_PATTERN = /(^|\n)[ \t]{0,3}(`{3,}|~{3,})[^\n`]*\n([\s\S]*?)(?:\n[ \t]{0,3}\2[ \t]*(?=\n|$)|(?![\s\S]))/g;
+
+/** An inline code span: a run of backticks, its content, the same run again (never part of a longer run). */
+const INLINE_CODE_SPAN_PATTERN = /(?<!`)(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/g;
+
+/** Three or more backticks without a closing run: a code block the excerpt cut (or the server folded onto one line). */
+const UNCLOSED_CODE_FENCE_PATTERN = /(?<!`)`{3,}(?!`)([\s\S]*)$/;
+
 /**
- * An excerpt of a message as one line: the Markdown marks of emphasis, code and headings left out (`**10 Welten**`
- * reads "10 Welten"), line breaks and runs of blanks as one blank; null for no text.
+ * Bold as Markdown writes it: `**` or `__` that pair up around a text that neither starts nor ends with a blank, with
+ * no letter or digit right before the opening or right after the closing marker. `2**10` (no pair) and
+ * `a__b__c` (inside a word) stay as they are.
+ */
+const STRONG_EMPHASIS_PATTERN = /(^|[^\p{L}\p{N}\\*_])(\*\*|__)(?![\s*_])([\s\S]*?[^\s\\])\2(?![\p{L}\p{N}*_])/gu;
+
+const ATX_HEADING_MARKER_PATTERN = /(^|\n)[ \t]{0,3}#{1,6}[ \t]+/g;
+
+/**
+ * An excerpt of a message as one line: the Markdown marks of bold and headings left out (`**10 Welten**` reads
+ * "10 Welten"), code spans and code blocks without their backticks and fences but with their content verbatim
+ * (`` `print(2**10)` `` reads "print(2**10)"), a `**` or `__` that pairs with nothing kept as it is, line breaks and
+ * runs of blanks as one blank; null for no text.
  */
 export const readAgentConversationExcerpt = (text: string | null | undefined): string | null => {
-  const line = (text ?? "")
-    .replace(/(^|\n)\s{0,3}#{1,6}\s+/g, "$1")
-    .replace(/\*\*|__|`/g, "")
+  const codeParts: string[] = [];
+  const keepCode = (code: string): string => {
+    codeParts.push(code);
+    return `${CODE_PLACEHOLDER_START}${codeParts.length - 1}${CODE_PLACEHOLDER_END}`;
+  };
+  const prose = (text ?? "")
+    .replace(/[\uE000\uE001]/g, "")
+    .replace(FENCED_CODE_BLOCK_PATTERN, (_match, lineStart: string, _fence: string, code: string) => `${lineStart}${keepCode(` ${code} `)}`)
+    .replace(INLINE_CODE_SPAN_PATTERN, (_match, _backticks: string, code: string) => keepCode(code))
+    .replace(UNCLOSED_CODE_FENCE_PATTERN, (_match, code: string) => keepCode(code))
+    .replace(ATX_HEADING_MARKER_PATTERN, "$1");
+  let withoutEmphasis = prose;
+  // nested bold (`**a __b__ c**`) loses one level per pass
+  for (let pass = 0; pass < 3; pass++) {
+    const nextPass = withoutEmphasis.replace(STRONG_EMPHASIS_PATTERN, "$1$3");
+    if (nextPass === withoutEmphasis) break;
+    withoutEmphasis = nextPass;
+  }
+  const line = withoutEmphasis
+    .replace(new RegExp(`${CODE_PLACEHOLDER_START}(\\d+)${CODE_PLACEHOLDER_END}`, "g"), (_match, index: string) => codeParts[Number(index)] ?? "")
     .replace(/\s+/g, " ")
     .trim();
   return line === "" ? null : line;
