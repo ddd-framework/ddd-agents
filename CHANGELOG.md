@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.9
 
 - **Fixed (security of the budget cap): a cron that does not fire every day passed the firings-per-day cap on the
   days it did not fire.** No host step. `AIConversationScheduleCreationLimits::countCronFiringsPerDay()` counted the
