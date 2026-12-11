@@ -30,6 +30,9 @@ class DBAgentConnectionPermissionModel extends DoctrineModel
 	#[ORM\Column(type: 'string')]
 	public ?string $level = 'READ';
 
+	#[ORM\Column(type: 'boolean')]
+	public ?bool $isMain = false;
+
 	#[ORM\Column(type: 'integer')]
 	public ?int $grantedByAccountId;
 

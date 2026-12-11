@@ -36,9 +36,6 @@ class DBAgentConnectionModel extends DoctrineModel
 	#[ORM\Column(type: 'json')]
 	public mixed $scopeBoundaries;
 
-	#[ORM\Column(type: 'boolean')]
-	public ?bool $isDefaultForItsCapabilities = false;
-
 	#[ORM\Column(type: 'string')]
 	public ?string $externalAddress;
 
