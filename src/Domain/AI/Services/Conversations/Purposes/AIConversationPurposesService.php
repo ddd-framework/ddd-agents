@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunOffer;
 use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunPurpose;
 use DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentWireConfiguration;
 use DDD\Domain\AI\Entities\Models\AIModel;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
@@ -101,11 +102,22 @@ class AIConversationPurposesService extends Service
     }
 
     /**
-     * @var array<int, string|null> root conversation id => its purpose name (null = none) for the reads OUTSIDE a run;
+     * @var array<string, string|null> root conversation id in the active database scope
+     *      ({@see buildRootConversationMemoKey()}) => its purpose name (null = none) for the reads OUTSIDE a run;
      *      a purpose is stamped once at creation, so one read per root per process is exact. A run keeps its own
      *      ({@see AgentRun::$purposeNameByRootConversationId}).
      */
     protected static array $purposeNameByRootConversationId = [];
+
+    /**
+     * The key of a root conversation in the process memo of purpose names: its id, in the active database scope
+     * ({@see AgentDatabaseScopeCacheKeys}; the id alone without one). Ids repeat across tenant databases, and the memo
+     * outlives a job of a worker that switches scopes.
+     */
+    public static function buildRootConversationMemoKey(int $rootConversationId): string
+    {
+        return AgentDatabaseScopeCacheKeys::buildScopedKey((string)$rootConversationId);
+    }
 
     /**
      * The purpose that governs a conversation's TOOL SURFACE: its own purpose when it is a root, else the purpose of
@@ -136,9 +148,12 @@ class AIConversationPurposesService extends Service
             return null;
         }
         $rootConversationId = (int)$rootConversationId;
-        $purposeNameByRootConversationId = $agentRun !== null ? $agentRun->purposeNameByRootConversationId : self::$purposeNameByRootConversationId;
-        if (array_key_exists($rootConversationId, $purposeNameByRootConversationId)) {
-            return $purposeNameByRootConversationId[$rootConversationId];
+        if ($agentRun !== null) {
+            if (array_key_exists($rootConversationId, $agentRun->purposeNameByRootConversationId)) {
+                return $agentRun->purposeNameByRootConversationId[$rootConversationId];
+            }
+        } elseif (array_key_exists(static::buildRootConversationMemoKey($rootConversationId), self::$purposeNameByRootConversationId)) {
+            return self::$purposeNameByRootConversationId[static::buildRootConversationMemoKey($rootConversationId)];
         }
         try {
             $rootConversation = \DDD\Domain\AI\Entities\Conversations\AIConversation::getService()->find($rootConversationId);
@@ -150,7 +165,7 @@ class AIConversationPurposesService extends Service
         if ($agentRun !== null) {
             $agentRun->purposeNameByRootConversationId[$rootConversationId] = $rootPurposeName;
         } else {
-            self::$purposeNameByRootConversationId[$rootConversationId] = $rootPurposeName;
+            self::$purposeNameByRootConversationId[static::buildRootConversationMemoKey($rootConversationId)] = $rootPurposeName;
         }
         return $rootPurposeName;
     }

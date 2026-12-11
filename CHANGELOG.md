@@ -20,6 +20,11 @@
   `AgentBaseSystemPromptCacheService::buildInputsVersionKey()`. Content-addressed, configuration, random-id,
   provider-id and platform-wide keys stay as they are; the list: skill `ddd-module-agents-specialist` ›
   `references/transports-and-workers.md`. Requires `mgamadeus/ddd` ^4.1.0.
+- **The process memo of root purposes is kept per database scope** (added by the knowledge pass): a worker that
+  switched tenants read the purpose of the other tenant's root conversation with the same id outside a run, and with
+  it the blocked tools of a delegation child. `AIConversationPurposesService::buildRootConversationMemoKey()`;
+  unchanged without a scope. A host that already switches scopes deploys this version without overlap of old and new
+  workers (old and new processes use different keys for the overlap).
 
 ## 1.1.5
 
