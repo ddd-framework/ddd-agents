@@ -218,7 +218,10 @@ entity rights lifted and restores them in a `finally`. The caller's gate has run
 The list is set-based: one statement selects the page, one aggregate reads the figures of the page's trees, and one
 statement reads the two text excerpts of every listed conversation
 (`AgentInspectedConversation::$firstOwnerTextExcerpt`, `$lastAnswerTextExcerpt`; widget blocks left out, white space
-collapsed, cut at `TEXT_EXCERPT_CHARS`). No read runs per row. `AgentInspectFilters` carries the filters of the
+collapsed, cut at `TEXT_EXCERPT_CHARS`). The list screen (`AgentConversationsScreen`) and its CSV export read
+them as one plain line: heading marks and bold that pairs up (`**`, `__`, never inside a word) go, inline code and
+fenced blocks keep their content verbatim without backticks and fences (`print(2**10)` stays), an unpaired `**` stays.
+No read runs per row. `AgentInspectFilters` carries the filters of the
 request and `AgentInspectScope` what the caller may read at all; a conversation outside the scope is not found.
 
 The waiting windows of the delegation tree are derived from two sources, and each window names its own in
