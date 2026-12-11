@@ -57,6 +57,8 @@ class AIConversationMessagesOwnerWordsTest extends UnitTestCase
         self::assertCount(40, $words);
         // the DEFAULT window is the newest message only (a language read from an earlier turn is not what the owner writes now)
         self::assertSame('neu neu neu', $messages->buildOwnerTurns()->buildRecentOwnerWords());
+        self::assertSame('neu neu neu', $messages->buildOwnerTurns()->buildRecentOwnerWords(null), 'null keeps every word of the newest message');
+        self::assertCount(52, explode(' ', $messages->buildOwnerTurns()->buildRecentOwnerWords(null, 3)));
         self::assertStringNotContainsString('uralt', $ownerWords);
         self::assertSame(['neu', 'neu', 'neu'], array_slice($words, -3));
         self::assertSame('alt', $words[0]);

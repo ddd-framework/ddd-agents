@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- **Clear owner words are no longer answered in the configured language because of a URL or a neighbour language.**
+  A message in plain German with a Luxembourg URL got the written answer de 0.89 / lb 0.11 (confidence 0.88), below
+  the 0.9 floor, and the turn fell back to the configured language. Three changes of the reply-language site:
+  - **The language question no longer sees URLs, mail addresses, paths and code.** The owner's words are cleaned by the
+    same rule as the words-without-a-language check (`AgentReplyLanguageDecision::removeTokensWithoutLanguageEvidence()`,
+    `TOKENS_WITHOUT_LANGUAGE_EVIDENCE_PATTERNS`, now shared by both). The rule also removes bare lower-case hosts
+    (`example.lu`), file paths and code identifiers (`snake_case`, `Foo::bar`, `call()`), so the deterministic check
+    counts fewer words in such messages. A message that is only such tokens is sent as it is and stays undetermined.
+  - **Start and end of the message.** Instead of its last 40 words, the question reads the first 30 and the last 30
+    words of the newest owner message, at most 600 characters
+    (`AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion()`, `LANGUAGE_SAMPLE_*`; override point
+    `AgentReplyLanguageDecisionsService::buildOwnerWordsForLanguageQuestion()`). `AIConversationOwnerTurns::buildRecentOwnerWords()`
+    takes `null` for every word.
+  - **Margin rule for the written answer.** Below 0.9 the written language still decides when it is the unique top
+    answer with at least `AI.replyLanguage.minimumWrittenProbabilityWithMargin` (default 0.8) and leads the next
+    language (abstentions not counted) by at least `AI.replyLanguage.minimumWrittenMarginOverSecondLanguage`
+    (default 0.5); a close split (de 0.6 / lb 0.4) stays no answer. New settings file `config/app/AI/replyLanguage.php`,
+    read per key (`AgentReplyLanguageSettings`); a margin of 1.0 switches the rule off. Request, directive and anchor
+    keep the plain floor. The written answer's distribution is now read
+    (`ArgusAgentTurnStartDecision::$writtenProbabilities`, `getLanguageAnswerChoices()`) and kept on the stamp
+    (`AgentReplyLanguageDecision::$writtenProbabilities`); the decision outcome and the trace carry
+    `writtenDecidedByMargin`. `resolveByRecency()` takes the distribution and the settings as two optional last
+    arguments (without them: the plain floor, as before). `app:agent:decision-fixtures` cleans, samples and resolves
+    like the live site.
 ## 1.1.4
 
 - **A tool call the model echoed as text no longer reaches the owner.** A model sometimes wrote a call as visible text

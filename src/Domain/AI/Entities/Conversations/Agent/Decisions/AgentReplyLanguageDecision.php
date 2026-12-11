@@ -65,6 +65,42 @@ class AgentReplyLanguageDecision extends AgentDecision
     public const int MINIMUM_RUNNING_WORDS = 2;
 
     /**
+     * The owner's words the language question reads: the first and the last words of the newest owner message, after
+     * the tokens without language evidence are removed ({@see buildOwnerWordsSampleForLanguageQuestion()}). The start
+     * of a message is often its most typical part, the end holds a late switch or a request.
+     */
+    public const int LANGUAGE_SAMPLE_WORDS_AT_START = 30;
+
+    /** The last words of the newest owner message in the sample, see {@see LANGUAGE_SAMPLE_WORDS_AT_START} */
+    public const int LANGUAGE_SAMPLE_WORDS_AT_END = 30;
+
+    /** The most characters of the sample, both parts together (each part keeps at most half) */
+    public const int LANGUAGE_SAMPLE_MAX_CHARACTERS = 600;
+
+    /** Placed between the start and the end of a sampled message */
+    public const string LANGUAGE_SAMPLE_GAP = ' … ';
+
+    /**
+     * Step 1 of {@see writtenEvidenceIsUndetermined()}: the tokens removed before a word may carry a language — code
+     * (fenced, inline, identifiers such as `snake_case`, `Foo::bar`, `$a->b`, `call()`), URLs (also a bare lower-case
+     * host such as `example.lu`), e-mail addresses, file paths, @mentions and #tags. A country domain reads as
+     * evidence of that country's language, so the language question never sees these either.
+     */
+    public const array TOKENS_WITHOUT_LANGUAGE_EVIDENCE_PATTERNS = [
+        '/```.*?```/su',
+        '/`[^`]*`/u',
+        '~(?:https?://|www\.)\S+~iu',
+        '/\S+@\S+\.\S+/u',
+        '/(?<!\S)[@#]\S+/u',
+        '~(?<!\S)(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]\S*)?(?=[.,;:!?)\]"\']*(?:\s|$))~u',
+        '#(?<!\S)(?:~|\.{1,2})?/\S+#u',
+        '~(?<!\S)[A-Za-z]:\\\\\S*~u',
+        '~(?<!\S)\S*(?:/\S*/|\\\\)\S*~u',
+        '/(?<!\S)\S*(?:::|->|=>|\(\))\S*/u',
+        '/(?<!\S)\S*[\p{L}\p{N}]_[\p{L}\p{N}]\S*/u',
+    ];
+
+    /**
      * Tokens that greet, acknowledge, laugh or fill and are used alike across the languages a platform carries: they
      * never count as running text ("hey", "ok", "thx", "lol"). Lower case, compared after a run of three or more equal
      * letters is collapsed to one ("heyyy" → "hey", "okkk" → "ok"). Words of one language ("danke", "thanks", "ja",
@@ -87,6 +123,8 @@ class AgentReplyLanguageDecision extends AgentDecision
     public ?float $requestedConfidence = null;
     public ?string $writtenLanguageCode = null;
     public ?float $writtenConfidence = null;
+    /** @var array<string, float> The validated distribution of the written answer (answer => probability); empty when none was usable */
+    public array $writtenProbabilities = [];
     public ?string $directiveLanguageCode = null;
     public ?float $directiveConfidence = null;
 
@@ -171,7 +209,9 @@ class AgentReplyLanguageDecision extends AgentDecision
      *
      * 1. A request in this turn (a real code, confidence ≥ the minimum) — youngest, and it outranks the written
      *    language of the same turn ("Antworte bitte auf Rumänisch" written in German → ro).
-     * 2. The written language of this turn (a real code, confidence ≥ the minimum) — also now.
+     * 2. The written language of this turn (a real code, confidence ≥ the minimum) — also now. Below the minimum it
+ *    still decides when `$agentReplyLanguageSettings` is given and it is a clear leader of `$writtenProbabilities`
+ *    ({@see isClearWrittenLeaderByMargin()}); the request, the directive and the anchor keep the plain minimum.
      * 3. The younger of the conversation's anchor and the standing directive, by their instants; a source without
      *    an instant ranks oldest of the two; a directive that abstained (`none` / `conflicting` / low confidence)
      *    is skipped.
@@ -199,6 +239,8 @@ class AgentReplyLanguageDecision extends AgentDecision
      * @param string[] $supportedLanguageCodes the closed answer set; a code outside it is treated as an abstention
      * @param float $minimumConfidence
      * @param bool $writtenEvidenceUndetermined the owner's words of this turn carry no language: written and anchor abstain
+ * @param AgentDecisionAnswerProbabilities|null $writtenProbabilities the validated distribution of the written answer
+ * @param AgentReplyLanguageSettings|null $agentReplyLanguageSettings null = no margin rule (the plain minimum only)
      * @return AgentReplyLanguageResolution
      */
     public static function resolveByRecency(
@@ -214,12 +256,18 @@ class AgentReplyLanguageDecision extends AgentDecision
         string $configuredLanguageCode,
         array $supportedLanguageCodes,
         float $minimumConfidence = self::MINIMUM_CONFIDENCE,
-        bool $writtenEvidenceUndetermined = false
+        bool $writtenEvidenceUndetermined = false,
+        ?AgentDecisionAnswerProbabilities $writtenProbabilities = null,
+        ?AgentReplyLanguageSettings $agentReplyLanguageSettings = null
     ): AgentReplyLanguageResolution {
         if (self::isDecisiveLanguage($requestedLanguageCode, $requestedConfidence, $supportedLanguageCodes, $minimumConfidence)) {
             return AgentReplyLanguageResolution::forLanguageCodeAndSource($requestedLanguageCode, self::SOURCE_REQUEST);
         }
-        if (!$writtenEvidenceUndetermined && self::isDecisiveLanguage($writtenLanguageCode, $writtenConfidence, $supportedLanguageCodes, $minimumConfidence)) {
+        if (!$writtenEvidenceUndetermined && (
+            self::isDecisiveLanguage($writtenLanguageCode, $writtenConfidence, $supportedLanguageCodes, $minimumConfidence)
+            || ($agentReplyLanguageSettings !== null
+                && self::isClearWrittenLeaderByMargin($writtenLanguageCode, $writtenProbabilities, $supportedLanguageCodes, $agentReplyLanguageSettings))
+        )) {
             return AgentReplyLanguageResolution::forLanguageCodeAndSource($writtenLanguageCode, self::SOURCE_WRITTEN);
         }
         $anchorIsUsable = !$writtenEvidenceUndetermined && self::isDecisiveLanguage($anchorLanguageCode, 1.0, $supportedLanguageCodes, $minimumConfidence);
@@ -246,7 +294,8 @@ class AgentReplyLanguageDecision extends AgentDecision
      * (a greeting with the agent name such as "hey sam" is read as English with 0.95 by the decision
      * model). Deterministic, before the model's answer is weighed:
      *
-     * 1. Removed first: code (fenced and inline), URLs, e-mail addresses, @mentions and #tags.
+     * 1. Removed first: code, URLs, e-mail addresses, file paths, @mentions and #tags
+ *    ({@see removeTokensWithoutLanguageEvidence()}).
      * 2. Every remaining token is cut to its letters at both ends; a token without a letter (an emoji, a number, a
      *    symbol) is dropped, so is a name in `$namesWithoutLanguageEvidence` (the agent's and the product's name,
      *    compared word by word in lower case) and a token of `$languageNeutralTokens` (greetings, acknowledgements,
@@ -307,11 +356,7 @@ class AgentReplyLanguageDecision extends AgentDecision
                 }
             }
         }
-        $text = (string)preg_replace(
-            ['/```.*?```/su', '/`[^`]*`/u', '~(?:https?://|www\.)\S+~iu', '/\S+@\S+\.\S+/u', '/(?<!\S)[@#]\S+/u'],
-            ' ',
-            $ownerWordsThisTurn
-        );
+        $text = self::removeTokensWithoutLanguageEvidence($ownerWordsThisTurn);
         $wordsCarryingLanguage = [];
         foreach (preg_split('/\s+/u', trim($text)) ?: [] as $token) {
             $word = (string)preg_replace('/^[^\p{L}]+|[^\p{L}]+$/u', '', $token);
@@ -334,6 +379,90 @@ class AgentReplyLanguageDecision extends AgentDecision
     public static function writtenEvidenceIsInconclusiveForFirstMessage(?string $anchorLanguageCode, string $ownerWordsThisTurn): bool
     {
         return $anchorLanguageCode === null && self::writtenEvidenceIsUndetermined($ownerWordsThisTurn);
+    }
+
+    /**
+     * Step 1 of {@see writtenEvidenceIsUndetermined()}, shared with the language question: `$text` without the
+     * tokens of {@see TOKENS_WITHOUT_LANGUAGE_EVIDENCE_PATTERNS}, each replaced by a space.
+     */
+    public static function removeTokensWithoutLanguageEvidence(string $text): string
+    {
+        return (string)preg_replace(self::TOKENS_WITHOUT_LANGUAGE_EVIDENCE_PATTERNS, ' ', $text);
+    }
+
+    /**
+     * The owner's words as the language question reads them: without the tokens that carry no language
+     * ({@see removeTokensWithoutLanguageEvidence()}), whitespace collapsed; a message longer than
+     * `$wordsAtStart` + `$wordsAtEnd` words keeps its first and its last words, joined by {@see LANGUAGE_SAMPLE_GAP};
+     * each part keeps at most half of `$maxCharacters` (the start its first characters, the end its last). Words that
+     * are nothing but such tokens (only a URL) are kept as they are: the deterministic rule then finds them
+     * undetermined, as before.
+     */
+    public static function buildOwnerWordsSampleForLanguageQuestion(
+        string $ownerWords,
+        int $wordsAtStart = self::LANGUAGE_SAMPLE_WORDS_AT_START,
+        int $wordsAtEnd = self::LANGUAGE_SAMPLE_WORDS_AT_END,
+        int $maxCharacters = self::LANGUAGE_SAMPLE_MAX_CHARACTERS
+    ): string {
+        $cleanedWords = self::splitIntoWords(self::removeTokensWithoutLanguageEvidence($ownerWords));
+        $words = $cleanedWords !== [] ? $cleanedWords : self::splitIntoWords($ownerWords);
+        if ($words === []) {
+            return '';
+        }
+        $wordsAtStart = max(1, $wordsAtStart);
+        $wordsAtEnd = max(0, $wordsAtEnd);
+        $partMaxCharacters = max(1, intdiv(max(2, $maxCharacters), 2));
+        if (count($words) <= $wordsAtStart + $wordsAtEnd) {
+            $wholeText = implode(' ', $words);
+            if (mb_strlen($wholeText) <= $maxCharacters) {
+                return $wholeText;
+            }
+            return rtrim(mb_substr($wholeText, 0, $partMaxCharacters)) . self::LANGUAGE_SAMPLE_GAP
+                . ltrim(mb_substr($wholeText, -$partMaxCharacters));
+        }
+        $startText = implode(' ', array_slice($words, 0, $wordsAtStart));
+        if ($wordsAtEnd === 0) {
+            return rtrim(mb_substr($startText, 0, $partMaxCharacters));
+        }
+        $endText = implode(' ', array_slice($words, -$wordsAtEnd));
+        return rtrim(mb_substr($startText, 0, $partMaxCharacters)) . self::LANGUAGE_SAMPLE_GAP . ltrim(mb_substr($endText, -$partMaxCharacters));
+    }
+
+    /**
+     * The margin rule of the written answer: `$languageCode` is a real language of the closed set, the unique top
+     * answer of the reported distribution, with at least the settings' probability, and it leads the next real
+     * language (the abstention answers do not count) by at least the settings' margin. False without a distribution.
+     *
+     * @param string[] $supportedLanguageCodes
+     */
+    public static function isClearWrittenLeaderByMargin(
+        ?string $languageCode,
+        ?AgentDecisionAnswerProbabilities $writtenProbabilities,
+        array $supportedLanguageCodes,
+        AgentReplyLanguageSettings $agentReplyLanguageSettings
+    ): bool {
+        if ($writtenProbabilities === null || !self::isDecisiveLanguage($languageCode, 1.0, $supportedLanguageCodes, 0.0)) {
+            return false;
+        }
+        $languageProbabilities = $writtenProbabilities;
+        foreach ([self::ANSWER_NONE, self::ANSWER_UNDECIDABLE, self::ANSWER_OTHER, self::ANSWER_CONFLICTING] as $abstentionAnswer) {
+            $languageProbabilities = $languageProbabilities->withoutAnswer($abstentionAnswer);
+        }
+        return $languageProbabilities->isUniqueTop((string)$languageCode)
+            && $languageProbabilities->getTopProbability() >= $agentReplyLanguageSettings->minimumWrittenProbabilityWithMargin
+            && $languageProbabilities->getMarginOverSecond() >= $agentReplyLanguageSettings->minimumWrittenMarginOverSecondLanguage;
+    }
+
+    /** @return string[] the non-empty whitespace-separated words of `$text` */
+    protected static function splitIntoWords(string $text): array
+    {
+        $words = [];
+        foreach (preg_split('/\s+/u', trim($text)) ?: [] as $word) {
+            if ($word !== '') {
+                $words[] = $word;
+            }
+        }
+        return $words;
     }
 
     /** A real language code from the closed set, at or above the confidence floor — not an abstention token. */
@@ -361,6 +490,7 @@ class AgentReplyLanguageDecision extends AgentDecision
             'requestedConfidence' => $this->requestedConfidence,
             'writtenLanguageCode' => $this->writtenLanguageCode,
             'writtenConfidence' => $this->writtenConfidence,
+            'writtenProbabilities' => $this->writtenProbabilities,
             'directiveLanguageCode' => $this->directiveLanguageCode,
             'directiveConfidence' => $this->directiveConfidence,
             'anchorLanguageCode' => $this->anchorLanguageCode,
@@ -392,6 +522,12 @@ class AgentReplyLanguageDecision extends AgentDecision
         $this->requestedConfidence = $readFloat('requestedConfidence');
         $this->writtenLanguageCode = $readString('writtenLanguageCode');
         $this->writtenConfidence = $readFloat('writtenConfidence');
+        $this->writtenProbabilities = [];
+        foreach (is_array($repoArray['writtenProbabilities'] ?? null) ? $repoArray['writtenProbabilities'] : [] as $answer => $probability) {
+            if (is_numeric($probability)) {
+                $this->writtenProbabilities[(string)$answer] = (float)$probability;
+            }
+        }
         $this->directiveLanguageCode = $readString('directiveLanguageCode');
         $this->directiveConfidence = $readFloat('directiveConfidence');
         $this->anchorLanguageCode = $readString('anchorLanguageCode');

@@ -324,6 +324,8 @@ class ArgusAgentTurnStartDecision extends ValueObject
 
     public ?string $writtenLanguageCode = null;
     public float $writtenConfidence = 0.0;
+    /** @var array<string, mixed> The RAW reported distribution of the `written_language` answer (validated by the site) */
+    public array $writtenProbabilities = [];
     public ?string $requestedLanguageCode = null;
     public float $requestedConfidence = 0.0;
     public ?string $directiveLanguageCode = null;
@@ -1106,9 +1108,10 @@ class ArgusAgentTurnStartDecision extends ValueObject
     {
         $languageUsable = true;
         if ($this->carriesLanguageSite()) {
-            $writtenLanguageAnswer = $this->readChoice($answers, self::QUESTION_WRITTEN_LANGUAGE);
+            $writtenLanguageAnswer = $this->readChoiceWithProbabilitiesFrom($answers, self::QUESTION_WRITTEN_LANGUAGE, $this->getLanguageAnswerChoices(), AgentReplyLanguageDecision::ANSWER_OTHER);
             $this->writtenLanguageCode = $writtenLanguageAnswer->choice;
             $this->writtenConfidence = $writtenLanguageAnswer->confidence;
+            $this->writtenProbabilities = $writtenLanguageAnswer->reportedProbabilities;
             $requestedLanguageAnswer = $this->readChoice($answers, self::QUESTION_REQUESTED_LANGUAGE);
             $this->requestedLanguageCode = $requestedLanguageAnswer->choice;
             $this->requestedConfidence = $requestedLanguageAnswer->confidence;
@@ -1208,13 +1211,22 @@ class ArgusAgentTurnStartDecision extends ValueObject
      */
     protected function readChoice(object $answers, string $questionName): AgentDecisionChoiceAnswer
     {
-        $allowedChoices = array_merge($this->supportedLanguageCodes, [
+        return $this->readChoiceFrom($answers, $questionName, $this->getLanguageAnswerChoices(), AgentReplyLanguageDecision::ANSWER_OTHER);
+    }
+
+    /**
+     * The answer set of the language questions: the supported codes and the abstentions.
+     *
+     * @return string[]
+     */
+    public function getLanguageAnswerChoices(): array
+    {
+        return array_merge($this->supportedLanguageCodes, [
             AgentReplyLanguageDecision::ANSWER_NONE,
             AgentReplyLanguageDecision::ANSWER_UNDECIDABLE,
             AgentReplyLanguageDecision::ANSWER_OTHER,
             AgentReplyLanguageDecision::ANSWER_CONFLICTING,
         ]);
-        return $this->readChoiceFrom($answers, $questionName, $allowedChoices, AgentReplyLanguageDecision::ANSWER_OTHER);
     }
 
     /**

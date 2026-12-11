@@ -127,9 +127,11 @@ class AIConversationOwnerTurns extends ValueObject
      * last, joined by newlines. Nothing else — no tool output, no signals, no agent text, no widget block — so the
      * decision model judges only what the owner typed. Same predicate as {@see getOwnerTexts()}. '' when the owner has
      * not written anything yet (turn 1, a signal-started run) or the newest owner row is nothing but widget blocks
-     * (images sent without a word), which the caller reads as "no decision call at all".
+     * (images sent without a word), which the caller reads as "no decision call at all". `$maxWords` null keeps
+     * every word (the reply-language site samples start and end itself:
+     * {@see \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion()}).
      */
-    public function buildRecentOwnerWords(int $maxWords = 40, int $maxMessages = 1): string
+    public function buildRecentOwnerWords(?int $maxWords = 40, int $maxMessages = 1): string
     {
         $ownerRowTexts = $this->getOwnerRowTextsWithoutWidgetBlocks();
         if ($ownerRowTexts === []) {
@@ -141,7 +143,7 @@ class AIConversationOwnerTurns extends ValueObject
         if ($words === []) {
             return '';
         }
-        return implode(' ', array_slice($words, -max(1, $maxWords)));
+        return implode(' ', $maxWords === null ? $words : array_slice($words, -max(1, $maxWords)));
     }
 
     /**

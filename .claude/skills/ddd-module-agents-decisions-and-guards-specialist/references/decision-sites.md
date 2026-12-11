@@ -114,20 +114,41 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
 - **When:** the turn start, once per owner message. Not for a delegation, a turn without owner words, or a chunk
   resume of a decided message. A run without the owner present gets a stamp from the platform (the configured
   language, `decidedBy` `platform`) and no call.
-- **Sees:** the owner's recent words, the recent turns, the standing directives as the context renders them, the
-  configured and the supported language codes (`AgentSpacesService::getActiveInterfaceLanguageCodes()`).
+- **Sees:** the owner's words of the newest message, the recent turns, the standing directives as the context
+  renders them, the configured and the supported language codes (`AgentSpacesService::getActiveInterfaceLanguageCodes()`).
+  The owner's words are cleaned and sampled first (`AgentReplyLanguageDecisionsService::buildOwnerWordsForLanguageQuestion()`,
+  override point; `AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion()`): the tokens without
+  language evidence are removed by the same rule as the words-without-a-language check below
+  (`AgentReplyLanguageDecision::removeTokensWithoutLanguageEvidence()`, `AgentReplyLanguageDecision::TOKENS_WITHOUT_LANGUAGE_EVIDENCE_PATTERNS`), so
+  a country domain (`.lu`, `.ro`) never reads as evidence of that country's language; a message longer than
+  `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_WORDS_AT_START` + `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_WORDS_AT_END`
+  (30 + 30) words keeps its first and its last words, joined by `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_GAP`, each
+  part at most half of `AgentReplyLanguageDecision::LANGUAGE_SAMPLE_MAX_CHARACTERS` (600). Words that are
+  nothing but such tokens (a bare URL) go as they are; the deterministic check then finds them undetermined.
 - **Returns:** three facts — the language the owner writes, the one the owner asks for, the one the directives
   prescribe — each with an abstention.
 - **Consequence:** `AgentReplyLanguageDecision::resolveByRecency()` picks by recency (request now → written now → the
-  younger of the conversation's anchor and the newest directive → the configured language). The stamp lands on the
+  younger of the conversation's anchor and the newest directive → the configured language). Every answer needs
+  `MINIMUM_CONFIDENCE` (0.9), except the written one under the **margin rule**
+  (`AgentReplyLanguageDecision::isClearWrittenLeaderByMargin()`): below 0.9 it still decides when it is the unique top
+  answer of its reported distribution with at least `AI.replyLanguage.minimumWrittenProbabilityWithMargin` (0.8) and
+  leads the next real language (the abstentions do not count) by at least
+  `AI.replyLanguage.minimumWrittenMarginOverSecondLanguage` (0.5). Two neighbour languages (de/lb, cs/sk) share the
+  mass of a clear answer: de 0.89 / lb 0.11 decides German, de 0.6 / lb 0.4 stays no answer. Settings
+  (`config/app/AI/replyLanguage.php`, `AgentReplyLanguageSettings::current()`, per key; a margin of 1.0 switches the
+  rule off; override point `getReplyLanguageSettings()`). Without a valid distribution the plain 0.9 holds. The
+  question reads the distribution of the written answer (`ArgusAgentTurnStartDecision::$writtenProbabilities`, answer
+  set `ArgusAgentTurnStartDecision::getLanguageAnswerChoices()`), the stamp keeps it validated
+  (`AgentReplyLanguageDecision::$writtenProbabilities`); the outcome and the trace carry `writtenDecidedByMargin`. The stamp lands on the
   working state; every context build of the turn names the language. A standing directive that names another language
   and lost to the owner's newer words (`AgentReplyLanguageDecision::findOverruledDirectiveLanguageCode()`, a confident
   directive that did not decide) reaches the model input as `AgentModelInput::$overruledDirectiveLanguageCode`: the
   reply-language cue then says that this instruction does not set the language of any sentence now, so status updates
   and answers keep one language. Without such a directive the cue is unchanged.
 - **Words without a language:** checked in every turn, in PHP, before the answer is weighed
-  (`AgentReplyLanguageDecision::writtenEvidenceIsUndetermined()`). Code, URLs, e-mail addresses, @mentions and #tags
-  are removed; tokens without a letter (emojis, numbers), the persona's agent and product name and the tokens of
+  (`AgentReplyLanguageDecision::writtenEvidenceIsUndetermined()`). Code (fenced, inline, identifiers such as
+  snake_case, Class::method, call()), URLs (also a bare lower-case host such as `example.lu`), e-mail addresses, file
+  paths, @mentions and #tags are removed (`removeTokensWithoutLanguageEvidence()`, shared with the question); tokens without a letter (emojis, numbers), the persona's agent and product name and the tokens of
   `LANGUAGE_NEUTRAL_TOKENS` ("hey", "hi", "ok", "thx", "lol", laughter; a stretched "heyyy" counts as "hey") are
   dropped. Fewer than `MINIMUM_RUNNING_WORDS` (2) lower-case words left = undetermined: "hey sam", "ok", "danke",
   "👍", a bare URL, "Café Sonnenhof Leipzig". A script without case counts its tokens. The decision model's own

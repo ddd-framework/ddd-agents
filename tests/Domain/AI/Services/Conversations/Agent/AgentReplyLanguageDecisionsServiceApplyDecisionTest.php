@@ -186,6 +186,69 @@ class AgentReplyLanguageDecisionsServiceApplyDecisionTest extends IntegrationTes
         self::assertSame($expectedReplyLanguageCode, $conversation->agentWorkingState->replyLanguageDecision->languageCode, $ownerWords);
     }
 
+    /**
+     * Clear German with a Luxembourg URL in the first turn, configured English: the language question reads the words
+     * without the URL, and the written answer de 0.89 / lb 0.11 (confidence 0.88, below the floor) decides by its
+     * margin instead of falling to English.
+     */
+    public function testClearGermanWithALuxembourgUrlResolvesToGerman(): void
+    {
+        $ownerMessage = 'Browser-Test: 1) Speichere die Startseite von https://www.spuerkeess.lu als PDF und schick mir den Link.';
+        $replyLanguageDecisionsService = new AgentReplyLanguageDecisionsServiceRecordingDecisions();
+        $conversation = $this->conversation();
+        $replyLanguageQuestion = $this->questionWithWordsAndAnchor(AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion($ownerMessage), null, 'en');
+        $replyLanguageQuestion->supportedLanguageCodes = ['de', 'en', 'fr', 'lb'];
+        $modelAnswer = $this->modelAnswer($replyLanguageQuestion->ownerWords, 'de', 0.88, 'none', 0.98);
+        $modelAnswer->supportedLanguageCodes = ['de', 'en', 'fr', 'lb'];
+        $modelAnswer->writtenProbabilities = ['de' => 0.89, 'lb' => 0.11];
+
+        $replyLanguageDecisionsService->applyDecision(
+            $conversation,
+            $replyLanguageQuestion,
+            $modelAnswer,
+            null,
+            $this->decisionModelSettingsInMode(AgentDecisionModelSettings::MODE_ON),
+            500,
+            null,
+            null
+        );
+
+        self::assertStringNotContainsString('spuerkeess', $replyLanguageQuestion->ownerWords, 'the URL never reaches the language question');
+        $replyLanguageDecision = $conversation->agentWorkingState->replyLanguageDecision;
+        self::assertSame('de', $replyLanguageDecision->languageCode);
+        self::assertSame(AgentReplyLanguageDecision::SOURCE_WRITTEN, $replyLanguageDecision->source);
+        self::assertSame(['de' => 0.89, 'lb' => 0.11], $replyLanguageDecision->writtenProbabilities);
+        self::assertTrue($replyLanguageDecisionsService->recordedDecisionRecords[0]->outcome['writtenDecidedByMargin']);
+    }
+
+    /** The same turn with a close de/lb split stays no answer: the configured language applies. */
+    public function testACloseNeighbourSplitStaysNoAnswer(): void
+    {
+        $replyLanguageDecisionsService = new AgentReplyLanguageDecisionsServiceRecordingDecisions();
+        $conversation = $this->conversation();
+        $replyLanguageQuestion = $this->questionWithWordsAndAnchor('Speichere die Startseite als PDF und schick mir den Link', null, 'en');
+        $replyLanguageQuestion->supportedLanguageCodes = ['de', 'en', 'fr', 'lb'];
+        $modelAnswer = $this->modelAnswer($replyLanguageQuestion->ownerWords, 'de', 0.6, 'none', 0.98);
+        $modelAnswer->supportedLanguageCodes = ['de', 'en', 'fr', 'lb'];
+        $modelAnswer->writtenProbabilities = ['de' => 0.6, 'lb' => 0.4];
+
+        $replyLanguageDecisionsService->applyDecision(
+            $conversation,
+            $replyLanguageQuestion,
+            $modelAnswer,
+            null,
+            $this->decisionModelSettingsInMode(AgentDecisionModelSettings::MODE_ON),
+            500,
+            null,
+            null
+        );
+
+        $replyLanguageDecision = $conversation->agentWorkingState->replyLanguageDecision;
+        self::assertSame('en', $replyLanguageDecision->languageCode);
+        self::assertSame(AgentReplyLanguageDecision::SOURCE_CONFIG, $replyLanguageDecision->source);
+        self::assertFalse($replyLanguageDecisionsService->recordedDecisionRecords[0]->outcome['writtenDecidedByMargin']);
+    }
+
     protected function questionWithWordsAndAnchor(string $ownerWords, ?string $anchorLanguageCode, string $configuredLanguageCode): AgentReplyLanguageDecisionQuestion
     {
         $replyLanguageQuestion = $this->questionWithEarlierLanguage($anchorLanguageCode);

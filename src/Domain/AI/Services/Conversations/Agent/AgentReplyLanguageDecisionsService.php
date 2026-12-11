@@ -10,6 +10,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecisionQuestion;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageSettings;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionAnswerProbabilities;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
@@ -71,7 +73,7 @@ class AgentReplyLanguageDecisionsService extends Service
             $this->stampPlatformReplyLanguageForUserAbsentRun($conversation, (int)$ownerMessageIndex);
             $languageEligible = false;
         }
-        $ownerWords = $languageEligible ? $conversation->messages->buildOwnerTurns()->buildRecentOwnerWords() : '';
+        $ownerWords = $languageEligible ? $this->buildOwnerWordsForLanguageQuestion($conversation) : '';
         if ($languageEligible && $ownerWords === '') {
             $languageEligible = false;
         }
@@ -173,6 +175,7 @@ class AgentReplyLanguageDecisionsService extends Service
         $replyLanguageDecision = $replyLanguageQuestion->replyLanguageDecision;
         $agentWorkingState = $conversation->getAgentWorkingState();
         $languageDecidedBy = $decidedBy;
+        $writtenProbabilities = null;
         if ($languageDecidedBy === null) {
             if ($argusReplyLanguageDecision === null || !$argusReplyLanguageDecision->languageAnswersUsable()) {
                 $languageDecidedBy = AgentReplyLanguageDecision::FALLBACK_UNPARSABLE;
@@ -181,6 +184,11 @@ class AgentReplyLanguageDecisionsService extends Service
                 $replyLanguageDecision->requestedConfidence = $argusReplyLanguageDecision->requestedConfidence;
                 $replyLanguageDecision->writtenLanguageCode = $argusReplyLanguageDecision->writtenLanguageCode;
                 $replyLanguageDecision->writtenConfidence = $argusReplyLanguageDecision->writtenConfidence;
+                $writtenProbabilities = AgentDecisionAnswerProbabilities::fromReported(
+                    $argusReplyLanguageDecision->writtenProbabilities,
+                    $argusReplyLanguageDecision->getLanguageAnswerChoices()
+                );
+                $replyLanguageDecision->writtenProbabilities = $writtenProbabilities?->toArray() ?? [];
                 $replyLanguageDecision->directiveLanguageCode = $argusReplyLanguageDecision->directiveLanguageCode;
                 $replyLanguageDecision->directiveConfidence = $argusReplyLanguageDecision->directiveConfidence;
                 $replyLanguageDecision->modelVersion = $argusReplyLanguageDecision->modelVersion;
@@ -209,8 +217,13 @@ class AgentReplyLanguageDecisionsService extends Service
             $configuredLanguageCode,
             $supportedLanguageCodes,
             AgentReplyLanguageDecision::MINIMUM_CONFIDENCE,
-            $writtenEvidenceUndetermined && !$isAnswerToAgentQuestion
+            $writtenEvidenceUndetermined && !$isAnswerToAgentQuestion,
+            $isAnswerToAgentQuestion ? null : $writtenProbabilities,
+            $this->getReplyLanguageSettings()
         );
+        // the written answer decided below the confidence floor: the margin rule carried it
+        $writtenDecidedByMargin = $replyLanguageResolution->source === AgentReplyLanguageDecision::SOURCE_WRITTEN
+            && (float)($replyLanguageDecision->writtenConfidence ?? 0.0) < AgentReplyLanguageDecision::MINIMUM_CONFIDENCE;
         $replyLanguageDecision->languageCode = $replyLanguageResolution->languageCode;
         $replyLanguageDecision->source = $replyLanguageResolution->source;
         // A fallback turn whose chain resolved to the conversation's own ANCHOR needs no model answer: the anchor
@@ -247,6 +260,7 @@ class AgentReplyLanguageDecisionsService extends Service
                 'directiveValidFrom' => $replyLanguageDecision->directiveValidFrom,
                 'writtenEvidenceUndetermined' => $writtenEvidenceUndetermined,
                 'answerToAgentQuestion' => $isAnswerToAgentQuestion,
+                'writtenDecidedByMargin' => $writtenDecidedByMargin,
             ],
             $argusReplyLanguageDecision?->questionsForSite(AgentDecisionModelSettings::SITE_REPLY_LANGUAGE)
         ));
@@ -262,6 +276,7 @@ class AgentReplyLanguageDecisionsService extends Service
             'directive' => $replyLanguageDecision->directiveLanguageCode,
             'writtenEvidenceUndetermined' => $writtenEvidenceUndetermined,
             'answerToAgentQuestion' => $isAnswerToAgentQuestion,
+            'writtenDecidedByMargin' => $writtenDecidedByMargin,
             'modelVersion' => $replyLanguageDecision->modelVersion,
             'transportFailureReason' => $transportFailureReason,
             'rawResponseExcerpt' => $rawResponseExcerpt,
@@ -287,6 +302,25 @@ class AgentReplyLanguageDecisionsService extends Service
             $this->getLanguageNeutralTokens(),
             AgentReplyLanguageDecision::MINIMUM_RUNNING_WORDS
         );
+    }
+
+    /**
+     * The owner's words the language questions read: the newest owner message without the tokens that carry no
+     * language (URLs, mail addresses, paths, code), its start and its end
+     * ({@see AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion()}). '' when the owner wrote nothing.
+     * Override point.
+     */
+    protected function buildOwnerWordsForLanguageQuestion(AIConversation $conversation): string
+    {
+        return AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion(
+            $conversation->messages->buildOwnerTurns()->buildRecentOwnerWords(null)
+        );
+    }
+
+    /** The thresholds of the margin rule (`AI.replyLanguage`, {@see AgentReplyLanguageSettings::current()}). Override point. */
+    protected function getReplyLanguageSettings(): AgentReplyLanguageSettings
+    {
+        return AgentReplyLanguageSettings::current();
     }
 
     /** @var int The shortest word of the owner that counts as taken from the agent's own words */

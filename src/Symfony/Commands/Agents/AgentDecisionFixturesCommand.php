@@ -20,6 +20,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConse
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionAnswerProbabilities;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageSettings;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Entities\Skills\AISkills;
@@ -722,7 +724,8 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         AgentDecisionFixtureRunSettings $agentDecisionFixtureRunSettings
     ): ArgusAgentTurnStartDecision {
         $argusDecision = ArgusAgentTurnStartDecision::newInstance();
-        $argusDecision->ownerWordsThisTurn = $agentDecisionFixtureCase->getText('ownerWords');
+        // the words as the live site sends them: without URLs, paths and code, start and end of a long message
+        $argusDecision->ownerWordsThisTurn = AgentReplyLanguageDecision::buildOwnerWordsSampleForLanguageQuestion($agentDecisionFixtureCase->getText('ownerWords'));
         $argusDecision->supportedLanguageCodes = $supportedLanguageCodes;
         if (!$agentDecisionFixtureRunSettings->withoutContext) {
             $argusDecision->languageConversationLanguageCode = $agentDecisionFixtureCase->getNullableText('conversationLanguage');
@@ -818,7 +821,9 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
             $configuredLanguageCode ?? $this->getDefaultReplyLanguageCode(),
             $supportedLanguageCodes,
             AgentReplyLanguageDecision::MINIMUM_CONFIDENCE,
-            $writtenEvidenceUndetermined
+            $writtenEvidenceUndetermined,
+            AgentDecisionAnswerProbabilities::fromReported($argusDecision->writtenProbabilities, $argusDecision->getLanguageAnswerChoices()),
+            AgentReplyLanguageSettings::current()
         )->languageCode;
     }
 
