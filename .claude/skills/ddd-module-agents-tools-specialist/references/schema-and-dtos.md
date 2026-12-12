@@ -180,7 +180,7 @@ the model actually reads is the rendering (results-and-their-size.md).
 |---|---|
 | `DDD\Presentation\Mcp\Dtos\MCPRequestDto` | the JSON-RPC body: `id`, `method`, `params` |
 | `MCPToolCallParams` | `tools/call` params: `name`, `arguments` (an array, so arbitrary JSON objects hydrate; purified with the envelope, so the mount passes the body's own `arguments` instead: `MCPController::findToolCallArgumentsAsSent()`) |
-| `MCPToolResponse` | `content` parts (text, image, resource), `structuredContent`, `isError`, `refusalKind`, `preservedFacts`; the platform note, the dictated widget type and the bindable record are protected and never leave the process |
+| `MCPToolResponse` | `content` parts (text, image, resource), `structuredContent`, `isError`, `refusalKind`, `preservedFacts`, `resultIdentifiers` (the ids of a markdown result at their paths, `MCPToolResultIdentifiers`; stored, stripped from the model's wire); the platform note, the dictated widget type and the bindable record are protected and never leave the process |
 | `JsonRpcResponseDto`, `JsonRpcErrorDto`, `JsonRpcError` | the envelope and the error (codes `JSON_RPC_CODE_PARSE_ERROR` … `JSON_RPC_CODE_SERVER_ERROR`) |
 | `McpCapabilitiesResponseDto` | the `initialize` answer |
 | `MCPResponseDto` | the HTTP response: one SSE frame or static JSON |

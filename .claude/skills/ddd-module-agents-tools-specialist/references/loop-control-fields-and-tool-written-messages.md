@@ -55,7 +55,10 @@ window keeps everything in its own row, as in the turn.
 
 `preservedFacts` is not a DTO field: the executor fills it on the response from `AgentToolResultFactsService` (default:
 none; a host's same-path subclass extracts the numbers it wants to keep), it is stored with the result and stripped
-from the wire. A tool that wants a derived number kept exposes it as a DTO property.
+from the wire. A tool that wants a derived number kept exposes it as a DTO property. Likewise `resultIdentifiers`:
+the executor stores every `id`, `…Id` and `…Ids` field of a markdown-rendered result at its path
+(`MCPToolResultIdentifiers`), so a reader by path (the evaluation harness) finds the ids the markdown names; never on
+the wire.
 
 ## A tool that writes into the conversation
 

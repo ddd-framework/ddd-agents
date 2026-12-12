@@ -21,7 +21,8 @@ marker on the conversation. The runner that sets them is the host's ([building-e
 
 ## The write gate
 
-A case that writes runs only where write cases are allowed; the runner checks it before the case touches anything
+(Not the write gate after an untrusted read of the agent loop: `ddd-module-agents-decisions-and-guards-specialist` ›
+injection-defence.) A case that writes runs only where write cases are allowed; the runner checks it before the case touches anything
 (`AgentEvalRunnerService::requireWriteCasesAllowedForCase()`, called by `runCase()`, `run()`, `runWithRestore()`, the
 restore bracket and the judged runs `runSim()` / `runSimWithRestore()`).
 
