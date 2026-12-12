@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- fix(files): **a broad file search writes no card for a connection it skips while the answer was found elsewhere.**
+  `findFiles` over every place passes whether it found files and its words to
+  `AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall($callProvenance, $isAnswerFoundElsewhere,
+  $searchWords)`: with files found (the own drive, a mount) a skipped connection gets no `ConnectionPermissionRefusal`,
+  `ContinueInPersonalSpace` or `ExtendConnectionPermission` card, only its `Not searched here: …` line and a platform
+  note to answer from what was found (`AgentDriveSkippedConnectionDrive::$isLeftOutBesideFoundFiles`). The card stays
+  when nothing was found and for a connection the request names (`isConnectionNamedInRequest()`: its name or address in
+  the owner's message or the search words). A host that overrides `AgentFilesMCPPackage::findSkippedConnectionDrives()`
+  adds the two new optional parameters to its signature.
+- fix(files): **"where are the files / in which folder" shows the folder.** The skills `Agent.Files` and
+  `Agent.ImageGeneration`: one short line AND `showFiles` with the folder's reference or path (the `DriveFiles` folder
+  card), never the text line alone. The image tools' result names the results' folder by reference
+  (`AgentGeneratedImageFiles::$folderReference`, read by `AgentImageGenerationService::findFolderReference()`; result line
+  `… in AI images/ (folder drive/<id>) …`, platform note `AgentImageGenerationMCPPackage::FOLDER_NOTE`), so no search is
+  needed. An evaluation template with two phrasings: `templates/files/Agent.Files.json` of the skill
+  `ddd-module-agents-tools-specialist`. No host change.
 - fix(loop): **polling running work no longer eats the owner turn.** A `check_delegations` overview without news since
   the previous one (no run end, signal or owner row in between, work still running) is answered "Nothing new since your
   last check_delegations … end the turn now with wait_for_sub_agents" (`CheckDelegationsTool::isRepeatWithoutNews()`);

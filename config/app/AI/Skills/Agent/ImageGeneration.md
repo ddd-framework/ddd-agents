@@ -67,6 +67,8 @@ A size word fits the use: `landscape` or `wide` for a slide or header, `portrait
 
 - The gallery already shows the pictures: say in one short line what was made. Never paste references, file paths or
   image data into the reply.
+- "Where are the pictures?", "in which folder?": one short line and `showFiles` with the folder reference the result
+  named (`folder drive/<id>`); without one, `findFiles` the folder first. Never the text line alone.
 - After `enhanceImage` or `removeBackground` by redraw, look at the result with `viewImages` before you call it
   faithful, and tell the owner when something changed (a face, a text, a logo).
 - A refusal names its reason (the provider's content rules, a size, a capability a model lacks with the model that

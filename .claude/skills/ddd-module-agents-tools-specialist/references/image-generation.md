@@ -69,6 +69,13 @@ setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`
    model call made it). The sink answers per file; the tool's result lists `drive/<id>` per file
    (`AgentGeneratedImageFiles`, its `storedFiles` an `AgentStoredFiles` of `AgentStoredFile`) and shows the released
    ones as a gallery. A call whose files were all refused fails with the reasons.
+5. The results' folder by reference: once a file is written, `AgentImageGenerationService::findFolderReference()`
+   reads the folder `folderName` of the own drive (`AgentDriveStoresService`) and keeps its `drive/<id>` in
+   `AgentGeneratedImageFiles::$folderReference` (null when not found or the read fails, logged; the call never fails
+   for it). The result line names it (`AgentImageGenerationMCPPackage::buildFolderLine()`: `Saved as new files in AI
+   images/ (folder drive/640) of the drive …`) and the platform note `AgentImageGenerationMCPPackage::FOLDER_NOTE` says: "where are the pictures" /
+   "which folder" → one short line and `showFiles` on that reference (the folder card), no search. The skills
+   `Agent.ImageGeneration` and `Agent.Files` carry the same rule.
 
 ## Settings
 

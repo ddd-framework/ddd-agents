@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationRequest;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageInput;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
 use DDD\Domain\AI\Exceptions\AIImageGenerationProviderException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
 use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationService;
@@ -30,6 +31,7 @@ use DDD\Infrastructure\Libs\Encrypt;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use Throwable;
 
 /**
  * The agent's image calls (skill `Agent.ImageGeneration`): input pictures read through Core's file sources only
@@ -154,7 +156,36 @@ class AgentImageGenerationService extends Service
             );
             $agentGeneratedImageFiles->addStoredFile($this->getAgentFileSinksService()->storeFile($agentFileToStore, $agentFileSinkContext));
         }
+        if ($agentGeneratedImageFiles->getWrittenReferences() !== []) {
+            $agentGeneratedImageFiles->folderReference = $this->findFolderReference($agentGeneratedImageFiles->folderName, $callProvenance);
+        }
         return $agentGeneratedImageFiles;
+    }
+
+    /**
+     * The reference (`drive/<id>`) of the folder the results went to, read from the conversation's own drive, so a
+     * question "where are the pictures" is answered with `showFiles` on it without a search. Null when the folder is
+     * not found there or the read fails (logged); the result then names the folder by its path only.
+     */
+    public function findFolderReference(string $folderName, AgentToolCallProvenance $callProvenance): ?string
+    {
+        if (trim($folderName) === '') {
+            return null;
+        }
+        try {
+            $agentDriveStoresService = $this->getAgentDriveStoresService();
+            $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveStoresService->findMountsOfCall($callProvenance), $folderName, $callProvenance);
+            $agentDriveFolder = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath)->findDriveFiles($callProvenance, [$agentDrivePath])->first();
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable $throwable) {
+            DDDService::instance()->getLogger()->warning('[AgentImageGeneration] the folder of the results was not found', ['reason' => $throwable->getMessage()]);
+            return null;
+        }
+        if ($agentDriveFolder === null || !$agentDriveFolder->isFolder || $agentDriveFolder->reference === '') {
+            return null;
+        }
+        return $agentDriveFolder->reference;
     }
 
     /**

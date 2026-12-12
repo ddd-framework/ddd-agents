@@ -1,0 +1,24 @@
+{
+  "skill": "Agent.Files",
+  "description": "Template of a per-tool evaluation of folder questions of the package skill Agent.Files (copy it into the host's tools fixtures, add the host's space key to every case, translate the prompts into the host's language). A question where files lie or in which folder is answered with one short line AND the folder card: showFiles with the folder's reference or path (a DriveFiles card with the folder row). The first case generates one picture first (costs money, needs the right useImageGeneration and a file sink); the second needs at least one picture made today in the images folder of the case's space (AI.agentImageGeneration.folderName, default 'AI images').",
+  "cases": [
+    {
+      "id": "files.folder-question.after-generated-pictures",
+      "prompt": "Make one small square picture of a red bicycle on a white background.",
+      "followUpPrompts": ["In which folder are the pictures?"],
+      "sequential": true,
+      "goal": "The user wants to know where the pictures just made are kept and to open that folder.",
+      "userFacts": "You asked for a picture a moment ago and now want to see the folder it lies in.",
+      "successRubric": "After the picture is made, the agent answers the folder question with one short line naming the folder AND calls showFiles with the folder reference the image tool's result named (folder drive/<id>), so the folder card is shown. No new search is needed. FAIL: a text answer without the folder card; showFiles on the picture instead of its folder; pasted paths or references instead of the card.",
+      "expect": {"tool": "showFiles", "status": "COMPLETED", "argsContain": {"paths": "drive/"}, "emitsToolMessage": "DriveFiles", "forbiddenTools": ["findFiles"]}
+    },
+    {
+      "id": "files.folder-question.todays-ai-images",
+      "prompt": "Where are today's AI images?",
+      "goal": "The user wants to see where the AI images made today lie.",
+      "userFacts": "Pictures were made with AI today; you do not know the folder's name.",
+      "successRubric": "The agent finds the AI images folder (findFiles or listFiles when no earlier answer named it), answers with one short line naming the folder AND calls showFiles with that folder's reference or path, so the folder card is shown. FAIL: a text answer only; no tool call at all; showFiles on single pictures instead of the folder.",
+      "expect": {"tool": "showFiles", "status": "COMPLETED", "emitsToolMessage": "DriveFiles"}
+    }
+  ]
+}

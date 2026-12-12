@@ -53,6 +53,9 @@ class AgentGeneratedImageFiles extends ValueObject
     /** @var string The folder the files went to */
     public string $folderName = '';
 
+    /** @var string|null The reference of that folder (`drive/<id>`): `showFiles` on it shows the folder to the owner */
+    public ?string $folderReference = null;
+
     public function __construct()
     {
         $this->storedFiles = new AgentStoredFiles();

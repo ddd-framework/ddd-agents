@@ -78,6 +78,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     public const string RERENDER_NOTE = 'The model REDREW the picture (no pixel-faithful upscaler or cut-out model here): faces, text, logos and small details may have changed. '
         . 'Look at the result with viewImages before you call it faithful, and tell the owner when something changed.';
 
+    /** @var string The platform note naming the results' folder (`%s`: its reference) */
+    public const string FOLDER_NOTE = 'The pictures lie in the folder %1$s. When the owner asks where they are or in which folder: one short line and showFiles {"paths": ["%1$s"]} (the folder card), no search.';
+
     /** Offered only while a provider is configured, a file store keeps the results and the feature is on */
     public static function isAvailable(): bool
     {
@@ -369,7 +372,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage
                 . ($agentGeneratedImageFiles->maskReference !== null ? ' (mask ' . $agentGeneratedImageFiles->maskReference . ')' : '')
                 . '. The originals are unchanged.';
         }
-        $lines[] = 'Saved as new files in ' . $agentGeneratedImageFiles->folderName . '/ of the drive (kept until someone deletes them):';
+        $lines[] = static::buildFolderLine($agentGeneratedImageFiles);
         $imageGalleryWidget = new ImageGalleryConversationWidget();
         $notWrittenCount = 0;
         foreach ($agentGeneratedImageFiles->storedFiles->getElements() as $agentStoredFile) {
@@ -405,9 +408,26 @@ class AgentImageGenerationMCPPackage extends MCPPackage
         if ($agentGeneratedImageFiles->isRerender) {
             $platformNotes[] = static::RERENDER_NOTE;
         }
+        if ($agentGeneratedImageFiles->folderReference !== null) {
+            $platformNotes[] = sprintf(static::FOLDER_NOTE, $agentGeneratedImageFiles->folderReference);
+        }
         $mcpToolResponse = MCPToolResponse::success(implode("\n", $lines));
         $mcpToolResponse->setPlatformNoteForModel(implode("\n", $platformNotes));
         return $mcpToolResponse;
+    }
+
+    /**
+     * The line naming where the files went: the folder's path and, when the drive named it, its reference
+     * (`Saved as new files in AI images/ (folder drive/640) of the drive …`), so a later "where are the pictures" needs
+     * no search
+     */
+    public static function buildFolderLine(AgentGeneratedImageFiles $agentGeneratedImageFiles): string
+    {
+        return sprintf(
+            'Saved as new files in %s/%s of the drive (kept until someone deletes them):',
+            $agentGeneratedImageFiles->folderName,
+            $agentGeneratedImageFiles->folderReference !== null ? ' (folder ' . $agentGeneratedImageFiles->folderReference . ')' : ''
+        );
     }
 
     /** One line of a file: reference, path, state */
