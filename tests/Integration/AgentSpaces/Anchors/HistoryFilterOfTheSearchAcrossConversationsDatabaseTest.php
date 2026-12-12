@@ -77,7 +77,7 @@ class HistoryFilterOfTheSearchAcrossConversationsDatabaseTest extends DatabaseTe
         }
         // the search runs with the scope as its authorization (the rights of the legs are lifted with searchable spaces)
         DDDService::instance()->deactivateEntityRightsRestrictions();
-        AuthService::instance()->setAccount($this->buildAccount(self::FIRST_ADMIN_ACCOUNT_ID));
+        AuthService::instance()->setAccount($firstAdmin);
     }
 
     protected function onTearDown(): void
