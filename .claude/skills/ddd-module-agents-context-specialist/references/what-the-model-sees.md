@@ -130,6 +130,13 @@ it from the model. Order:
     `AgentModelInput::$runningBackgroundJobsNote`, built by `AgentBackgroundJobsService::buildRunningJobsNote()`), so the
     model never reports a job as finished before its notification. Only on the model calls of a run, only for a root
     that ever had a job (`AIConversation::hasBackgroundJobHistory()`); a failed read renders no entry. Right before the clock;
+    then `[SIGNAL:steps-left]` (`AgentModelInputTailEntry::KIND_STEPS_LEFT`, `AgentModelInput::stepsLeftTailHint()`):
+    when the reply has `AgentModelInput::STEPS_LEFT_WARNING_AT_MOST` (2) or fewer steps with tools before its closing
+    step (`AgentRun::$toolStepsLeftBeforeClosingStep`, set by the loop each step → `AgentModelInput::$toolStepsLeftBeforeClosingStep`):
+    deliver and show first, polish after; and `[SIGNAL:previous-reply-end]` (`AgentModelInputTailEntry::KIND_PREVIOUS_REPLY_END`,
+    `AgentModelInput::previousReplyEndTailHint()`): the owner turn before the current one holds a budget closing signal
+    (`AIConversation::findWhetherThePreviousReplyEndedAtItsStepLimit()` → `AgentModelInput::$previousReplyEndedAtStepLimit`):
+    the real reason the previous reply ended, for the model only (never budget talk to the owner);
 13. `[SIGNAL:clock]` with the one instant captured for this call;
 14. `[SIGNAL:answer-step]` on a step whose tool choice is `none`, in one of four wordings: the budget closing step
     (a plain report of what is done), the step after a platform-written widget that ends the purpose (every part that

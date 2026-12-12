@@ -84,6 +84,13 @@ class AgentRun
     /** The step of this run's loop (0 = its first model call; restarts with every worker chunk). */
     public int $invocationStep = 0;
 
+    /**
+     * The steps WITH tools this turn has left before its budget closing step (the last call runs without tools), set by
+     * the loop at every step head; null = unknown (a point-in-time rebuild, a sub-agent). Read by the context build for
+     * the `[SIGNAL:steps-left]` entry ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput::$stepsLeftNote}).
+     */
+    public ?int $toolStepsLeftBeforeClosingStep = null;
+
     /** The step limit of this run's loop, re-derived before every step (a plan created mid-turn raises it). */
     public int $invocationStepLimit = 0;
 

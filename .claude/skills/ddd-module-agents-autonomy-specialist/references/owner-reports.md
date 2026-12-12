@@ -192,3 +192,13 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Services\C
 (`AIConversation::resolveReplyLanguageCode()`: the applied reply-language decision of the owner's newest message, else
 the configured chain) — never the configured language alone: an owner writing German in an English-configured space got
 the English "I paused here: …".
+
+## Deliverables committed at the turn's end
+
+A package that commits files at the turn's end (a sandbox's `out/` folder saved into the drive, from its
+`AIConversationSettledOwnerTurnListener`) hands their references to
+`AgentTurnDeliverablesService::showFilesCommittedAtTurnEnd()`: every file no `DriveFiles` card of the current turn shows
+gets ONE card written by the platform (`AgentTurnDeliverablesService::DELIVERABLES_CARD_REASON`;
+`AgentTurnDeliverablesService::buildCardOfFilesNotShown()`, `AgentTurnDeliverablesService::findReferencesShownInCardsSince()`),
+after a normal end and a budget close alike — a reply that ended at its step limit could no longer call `showFiles`.
+

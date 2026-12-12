@@ -263,6 +263,21 @@ class AgentModelInput extends ValueObject
      */
     public ?string $runningBackgroundJobsNote = null;
 
+    /** The steps with tools at which the `[SIGNAL:steps-left]` entry shows ({@see stepsLeftTailHint()}) */
+    public const int STEPS_LEFT_WARNING_AT_MOST = 2;
+
+    /**
+     * @var int|null The steps WITH tools this reply has left before its closing step ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentRun::$toolStepsLeftBeforeClosingStep});
+     *      null = unknown. At {@see STEPS_LEFT_WARNING_AT_MOST} or fewer the tail tells the model to deliver first.
+     */
+    public ?int $toolStepsLeftBeforeClosingStep = null;
+
+    /**
+     * @var bool The previous reply of this conversation ended at its step limit (its last message was written without
+     *      tools): the `[SIGNAL:previous-reply-end]` entry tells the model the real reason, never the owner.
+     */
+    public bool $previousReplyEndedAtStepLimit = false;
+
     /**
      * @var string[] Headings of base prompt sections this call leaves out ({@see AgentModelInputOptions}, resolved by
      * the loop's build phase); empty = the base prompt as it is, byte for byte.
@@ -1548,6 +1563,34 @@ class AgentModelInput extends ValueObject
         return str_starts_with($runningBackgroundJobsNote, '[SIGNAL:') ? $runningBackgroundJobsNote : self::BACKGROUND_WORK_SIGNAL_PREFIX . $runningBackgroundJobsNote;
     }
 
+    /**
+     * The `[SIGNAL:steps-left]` line when this reply has {@see STEPS_LEFT_WARNING_AT_MOST} or fewer steps with tools
+     * left before its closing step: deliver and show the results first. Null otherwise, and for a sub-agent.
+     */
+    public function stepsLeftTailHint(): ?string
+    {
+        $stepsLeft = $this->toolStepsLeftBeforeClosingStep;
+        if ($this->isDelegation || $stepsLeft === null || $stepsLeft < 1 || $stepsLeft > self::STEPS_LEFT_WARNING_AT_MOST) {
+            return null;
+        }
+        return '[SIGNAL:steps-left] ' . $stepsLeft . ' step' . ($stepsLeft === 1 ? '' : 's') . ' with tools left in this reply, '
+            . 'then one final message without tools. Deliver and SHOW the results first (save the file, show it with '
+            . 'showFiles or the gallery); polish after — what is not shown by then stays unseen. Never mention steps or '
+            . 'limits to the owner.';
+    }
+
+    /** The `[SIGNAL:previous-reply-end]` line: the previous reply ended at its step limit; null otherwise. */
+    public function previousReplyEndTailHint(): ?string
+    {
+        if ($this->isDelegation || !$this->previousReplyEndedAtStepLimit) {
+            return null;
+        }
+        return '[SIGNAL:previous-reply-end] For you only: your previous reply ended at its step limit — its last message '
+            . 'was written without tools, so what it had not done or shown by then (a file card, a gallery, a last write) '
+            . 'did not happen. Check before you say something was shown or saved, and deliver what is missing. Never '
+            . 'tell the owner about steps, budgets or limits.';
+    }
+
     public function clientContextTailHint(): ?string
     {
         return $this->clientContextTailText !== null && trim($this->clientContextTailText) !== '' ? $this->clientContextTailText : null;
@@ -1918,6 +1961,18 @@ class AgentModelInput extends ValueObject
         $backgroundWorkTailHint = $this->backgroundWorkTailHint();
         if ($backgroundWorkTailHint !== null) {
             $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_BACKGROUND_WORK, AgentContextSegmentType::SIGNAL, $backgroundWorkTailHint);
+            $agentModelInputTailEntries->add($agentModelInputTailEntry);
+        }
+        // Steps left: before the last steps with tools, deliver and show the results first, polish after.
+        $stepsLeftTailHint = $this->stepsLeftTailHint();
+        if ($stepsLeftTailHint !== null) {
+            $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_STEPS_LEFT, AgentContextSegmentType::SIGNAL, $stepsLeftTailHint);
+            $agentModelInputTailEntries->add($agentModelInputTailEntry);
+        }
+        // The previous reply ended at its step limit: the real reason, for the model only.
+        $previousReplyEndTailHint = $this->previousReplyEndTailHint();
+        if ($previousReplyEndTailHint !== null) {
+            $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_PREVIOUS_REPLY_END, AgentContextSegmentType::SIGNAL, $previousReplyEndTailHint);
             $agentModelInputTailEntries->add($agentModelInputTailEntry);
         }
         // Clock signal: the ONE captured "now" of this call in the space's zone — volatile by nature.

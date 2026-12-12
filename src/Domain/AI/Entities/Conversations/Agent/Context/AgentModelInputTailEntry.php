@@ -59,6 +59,12 @@ class AgentModelInputTailEntry extends ValueObject
      */
     public const string KIND_BACKGROUND_WORK = 'BACKGROUND_WORK';
 
+    /** The `[SIGNAL:steps-left]` line: the steps with tools this reply has left — deliver and show first, polish after. */
+    public const string KIND_STEPS_LEFT = 'STEPS_LEFT';
+
+    /** The `[SIGNAL:previous-reply-end]` line: the previous reply ended at its step limit — for the model only. */
+    public const string KIND_PREVIOUS_REPLY_END = 'PREVIOUS_REPLY_END';
+
     /** The `[SIGNAL:clock]` line: the captured "now" of this model call. */
     public const string KIND_CLOCK = 'CLOCK';
 

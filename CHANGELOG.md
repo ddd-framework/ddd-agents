@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- feat(loop): **the end of a reply is no surprise any more.** Two steps with tools before the closing step the model
+  reads `[SIGNAL:steps-left]` (deliver and show first, polish after); the turn after a reply that ended at its step
+  limit reads `[SIGNAL:previous-reply-end]` with the real reason, for the model only. A package that commits files at
+  the turn's end hands them to the new `AgentTurnDeliverablesService::showFilesCommittedAtTurnEnd()`: every file no
+  card of the turn shows gets one `DriveFiles` card by the platform. Host steps: none; the sandbox package calls the
+  service after its turn-end commit (its own release).
+
 - feat(tools): **reads run side by side by default; picture calls too, in one gallery.** Every tool whose
   `MCPToolEffect` is READ forks with the other calls of a response unless it opts out with the new
   `#[MCPToolNotParallelSafe(code, reason)]` (codes W, C, M, I, S, D, B and U for the owner's live screen); the package's

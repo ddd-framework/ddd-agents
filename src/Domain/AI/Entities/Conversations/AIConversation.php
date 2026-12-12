@@ -2745,6 +2745,7 @@ class AIConversation extends Entity
         $this->putClientContextIntoContext($agentContext);
         $this->putUIStateNoteIntoContext($agentContext);
         $this->putRunningBackgroundJobsNoteIntoContext($agentContext, $agentRun);
+        $this->putTurnEndFactsIntoContext($agentContext, $agentRun);
         $this->putModelInputOptionsIntoContext($agentContext);
         // The owner messages the injection check blocked — the egress shows the model a notice instead.
         $agentContext->securityFilteredOwnerMessageIndexes = $this->getAgentWorkingState()->securityFilteredOwnerMessageIndexes ?? [];
@@ -3379,6 +3380,52 @@ class AIConversation extends Entity
             $agentContext->uiStateNote = null;
             $agentContext->uiStateNoteIsUnknown = true;
         }
+    }
+
+    /**
+     * The facts about the end of a reply for the tail: the steps with tools the current reply has left (from the run,
+     * {@see AgentRun::$toolStepsLeftBeforeClosingStep}) and whether the previous reply ended at its step limit (its turn
+     * holds a budget closing signal, {@see findWhetherThePreviousReplyEndedAtItsStepLimit()}). Model calls of a run only.
+     */
+    protected function putTurnEndFactsIntoContext(AgentModelInput $agentContext, ?AgentRun $agentRun): void
+    {
+        if ($agentRun === null || $agentContext->isDelegation) {
+            return;
+        }
+        $agentContext->toolStepsLeftBeforeClosingStep = $agentRun->toolStepsLeftBeforeClosingStep;
+        $agentContext->previousReplyEndedAtStepLimit = $this->findWhetherThePreviousReplyEndedAtItsStepLimit();
+    }
+
+    /**
+     * Whether the owner turn before the current one holds a budget closing signal (its last call ran without tools at
+     * the step limit) — read from the loaded rows between the two newest turn initiators. False on the first turn.
+     */
+    public function findWhetherThePreviousReplyEndedAtItsStepLimit(): bool
+    {
+        if (!isset($this->messages)) {
+            return false;
+        }
+        $initiatorIndexes = [];
+        foreach ($this->messages->getElements() as $message) {
+            if (AIConversationMessages::isTurnInitiatorMessage($message) && isset($message->indexInConversation)) {
+                $initiatorIndexes[] = (int)$message->indexInConversation;
+            }
+        }
+        sort($initiatorIndexes);
+        if (count($initiatorIndexes) < 2) {
+            return false;
+        }
+        $currentInitiatorIndex = $initiatorIndexes[count($initiatorIndexes) - 1];
+        $previousInitiatorIndex = $initiatorIndexes[count($initiatorIndexes) - 2];
+        foreach ($this->messages->getElements() as $message) {
+            $messageIndex = $message->indexInConversation ?? null;
+            if ($messageIndex !== null && $messageIndex > $previousInitiatorIndex && $messageIndex < $currentInitiatorIndex
+                && ($message->signalSource ?? null) === AIConversationMessage::SIGNAL_SOURCE_BUDGET_CLOSING
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

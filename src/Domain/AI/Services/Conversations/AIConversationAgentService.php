@@ -2432,6 +2432,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             if ($loopCorrectionState->budgetClosingStep) {
                 $aIConversationTurnSignalsService->armBudgetClosingStep($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal, $this->buildTurnBudget($conversation)->totalMaxSteps);
             }
+            // the steps with tools left before the closing step: the tail warns the model to deliver first
+            $agentRun->toolStepsLeftBeforeClosingStep = $loopCorrectionState->budgetClosingStep
+                ? 0
+                : max(0, $this->buildTurnBudget($conversation)->totalMaxSteps - 1 - $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget());
             $firstStepToolChoice = AgentStepToolChoice::buildForStep(
                 $loopCorrectionState->consumeToolLessAnswerStep(),
                 $supervisorSteerForcesFirstStep,
