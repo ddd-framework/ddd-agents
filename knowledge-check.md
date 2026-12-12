@@ -1,58 +1,47 @@
-# Knowledge check 2.8.1
+# Knowledge check 2.8.2
 
-Version: 2.8.1
-Since: v2.8.0
+Version: 2.8.2
+Since: v2.8.1
 
 ## Changelog entries
 
-- fix(security): a security fix of this patch release, no code API removed and no host change required (the commit is marked `!` for the changed behaviour of a reader). The write routes of a conversation checked only the read rights. Since 2.8.0 a member of a shared space reads the conversations of colleagues in that space, and with that could also write into them: post a message, inject a signal, retry, stop a turn or a background job, rename, delete, change the model, answer a client tool request or a step confirmation, and continue the conversation in a voice call. Every one of these paths now resolves the conversation under the write rights (the owner rule) before any model call or side effect, and answers 404 to a caller who may only read it (`AIConversationsService::findWritableByCustomer()`, `findUnderUpdateRights()`, the hook `findWritableConversation()` of the chat traits; the customer branch of `findConversationToDrive()`). Exposed: only installations with the shared kind of anchored spaces switched on (2.8.0), and only to members of its audience; conversations outside a shared space were never affected. Hosts need no action beyond the update; a host that overrode `findConversationOfInjectedSignal()` or another conversation lookup of a write route (e.g. a route of its own that resolves through `findVisibleConversation()` before writing) keeps its own rule and checks that it is no wider than the owner (`findWritableConversation()`). — `ddd-module-agents-specialist` › references/agent-space-anchors.md (Rights › "Write routes and drives"), references/agent-space.md (Read rights, by this pass), references/override-points.md (`findConversationOfInjectedSignal()`, `findWritableConversation()` rows), references/host-duties.md (stop takes the write rights, by this pass), SKILL.md routing row of the anchored spaces (by this pass); `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (model change answers 404 via `findWritableByCustomer()`).
-- fix: `app:agent:check-installation` (`missingTables`) requires the table `AgentSpaceAnchors` only while a kind of `config/app/AI/agentSpaceAnchors.php` is switched on (`AgentFeatureTableConditionProviderService`): with every kind off a missing table is not named (it was BLOCKING), with a kind on it stays BLOCKING. — `ddd-module-agents-specialist` › references/installation-check.md (`missingTables`, not required while every kind is off), references/agent-space-anchors.md (`AgentFeatureTableConditionProviderService::AGENT_SPACE_ANCHORS_FEATURE_DESCRIPTION`).
-- fix(web): the automatic icon-only mode of `AgentSpaceChip` measures the composer's whole row — the closest ancestor with `AGENTS_COMPOSER_ROW_ATTRIBUTE` (`data-agents-composer-row`, set by `ConversationMessageInput` on its bottom action row and its root), else the chip's parent — not the group of chips it sits in; a chip in a start group beside other chips no longer turns icon-only on a desktop. An explicit `isIconOnly` still wins. A host with a composer of its own sets the attribute on its toolbar. — `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (`isIconOnly`, `iconOnlyBelowRowWidth` row: `AGENTS_COMPOSER_ROW_ATTRIBUTE`); web README (chat parts table, space chip row).
+- fix: `GET …/listAllConversations` and `GET …/listConversationsOfSubject` expand their list (`AIConversations::expand()`), so a relation that no database join serves is loaded too: `expand=agentSpace(expand=agentSpaceChoice)` returns each row's space WITH its `agentSpaceChoice` (key, kind, label, icon, group); before, the space came from the join and its choice was never loaded. The space is the conversation's parent relation: the expand needs `Base.QueryOptions.expandOnParentElements` `true` in the host (else the framework answers 400 for `agentSpace`). No host change beyond the update. — `ddd-module-agents-specialist` › references/agent-space-anchors.md (each row's space: `expand=agentSpace(expand=agentSpaceChoice)` loaded when the route expands its list, also on `…/listConversationsOfSubject`; the parent expand needs `Base.QueryOptions.expandOnParentElements`, else 400), AGENTS.md (rule "A route that takes an `expand` expands what it read").
+- fix: the other lists that take an `expand` expand what they read too: `GET …/agentMandates/list` (`AdminAgentMandatesTrait::listAgentMandates()`; e.g. `expand=sourceConversation`, loaded by a method of the mandate, under the caller's read rights), `GET …/calls` (`AdminAgentVoiceCallsTrait::listAgentVoiceCalls()`) and the tool `getVoiceCalls` (e.g. `expand=aiConversation(expand=agentSpace(expand=agentSpaceChoice))`). Before, a relation that no database join serves was missing from the answer without an error. No host change beyond the update. — `ddd-module-agents-specialist` › references/admin-views.md (mandates list: `expand=sourceConversation`, under the caller's rights); `ddd-module-agents-voice-specialist` › references/routes-ring-tools-and-admin.md ("Expand": the call list and `getVoiceCalls`, nested `aiConversation(expand=agentSpace(expand=agentSpaceChoice))`, parent expand setting).
+- test: `RoutesThatTakeAnExpandExpandTheirReadsTest` fails for a route or tool of the package whose request takes an `expand` (`#[DtoQueryOptions]` without an `expose` that leaves it out) and that never calls `expand()` on what it read; exempt are tools that hide `expand` (`#[MCPHiddenQueryOptions(DtoQueryOptions::EXPAND)]`) and the listed routes whose answer carries no entity of the options. — AGENTS.md (rule "A route that takes an `expand` expands what it read", names `tests/Presentation/RoutesThatTakeAnExpandExpandTheirReadsTest.php` and its exemption list); the test's class docblock.
 
 ## New symbols
 
-| Symbol | Declared in | Knowledge |
-|---|---|---|
-| `AGENTS_COMPOSER_ROW_ATTRIBUTE` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AIConversationsService::findUnderUpdateRights()` | src/Domain/AI/Services/Conversations/AIConversationsService.php | .claude/skills/ddd-module-agents-specialist/references/agent-space-anchors.md |
-| `AIConversationsService::findWritableByCustomer()` | src/Domain/AI/Services/Conversations/AIConversationsService.php | .claude/skills/ddd-module-agents-specialist/references/agent-space-anchors.md |
-| `AgentFeatureTableConditionProviderService::AGENT_SPACE_ANCHORS_FEATURE_DESCRIPTION` | src/Domain/AI/Services/Installation/AgentFeatureTableConditionProviderService.php | .claude/skills/ddd-module-agents-specialist/references/agent-space-anchors.md |
-| `DBAIConversation::findUnderUpdateRights()` | src/Domain/AI/Repo/DB/Conversations/DBAIConversation.php | .claude/skills/ddd-module-agents-specialist/references/agent-space-anchors.md |
+None: no public symbol is new since v2.8.1.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-specialist`: description
-  unchanged (1014 of 1024 characters; "agent spaces (shared admin, personal, …)", "an owner deletes a conversation" and
-  "checking an installation" already route the three questions); by this pass its routing row of the anchored spaces
-  names who may write into or delete a conversation (the owner only; 404 for a reader).
-  `ddd-module-agents-widgets-specialist`: description unchanged ("space chip" routes the chip question).
-- References and READMEs updated: with the change — agent-space-anchors.md (Rights › "Write routes and drives";
-  installation-check paragraph), installation-check.md (`missingTables`), override-points.md
-  (`findConversationOfInjectedSignal()` default now `findWritableConversation()`, new row `findWritableConversation()`),
-  chat-window-parts.md (model change 404 under `findWritableByCustomer()`; chip measures the composer row), web README.
-  By this pass — agent-space.md, "Read rights": a pointer to the write rule; host-duties.md: the chat trait's stop
-  takes the write rights (it said a reader may stop the running turn); SKILL.md routing row. CHANGELOG `## Unreleased`:
-  the security entry stated as a security fix of a patch release with no host change (the commit's `!` names the
-  changed behaviour of a reader), the host check widened to any overridden conversation lookup of a write route.
-  Checked in the code: `DBAIConversation::findUnderUpdateRights()` sets the write-rights flag around `find()` and
-  restores it in `finally`; `findWritableByCustomer()` also hides soft-deleted and customer-hidden rows (404);
-  `findConversationToDrive()` customer branch, `stampUIClientOfConversationId()`, stop (`AgentConversationTraceTrait`),
-  voice `findConversationOfVoiceRequest()` and the writes, model change, background job, step and agent-space traits
-  resolve through the write lookup; `AgentFeatureTableConditionProviderService` adds the anchor table condition on
-  `AgentSpaceAnchorsConfiguration::current()->isAnyKindEnabled()`; `ConversationMessageInput` sets
-  `data-agents-composer-row` on its root and bottom action row, exported from `./chat`.
-- `ddd-standards`: no own token or link format, no secret, no env variable, no new setting.
+- Skills new or updated, their `description` triggers: no new skill, descriptions unchanged.
+  `ddd-module-agents-specialist` ("agent spaces (shared admin, personal, move, history filter)", "mandates") routes the
+  space and mandate questions to its routing rows (anchored spaces → agent-space-anchors.md; approvals and mandates
+  routes → admin-views.md); `ddd-module-agents-voice-specialist` ("the admin call list", "getVoiceCalls") routes the
+  call questions. The general rule (a route that accepts `expand` calls `expand()`, lists included) is Core's
+  `ddd-endpoint-specialist` checklist; the package states it for its own routes in AGENTS.md.
+- References and READMEs updated: with the change — agent-space-anchors.md, admin-views.md,
+  routes-ring-tools-and-admin.md, AGENTS.md. Checked in the code: `$responseDto->aiConversations->expand()` in
+  `AgentConversationReadsTrait` (listAllConversations) and `AgentConversationSubjectsTrait` (listConversationsOfSubject),
+  `$agentMandates->expand()` inside the options snapshot of `AdminAgentMandatesTrait::listAgentMandates()`,
+  `->expand()` inside the snapshot of `AdminAgentVoiceCallsTrait` and `AgentVoiceMCPPackage` (getVoiceCalls); the
+  guard test reads the source of public methods (and one `$this->` level) and keeps its three exemptions alive
+  (each must still take query options). purposes-seeded-plan-done-criteria.md (listConversationsOfSubject takes the
+  query options of the conversations list) stays true and now holds for `expand` as well.
+- `ddd-standards`: no token, link, secret, env variable or setting introduced; `Base.QueryOptions.expandOnParentElements`
+  is Core's existing setting, read through `Config::getSetting()`.
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): nothing renamed or
-  removed. Contradiction fixed: host-duties.md let a reader stop the running turn. Reads (trace, voice call reads,
-  realtime credential) keep the read rights and their texts stay true. No other package links the changed sections.
-- Trigger questions (1–2 per feature, a fresh session picks the right skill): "Can a shared-space member delete a
-  colleague's conversation?" → `ddd-module-agents-specialist` (description "agent spaces (shared admin, …)", "an owner
-  deletes a conversation"; routing row of the anchored spaces) › references/agent-space-anchors.md, Rights › "Write
-  routes and drives" (no: 404, owner rule via `findWritableByCustomer()`). "My host overrides the signal lookup — is it
-  still safe?" → same skill › references/override-points.md (`findConversationOfInjectedSignal()`,
-  `findWritableConversation()`). "The space chip shows only an icon on desktop" → `ddd-module-agents-widgets-specialist`
-  (description "space chip") › references/chat-window-parts.md (`iconOnlyBelowRowWidth` row: set
-  `AGENTS_COMPOSER_ROW_ATTRIBUTE` on the host's composer toolbar). "check-installation blocks on AgentSpaceAnchors" →
-  `ddd-module-agents-specialist` (description "app:agent:check-installation", "checking an installation") ›
-  references/installation-check.md (`missingTables`: required only while a kind of `agentSpaceAnchors.php` is on;
-  update, or create the table before switching a kind on).
+  removed, no new public symbol. Contradiction fixed with the change: agent-space-anchors.md promised the choice on
+  `expand=agentSpace(expand=agentSpaceChoice)`, which the list did not deliver. Side note for Core (not this package):
+  `ddd-query-options-specialist` does not name `Base.QueryOptions.expandOnParentElements`; only the 4.0 migration
+  reference does.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill): "`expand=agentSpace(expand=agentSpaceChoice)`
+  returns no choice" → `ddd-module-agents-specialist` (description "agent spaces"; routing row of the anchored spaces) ›
+  references/agent-space-anchors.md (loaded when the route expands its list; update to 2.8.2). "expand on a list route
+  is ignored" (mandates list / call list / getVoiceCalls) → `ddd-module-agents-specialist` › references/admin-views.md
+  for mandates, `ddd-module-agents-voice-specialist` (description "the admin call list", "getVoiceCalls") ›
+  references/routes-ring-tools-and-admin.md "Expand"; for a route of the package itself AGENTS.md and
+  `RoutesThatTakeAnExpandExpandTheirReadsTest`. "400 on expand of a parent relation (`agentSpace`)" →
+  `ddd-module-agents-specialist` › references/agent-space-anchors.md and the voice reference: set
+  `Base.QueryOptions.expandOnParentElements` `true` in the host.
