@@ -96,12 +96,13 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     public const string DRIVER_GIVE_UP_MARKER = '[GIVE-UP]';
 
     /**
-     * @var string The system prompt of the driver's and the judge's model calls: the role and the output format are
-     * the user message's, never the agent's identity
+     * @var string The system prompt of the driver's and the judge's model calls: the role and the output format are the
+     * harness's (the user message's, or the evaluator's instructions that follow this text), never the agent's identity
      */
     public const string EVAL_HARNESS_SYSTEM_PROMPT = 'You are part of an automated evaluation harness. The user '
-        . 'message defines your exact role and required output format for this single completion — follow it '
-        . 'precisely. You are NOT the assistant under test.';
+        . 'message defines your exact role for this single completion; when the evaluator\'s instructions follow below, '
+        . 'they define how to rate and the required output format, and the user message holds the case they apply to. '
+        . 'Follow them precisely. You are NOT the assistant under test.';
 
     /**
      * @var string The heading the stable part of the verdict prompt starts with (its legend, rules, scoring and output
@@ -109,6 +110,16 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      * keeps it between calls ({@see splitHarnessPrompt()})
      */
     public const string VERDICT_PROMPT_STABLE_PART_HEADING = 'HOW TO READ THE TRACE';
+
+    /**
+     * @var string The last line of a judge's case message when its instructions ride the system prompt: the case ends
+     * with its raw trace, so the message says again what to do with it
+     */
+    public const string VERDICT_CASE_CLOSING_LINE = "Rate this run as THE EVALUATOR'S INSTRUCTIONS in the system prompt say, "
+        . 'and answer with exactly one JSON object in the format they define — nothing before or after it.';
+
+    /** @var string A parameter no verdict prompt names: set on a copy of the prompt to drop the copy's filled text */
+    protected const string PROMPT_TEXT_RESET_PARAMETER = '__DDD_AGENTS_SPLIT_RESET__';
 
     /** @var string The line between the harness system prompt and the judge's stable instructions */
     public const string CACHED_INSTRUCTIONS_LEAD = "\n\nTHE EVALUATOR'S INSTRUCTIONS (the user message holds the case they apply to: "
@@ -182,6 +193,12 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      * null outside a judged run
      */
     protected ?AgentEvalHarnessCosts $harnessCostsOfCurrentRun = null;
+
+    /**
+     * @var AgentEvalHarnessPrompt[] The parts of the verdict prompts being judged, by their filled text (an
+     * implementation cache of {@see judgeVerdict()}: set before its calls, dropped after them)
+     */
+    protected array $splitVerdictPromptsByPromptText = [];
 
     /**
      * @var bool Whether the case driven now scripts the clicks of its steps ({@see AgentEvalSimCase::scriptsOwnerStepClicks()}):
@@ -877,13 +894,9 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     }
 
     /**
-     * The two parts of a harness prompt: a judge's prompt that carries the stable part
-     * ({@see VERDICT_PROMPT_STABLE_PART_HEADING} at the start of a line) is cut there — the part from the heading on
-     * (the legend, the application's rules, the scoring, the output format: the same on every judge call) becomes the
-     * shared instructions of the system prompt, the part before it (the role, the goal, the opening, the rubric, the
-     * trace, the application's sections) the message. Same words, same instructions: only where they ride changes, so
-     * the prompt cache serves the shared part to every judge call after the first. Every other prompt (the driver's, a
-     * judge prompt of an application without the heading) is the message whole.
+     * The two parts of a harness model call: the parts {@see judgeVerdict()} split from the verdict prompt's template
+     * for this prompt ({@see splitVerdictPrompt()}); every other prompt (the driver's, a judge prompt sent without
+     * {@see judgeVerdict()}) is the message whole. The filled text is never searched: a trace is foreign text.
      *
      * @param string $promptText the filled prompt
      * @param string $aiUsageScope the usage scope of the call
@@ -891,30 +904,56 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      */
     public function splitHarnessPrompt(string $promptText, string $aiUsageScope): AgentEvalHarnessPrompt
     {
-        if ($aiUsageScope !== AgentAIUsageScope::AI_AGENT_JUDGE_EVALUATION) {
-            return AgentEvalHarnessPrompt::withCaseTextOnly($promptText);
+        if ($aiUsageScope === AgentAIUsageScope::AI_AGENT_JUDGE_EVALUATION && isset($this->splitVerdictPromptsByPromptText[$promptText])) {
+            return $this->splitVerdictPromptsByPromptText[$promptText];
         }
-        $stablePartOffset = $this->findStablePartOffsetOfVerdictPrompt($promptText);
-        if ($stablePartOffset === null) {
-            return AgentEvalHarnessPrompt::withCaseTextOnly($promptText);
-        }
-        $caseText = rtrim(substr($promptText, 0, $stablePartOffset));
-        $cachedInstructions = trim(substr($promptText, $stablePartOffset));
-        if ($caseText === '' || $cachedInstructions === '') {
-            return AgentEvalHarnessPrompt::withCaseTextOnly($promptText);
-        }
-        return AgentEvalHarnessPrompt::withCachedInstructions($cachedInstructions, $caseText);
+        return AgentEvalHarnessPrompt::withCaseTextOnly($promptText);
     }
 
     /**
-     * Where the stable part of a verdict prompt starts: the LAST line that starts with
-     * {@see VERDICT_PROMPT_STABLE_PART_HEADING} (a trace that quotes the heading lies before the prompt's own); null
-     * when no line does. An application whose verdict prompt is built otherwise overrides it.
+     * The two parts of a verdict prompt, cut in its TEMPLATE before any parameter is filled in: the template's part from
+     * the line {@see VERDICT_PROMPT_STABLE_PART_HEADING} on (the legend, the application's rules, the scoring, the
+     * output format: the same on every judge call) becomes the shared instructions of the system prompt, its part
+     * before (the role, the goal, the opening, the rubric, the trace, the application's sections) the message, closed by
+     * {@see VERDICT_CASE_CLOSING_LINE}. Each part is filled with the prompt's parameters, so a trace, which is foreign
+     * text, can never move into the system prompt. A template without the heading line is the message whole.
      */
-    protected function findStablePartOffsetOfVerdictPrompt(string $verdictPromptText): ?int
+    public function splitVerdictPrompt(AIPrompt $verdictPrompt): AgentEvalHarnessPrompt
     {
-        $headingOffset = strrpos($verdictPromptText, "\n" . static::VERDICT_PROMPT_STABLE_PART_HEADING);
-        return $headingOffset === false ? null : $headingOffset + 1;
+        $filledPromptText = $verdictPrompt->getPromptTextWithParametersApplied();
+        $templateText = $verdictPrompt->promptText;
+        $stablePartOffset = $this->findStablePartOffsetOfVerdictPrompt($templateText);
+        if ($stablePartOffset === null) {
+            return AgentEvalHarnessPrompt::withCaseTextOnly($filledPromptText);
+        }
+        $caseText = rtrim($this->fillPartOfPromptTemplate($verdictPrompt, substr($templateText, 0, $stablePartOffset)));
+        $cachedInstructions = trim($this->fillPartOfPromptTemplate($verdictPrompt, substr($templateText, $stablePartOffset)));
+        if ($caseText === '' || $cachedInstructions === '') {
+            return AgentEvalHarnessPrompt::withCaseTextOnly($filledPromptText);
+        }
+        return AgentEvalHarnessPrompt::withCachedInstructions($cachedInstructions, $caseText . "\n\n" . static::VERDICT_CASE_CLOSING_LINE);
+    }
+
+    /** A part of a prompt's template filled with the prompt's parameters (on a copy: the prompt stays as it is). */
+    protected function fillPartOfPromptTemplate(AIPrompt $aIPrompt, string $templatePart): string
+    {
+        $promptPart = clone $aIPrompt;
+        $promptPart->promptText = $templatePart;
+        // the copy carries the prompt's filled text: setting a parameter no template names drops it
+        $promptPart->setParameter(static::PROMPT_TEXT_RESET_PARAMETER, '');
+        return $promptPart->getPromptTextWithParametersApplied();
+    }
+
+    /**
+     * Where the stable part of a verdict prompt's TEMPLATE starts: the line that starts with
+     * {@see VERDICT_PROMPT_STABLE_PART_HEADING}; null when no line does. An application whose verdict prompt is built
+     * otherwise overrides it.
+     */
+    protected function findStablePartOffsetOfVerdictPrompt(string $verdictPromptTemplateText): ?int
+    {
+        $normalizedTemplateText = "\n" . $verdictPromptTemplateText;
+        $headingOffset = strrpos($normalizedTemplateText, "\n" . static::VERDICT_PROMPT_STABLE_PART_HEADING);
+        return $headingOffset === false ? null : $headingOffset;
     }
 
     /**
@@ -992,6 +1031,18 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     public function judgeVerdict(AgentEvalScope $agentEvalScope, string $judgeModelName, AIPrompt $verdictPrompt): AgentEvalJudgeVerdict
     {
         $verdictPromptText = $verdictPrompt->getPromptTextWithParametersApplied();
+        // every judge call of this verdict (a retry included) sends the parts split from the template
+        $this->splitVerdictPromptsByPromptText[$verdictPromptText] = $this->splitVerdictPrompt($verdictPrompt);
+        try {
+            return $this->judgeVerdictOfPromptText($agentEvalScope, $judgeModelName, $verdictPromptText);
+        } finally {
+            unset($this->splitVerdictPromptsByPromptText[$verdictPromptText]);
+        }
+    }
+
+    /** {@see judgeVerdict()} on the filled prompt: a cut-off verdict is asked once more. */
+    protected function judgeVerdictOfPromptText(AgentEvalScope $agentEvalScope, string $judgeModelName, string $verdictPromptText): AgentEvalJudgeVerdict
+    {
         $agentEvalJudgeVerdict = $this->askJudgeWithOneRetryOnAnUnparseableAnswer($agentEvalScope, $judgeModelName, $verdictPromptText);
         if (!$agentEvalJudgeVerdict->isTruncated()) {
             return $agentEvalJudgeVerdict;
