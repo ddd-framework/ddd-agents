@@ -1322,6 +1322,13 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     /** @var array<string, string> Anthropic's cache marker with the default lifetime (5 min), as OpenRouter passes it through */
     public const array ANTHROPIC_CACHE_CONTROL = ['type' => 'ephemeral'];
 
+    /**
+     * @var string|null The lifetime of the Anthropic cache entries this call writes: {@see AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR}
+     *      for a call of a turn that waits for its sub-agents (their run can outlast the 5-minute default, and an
+     *      expired prefix is written again in full), set by the loop; null = the default lifetime.
+     */
+    public ?string $anthropicPromptCacheWriteTtl = null;
+
     /** @var int Anthropic accepts at most four cache markers per request */
     public const int ANTHROPIC_MAX_CACHE_MARKERS = 4;
 
@@ -1358,7 +1365,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 }
                 unset($wireMessages[$messagePosition]['content'][$partPosition]['prompt_cache_breakpoint']);
                 if ($cacheMarkerCount < self::ANTHROPIC_MAX_CACHE_MARKERS) {
-                    $wireMessages[$messagePosition]['content'][$partPosition]['cache_control'] = self::ANTHROPIC_CACHE_CONTROL;
+                    $wireMessages[$messagePosition]['content'][$partPosition]['cache_control'] = $this->buildAnthropicCacheControl();
                     $cacheMarkerCount++;
                 }
             }
@@ -1572,9 +1579,23 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         }
     }
 
-    /** The requests with explicit breakpoints write entries of the default lifetime; the others write none of their own. */
+    /** The `cache_control` of a marker: the default one, with `ttl` when {@see $anthropicPromptCacheWriteTtl} names one hour */
+    public function buildAnthropicCacheControl(): array
+    {
+        return $this->anthropicPromptCacheWriteTtl === AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR
+            ? self::ANTHROPIC_CACHE_CONTROL + ['ttl' => AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR]
+            : self::ANTHROPIC_CACHE_CONTROL;
+    }
+
+    /**
+     * The requests with explicit breakpoints write entries of the default lifetime (an Anthropic call of a waiting turn:
+     * one hour, {@see $anthropicPromptCacheWriteTtl}, priced at its own write multiple); the others write none of their own.
+     */
     protected function getPromptCacheWriteTtl(): ?string
     {
+        if ($this->anthropicPromptCacheWriteTtl === AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR && $this->usesAnthropicCacheControl()) {
+            return AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR;
+        }
         // the server-state arm caches implicitly, and OpenAI prices those writes at the write multiple too (GPT-5.6+;
         // the probe's usage reports `cache_write_tokens`)
         return $this->usesExplicitPromptCacheBreakpoints() || $this->usesAnthropicCacheControl()

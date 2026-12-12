@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- feat(cache): **no cache expiry while a turn waits for its sub-agents.** The Anthropic calls of a turn that started
+  sub-agents write their cache entries with `ttl: "1h"`; the wait for a picture wave outlasted the 5-minute default
+  and every later step wrote the prefix again. Setting `AI.contextRetention.oneHourPromptCacheForWaitingTurns`
+  (default true). Host steps: none.
+
 - feat(images): **`generateImageSet`: a set of 2–36 pictures in one call.** The shared description once, one short
   item (`label`, `prompt`) per picture; each item becomes a `generateImages` tool run of one wave (the sub-agent cap,
   one notification per end, one gallery). A failed picture run is tried once more after a pause

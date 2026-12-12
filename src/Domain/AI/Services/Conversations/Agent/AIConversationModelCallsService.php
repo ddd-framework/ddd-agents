@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput;
@@ -57,6 +58,9 @@ use DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService;
  */
 class AIConversationModelCallsService extends Service
 {
+    /** @var string The setting that gives the Anthropic calls of a turn waiting for sub-agents a one-hour cache (default on) */
+    public const string ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING = 'AI.contextRetention.oneHourPromptCacheForWaitingTurns';
+
     use AITraceLogTrait;
 
     /** @var int How often one model call is sent again after a transport failure or a 5xx/429 of the router */
@@ -313,6 +317,19 @@ class AIConversationModelCallsService extends Service
         );
     }
 
+    /**
+     * The cache lifetime of an Anthropic call: one hour while the current turn started sub-agents (the parent waits for
+     * their ends, often longer than the 5-minute default, and an expired prefix is written again in full) and the setting
+     * {@see ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING} is on (default); null = the default lifetime.
+     */
+    public static function findAnthropicPromptCacheWriteTtlOfCall(AIConversation $conversation): ?string
+    {
+        if (!AgentLimitSettings::readBool(self::ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING, true) || !isset($conversation->messages)) {
+            return null;
+        }
+        return $conversation->messages->buildCurrentTurn()->countSubAgentsStarted() > 0 ? AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR : null;
+    }
+
     /** Persists the run settings column of `$conversation` ({@see AIConversationsService::persistRunSettings()}). */
     protected function persistRunSettingsOfConversation(AIConversation $conversation): void
     {
@@ -355,6 +372,7 @@ class AIConversationModelCallsService extends Service
         $argusAIAgentConversation->aiModelNameOverride = $modelNameOverride;
         $argusAIAgentConversation->reasoningEffortOverride = $modelCallSettings->reasoningEffortOverride;
         $argusAIAgentConversation->fastModeRequested = $modelCallSettings->fastModeRequested;
+        $argusAIAgentConversation->anthropicPromptCacheWriteTtl = static::findAnthropicPromptCacheWriteTtlOfCall($conversation);
         // Build the per-call context on the loop side and hand it to the egress: the loop passes the
         // ONCE-PER-RUN resolved base prompt, buildModelInputUpToAndIncludingMessage() walks THIS conversation's messages backward (anchor = the
         // newest message; null = fresh conversation → base prompt + empty history) and carries the anchor's loaded

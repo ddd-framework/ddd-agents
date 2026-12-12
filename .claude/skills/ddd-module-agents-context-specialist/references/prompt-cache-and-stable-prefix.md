@@ -37,7 +37,13 @@ provider's cap of four (`buildSystemContentPartsWithPromptCacheBreakpoints()` is
 **Anthropic `cache_control`.** A model whose catalog mode is `AIModel::PROMPT_CACHE_MODE_ANTHROPIC_CACHE_CONTROL` (the
 Claude models) over the direct OpenRouter egress (`ArgusAIAgentConversation::usesAnthropicCacheControl()`) gets its
 markers as `cache_control: {type: "ephemeral"}` on those text parts
-(`convertPromptCacheBreakpointsToAnthropicCacheControl()`, at most four, Anthropic's limit). On Chat Completions (so
+(`convertPromptCacheBreakpointsToAnthropicCacheControl()`, at most four, Anthropic's limit). A call of a turn that
+started sub-agents writes them with `ttl: "1h"` (`ArgusAIAgentConversation::buildAnthropicCacheControl()`,
+`ArgusAIAgentConversation::$anthropicPromptCacheWriteTtl`, set by
+`AIConversationModelCallsService::findAnthropicPromptCacheWriteTtlOfCall()`, switch
+`AIConversationModelCallsService::ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING`, default on): the wait for their ends
+outlasts the 5-minute default, and an expired prefix is written again in full; the write is priced at the one-hour
+multiple. On Chat Completions (so
 `systemPromptSwap`) they sit as in the Chat Completions row above: three in the system content, one on the newest
 stable message. On the Messages API under `conversationAppend` the loaded-skills segment is fixed, so the marker
 before it is not needed: two in the system content (after the base prompt, at the end) and two in the history — the
