@@ -117,6 +117,7 @@ The binding, `config/app/AI/skillPackages.php`:
 ```php
 use AgentsReference\Presentation\Mcp\Demo\DemoNotesMCPPackage;
 use DDD\Domain\AI\Entities\Skills\AISkill;
+use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentImagesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentMandatesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
@@ -129,6 +130,7 @@ return [
     AISkill::AGENT_TASK_RUN_REPORTS => [AgentTaskRunReportsMCPPackage::class],
     AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class], // offered only while AI.agentMemory.enabled is on
     AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class], // offered only while the picture store and its retention are on
+    AISkill::AGENT_IMAGE_GENERATION => [AgentImageGenerationMCPPackage::class], // offered only while an image provider is configured and a file sink keeps the results
     AISkill::AGENT_WIDGETS => [], // the widget kit (instructions only); the base prompt's Widgets section names it
     'Demo.Notes' => [DemoNotesMCPPackage::class],
 ];

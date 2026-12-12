@@ -1,58 +1,79 @@
-# Knowledge check 2.6.0
+# Knowledge check 2.7.0
 
-Version: 2.6.0
-Since: v2.5.0
+Version: 2.7.0
+Since: v2.6.0
 
 ## Changelog entries
 
-- feat(web): `AgentSpaceChip` (`@mgamadeus/ddd-agents/chat`): where the agent works, as the chip in the composer's bottom row after the attach button, with the list of the host's spaces (`AgentSpaceChoice`: `key`, `label`, `description`, `icon`) above it and a check at the chosen one. Props: `spaces`, `chosenSpaceKey` (null draws nothing), `onChoose` (absent, or fewer than two spaces: the chip names the space and opens nothing), `ofConversation` (the heading "Space of this conversation"), `hint`, `isIconOnly` (absent: icon only while the row around the chip is narrower than `iconOnlyBelowRowWidth`, default `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` 480 px), `listSide` (`above` by default, `below`), `renderTooltip`, `testId`. `AgentSpaceSwitchNote`: the host's note after a switch, above the text field, in a `status` region. Keyboard: the open list takes the focus at the chosen space, a pick or Escape returns it to the chip. Roles `--agents-space-chip-fill`, `--agents-space-chip-fill-hover`; four new text keys ("Space: %space%", "Space of the new conversation", "Space of this conversation", "The agent works in this space for the whole conversation."). Generic over the host's spaces; the start parameter and what a pick does to a running conversation stay the host's. — `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md ("Placement standard", "Space chip — `AgentSpaceChip`"), references/interaction-contracts.md (roles row), SKILL.md routing row and description ("space chip"); web README › "Chat window parts" table row, "Chat controls: placement", roles table.
-- feat(web): `AgentModelPicker` takes `listSide` (`below` by default, `above` for the composer's bottom row). — `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (model picker props table, `listSide`), SKILL.md routing row; web README › parts table row, "Chat controls: placement".
-- docs(web): README › "Chat controls: placement": the one placement standard of the agent window (composer: no top row; attach, space chip, record chip left and context ring, model picker, voice / send right in the bottom row; header: name, trace view, Details, gear; phone and floating window). — `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md ("Placement standard"), SKILL.md routing row and description ("binds or places a chat-window part"); web README › "Chat controls: placement".
-- Host steps for the chat controls: optional, nothing breaks without them (`AgentModelPicker` keeps `listSide="below"` by default). To follow the placement standard, move the gear and the trace view switch out of the composer into the header, put `AgentModelPicker` with `listSide="above"` right in the bottom row, mount `AgentSpaceChip` after the attach button and `AgentSpaceSwitchNote` in `inputTopSlot` (web README › "Chat controls: placement"); set the roles `--agents-space-chip-fill(-hover)` only for an own look; re-run the text export for the four new keys. No peer range changes. — web README › "Chat controls: placement" (by this pass, CHANGELOG line); chat-window-parts.md points there.
+- **feat: AI images for the agent** (skill `Agent.ImageGeneration`, package `agent.imageGeneration`, `AgentImageGenerationMCPPackage`, right `useImageGeneration` — `AgentAccountRights::USE_IMAGE_GENERATION`, an everyday right). Tools `generateImages` (1–4, optional `references`), `editImage` (the first picture is changed, further ones are put in or guide; optional `mask`), `enhanceImage` (a larger, cleaner copy; a redraw without an upscaler), `removeBackground` (a new PNG with alpha; a redraw on a generative model) and `listImageModels`. WRITE tools with new work on every repeat, 200 s in the turn (they write an `ImageGallery` widget), not parallel-safe. Providers, models, capability checks, the budget gate and the cost record are ddd-ai's `AIImageGenerationService` (requires `mgamadeus/ddd-ai` ^4.1). Inputs are file source references (`drive/`, `media/`, chat attachments) or own-drive paths, read through `AgentFilePicturesService::renderPictureForImageModel()` (flow rule with target MODEL, pixel cap, SVG refused, long edge ≤ 2048); a connected-drive picture is refused with the `copyFiles` hint. Without an agent space (or an eval workspace) the tools refuse before anything is read or paid; there is no fallback store. Every result is a NEW file in the own drive's folder `AI.agentImageGeneration.folderName` (default `AI images`) with tags `ai-image` + `ai-generated`/`ai-edited`, a description (operation, model, size, prompt, sources, conversation) and the IPTC AI mark where the bytes carry neither C2PA nor XMP. Settings `AI.agentImageGeneration` (read per key): `enabled`, `folderName`, `scanWaitSeconds`, `inputMaxEdgePixels`. The provider's safety identifier is the operator's account id hashed with the platform's secret salt. — `ddd-module-agents-tools-specialist` › references/image-generation.md (The tools, The call, Settings), SKILL.md routing and task rows and description; runtime skill `config/app/AI/Skills/Agent/ImageGeneration.md`; skills-and-purposes › catalog-binding-overrides-and-lint.md (package id, binding row).
+- **feat: `AgentFileSink` port** (tag `ai.agent_file_sink`, `AgentFileSinksService`, `AgentFileToStore`, `AgentFileSinkContext`, `AgentStoredFile`, `AgentStoredFiles`): where files the agent's tools MAKE are kept (first user: the image tools; ddd-clouddrive ships the drive's sink). A host without a sink does not offer the image tools. — `ddd-module-agents-tools-specialist` › references/image-generation.md, The file sink port; SKILL.md routing row; the drive side in ddd-clouddrive.
+- **feat: `AgentConditionalStorageFactsProvider`**: a storage facts provider that counts for `Agent.Storage` only while it states places; the images folder (`AgentImageGenerationStorageFactsProviderService`) is one, so a host without a working image setup does not get `describeStorage` offered on its account. — `ddd-module-agents-tools-specialist` › references/storage-facts.md (by this pass) and image-generation.md, Storage facts and the installation check.
+- **feat:** installation check `imageGeneration` (`AgentImageGenerationInstallationCheckService`: tools bound but generation off, no provider configured, or no sink). — `ddd-module-agents-tools-specialist` › references/image-generation.md, Storage facts and the installation check.
+- Host steps: bind `AISkill::AGENT_IMAGE_GENERATION => [AgentImageGenerationMCPPackage::class]` in a host's own `config/app/AI/skillPackages.php`; grant `useImageGeneration` in a host's own `config/app/AI/accountRights.php` or rights object (the package's mapping gives it to every account); install a file sink (ddd-clouddrive ≥ the release with `CloudDriveAgentFileSinkService`) and give conversations an agent space; set `folderName` in `config/app/AI/agentImageGeneration.php` when `AI images` does not fit; `AI_OPENAI_API_KEY` in the environment of the app and the workers. Evals that must not call the tools list them in `forbiddenTools`. — `ddd-module-agents-tools-specialist` › references/image-generation.md, Host steps; skills-and-purposes SKILL.md binding example and templates/skillPackages.php.
+- Not yet supported: the drive's AI mark for files with a provider's C2PA manifest (the drive does not read C2PA at ingest; tags and description mark them), the conversation's file-change feed for these writes (the workspace view does not list them), an exact cut-out or upscaler (a fal.ai adapter of ddd-ai is not built). — `ddd-module-agents-tools-specialist` › references/image-generation.md, Not yet supported.
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentSpaceChip` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
-| `AgentSpaceChipListSide` | web/public-api.json | web/README.md |
-| `AgentSpaceChipProps` | web/public-api.json | web/README.md |
-| `AgentSpaceChoice` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
-| `AgentSpaceSwitchNote` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
-| `AgentSpaceSwitchNoteProps` | web/public-api.json | web/README.md |
+| `AISkill::AGENT_IMAGE_GENERATION` | src/Domain/AI/Entities/Skills/AISkill.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/SKILL.md |
+| `AgentAccountRights::USE_IMAGE_GENERATION` | src/Domain/AI/Entities/Conversations/Entitlements/AgentAccountRights.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
+| `AgentConditionalStorageFactsProvider` | src/Domain/AI/Services/Storage/AgentConditionalStorageFactsProvider.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentFilePicturesService::renderPictureForImageModel()` | src/Domain/AI/Services/Drives/AgentFilePicturesService.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentFileSink` | src/Domain/AI/Services/Files/AgentFileSink.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentFileSinkContext` | src/Domain/AI/Entities/Files/AgentFileSinkContext.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentFileSinksService` | src/Domain/AI/Services/Files/AgentFileSinksService.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentFileToStore` | src/Domain/AI/Entities/Files/AgentFileToStore.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentGeneratedImageFiles` | src/Domain/AI/Entities/Files/Images/AgentGeneratedImageFiles.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentImageBackgroundRemovalRequestDto` | src/Presentation/Mcp/Client/Agents/Dtos/AgentImageBackgroundRemovalRequestDto.php | left out: *RequestDto |
+| `AgentImageEditRequestDto` | src/Presentation/Mcp/Client/Agents/Dtos/AgentImageEditRequestDto.php | left out: *RequestDto |
+| `AgentImageEnhanceRequestDto` | src/Presentation/Mcp/Client/Agents/Dtos/AgentImageEnhanceRequestDto.php | left out: *RequestDto |
+| `AgentImageGenerationInstallationCheckService` | src/Domain/AI/Services/Installation/AgentImageGenerationInstallationCheckService.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentImageGenerationMCPPackage` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/SKILL.md |
+| `AgentImageGenerationService` | src/Domain/AI/Services/Files/AgentImageGenerationService.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentImageGenerationSettings` | src/Domain/AI/Entities/Files/Images/AgentImageGenerationSettings.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentImageGenerationStorageFactsProviderService` | src/Domain/AI/Services/Storage/AgentImageGenerationStorageFactsProviderService.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentImageModelsListRequestDto` | src/Presentation/Mcp/Client/Agents/Dtos/AgentImageModelsListRequestDto.php | left out: *RequestDto |
+| `AgentImagesGenerateRequestDto` | src/Presentation/Mcp/Client/Agents/Dtos/AgentImagesGenerateRequestDto.php | left out: *RequestDto |
+| `AgentStoredFile` | src/Domain/AI/Entities/Files/AgentStoredFile.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentStoredFiles` | src/Domain/AI/Entities/Files/AgentStoredFiles.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: `ddd-module-agents-widgets-specialist` updated (no new skill). Its description (by this
-  pass, 1017 of 1024 characters, no `#`) names "space chip" in the chat-window parts and the trigger "binds or places a
-  chat-window part"; to make room "admin settings tab" became "admin tab" and `useResizableSplit` left the description
-  (the routing row still names it). The feature commit extended the routing row (placement standard, `AgentSpaceChip`,
-  `AgentSpaceChoice`, `isIconOnly`, `AgentSpaceSwitchNote`, `listSide`).
-- References and READMEs updated: with the feature — chat-window-parts.md ("Placement standard", "Space chip", the
-  model picker's `listSide`), interaction-contracts.md (roles `--agents-space-chip-fill(-hover)`), web README (parts
-  table, "Chat controls: placement", roles table), `public-api.json`, `i18n-keys.json` (four keys, `usedIn`
-  `src/chat/parts/AgentSpaceChip.tsx`); by this pass — README: the model picker "draws nothing with fewer than two
-  models" corrected to "without selectable models" (the code returns null only for an empty list), the switch note's
-  region test id and the plain chip's tooltip (README and chat-window-parts.md); CHANGELOG host-steps line.
-- Checked in the code: every listed prop exists on `AgentSpaceChipProps` (`spaces`, `chosenSpaceKey`, `onChoose`,
-  `ofConversation`, `hint`, `isIconOnly`, `iconOnlyBelowRowWidth`, `listSide`, `renderTooltip`, `className`,
-  `triggerClassName`, `testId`); `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` = 480; the automatic mode measures the
-  chip box's parent with a `ResizeObserver` (0 width keeps the name); a space without icon always shows its name;
-  `data-icon-only` on the trigger; disclosure button with `aria-expanded` / `aria-controls`, list `role="group"`
-  labelled by its heading, focus to the `aria-pressed` option on open and back to the trigger on pick / Escape; the
-  switch note's `status` region stays mounted; role defaults `--agents-bg-var` / `--agents-bg-hover-primary` in
-  `chat-parts.module.scss`; `AgentModelPicker` `listSide` default `below`. Specs cover each (`_AgentSpaceChip.spec.tsx`,
-  `_AgentModelPicker.spec.tsx`). No peer range change (`web/package.json` untouched since v2.5.0); no breaking change.
-- `ddd-standards`: no own token, secret, setting, env variable or foreign-input sink; the spaces, labels and the note
-  are the host's texts rendered as React text nodes.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): none renamed or
-  removed. The trace view docs (observability skill, web-trace-exports.md: `TraceViewModeSwitch`, `TraceViewModeMenu`
-  for a narrow bar) agree with the placement standard (header, narrow: the menu). No sibling package documents a
-  composer placement.
-- Trigger questions (1–2 per feature, a fresh session picks the right skill): "Where does the space selector go in the
-  composer?" → `ddd-module-agents-widgets-specialist` ("space chip", "binds or places a chat-window part") › chat-window-parts.md, Placement standard and
-  Space chip; web README › "Chat controls: placement". "The space chip only shows an icon, how do I get the name
-  back?" → same skill › chat-window-parts.md, Space chip (`isIconOnly={false}` or a smaller
-  `iconOnlyBelowRowWidth`; automatic below 480 px row width). "The model picker's list opens below the composer and
-  leaves the window" → same skill (model picker) › chat-window-parts.md, `listSide="above"`.
+- Skills new or updated, their `description` triggers: no new developer skill. `ddd-module-agents-tools-specialist`
+  updated: with the feature a routing-table row (AI images and the file sink) and a task row pointing to the new
+  reference; by this pass its description (1015 of 1024 characters, no `#`) names "AI images (generateImages,
+  editImage, enhanceImage, removeBackground, AgentFileSink)" and the triggers "the agent should create or edit an
+  image", "where generated images land" (to make room: "web research and its host endpoints" → "web research",
+  "storage facts (describeStorage)" → "describeStorage", "connection permissions", "unknown-argument refusal", "a
+  read-only drive folder", "signature" left the description; their routing rows remain). New runtime skill
+  `Agent.ImageGeneration` (`config/app/AI/Skills/Agent/ImageGeneration.md`) for the agent itself.
+- References and READMEs updated: with the feature — `ddd-module-agents-tools-specialist` › references/image-generation.md
+  (tools, call order, settings, the `AgentFileSink` port, storage facts and installation check, host steps, not yet
+  supported), the skills template `templates/skillPackages.php`. By this pass — skills-and-purposes SKILL.md (binding
+  example gains `AISkill::AGENT_IMAGE_GENERATION`), references/catalog-binding-overrides-and-lint.md (package id
+  `agent.imageGeneration`, the `AI.skillPackages` default row, skill name constants), tools › references/storage-facts.md
+  (`AgentConditionalStorageFactsProvider`, `isStatingStorage()` and `hasProviders()`). Checked in the code: the sink
+  context is built (and `NO_AGENT_SPACE_REFUSAL` thrown) before any input is read or ddd-ai is called; settings read
+  per key through `Config::getSetting()` with the documented bounds (`scanWaitSeconds` 0–60, `inputMaxEdgePixels`
+  256–2048, default folder `AI images`); `USE_IMAGE_GENERATION` is in `EVERYDAY_RIGHTS` and mapped to every account in
+  the package's `accountRights.php`; `AI_OPENAI_API_KEY` is ddd-ai's existing name (`OpenAIService::API_KEY_ENV_NAME`),
+  no new env variable. `## Unreleased` matches the diff since v2.6.0 (composer floor `mgamadeus/ddd-ai` ^4.1).
+- `ddd-standards`: no own token format or secret; the provider's safety identifier is `Encrypt::hashWithSalt()` with the
+  platform salt; every setting is a config key, no env variable; inputs read through Core's pinned decoder via
+  `AgentFilePicturesService::renderPictureForImageModel()` (SVG refused), the drive write goes through the store's normal
+  ingest and malware scan. Sink scan and the full suite green (10682 tests).
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): nothing renamed or
+  removed by the change. By this pass: catalog-binding-overrides-and-lint.md said `Agent.Storage` "has no constant"
+  (`AISkill::AGENT_STORAGE` exists) — corrected. The widgets skill wrote the shell contract as the selector
+  `body[data-ddd-bottom-bar]` in backticks, which `DeveloperSkillNamesExistTest` reads as a name: reworded to the
+  attribute `data-ddd-bottom-bar` on `body` (SKILL.md, references/chat-window-parts.md); the test is green.
+  ddd-clouddrive documents the drive side (`CloudDriveAgentFileSinkService`) and names `AgentFileSink` /
+  `AgentFileSinkContext`; its knowledge-check exceptions for these names can go once this release exists.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill): "The agent should create or edit an
+  image — how do I switch that on?" → `ddd-module-agents-tools-specialist` ("AI images", "the agent should create or
+  edit an image") › references/image-generation.md, Host steps. "Where do generated images land, and why does the
+  agent refuse with no agent space?" → same skill ("where generated images land") › image-generation.md, The call and
+  The file sink port. "Our host has its own file store; how does it keep files a tool makes?" → same skill
+  (`AgentFileSink`) › image-generation.md, The file sink port. "describeStorage is offered although image generation
+  is not configured" → same skill (describeStorage) › storage-facts.md (`AgentConditionalStorageFactsProvider`).

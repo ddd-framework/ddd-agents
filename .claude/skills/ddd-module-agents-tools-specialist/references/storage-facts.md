@@ -67,7 +67,10 @@ The answer of `describeStorage` (`AgentStorageFactsService::buildStorageDescript
 `AgentStoragePlace::describeLine()`, `AgentStoragePlace::isKeptUntilDeleted()`, `AgentStoragePlace::takeLifetimeOf()`,
 `AgentStoragePlaces::findPlaceOfDrivePath()` (longest `drivePathPrefix`, a leading `workspace/` dropped) and
 `AgentStoragePlaces::describeLines()` are the parts; `AgentStorageFactsService::hasProviders()` decides
-`AgentStorageMCPPackage::isAvailable()`.
+`AgentStorageMCPPackage::isAvailable()`. A provider whose places exist only while its feature can run implements
+`AgentConditionalStorageFactsProvider` (`isStatingStorage()`, configuration only): while it answers false it does not
+count for `hasProviders()`, so `describeStorage` is not offered on its account alone (the images folder of
+`AgentImageGenerationStorageFactsProviderService` is one; [image-generation.md](image-generation.md)).
 
 ## Cleanup and bulk work rules (0.45.1)
 

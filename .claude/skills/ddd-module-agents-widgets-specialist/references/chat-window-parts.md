@@ -511,7 +511,7 @@ importing nothing from `/voice`. Host steps: web README › "Host adoption of th
 - **State for the host's mascot** (`AgentComposerBarState`): `busy` (`isBusy`) > `focused` > `compact` > `idle`, as the
   `mascot` render function's argument and `data-agent-composer-bar-state`; the root also carries `data-layout`,
   `data-form`, `data-focused`, `data-compact`, `data-hidden`.
-- **The bottom-bar contract** (`ddd-bottom-bar-contract.ts`): `body[data-ddd-bottom-bar]` = `rest | composer | other`,
+- **The bottom-bar contract** (`ddd-bottom-bar-contract.ts`): the attribute `data-ddd-bottom-bar` on `body` = `rest | composer | other`,
   `--ddd-bottom-bar-menu-width`, `--ddd-content-inset-left`, `--ddd-keyboard-inset`, `--ddd-bottom-bar-lift`,
   `body.agent-modal-open`, the event `ddd-bottom-bar-composer-focus` (`DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT`) and the
   shell's layer `--layer-chrome` (the band at `calc(var(--layer-chrome, 30) + 1)`). The composer dispatches the event on
