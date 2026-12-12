@@ -53,6 +53,7 @@
     "total": 1,
     "passed": 1,
     "notApplicable": 0,
+    "judgeUnavailable": 0,
     "runs": {
         "OPENAI.GPT6_LUNA|judge": {
             "model": "OPENAI.GPT6_LUNA",
@@ -61,6 +62,7 @@
             "passed": 1,
             "errors": 0,
             "notApplicable": 0,
+            "judgeUnavailable": 0,
             "notApplicableCases": [],
             "restoreFailedCases": [],
             "retriedCases": [],

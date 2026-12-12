@@ -42,9 +42,11 @@
   line text updates it.
 - fix(eval): a judge that answers without text no longer ends the case as an ERROR row. The judge call is retried
   once; only when both attempts answered without text (empty, or exactly the load's reason `an answer without text`,
-  `AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON`; a provider error appended to it, an HTTP error or an
-  unparseable answer on either attempt stays an ERROR naming both attempts) is it the verdict
-  `JUDGE_UNAVAILABLE` (`AgentEvalJudgeVerdict::forEmptyJudgeAnswer()`, `isJudgeUnavailable()`), and the case row is not
+  `AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON`) is it the verdict
+  `JUDGE_UNAVAILABLE` (`AgentEvalJudgeVerdict::forEmptyJudgeAnswer()`, `isJudgeUnavailable()`). A provider error
+  appended to those words is a failed call; a failed or unparseable first attempt followed by an empty one is an ERROR
+  naming both attempts; an empty first attempt followed by a failed or unparseable one is that second attempt's verdict
+  (ERROR with its reason, or the unparseable FAIL). The case row of JUDGE_UNAVAILABLE is not
   applicable with reason `judgeUnavailable` (`AgentEvalNotApplicableReason::REASON_JUDGE_UNAVAILABLE`): its own status
   `J/NA` on the run line, counted apart on the overall line of eval-tools and in the run report of eval-suite
   (`AgentEvalRunSummary::$judgeUnavailable`, `AgentEvalSuiteRecord::getJudgeUnavailable()`), neither a failed case nor
@@ -52,7 +54,9 @@
   (`hasEveryCasePassed()` false, correctness FAILED, eval-tools and eval-suite exit 1), and the repetition rollup counts
   it as a run that did not pass. A missed deterministic gate or budget still fails the case. Host step: none; a host
   that reads stored rows treats `judgeUnavailable` like a case that did not pass. A run whose cases are all not
-  applicable on their space passes as before.
+  applicable on their space passes as before. The suite's verdict line names the J/NA cases
+  (`correctness FAILED (9/9, 1 not judged)`), and `_suite.json` stores `judgeUnavailable` at the top and per run
+  (`AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord()` reads it back, 0 for an older file).
 - fix(eval): `app:agent:eval-compaction-tree` names its verdict on the verdict line, `VERDICT PASS|FAIL|ERROR|J/NA (…)`,
   and shows the verdict `JUDGE_UNAVAILABLE` as J/NA in yellow, no longer in the red of a FAIL
   (`AgentEvalCompactionTreeCommand::buildVerdictLabel()`). The exit code is unchanged (`1`: not judged is no PASS).

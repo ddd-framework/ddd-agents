@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Symfony\Commands\Agents\Eval;
 
+use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecordRuns;
+use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecordRun;
+use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecord;
+use DDD\Domain\AI\Entities\Evals\AgentEvalRunSummary;
+use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
@@ -48,6 +53,23 @@ class AgentEvalSuiteCommandOutputTest extends IntegrationTestCase
         $this->buildProbeCommand()->exposeWriteReport($bufferedOutput, AgentEvalSuiteOutputScenarios::buildRecordOfTwoRuns(), '/runs/2025-11-16_000000-suite');
 
         self::assertSame($this->readExpected('report.txt'), $bufferedOutput->fetch());
+    }
+
+    public function testTheVerdictLineNamesTheCasesTheJudgeCouldNotRate(): void
+    {
+        $bufferedOutput = new BufferedOutput();
+        $agentEvalCaseRows = AgentEvalCaseRows::fromRowArrays([
+            ['suite' => 'tools', 'case' => 'a', 'passed' => true],
+            ['suite' => 'tools', 'case' => 'b', 'passed' => null, 'outcome' => 'notApplicable', 'notApplicableReason' => 'judgeUnavailable', 'notApplicableDetail' => 'judge unavailable — not judged: empty'],
+        ]);
+        $agentEvalSuiteRecordRun = AgentEvalSuiteRecordRun::forRun('m-one|judge', AgentEvalRunSummary::buildForSuite($agentEvalCaseRows, 'm-one', 'judge'), null);
+        $agentEvalSuiteRecordRuns = AgentEvalSuiteRecordRuns::newInstance();
+        $agentEvalSuiteRecordRuns->add($agentEvalSuiteRecordRun);
+        $agentEvalSuiteRecord = AgentEvalSuiteRecord::forFinishedRun(1763251200, 60, false, AgentEvalSuiteOutputScenarios::buildFixedEffortRunSettings(), AgentEvalSuiteOutputScenarios::buildPlanWithLanesAndWaves(), null, null, $agentEvalSuiteRecordRuns);
+
+        $this->buildProbeCommand()->exposeWriteReport($bufferedOutput, $agentEvalSuiteRecord, '/runs/2025-11-16_000000-suite');
+
+        self::assertStringContainsString('Verdict: correctness FAILED (1/1, 1 not judged)', $bufferedOutput->fetch());
     }
 
     public function testTheFinishedCaseLinesAreTheFormerLines(): void

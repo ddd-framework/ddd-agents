@@ -79,7 +79,7 @@ class AgentEvalSuiteCommandRunTest extends AgentEvalResultFilesTestCase
         self::assertSame(['restore capture getItems done'], $retriedRow['harnessLog']);
 
         $suiteRecord = $this->readJsonFile($suiteDirectory . '/_suite.json');
-        self::assertSame(['startedAt', 'wallSeconds', 'processSeconds', 'speedUp', 'stopped', 'settings', 'plan', 'baseline', 'baselineChoice', 'verdict', 'total', 'passed', 'notApplicable', 'runs'], array_keys($suiteRecord));
+        self::assertSame(['startedAt', 'wallSeconds', 'processSeconds', 'speedUp', 'stopped', 'settings', 'plan', 'baseline', 'baselineChoice', 'verdict', 'total', 'passed', 'notApplicable', 'judgeUnavailable', 'runs'], array_keys($suiteRecord));
         self::assertSame(['correctness' => 'FAILED', 'performance' => 'NOT_COMPARED'], $suiteRecord['verdict']);
         self::assertSame([5, 2, 1], [$suiteRecord['total'], $suiteRecord['passed'], $suiteRecord['notApplicable']]);
         self::assertSame(['default|call'], array_keys($suiteRecord['runs']));

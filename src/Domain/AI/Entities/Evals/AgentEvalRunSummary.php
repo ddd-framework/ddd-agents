@@ -50,7 +50,7 @@ class AgentEvalRunSummary extends ValueObject
     /** @var int Of {@see $notApplicable}: the write cases skipped because write cases are not allowed here (printed, not stored) */
     public int $writeCasesNotAllowedHere = 0;
 
-    /** @var int Of {@see $notApplicable}: the judged cases whose judge answered without text twice (printed, not stored) */
+    /** @var int Of {@see $notApplicable}: the judged cases whose judge answered without text twice (printed; stored in `_suite.json`, not in a run summary) */
     public int $judgeUnavailable = 0;
 
     /** @var string|null The model of the run */

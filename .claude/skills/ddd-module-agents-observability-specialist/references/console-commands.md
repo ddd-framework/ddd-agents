@@ -612,7 +612,9 @@ against a baseline. LIVE.
   [evaluation-fixtures](evaluation-fixtures.md#result-files)); the stored suite run; what the children write.
 - **Envelope:** none of its own; the children book as above.
 - **Exit codes:** `0` when both verdicts pass (correctness: every case that counts passed, none J/NA —
-  `AgentEvalSuiteRecord::getCorrectnessVerdict()`, `AgentEvalSuiteRecord::getJudgeUnavailable()`); `1` otherwise; `2` when no case matched or for an unknown
+  `AgentEvalSuiteRecord::getCorrectnessVerdict()`, `AgentEvalSuiteRecord::getJudgeUnavailable()`; the verdict line names
+  them, `correctness FAILED (9/9, 1 not judged)`, and `_suite.json` stores `judgeUnavailable` at the top and per run,
+  read back with `AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord()`, 0 for an older file); `1` otherwise; `2` when no case matched or for an unknown
   `--judge-model` / `--driver-model` (refused before the plan); a stop signal before the first case started ends the
   process with `128 + signal`.
 - **Budget:** inverted: lifted unless `--enforce-budget`.

@@ -192,7 +192,27 @@ class AgentEvalSuiteRecord extends ValueObject
             'total' => $this->getTotal(),
             'passed' => $this->getPassed(),
             'notApplicable' => $this->getNotApplicable(),
+            'judgeUnavailable' => $this->getJudgeUnavailable(),
             'runs' => $this->runs->toArraysByRunKey(),
         ];
+    }
+
+    /**
+     * The J/NA cases of a stored record (a decoded `_suite.json`): its `judgeUnavailable`, else the sum over its `runs`;
+     * 0 for a record written before the field existed.
+     *
+     * @param array $storedRecord the decoded record
+     * @return int
+     */
+    public static function findJudgeUnavailableOfStoredRecord(array $storedRecord): int
+    {
+        if (array_key_exists('judgeUnavailable', $storedRecord)) {
+            return (int)$storedRecord['judgeUnavailable'];
+        }
+        $judgeUnavailable = 0;
+        foreach ((array)($storedRecord['runs'] ?? []) as $storedRun) {
+            $judgeUnavailable += (int)(((array)$storedRun)['judgeUnavailable'] ?? 0);
+        }
+        return $judgeUnavailable;
     }
 }

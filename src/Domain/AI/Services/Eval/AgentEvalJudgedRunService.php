@@ -973,8 +973,13 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         if ($firstJudgeVerdict->isJudgeAnswerEmpty()) {
             return AgentEvalJudgeVerdict::forEmptyJudgeAnswer($judgeCallPrefix . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON . ' on both attempts');
         }
+        $firstAttemptReasons = $firstJudgeVerdict->getReasons();
+        if (str_starts_with($firstAttemptReasons, $judgeCallPrefix)) {
+            // the failed call's reason carries the prefix already: named once, at the start
+            $firstAttemptReasons = substr($firstAttemptReasons, strlen($judgeCallPrefix));
+        }
         return AgentEvalJudgeVerdict::forFailedJudgeCall(
-            $judgeCallPrefix . 'first attempt: ' . $firstJudgeVerdict->getReasons() . '; second attempt: ' . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON
+            $judgeCallPrefix . 'first attempt: ' . $firstAttemptReasons . '; second attempt: ' . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON
         );
     }
 

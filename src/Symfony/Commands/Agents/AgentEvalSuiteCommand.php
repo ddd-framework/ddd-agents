@@ -1099,11 +1099,12 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     {
         $correctnessVerdict = $agentEvalSuiteRecord->getCorrectnessVerdict();
         $output->writeln(sprintf(
-            'Verdict: correctness <%s>%s</> (%d/%d) · performance %s',
+            'Verdict: correctness <%s>%s</> (%d/%d%s) · performance %s',
             $correctnessVerdict === AgentEvalSuiteRecord::VERDICT_PASSED ? 'info' : 'error',
             $correctnessVerdict,
             $agentEvalSuiteRecord->getPassed(),
             $agentEvalSuiteRecord->getTotal(),
+            $agentEvalSuiteRecord->getJudgeUnavailable() > 0 ? sprintf(', %d not judged', $agentEvalSuiteRecord->getJudgeUnavailable()) : '',
             match ($agentEvalSuiteRecord->getPerformanceVerdict()) {
                 AgentEvalSuiteRecord::VERDICT_OK => '<info>OK</info>',
                 AgentEvalSuiteRecord::VERDICT_REGRESSED => '<error>REGRESSED</error>',

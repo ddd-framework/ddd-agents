@@ -81,6 +81,7 @@ class AgentEvalSuiteRecordRun extends ValueObject
             'passed' => $this->runSummary->passed,
             'errors' => $this->runSummary->errors,
             'notApplicable' => $this->runSummary->notApplicable,
+            'judgeUnavailable' => $this->runSummary->judgeUnavailable,
             'notApplicableCases' => $agentEvalCaseRows->describeNotApplicableCases(),
             'restoreFailedCases' => $agentEvalCaseRows->describeRestoreFailedCases(),
             'retriedCases' => $agentEvalCaseRows->describeRetriedCases(),

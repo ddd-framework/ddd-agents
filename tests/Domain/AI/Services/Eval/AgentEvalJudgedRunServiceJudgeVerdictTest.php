@@ -196,7 +196,7 @@ class AgentEvalJudgedRunServiceJudgeVerdictTest extends IntegrationTestCase
         self::assertSame(AgentEvalJudgeVerdict::VERDICT_ERROR, $failedThenEmptyVerdict->getVerdict());
         self::assertFalse($failedThenEmptyVerdict->isJudgeUnavailable());
         self::assertSame(
-            'judge call failed: judge-model: first attempt: judge call failed: judge-model: http 503 from the upstream call: overloaded; second attempt: an answer without text',
+            'judge call failed: judge-model: first attempt: http 503 from the upstream call: overloaded; second attempt: an answer without text',
             $failedThenEmptyVerdict->getReasons()
         );
 

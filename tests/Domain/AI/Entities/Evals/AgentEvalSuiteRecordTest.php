@@ -47,7 +47,7 @@ class AgentEvalSuiteRecordTest extends UnitTestCase
         $agentEvalSuiteRecord = AgentEvalSuiteRecord::forFinishedRun(1_700_000_000, 50, false, $this->buildSettings(['VENDOR.MODEL']), AgentEvalSuitePlanSummary::newInstance(), $baselineChoice, 'baseline: named', $runs);
         $record = $agentEvalSuiteRecord->toArray();
 
-        self::assertSame(['startedAt', 'wallSeconds', 'processSeconds', 'speedUp', 'stopped', 'settings', 'plan', 'baseline', 'baselineChoice', 'verdict', 'total', 'passed', 'notApplicable', 'runs'], array_keys($record));
+        self::assertSame(['startedAt', 'wallSeconds', 'processSeconds', 'speedUp', 'stopped', 'settings', 'plan', 'baseline', 'baselineChoice', 'verdict', 'total', 'passed', 'notApplicable', 'judgeUnavailable', 'runs'], array_keys($record));
         self::assertSame(date('Y-m-d H:i:s', 1_700_000_000), $record['startedAt']);
         self::assertSame(100, $record['processSeconds']);
         self::assertSame(2.0, $record['speedUp']);
@@ -60,7 +60,7 @@ class AgentEvalSuiteRecordTest extends UnitTestCase
         self::assertSame(['VENDOR.MODEL|call', 'VENDOR.MODEL|judge'], array_keys($record['runs']));
 
         $callRecord = $record['runs']['VENDOR.MODEL|call'];
-        self::assertSame(['model', 'flavor', 'total', 'passed', 'errors', 'notApplicable', 'notApplicableCases', 'restoreFailedCases', 'retriedCases', 'failedCases', 'bySuite', 'performance', 'costPerPassUsd', 'baselineComparison'], array_keys($callRecord));
+        self::assertSame(['model', 'flavor', 'total', 'passed', 'errors', 'notApplicable', 'judgeUnavailable', 'notApplicableCases', 'restoreFailedCases', 'retriedCases', 'failedCases', 'bySuite', 'performance', 'costPerPassUsd', 'baselineComparison'], array_keys($callRecord));
         self::assertSame(['VENDOR.MODEL', 'call', 2, 1, 1, 1], [$callRecord['model'], $callRecord['flavor'], $callRecord['total'], $callRecord['passed'], $callRecord['errors'], $callRecord['notApplicable']]);
         self::assertSame(['selection:s — withheld'], $callRecord['notApplicableCases']);
         self::assertSame(['tools:b'], $callRecord['restoreFailedCases']);
@@ -100,6 +100,13 @@ class AgentEvalSuiteRecordTest extends UnitTestCase
         $runs->add($runWithJudgeUnavailable);
         $withJudgeUnavailable = AgentEvalSuiteRecord::forFinishedRun(1_700_000_000, 0, false, $this->buildSettings([]), AgentEvalSuitePlanSummary::newInstance(), null, null, $runs);
         self::assertSame(1, $withJudgeUnavailable->getJudgeUnavailable());
+        $storedRecord = json_decode((string)json_encode($withJudgeUnavailable->toArray()), true);
+        self::assertSame(1, $storedRecord['judgeUnavailable'], '_suite.json stores it');
+        self::assertSame(1, $storedRecord['runs']['default|judge']['judgeUnavailable']);
+        self::assertSame(1, AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord($storedRecord));
+        unset($storedRecord['judgeUnavailable']);
+        self::assertSame(1, AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord($storedRecord), 'read from the runs without the top-level field');
+        self::assertSame(0, AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord(['total' => 3, 'passed' => 3, 'runs' => ['m|call' => ['total' => 3]]]), 'a record written before the field: 0');
         self::assertSame('FAILED', $withJudgeUnavailable->getCorrectnessVerdict(), '1/1 passed with one J/NA is no PASS');
         self::assertFalse($withJudgeUnavailable->isSuccessful());
 
