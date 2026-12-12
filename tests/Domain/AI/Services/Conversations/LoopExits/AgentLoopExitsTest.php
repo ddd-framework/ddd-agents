@@ -207,7 +207,7 @@ EOT;
                 ['differentToolCallEveryStep' => true, 'maxStepsPerTurn' => 40, 'runToken' => RunReleaseRunClaimsServiceDouble::RUN_TOKEN],
                 [null, false, true],
                 [['SIGNAL', 'TURN_CONTINUATION', $continuation]],
-                ['persist SIGNAL TURN_CONTINUATION', 'recordInboundMessageActivity stampAgentTurnOwed=yes'],
+                ['persist SIGNAL TURN_CONTINUATION', 'recordInboundMessageActivity stampAgentTurnOwed=yes startsATurn=no'],
                 null,
             ],
             'yielded for continuation on an unsaved conversation: the continuation signal, no owed stamp' => [

@@ -3880,7 +3880,11 @@ class AIConversationMessagesService extends EntitiesService
         // no work (the widget render report) is information only: it re-arms nothing, so no idle pass
         // resumes a turn for it.
         if (!$signalMessage->isSignalThatOwesNoWork()) {
-            $aIConversationsService->recordInboundMessageActivity($conversation);
+            // only a signal that starts a turn reads the local situation anew; one a running turn takes over leaves it
+            $aIConversationsService->recordInboundMessageActivity(
+                $conversation,
+                startsATurn: $isStartSignal || AIConversationMessages::isTurnInitiatorMessage($signalMessage)
+            );
         }
         return $signalMessage;
     }

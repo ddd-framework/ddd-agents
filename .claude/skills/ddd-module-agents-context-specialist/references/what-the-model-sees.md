@@ -48,7 +48,7 @@ loaded skills' resident schemas, `load_tool` last); the tools skill owns the sch
 | `OWNER_PRESENCE` | a root; a delegation child only as `PRESENT_ON_THE_PHONE` while its root's owner is on the phone line: "Who you are talking to" | the conversation, except at a call's start and end |
 | `MEMORY_DIRECTIVES` | the host returns standing directives | the account and space |
 | `EPISODIC_HISTORY` | the conversation stored one at creation; roots only | the conversation |
-| `DAY_CONTEXT`, `LOCAL_SITUATION` | the host composed them at creation; roots only | the conversation |
+| `DAY_CONTEXT`, `LOCAL_SITUATION` | the host composed them at creation; roots only | the conversation (the local situation: the turn, see section 6) |
 | `PRODUCT_CAPABILITIES`, `AI_BUDGET_AWARENESS`, `RESTRICTED_CAPABILITIES` | the entitlement services render something | the account |
 | `SKILL_CATALOG` | an account exists: the skills the call may load (`LoadSkillsTool::renderCatalogBlock()`); the lines of the skills the `LOADED_SKILLS` segment renders are marked LOADED | the loaded set of the system content (top level only under the default `hierarchy` discovery mode, both strategies; the prefix epoch's base set under append-only) |
 | `LOADED_SKILLS` | a skill is loaded: header, "Currently loaded: …", the situation line when a skill is cut by variants, the instruction blocks filtered by entitlement | the loaded set (the prefix epoch under append-only) |
@@ -268,8 +268,13 @@ The default output is byte-identical with every switch at its default; `AgentMod
 | The words for the space and the owner in module sentences | `AgentApplicationWording` (`config/app/AI/agentApplicationWording.php`) |
 | The text the space contributes, its zone, the cache routing key | `AgentSpacesService` same-path subclass (entry skill) |
 
-The day context and the local situation are snapshots stored on `AgentWorkingState` at creation: a later text never
-changes a running conversation's prefix.
+The day context and the local situation are snapshots stored on `AgentWorkingState` at creation. The local situation
+is read anew at the start of a turn only (`AIConversationsService::recordInboundMessageActivity()` with `$startsATurn`
+true: the owner's message, a start signal, a turn-starting signal; then `refreshLocalSituation()` writes it when the
+text changed). An inbound inside a running turn — a chunk's continuation, a sub-agent's or background job's run end, a
+signal the running turn takes over — leaves it: a change of this system segment mid-turn writes the whole cached prefix
+again and makes the provider drop every thinking block bound to the old prefix (measured after a checkpoint: 115k and
+then 107k written on two calls in a row).
 
 ## 7. Adding a segment or a tail entry (maintainer)
 

@@ -334,7 +334,7 @@ class AIConversationDelegationNotificationsService extends Service
             return;
         }
         try {
-            $this->conversationsService()->recordInboundMessageActivity($parentConversation);
+            $this->conversationsService()->recordInboundMessageActivity($parentConversation, startsATurn: false);
             $this->realtimeSignalService()->publishChangeSignal($this->buildParentConversationForRealtimeSignal((int)$parentConversation->id), AIConversationRealtimeSignalService::STATUS_RUNNING);
         } catch (Throwable $activityError) {
             $this->aiTrace('delegation.subAgent.activityStampFailed', ['parentConversationId' => $parentConversation->id ?? null, 'error' => $activityError->getMessage()]);

@@ -382,7 +382,7 @@ class AgentBackgroundJobNotificationsService extends Service
             return;
         }
         try {
-            $this->conversationsService()->recordInboundMessageActivity($rootConversation);
+            $this->conversationsService()->recordInboundMessageActivity($rootConversation, startsATurn: false);
             $this->realtimeSignalService()->publishChangeSignal($storedRootConversation, AIConversationRealtimeSignalService::STATUS_RUNNING);
         } catch (Throwable $activityFailure) {
             $this->logFailure($activityFailure, 'the inbound activity or the realtime tick of a notification failed', null, ['rootConversationId' => $rootConversation->id]);

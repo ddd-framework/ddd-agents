@@ -312,8 +312,14 @@ class AIConversationsService extends EntitiesService
      * the idle-finalize cycle (a resumed finalized conversation gets marked + completion-compacted again after the
      * next idle window). Called wherever a turn-owing inbound is persisted (driveConversation's user message + start
      * signal, injectSignal). No-op on an ephemeral conversation.
+     *
+     * `$startsATurn`: the inbound starts a turn (the owner's message, a start signal, a turn-starting signal) — only
+     * then is the LOCAL SITUATION brought up to now ({@see refreshLocalSituation()}). An inbound inside a running turn
+     * (a chunk's continuation, a run end, a waiting signal) leaves it as the turn began: it lives in the system content,
+     * and a change there wrote the whole cached prefix again after every such inbound (measured: 115k and 107k written
+     * on two calls in a row after a checkpoint, with the provider dropping the thinking blocks bound to the old prefix).
      */
-    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false): void
+    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false, bool $startsATurn = true): void
     {
         if (!isset($conversation->id)) {
             return;
@@ -330,9 +336,12 @@ class AIConversationsService extends EntitiesService
             $agentSituationalContextService = DDDService::instance()->getService(AgentSituationalContextService::class);
             $agentSituationalContextService->startLocalSituationResearchOnFirstContact($conversation);
         }
-        // every message reads the local situation as it stands now: a conversation of yesterday
-        // gets today's situation, the first conversation of a space the research that finished after it began
-        $this->refreshLocalSituation($conversation);
+        // every turn reads the local situation as it stands at its start: a conversation of yesterday gets today's
+        // situation, the first conversation of a space the research that finished after it began. Inside a turn it
+        // stays as it is — it lives in the cached system content.
+        if ($startsATurn) {
+            $this->refreshLocalSituation($conversation);
+        }
         if ($stampAgentTurnOwed) {
             // the chunk-yield path ONLY — the handover marker ({@see AIConversation::$agentTurnOwedAt}):
             // set here, cleared by claimRun's UPDATE when the next worker takes over. The owed-run recovery cron re-fires

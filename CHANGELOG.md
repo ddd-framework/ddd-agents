@@ -27,6 +27,13 @@
 - docs: **correction to 2.9.0:** `countsByAgentSpace` now follows the request's `filters` (since 2.9.0) — a host asking
   for counts on a filtered read gets counts of that filter only; request counts on the unfiltered history read.
 
+- fix(cache): **the local situation changes only between turns.** It lives in the system content, and every inbound
+  re-read it — a chunk's continuation, each sub-agent or picture run end: a changed text wrote the whole cached prefix
+  again and made the provider drop the thinking blocks bound to the old one (measured after a checkpoint: 115k and
+  107k written on two calls in a row, 27k read). `AIConversationsService::recordInboundMessageActivity()` takes
+  `$startsATurn` (default true); the continuation, the run-end notifications and a signal the running turn takes over
+  pass false. Host steps: a host subclass that overrides `recordInboundMessageActivity()` adds the parameter.
+
 - fix(cache): **a turn keeps one Anthropic cache lifetime from its first call to its last.** The first Anthropic call
   of a turn decides — one hour when it offers `delegate`, else the 5-minute default — and records it on its request
   snapshot (`RequestSnapshot::$promptCacheWriteTtl`); every later call of the turn, chunks included, writes the same.
