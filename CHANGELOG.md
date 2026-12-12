@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.0
 
 - feat(web): `AgentSpaceChip` (`@mgamadeus/ddd-agents/chat`): where the agent works, as the chip in the composer's
   bottom row after the attach button, with the list of the host's spaces (`AgentSpaceChoice`: `key`, `label`,
