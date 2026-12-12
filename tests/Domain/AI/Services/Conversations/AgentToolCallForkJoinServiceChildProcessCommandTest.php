@@ -16,8 +16,9 @@ use ReflectionProperty;
 
 /**
  * The module ships the command a child runs (`app:agent:execute-tool-call`): a tool call runs in a process of its
- * own once the application declared its console script in `config/app/AI/agentToolCallChildProcess.php`; a file that
- * names no command gets the module's. An application's file replaces the module's file whole, so the tests that are
+ * own BY DEFAULT with the project's `bin/console` where that file exists, or with the script the application names in
+ * `config/app/AI/agentToolCallChildProcess.php` (`null` or `false` = off); a file that names no command gets the
+ * module's. An application's file replaces the module's file whole, so the tests that are
  * about such a file register a real application config root holding it (searched before the module's root).
  */
 class AgentToolCallForkJoinServiceChildProcessCommandTest extends UnitTestCase
@@ -30,6 +31,9 @@ class AgentToolCallForkJoinServiceChildProcessCommandTest extends UnitTestCase
 
     /** @var string[] the application config roots before the test, restored after it */
     protected array $applicationConfigRootsBefore = [];
+
+    /** @var string[] the project directories a test created; removed after it */
+    protected array $projectDirectories = [];
 
     /** @var string|null the application config root a test created; removed after it */
     protected ?string $applicationConfigRoot = null;
@@ -47,6 +51,12 @@ class AgentToolCallForkJoinServiceChildProcessCommandTest extends UnitTestCase
         $configTree = new ReflectionProperty(Config::class, 'configTree');
         $configTree->setValue(null, $this->configTreeBefore ?? []);
         (new ReflectionProperty(Config::class, 'appRootDirectories'))->setValue(null, $this->applicationConfigRootsBefore);
+        foreach ($this->projectDirectories as $projectDirectory) {
+            @unlink($projectDirectory . '/bin/console');
+            @rmdir($projectDirectory . '/bin');
+            @rmdir($projectDirectory);
+        }
+        $this->projectDirectories = [];
         if ($this->applicationConfigRoot !== null) {
             @unlink($this->applicationConfigRoot . '/' . self::APPLICATION_CONFIG_FILE_BELOW_ROOT);
             @rmdir($this->applicationConfigRoot . '/AI');
@@ -56,28 +66,51 @@ class AgentToolCallForkJoinServiceChildProcessCommandTest extends UnitTestCase
         parent::tearDown();
     }
 
-    public function testThePackageNamesItsCommandButNoConsoleScriptAndForksNothing(): void
+    public function testThePackageForksWithTheProjectsBinConsoleWhereItExists(): void
     {
-        /** @var AgentToolCallForkJoinService $agentToolCallForkJoinService */
-        $agentToolCallForkJoinService = self::instantiateWithoutConstructor(AgentToolCallForkJoinService::class);
-        /** @var AIConversation $conversation */
-        $conversation = self::instantiateWithoutConstructor(AIConversation::class);
+        // the package's own file (the suite's kernel switches the children off)
+        $this->declareChildProcessCommandOfTheApplication(require dirname(__DIR__, 5) . '/config/app/AI/agentToolCallChildProcess.php');
+        $projectDirectory = $this->createProjectDirectory(withBinConsole: true);
+        $agentToolCallForkJoinService = new AgentToolCallForkJoinServiceInProjectDouble($projectDirectory);
 
-        self::assertNull($agentToolCallForkJoinService->getChildProcessConsoleScript());
+        self::assertSame('bin/console', $agentToolCallForkJoinService->getChildProcessConsoleScript());
         self::assertSame('app:agent:execute-tool-call', $agentToolCallForkJoinService->getChildProcessCommandName());
-        self::assertFalse($agentToolCallForkJoinService->isChildProcessCommandDeclared());
-        self::assertSame([], $agentToolCallForkJoinService->selectForkableToolCalls([new ToolCall(), new ToolCall()], $conversation));
+        self::assertSame($projectDirectory . '/bin/console', $agentToolCallForkJoinService->findChildProcessConsoleScriptPath());
+        self::assertTrue($agentToolCallForkJoinService->canStartChildProcesses());
+        self::assertFalse($agentToolCallForkJoinService->isForkingSwitchedOffByConfig());
     }
 
-    public function testStartingChildrenWithoutADeclaredCommandIsRefused(): void
+    public function testWithoutTheScriptFileNothingForksAndStartingChildrenIsRefused(): void
     {
-        /** @var AgentToolCallForkJoinService $agentToolCallForkJoinService */
-        $agentToolCallForkJoinService = self::instantiateWithoutConstructor(AgentToolCallForkJoinService::class);
+        // the package's own file (the suite's kernel switches the children off)
+        $this->declareChildProcessCommandOfTheApplication(require dirname(__DIR__, 5) . '/config/app/AI/agentToolCallChildProcess.php');
+        $agentToolCallForkJoinService = new AgentToolCallForkJoinServiceInProjectDouble($this->createProjectDirectory(withBinConsole: false));
         /** @var AIConversation $conversation */
         $conversation = self::instantiateWithoutConstructor(AIConversation::class);
 
+        self::assertTrue($agentToolCallForkJoinService->isChildProcessCommandDeclared(), 'the default script is declared');
+        self::assertFalse($agentToolCallForkJoinService->canStartChildProcesses(), 'but its file is missing');
+        self::assertSame([], $agentToolCallForkJoinService->selectForkableToolCalls([new ToolCall(), new ToolCall()], $conversation));
         $this->expectException(LogicException::class);
         $agentToolCallForkJoinService->startChildren(new AgentToolCallFork(), $conversation);
+    }
+
+    public function testAnApplicationFileWithoutTheKeyGetsTheDefaultScript(): void
+    {
+        $this->writeConfigFileOfTheApplication(['commandName' => 'shop:agent:execute-tool-call']);
+        $agentToolCallForkJoinService = new AgentToolCallForkJoinServiceInProjectDouble($this->createProjectDirectory(withBinConsole: true));
+
+        self::assertSame(AgentToolCallForkJoinService::DEFAULT_CONSOLE_SCRIPT, $agentToolCallForkJoinService->getChildProcessConsoleScript());
+        self::assertTrue($agentToolCallForkJoinService->canStartChildProcesses());
+    }
+
+    public function testFalseSwitchesTheChildProcessesOff(): void
+    {
+        $this->writeConfigFileOfTheApplication(['consoleScript' => false]);
+        $agentToolCallForkJoinService = new AgentToolCallForkJoinServiceInProjectDouble($this->createProjectDirectory(withBinConsole: true));
+
+        self::assertTrue($agentToolCallForkJoinService->isForkingSwitchedOffByConfig());
+        self::assertFalse($agentToolCallForkJoinService->canStartChildProcesses());
     }
 
     public function testTheCommandOfTheApplicationIsReadFromItsConfigFile(): void
@@ -127,12 +160,24 @@ class AgentToolCallForkJoinServiceChildProcessCommandTest extends UnitTestCase
         self::assertSame(AgentToolCallForkJoinService::DEFAULT_CHILD_PROCESS_COMMAND_NAME, (new AgentExecuteToolCallCommand())->getName());
     }
 
+    /** A fresh project directory, with an empty `bin/console` when asked; removed after the test */
+    protected function createProjectDirectory(bool $withBinConsole): string
+    {
+        $projectDirectory = sys_get_temp_dir() . '/agent-tool-call-child-project-' . bin2hex(random_bytes(6));
+        mkdir($projectDirectory . '/bin', 0777, true);
+        if ($withBinConsole) {
+            file_put_contents($projectDirectory . '/bin/console', "<?php\n");
+        }
+        $this->projectDirectories[] = $projectDirectory;
+        return $projectDirectory;
+    }
+
     /**
      * Writes the application's config file into a fresh application config root, registers the root (application
      * roots are searched before module roots, a newer one first) and drops the values already read, so the next
      * {@see Config::get()} searches the roots and reads exactly this file. A key the file lacks then stays a miss.
      *
-     * @param array<string, string|null> $configValuesOfTheApplication
+     * @param array<string, string|bool|null> $configValuesOfTheApplication
      */
     protected function writeConfigFileOfTheApplication(array $configValuesOfTheApplication): void
     {
@@ -152,7 +197,7 @@ class AgentToolCallForkJoinServiceChildProcessCommandTest extends UnitTestCase
     /**
      * Writes the application's declaration where {@see Config::get()} reads it first: the values it has already read.
      *
-     * @param array<string, string|null> $childProcessCommandOfTheApplication
+     * @param array<string, string|bool|null> $childProcessCommandOfTheApplication
      */
     protected function declareChildProcessCommandOfTheApplication(array $childProcessCommandOfTheApplication): void
     {

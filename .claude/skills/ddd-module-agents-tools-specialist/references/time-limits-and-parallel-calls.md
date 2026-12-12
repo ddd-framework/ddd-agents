@@ -135,10 +135,18 @@ something only the parent process holds does not reach it.
 
 The package ships the command a child runs: `app:agent:execute-tool-call` (`AgentExecuteToolCallCommand`, hidden
 from the command list), the default of `commandName` (`AgentToolCallForkJoinService::DEFAULT_CHILD_PROCESS_COMMAND_NAME`).
-The package's `config/app/AI/agentToolCallChildProcess.php` declares no `consoleScript`, so every call runs inline. A
-host that wants parallel calls replaces the file whole (keys are never merged) and names `consoleScript` (relative to
-the kernel project directory, e.g. bin/console). It names `commandName` only when it replaces the package's command
-under a name of its own; a file without `commandName`, or with `commandName` null, gets the package's command.
+Parallel calls are ON by default: the package's `config/app/AI/agentToolCallChildProcess.php` names `consoleScript`
+`bin/console` (`AgentToolCallForkJoinService::DEFAULT_CONSOLE_SCRIPT`, relative to the kernel project directory), and a
+host file that omits the key gets it too. A child starts only where that file exists
+(`AgentToolCallForkJoinService::canStartChildProcesses()`, `AgentToolCallForkJoinService::findChildProcessConsoleScriptPath()` below `AgentToolCallForkJoinService::findProjectDirectory()`);
+elsewhere every call runs inline. A host with another script, or one that wants every call inline, replaces the file
+whole (keys are never merged) and names `consoleScript` (`null` or `false` = off,
+`AgentToolCallForkJoinService::isForkingSwitchedOffByConfig()`). It names `commandName` only when it replaces the
+package's command under a name of its own; a file without `commandName`, or with `commandName` null, gets the
+package's command. `app:agent:check-installation` (check `toolCallChildProcesses`,
+`AgentToolCallChildProcessInstallationCheckService`) warns when the script does not exist or the non-debug container a
+child boots (`--no-debug`) is not compiled (`bin/console cache:warmup --no-debug` in the build); a host that switched the
+children off gets no finding.
 
 The turn worker starts:
 

@@ -156,8 +156,9 @@ would receive; rights lifted, the model calls made as the conversation's account
 ### `app:agent:execute-tool-call` — `AgentExecuteToolCallCommand` (hidden)
 
 The child process of a parallel tool call: executes ONE persisted tool-call row the turn worker created and writes the
-outcome into that row under the worker's lease. Started by the turn worker when the application names a
-`consoleScript` in `AI.agentToolCallChildProcess`; never by a person; not in the command list.
+outcome into that row under the worker's lease. Started by the turn worker with the `consoleScript` of
+`AI.agentToolCallChildProcess` (default the project's `bin/console`, null = off); never by a person; not in the command
+list.
 
 | Option / argument | Default | Meaning |
 |---|---|---|
@@ -1303,7 +1304,7 @@ command's own name, so an application's subclass runs its own class in its child
 | `app:agent:eval-tools` (repeat or parallel) | itself per case | the case's `timeoutSeconds`, default 600 s, at least 60 s (`AgentEvalSuitePlanService`) |
 | `app:agent:eval-suite` | the command of the task's kind | same |
 | `app:agent:eval-guard` | itself per chunk of cells | 1200 s |
-| a turn worker (with `AI.agentToolCallChildProcess.consoleScript`) | `app:agent:execute-tool-call` | the tool's own `--timeout` (SIGALRM) |
+| a turn worker (`AI.agentToolCallChildProcess.consoleScript`, default `bin/console`) | `app:agent:execute-tool-call` | the tool's own `--timeout` (SIGALRM) |
 
 A child that runs past its ceiling is ended and its case counts as failed.
 

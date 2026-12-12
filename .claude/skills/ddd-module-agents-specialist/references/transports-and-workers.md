@@ -184,5 +184,6 @@ stamp). That is enough to try the agent; it holds the request for the whole turn
   Messenger configuration's "config/packages/" folder; a `devOnly` entry or one without processes does not count) or a
   `[program:<transport>]` pool consuming it in a supervisor file (`supervisorConfigPath()`, default none). Either source
   covers a transport; a host on the worker list overrides only `messengerConfigPath()`.
-- Parallel tool calls in child processes are optional and off by default (`AI.agentToolCallChildProcess`): the
-  package ships the child's command, the host names its console script (`ddd-module-agents-tools-specialist`).
+- Parallel tool calls in child processes are on by default (`AI.agentToolCallChildProcess`): the package ships the
+  child's command and runs it with the project's `bin/console`; the host names another script or switches them off
+  (`ddd-module-agents-tools-specialist`).

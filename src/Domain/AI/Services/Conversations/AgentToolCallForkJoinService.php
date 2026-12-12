@@ -33,8 +33,10 @@ use Throwable;
  * while the turn worker keeps its claim and runs the rest of the response inline (the fork-join design). The module
  * ships the command a child runs ({@see \DDD\Symfony\Commands\Agents\AgentExecuteToolCallCommand}, named
  * {@see DEFAULT_CHILD_PROCESS_COMMAND_NAME}); the application declares its console script, and may name another
- * command, in `config/app/AI/agentToolCallChildProcess.php` (the arguments and exit codes are listed there). An
- * application that declares no console script forks nothing and every call runs inline. The child claims its call row's
+ * command, in `config/app/AI/agentToolCallChildProcess.php` (the arguments and exit codes are listed there). Forking is
+ * ON by default: without a `consoleScript` of its own the application's `bin/console` runs the children wherever that
+ * file exists ({@see DEFAULT_CONSOLE_SCRIPT}); `consoleScript` `null` or `false` switches it off and every call runs
+ * inline. The child claims its call row's
  * `toolCall` column with a lease, executes the call exactly as the inline path does, writes the outcome into the
  * column and exits; the turn adopts the outcome from the row when the loop reaches that call. No queue, no resume,
  * no new run state: the turn's wall clock for a batch becomes the slowest call plus one process boot (~0.1 s
@@ -69,6 +71,13 @@ class AgentToolCallForkJoinService extends Service
     public const string DEFAULT_CHILD_PROCESS_COMMAND_NAME = 'app:agent:execute-tool-call';
 
     /**
+     * The console script a child runs when the application's config file does not name the key `consoleScript` (or the
+     * application has no file of its own): the kernel project directory's `bin/console`. Forking is on by default
+     * wherever that file exists ({@see canStartChildProcesses()}); `consoleScript` `null` or `false` switches it off.
+     */
+    public const string DEFAULT_CONSOLE_SCRIPT = 'bin/console';
+
+    /**
      * The recorded-run comparison runs every tool call in its own process: its Argus transport is recorded and
      * played there, a forked child would reach the real network. Never set in a normal run.
      */
@@ -85,7 +94,7 @@ class AgentToolCallForkJoinService extends Service
      */
     public function selectForkableToolCalls(array $candidateToolCalls, AIConversation $conversation): array
     {
-        if (self::$forkingDisabled || !$this->isChildProcessCommandDeclared()) {
+        if (self::$forkingDisabled || !$this->canStartChildProcesses()) {
             return [];
         }
         $toolDefinitions = $conversation->buildLoadedToolDefinitions();
@@ -169,12 +178,12 @@ class AgentToolCallForkJoinService extends Service
      */
     public function startChildren(AgentToolCallFork $agentToolCallFork, AIConversation $conversation): void
     {
-        $consoleScript = $this->getChildProcessConsoleScript();
+        $consoleScriptPath = $this->findChildProcessConsoleScriptPath();
         $commandName = $this->getChildProcessCommandName();
-        if ($consoleScript === null || $commandName === null) {
-            throw new LogicException('No console script for tool call child processes is declared (config/app/AI/agentToolCallChildProcess.php).');
+        if ($consoleScriptPath === null || $commandName === null) {
+            throw new LogicException('No console script for tool call child processes resolves (config/app/AI/agentToolCallChildProcess.php, default bin/console of the project directory).');
         }
-        $projectDir = (string)DDDBundle::getContainer()->getParameter('kernel.project_dir');
+        $projectDir = (string)$this->findProjectDirectory();
         foreach ($agentToolCallFork->toolCalls as $toolCall) {
             $toolCallId = (string)$toolCall->toolCallId;
             $messageId = $agentToolCallFork->callMessageIdsByToolCallId[$toolCallId] ?? null;
@@ -186,7 +195,7 @@ class AgentToolCallForkJoinService extends Service
             $arguments = [
                 PHP_BINARY,
                 '-d', 'memory_limit=1024M',
-                $projectDir . '/' . $consoleScript,
+                $consoleScriptPath,
                 '--no-debug',
                 $commandName,
                 (string)$messageId,
@@ -234,11 +243,61 @@ class AgentToolCallForkJoinService extends Service
         return $this->getChildProcessConsoleScript() !== null && $this->getChildProcessCommandName() !== null;
     }
 
-    /** The application's console script, relative to the kernel project directory; null when none is declared. */
+    /**
+     * The console script, relative to the kernel project directory: the config file's `consoleScript`; a file without
+     * the key (or no config at all) gets {@see DEFAULT_CONSOLE_SCRIPT}; `null`, `false` or a blank text = switched off
+     * (null).
+     */
     public function getChildProcessConsoleScript(): ?string
     {
-        $consoleScript = Config::get(self::CHILD_PROCESS_CONFIG_NAME . '.consoleScript');
+        $childProcessConfig = Config::get(self::CHILD_PROCESS_CONFIG_NAME);
+        if (!is_array($childProcessConfig) || !array_key_exists('consoleScript', $childProcessConfig)) {
+            return static::DEFAULT_CONSOLE_SCRIPT;
+        }
+        $consoleScript = $childProcessConfig['consoleScript'];
         return is_string($consoleScript) && trim($consoleScript, '/ ') !== '' ? trim($consoleScript, '/ ') : null;
+    }
+
+    /** Whether the config switches the child processes off on purpose (`consoleScript` `null`, `false` or blank). */
+    public function isForkingSwitchedOffByConfig(): bool
+    {
+        return $this->getChildProcessConsoleScript() === null;
+    }
+
+    /**
+     * The absolute path of the console script when the file exists below the kernel project directory; null when it is
+     * switched off, the project directory is unknown or the file is missing (then every call runs inline, and
+     * `app:agent:check-installation` warns).
+     */
+    public function findChildProcessConsoleScriptPath(): ?string
+    {
+        $consoleScript = $this->getChildProcessConsoleScript();
+        $projectDirectory = $this->findProjectDirectory();
+        if ($consoleScript === null || $projectDirectory === null) {
+            return null;
+        }
+        $consoleScriptPath = rtrim($projectDirectory, '/') . '/' . $consoleScript;
+        return is_file($consoleScriptPath) ? $consoleScriptPath : null;
+    }
+
+    /**
+     * Whether children can start: a console script is declared or defaulted, its file exists, and a command is named.
+     * The fork's gate ({@see selectForkableToolCalls()}).
+     */
+    public function canStartChildProcesses(): bool
+    {
+        return $this->isChildProcessCommandDeclared() && $this->findChildProcessConsoleScriptPath() !== null;
+    }
+
+    /** The kernel project directory; null without a container (a unit test, a script outside the kernel). */
+    public function findProjectDirectory(): ?string
+    {
+        try {
+            $projectDirectory = DDDBundle::getContainer()->getParameter('kernel.project_dir');
+        } catch (Throwable) {
+            return null;
+        }
+        return is_string($projectDirectory) && $projectDirectory !== '' ? $projectDirectory : null;
     }
 
     /**

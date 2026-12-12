@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- feat: **parallel tool calls are on by default.** The parallel-safe tool calls of one model response run side by
+  side in child processes with the kernel project directory's `bin/console`
+  (`AgentToolCallForkJoinService::DEFAULT_CONSOLE_SCRIPT`; the package's `config/app/AI/agentToolCallChildProcess.php`
+  names it, a host file without the key gets it too) wherever that file exists; before, they ran one after another
+  unless the host named its console script. `app:agent:check-installation` warns (check `toolCallChildProcesses`) when
+  the script does not exist or the non-debug container a child boots is not compiled. Host steps: warm the non-debug
+  container in the build (`bin/console cache:warmup --no-debug`, the workers' `APP_ENV`); a host with another console
+  script names it in its own `config/app/AI/agentToolCallChildProcess.php`; a host that wants every call inline sets
+  `consoleScript` to `null`. A host file that already names `consoleScript` keeps its behaviour.
+
 ## 2.8.2
 
 - docs(runtime): several different pictures go through ONE `delegate` call with one tool-run item per picture

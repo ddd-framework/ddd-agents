@@ -69,7 +69,7 @@ class PackageDefaultConfigAndPromptsTest extends TestCase
         self::assertSame(0, $agentEgress['transferStallAbort']['seconds']);
         $agentToolCallChildProcess = require self::PACKAGE_CONFIG_DIRECTORY . '/AI/agentToolCallChildProcess.php';
         // no console script: every tool call runs inline until the application names one; the command is the module's
-        self::assertSame(['consoleScript' => null, 'commandName' => AgentToolCallForkJoinService::DEFAULT_CHILD_PROCESS_COMMAND_NAME], $agentToolCallChildProcess);
+        self::assertSame(['consoleScript' => AgentToolCallForkJoinService::DEFAULT_CONSOLE_SCRIPT, 'commandName' => AgentToolCallForkJoinService::DEFAULT_CHILD_PROCESS_COMMAND_NAME], $agentToolCallChildProcess);
         $decisionModel = require self::PACKAGE_CONFIG_DIRECTORY . '/AI/decisionModel.php';
         self::assertSame('off', $decisionModel['mode']);
         $supervisor = require self::PACKAGE_CONFIG_DIRECTORY . '/AI/supervisor.php';
