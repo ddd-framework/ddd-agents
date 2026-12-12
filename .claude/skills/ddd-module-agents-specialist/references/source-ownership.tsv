@@ -155,6 +155,7 @@ src/Domain/AI/Entities/Conversations/Agent/AgentDelegation*	autonomy
 src/Domain/AI/Entities/Conversations/Agent/AgentSubAgentRunEnd.php	autonomy
 src/Domain/AI/Entities/Conversations/Agent/AgentBackgroundOperationOutcome.php	autonomy
 src/Domain/AI/Entities/Conversations/Agent/AgentRun*Report.php	autonomy
+src/Domain/AI/Entities/Conversations/Agent/RunReportTexts/**	autonomy
 src/Domain/AI/Entities/Conversations/Agent/Delegation/**	autonomy
 src/Domain/AI/Entities/Conversations/Agent/Tools/Delegate*	autonomy
 src/Domain/AI/Entities/Conversations/Agent/Tools/CheckDelegationsTool.php	autonomy
