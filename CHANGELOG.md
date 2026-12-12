@@ -14,6 +14,13 @@
   `AI.webSearch.routes` (`pages`, `search`), read per key. Requires `mgamadeus/ddd` ^4.2.0. Host step: none for a host
   that does not mount the trait; a host that serves the endpoints itself mounts the trait on a batch controller,
   overrides the hook, points `AI.webSearch.endpoints` at the routes and sets the key for the search.
+- fix(web-search): a page's title and address no longer reach the model outside the untrusted marks. A page reading
+  starts with the platform's own `# Web page` line (`WebPageMarkdown::READING_HEADER_LINE`) and its platform lines; the
+  `# title — url` line now opens the marked passage (`WebPageMarkdown::PAGE_SOURCE`). The marks of a search hit and of
+  a model reading carry a fixed source instead of the page's address (`WebSearchMergedHit::HIT_SOURCE`,
+  `WebPageExtract::READING_SOURCE`), and the addresses in the lines below the readings are marked one by one
+  (`WebPageExtracts::PAGE_ADDRESS_SOURCE`); the screening now reads all of them. Host step: none; a host test that pins
+  the old first line of a page reading (`# <title> — <url>`) or a mark's source updates it.
 - fix(admin-tools): the window line of the admin agent's lists no longer reads as an instruction to page on. It leads
   with the total and offers further rows as an option: `689 rows in all. Rows 1–25 shown, newest first. More rows:
   skip 25 (only if the admin wants them).` (before: `Rows 1–25 of 689, newest first. Next page: skip 25.`, which made

@@ -136,11 +136,20 @@ A host replaces any of them by a same-path subclass `App\Domain\AI\Services\WebS
 The entities of the research are built as the application's class: a same-path subclass of `WebPageMarkdown`,
 `WebSearchHitList` or `WebPageExtract` is what a search, a read or a reading returns (the package maps every Argus
 repository with `toEntity(entityInstance: X::newInstance())`; `ArgusRepositoriesAreNeverMappedOntoThePackageClassTest`).
-A subclass of `WebPageMarkdown` adds its own lines between the header and the page's marked text
-(`buildPlatformLinesBelowHeader()`, each line ending in a newline; above the marks, so the page cannot imitate them)
+A subclass of `WebPageMarkdown` adds its own lines between the header (`WebPageMarkdown::READING_HEADER_LINE`) and
+the page's marked passage (`buildPlatformLinesBelowHeader()`, each line ending in a newline; above the marks, so the page
+cannot imitate them)
 and words the sentence after a failed read (`buildContinueWithoutThePageSentence(bool $noToolCanReachTheAddress)`) and
 after a refused search results page (`buildSentenceAfterSearchResultsPageRefusal()`). A tool parameter typed on
 `AIWebSearchService` or `WebSearchHostService` receives the application's same-path subclass; no alias is needed.
+
+A page's title and address are foreign text, whatever their length: every web rendering puts them inside the marks,
+where the injection screening reads them, under a fixed source — a page reading under `WebPageMarkdown::PAGE_SOURCE`
+(its `# title — url` line opens the marked passage), a search hit under `WebSearchMergedHit::HIT_SOURCE`, a model
+reading under `WebPageExtract::READING_SOURCE`, each address in the lines below the readings under
+`WebPageExtracts::PAGE_ADDRESS_SOURCE`. A mark's source never carries an address (the screening does not read it). Only
+the platform's own structure stays outside: the header, the platform lines, the truncation notice, the reason a page
+was not readable. A subclass that renders its own lines keeps to the same rule.
 
 The readings are model calls: ddd-ai's usage recorder books them for the payer set on each reading
 (`billAICostsTo()`), under `AgentAIUsageScope::AI_WEB_PAGE_EXTRACT`, inside the tool call's envelope. Without an

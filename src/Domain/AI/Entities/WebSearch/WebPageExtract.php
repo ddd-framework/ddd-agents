@@ -17,6 +17,9 @@ use DDD\Infrastructure\Base\DateTime\Date;
 class WebPageExtract extends ValueObject
 {
     /** The page states every part of the task. */
+    /** The source of a reading's marked passage: the page's title and address and what was read off the page. */
+    public const string READING_SOURCE = 'web page reading';
+
     public const string STATUS_FOUND = 'FOUND';
 
     /** The page states some parts of the task. */
@@ -225,7 +228,8 @@ class WebPageExtract extends ValueObject
         if (mb_strlen($block) > $charCap) {
             $block = rtrim(mb_substr($block, 0, $charCap)) . ' [cut]';
         }
-        // read off a third-party page — marked after the cut, so the closing mark is never cut away
-        return ToolResultUntrustedSegments::wrap((string)$this->url, $block);
+        // read off a third-party page — marked after the cut, so the closing mark is never cut away; a fixed source, so
+        // the page's address sits inside the marks, never in the mark itself
+        return ToolResultUntrustedSegments::wrap(static::READING_SOURCE, $block);
     }
 }

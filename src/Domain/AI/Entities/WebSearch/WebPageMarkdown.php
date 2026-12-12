@@ -16,6 +16,12 @@ use DDD\Domain\Base\Entities\ValueObject;
 class WebPageMarkdown extends ValueObject
 {
     /** The endpoint's failure reason: the URL resolved to a private or internal address. Never retryable. */
+    /** The source of the marked passage of a page reading: its title, its address and its text ({@see buildLlmMarkdown()}). */
+    public const string PAGE_SOURCE = 'web page';
+
+    /** The application's own first line of a page reading, above the marks: nothing in it comes from the page. */
+    public const string READING_HEADER_LINE = '# Web page';
+
     public const string REASON_BLOCKED = 'BLOCKED';
 
     /** The endpoint's failure reason: the crawl timed out. One retry may succeed. */
@@ -163,14 +169,17 @@ class WebPageMarkdown extends ValueObject
     }
 
     /**
-     * The page for the model's context: a header line (title — url), the page text marked as untrusted, capped at
-     * `$maxContentChars` with an explicit truncation notice (never a silent cut). Call only on a successful fetch.
+     * The page for the model's context: {@see READING_HEADER_LINE}, the application's own lines
+     * ({@see buildPlatformLinesBelowHeader()}), then ONE marked passage ({@see PAGE_SOURCE}) holding the page's title
+     * and address (`# title — url`) and its text, capped at `$maxContentChars` with an explicit truncation notice after
+     * the marks (never a silent cut). The title is written by the site and the address may be a redirect's target:
+     * both sit inside the marks, so the screening reads them and the page cannot pass a line off as the platform's.
+     * Call only on a successful fetch.
      */
     public function buildLlmMarkdown(int $maxContentChars): string
     {
-        $headerLine = trim((string)($this->title ?? '')) !== ''
-            ? '# ' . trim((string)$this->title) . ' — ' . $this->url
-            : '# ' . $this->url;
+        $title = trim((string)($this->title ?? ''));
+        $pageHeaderLine = $title !== '' ? '# ' . $title . ' — ' . $this->url : '# ' . $this->url;
         $markdownContent = (string)($this->markdown ?? '');
         $totalContentChars = mb_strlen($markdownContent);
         $truncationNotice = '';
@@ -179,10 +188,10 @@ class WebPageMarkdown extends ValueObject
             $truncationNotice = "\n\n[Page truncated: showing " . number_format($maxContentChars) . ' of '
                 . number_format($totalContentChars) . ' characters — the page continues beyond this point.]';
         }
-        // the page's text is written by the site: marked; how to read the marks is the tool's platform note. The
-        // application's own lines sit above the marks, so the page cannot imitate them
-        return $headerLine . "\n\n" . $this->buildPlatformLinesBelowHeader()
-            . ToolResultUntrustedSegments::wrap((string)$this->url, $markdownContent) . $truncationNotice;
+        // title, address and text: marked; how to read the marks is the tool's platform note. Only the application's
+        // own lines sit outside the marks
+        return static::READING_HEADER_LINE . "\n\n" . $this->buildPlatformLinesBelowHeader()
+            . ToolResultUntrustedSegments::wrap(static::PAGE_SOURCE, $pageHeaderLine . "\n\n" . $markdownContent) . $truncationNotice;
     }
 
     /**

@@ -15,6 +15,9 @@ use DDD\Infrastructure\Base\DateTime\Date;
  */
 class WebSearchMergedHit extends ValueObject
 {
+    /** The source of a hit's marked passage: the page's title, address and excerpts come from the engine and the site. */
+    public const string HIT_SOURCE = 'web search hit';
+
     public ?string $title = null;
 
     public ?string $url = null;
@@ -98,7 +101,8 @@ class WebSearchMergedHit extends ValueObject
                 $lines[] = '> ' . $excerptLine;
             }
         }
-        // the page's title and excerpts are written by the site — marked, so the screening reads them and only them
-        return ToolResultUntrustedSegments::wrap($url, implode("\n", $lines));
+        // the page's title, address and excerpts come from the engine and the site — marked under a fixed source, so the
+        // screening reads all of them and nothing foreign sits outside the marks
+        return ToolResultUntrustedSegments::wrap(static::HIT_SOURCE, implode("\n", $lines));
     }
 }

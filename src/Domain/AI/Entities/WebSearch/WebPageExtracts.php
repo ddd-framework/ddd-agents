@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\WebSearch;
 
+use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
@@ -17,6 +18,12 @@ use DDD\Domain\Base\Entities\ObjectSet;
 class WebPageExtracts extends ObjectSet
 {
     /** The order in which pages with facts are shown. */
+    /**
+     * The source of a marked page address in the lines below the readings ({@see buildLlmMarkdown()}): an address comes
+     * from the engine or a page's links, so each is marked; the reason a page was not readable is the platform's own.
+     */
+    public const string PAGE_ADDRESS_SOURCE = 'web page address';
+
     public const array STATUS_ORDER_OF_PAGES_WITH_FACTS = [
         WebPageExtract::STATUS_FOUND,
         WebPageExtract::STATUS_PARTIAL,
@@ -56,11 +63,11 @@ class WebPageExtracts extends ObjectSet
         $unreadablePages = [];
         foreach ($this->getElements() as $webPageExtract) {
             if ($webPageExtract->status === WebPageExtract::STATUS_NOT_ON_PAGE) {
-                $pagesWithoutTheAnswer[] = $webPageExtract->url;
+                $pagesWithoutTheAnswer[] = ToolResultUntrustedSegments::wrapSingleLine(static::PAGE_ADDRESS_SOURCE, (string)$webPageExtract->url);
                 continue;
             }
             if (!$webPageExtract->hasFacts()) {
-                $unreadablePages[] = $webPageExtract->url . ' (' . ($webPageExtract->failureReason ?? strtolower($webPageExtract->status)) . ')';
+                $unreadablePages[] = ToolResultUntrustedSegments::wrapSingleLine(static::PAGE_ADDRESS_SOURCE, (string)$webPageExtract->url) . ' (' . ($webPageExtract->failureReason ?? strtolower($webPageExtract->status)) . ')';
             }
         }
         if ($sourceNumber === 0) {

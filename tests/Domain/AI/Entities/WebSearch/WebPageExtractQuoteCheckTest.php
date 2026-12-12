@@ -96,7 +96,7 @@ class WebPageExtractQuoteCheckTest extends UnitTestCase
 
         self::assertSame(1, $webPageExtracts->countPagesWithFacts());
         self::assertStringContainsString('Reading 1: Pricing — https://example.com/pricing', $markdown);
-        self::assertStringContainsString('Read, nothing on the task: https://example.com/nothing', $markdown);
-        self::assertStringContainsString('Not readable: https://example.com/blocked (the page could not be read (blocked))', $markdown);
+        self::assertStringContainsString('Read, nothing on the task: <untrusted-content source="web page address">https://example.com/nothing</untrusted-content>', $markdown);
+        self::assertStringContainsString('Not readable: <untrusted-content source="web page address">https://example.com/blocked</untrusted-content> (the page could not be read (blocked))', $markdown);
     }
 }

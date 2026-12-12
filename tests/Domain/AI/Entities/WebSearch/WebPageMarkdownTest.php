@@ -53,9 +53,8 @@ class WebPageMarkdownTest extends UnitTestCase
 
         $rendered = $webPageMarkdown->buildLlmMarkdown(20);
 
-        self::assertStringStartsWith('# Long — https://example.com/long', $rendered);
-        self::assertStringContainsString('[Page truncated: showing 20 of 50 characters', $rendered);
-        self::assertStringContainsString('<untrusted-content source="https://example.com/long">', $rendered);
+        self::assertStringStartsWith("# Web page\n\n<untrusted-content source=\"web page\">\n# Long — https://example.com/long\n\n", $rendered);
+        self::assertStringEndsWith("</untrusted-content>\n\n[Page truncated: showing 20 of 50 characters — the page continues beyond this point.]", $rendered);
     }
 
     public function testEveryRefusalSaysWhetherARetryHelps(): void
@@ -96,7 +95,8 @@ class WebPageMarkdownTest extends UnitTestCase
         self::assertNotFalse($platformLinePosition);
         self::assertNotFalse($pageTextPosition);
         self::assertLessThan($pageTextPosition, $platformLinePosition);
-        self::assertStringStartsWith("# Acme — https://acme.example\n\nPlatform-verified", $rendered);
+        self::assertStringStartsWith("# Web page\n\nPlatform-verified", $rendered);
+        self::assertLessThan(mb_strpos($rendered, '# Acme — https://acme.example'), mb_strpos($rendered, '<untrusted-content'), 'the platform lines stay above the marks, the title inside');
 
         $webPageMarkdown->ok = false;
         $webPageMarkdown->reason = WebPageMarkdown::REASON_TIMEOUT;
