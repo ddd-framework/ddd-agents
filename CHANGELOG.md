@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- feat(web): `AgentSpaceChip` (`@mgamadeus/ddd-agents/chat`): where the agent works, as the chip in the composer's top
+  row with the list of the host's spaces (`AgentSpaceChoice`: `key`, `label`, `description`, `icon`), a check at the
+  chosen one and the host's switch note below. Props: `spaces`, `chosenSpaceKey` (null draws nothing), `onChoose`
+  (absent, or fewer than two spaces: the chip names the space and opens nothing), `ofConversation` (the heading "Space
+  of this conversation"), `hint`, `switchNote`, `isCompact`, `listSide` (`above` by default, `below`), `renderTooltip`,
+  `testId`. Keyboard: the open list takes the focus at the chosen space, a pick or Escape returns it to the chip. Roles
+  `--agents-space-chip-fill`, `--agents-space-chip-fill-hover`; four new text keys ("Space: %space%", "Space of the new
+  conversation", "Space of this conversation", "The agent works in this space for the whole conversation."). Generic
+  over the host's spaces; the start parameter and what a pick does to a running conversation stay the host's.
+- feat(web): `AgentModelPicker` takes `listSide` (`below` by default, `above` for the composer's bottom row).
+- docs(web): README › "Chat controls: placement": the one placement standard of the agent window (composer: space chip,
+  attach, context ring, model picker, voice / send; header: name, trace view, Details, gear; phone and floating
+  window).
+
 ## 2.5.0
 
 - feat(web): the agent composer bar, always open at the bottom of every page (`AgentComposerBar`,

@@ -41,6 +41,11 @@ export interface AgentModelPickerProps {
    * currency converts here.
    */
   formatPrice?: (priceInUsd: number, locale: string | undefined) => string;
+  /**
+   * Where the list opens: `below` the trigger (default, a window bar) or `above` it (the composer's bottom row, where
+   * the chat-controls standard places the picker).
+   */
+  listSide?: "above" | "below";
 }
 
 /** A list price in the owner's locale (`Intl.NumberFormat`, currency USD): whole dollars without decimals, else two or three. */
@@ -110,6 +115,7 @@ export const AgentModelPicker = (props: AgentModelPickerProps) => {
     triggerClassName,
     renderTooltip,
     formatPrice = formatAgentModelListPrice,
+    listSide = "below",
   } = props;
   const contextClient = useOptionalAgentsConversationClient();
   const client = props.client ?? contextClient;
@@ -219,7 +225,7 @@ export const AgentModelPicker = (props: AgentModelPickerProps) => {
     <div ref={anchorRef} className={classNames(styles.anchor, className)} data-testid="agent-model-picker">
       {renderTooltip ? renderTooltip(trigger, triggerLabel) : trigger}
       {isOpen ? (
-        <div className={styles.layer} data-testid="agent-model-picker-list">
+        <div className={classNames(styles.layer, listSide === "above" && styles.layerAboveEnd)} data-testid="agent-model-picker-list">
           <p className={styles.layerHeading}>
             {conversationId === null ? translateText("Model of the new conversation") : translateText("Model for the next answers")}
           </p>

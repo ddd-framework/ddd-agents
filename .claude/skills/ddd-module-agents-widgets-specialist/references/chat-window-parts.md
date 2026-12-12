@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the debug gate · model picker · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments · the files of the own message and the file viewer · the chat on a phone
+Contents: placement standard · the debug gate · model picker · space chip · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments · the files of the own message and the file viewer · the chat on a phone
 
 The parts around the chat that every host with an agent window needs and would otherwise build itself: the model
 picker, the context fill of the composer with its breakdown dialog, the side pane beside the chat, the panel at the
@@ -16,6 +16,15 @@ in `./chat` (the chat's look, for a host that embeds the chat in its own app) an
 `labels`) are shown as they come. Every icon has a prop or a slot; the defaults are package icon names. A trigger's
 tooltip is the native `title` unless the host passes `renderTooltip` (`AgentChatPartTooltipRenderer`: the trigger and
 its label in, the trigger wrapped in the host's tooltip out; the trigger then has no `title`).
+
+## Placement standard
+
+Where the parts sit in every host's window (web README › "Chat controls: placement"): the composer holds what goes
+with the next message — top row the space chip (`AgentSpaceChip`), bottom row left attach, right the context ring
+(Verbose only), the model picker (`listSide="above"`) and voice / send; the header holds how the window shows the
+conversation — the agent's name, the trace view (`TraceViewModeSwitch`, narrow: `TraceViewModeMenu`), Details, the
+settings gear. No gear and no trace switch in the composer. On a phone the trace view goes into the bar's icon menu or
+the gear's menu.
 
 ## The debug gate
 
@@ -45,6 +54,7 @@ const client = createAgentsHttpConversationClient({ baseUrl, hasSelectableModels
 | `onConversationModelChanged` | a change of the shown conversation was stored (`ConversationModelChange`) |
 | `icon`, `isCompact`, `className`, `triggerClassName` | the trigger's icon (default `model`), the icon alone for a narrow bar |
 | `renderTooltip` | the host's tooltip around the trigger (label "Model: …"); default the native `title` |
+| `listSide` | `below` (default, a window bar) or `above` (the composer's bottom row, the placement standard) |
 | `formatPrice` | `(priceInUsd, locale) => string` for the list prices; default `formatAgentModelListPrice` (`Intl.NumberFormat`, the owner's locale, currency USD — the entries carry US dollars); a host that shows another currency converts here |
 
 Data: the list is `getSelectableModels` (`AgentSelectableModelsTrait`, `GET …/selectable-models`); a change of a shown
@@ -73,6 +83,36 @@ after a park, read the stored pick. A host with a route of its own at the same p
 wins over the trait's: a method of the same name declared in the controller replaces the trait's, one of another name
 is registered first. A same-named method inherited from a parent controller does not win: the trait's replaces it
 (PHP), so declare it in the controller itself.
+
+## Space chip — `AgentSpaceChip`
+
+```tsx
+const spaces: AgentSpaceChoice[] = [
+  { key: "shared", label: t("Admin team"), description: t("Every internal admin sees the conversation"), icon: <UsersIcon /> },
+  { key: "personal", label: t("Personal"), description: t("Only you"), icon: <UserIcon /> },
+];
+<AgentChat inputTopSlot={<AgentSpaceChip spaces={spaces} chosenSpaceKey={spaceKey} onChoose={choose}
+  ofConversation={conversationId !== null} switchNote={note} />} … />
+```
+
+| Prop | What |
+|---|---|
+| `spaces` | the host's spaces in the list's order (`AgentSpaceChoice`: `key`, `label` and `description` shown as they come, `icon`) |
+| `chosenSpaceKey` | the space of the shown conversation or of the next start; null (still loading) or an unknown key draws nothing |
+| `onChoose` | the pick (a key); picking the chosen space again only closes the list. Absent, or fewer than two spaces: a plain chip, no list |
+| `ofConversation` | the chip of a conversation that exists: heading "Space of this conversation" instead of "Space of the new conversation"; what a pick does (move, or start a new conversation) is the host's |
+| `hint`, `switchNote` | a host line under the heading; the host's one-line note under the chip after a switch (null hides it) |
+| `isCompact`, `listSide`, `renderTooltip`, `className`, `triggerClassName`, `testId` | no padding (an input bar); the list `above` (default) or `below`; the host's tooltip (label "Space: …"); test ids `<testId>-trigger`, `-list`, `-option-<key>`, `-note`, default `agent-space-chip` |
+
+Keyboard: the chip is a disclosure button (`aria-expanded`, `aria-controls` on the list, a group labelled by its
+heading); the open list takes the focus at the chosen space, a pick or Escape gives it back to the chip; the switch
+note is a `status` line.
+
+Roles `--agents-space-chip-fill` / `--agents-space-chip-fill-hover` (default `--agents-bg-var`,
+`--agents-bg-hover-primary`). The package knows no space kind and no start parameter: the host maps a key to its start
+request (e.g. a query parameter of its start route) and to its switch of a running conversation. Text keys: "Space:
+%space%", "Space of the new conversation", "Space of this conversation", "The agent works in this space for the whole
+conversation." (`usedIn` `src/chat/parts/AgentSpaceChip.tsx`).
 
 ## Context fill — `useLatestContextFill`, `AgentContextFillRing`, `AgentChatContextDialog`, `AgentContextDialog`
 

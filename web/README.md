@@ -938,7 +938,8 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 
 | Part | Exports | Data |
 |---|---|---|
-| Model picker | `AgentModelPicker` | `getSelectableModels`, `changeConversationModel` (`hasModelChangeRoute`); full `displayName`s; list prices and the factor against the default from the application's entry fields |
+| Model picker | `AgentModelPicker` (`listSide`: `above` in the composer) | `getSelectableModels`, `changeConversationModel` (`hasModelChangeRoute`); full `displayName`s; list prices and the factor against the default from the application's entry fields |
+| Space chip | `AgentSpaceChip` (`AgentSpaceChipProps`, `AgentSpaceChoice`, `AgentSpaceChipListSide`) | the host's spaces (`key`, `label`, `description`, `icon`), the chosen key, `onChoose`, `ofConversation`, `hint`, `switchNote` |
 | Context fill | `useLatestContextFill`, `AgentContextFillRing`; `AgentChatContextDialog`, `AgentChatContextPanel` (the chat's look, no admin UI); `AgentContextDialog`, `AgentContextPanels` in `/admin` | `getMessageContextComposition` (DEBUG read; its `breakdown` feeds the chat's dialog), or any `AgentContextReads` as `api` |
 | Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneTabIdsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs` (`extraTabs`, `labels`), `AgentSidePaneBody` (`renderTab`, `canSeeAdminSettings`, `adminSettings`) | the conversation's trace loader; `renderContext` for the breakdown (`AgentChatContextPanel`) |
 | Admin settings (the side pane's `admin` tab) | `AgentAdminSettingsPane` (`models`, `hiddenSettings`, `extraSections`, `decisionLayer`, `refreshKey`); the store `useAgentAdminSettings`, `getAgentAdminSettings`, `updateAgentAdminSettings`, `resetAgentAdminSettings`, `normalizeAgentAdminSettings`, `agentAdminDriveOverridesOf`, `countAgentAdminActiveOverrides`, `DEFAULT_AGENT_ADMIN_SETTINGS`, `AGENT_ADMIN_SETTING_CHOICES`, `AGENT_ADMIN_SETTINGS_STORAGE_KEY` | localStorage of the browser; `getConversationMetadata` (decision layer), `getSelectableModels` or the host's `models` |
@@ -962,6 +963,54 @@ tooltip (`renderTooltip`), the model picker the host's price format (`formatPric
 
 The binding of each part, its props and the server route: skill `ddd-module-agents-widgets-specialist`, reference
 `chat-window-parts.md`.
+
+### Chat controls: placement
+
+One standard for every host's agent window. Rule: **the composer holds what goes with the next message; the header
+holds how the window shows the conversation.** Each host keeps its own look (colours, pills); only the place and the
+order are the standard.
+
+**Composer**
+- Top row: the space chip `AgentSpaceChip` (with its list only when the account can choose between more than one
+  space), then the record chip of the conversation where the host has one; the switch note (`switchNote`) below it.
+- The text field.
+- Bottom row, left (`inputActionsSlotStart`): attach (`ComposerAttachButton`).
+- Bottom row, right (`inputActionsSlot`), in this order: the context ring (`AgentContextFillRing` or `ContextRing`, only
+  in Verbose), the model picker `AgentModelPicker` as a compact chip (`listSide="above"`; it draws nothing with fewer
+  than two models), then voice / send (the chat's own).
+- No settings gear and no trace view switch in the composer.
+
+Why: the model is picked per send (`sendModelSource`) and is seen where the owner sends; the ring sits beside it
+because its fill is measured against that model's context window.
+
+**Header (the window bar)**
+- Left: close, minimise or enlarge, history, new conversation.
+- Right, in this order: the agent's name with its avatar (and a short subtitle where the host has one); the trace view
+  Short / Normal / Verbose (`TraceViewModeSwitch`; in a narrow bar `TraceViewModeMenu`); the Details / side pane
+  toggle; the settings gear.
+
+Why: the trace view changes how the whole conversation is drawn, not the next message; in the composer it crowds the
+send row.
+
+**Phone:** the composer is the same. The header keeps the avatar, Details and the gear; the trace view sits in the
+bar's icon menu (`TraceViewModeMenu`) or in the gear's menu. **A floating compact window:** the composer is the same,
+the trace view is the icon menu in the bar.
+
+```tsx
+<AgentChat
+  inputTopSlot={<AgentSpaceChip spaces={spaces} chosenSpaceKey={spaceKey} onChoose={chooseSpace} ofConversation={conversationId !== null} switchNote={note} />}
+  inputActionsSlotStart={<ComposerAttachButton onFiles={upload} />}
+  inputActionsSlot={<>{isVerbose ? ring : null}<AgentModelPicker conversationId={id} newConversationModelName={pick} onNewConversationModelChange={setPick} listSide="above" /></>}
+/>
+```
+
+`AgentSpaceChip` knows no space kind: the host passes its spaces (e.g. a shared admin space "Admin team" as the
+default and the account's personal space), keeps the start parameter and decides what a pick does to a conversation
+that exists (move it, or start a new one in the picked space; never widen a conversation's audience) and says so in
+`switchNote`. Its list opens above the chip (`listSide`); test ids `<testId>-trigger`, `-list`, `-option-<key>`,
+`-note` (default `agent-space-chip`). Roles: `--agents-space-chip-fill`, `--agents-space-chip-fill-hover` (default
+`--agents-bg-var`, `--agents-bg-hover-primary`). Texts: "Space: %space%", "Space of the new conversation", "Space of
+this conversation", "The agent works in this space for the whole conversation." (`i18n-keys.json`).
 
 ## The agent's admin views (`/admin`)
 
@@ -1677,6 +1726,7 @@ other peers as in 2.4):
   | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
   | `--agents-file-viewer-layer` | the stacking level (`z-index`) of the file viewer, above the host's own windows | 1100 (above the sheets' 1000) |
   | `--agents-composer-tiles-padding`, `--agents-composer-tiles-gap` | the room of the composer's file tiles (`AttachedFilesComposerTiles`; the list carries `data-slot="attached-files-composer-tiles"`, `ATTACHED_FILES_COMPOSER_TILES_SLOT`): the list's padding and the gap between tiles | 8 px 8 px 0 (`0.5rem 0.5rem 0`); 10 px |
+  | `--agents-space-chip-fill`, `--agents-space-chip-fill-hover` | the space chip in the composer's top row (`AgentSpaceChip`): its fill and the button's hover fill | `--agents-bg-var`; `--agents-bg-hover-primary` |
   | `--agents-gallery-tile-edge` | the 1 px edge of an `ImageGallery` tile (each tile carries `data-slot="image-gallery-tile"`, `IMAGE_GALLERY_TILE_SLOT`); `transparent` drops the line and keeps the tile's size; the selected tile keeps its CTA edge and ring | `--agents-brd-gl` |
   | `--agents-proposal-eyebrow-color` | the line above a widget in which the agent proposes a step ("%agentName% suggests", `AgentProposalEyebrow`; today `ExtendConnectionPermission`, both forms; hidden by `AgentsEnvironment.showsProposalEyebrow: false`), shared by every such widget | the muted text colour `--agents-fg-light` |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |

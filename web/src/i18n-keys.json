@@ -23673,6 +23673,35 @@
       ]
     },
     {
+      "key": "Space of the new conversation",
+      "defaultText": "Space of the new conversation",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSpaceChip.tsx"
+      ]
+    },
+    {
+      "key": "Space of this conversation",
+      "defaultText": "Space of this conversation",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSpaceChip.tsx"
+      ]
+    },
+    {
+      "key": "Space: %space%",
+      "defaultText": "Space: %space%",
+      "placeholders": [
+        "space"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSpaceChip.tsx"
+      ]
+    },
+    {
       "key": "Spaces",
       "defaultText": "Spaces",
       "placeholders": [],
@@ -25031,6 +25060,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "The agent works in this space for the whole conversation.",
+      "defaultText": "The agent works in this space for the whole conversation.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSpaceChip.tsx"
       ]
     },
     {

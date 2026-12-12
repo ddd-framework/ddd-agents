@@ -88,6 +88,11 @@
   left: 0;
 }
 
+.layerAboveEnd {
+  top: auto;
+  bottom: calc(100% + #{px(6)});
+}
+
 .layerStart {
   right: auto;
   left: 0;
@@ -172,6 +177,86 @@
 .error {
   margin: 0 px(8) px(4);
   color: var(--agents-danger-900);
+  font-size: px(12);
+}
+
+// ── Space chip (`AgentSpaceChip`): where the agent works, in the composer's top row ─────────────────────────────────
+
+.spaceChipBox {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: px(4) px(4) 0;
+}
+
+.spaceChipBoxCompact {
+  padding: 0;
+}
+
+.spaceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: px(6);
+  min-width: 0;
+  max-width: 100%;
+  height: px(28);
+  padding: 0 px(10);
+  border-radius: 999px;
+  background: var(--agents-space-chip-fill, var(--agents-bg-var));
+  color: var(--agents-fg);
+  font-size: px(12);
+}
+
+.spaceChipButton {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  align-items: center;
+  gap: px(6);
+  height: px(28);
+  padding: 0 px(6) 0 px(10);
+  border-radius: 999px;
+  background: var(--agents-space-chip-fill, var(--agents-bg-var));
+  color: var(--agents-fg);
+  font-size: px(12);
+
+  &:hover {
+    background: var(--agents-space-chip-fill-hover, var(--agents-bg-hover-primary));
+  }
+}
+
+.spaceChipIcon,
+.spaceChipOptionIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--agents-fg-light);
+
+  svg {
+    width: px(14);
+    height: px(14);
+  }
+}
+
+.spaceChipOptionIcon {
+  margin-top: px(2);
+}
+
+.spaceChipLabel {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spaceChipHint {
+  padding: 0 px(8) px(6);
+}
+
+.spaceChipNote {
+  margin: 0;
+  padding: px(4) px(8) 0;
+  color: var(--agents-fg-light);
   font-size: px(12);
 }
 

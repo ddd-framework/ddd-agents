@@ -187,6 +187,12 @@ export { formatElapsedClock, isStepStillRunning, type ActivityTickerLine } from 
 // look is `AgentChatContextDialog` / `AgentChatContextPanel` (reads: the conversation client, or any
 // `AgentContextReads`); `./admin` keeps `AgentContextDialog` / `AgentContextPanels` for admin hosts.
 export { AgentModelPicker, formatAgentModelListPrice, type AgentModelPickerProps } from "../chat/parts/AgentModelPicker";
+export {
+  AgentSpaceChip,
+  type AgentSpaceChipListSide,
+  type AgentSpaceChipProps,
+  type AgentSpaceChoice,
+} from "../chat/parts/AgentSpaceChip";
 export type { AgentChatPartTooltipRenderer } from "../chat/parts/chat-part-tooltip";
 export { canSeeAgentDebugPartsOfPolicy, resolveCanSeeAgentDebugParts } from "../chat/parts/agent-debug-parts";
 export { contextFillOfComposition, useLatestContextFill, type LatestContextFill } from "../chat/parts/use-latest-context-fill";
