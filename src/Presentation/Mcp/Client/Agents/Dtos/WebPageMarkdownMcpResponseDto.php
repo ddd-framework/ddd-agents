@@ -125,7 +125,7 @@ class WebPageMarkdownMcpResponseDto extends RestResponseDto implements LlmMarkdo
             $renderedPages = [];
             foreach ($pages as $position => $page) {
                 $renderedPages[] = '## Page ' . ($position + 1) . ' of ' . $pageCount . "\n"
-                    . (($page->ok ?? false) ? $page->buildLlmMarkdown($charsPerPage) : ('Page ' . WebPageMarkdown::buildMarkedAddress((string)($page->url ?? '?')) . ' — NOT read (' . strtolower(str_replace('_', ' ', (string)($page->reason ?? 'unreadable'))) . ').'));
+                    . (($page->ok ?? false) ? $page->buildLlmMarkdown($charsPerPage) : ('Page ' . (trim((string)($page->url ?? '')) !== '' ? WebPageMarkdown::buildMarkedAddress((string)$page->url) . ' ' : '') . '— NOT read (' . strtolower(str_replace('_', ' ', (string)($page->reason ?? 'unreadable'))) . ').'));
             }
             return implode("\n\n", $renderedPages);
         }

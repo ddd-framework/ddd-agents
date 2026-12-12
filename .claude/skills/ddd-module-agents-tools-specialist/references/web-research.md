@@ -110,7 +110,9 @@ it to the model. Answers `{data: {page: {url, ok, title, markdown, reason, final
 answers `pages` (`FetchedWebPages`). Only a page without any text is NO_CONTENT; a short page is delivered as it is
 (the client tells an interstitial from it). Stable outcomes are cached in APCu for `cacheTtlSeconds`. The client keeps
 `finalUrl` (`WebPageMarkdown::$finalUrl`): a page whose redirects led to another page names the address it was read
-from inside the marks (`WebPageMarkdown::findRedirectTargetUrl()`).
+from inside the marks (`WebPageMarkdown::findRedirectTargetUrl()`). A reading of the extraction does the same
+(`WebPageExtract::applyTitleAndReadAddressOfPage()`, `WebPageExtract::$readFromUrl`): its `Reading n` line, the host
+in the label of its facts and the extractor's `READ FROM:` line name the page the text came from.
 
 Search route (`PerplexityWebSearchService`): the client's body (`query`, `max_results`, `max_tokens_per_page`,
 `search_type`, `country`, `search_recency_filter`, `search_domain_filter`, `search_language_filter`) or `queries` (a

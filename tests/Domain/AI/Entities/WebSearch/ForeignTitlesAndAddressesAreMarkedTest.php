@@ -102,6 +102,12 @@ class ForeignTitlesAndAddressesAreMarkedTest extends UnitTestCase
         $platformNote = (string)$webPageMarkdownMcpResponseDto->buildPlatformNoteForModel();
 
         self::assertStringContainsString('(read from <untrusted-content source="' . WebPageMarkdown::ADDRESS_SOURCE . '">https://other.example/landing</untrusted-content>)', $platformNote);
+        $pageWithoutAddress = WebPageMarkdown::fromRefusedUrl('', WebPageMarkdown::REASON_FETCH_FAILED);
+        $pageWithoutAddressList = WebPageMarkdowns::newInstance();
+        $pageWithoutAddressList->add($pageWithoutAddress);
+        $notReadLine = WebPageMarkdownMcpResponseDto::ofPages($pageWithoutAddressList)->toLlmMarkdown();
+        self::assertStringContainsString('Page — NOT read (', $notReadLine, 'without an address no placeholder is marked');
+        self::assertFalse(ToolResultUntrustedSegments::containsMarkedSegment($notReadLine));
         $this->assertForeignTextIsOnlyInsideTheMarks($platformNote);
         $this->assertForeignTextIsOnlyInsideTheMarks($webPageMarkdownMcpResponseDto->toLlmMarkdown());
     }

@@ -51,6 +51,13 @@ class WebPageExtract extends ValueObject
 
     public ?string $title = null;
 
+    /**
+     * The address the page text was read from when the page's redirects led to another page than {@see $url}
+     * ({@see WebPageMarkdown::findRedirectTargetUrl()}); null without a redirect. The reading and the label of its facts
+     * name this address: the text is that page's.
+     */
+    public ?string $readFromUrl = null;
+
     /** One of the STATUS_* constants. */
     public string $status = self::STATUS_UNREADABLE;
 
@@ -88,6 +95,16 @@ class WebPageExtract extends ValueObject
         $webPageExtract->status = self::STATUS_UNREADABLE;
         $webPageExtract->failureReason = $failureReason;
         return $webPageExtract;
+    }
+
+    /**
+     * Takes the title of the read page and, when its text is read (`$pageTextIsRead`) and its redirects led to another
+     * page, the address it was read from ({@see $readFromUrl}): the text of a page behind a redirect is that page's.
+     */
+    public function applyTitleAndReadAddressOfPage(WebPageMarkdown $webPageMarkdown, bool $pageTextIsRead): void
+    {
+        $this->title = $webPageMarkdown->title;
+        $this->readFromUrl = $pageTextIsRead ? $webPageMarkdown->findRedirectTargetUrl() : null;
     }
 
     /**
@@ -188,10 +205,13 @@ class WebPageExtract extends ValueObject
         return ($this->facts?->count() ?? 0) > 0;
     }
 
-    /** The source tag of this page's facts: its host without `www.` and the reading's number (`example.com, Reading 2`). */
+    /**
+     * The source tag of this page's facts: the host without `www.` of the address the text was read from
+     * ({@see $readFromUrl}, else {@see $url}) and the reading's number (`example.com, Reading 2`).
+     */
     public function buildSourceLabel(int $sourceNumber): string
     {
-        $host = strtolower((string)(parse_url((string)$this->url, PHP_URL_HOST) ?: ''));
+        $host = strtolower((string)(parse_url((string)($this->readFromUrl ?? $this->url), PHP_URL_HOST) ?: ''));
         $host = (string)preg_replace('/^www\./', '', $host);
         return ($host !== '' ? $host . ', ' : '') . 'Reading ' . $sourceNumber;
     }
@@ -203,7 +223,8 @@ class WebPageExtract extends ValueObject
     public function buildLlmMarkdownBlock(int $sourceNumber, int $charCap): string
     {
         $title = trim((string)($this->title ?? ''));
-        $lines = ['Reading ' . $sourceNumber . ': ' . ($title !== '' ? $title . ' — ' : '') . $this->url];
+        $lines = ['Reading ' . $sourceNumber . ': ' . ($title !== '' ? $title . ' — ' : '') . $this->url
+            . ($this->readFromUrl !== null ? ' (read from ' . $this->readFromUrl . ', the address redirected there)' : '')];
         $statusFacts = [$this->status === self::STATUS_SNIPPET_ONLY
             ? ($this->failureReason !== null ? $this->failureReason . ', ' : 'the page could not be read, ') . 'read from the search excerpts'
             : strtolower(str_replace('_', ' ', $this->status))];

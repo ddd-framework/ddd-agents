@@ -110,6 +110,7 @@ class ArgusWebPageExtract extends WebPageExtract
     {
         $userContent = 'EXTRACTION TASK:' . "\n" . trim($this->extractionTask) . "\n\n"
             . 'SOURCE: ' . $this->url . "\n"
+            . ($this->readFromUrl !== null ? 'READ FROM: ' . $this->readFromUrl . " (the address redirected there; the page text is this page's)\n" : '')
             . 'TITLE: ' . trim((string)($this->title ?? '')) . "\n";
         if ($this->snippets !== []) {
             $userContent .= "\nSEARCH EXCERPTS OF THIS SOURCE:\n" . implode("\n---\n", $this->snippets) . "\n";

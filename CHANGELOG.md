@@ -20,7 +20,9 @@
   `AI.webSearch.routes.search.maxTokensPerPageCeiling` (4096). The page route delivers a short page instead of caching
   it as NO_CONTENT; only a page without text is NO_CONTENT. `guzzlehttp/guzzle` is a direct requirement (`^7.5`, as
   Core). The client keeps the route's `finalUrl` (`WebPageMarkdown::$finalUrl`): a page read behind a redirect to
-  another page names that address inside the marks (`findRedirectTargetUrl()`). Host step: none.
+  another page names that address inside the marks (`findRedirectTargetUrl()`); so does a reading of the extraction
+  (`WebPageExtract::applyTitleAndReadAddressOfPage()`, `WebPageExtract::$readFromUrl`: its `Reading n` line, the host
+  in its facts' label and the extractor's `READ FROM:` line). Host step: none.
 - fix(web-search): a page's title and address no longer reach the model outside the untrusted marks. A page reading
   starts with the platform's own `# Web page` line (`WebPageMarkdown::READING_HEADER_LINE`) and its platform lines; the
   `# title — url` line now opens the marked passage (`WebPageMarkdown::PAGE_SOURCE`). The marks of a search hit and of
@@ -31,7 +33,8 @@
 - fix(web-search): every line of the platform that names a page's address marks it
   (`WebPageMarkdown::buildMarkedAddress()`, `WebPageMarkdown::ADDRESS_SOURCE`): the failure explanations, the list of
   pages to cite and the NOT-read lines of a batch read, and the correction notes of `WebPageUrlCorrection` — such an
-  address may come from a search result or a page's links. The paging rule of the system prompt and the tool template
+  address may come from a search result or a page's links; a page without an address names none (no placeholder is
+  marked). The paging rule of the system prompt and the tool template
   name the window as the admin lists do (`689 rows in all. Rows 26–50 shown`). Host step: none; a host test that pins
   a failure sentence with a bare address updates it.
 - fix(admin-tools): the window line of the admin agent's lists no longer reads as an instruction to page on. It leads

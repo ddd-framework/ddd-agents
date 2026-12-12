@@ -302,7 +302,7 @@ class AIWebSearchService extends Service
             }
             $argusWebPageExtract = ArgusWebPageExtract::newInstance();
             $argusWebPageExtract->url = $url;
-            $argusWebPageExtract->title = $webPageMarkdown->title;
+            $argusWebPageExtract->applyTitleAndReadAddressOfPage($webPageMarkdown, $pageText !== '');
             $argusWebPageExtract->extractionTask = trim($extractionTask);
             $argusWebPageExtract->pageText = $pageText !== '' ? mb_substr($pageText, 0, $pageCharCap) : null;
             $argusWebPageExtract->snippets = $snippets;

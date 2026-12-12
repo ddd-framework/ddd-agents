@@ -357,7 +357,9 @@ class AgentWebSearchMCPPackage extends MCPPackage
             if ($readWebPageMarkdowns->count() === 0) {
                 $failureExplanations = [];
                 foreach ($webPageMarkdowns->getElements() as $webPageMarkdown) {
-                    $failureExplanations[] = WebPageMarkdown::buildMarkedAddress((string)($webPageMarkdown->url ?? '?')) . ': ' . $webPageMarkdown->buildFailureExplanationForAgent();
+                    $failedPageUrl = trim((string)($webPageMarkdown->url ?? ''));
+                    // without an address the explanation stands alone: no placeholder is marked as an address
+                    $failureExplanations[] = ($failedPageUrl !== '' ? WebPageMarkdown::buildMarkedAddress($failedPageUrl) . ': ' : '') . $webPageMarkdown->buildFailureExplanationForAgent();
                     $unlistedFailedUrlNote = $webPageUrlCorrection->buildUnlistedFailedUrlNote($webPageMarkdown);
                     if ($unlistedFailedUrlNote !== null) {
                         $failureExplanations[] = $unlistedFailedUrlNote;
