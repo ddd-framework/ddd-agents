@@ -122,7 +122,8 @@ the table check are cached, keyed by the database scope (60 s; a missing table i
   sub-conversations included), `AIConversationsService::countVisibleToCustomerByAgentSpaceKind()` and
   `AIConversationsService::countVisibleToCustomerByAgentSpace()` (`AgentSpaceConversationCounts` of
   `AgentSpaceConversationCount`: `agentSpaceId` — null for account level —, `agentSpaceKey`, `kind`, `count`).
-  The web side: `useConversationHistory()` and `listConversationsPage` (web README).
+  The web side: `useConversationHistory()` (the filter, the counts, "show older" with `loadOlder()` / `hasOlder`),
+  `useConversationsSearch(enabled, { agentSpaceKey, agentSpaceKind })` and `listConversationsPage` (web README).
 
 ## Work checks (fresh at execution, fail closed)
 

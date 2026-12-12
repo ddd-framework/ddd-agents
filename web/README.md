@@ -391,6 +391,11 @@ of the host reads a picture with `useFilePictureUrl(reference, variant, { agentS
 `useFilePreviewAgentSpaceKey()` (all `/widgets`). A source whose route needs the agent space rejects when
 `context.agentSpaceKey` is absent (the tile shows the read as failed) instead of building a URL without it.
 
+An `ImageGallery` shows at most `IMAGE_GALLERY_MAX_FILES` (12) pictures when the owner picks (`selection` `one` /
+`many`, tiles A–L) and at most `IMAGE_GALLERY_MAX_FILES_WITHOUT_SELECTION` (36) when it is only looked at (`selection`
+`none`, the tiles after the twelfth numbered 13, 14, …) — the backend's
+`ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION`; a file beyond the maximum is left out (both `/widgets`).
+
 ### The files of the own message and the file viewer
 
 Every picture of the package opens in one viewer, `FileViewer` (`/widgets`): over the whole page on a dark veil, never

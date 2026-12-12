@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+Behaviour changes for hosts (no code change needed, but what the owner sees and what runs at once differ):
+(1) eval-run conversations (`runSettings.evalRun`) are left out of the conversations list, its counts and the history
+search by default — a host that shows them passes `includeEvalRunConversations=true`; (2)
+`AI.concurrency.maxConcurrentSubAgents` now counts only the sub-agents with a model: the model-less tool runs (the items
+of `generateImageSet`, a `delegate` tool run, background operations) have their own pool `maxConcurrentToolRuns`
+(default 12), so a tree can run up to both caps at once — a host that lowered `maxConcurrentSubAgents` to throttle
+picture waves sets `maxConcurrentToolRuns` instead; (3) a `generateImageSet` wave wakes the model once, at its last
+picture's end (no interim reply per picture; an eval case that expected one wake per picture changes) —
+`AI.agentImageGeneration.wakesModelPerPictureOfSet` true restores one wake per picture; (4) the turn-end card lists at
+most 8 files and leaves out pictures an `ImageGallery` of the turn showed; (5) the Anthropic cache lifetime of a turn is
+the one its first call chose (one hour only when that call offers `delegate`). Code steps: a host subclass that
+overrides `AIConversationsService::recordInboundMessageActivity()` adds the parameter `$startsATurn`; a host tool
+carrying both `#[MCPToolParallelSafe]` and `#[MCPToolNotParallelSafe]` drops one; the host's text export translates the
+collected pause report keys. No schema step.
+
 - fix(search): **the search over all conversations answers the same conversations on every call, up to its limit.**
   Two causes: the rerank model's verdict differs call by call (and it prunes), and its window of 40 candidates was
   filled by one long chat repeating the word, so 3 conversations came back for a limit of 10. Now equal distances,
