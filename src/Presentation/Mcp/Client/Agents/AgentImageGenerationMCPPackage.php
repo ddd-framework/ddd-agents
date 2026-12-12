@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Entities\Files\AgentStoredFile;
 use DDD\Domain\AI\Entities\Files\Images\AgentGeneratedImageFiles;
+use DDD\Domain\AI\Entities\Files\Images\AgentImageGenerationSettings;
 use DDD\Domain\AI\Entities\Files\Images\AgentImageSetItem;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationRequest;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageModelOffer;
@@ -183,8 +184,8 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
      * Generates a SET of different pictures that belong together (flashcards, one picture per slide or page, icons of a
      * menu) in ONE call: the shared description (style, colours, light, background) ONCE, then one short item per
      * picture (`label` and only what THAT picture shows). The pictures are made side by side (a few at a time), a
-     * failed one is tried once more, and the owner sees all of them in ONE gallery once the last one ended; each end
-     * arrives as a one-line notification with the picture's reference. After this call end the step (never poll, never
+     * failed one is tried once more, and the owner sees all of them in ONE gallery once the last one ended; you are woken
+     * ONCE, when the whole set ended. After this call end the step (never poll, never
      * wake_me); build the document while they run. Costs one image per item.
      *
      * @example {"sharedDescription": "Children's flashcard, flat watercolour, soft pastel background, the animal centred, no text", "items": [{"label": "lion", "prompt": "a lion cub sitting"}, {"label": "zebra", "prompt": "a zebra foal grazing"}], "size": "portrait"}
@@ -211,11 +212,33 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         if ($costRefusal !== null) {
             throw new BadRequestException($costRefusal);
         }
+        $wakesModelPerPicture = AgentImageGenerationSettings::fromConfig()->wakesModelPerPictureOfSet;
         $mcpToolResponse = MCPToolResponse::success(
-            sprintf('%d pictures started side by side; the owner sees them in one gallery once the last one ended. End this step now: each end arrives as a notification.', $pictureCount),
-            ['delegationTasks' => $delegationTasks]
+            sprintf(
+                '%d pictures started side by side; the owner sees them in one gallery once the last one ended. End this step now: %s',
+                $pictureCount,
+                $wakesModelPerPicture ? 'each end arrives as a notification.' : 'you are woken once, when the whole set ended.'
+            ),
+            static::buildImageSetStructuredContent($delegationTasks, $wakesModelPerPicture)
         );
         return $mcpToolResponse;
+    }
+
+    /**
+     * The structured content of a started picture set: its tool runs (`delegationTasks`) and, unless every picture's end
+     * is to wake the model ({@see AgentImageGenerationSettings::$wakesModelPerPictureOfSet}), one wake when the whole set
+     * ended (`delegationResumesParentOnlyWhenAllEnded`).
+     *
+     * @param array<int, array<string, mixed>> $delegationTasks
+     * @return array<string, mixed>
+     */
+    public static function buildImageSetStructuredContent(array $delegationTasks, bool $wakesModelPerPicture): array
+    {
+        $structuredContent = ['delegationTasks' => $delegationTasks];
+        if (!$wakesModelPerPicture) {
+            $structuredContent['delegationResumesParentOnlyWhenAllEnded'] = true;
+        }
+        return $structuredContent;
     }
 
     /**

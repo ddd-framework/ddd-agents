@@ -257,7 +257,15 @@ The text: status line, the verdict cut at `DelegationRunEndNotification::VERDICT
 `check_delegations`, "Still running: …" naming at most `DelegationRunEndNotification::STILL_RUNNING_NAMED_MAX` other
 sub-agents, and the request's next step on its last run end. A failed tool run reads "FAILED: <tool> — … Nothing was
 saved by it.". A record that notifies without resuming, or a run that ended `superseded`, writes the WITHOUT_RESUME
-source.
+source. So does an end of a request that resumes only when all its runs ended (the tool-result key
+`delegationResumesParentOnlyWhenAllEnded`, `AgentDelegationRequestFromToolResult::$resumesParentOnlyWhenAllEnded`,
+`AgentSubAgentRequest::$resumesParentOnlyWhenRequestEnded`, `DelegationSubAgentRecord::$resumesParentOnlyWhenRequestEnded`)
+while another run of the request is unfinished (`DelegationSubAgentRecord::hasUnfinishedSiblingOfRequest()`): only the
+last end resumes, and the turn it opens reads every end of the request at once. A picture set asks for it
+(`AgentImageGenerationMCPPackage::buildImageSetStructuredContent()`), so a 2-picture set wakes the model once, not once
+per picture with an interim reply in between; `AI.agentImageGeneration.wakesModelPerPictureOfSet` (default false,
+`AgentImageGenerationSettings::$wakesModelPerPictureOfSet`) restores one wake per picture. The runs' progress stays on
+their records (the chat's sub-agent view, `check_delegations`).
 The sub-agent is told that length: `SubAgentDirective.md` names it through `{%VERDICT_MAX_LENGTH%}` and `{%VERDICT_MAX_WORDS%}` (a
 eighth of it), filled from the constant (`AIConversation::findSubAgentDirectiveText()`), so a result fits and the parent needs no `check_delegations`
 read. A host's own copy of the directive keeps the placeholder or writes the number itself.
@@ -327,7 +335,7 @@ of one `generateImages` tool run per item (`AgentImageGenerationMCPPackage::buil
 shared description + the item's text; `AgentImageGenerationMCPPackage::IMAGE_SET_MIN_ITEMS` to
 `AgentImageGenerationMCPPackage::IMAGE_SET_MAX_ITEMS`, `AgentImageGenerationMCPPackage::IMAGE_SET_SHARED_DESCRIPTION_MAX_LENGTH`,
 `AgentImageGenerationMCPPackage::IMAGE_SET_ITEM_PROMPT_MAX_LENGTH`). The wave above does the rest: the
-sub-agent cap (`maxConcurrentSubAgents`), one notification per end, the one gallery. The model's row holds the shared
+tool-run cap (`maxConcurrentToolRuns`), one model wake when the whole set ended, the one gallery. The model's row holds the shared
 text once and short items. A sub-agent is refused (one level of delegation). Before the wave starts the whole set is
 priced against what the turn has left (`AgentImageGenerationMCPPackage::findRefusalOfImageSetCost()`: pictures × the
 estimated price of one, against `AIConversationTurnBudget::findCostCapOfWorkingTurn()` minus the turn's spend): a set

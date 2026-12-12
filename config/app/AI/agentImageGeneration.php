@@ -18,4 +18,7 @@ return [
     'scanWaitSeconds' => 30,
     // the longest edge an input picture (a reference, the image to change, a mask) is sent with (at most 2048)
     'inputMaxEdgePixels' => 2048,
+    // false: a `generateImageSet` wave wakes the model ONCE, when its last picture run ended (the runs' progress stays
+    // in the chat's sub-agent view); true: every picture run's end wakes it, as a `delegate` wave does
+    'wakesModelPerPictureOfSet' => false,
 ];

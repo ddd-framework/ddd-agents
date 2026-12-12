@@ -27,6 +27,8 @@ use DDD\Domain\Base\Entities\ValueObject;
  *   request too (one record each);
  * - `delegationNotifiesParentWithoutResuming` — the sub-agents' run ends ride the parent's next genuine turn instead of
  *   resuming it (platform work the tool decided);
+ * - `delegationResumesParentOnlyWhenAllEnded` — only the LAST run end of the request resumes the parent; the earlier
+ *   ones wait for it (a set of tool runs that is one piece of work: the pictures of `generateImageSet`);
  * - `delegationMaxStepsPerTurn` / `delegationModelName` — the agent tasks' child profile.
  * Pure parse; the spawn decides what to do with it.
  *
@@ -57,6 +59,9 @@ class AgentDelegationRequestFromToolResult extends ValueObject
 
     /** The run ends of these sub-agents do not resume the parent (platform work); never set by the model. */
     public bool $notifiesParentWithoutResuming = false;
+
+    /** Only the last run end of the request resumes the parent; never set by the model. */
+    public bool $resumesParentOnlyWhenAllEnded = false;
 
     /** @param array<string, mixed>|null $structuredContent null = the result carried no structured content (nothing declared) */
     public static function fromStructuredContent(?array $structuredContent, int $ownConversationId): static
@@ -99,6 +104,7 @@ class AgentDelegationRequestFromToolResult extends ValueObject
         $declaredChildModelName = $structuredContent['delegationModelName'] ?? null;
         $request->childModelName = is_string($declaredChildModelName) && trim($declaredChildModelName) !== '' ? trim($declaredChildModelName) : null;
         $request->notifiesParentWithoutResuming = ($structuredContent['delegationNotifiesParentWithoutResuming'] ?? false) === true;
+        $request->resumesParentOnlyWhenAllEnded = ($structuredContent['delegationResumesParentOnlyWhenAllEnded'] ?? false) === true;
         return $request;
     }
 

@@ -87,7 +87,8 @@ setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`
 `AI.agentImageGeneration`, read per key. `AgentImageGenerationSettings::fromConfig()`: `enabled` (true), `folderName` (default `AI images`, the
 `DEFAULT_FOLDER_NAME`; one name for every language — a host sets its own in its `config/app/AI/agentImageGeneration.php`),
 `scanWaitSeconds` (30, at most 60: how long a write waits for the drive's malware scan), `inputMaxEdgePixels` (2048,
-256–2048).
+256–2048), `wakesModelPerPictureOfSet` (false: a `generateImageSet` wave wakes the model once, when its last picture
+ended; true: once per picture, `AgentImageGenerationSettings::$wakesModelPerPictureOfSet`).
 
 ## The file sink port
 

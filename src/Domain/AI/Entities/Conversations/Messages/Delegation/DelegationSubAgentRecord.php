@@ -91,6 +91,12 @@ class DelegationSubAgentRecord extends ValueObject
     /** The run ends are told to the parent without resuming it. */
     public bool $notifiesParentWithoutResuming = false;
 
+    /**
+     * Only the last run end of the request ({@see $requestedByToolCallId}) resumes the parent: an end while another
+     * sub-agent of the request still runs waits for it ({@see hasUnfinishedSiblingOfRequest()}).
+     */
+    public bool $resumesParentOnlyWhenRequestEnded = false;
+
     /** The run the sub-agent is on. */
     public int $currentRunNumber = 1;
 
@@ -167,6 +173,7 @@ class DelegationSubAgentRecord extends ValueObject
         $delegationSubAgentRecord->nextStepWhenAllSubAgentsOfRequestEnded = is_string($storedRecord['nextStepWhenAllSubAgentsOfRequestEnded'] ?? null)
             ? $storedRecord['nextStepWhenAllSubAgentsOfRequestEnded'] : null;
         $delegationSubAgentRecord->notifiesParentWithoutResuming = ($storedRecord['notifiesParentWithoutResuming'] ?? false) === true;
+        $delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded = ($storedRecord['resumesParentOnlyWhenRequestEnded'] ?? false) === true;
         $delegationSubAgentRecord->currentRunNumber = is_numeric($storedRecord['currentRunNumber'] ?? null) ? (int)$storedRecord['currentRunNumber'] : 1;
         $delegationSubAgentRecord->runs = DelegationSubAgentRuns::fromStoredArray(is_array($storedRecord['runs'] ?? null) ? $storedRecord['runs'] : []);
         return $delegationSubAgentRecord;
@@ -186,6 +193,8 @@ class DelegationSubAgentRecord extends ValueObject
             'requestedByToolName' => $this->requestedByToolName,
             'nextStepWhenAllSubAgentsOfRequestEnded' => $this->nextStepWhenAllSubAgentsOfRequestEnded,
             'notifiesParentWithoutResuming' => $this->notifiesParentWithoutResuming,
+            // stored only when set: the records written before it read false
+            'resumesParentOnlyWhenRequestEnded' => $this->resumesParentOnlyWhenRequestEnded ? true : null,
             'currentRunNumber' => $this->currentRunNumber,
             'runs' => $this->runs->mapToRepository(),
         ];
@@ -195,6 +204,26 @@ class DelegationSubAgentRecord extends ValueObject
             }
         }
         return $storedRecord;
+    }
+
+    /**
+     * Whether another sub-agent of this record's request (the same {@see $requestedByToolCallId}) still has an unfinished
+     * run in `$recordsOfParent`; false for a record no tool requested.
+     */
+    public function hasUnfinishedSiblingOfRequest(DelegationSubAgentRecords $recordsOfParent): bool
+    {
+        if ($this->requestedByToolCallId === null) {
+            return false;
+        }
+        foreach ($recordsOfParent->getOfRequesterToolCallId($this->requestedByToolCallId)->getElements() as $siblingRecord) {
+            if ($siblingRecord->number !== null && $siblingRecord->number === $this->number) {
+                continue;
+            }
+            if ($siblingRecord->hasUnfinishedRun()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function isLegacy(): bool
@@ -523,6 +552,7 @@ class DelegationSubAgentRecord extends ValueObject
         $delegationSubAgentRecord->requestedByToolName = $agentSubAgentRequest->requestedByToolName;
         $delegationSubAgentRecord->nextStepWhenAllSubAgentsOfRequestEnded = $agentSubAgentRequest->nextStepWhenAllSubAgentsOfRequestEnded;
         $delegationSubAgentRecord->notifiesParentWithoutResuming = $agentSubAgentRequest->notifiesParentWithoutResuming;
+        $delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded = $agentSubAgentRequest->resumesParentOnlyWhenRequestEnded;
         return $delegationSubAgentRecord;
     }
 }

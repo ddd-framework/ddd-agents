@@ -51,6 +51,9 @@ class AgentSubAgentRequest extends ValueObject
     /** The run's end is told to the parent without resuming it (platform and tool-requested work; never the model's). */
     public bool $notifiesParentWithoutResuming = false;
 
+    /** Only the last run end of the request resumes the parent (the tool-result key `delegationResumesParentOnlyWhenAllEnded`). */
+    public bool $resumesParentOnlyWhenRequestEnded = false;
+
     /** The child's own step budget; null = inherited. */
     public ?int $childMaxStepsPerTurn = null;
 
@@ -93,6 +96,7 @@ class AgentSubAgentRequest extends ValueObject
         $agentSubAgentRequest->requestedByToolName = $producingToolCall->name;
         $agentSubAgentRequest->nextStepWhenAllSubAgentsOfRequestEnded = $agentDelegationRequestFromToolResult->nextStepWhenAllSubAgentsEnded;
         $agentSubAgentRequest->notifiesParentWithoutResuming = $agentDelegationRequestFromToolResult->notifiesParentWithoutResuming;
+        $agentSubAgentRequest->resumesParentOnlyWhenRequestEnded = $agentDelegationRequestFromToolResult->resumesParentOnlyWhenAllEnded;
         $agentSubAgentRequest->childMaxStepsPerTurn = $agentDelegationRequestFromToolResult->childMaxStepsPerTurn;
         $agentSubAgentRequest->childModelName = $agentDelegationRequestFromToolResult->childModelName;
         return $agentSubAgentRequest;

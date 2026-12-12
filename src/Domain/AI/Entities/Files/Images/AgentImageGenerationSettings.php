@@ -34,6 +34,12 @@ class AgentImageGenerationSettings extends ValueObject
     public int $inputMaxEdgePixels = self::MAX_INPUT_EDGE_PIXELS;
 
     /**
+     * @var bool Each picture run of a `generateImageSet` wave wakes the model when it ends (false, the default: ONE wake
+     *      when the whole set ended; the runs' progress stays on their records and in the chat's sub-agent view)
+     */
+    public bool $wakesModelPerPictureOfSet = false;
+
+    /**
      * The settings of the live configuration, read per key ({@see Config::getSetting()}: the application's value, else
      * the package default); a missing key keeps its default
      */
@@ -45,6 +51,7 @@ class AgentImageGenerationSettings extends ValueObject
         $agentImageGenerationSettings->folderName = $folderName !== '' ? $folderName : static::DEFAULT_FOLDER_NAME;
         $agentImageGenerationSettings->scanWaitSeconds = max(0, min(60, (int)(Config::getSetting(static::SETTINGS_PATH . '.scanWaitSeconds') ?? 30)));
         $agentImageGenerationSettings->inputMaxEdgePixels = max(256, min(static::MAX_INPUT_EDGE_PIXELS, (int)(Config::getSetting(static::SETTINGS_PATH . '.inputMaxEdgePixels') ?? static::MAX_INPUT_EDGE_PIXELS)));
+        $agentImageGenerationSettings->wakesModelPerPictureOfSet = (bool)(Config::getSetting(static::SETTINGS_PATH . '.wakesModelPerPictureOfSet') ?? false);
         return $agentImageGenerationSettings;
     }
 
