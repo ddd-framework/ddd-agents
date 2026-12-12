@@ -21,7 +21,6 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Promise\Utils;
 use Psr\Http\Message\ResponseInterface;
 use stdClass;
-use Throwable;
 
 /**
  * The Perplexity Search API (`AI.webSearch.routes.search.providerApiUrl`) behind a host's search route
@@ -60,8 +59,11 @@ class PerplexityWebSearchService extends Service
     /** @var int The most hits per query the provider returns */
     public const int MAX_HITS_PER_QUERY = 20;
 
-    /** @var int The most characters of a failure reason */
-    public const int MAX_FAILURE_REASON_CHARACTERS = 200;
+    /** @var string The failure reason of a query the provider answered with an error status; `%d` is the status */
+    public const string FAILURE_REASON_PROVIDER_STATUS = 'search engine answered HTTP %d';
+
+    /** @var string The failure reason of a query whose request never got an answer (timeout, connection error) */
+    public const string FAILURE_REASON_NOT_REACHED = 'search engine not reached';
 
     /** @var string The refusal of a search while no key is set */
     public const string SEARCH_OFF_MESSAGE = 'Web search is switched off on this server: no ' . self::ENV_API_KEY . ' is set. Nothing was searched.';
@@ -109,6 +111,7 @@ class PerplexityWebSearchService extends Service
         $countryCode = strtoupper(trim((string)($webSearchRouteRequest->countryCode ?? $this->findSetting('defaultCountryCode') ?? '')));
         $maxHitsPerQuery = $webSearchRouteRequest->maxHitsPerQuery ?? (int)$this->findSetting('defaultMaxHitsPerQuery');
         $maxTokensPerPage = $webSearchRouteRequest->maxTokensPerPage ?? (int)$this->findSetting('defaultMaxTokensPerPage');
+        $maxTokensPerPageCeiling = max(1, (int)$this->findSetting('maxTokensPerPageCeiling'));
         $domains = $this->buildCleanLowerCaseList($webSearchRouteRequest->domains);
         $languageCodes = $this->buildCleanLowerCaseList($webSearchRouteRequest->languageCodes);
         $webSearchProviderRequests = new WebSearchProviderRequests();
@@ -116,7 +119,7 @@ class PerplexityWebSearchService extends Service
             $webSearchProviderRequest = new WebSearchProviderRequest();
             $webSearchProviderRequest->query = $query;
             $webSearchProviderRequest->maxHitsPerQuery = max(1, min(static::MAX_HITS_PER_QUERY, $maxHitsPerQuery));
-            $webSearchProviderRequest->maxTokensPerPage = max(1, $maxTokensPerPage);
+            $webSearchProviderRequest->maxTokensPerPage = max(1, min($maxTokensPerPageCeiling, $maxTokensPerPage));
             $webSearchProviderRequest->searchType = $searchType;
             $webSearchProviderRequest->countryCode = preg_match('/^[A-Z]{2}$/', $countryCode) === 1 ? $countryCode : null;
             $webSearchProviderRequest->recencyWindow = $recencyWindow !== '' ? $recencyWindow : null;
@@ -158,6 +161,8 @@ class PerplexityWebSearchService extends Service
                     'Authorization' => 'Bearer ' . $this->getApiKey(),
                 ],
                 'json' => $webSearchProviderRequest->buildProviderRequestBody(),
+                // the key goes to the configured address only: a redirect is a failed request, never followed
+                'allow_redirects' => false,
             ]);
         }
         foreach (Utils::settle($pendingRequests)->wait() as $position => $settledRequest) {
@@ -207,11 +212,17 @@ class PerplexityWebSearchService extends Service
 
     /**
      * @param WebSearchQueryAnswer $webSearchQueryAnswer The answer to fill
-     * @param ResponseInterface $response The provider's answer (2xx; Guzzle throws on the others)
+     * @param ResponseInterface $response The provider's answer (2xx, or a 3xx not followed; Guzzle rejects 4xx and 5xx)
      * @return void
      */
     protected function applyProviderResponse(WebSearchQueryAnswer $webSearchQueryAnswer, ResponseInterface $response): void
     {
+        if ($response->getStatusCode() >= 300) {
+            // a redirect (not followed) or another answer that is not a result
+            $webSearchQueryAnswer->providerStatusCode = $response->getStatusCode();
+            $webSearchQueryAnswer->failureReason = sprintf(static::FAILURE_REASON_PROVIDER_STATUS, $response->getStatusCode());
+            return;
+        }
         $providerAnswer = json_decode((string)$response->getBody());
         if (!$providerAnswer instanceof stdClass || !is_array($providerAnswer->results ?? null)) {
             $webSearchQueryAnswer->failureReason = 'the search engine sent no result list';
@@ -232,6 +243,10 @@ class PerplexityWebSearchService extends Service
     }
 
     /**
+     * A query the provider did not answer gets a reason of our own: the status ({@see FAILURE_REASON_PROVIDER_STATUS})
+     * or {@see FAILURE_REASON_NOT_REACHED}. The provider's body and the client's error message are never passed on (they
+     * may hold anything, the request's key included), whatever shape they have.
+     *
      * @param WebSearchQueryAnswer $webSearchQueryAnswer The answer to fill
      * @param mixed $failure The rejection of the request (an HTTP error answer, a timeout, a connection error)
      * @return void
@@ -239,13 +254,11 @@ class PerplexityWebSearchService extends Service
     protected function applyProviderFailure(WebSearchQueryAnswer $webSearchQueryAnswer, mixed $failure): void
     {
         if ($failure instanceof RequestException && $failure->hasResponse()) {
-            $errorAnswer = json_decode((string)$failure->getResponse()->getBody());
-            $providerMessage = $errorAnswer instanceof stdClass ? (string)($errorAnswer->error->message ?? $errorAnswer->message ?? '') : '';
             $webSearchQueryAnswer->providerStatusCode = $failure->getResponse()->getStatusCode();
-            $webSearchQueryAnswer->failureReason = mb_substr('search engine answered ' . $webSearchQueryAnswer->providerStatusCode . ($providerMessage !== '' ? ': ' . $providerMessage : ''), 0, static::MAX_FAILURE_REASON_CHARACTERS);
+            $webSearchQueryAnswer->failureReason = sprintf(static::FAILURE_REASON_PROVIDER_STATUS, $webSearchQueryAnswer->providerStatusCode);
             return;
         }
-        $webSearchQueryAnswer->failureReason = mb_substr('search engine not reached: ' . ($failure instanceof Throwable ? $failure->getMessage() : 'unknown error'), 0, static::MAX_FAILURE_REASON_CHARACTERS);
+        $webSearchQueryAnswer->failureReason = static::FAILURE_REASON_NOT_REACHED;
     }
 
     /**

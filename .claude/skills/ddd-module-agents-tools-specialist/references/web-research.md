@@ -107,18 +107,24 @@ markdown through Core's `HtmlMarkdownConverter` (main region, escaped text, http
 with `FetchedWebPage::TRUNCATION_LINE`. Only markdown leaves the service; the client marks it as untrusted when it hands
 it to the model. Answers `{data: {page: {url, ok, title, markdown, reason, finalUrl, statusCode, truncated, cached}}}`
 (`FetchedWebPage`), reasons BLOCKED, UNRESOLVABLE, NO_CONTENT, TIMEOUT, FETCH_FAILED, UNSUPPORTED_TYPE; `urls` (a list)
-answers `pages` (`FetchedWebPages`). Stable outcomes are cached in APCu for `cacheTtlSeconds`.
+answers `pages` (`FetchedWebPages`). Only a page without any text is NO_CONTENT; a short page is delivered as it is
+(the client tells an interstitial from it). Stable outcomes are cached in APCu for `cacheTtlSeconds`. The client keeps
+`finalUrl` (`WebPageMarkdown::$finalUrl`): a page whose redirects led to another page names the address it was read
+from inside the marks (`WebPageMarkdown::findRedirectTargetUrl()`).
 
 Search route (`PerplexityWebSearchService`): the client's body (`query`, `max_results`, `max_tokens_per_page`,
 `search_type`, `country`, `search_recency_filter`, `search_domain_filter`, `search_language_filter`) or `queries` (a
 list, at most `routes.search.maxQueriesPerCall`) is read as a `WebSearchRouteRequest` and becomes one
-`WebSearchProviderRequest` per distinct query (`WebSearchProviderRequests`), clamped to what the provider accepts, all
-sent at once; the answers are `WebSearchQueryAnswers`, the ranked pages of one query `WebSearchResultRows` of
+`WebSearchProviderRequest` per distinct query (`WebSearchProviderRequests`), clamped to what the provider accepts
+(`max_tokens_per_page` at most `routes.search.maxTokensPerPageCeiling`), all sent at once and never redirected (the key
+goes to `providerApiUrl` only); the answers are `WebSearchQueryAnswers`, the ranked pages of one query `WebSearchResultRows` of
 `WebSearchResultRow` (title, url, snippet, date and last update as the provider names them; other fields dropped).
 Answers `{data: {results, id, query, cached, billing: {requests, mode, feeUsd}}}`, the fee from
 `hits.feeUsdPerRequestByMode` for answered, uncached requests only; `queries` answers `queries[]`
-(`WebSearchQueryAnswer`: `query`, `id`, `results`, `failureReason`, `cached`). The single-query form answers 503 when
-the provider did not answer.
+(`WebSearchQueryAnswer`: `query`, `id`, `results`, `failureReason`, `cached`). A query the provider did not answer
+carries a reason of the package's own, never the provider's text (`PerplexityWebSearchService::FAILURE_REASON_PROVIDER_STATUS`,
+`PerplexityWebSearchService::FAILURE_REASON_NOT_REACHED`). The single-query form answers 503 when the provider did not
+answer.
 
 ## The host hooks (`WebSearchHostService`)
 

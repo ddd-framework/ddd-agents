@@ -97,6 +97,13 @@ class WebPageMarkdown extends ValueObject
     /** The requested URL (echoed back by the endpoint). */
     public ?string $url = null;
 
+    /**
+     * The address the page was read from after its redirects, as the endpoint reports it (`finalUrl`); null when the
+     * endpoint names none. A page behind a redirect (an open redirector included) is another site's text: the reading
+     * names this address ({@see findRedirectTargetUrl()}).
+     */
+    public ?string $finalUrl = null;
+
     /** Whether the page was fetched and converted. */
     public ?bool $ok = null;
 
@@ -171,7 +178,7 @@ class WebPageMarkdown extends ValueObject
     /**
      * The page for the model's context: {@see READING_HEADER_LINE}, the application's own lines
      * ({@see buildPlatformLinesBelowHeader()}), then ONE marked passage ({@see PAGE_SOURCE}) holding the page's title
-     * and address (`# title — url`) and its text, capped at `$maxContentChars` with an explicit truncation notice after
+     * and address (`# title — url`, then `Read from <address>` after a redirect to another page) and its text, capped at `$maxContentChars` with an explicit truncation notice after
      * the marks (never a silent cut). The title is written by the site and the address may be a redirect's target:
      * both sit inside the marks, so the screening reads them and the page cannot pass a line off as the platform's.
      * Call only on a successful fetch.
@@ -180,6 +187,10 @@ class WebPageMarkdown extends ValueObject
     {
         $title = trim((string)($this->title ?? ''));
         $pageHeaderLine = $title !== '' ? '# ' . $title . ' — ' . $this->url : '# ' . $this->url;
+        $redirectTargetUrl = $this->findRedirectTargetUrl();
+        if ($redirectTargetUrl !== null) {
+            $pageHeaderLine .= "\nRead from " . $redirectTargetUrl . ' (the address redirected there)';
+        }
         $markdownContent = (string)($this->markdown ?? '');
         $totalContentChars = mb_strlen($markdownContent);
         $truncationNotice = '';
@@ -192,6 +203,19 @@ class WebPageMarkdown extends ValueObject
         // own lines sit outside the marks
         return static::READING_HEADER_LINE . "\n\n" . $this->buildPlatformLinesBelowHeader()
             . ToolResultUntrustedSegments::wrap(static::PAGE_SOURCE, $pageHeaderLine . "\n\n" . $markdownContent) . $truncationNotice;
+    }
+
+    /**
+     * The address the page was really read from when its redirects led to another page than {@see $url} (compared as
+     * {@see canonicalUrlKey()}); null without a redirect or without a `finalUrl`.
+     */
+    public function findRedirectTargetUrl(): ?string
+    {
+        $finalUrl = trim((string)($this->finalUrl ?? ''));
+        if ($finalUrl === '' || static::canonicalUrlKey($finalUrl) === static::canonicalUrlKey((string)($this->url ?? ''))) {
+            return null;
+        }
+        return $finalUrl;
     }
 
     /**

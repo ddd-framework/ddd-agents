@@ -15,7 +15,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
  * The page route service: one URL is one guarded fetch with the route's caps (meta refresh on, total time), several
  * URLs one batch fetch in their order; a refusal maps onto the client's reasons; the page becomes markdown through
  * Core's converter with the server's charset; the page cap cuts with the truncation line; a page without text is
- * NO_CONTENT; the URL cap refuses; the settings keep their defaults when a host's file has no `routes` node.
+ * NO_CONTENT, a short page is delivered; the URL cap refuses; the settings keep their defaults when a host's file has no `routes` node.
  */
 class WebPageMarkdownServiceTest extends UnitTestCase
 {
@@ -103,17 +103,20 @@ class WebPageMarkdownServiceTest extends UnitTestCase
         $this->assertLessThanOrEqual(200, mb_strlen($markdownBeforeTheLine));
     }
 
-    public function testAPageWithoutReadableTextIsNoContentAndAnUnknownTypeIsUnsupported(): void
+    public function testAPageWithoutTextIsNoContentAShortPageIsDeliveredAndAnUnknownTypeIsUnsupported(): void
     {
         $webPageMarkdownService = new WebPageMarkdownServiceWithFetchDouble();
-        $webPageMarkdownService->recordingGuardedHttpFetchService->answerWithPage('https://example.com/empty', '<html><body><script>app()</script><p>Hi</p></body></html>');
+        $webPageMarkdownService->recordingGuardedHttpFetchService->answerWithPage('https://example.com/empty', '<html><body><script>app()</script></body></html>');
+        $webPageMarkdownService->recordingGuardedHttpFetchService->answerWithPage('https://example.com/short', '<html><body><p>Closed today.</p></body></html>');
         $webPageMarkdownService->recordingGuardedHttpFetchService->answerWithPage('https://example.com/data', '{"a":1}', 'application/json');
 
-        $fetchedWebPageList = array_values($webPageMarkdownService->fetchPages(['https://example.com/empty', 'https://example.com/data'])->getElements());
+        $fetchedWebPageList = array_values($webPageMarkdownService->fetchPages(['https://example.com/empty', 'https://example.com/short', 'https://example.com/data'])->getElements());
 
         $this->assertSame(FetchedWebPage::REASON_NO_CONTENT, $fetchedWebPageList[0]->reason);
         $this->assertFalse($fetchedWebPageList[0]->ok);
-        $this->assertSame(FetchedWebPage::REASON_UNSUPPORTED_TYPE, $fetchedWebPageList[1]->reason);
+        $this->assertTrue($fetchedWebPageList[1]->ok, 'a short page is a page, not NO_CONTENT cached for an hour');
+        $this->assertSame('Closed today.', $fetchedWebPageList[1]->markdown);
+        $this->assertSame(FetchedWebPage::REASON_UNSUPPORTED_TYPE, $fetchedWebPageList[2]->reason);
     }
 
     public function testTheUrlCapRefusesACallWithTooManyDistinctUrls(): void

@@ -93,6 +93,35 @@ class PerplexityWebSearchServiceTest extends UnitTestCase
         $perplexityWebSearchService->buildProviderRequests(static::buildRouteRequest('one', 'two'));
     }
 
+    public function testAnyShapeOfProviderErrorIsOneFailedQueryWithoutTheProvidersTextAndARedirectIsNotFollowed(): void
+    {
+        $perplexityWebSearchService = new PerplexityWebSearchServiceWithMockProvider();
+        $perplexityWebSearchService->mockHandler->append(
+            new Response(401, [], (string)json_encode(['error' => ['message' => ['detail' => 'bad key test-key']]])),
+            new Response(429, [], (string)json_encode(['error' => ['message' => 'Rate limit for key test-key']])),
+            new Response(302, ['Location' => 'https://elsewhere.example/'], '')
+        );
+        $webSearchProviderRequests = $perplexityWebSearchService->buildProviderRequests(static::buildRouteRequest('one', 'two', 'three'));
+
+        $webSearchQueryAnswerList = array_values($perplexityWebSearchService->searchQueries($webSearchProviderRequests)->getElements());
+
+        $this->assertSame('search engine answered HTTP 401', $webSearchQueryAnswerList[0]->failureReason);
+        $this->assertSame('search engine answered HTTP 429', $webSearchQueryAnswerList[1]->failureReason);
+        $this->assertSame('search engine answered HTTP 302', $webSearchQueryAnswerList[2]->failureReason);
+        $this->assertCount(3, $perplexityWebSearchService->recordedRequests, 'the redirect was not followed');
+        $this->assertStringNotContainsString('test-key', (string)json_encode($webSearchQueryAnswerList[1]->toAnswerObject()));
+    }
+
+    public function testTheTokensPerPageAreClampedAtTheCeiling(): void
+    {
+        $webSearchRouteRequest = static::buildRouteRequest('pizza');
+        $webSearchRouteRequest->maxTokensPerPage = 2000000000;
+
+        $providerRequestBody = (new PerplexityWebSearchServiceWithMockProvider())->buildProviderRequests($webSearchRouteRequest)->first()->buildProviderRequestBody();
+
+        $this->assertSame((int)Config::getSetting('AI.webSearch.routes.search.maxTokensPerPageCeiling'), $providerRequestBody['max_tokens_per_page']);
+    }
+
     public function testAnUnknownSearchTypeIsRefused(): void
     {
         $webSearchRouteRequest = static::buildRouteRequest('pizza');
@@ -127,7 +156,8 @@ class PerplexityWebSearchServiceTest extends UnitTestCase
         $this->assertObjectNotHasProperty('extra', $resultAnswerObject);
         $this->assertFalse($webSearchQueryAnswerList[1]->isAnswered());
         $this->assertSame(500, $webSearchQueryAnswerList[1]->providerStatusCode);
-        $this->assertStringContainsString('engine down', $webSearchQueryAnswerList[1]->failureReason);
+        $this->assertSame('search engine answered HTTP 500', $webSearchQueryAnswerList[1]->failureReason, 'a reason of our own, never the provider\'s text');
+        $this->assertFalse($perplexityWebSearchService->recordedRequests[0]['options']['allow_redirects'], 'the key never follows a redirect');
         $this->assertSame(1, $webSearchQueryAnswers->countBillableRequests());
         $feeUsdPerRequest = (float)Config::get('AI.webSearch.hits.feeUsdPerRequestByMode')['fast'];
         $this->assertSame(round($feeUsdPerRequest, 6), $perplexityWebSearchService->calculateFeeUsd($webSearchQueryAnswers, 'fast'));

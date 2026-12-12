@@ -14,6 +14,13 @@
   `AI.webSearch.routes` (`pages`, `search`), read per key. Requires `mgamadeus/ddd` ^4.2.0. Host step: none for a host
   that does not mount the trait; a host that serves the endpoints itself mounts the trait on a batch controller,
   overrides the hook, points `AI.webSearch.endpoints` at the routes and sets the key for the search.
+- fix(web-search): the search route passes on no text of the provider: a query it did not answer carries a reason of
+  the package's own (`PerplexityWebSearchService::FAILURE_REASON_PROVIDER_STATUS`, `FAILURE_REASON_NOT_REACHED`), an
+  error body of any shape included; the provider request follows no redirect, and `max_tokens_per_page` is clamped at
+  `AI.webSearch.routes.search.maxTokensPerPageCeiling` (4096). The page route delivers a short page instead of caching
+  it as NO_CONTENT; only a page without text is NO_CONTENT. `guzzlehttp/guzzle` is a direct requirement (`^7.5`, as
+  Core). The client keeps the route's `finalUrl` (`WebPageMarkdown::$finalUrl`): a page read behind a redirect to
+  another page names that address inside the marks (`findRedirectTargetUrl()`). Host step: none.
 - fix(web-search): a page's title and address no longer reach the model outside the untrusted marks. A page reading
   starts with the platform's own `# Web page` line (`WebPageMarkdown::READING_HEADER_LINE`) and its platform lines; the
   `# title — url` line now opens the marked passage (`WebPageMarkdown::PAGE_SOURCE`). The marks of a search hit and of

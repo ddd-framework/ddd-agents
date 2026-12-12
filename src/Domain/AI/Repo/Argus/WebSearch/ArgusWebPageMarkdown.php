@@ -73,6 +73,7 @@ class ArgusWebPageMarkdown extends WebPageMarkdown
             return;
         }
         $this->url = $page->url ?? $this->url;
+        $this->finalUrl = is_string($page->finalUrl ?? null) && trim($page->finalUrl) !== '' ? trim($page->finalUrl) : null;
         $this->ok = (bool)($page->ok ?? false);
         $this->title = $page->title ?? null;
         $this->markdown = $page->markdown ?? null;

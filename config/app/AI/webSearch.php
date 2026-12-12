@@ -43,7 +43,8 @@ declare(strict_types=1);
  *             `cacheTtlSeconds` (stable outcomes, APCu), `userAgent` (browser-like: many sites refuse a bare bot
  *             agent), `acceptLanguage` (null = no header).
  *     search: the search route (`PerplexityWebSearchService`): `providerApiUrl`, `defaultCountryCode` (null = no
- *             country filter), `defaultMaxHitsPerQuery`, `defaultMaxTokensPerPage`, `maxQueriesPerCall`,
+ *             country filter), `defaultMaxHitsPerQuery`, `defaultMaxTokensPerPage`, `maxTokensPerPageCeiling` (the
+ *             most a request may ask for), `maxQueriesPerCall`,
  *             `timeoutSeconds`, `connectTimeoutSeconds`, `cacheTtlSeconds`. The mode default and the fee per request
  *             are `hits.defaultMode` and `hits.feeUsdPerRequestByMode`. The provider key is the secret
  *             AI_WEB_SEARCH_PERPLEXITY_API_KEY (environment only, never in a config file); without it the route
@@ -105,6 +106,7 @@ return [
             'defaultCountryCode' => null,
             'defaultMaxHitsPerQuery' => 6,
             'defaultMaxTokensPerPage' => 1024,
+            'maxTokensPerPageCeiling' => 4096,
             'maxQueriesPerCall' => 5,
             'timeoutSeconds' => 15,
             'connectTimeoutSeconds' => 5,

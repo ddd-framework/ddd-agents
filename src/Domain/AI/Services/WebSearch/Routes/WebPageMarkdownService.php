@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\WebSearch\Routes;
 
 use DDD\Domain\AI\Entities\WebSearch\Routes\FetchedWebPage;
 use DDD\Domain\AI\Entities\WebSearch\Routes\FetchedWebPages;
+use DDD\Domain\AI\Entities\WebSearch\WebPageMarkdown;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Config;
@@ -51,9 +52,6 @@ class WebPageMarkdownService extends Service
 
     /** @var string The Accept header of a page fetch */
     public const string ACCEPT_HEADER = 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5';
-
-    /** @var int Below this many characters of markdown a page counts as holding no readable text */
-    public const int MIN_MARKDOWN_CHARACTERS = 80;
 
     /**
      * @param string|null $url The `url` of the request body
@@ -250,7 +248,9 @@ class WebPageMarkdownService extends Service
     protected function applyMarkdown(FetchedWebPage $fetchedWebPage, HtmlMarkdown $htmlMarkdown, bool $bodyWasCut): void
     {
         $markdown = trim($htmlMarkdown->markdown);
-        if (mb_strlen($markdown) < static::MIN_MARKDOWN_CHARACTERS) {
+        // only a page without any text is NO_CONTENT (cached as a stable outcome); a short page is delivered as it is —
+        // the client tells an interstitial from a short page ({@see WebPageMarkdown::downgradeBotChallengeToFailure()})
+        if ($markdown === '') {
             $fetchedWebPage->reason = FetchedWebPage::REASON_NO_CONTENT;
             return;
         }
