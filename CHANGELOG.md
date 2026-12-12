@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.0
 
 - feat(eval): the whole cost of an evaluation run. `eval-tools` and `eval-suite` print first `TOTAL cost of the run: $X
   = agent … + decision model … + simulated owner … + judge … + other …`; before, the run's cost line counted the agent
