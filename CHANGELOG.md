@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- feat(images): **a picture set the reply cannot pay is refused before it starts.** `generateImageSet` prices the
+  whole set (pictures × the estimated price of one) against the turn's cost brake minus its spend; over it, nothing
+  is generated and the refusal names how many pictures fit. Host steps: none.
+
 - feat(cache): **no cache expiry while a turn waits for its sub-agents.** The Anthropic calls of a turn that started
   sub-agents write their cache entries with `ttl: "1h"`; the wait for a picture wave outlasted the 5-minute default
   and every later step wrote the prefix again. Setting `AI.contextRetention.oneHourPromptCacheForWaitingTurns`

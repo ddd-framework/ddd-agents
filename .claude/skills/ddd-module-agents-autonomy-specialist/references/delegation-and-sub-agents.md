@@ -321,7 +321,10 @@ shared description + the item's text; `AgentImageGenerationMCPPackage::IMAGE_SET
 `AgentImageGenerationMCPPackage::IMAGE_SET_MAX_ITEMS`, `AgentImageGenerationMCPPackage::IMAGE_SET_SHARED_DESCRIPTION_MAX_LENGTH`,
 `AgentImageGenerationMCPPackage::IMAGE_SET_ITEM_PROMPT_MAX_LENGTH`). The wave above does the rest: the
 sub-agent cap (`maxConcurrentSubAgents`), one notification per end, the one gallery. The model's row holds the shared
-text once and short items. A sub-agent is refused (one level of delegation).
+text once and short items. A sub-agent is refused (one level of delegation). Before the wave starts the whole set is
+priced against what the turn has left (`AgentImageGenerationMCPPackage::findRefusalOfImageSetCost()`: pictures × the
+estimated price of one, against `AIConversationTurnBudget::findCostCapOfWorkingTurn()` minus the turn's spend): a set
+the rest does not cover is refused, nothing generated, the refusal naming how many pictures fit.
 
 **One more try of a failed run.** A tool with `#[MCPToolRetriedOnceInToolRun(pauseSeconds, reason)]` (`generateImages`,
 `AgentImageGenerationMCPPackage::RETRY_ONCE_REASON`) that fails in a tool run is called once more after the pause, when

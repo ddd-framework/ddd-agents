@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Presentation\Mcp\Client\Agents;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Entities\Files\AgentStoredFile;
@@ -194,11 +195,62 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         }
         $delegationTasks = static::buildToolRunTasksOfImageSet($requestDto);
         $pictureCount = count($delegationTasks);
+        // the whole set against the turn's budget left, before any picture runs
+        try {
+            $costPerPictureInUSD = static::estimateToolCallCostInUSD('generateImages', $delegationTasks[0]['toolArguments']);
+        } catch (Throwable) {
+            $costPerPictureInUSD = null; // no price known: the wave's own reservations and the cost brake still hold
+        }
+        $costRefusal = static::findRefusalOfImageSetCost($pictureCount, $costPerPictureInUSD, $this->findTurnCostLeftInUSD($callProvenance));
+        if ($costRefusal !== null) {
+            throw new BadRequestException($costRefusal);
+        }
         $mcpToolResponse = MCPToolResponse::success(
             sprintf('%d pictures started side by side; the owner sees them in one gallery once the last one ended. End this step now: each end arrives as a notification.', $pictureCount),
             ['delegationTasks' => $delegationTasks]
         );
         return $mcpToolResponse;
+    }
+
+    /**
+     * The refusal of a picture set whose estimated cost (pictures × the price of one) exceeds what the turn has left;
+     * null when it fits or when either value is unknown (no price in the catalog, no turn).
+     */
+    public static function findRefusalOfImageSetCost(int $pictureCount, ?float $costPerPictureInUSD, ?float $turnCostLeftInUSD): ?string
+    {
+        if ($costPerPictureInUSD === null || $costPerPictureInUSD <= 0.0 || $turnCostLeftInUSD === null) {
+            return null;
+        }
+        $setCostInUSD = $pictureCount * $costPerPictureInUSD;
+        if ($setCostInUSD <= $turnCostLeftInUSD + 1e-9) {
+            return null;
+        }
+        $picturesThatFit = (int)floor(($turnCostLeftInUSD + 1e-9) / $costPerPictureInUSD);
+        return sprintf(
+            'The %d pictures cost about $%s; this reply has $%s left, enough for %d. Nothing was generated. %s',
+            $pictureCount,
+            number_format($setCostInUSD, 2, '.', ''),
+            number_format(max(0.0, $turnCostLeftInUSD), 2, '.', ''),
+            $picturesThatFit,
+            $picturesThatFit >= self::IMAGE_SET_MIN_ITEMS
+                ? 'Send the most important ' . $picturesThatFit . ' now (or a lower quality) and tell the owner the rest follows in the next reply.'
+                : 'Tell the owner the set needs a new reply (or a lower quality) and ask whether to go on.'
+        );
+    }
+
+    /** What the current turn has left of its cost brake once the set makes it a working turn; null without a conversation */
+    protected function findTurnCostLeftInUSD(AgentToolCallProvenance $callProvenance): ?float
+    {
+        $conversation = $callProvenance->conversation;
+        if ($conversation === null || !isset($conversation->messages)) {
+            return null;
+        }
+        try {
+            $costCapInUSD = AIConversationTurnBudget::findCostCapOfWorkingTurn($conversation, $conversation->findPurpose());
+            return max(0.0, $costCapInUSD - $conversation->messages->buildCurrentTurn()->getCostInUSD());
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

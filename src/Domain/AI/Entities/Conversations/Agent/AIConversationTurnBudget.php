@@ -144,6 +144,23 @@ class AIConversationTurnBudget extends ValueObject
         return AgentLimitSettings::readInt(AgentLimitSettings::WORKING_TURN_MAX_STEPS, self::WORKING_TURN_DEFAULT_MAX_STEPS, self::MAX_STEPS);
     }
 
+    /**
+     * The cost brake the current turn has once it is a working turn (e.g. after the tool runs a picture set starts):
+     * an explicit run-settings cap, else the purpose's, else the planned default when the run settings fix the steps,
+     * else {@see getWorkingTurnMaxCostUsd()}. Never null: a working turn always has a brake.
+     */
+    public static function findCostCapOfWorkingTurn(AIConversation $conversation, ?AIConversationPurpose $aIConversationPurpose = null): float
+    {
+        $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : null;
+        if ($runSettings?->maxTurnCostUsd !== null) {
+            return (float)$runSettings->maxTurnCostUsd;
+        }
+        if ($aIConversationPurpose?->maxTurnCostUsd !== null) {
+            return (float)$aIConversationPurpose->maxTurnCostUsd;
+        }
+        return $runSettings?->maxStepsPerTurn !== null ? self::PLANNED_TURN_DEFAULT_COST_CAP_USD : self::getWorkingTurnMaxCostUsd();
+    }
+
     /** The cost brake of a working turn: the setting `AI.contextRetention.workingTurnMaxCostUsd`, else {@see WORKING_TURN_DEFAULT_MAX_COST_USD} */
     public static function getWorkingTurnMaxCostUsd(): float
     {

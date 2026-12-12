@@ -67,6 +67,28 @@ class ImageSetToolRunsTest extends TestCase
         self::assertNull($aIConversationDelegationToolRunService->findRetryPauseSecondsWithinTheTimeLimit($retryAttribute, 200.0), 'a timeout is not repeated');
     }
 
+    public function testASetTheTurnCannotPayIsRefusedNamingHowManyFit(): void
+    {
+        self::assertNull(AgentImageGenerationMCPPackage::findRefusalOfImageSetCost(30, 0.04, 2.0), '$1.20 of $2.00');
+        self::assertNull(AgentImageGenerationMCPPackage::findRefusalOfImageSetCost(30, null, 0.10), 'no price known');
+        self::assertNull(AgentImageGenerationMCPPackage::findRefusalOfImageSetCost(30, 0.04, null), 'no turn');
+
+        $refusal = (string)AgentImageGenerationMCPPackage::findRefusalOfImageSetCost(30, 0.25, 2.0);
+        self::assertStringContainsString('The 30 pictures cost about $7.50; this reply has $2.00 left, enough for 8.', $refusal);
+        self::assertStringContainsString('Nothing was generated', $refusal);
+        self::assertStringContainsString('the most important 8', $refusal);
+        self::assertStringContainsString('ask whether to go on', (string)AgentImageGenerationMCPPackage::findRefusalOfImageSetCost(30, 0.25, 0.30));
+    }
+
+    public function testAWorkingTurnBrakesAtTheWorkingTurnCapUnlessAnExplicitCapIsSet(): void
+    {
+        $conversation = new \DDD\Domain\AI\Entities\Conversations\AIConversation();
+        self::assertSame(\DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_COST_USD, \DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget::findCostCapOfWorkingTurn($conversation));
+        $aIConversationPurpose = new \DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose();
+        $aIConversationPurpose->maxTurnCostUsd = 1.3;
+        self::assertSame(1.3, \DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget::findCostCapOfWorkingTurn($conversation, $aIConversationPurpose));
+    }
+
     protected function item(string $label, string $prompt): AgentImageSetItem
     {
         $agentImageSetItem = new AgentImageSetItem();
