@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
 - fix(eval): a write gate for evaluation cases. A case that writes (access `write` / `exclusive`, a run without the
   read-only switch such as every eval-tiers run, a `restore` block, `expect.stateAfterRun`) is checked before any
