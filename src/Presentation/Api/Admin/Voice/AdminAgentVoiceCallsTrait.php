@@ -99,6 +99,9 @@ trait AdminAgentVoiceCallsTrait
         try {
             AgentVoiceCalls::applyQueryOptionsFromRequestDto($requestDto);
             $responseDto->agentVoiceCalls = $this->getVoiceCallStoreOfAdminEndpoints()->findCallsOfAccountIds($listableAccountIds);
+            // the query fetch-joins the relations a database load serves; a relation loaded by a method or another
+            // repository (e.g. `expand=aiConversation(expand=agentSpace(expand=agentSpaceChoice))`) is loaded only here
+            $responseDto->agentVoiceCalls->expand();
         } finally {
             AgentVoiceCalls::restoreDefaultQueryOptionsSnapshot();
         }

@@ -149,6 +149,8 @@ class AgentVoiceMCPPackage extends MCPPackage
         try {
             AgentVoiceCalls::applyQueryOptionsFromRequestDto($requestDto);
             $responseDto->voiceCalls = $agentVoiceCallsService->findCallsOfAccountId($ownerAccountId);
+            // a relation no database join serves is loaded only by the expand (seen with `outputFormat: structured`)
+            $responseDto->voiceCalls->expand();
         } finally {
             $agentVoiceCallsService->restoreThrowErrors($throwErrorsBefore);
             AgentVoiceCalls::restoreDefaultQueryOptionsSnapshot();

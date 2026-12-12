@@ -262,7 +262,8 @@ its kind (`ORDER`, `PERMISSION`, `STANDING`), the action class and the bounds in
 the connection (name, provider), who granted it, when a connection step last used it (`lastUsedAt`, from the DONE
 `AgentConnectionAction`s) and whether it can be revoked (ACTIVE only). Expired rows are marked EXPIRED on the read.
 At most 200 rows (`MAX_LISTED_MANDATES`), filters and order through QueryOptions (`filters=status in ['ACTIVE','PROPOSED']`,
-`scheduleId eq '12'`). `POST /{mandateId}/revoke` revokes an ACTIVE row of the account (400 otherwise, 404 for another
+`scheduleId eq '12'`); `expand=sourceConversation` adds where each mandate was granted (conversation, message excerpt,
+time), read under the caller's rights. `POST /{mandateId}/revoke` revokes an ACTIVE row of the account (400 otherwise, 404 for another
 account's): a revoked order ends its permissions and sends its schedule back to `PENDING_APPROVAL` with a draft; a
 revoked permission leaves the order in force, and the step it covered asks the owner again (NOT_COVERED). `scope=all` needs `isAgentMandatesFleetViewAllowed()`; names of accounts come from
 `findAgentMandateAccountLabels()`, uses the package does not record from `applyLastUsesOfAgentMandates()`, a last

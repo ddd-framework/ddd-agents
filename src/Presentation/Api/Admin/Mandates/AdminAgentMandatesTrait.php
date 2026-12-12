@@ -84,6 +84,9 @@ trait AdminAgentMandatesTrait
             $agentMandates = $listsMandatesOfEveryAccount
                 ? $agentMandateAdministrationService->findMandatesOfEveryAccount()
                 : $agentMandateAdministrationService->findMandatesOfAccount($account);
+            // the query fetch-joins the relations a database load serves; a relation loaded by a method (e.g.
+            // `expand=sourceConversation`) is loaded only here, under the caller's read rights
+            $agentMandates->expand();
         } finally {
             $agentMandatesClass::restoreDefaultQueryOptionsSnapshot();
         }

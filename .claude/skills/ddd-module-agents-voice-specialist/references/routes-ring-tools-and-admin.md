@@ -181,6 +181,9 @@ options) and one call.
   are filtered and sorted through `bookedSeconds`. `endReason` takes every stored value, also
   `PROVIDER_CONNECTION_LOST` and `PROVIDER_STALLED` (the provider's connection broke / the model gave no answer; the
   screens label them `Connection lost` and `Provider stalled`; reading such an end: call life reference).
+- **Expand:** the list and the tool `getVoiceCalls` expand the calls they read, so a nested relation no database join
+  serves comes along: `expand=aiConversation(expand=agentSpace(expand=agentSpaceChoice))` gives each call its
+  conversation's space with its choice (the parent expand needs `Base.QueryOptions.expandOnParentElements` in the host).
 - **What the server derives:** the list answers `agentVoiceCallDerivedValues` beside `agentVoiceCalls` (one entry per
   call, same order), the detail `callState` and `bookedCosts`. Both fields of the list are object sets, so each is an
   object with `elements` on the wire; an entry of `AdminAgentVoiceCallsDerivedValues` is held under its call's id

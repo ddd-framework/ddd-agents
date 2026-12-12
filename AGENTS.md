@@ -69,6 +69,12 @@ examples/workers.yaml                   [consumer list for the eight transports]
   `#[DtoQueryOptions]` names such a class uses `DtoQueryOptionsOfApplicationClassTrait`. Still naming the module's
   class: the message set in `AIConversationMessagesService` and `DBAIConversationMessages`, the node set in
   `DBConversationCompactionNodes` — a host that derives one of these two sets has to move them first.
+- **A route that takes an `expand` expands what it read.** The read fetch-joins only the relations a database load
+  serves; a relation loaded by a method or another repository (`AgentSpace::$agentSpaceChoice`,
+  `AgentMandate::$sourceConversation`) comes only from `expand()` on the loaded set or entity, called while the
+  request's options apply. `tests/Presentation/RoutesThatTakeAnExpandExpandTheirReadsTest.php` fails for a route or
+  tool whose request class has `#[DtoQueryOptions]` with `expand` and whose body never calls `expand()`; a route whose
+  answer carries no entity of those options is listed there with its reason.
 - **Class-wide property hides reach the host's class.** `X::addStaticPropertiesToHide(true, …)` registers the hide
   for `X` only, and the serializer checks the class of the object it writes, never its parents: on a class a host
   derives, the hide leaves the host's objects visible. Module code hides through

@@ -8,6 +8,15 @@
   icon, group); before, the space came from the join and its choice was never loaded. The space is the conversation's
   parent relation: the expand needs `Base.QueryOptions.expandOnParentElements` `true` in the host (else the framework
   answers 400 for `agentSpace`). No host change beyond the update.
+- fix: the other lists that take an `expand` expand what they read too: `GET …/agentMandates/list`
+  (`AdminAgentMandatesTrait::listAgentMandates()`; e.g. `expand=sourceConversation`, loaded by a method of the
+  mandate, under the caller's read rights), `GET …/calls` (`AdminAgentVoiceCallsTrait::listAgentVoiceCalls()`) and the
+  tool `getVoiceCalls` (e.g. `expand=aiConversation(expand=agentSpace(expand=agentSpaceChoice))`). Before, a relation
+  that no database join serves was missing from the answer without an error. No host change beyond the update.
+- test: `RoutesThatTakeAnExpandExpandTheirReadsTest` fails for a route or tool of the package whose request takes an
+  `expand` (`#[DtoQueryOptions]` without an `expose` that leaves it out) and that never calls `expand()` on what it
+  read; exempt are tools that hide `expand` (`#[MCPHiddenQueryOptions(DtoQueryOptions::EXPAND)]`) and the listed
+  routes whose answer carries no entity of the options.
 
 ## 2.8.1
 
