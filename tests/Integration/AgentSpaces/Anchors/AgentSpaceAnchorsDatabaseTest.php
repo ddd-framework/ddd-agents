@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKey;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemories;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -43,7 +44,7 @@ use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationsGetRequestDto;
-use DDD\Tests\Agents\Domain\AI\Services\Rights\AgentAccountRightsServiceWithoutReadersOfAllRowsDouble;
+use DDD\Tests\Agents\Domain\AI\Services\Rights\AgentAccountRightsServiceWithChosenReadersOfAllRowsDouble;
 use DDD\Tests\Agents\Support\DatabaseTestCase;
 use DDD\Tests\Agents\Support\PackageTestDatabaseSchema;
 use DDD\Tests\Agents\Support\PackageTestEnvironment;
@@ -60,7 +61,9 @@ use Symfony\Component\HttpFoundation\Request;
  * - a revocation between admission and execution refuses the turn, the drive and the tool body (also an evaluation call
  *   and a call without a conversation), a move after the admission refuses the admitted call;
  * - a move: only the owner's own root conversation, personal → shared only confirmed, never while work runs;
- * - memories never carry account-level content into a shared conversation; the history filter and its counts;
+ * - memories never carry account-level content into a shared conversation; the history filter and its counts (root
+ *   conversations, the chips SHARED / PERSONAL / ALL agree with the kind filter and the list's total count, also for a
+ *   reader of every row);
  * - two first starts at once leave one space; switched on without the table an explicit key is refused.
  */
 class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
@@ -71,7 +74,11 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
 
     protected const int OUTSIDER_ACCOUNT_ID = 13;
 
+    protected const int READER_OF_ALL_ROWS_ACCOUNT_ID = 14;
+
     protected MemberListAgentSpaceAnchorsService $agentSpaceAnchorsService;
+
+    protected AgentAccountRightsServiceWithChosenReadersOfAllRowsDouble $agentAccountRightsService;
 
     protected function setUp(): void
     {
@@ -82,7 +89,9 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
         AgentSpaceAnchorsService::forgetAnchorCaches();
         Config::overrideSettingForTest('AI.agentSpaceAnchors.shared.enabled', true);
         Config::overrideSettingForTest('AI.agentSpaceAnchors.personal.enabled', true);
-        $this->replaceService(AgentAccountRightsService::class, new AgentAccountRightsServiceWithoutReadersOfAllRowsDouble());
+        // no admin reads every row, until a test names its readers
+        $this->agentAccountRightsService = new AgentAccountRightsServiceWithChosenReadersOfAllRowsDouble();
+        $this->replaceService(AgentAccountRightsService::class, $this->agentAccountRightsService);
         $this->agentSpaceAnchorsService = new MemberListAgentSpaceAnchorsService();
         $this->agentSpaceAnchorsService->memberAccountIds = [self::FIRST_ADMIN_ACCOUNT_ID, self::SECOND_ADMIN_ACCOUNT_ID];
         $this->replaceService(AgentSpaceAnchorsService::class, $this->agentSpaceAnchorsService);
@@ -239,7 +248,7 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
 
         $this->authenticateAsAccount(self::SECOND_ADMIN_ACCOUNT_ID);
         self::assertSame([421, 422], $this->findIdsOfHistory($aIConversationsService, null, AgentSpaceAnchor::KIND_SHARED));
-        self::assertSame([424], $this->findIdsOfHistory($aIConversationsService, null, AgentSpaceAnchor::KIND_PERSONAL), 'never a colleague\'s personal conversation');
+        self::assertSame([424, 425], $this->findIdsOfHistory($aIConversationsService, null, AgentSpaceAnchor::KIND_PERSONAL), 'the own personal and the own account-level conversation, never a colleague\'s');
         self::assertSame([], $this->findIdsOfHistory($aIConversationsService, $firstPersonalAgentSpaceId, null), 'a foreign space id finds nothing');
         self::assertSame([], $this->findIdsOfHistory($aIConversationsService, null, AgentSpaceAnchor::KIND_RECORD), 'the reserved record kind has no rows yet');
         self::assertSame([421, 422, 424, 425], $this->findIdsOfHistory($aIConversationsService, null, null));
@@ -252,6 +261,118 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
         $expectedCounts = [(string)$sharedAgentSpaceId => [AgentSpaceAnchor::KIND_SHARED, 2], (string)$secondPersonalAgentSpaceId => [AgentSpaceAnchor::KIND_PERSONAL, 1], 'account' => [null, 1]];
         ksort($expectedCounts);
         self::assertSame($expectedCounts, $countsByAgentSpaceId, 'one grouped query under the read rights');
+    }
+
+    public function testTheHistoryChipsCountRootConversationsAndAgreeWithTheKindFilterAndTheTotalCount(): void
+    {
+        $this->agentAccountRightsService->readerOfAllRowsAccountIds = [self::READER_OF_ALL_ROWS_ACCOUNT_ID];
+        $this->insertRow(DBAccountModel::getTableName(), ['id' => self::READER_OF_ALL_ROWS_ACCOUNT_ID, 'email' => 'account' . self::READER_OF_ALL_ROWS_ACCOUNT_ID . '@example.test']);
+        $this->agentSpaceAnchorsService->memberAccountIds = [self::FIRST_ADMIN_ACCOUNT_ID, self::SECOND_ADMIN_ACCOUNT_ID, self::READER_OF_ALL_ROWS_ACCOUNT_ID];
+        [$sharedAgentSpaceId, $firstPersonalAgentSpaceId, $secondPersonalAgentSpaceId] = $this->createAnchoredSpaces();
+        $this->insertConversationWithMessage(501, self::FIRST_ADMIN_ACCOUNT_ID, $sharedAgentSpaceId);
+        $this->insertConversationWithMessage(502, self::SECOND_ADMIN_ACCOUNT_ID, $sharedAgentSpaceId);
+        $this->insertConversationWithMessage(503, self::FIRST_ADMIN_ACCOUNT_ID, $firstPersonalAgentSpaceId);
+        $this->insertConversationWithMessage(504, self::SECOND_ADMIN_ACCOUNT_ID, $secondPersonalAgentSpaceId);
+        $this->insertConversationWithMessage(505, self::FIRST_ADMIN_ACCOUNT_ID, null);
+        $this->insertConversationWithMessage(506, self::SECOND_ADMIN_ACCOUNT_ID, null);
+        $this->insertConversationWithMessage(507, self::OUTSIDER_ACCOUNT_ID, null);
+        $this->insertConversationWithMessage(508, self::READER_OF_ALL_ROWS_ACCOUNT_ID, null);
+        // the delegation sub-conversations of 501, 503 and 505: part of their root's tree, never a row of the history
+        foreach ([511 => [501, $sharedAgentSpaceId], 512 => [503, $firstPersonalAgentSpaceId], 513 => [505, null]] as $childConversationId => [$rootConversationId, $agentSpaceId]) {
+            $this->insertRow(DBAIConversationModel::getTableName(), [
+                'id' => $childConversationId,
+                'accountId' => self::FIRST_ADMIN_ACCOUNT_ID,
+                'agentSpaceId' => $agentSpaceId,
+                'rootConversationId' => $rootConversationId,
+                'delegatedFromMessageId' => $rootConversationId * 10,
+            ]);
+        }
+        $aIConversationsService = $this->getAIConversationsService();
+        $historyKinds = [AgentSpaceAnchor::KIND_SHARED, AgentSpaceAnchor::KIND_PERSONAL, AgentSpaceConversationsFilter::KIND_ALL];
+
+        $expectedHistoryByAccountId = [
+            self::FIRST_ADMIN_ACCOUNT_ID => [[501, 502], [503, 505], [501, 502, 503, 505]],
+            self::SECOND_ADMIN_ACCOUNT_ID => [[501, 502], [504, 506], [501, 502, 504, 506]],
+            // reads every row, yet its personal chip holds its OWN conversations only
+            self::READER_OF_ALL_ROWS_ACCOUNT_ID => [[501, 502], [508], [501, 502, 508]],
+            self::OUTSIDER_ACCOUNT_ID => [[], [507], [507]],
+        ];
+        foreach ($expectedHistoryByAccountId as $accountId => $expectedIdsByKind) {
+            $this->authenticateAsAccount($accountId);
+            $agentSpaceKindConversationCounts = $aIConversationsService->countVisibleToCustomerByAgentSpaceKind();
+            $countsByKind = [$agentSpaceKindConversationCounts->shared, $agentSpaceKindConversationCounts->personal, $agentSpaceKindConversationCounts->all];
+            foreach ($historyKinds as $kindIndex => $historyKind) {
+                self::assertSame($expectedIdsByKind[$kindIndex], $this->findIdsOfHistory($aIConversationsService, null, $historyKind), "account $accountId, $historyKind: the list");
+                self::assertSame(count($expectedIdsByKind[$kindIndex]), $countsByKind[$kindIndex], "account $accountId, $historyKind: the chip counts the list");
+                $agentSpaceConversationsFilter = new AgentSpaceConversationsFilter();
+                $agentSpaceConversationsFilter->kind = $historyKind;
+                self::assertSame($countsByKind[$kindIndex], $aIConversationsService->countVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter), "account $accountId, $historyKind: the total count");
+            }
+            self::assertSame($countsByKind[0] + $countsByKind[1], $countsByKind[2], 'the two chips never overlap');
+        }
+
+        $this->authenticateAsAccount(self::FIRST_ADMIN_ACCOUNT_ID);
+        $agentSpaceConversationsFilter = new AgentSpaceConversationsFilter();
+        $agentSpaceConversationsFilter->kind = AgentSpaceAnchor::KIND_PERSONAL;
+        $agentSpaceConversationsFilter->includeDelegatedConversations = true;
+        self::assertSame([503, 505, 512, 513], $this->findIdsOf($aIConversationsService->findAllVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter)), 'the sub-conversations only on request');
+        self::assertSame(4, $aIConversationsService->countVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter));
+        self::assertSame(['' => 1, $sharedAgentSpaceId => 2, $firstPersonalAgentSpaceId => 1], $this->findCountsByAgentSpaceId($aIConversationsService), 'per space: root conversations only');
+
+        $this->authenticateAsAccount(self::READER_OF_ALL_ROWS_ACCOUNT_ID);
+        self::assertSame([501, 502, 503, 504, 505, 506, 507, 508], $this->findIdsOfHistory($aIConversationsService, null, null), 'no kind: every root conversation the reader may read');
+        self::assertSame(
+            ['' => 1, $sharedAgentSpaceId => 2, $firstPersonalAgentSpaceId => 1, $secondPersonalAgentSpaceId => 1],
+            $this->findCountsByAgentSpaceId($aIConversationsService),
+            'the account-level row counts the reader\'s own conversations without a space, not everyone\'s'
+        );
+
+        // the list route: the request's own `filters` on top, `totalCount` of the filter without a page, the chips
+        // the route writes the request's options on the class defaults: kept apart from the other tests
+        AIConversations::setDefaultQueryOptionsSnapshot();
+        try {
+            $this->authenticateAsAccount(self::FIRST_ADMIN_ACCOUNT_ID);
+            foreach ([[AgentSpaceAnchor::KIND_SHARED, 2], [AgentSpaceAnchor::KIND_PERSONAL, 2], [AgentSpaceConversationsFilter::KIND_ALL, 4]] as [$historyKind, $expectedTotalCount]) {
+                $requestDto = new AIConversationsGetRequestDto();
+                $requestDto->setPropertiesFromRequest(Request::create('/listAllConversations', 'GET', [
+                    'agentSpaceKind' => $historyKind,
+                    'filters' => 'rootConversationId eq null',
+                    'orderBy' => 'id desc',
+                    'top' => 1,
+                    'includeCountsByAgentSpaceKind' => 'true',
+                ]));
+                $wireResponse = json_decode((string)(new SharedConversationWritesFixtureController())->listAllConversations($requestDto, $aIConversationsService)->getContent(), true, 512, JSON_THROW_ON_ERROR);
+                self::assertCount(1, $wireResponse['aiConversations']['elements'], "$historyKind: one page of one");
+                self::assertSame($expectedTotalCount, $wireResponse['totalCount'], "$historyKind: the total count ignores the page");
+                self::assertSame(['shared' => 2, 'personal' => 2, 'all' => 4], array_intersect_key($wireResponse['countsByAgentSpaceKind'], ['shared' => 0, 'personal' => 0, 'all' => 0]));
+            }
+
+            // a host filter of the request applies to the list, its total and every count alike
+            foreach ([[AgentSpaceAnchor::KIND_SHARED, 1], [AgentSpaceAnchor::KIND_PERSONAL, 1], [AgentSpaceConversationsFilter::KIND_ALL, 2]] as [$historyKind, $expectedTotalCount]) {
+                $requestDto = new AIConversationsGetRequestDto();
+                $requestDto->setPropertiesFromRequest(Request::create('/listAllConversations', 'GET', [
+                    'agentSpaceKind' => $historyKind,
+                    'filters' => "accountId eq '" . self::FIRST_ADMIN_ACCOUNT_ID . "' and id ni ['505']",
+                    'top' => 50,
+                    'includeCountsByAgentSpaceKind' => 'true',
+                    'includeCountsByAgentSpace' => 'true',
+                ]));
+                $wireResponse = json_decode((string)(new SharedConversationWritesFixtureController())->listAllConversations($requestDto, $aIConversationsService)->getContent(), true, 512, JSON_THROW_ON_ERROR);
+                self::assertCount($expectedTotalCount, $wireResponse['aiConversations']['elements'], "$historyKind under the host filter: the list");
+                self::assertSame($expectedTotalCount, $wireResponse['totalCount'], "$historyKind under the host filter: the total");
+                self::assertSame(['shared' => 1, 'personal' => 1, 'all' => 2], array_intersect_key($wireResponse['countsByAgentSpaceKind'], ['shared' => 0, 'personal' => 0, 'all' => 0]), 'the chips under the host filter');
+                $countsByAgentSpaceId = [];
+                foreach ($wireResponse['countsByAgentSpace']['elements'] ?? $wireResponse['countsByAgentSpace'] as $wireCount) {
+                    $countsByAgentSpaceId[(string)($wireCount['agentSpaceId'] ?? 'account')] = $wireCount['count'];
+                }
+                ksort($countsByAgentSpaceId);
+                $expectedCountsByAgentSpaceId = [(string)$sharedAgentSpaceId => 1, (string)$firstPersonalAgentSpaceId => 1];
+                ksort($expectedCountsByAgentSpaceId);
+                self::assertSame($expectedCountsByAgentSpaceId, $countsByAgentSpaceId, 'the counts per space under the host filter');
+            }
+        } finally {
+            AIConversations::restoreDefaultQueryOptionsSnapshot();
+        }
     }
 
     public function testTheConversationsListExpandsEachRowsSpaceWithItsChoice(): void
@@ -539,6 +660,25 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
         }
         sort($conversationIds);
         return $conversationIds;
+    }
+
+    /** @return int[] */
+    protected function findIdsOf(AIConversations $aIConversations): array
+    {
+        $conversationIds = [];
+        foreach ($aIConversations->getElements() as $aIConversation) {
+            $conversationIds[] = (int)$aIConversation->id;
+        }
+        sort($conversationIds);
+        return $conversationIds;
+    }
+
+    /** @return array<int|string, int> space id ('' = account level) => count, sorted by key */
+    protected function findCountsByAgentSpaceId(AIConversationsService $aIConversationsService): array
+    {
+        $countsByAgentSpaceId = $aIConversationsService->getEntitySetRepoClassInstance()->countVisibleToCustomerByAgentSpaceId();
+        ksort($countsByAgentSpaceId);
+        return $countsByAgentSpaceId;
     }
 
     /** @return int[] the conversation ids the authenticated account reads (or, `$forWrite`, changes) through the rights */

@@ -95,7 +95,8 @@ trait AgentConversationSubjectsTrait
 
     /**
      * The records a page of the caller's conversations is bound to: the conversations are the ones
-     * `GET …/listAllConversations` answers for the same query options (`filters`, `orderBy`, `top`, `skip`), so a
+     * `GET …/listAllConversations` answers for the same query options (`filters`, `orderBy`, `top`, `skip`) and the
+     * same history filter (`agentSpaceId`, `agentSpaceKind`, `includeDelegatedConversations`), so a
      * client that shows that list asks for its records with the parameters of its list. One entry per bound
      * conversation; a conversation without a record has none.
      *
@@ -137,7 +138,9 @@ trait AgentConversationSubjectsTrait
         $aiConversationsService->throwErrors = true;
         $responseDto = new AIConversationBoundSubjectsGetResponseDto();
         // the conversations under the caller's rights first: a binding is read only for a conversation the caller may see
-        $responseDto->subjects = $aiConversationSubjectBindingsService->findBoundSubjectsOfConversations($aiConversationsService->findAllVisibleToCustomer());
+        $responseDto->subjects = $aiConversationSubjectBindingsService->findBoundSubjectsOfConversations(
+            $aiConversationsService->findAllVisibleToCustomerInAgentSpaces($this->buildAgentSpaceConversationsFilterOfRequest($requestDto))
+        );
         return $responseDto;
     }
 

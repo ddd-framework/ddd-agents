@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\Messages;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
 use Doctrine\ORM\AbstractQuery;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
@@ -98,13 +99,14 @@ class DBAIConversationMessages extends DBEntitySet
         Account $account,
         TextEmbedding $queryEmbedding,
         int $limit = 20,
-        array $searchableAgentSpaceIds = []
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
     ): ?AIConversationMessages {
         if ($queryEmbedding->isEmpty() || !isset($account->id)) {
             return AIConversationMessages::newInstance();
         }
         return $this->findWithSearchHitColumns(
-            $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds)
+            $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)
         );
     }
 
@@ -118,10 +120,11 @@ class DBAIConversationMessages extends DBEntitySet
         Account $account,
         TextEmbedding $queryEmbedding,
         int $limit,
-        array $searchableAgentSpaceIds = []
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
     ): DoctrineQueryBuilder {
         $queryBuilder = $this->buildVectorSearchQueryBuilder($queryEmbedding, $limit);
-        $this->restrictToConversationsOfAccount($queryBuilder, $account, $searchableAgentSpaceIds);
+        $this->restrictToConversationsOfAccount($queryBuilder, $account, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
         return $queryBuilder;
     }
 
@@ -204,13 +207,18 @@ class DBAIConversationMessages extends DBEntitySet
      * @param int[] $searchableAgentSpaceIds see {@see restrictToConversationsOfAccount()}
      * @return AIConversationMessages|null
      */
-    public function findByKeywordAcrossConversations(Account $account, string $query, int $limit = 20, array $searchableAgentSpaceIds = []): ?AIConversationMessages
-    {
+    public function findByKeywordAcrossConversations(
+        Account $account,
+        string $query,
+        int $limit = 20,
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
+    ): ?AIConversationMessages {
         if (trim($query) === '' || !isset($account->id)) {
             return AIConversationMessages::newInstance();
         }
         return $this->findMessagesRankedByMessageIdsQuery(
-            $this->buildKeywordSearchMessageIdsQueryBuilderForConversationsOfAccount($account, $query, $limit, $searchableAgentSpaceIds)
+            $this->buildKeywordSearchMessageIdsQueryBuilderForConversationsOfAccount($account, $query, $limit, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)
         );
     }
 
@@ -224,10 +232,11 @@ class DBAIConversationMessages extends DBEntitySet
         Account $account,
         string $query,
         int $limit,
-        array $searchableAgentSpaceIds = []
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
     ): DoctrineQueryBuilder {
         $messageIdsQueryBuilder = $this->buildKeywordSearchMessageIdsQueryBuilder($query, $limit);
-        $this->restrictToConversationsOfAccount($messageIdsQueryBuilder, $account, $searchableAgentSpaceIds);
+        $this->restrictToConversationsOfAccount($messageIdsQueryBuilder, $account, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
         return $messageIdsQueryBuilder;
     }
 
@@ -345,10 +354,17 @@ class DBAIConversationMessages extends DBEntitySet
      * ({@see DBAIConversations::restrictToConversationsOfAccountOrAgentSpaces()}); the caller lifts the row rights for
      * such a search, the scope is then the authorization.
      *
+     * With `$agentSpaceConversationsFilter` only the conversations of the history filter (one space, one history kind;
+     * {@see DBAIConversations::restrictConversationAliasToAgentSpaces()}), inside the query: a page of hits stays full.
+     *
      * @param int[] $searchableAgentSpaceIds
      */
-    protected function restrictToConversationsOfAccount(DoctrineQueryBuilder $queryBuilder, Account $account, array $searchableAgentSpaceIds = []): void
-    {
+    protected function restrictToConversationsOfAccount(
+        DoctrineQueryBuilder $queryBuilder,
+        Account $account,
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
+    ): void {
         $alias = self::getBaseModelAlias();
         $conversationAlias = $alias . '_aiConversation_ofAccount';
         $queryBuilder->innerJoin($alias . '.aiConversation', $conversationAlias);
@@ -369,6 +385,9 @@ class DBAIConversationMessages extends DBEntitySet
             $dialogueCondition
         );
         DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFrom($queryBuilder, $conversationAlias);
+        if ($agentSpaceConversationsFilter !== null) {
+            DBAIConversations::restrictConversationAliasToAgentSpaces($queryBuilder, $conversationAlias, $agentSpaceConversationsFilter);
+        }
     }
 
     /**

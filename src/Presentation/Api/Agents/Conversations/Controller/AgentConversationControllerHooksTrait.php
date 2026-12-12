@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationsGetRequestDto;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequestDelivery;
 use DDD\Domain\AI\Entities\ClientTools\AgentUIState;
@@ -259,6 +261,35 @@ trait AgentConversationControllerHooksTrait
             throw new ForbiddenException($agentSpacesService::NO_ACCESS_TO_AGENT_SPACE_MESSAGE);
         }
         return $agentSpace;
+    }
+
+    /**
+     * The history filter of the list request: `agentSpaceId`, `agentSpaceKind` (+ the reserved `recordKind`),
+     * `includeDelegatedConversations`.
+     */
+    protected function buildAgentSpaceConversationsFilterOfRequest(AIConversationsGetRequestDto $requestDto): AgentSpaceConversationsFilter
+    {
+        return $this->buildAgentSpaceConversationsFilter(
+            $requestDto->agentSpaceId,
+            $requestDto->agentSpaceKind,
+            $requestDto->recordKind,
+            $requestDto->includeDelegatedConversations
+        );
+    }
+
+    /** The history filter of a request's values (the list, the search across conversations) */
+    protected function buildAgentSpaceConversationsFilter(
+        ?int $agentSpaceId,
+        ?string $agentSpaceKind,
+        ?string $recordKind,
+        bool $includeDelegatedConversations
+    ): AgentSpaceConversationsFilter {
+        $agentSpaceConversationsFilter = new AgentSpaceConversationsFilter();
+        $agentSpaceConversationsFilter->agentSpaceId = $agentSpaceId;
+        $agentSpaceConversationsFilter->kind = $agentSpaceKind !== null ? strtoupper($agentSpaceKind) : null;
+        $agentSpaceConversationsFilter->recordKind = $recordKind;
+        $agentSpaceConversationsFilter->includeDelegatedConversations = $includeDelegatedConversations;
+        return $agentSpaceConversationsFilter;
     }
 
     /**

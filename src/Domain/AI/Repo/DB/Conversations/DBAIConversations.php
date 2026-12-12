@@ -6,6 +6,9 @@ namespace DDD\Domain\AI\Repo\DB\Conversations;
 
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKindConversationCounts;
+use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Infrastructure\Services\AuthService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
@@ -193,9 +196,8 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
-     * {@see self::findAllVisibleToCustomer()} restricted to the space filter `$agentSpaceConversationsFilter` (one space,
-     * or the anchored spaces of one kind: {@see AgentSpaceAnchor}). A kind filter while the anchor table is missing finds
-     * nothing.
+     * {@see self::findAllVisibleToCustomer()} restricted to the space filter `$agentSpaceConversationsFilter` (root
+     * conversations only by default, one space and/or one history kind: {@see AgentSpaceConversationsFilter}).
      *
      * @throws BadRequestException
      * @throws InternalErrorException
@@ -211,8 +213,56 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
-     * How many conversations of the authenticated account's history (customer-visible, under its read rights) work in
-     * each space: space id (null = account level) => count, one grouped query.
+     * How many rows {@see self::findAllVisibleToCustomerInAgentSpaces()} finds without a page: the same space filter,
+     * the read rights and the request's `filters` (and the joins of its `expand`), no `top` / `skip`.
+     *
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    public function countVisibleToCustomerInAgentSpaces(AgentSpaceConversationsFilter $agentSpaceConversationsFilter): int
+    {
+        $queryBuilder = self::createQueryBuilder(true);
+        static::restrictToCustomerVisibleConversations($queryBuilder);
+        static::restrictToAgentSpaces($queryBuilder, $agentSpaceConversationsFilter);
+        return $this->count($queryBuilder);
+    }
+
+    /**
+     * The counts of the history chips ({@see AgentSpaceKindConversationCounts}): root conversations, customer-visible,
+     * under the read rights and the request's own `filters` (the class defaults), one count per kind with exactly the
+     * condition of the kind filter — each count is the `totalCount` of the list of its kind.
+     *
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    public function countVisibleToCustomerByAgentSpaceKind(): AgentSpaceKindConversationCounts
+    {
+        $agentSpaceKindConversationCounts = new AgentSpaceKindConversationCounts();
+        $agentSpaceKindConversationCounts->shared = $this->countRootConversationsVisibleToCustomerOfHistoryKind(AgentSpaceAnchor::KIND_SHARED);
+        $agentSpaceKindConversationCounts->personal = $this->countRootConversationsVisibleToCustomerOfHistoryKind(AgentSpaceAnchor::KIND_PERSONAL);
+        $agentSpaceKindConversationCounts->all = $this->countRootConversationsVisibleToCustomerOfHistoryKind(AgentSpaceConversationsFilter::KIND_ALL);
+        return $agentSpaceKindConversationCounts;
+    }
+
+    /**
+     * The root conversations of the history kind `$historyKind` (customer-visible, under the read rights and the
+     * request's `filters`), counted: {@see self::countVisibleToCustomerInAgentSpaces()} of that kind.
+     *
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    protected function countRootConversationsVisibleToCustomerOfHistoryKind(string $historyKind): int
+    {
+        $agentSpaceConversationsFilter = new AgentSpaceConversationsFilter();
+        $agentSpaceConversationsFilter->kind = $historyKind;
+        return $this->countVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter);
+    }
+
+    /**
+     * How many ROOT conversations of the authenticated account's history (customer-visible, under its read rights)
+     * work in each space: space id (null = account level) => count, one grouped query under the request's own `filters`
+     * (the class defaults, as the list). The account-level row counts the account's OWN conversations without a space
+     * only (a reader of every row reads everyone's, but they are no part of its history).
      *
      * @return array<int|string, int> space id ('' for account level) => count
      */
@@ -223,7 +273,11 @@ class DBAIConversations extends DBEntitySet
         $conversationRepositoryClass = AIConversation::getRepoClassInstance()::class;
         $conversationRepositoryClass::applyReadRightsQuery($queryBuilder);
         $alias = static::getBaseModelAlias();
-        $queryBuilder->select("{$alias}.agentSpaceId AS countedAgentSpaceId, COUNT({$alias}.id) AS conversationCount")
+        $queryBuilder->andWhere("{$alias}.rootConversationId IS NULL")
+            ->andWhere("({$alias}.agentSpaceId IS NOT NULL OR {$alias}.accountId = :countingAccountLevelAccountId)")
+            ->setParameter('countingAccountLevelAccountId', (int)(AuthService::instance()->getAccount()?->id ?? 0));
+        static::applyQueryOptionsForCount($queryBuilder);
+        $queryBuilder->select("{$alias}.agentSpaceId AS countedAgentSpaceId, COUNT(DISTINCT {$alias}.id) AS conversationCount")
             ->groupBy("{$alias}.agentSpaceId");
         $countsByAgentSpaceId = [];
         foreach ($queryBuilder->getQuery()->getScalarResult() as $row) {
@@ -232,33 +286,107 @@ class DBAIConversations extends DBEntitySet
         return $countsByAgentSpaceId;
     }
 
-    /** Restricts a conversation query to the space filter (see {@see self::findAllVisibleToCustomerInAgentSpaces()}) */
+    /**
+     * Restricts a conversation query to the space filter (see {@see AgentSpaceConversationsFilter}): root conversations
+     * only unless the filter includes the delegated ones, the space id, the history kind. The kind conditions are
+     * {@see self::buildHistoryKindCondition()}; the read rights are the caller's.
+     */
     public static function restrictToAgentSpaces(DoctrineQueryBuilder $queryBuilder, AgentSpaceConversationsFilter $agentSpaceConversationsFilter): void
     {
-        $alias = static::getBaseModelAlias();
+        static::restrictConversationAliasToAgentSpaces($queryBuilder, static::getBaseModelAlias(), $agentSpaceConversationsFilter);
+    }
+
+    /**
+     * {@see self::restrictToAgentSpaces()} on the conversation row `$conversationAlias` of any query (the base model of
+     * this repository, or a conversation joined to a message or a compaction node: the search across conversations).
+     *
+     * @throws InternalErrorException
+     */
+    public static function restrictConversationAliasToAgentSpaces(
+        DoctrineQueryBuilder $queryBuilder,
+        string $conversationAlias,
+        AgentSpaceConversationsFilter $agentSpaceConversationsFilter
+    ): void {
+        if (!$agentSpaceConversationsFilter->includeDelegatedConversations) {
+            $queryBuilder->andWhere("$conversationAlias.rootConversationId IS NULL");
+        }
         if ($agentSpaceConversationsFilter->agentSpaceId !== null) {
-            $queryBuilder->andWhere("$alias.agentSpaceId = :filteredAgentSpaceId")
+            $queryBuilder->andWhere("$conversationAlias.agentSpaceId = :filteredAgentSpaceId")
                 ->setParameter('filteredAgentSpaceId', $agentSpaceConversationsFilter->agentSpaceId);
         }
         if ($agentSpaceConversationsFilter->kind === null) {
             return;
         }
+        $queryBuilder->andWhere(static::buildHistoryKindCondition($queryBuilder, $conversationAlias, $agentSpaceConversationsFilter));
+    }
+
+    /**
+     * The DQL condition of one history kind for the authenticated account (the viewer), parameters set on
+     * `$queryBuilder`:
+     * - SHARED: the space is a shared space whose audience the viewer belongs to
+     *   ({@see AgentSpaceAnchorsService::findSharedAgentSpaceIdsOfMember()}; none while the shared kind is off or the
+     *   anchor table is missing);
+     * - PERSONAL: the row is the viewer's own (`accountId`) and has no space (the conversations from before the anchored
+     *   spaces) or the viewer's personal space;
+     * - ALL: SHARED or PERSONAL;
+     * - RECORD (reserved): the anchored spaces of that kind (and record kind); nothing while the table is missing.
+     * Without an authenticated account no row; without anchored spaces in use (no kind switched on, or the anchor table
+     * missing) no row either: a history kind exists only with the anchored spaces, a host without them filters by
+     * `agentSpaceId`.
+     *
+     * @throws InternalErrorException
+     */
+    protected static function buildHistoryKindCondition(
+        DoctrineQueryBuilder $queryBuilder,
+        string $alias,
+        AgentSpaceConversationsFilter $agentSpaceConversationsFilter
+    ): string {
+        $viewerAccount = AuthService::instance()->getAccount();
+        if (!$viewerAccount instanceof Account || !isset($viewerAccount->id)) {
+            return "$alias.id IS NULL";
+        }
         /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
         $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
-        if (!$agentSpaceAnchorsService->isAnchorTableAvailable()) {
-            $queryBuilder->andWhere("$alias.id IS NULL");
-            return;
+        if (!$agentSpaceAnchorsService->areAnchorsUsable()) {
+            return "$alias.id IS NULL";
         }
         $anchorModelClass = AgentSpaceAnchor::getRepoClassInstance()::BASE_ORM_MODEL;
-        $recordKindCondition = '';
-        if ($agentSpaceConversationsFilter->recordKind !== null) {
-            $recordKindCondition = ' AND filteredSpaceAnchor.recordKind = :filteredSpaceRecordKind';
-            $queryBuilder->setParameter('filteredSpaceRecordKind', $agentSpaceConversationsFilter->recordKind);
+        $kind = $agentSpaceConversationsFilter->kind;
+        if ($kind === AgentSpaceAnchor::KIND_RECORD) {
+            $recordKindCondition = '';
+            if ($agentSpaceConversationsFilter->recordKind !== null) {
+                $recordKindCondition = ' AND filteredSpaceAnchor.recordKind = :filteredSpaceRecordKind';
+                $queryBuilder->setParameter('filteredSpaceRecordKind', $agentSpaceConversationsFilter->recordKind);
+            }
+            $queryBuilder->setParameter('filteredSpaceKind', AgentSpaceAnchor::KIND_RECORD);
+            return "$alias.agentSpaceId IN (SELECT filteredSpaceAnchor.agentSpaceId FROM {$anchorModelClass} filteredSpaceAnchor"
+                . " WHERE filteredSpaceAnchor.kind = :filteredSpaceKind{$recordKindCondition})";
         }
-        $queryBuilder->andWhere(
-            "$alias.agentSpaceId IN (SELECT filteredSpaceAnchor.agentSpaceId FROM {$anchorModelClass} filteredSpaceAnchor"
-            . " WHERE filteredSpaceAnchor.kind = :filteredSpaceKind{$recordKindCondition})"
-        )->setParameter('filteredSpaceKind', $agentSpaceConversationsFilter->kind);
+
+        $sharedAgentSpaceIds = $agentSpaceAnchorsService->findSharedAgentSpaceIdsOfMember($viewerAccount);
+        $sharedCondition = "$alias.id IS NULL";
+        if ($sharedAgentSpaceIds !== []) {
+            $sharedCondition = "$alias.agentSpaceId IN (:historySharedAgentSpaceIds)";
+        }
+        $personalSpaceCondition = "($alias.agentSpaceId IS NULL OR $alias.agentSpaceId IN ("
+            . "SELECT historyPersonalSpaceAnchor.agentSpaceId FROM {$anchorModelClass} historyPersonalSpaceAnchor"
+            . ' WHERE historyPersonalSpaceAnchor.kind = :historyPersonalKind'
+            . ' AND historyPersonalSpaceAnchor.personalAccountId = :historyViewerAccountId))';
+        $personalCondition = "($alias.accountId = :historyViewerAccountId AND $personalSpaceCondition)";
+
+        $condition = match ($kind) {
+            AgentSpaceAnchor::KIND_SHARED => $sharedCondition,
+            AgentSpaceAnchor::KIND_PERSONAL => $personalCondition,
+            default => "($sharedCondition OR $personalCondition)",
+        };
+        if ($sharedAgentSpaceIds !== [] && $kind !== AgentSpaceAnchor::KIND_PERSONAL) {
+            $queryBuilder->setParameter('historySharedAgentSpaceIds', $sharedAgentSpaceIds);
+        }
+        if ($kind !== AgentSpaceAnchor::KIND_SHARED) {
+            $queryBuilder->setParameter('historyViewerAccountId', (int)$viewerAccount->id)
+                ->setParameter('historyPersonalKind', AgentSpaceAnchor::KIND_PERSONAL);
+        }
+        return $condition;
     }
 
     /**

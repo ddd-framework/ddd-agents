@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\Compaction;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Texts\Embeddings\TextEmbedding;
@@ -64,13 +65,14 @@ class DBConversationCompactionNodes extends DBEntitySet
         Account $account,
         TextEmbedding $queryEmbedding,
         int $limit = 20,
-        array $searchableAgentSpaceIds = []
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
     ): ?AIConversationCompactionNodes {
         if ($queryEmbedding->isEmpty() || !isset($account->id)) {
             return AIConversationCompactionNodes::newInstance();
         }
         return $this->findWithSearchHitColumns(
-            $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds)
+            $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)
         );
     }
 
@@ -79,12 +81,14 @@ class DBConversationCompactionNodes extends DBEntitySet
      * the conversations whose `accountId` is the account's (or that lie in `$searchableAgentSpaceIds`) and that the search answers from
      * ({@see DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFrom()}). The restriction is a filter of the search, not a right
      * (see {@see \DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessages::restrictToConversationsOfAccount()}).
+     * With `$agentSpaceConversationsFilter` only the conversations of the history filter.
      */
     public function buildVectorSearchQueryBuilderForConversationsOfAccount(
         Account $account,
         TextEmbedding $queryEmbedding,
         int $limit,
-        array $searchableAgentSpaceIds = []
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
     ): DoctrineQueryBuilder {
         $alias = self::getBaseModelAlias();
         $conversationAlias = $alias . '_aiConversation_ofAccount';
@@ -98,6 +102,9 @@ class DBConversationCompactionNodes extends DBEntitySet
             'conversation'
         );
         DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFrom($queryBuilder, $conversationAlias);
+        if ($agentSpaceConversationsFilter !== null) {
+            DBAIConversations::restrictConversationAliasToAgentSpaces($queryBuilder, $conversationAlias, $agentSpaceConversationsFilter);
+        }
         return $queryBuilder;
     }
 

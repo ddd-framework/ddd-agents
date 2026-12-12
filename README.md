@@ -147,7 +147,9 @@ reserved for record spaces of a later release.
   `isAvailable`) and `POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=` (shared → own personal; personal →
   shared only confirmed; 409 while work of the conversation runs). A start names its space with `agentSpaceKey`
   (`AIConversationStartInAgentSpacePostRequestDto`); the conversations list filters by `agentSpaceId` /
-  `agentSpaceKind` and counts per space (`includeCountsByAgentSpace`).
+  `agentSpaceKind` (`SHARED`, `PERSONAL` — own, personal space and without a space —, `ALL`; root conversations only),
+  `totalCount`, counts per space (`includeCountsByAgentSpace`) and per history chip (`includeCountsByAgentSpaceKind`),
+  all under the request's `filters`; the search over all conversations takes the same filter.
 - Every turn, tool body and schedule firing re-checks the space with its owner at execution; a revoked membership or a
   kind switched off refuses the work, never moves it to account level. Memories and recall never carry a personal
   conversation's content into a shared one.

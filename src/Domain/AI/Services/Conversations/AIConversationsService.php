@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Conversations;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationCount;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationCounts;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKindConversationCounts;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
@@ -3331,7 +3332,8 @@ class AIConversationsService extends EntitiesService
 
     /**
      * {@see self::findAllVisibleToCustomer()} in the spaces of `$agentSpaceConversationsFilter` (the history filter of
-     * the chat: one space, or the anchored spaces of one kind); an empty filter is the whole history.
+     * the chat: root conversations only by default, one space and/or one history kind, {@see AgentSpaceConversationsFilter});
+     * an empty filter is every conversation the caller may read.
      *
      * @throws BadRequestException
      * @throws InternalErrorException
@@ -3347,8 +3349,30 @@ class AIConversationsService extends EntitiesService
     }
 
     /**
-     * How many conversations of the caller's history work in each space (one grouped query under the read rights), with
-     * the key and kind of every anchored space; account level is the row without a space.
+     * How many rows {@see self::findAllVisibleToCustomerInAgentSpaces()} answers without a page (`totalCount` of the
+     * list): the same filter, the read rights and the request's `filters`.
+     *
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    public function countVisibleToCustomerInAgentSpaces(AgentSpaceConversationsFilter $agentSpaceConversationsFilter): int
+    {
+        return $this->getEntitySetRepoClassInstance()->countVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter);
+    }
+
+    /**
+     * The counts of the history chips (SHARED, PERSONAL, ALL; {@see AgentSpaceKindConversationCounts}): root
+     * conversations under the read rights, each with exactly the condition of its kind filter.
+     */
+    public function countVisibleToCustomerByAgentSpaceKind(): AgentSpaceKindConversationCounts
+    {
+        return $this->getEntitySetRepoClassInstance()->countVisibleToCustomerByAgentSpaceKind();
+    }
+
+    /**
+     * How many ROOT conversations of the caller's history work in each space (one grouped query under the read rights),
+     * with the key and kind of every anchored space; account level is the row without a space and counts the caller's
+     * own conversations only.
      *
      * @throws BadRequestException
      * @throws InternalErrorException

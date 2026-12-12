@@ -73,17 +73,44 @@ the table check are cached, keyed by the database scope (60 s; a missing table i
   Refused with `409` while a turn runs or is owed, a sub-agent runs, background work that wakes the conversation waits,
   or a step waits for the owner's click — checked before and again under the move's own run claim; the column is
   written with a guarded update (`WHERE agentSpaceId = <from>`). Then one turn is driven with the switch's note.
-- **History**: the conversations list (`listAllConversations`) takes `agentSpaceId`, `agentSpaceKind`
-  (`SHARED`, `PERSONAL`; `RECORD` reserved), the reserved `recordKind`, and `includeCountsByAgentSpace`
-  (`countsByAgentSpace`: one grouped query under the read rights). Each row's space:
+- **History**: the conversations list (`listAllConversations`) lists ROOT conversations unless
+  `includeDelegatedConversations=true`, and takes `agentSpaceId`, `agentSpaceKind`, the reserved `recordKind`,
+  `includeCountsByAgentSpace` (`countsByAgentSpace`) and `includeCountsByAgentSpaceKind` (`countsByAgentSpaceKind`);
+  every answer carries `totalCount` (the rows of the filter before `top` / `skip`, the request's `filters` included).
+  The history kinds (`AgentSpaceConversationsFilter::HISTORY_KINDS`, the chips of the history):
+  - `SHARED`: the conversations of the shared spaces whose audience the caller belongs to (every member's);
+  - `PERSONAL`: the caller's OWN conversations in its personal space and without a space — never another account's,
+    also for a reader of every row;
+  - `ALL` (`AgentSpaceConversationsFilter::KIND_ALL`): both. "All spaces" includes the old conversations without a
+    space. It is not the list without a kind: that one is every conversation the caller may read (a reader of every
+    row reads everyone's; own conversations of spaces without an anchor are in it too);
+  - `RECORD`: reserved.
+  Without anchored spaces in use (no kind switched on, or the anchor table missing:
+  `AgentSpaceAnchorsService::areAnchorsUsable()`) a kind finds nothing; such a host filters by `agentSpaceId`.
+  The chip counts (`AgentSpaceKindConversationCounts`: `shared`, `personal`, `all`) and the counts per space are root
+  conversations under the read rights AND the request's own `filters` (a host filter such as
+  `delegationBatchId eq 'NULL'`), each chip count with exactly the condition of its kind: a chip's count is the
+  `totalCount` of the list of its kind. The per-space row without a space counts the caller's own conversations only.
+  `…/listSubjectsOfConversations` takes the same history filter as the list.
+  The search over all conversations (`GET …/search`) takes `agentSpaceId` / `agentSpaceKind` too: every leg (vector,
+  keyword, compaction nodes) applies the filter inside its query
+  (`DBAIConversations::restrictConversationAliasToAgentSpaces()`, the optional `AgentSpaceConversationsFilter` of
+  `SemanticSearchService::searchAcrossConversationsGrouped()` / `searchAcrossConversations()` and of the repository
+  legs), so a page of hits stays full; `SHARED` / `ALL` (or a shared space by id) add the caller's shared spaces to
+  the search scope, so the colleagues' conversations there are searched like the list shows them.
+  Each row's space:
   `expand=agentSpace(expand=agentSpaceChoice)` (`AgentSpace::$agentSpaceChoice`, loaded by
   `AgentSpace::loadAgentSpaceChoice()` when the route expands its list; also on `…/listConversationsOfSubject`).
   The space is the conversation's parent relation: the host allows the expand of parent relations
   (`Base.QueryOptions.expandOnParentElements` `true`), else the framework answers 400 for `agentSpace`.
-  Service side: `AIConversationsService::findAllVisibleToCustomerInAgentSpaces()`
-  with an `AgentSpaceConversationsFilter` (`agentSpaceId`, `kind`, reserved `recordKind`; empty = the whole history)
-  and `AIConversationsService::countVisibleToCustomerByAgentSpace()` (`AgentSpaceConversationCounts` of
+  Service side: `AIConversationsService::findAllVisibleToCustomerInAgentSpaces()` and
+  `AIConversationsService::countVisibleToCustomerInAgentSpaces()` with an `AgentSpaceConversationsFilter`
+  (`agentSpaceId`, `kind`, reserved `recordKind`, `AgentSpaceConversationsFilter::$includeDelegatedConversations`;
+  `isEmpty()` = every readable row,
+  sub-conversations included), `AIConversationsService::countVisibleToCustomerByAgentSpaceKind()` and
+  `AIConversationsService::countVisibleToCustomerByAgentSpace()` (`AgentSpaceConversationCounts` of
   `AgentSpaceConversationCount`: `agentSpaceId` — null for account level —, `agentSpaceKey`, `kind`, `count`).
+  The web side: `useConversationHistory()` and `listConversationsPage` (web README).
 
 ## Work checks (fresh at execution, fail closed)
 

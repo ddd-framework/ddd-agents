@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
-use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
@@ -96,26 +95,19 @@ trait AgentConversationReadsTrait
         $aiConversationsService->throwErrors = true;
         $this->hideAgentForensicsUnlessImpersonating();
         $responseDto = new AIConversationsGetResponseDto();
-        $responseDto->aiConversations = $aiConversationsService->findAllVisibleToCustomerInAgentSpaces($this->buildAgentSpaceConversationsFilterOfRequest($requestDto));
+        $agentSpaceConversationsFilter = $this->buildAgentSpaceConversationsFilterOfRequest($requestDto);
+        $responseDto->aiConversations = $aiConversationsService->findAllVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter);
         // the query fetch-joins the relations a database load serves; a relation loaded by a method or another
         // repository (e.g. `expand=agentSpace(expand=agentSpaceChoice)`) is loaded only here
         $responseDto->aiConversations->expand();
+        $responseDto->totalCount = $aiConversationsService->countVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter);
         if ($requestDto->includeCountsByAgentSpace) {
             $responseDto->countsByAgentSpace = $aiConversationsService->countVisibleToCustomerByAgentSpace();
         }
+        if ($requestDto->includeCountsByAgentSpaceKind) {
+            $responseDto->countsByAgentSpaceKind = $aiConversationsService->countVisibleToCustomerByAgentSpaceKind();
+        }
         return $responseDto;
-    }
-
-    /**
-     * The history filter of the list request: `agentSpaceId`, `agentSpaceKind` (+ the reserved `recordKind`).
-     */
-    protected function buildAgentSpaceConversationsFilterOfRequest(AIConversationsGetRequestDto $requestDto): AgentSpaceConversationsFilter
-    {
-        $agentSpaceConversationsFilter = new AgentSpaceConversationsFilter();
-        $agentSpaceConversationsFilter->agentSpaceId = $requestDto->agentSpaceId;
-        $agentSpaceConversationsFilter->kind = $requestDto->agentSpaceKind !== null ? strtoupper($requestDto->agentSpaceKind) : null;
-        $agentSpaceConversationsFilter->recordKind = $requestDto->recordKind;
-        return $agentSpaceConversationsFilter;
     }
 
     /**
@@ -384,7 +376,8 @@ trait AgentConversationReadsTrait
     }
 
     /**
-     * Search across the conversations of the authenticated account, results grouped by conversation.
+     * Search across the conversations of the authenticated account, results grouped by conversation; with
+     * `agentSpaceId` / `agentSpaceKind` only the conversations of that history filter (as the list).
      *
      * @param AIConversationSearchGetRequestDto $requestDto
      * @param SemanticSearchService $semanticSearchService
@@ -425,11 +418,16 @@ trait AgentConversationReadsTrait
         if (!$authAccount instanceof Account || !isset($authAccount->id)) {
             throw new ForbiddenException('No authenticated account');
         }
+        $agentSpaceConversationsFilter = null;
+        if ($requestDto->agentSpaceId !== null || $requestDto->agentSpaceKind !== null) {
+            $agentSpaceConversationsFilter = $this->buildAgentSpaceConversationsFilter($requestDto->agentSpaceId, $requestDto->agentSpaceKind, null, false);
+        }
         $responseDto->conversations = $semanticSearchService->searchAcrossConversationsGrouped(
             $authAccount,
             $requestDto->query,
             $requestDto->limit ?? 10,
-            $requestDto->excerptChars ?? SemanticSearchService::DEFAULT_EXCERPT_CHARS
+            $requestDto->excerptChars ?? SemanticSearchService::DEFAULT_EXCERPT_CHARS,
+            $agentSpaceConversationsFilter
         );
         return $responseDto;
     }

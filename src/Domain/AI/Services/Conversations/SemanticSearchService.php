@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
@@ -327,6 +330,9 @@ class SemanticSearchService extends Service
      * ({@see liftRowRightsForScope()}): every query of a leg carries the scope (account OR spaces) and the
      * filters of the search. The query embedding, the rerank and the hidden/eval filters run under the rights.
      *
+     * With `$agentSpaceConversationsFilter` every leg keeps to the conversations of the history filter (one space, one
+     * history kind: {@see AgentSpaceConversationsFilter}) inside its query, so the hits fill the limit.
+     *
      * @param int[] $searchableAgentSpaceIds
      * @return SemanticSearchHit[]
      */
@@ -335,7 +341,8 @@ class SemanticSearchService extends Service
         string $query,
         int $limit = 5,
         int $excerptChars = 0,
-        array $searchableAgentSpaceIds = []
+        array $searchableAgentSpaceIds = [],
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
     ): array {
         if (trim($query) === '' || !isset($account->id)) {
             return [];
@@ -345,7 +352,8 @@ class SemanticSearchService extends Service
             $query,
             $limit,
             $excerptChars,
-            DBAIConversations::normalizePositiveIds($searchableAgentSpaceIds)
+            DBAIConversations::normalizePositiveIds($searchableAgentSpaceIds),
+            $agentSpaceConversationsFilter
         );
     }
 
@@ -385,7 +393,8 @@ class SemanticSearchService extends Service
         string $query,
         int $limit,
         int $excerptChars,
-        array $searchableAgentSpaceIds
+        array $searchableAgentSpaceIds,
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
     ): array {
         // no query embedding → the vector legs find nothing, the keyword leg still answers
         $queryEmbedding = $this->embedQueryOrEmptyEmbedding($query);
@@ -394,7 +403,7 @@ class SemanticSearchService extends Service
         // (a) direct leaf hits across the account's conversations. Like (b), a failing vector query (a bad row, the
         // index) must never take the whole search of the account down: it degrades to the node and keyword legs.
         try {
-            $directMessages = $this->findMessagesSimilarAcrossConversations($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds);
+            $directMessages = $this->findMessagesSimilarAcrossConversations($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
         } catch (Throwable $vectorSearchError) {
             $this->logVectorSearchFailure($vectorSearchError, 'search across the conversations of account ' . $account->id . ' runs without the message vector leg');
             $directMessages = [];
@@ -407,14 +416,14 @@ class SemanticSearchService extends Service
         // The node path is an ENHANCEMENT over the leaf baseline — a failure here must never break the core recall
         // (graceful degrade to leaf-only, same spirit as the rerank fallback).
         try {
-            $nodeExpandedMessages = $this->expandNodeRegionsToMessagesAcrossConversations($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds);
+            $nodeExpandedMessages = $this->expandNodeRegionsToMessagesAcrossConversations($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
         } catch (Throwable $nodeSearchError) {
             $this->logVectorSearchFailure($nodeSearchError, 'search across the conversations of account ' . $account->id . ' runs without the compaction-node leg');
             $nodeExpandedMessages = [];
         }
 
         // (c) BM25/keyword leg across the account's conversations — lexical complement.
-        $keywordMessages = $this->findMessagesByKeywordAcrossConversations($account, $query, $overFetch, $searchableAgentSpaceIds);
+        $keywordMessages = $this->findMessagesByKeywordAcrossConversations($account, $query, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
 
         // Fuse the ranked id-lists (dense + node + keyword + recency) then sharpen with the rerank — same as within-conversation.
         $messagesById = $this->indexMessagesById($directMessages, $nodeExpandedMessages, $keywordMessages);
@@ -499,12 +508,12 @@ class SemanticSearchService extends Service
      * @param int[] $searchableAgentSpaceIds
      * @return AIConversationMessage[]
      */
-    protected function findMessagesSimilarAcrossConversations(Account $account, TextEmbedding $queryEmbedding, int $overFetch, array $searchableAgentSpaceIds = []): array
+    protected function findMessagesSimilarAcrossConversations(Account $account, TextEmbedding $queryEmbedding, int $overFetch, array $searchableAgentSpaceIds = [], ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null): array
     {
         $rowRightsLifted = $this->liftRowRightsForScope($searchableAgentSpaceIds);
         try {
             return array_values(
-                $this->getMessagesRepoClassInstance()->findSimilarAcrossConversationsByEmbedding($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds)?->getElements() ?? []
+                $this->getMessagesRepoClassInstance()->findSimilarAcrossConversationsByEmbedding($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)?->getElements() ?? []
             );
         } finally {
             $this->restoreRowRightsAfterScope($rowRightsLifted);
@@ -517,12 +526,12 @@ class SemanticSearchService extends Service
      * @param int[] $searchableAgentSpaceIds
      * @return AIConversationMessage[]
      */
-    protected function findMessagesByKeywordAcrossConversations(Account $account, string $query, int $overFetch, array $searchableAgentSpaceIds = []): array
+    protected function findMessagesByKeywordAcrossConversations(Account $account, string $query, int $overFetch, array $searchableAgentSpaceIds = [], ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null): array
     {
         $rowRightsLifted = $this->liftRowRightsForScope($searchableAgentSpaceIds);
         try {
             return array_values(
-                $this->getMessagesRepoClassInstance()->findByKeywordAcrossConversations($account, $query, $overFetch, $searchableAgentSpaceIds)?->getElements() ?? []
+                $this->getMessagesRepoClassInstance()->findByKeywordAcrossConversations($account, $query, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)?->getElements() ?? []
             );
         } finally {
             $this->restoreRowRightsAfterScope($rowRightsLifted);
@@ -627,11 +636,23 @@ class SemanticSearchService extends Service
      *
      * @return AIConversationSearchGroup[]
      */
-    public function searchAcrossConversationsGrouped(Account $account, string $query, int $limit = 5, int $excerptChars = self::DEFAULT_EXCERPT_CHARS): array
-    {
+    public function searchAcrossConversationsGrouped(
+        Account $account,
+        string $query,
+        int $limit = 5,
+        int $excerptChars = self::DEFAULT_EXCERPT_CHARS,
+        ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null
+    ): array {
         // Over-fetch hits (cap per conversation already applied inside) so the grouping has several conversations to
         // show; the flat hits arrive best-first, so the first time a conversation appears is its best hit.
-        $hits = $this->searchAcrossConversations($account, $query, $limit * self::MAX_HITS_PER_CONVERSATION, $excerptChars);
+        $hits = $this->searchAcrossConversations(
+            $account,
+            $query,
+            $limit * self::MAX_HITS_PER_CONVERSATION,
+            $excerptChars,
+            $this->findSearchableAgentSpaceIdsOfHistoryFilter($account, $agentSpaceConversationsFilter),
+            $agentSpaceConversationsFilter
+        );
 
         /** @var AIConversationSearchGroup[] $groupsByConversationId */
         $groupsByConversationId = [];
@@ -665,6 +686,29 @@ class SemanticSearchService extends Service
         }
 
         return array_values($groupsByConversationId);
+    }
+
+    /**
+     * The spaces of other accounts the history filter `$agentSpaceConversationsFilter` searches: the shared spaces whose
+     * audience `$account` belongs to when the filter shows them (kind SHARED or ALL, or one of them by id) — the list of
+     * that filter shows the colleagues' conversations there, so the search does too. None without a filter: the search
+     * of the history keeps to the account's own conversations.
+     *
+     * @return int[]
+     */
+    protected function findSearchableAgentSpaceIdsOfHistoryFilter(Account $account, ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter): array
+    {
+        if ($agentSpaceConversationsFilter === null || ($agentSpaceConversationsFilter->kind === null && $agentSpaceConversationsFilter->agentSpaceId === null)) {
+            return [];
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        $sharedAgentSpaceIds = $agentSpaceAnchorsService->findSharedAgentSpaceIdsOfMember($account);
+        if ($agentSpaceConversationsFilter->agentSpaceId !== null) {
+            return in_array($agentSpaceConversationsFilter->agentSpaceId, $sharedAgentSpaceIds, true) ? [$agentSpaceConversationsFilter->agentSpaceId] : [];
+        }
+        $showsSharedSpaces = in_array($agentSpaceConversationsFilter->kind, [AgentSpaceAnchor::KIND_SHARED, AgentSpaceConversationsFilter::KIND_ALL], true);
+        return $showsSharedSpaces ? $sharedAgentSpaceIds : [];
     }
 
     /**
@@ -757,11 +801,11 @@ class SemanticSearchService extends Service
      * @param int[] $searchableAgentSpaceIds
      * @return AIConversationMessage[]
      */
-    protected function expandNodeRegionsToMessagesAcrossConversations(Account $account, TextEmbedding $queryEmbedding, int $overFetch, array $searchableAgentSpaceIds = []): array
+    protected function expandNodeRegionsToMessagesAcrossConversations(Account $account, TextEmbedding $queryEmbedding, int $overFetch, array $searchableAgentSpaceIds = [], ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null): array
     {
         $rowRightsLifted = $this->liftRowRightsForScope($searchableAgentSpaceIds);
         try {
-            return $this->expandNodeRegionsToMessagesAcrossConversationsInScope($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds);
+            return $this->expandNodeRegionsToMessagesAcrossConversationsInScope($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
         } finally {
             $this->restoreRowRightsAfterScope($rowRightsLifted);
         }
@@ -775,10 +819,10 @@ class SemanticSearchService extends Service
      * @param int[] $searchableAgentSpaceIds
      * @return AIConversationMessage[]
      */
-    protected function expandNodeRegionsToMessagesAcrossConversationsInScope(Account $account, TextEmbedding $queryEmbedding, int $overFetch, array $searchableAgentSpaceIds): array
+    protected function expandNodeRegionsToMessagesAcrossConversationsInScope(Account $account, TextEmbedding $queryEmbedding, int $overFetch, array $searchableAgentSpaceIds, ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter = null): array
     {
         $nodes = $this->getCompactionNodesRepoClassInstance()
-            ->findSimilarAcrossConversationsByEmbedding($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds)?->getElements() ?? [];
+            ->findSimilarAcrossConversationsByEmbedding($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)?->getElements() ?? [];
         $messageRepo = $this->getMessagesRepoClassInstance();
         $conversationIdsOfAccount = $searchableAgentSpaceIds === [] ? [] : $this->findIdsOfConversationsOfAccountAmongNodes($nodes, $account);
         $expanded = [];

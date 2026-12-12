@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- feat(history): **the chips of the history count what their lists show.** The conversations list
+  (`listAllConversations`) lists ROOT conversations unless `includeDelegatedConversations=true` (a sub-agent's
+  conversation is part of its root's tree), answers `totalCount` (the filter's rows before `top` / `skip`, the request's
+  `filters` included) and with `includeCountsByAgentSpaceKind` the chip counts `countsByAgentSpaceKind`
+  (`AgentSpaceKindConversationCounts`: `shared`, `personal`, `all`). The history kinds
+  (`AgentSpaceConversationsFilter::HISTORY_KINDS`): `SHARED` the shared spaces of the caller's audiences, `PERSONAL`
+  the caller's OWN conversations in its personal space AND without a space (the old conversations), `ALL` both
+  (`AgentSpaceConversationsFilter::KIND_ALL`, new). Every count applies the request's `filters` and the exact condition
+  of its kind, so a chip's count is the `totalCount` of its list. Service: `AIConversationsService::countVisibleToCustomerInAgentSpaces()`,
+  `countVisibleToCustomerByAgentSpaceKind()`; repository `DBAIConversations::restrictConversationAliasToAgentSpaces()`.
+- fix(history): `countsByAgentSpace` counted delegation sub-conversations and, for a reader of every row, everyone's
+  conversations without a space in the account-level row: it counts root conversations, the account-level row the
+  caller's own, under the request's `filters`. `agentSpaceKind=PERSONAL` now also lists the caller's own conversations
+  without a space, and no longer another account's personal conversations for a reader of every row; `SHARED` keeps to
+  the shared spaces the caller is a member of. Without anchored spaces in use a kind finds nothing (before: `PERSONAL`
+  / `SHARED` found nothing only without the anchor table) — such a host filters by `agentSpaceId`.
+  `…/listSubjectsOfConversations` takes the same history filter as the list.
+- feat(search): **the search over all conversations (`GET …/search`) takes `agentSpaceId` / `agentSpaceKind`**, applied
+  inside every leg's query (vector, keyword, compaction nodes), so a page of hits stays full; `SHARED` / `ALL` search
+  the colleagues' conversations of the caller's shared spaces as the list shows them. The legs take an optional
+  trailing `?AgentSpaceConversationsFilter` (`SemanticSearchService::searchAcrossConversations()`,
+  `searchAcrossConversationsGrouped()`, the protected leg methods, `DBAIConversationMessages::findSimilarAcrossConversationsByEmbedding()`,
+  `findByKeywordAcrossConversations()`, `DBConversationCompactionNodes::findSimilarAcrossConversationsByEmbedding()`
+  and their query builders): a host subclass that overrides one of them adds the parameter.
+- feat(web): `ConversationListQueryOptions` gains `agentSpaceKind` (`ConversationHistoryKind`),
+  `includeDelegatedConversations`, `includeCountsByAgentSpace`, `includeCountsByAgentSpaceKind`; the optional
+  `listConversationsPage` (HTTP, in-memory, polling wrapper) answers a `ConversationsListPage` with `totalCount`,
+  `countsByAgentSpace` and `countsByAgentSpaceKind`; `ConversationSearchOptions` gains `agentSpaceKey` /
+  `agentSpaceKind`; `useConversationHistory()` reads a kind's page with the chip counts; `AgentWindowSidePanel` takes a
+  `searchAccessory` beside its search field (a filter button). Host adoption: render the chips from
+  `countsByAgentSpaceKind`, pass the picked kind as `agentSpaceKind` to the list and the search.
 - fix(files): **a broad file search writes no card for a connection it skips while the answer was found elsewhere.**
   `findFiles` over every place passes whether it found files and its words to
   `AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall($callProvenance, $isAnswerFoundElsewhere,
