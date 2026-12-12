@@ -8,6 +8,8 @@
   spaces of a later release). `AgentSpaceAnchorsService` (host hooks: `isAccountMemberOfSharedAudience()` — default the
   readers of every row —, `isAccountAllowedToUsePersonalSpace()`, `findDefaultAgentSpaceKeyOfAccount()`, the builders
   and adopters of new spaces), `AgentSpaceKey` (`shared:<key>`, `personal`; `record:<kind>:<id>` reserved).
+  The record kind (spaces anchored on a host record) is reserved for a later release: not configurable, a record key
+  answers `403 feature_not_available`, a record row written by hand is refused, the list never offers it.
 - feat: rights — members of the shared audience read the shared space and its conversations and messages
   (`AgentAccountRightsService::applyConversationReadRights()`); update and delete of a conversation, its messages and a
   space stay the owner's (`applyUpdateRightsQuery()` of `DBAIConversation`, `DBAIConversationMessage`, `DBAgentSpace`).
@@ -33,8 +35,9 @@
   `mapListedAgentSpacesToChoices` / `renderListedAgentSpaceIcon` in `./chat`. `AgentSpaceChip` groups by `groupLabel`
   and gets a search field (`isSearchable`, `onSearchTextChange`, `AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT`); two text
   keys ("Search spaces", "No space matches.").
-- feat(web)!: `AgentModelPicker` draws nothing with a single selectable model (one model is no choice); the new prop
-  `isShownWithSingleModel` shows it anyway. A host that wants the single-model picker passes `isShownWithSingleModel`.
+- Behaviour change (web, no code API removed): `AgentModelPicker` draws nothing with a single selectable model (one model
+  is no choice). To keep showing it, pass the new prop `isShownWithSingleModel` (one line, the opt-back); with two or
+  more models nothing changes.
 - Host steps (all optional): to use the anchored spaces, create the table `AgentSpaceAnchors` from the schema diff,
   switch the kinds on in the application's `config/app/AI/agentSpaceAnchors.php`, override
   `isAccountMemberOfSharedAudience()` when the audience is not "readers of every row", mount

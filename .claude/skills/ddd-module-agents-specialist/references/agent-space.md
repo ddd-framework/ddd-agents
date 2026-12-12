@@ -133,6 +133,14 @@ relation of a conversation, a schedule or a mandate to its space does not: `DBAg
 space with the rights switched off, because a row stored for a space must not read "no space" (account level) when
 the rights on the host's entity changed later.
 
+**Conversations and their messages** read through `AgentAccountRightsService::applyConversationReadRights()`: the
+owner rule (`applyAccountReadRights()`), OR — with the package's anchored spaces on — the conversation works in a
+shared space whose audience the account belongs to. Update and delete of a conversation, its messages and a space keep
+the owner rule (`applyUpdateRightsQuery()` of `DBAIConversation`, `DBAIConversationMessage`, `DBAgentSpace`). With
+the shared kind off the read rule is exactly the owner rule. A host whose `applyNonAdminAccountCondition()` joins
+tables gets the owner rule alone (fail closed) and adds the shared spaces in its override of
+`applyConversationReadRights()` ([agent-space-anchors.md](agent-space-anchors.md), "Rights").
+
 **Who reads every row.** Every "an admin reads all" rule of the module asks one predicate,
 `AgentAccountRightsService::isAccountReaderOfAllAgentRows()`: the spaces and the use of a space, the mandates, the
 message embeddings, the evaluation rows, the turn-event snapshots, the account rights of the conversation tables, the
