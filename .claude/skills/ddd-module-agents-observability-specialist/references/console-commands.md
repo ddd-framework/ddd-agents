@@ -700,8 +700,8 @@ harness calls.
 
 The skill-selection evaluation: per case the agent answers the prompt, and the case passes when one of the expected
 skills (`expectedSkill`, `A|B` for either) was loaded — or, with `expectedSkill: "none"`, when no skill was loaded — and
-none of its `forbiddenSkills`. Record references in the prompt are resolved in the case's scope first (an unresolved one
-makes the case not applicable). Every write tool is refused.
+none of its `forbiddenSkills`. Record references in the prompt are resolved in the case's scope first, as its account (an unresolved one
+fails the case: `AgentEvalRecordReferenceNotResolvedException`). Every write tool is refused.
 
 | Option | Default | Meaning |
 |---|---|---|
