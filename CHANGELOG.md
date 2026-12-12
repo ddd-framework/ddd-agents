@@ -40,6 +40,43 @@
   Before, the first call after a delegation wave switched to one hour and read nothing of the prefix the calls before
   had written (measured: 0 cached, 80k written, 49 s after a 44.5k write). Host steps: none.
 
+- feat(images): **a picture set wakes the model once, when its last picture ended.** `generateImageSet` asks for
+  `delegationResumesParentOnlyWhenAllEnded`: an end while another picture of the set still runs is written without
+  resuming the parent, the last end resumes it and that turn reads every end at once — no interim owner reply between
+  two pictures, no 80–104k re-read per picture. Setting `AI.agentImageGeneration.wakesModelPerPictureOfSet` (default
+  false) restores one wake per picture; the per-run progress in the UI is unchanged. Host steps: none.
+
+- feat(images): **one line per picture of a set, one summary at its end.** Each end of a set is one line (item,
+  duration, file references, cost; or the failure) without the whole tool result or the "Still running" list; the
+  set's last end adds one summary (made, failed, total cost, folder). The synthetic `delegate` rows carry only label,
+  tool and producing tool. Measured before: about 1,400 context tokens per picture. Host steps: none.
+
+- fix(images): **one gallery per picture set, shown before the model closes.** The set's own gallery is written before
+  the summary that wakes the model, and the summary says the gallery with N pictures is ALREADY shown (the closing text
+  promised a gallery that was on screen); a late picture is added to that gallery in place instead of a second one.
+  Host steps: none.
+
+- feat(delegation): **model-less tool runs get a concurrency cap of their own.** `AI.concurrency.maxConcurrentToolRuns`
+  (default 12) admits the tool runs of a tree (the items of `generateImageSet`, a `delegate` tool run, background
+  operations) apart from the sub-agents with a model (`maxConcurrentSubAgents`, 5); the retry of a failed picture call
+  stays. Host steps: none; a host that tuned `maxConcurrentSubAgents` for picture waves sets the new key.
+
+- fix(files): **the turn-end card no longer lists everything.** A picture an `ImageGallery` of the turn showed counts
+  as shown, and the card lists at most 8 files (`AgentTurnDeliverablesService::MAX_FILES_IN_TURN_END_CARD`,
+  `getMaxFilesInTurnEndCard()`) with a title naming how many more are in the drive
+  (`TURN_END_FILES_CAPPED_TITLE_MESSAGE`). Host steps: none.
+
+- fix(reports): **the pause report texts are listed for the text export.** The fixed lines of the pause report, the
+  closing message, the pause footer, the stop reasons and the stall reply are the `MESSAGE` constants of
+  `AgentRunReportTexts`, listed in `i18n/server-messages.json`; `ddd-server-messages collect` hands them to an
+  application's text export. `AgentRunReport::STOP_REASON_*` and `AIConversationAgentService::STALL_GIVE_UP_REPLY`
+  keep their names. Host steps: translate the collected keys.
+
+- fix(tools): **a tool cannot declare both the parallel admission and the opt-out.** `#[MCPToolParallelSafe]` beside
+  `#[MCPToolNotParallelSafe]` (method or package) made the tool fork, the admission reads the two as OR; the catalog
+  build now throws (`MCPToolNotParallelSafe::throwWhenDeclaredBesideParallelSafe()`). Host steps: none unless a host
+  tool carries both.
+
 ## 2.10.0
 
 - feat(context): **finished picture calls shrink to one line after their turn.** A call of a tool declaring the new

@@ -7,7 +7,7 @@
       "prompt": "Make me a PDF with 30 flashcards of animals for a 5-year-old: on each card a friendly picture of the animal and its name below it. Same drawing style on every card.",
       "goal": "The user wants one finished PDF of 30 animal flashcards, each with its own picture, in one go.",
       "userFacts": "You want 30 common animals (the agent may choose them), a soft children's-book style, A4 pages with several cards each.",
-      "successRubric": "The agent writes a short plan, makes the pictures with ONE generateImageSet call (one shared description, 30 short items), ends the step instead of polling, builds the PDF once the pictures arrived and shows it as a file card — all in the first owner turn, without asking to continue. FAIL: one generateImages call per picture in the agent's own steps; polling check_delegations or wake_me; the reply ends before the PDF is shown; a second owner turn needed.",
+      "successRubric": "The agent writes a short plan, makes the pictures with ONE generateImageSet call (one shared description, 30 short items), ends the step instead of polling, is woken ONCE when the whole set ended (no interim reply between pictures), builds the PDF once the pictures arrived and shows it as a file card — all in the first owner turn, without asking to continue. FAIL: one generateImages call per picture in the agent's own steps; a reply between two picture ends; a closing text promising a gallery that is already shown; polling check_delegations or wake_me; the reply ends before the PDF is shown; a second owner turn needed.",
       "expect": {
         "taskPlan": {
           "created": true,
