@@ -180,17 +180,13 @@
   font-size: px(12);
 }
 
-// ── Space chip (`AgentSpaceChip`): where the agent works, in the composer's top row ─────────────────────────────────
+// ── Space chip (`AgentSpaceChip`): where the agent works, in the composer's bottom row after the attach button ───────
 
 .spaceChipBox {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
   min-width: 0;
-  padding: px(4) px(4) 0;
-}
-
-.spaceChipBoxCompact {
-  padding: 0;
 }
 
 .spaceChip {
@@ -225,6 +221,16 @@
   }
 }
 
+// the icon alone (a narrow row, `isIconOnly`): the name stays for screen readers, the tooltip and the list
+.spaceChipIconOnly {
+  gap: px(2);
+  padding: 0 px(4) 0 px(8);
+}
+
+span.spaceChipIconOnly {
+  padding: 0 px(8);
+}
+
 .spaceChipIcon,
 .spaceChipOptionIcon {
   display: inline-flex;
@@ -249,11 +255,23 @@
   white-space: nowrap;
 }
 
+.visuallyHidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .spaceChipHint {
   padding: 0 px(8) px(6);
 }
 
-.spaceChipNote {
+.spaceSwitchNote {
   margin: 0;
   padding: px(4) px(8) 0;
   color: var(--agents-fg-light);

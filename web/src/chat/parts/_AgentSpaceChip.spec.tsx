@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentSpaceChip, type AgentSpaceChoice } from "./AgentSpaceChip";
+import { AgentSpaceChip, type AgentSpaceChoice, AgentSpaceSwitchNote } from "./AgentSpaceChip";
 import { installMarkingTexts } from "./chat-parts.spec-helper";
 
 const SPACES: AgentSpaceChoice[] = [
@@ -65,13 +65,69 @@ describe("AgentSpaceChip", () => {
     expect(screen.queryByTestId("agent-space-chip-list")).toBeNull();
   });
 
-  it("closes on Escape and shows the host's switch note", () => {
-    render(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="personal" onChoose={() => undefined} switchNote="New conversation in the Admin team space." testId="host-space" />);
-    expect(screen.getByTestId("host-space-note").textContent).toBe("New conversation in the Admin team space.");
+  it("closes on Escape with a host test id", () => {
+    render(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="personal" onChoose={() => undefined} testId="host-space" />);
     fireEvent.click(screen.getByTestId("host-space-trigger"));
     expect(screen.getByTestId("host-space-list")).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("host-space-list")).toBeNull();
+  });
+
+  it("shows the switch note above the text field in a status region that stays mounted", () => {
+    const { rerender } = render(<AgentSpaceSwitchNote note={null} />);
+    expect(screen.getByTestId("agent-space-switch-note-region").getAttribute("role")).toBe("status");
+    expect(screen.queryByTestId("agent-space-switch-note")).toBeNull();
+    rerender(<AgentSpaceSwitchNote note="New conversation in the Admin team space." />);
+    expect(screen.getByTestId("agent-space-switch-note").textContent).toBe("New conversation in the Admin team space.");
+  });
+
+  it("shows the icon only on request and keeps the name as label, tooltip and hidden text", () => {
+    const { rerender } = render(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} isIconOnly />);
+    const trigger = screen.getByTestId("agent-space-chip-trigger");
+    expect(trigger.getAttribute("data-icon-only")).toBe("true");
+    expect(trigger.getAttribute("aria-label")).toBe("[t] Space: Admin team");
+    expect(trigger.getAttribute("title")).toBe("[t] Space: Admin team");
+    expect(screen.getByText("Admin team").className).toMatch(/visuallyHidden/);
+    // a plain chip in icon-only mode names the space in its tooltip
+    rerender(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" isIconOnly />);
+    expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("title")).toBe("[t] Space: Admin team");
+    // a space without an icon keeps its name
+    rerender(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="personal" onChoose={() => undefined} isIconOnly />);
+    expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
+  });
+
+  it("shows the icon only while the row it sits in is narrow", () => {
+    const observers: { callback: ResizeObserverCallback }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+          observers.push(this);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const resizeRowTo = (width: number) =>
+      act(() => {
+        for (const observer of observers) observer.callback([{ contentRect: { width } } as ResizeObserverEntry], observer as unknown as ResizeObserver);
+      });
+    try {
+      render(
+        <div>
+          <AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} />
+        </div>,
+      );
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
+      resizeRowTo(360);
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBe("true");
+      resizeRowTo(720);
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("moves the focus to the chosen space on open and back to the chip after Escape or a pick", () => {

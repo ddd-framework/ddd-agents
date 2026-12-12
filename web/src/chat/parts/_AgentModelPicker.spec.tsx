@@ -198,4 +198,17 @@ describe("AgentModelPicker", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("agent-model-picker-list")).toBeNull();
   });
+
+  it("opens the list below the trigger by default and above it in the composer's bottom row", async () => {
+    const client = createInMemoryAgentsConversationClient({ conversations: [], selectableModels: MODELS });
+    const { rerender } = render(
+      <AgentModelPicker client={client} conversationId={null} newConversationModelName={null} onNewConversationModelChange={() => undefined} />,
+    );
+    fireEvent.click(await screen.findByTestId("agent-model-picker-trigger"));
+    expect(screen.getByTestId("agent-model-picker-list").className).not.toMatch(/layerAboveEnd/);
+    rerender(
+      <AgentModelPicker client={client} conversationId={null} newConversationModelName={null} onNewConversationModelChange={() => undefined} listSide="above" />,
+    );
+    expect(screen.getByTestId("agent-model-picker-list").className).toMatch(/layerAboveEnd/);
+  });
 });

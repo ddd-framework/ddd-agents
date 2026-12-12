@@ -14,12 +14,15 @@ export interface AgentSpaceChoice {
   label: string;
   /** One line under the name in the list ("The space of all internal admins: everyone sees the conversation"). */
   description?: string;
-  /** The space's icon on the chip and in the list; none draws no icon. */
+  /** The space's icon on the chip and in the list; none draws no icon (and the chip always shows its name). */
   icon?: ReactNode;
 }
 
-/** Where the list opens: above the chip (the default, the composer sits at the window's bottom) or below it. */
+/** Where the list opens: above the chip (the default, the composer's bottom row) or below it. */
 export type AgentSpaceChipListSide = "above" | "below";
+
+/** Below this width of the row the chip sits in, the chip shows its icon only (a phone, a floating window). */
+export const AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH = 480;
 
 export interface AgentSpaceChipProps {
   /** The spaces on offer, in the list's order. */
@@ -38,26 +41,58 @@ export interface AgentSpaceChipProps {
   ofConversation?: boolean;
   /** A line under the list's heading, e.g. what a pick does to a running conversation; the host's text. */
   hint?: string;
-  /** The one-line note after a switch (the host's text, e.g. "New conversation in the Admin team space …"); null hides it. */
-  switchNote?: string | null;
-  /** Smaller, without the padding around the chip (an input bar on every page). */
-  isCompact?: boolean;
+  /**
+   * The chip shows the space's icon without its name (the name stays its accessible name, the tooltip and the list).
+   * `true` always, `false` never; absent: automatic, while the row the chip sits in is narrower than
+   * `iconOnlyBelowRowWidth`. A space without an icon always shows its name.
+   */
+  isIconOnly?: boolean;
+  /** The row width (px) below which the automatic mode shows the icon only; default `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` (480). */
+  iconOnlyBelowRowWidth?: number;
   /** Where the list opens; default `above`. */
   listSide?: AgentSpaceChipListSide;
   /** The host's tooltip around the trigger (label "Space: …"); default the native `title`. */
   renderTooltip?: AgentChatPartTooltipRenderer;
   className?: string;
   triggerClassName?: string;
-  /** `data-testid` of the chip's box; the parts take `<testId>-trigger`, `-list`, `-option-<key>`, `-note`. Default `agent-space-chip`. */
+  /** `data-testid` of the chip's box; the parts take `<testId>-trigger`, `-list`, `-option-<key>`. Default `agent-space-chip`. */
   testId?: string;
 }
 
 /**
- * Where the agent works in a conversation: the chip with the conversation's agent space in the composer's top row
- * (chat-controls standard: the composer holds what goes with the next message). With `onChoose` and more than one
- * space it opens the list of the host's spaces (name, one line, icon, a check at the chosen one); before the first send
- * the pick sets the space the conversation starts in, for a conversation that exists (`ofConversation`) the host
- * decides what the pick does (move it, or start a new conversation) and says so in `switchNote`.
+ * Whether the row around `boxElement` (its parent) is narrower than `belowWidth`; false while unmeasured, without
+ * `ResizeObserver` or while `isActive` is false.
+ */
+const useIsRowNarrow = (boxElement: HTMLElement | null, belowWidth: number, isActive: boolean): boolean => {
+  const [isRowNarrow, setRowNarrow] = useState(false);
+  useEffect(() => {
+    const rowElement = boxElement?.parentElement ?? null;
+    if (!isActive || rowElement === null || typeof ResizeObserver === "undefined") {
+      setRowNarrow(false);
+      return undefined;
+    }
+    const measure = (width: number) => {
+      // 0 = not laid out (hidden, detached): keep the name
+      setRowNarrow(width > 0 && width < belowWidth);
+    };
+    measure(rowElement.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (entry) measure(entry.contentRect.width);
+    });
+    observer.observe(rowElement);
+    return () => observer.disconnect();
+  }, [boxElement, belowWidth, isActive]);
+  return isRowNarrow;
+};
+
+/**
+ * Where the agent works in a conversation: the chip with the conversation's agent space in the composer's bottom row,
+ * left, after the attach button (chat-controls standard: the composer holds what goes with the next message). With
+ * `onChoose` and more than one space it opens the list of the host's spaces (name, one line, icon, a check at the
+ * chosen one) above the chip; before the first send the pick sets the space the conversation starts in, for a
+ * conversation that exists (`ofConversation`) the host decides what the pick does (move it, or start a new
+ * conversation) and says so with `AgentSpaceSwitchNote` above the text field. In a narrow row it shows its icon only.
  *
  * Generic over the host's spaces: the package knows no space kind. A host with a shared admin space and a personal
  * space (e.g. "Admin team" / "Personal") passes those two; the start parameter and the switch stay the host's.
@@ -69,8 +104,8 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
     onChoose,
     ofConversation = false,
     hint,
-    switchNote = null,
-    isCompact = false,
+    isIconOnly,
+    iconOnlyBelowRowWidth = AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
     listSide = "above",
     renderTooltip,
     className,
@@ -78,6 +113,7 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
     testId = "agent-space-chip",
   } = props;
   const [isOpen, setOpen] = useState(false);
+  const [boxElement, setBoxElement] = useState<HTMLDivElement | null>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -85,6 +121,7 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
   const headingId = useId();
   const close = useCallback(() => setOpen(false), []);
   useDismissableLayer(anchorRef, isOpen, close);
+  const isRowNarrow = useIsRowNarrow(boxElement, iconOnlyBelowRowWidth, isIconOnly === undefined);
 
   // keyboard: the opened list takes the focus at the chosen space
   useEffect(() => {
@@ -95,7 +132,9 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
   const chosenSpace = chosenSpaceKey === null ? null : (spaces.find((space) => space.key === chosenSpaceKey) ?? null);
   if (chosenSpace === null) return null;
   const isPicker = onChoose !== undefined && spaces.length > 1;
+  const showsIconOnly = Boolean(chosenSpace.icon) && (isIconOnly ?? isRowNarrow);
   const triggerLabel = translateText("Space: %space%", { space: chosenSpace.label });
+  const plainChipTooltip = showsIconOnly ? triggerLabel : translateText("The agent works in this space for the whole conversation.");
   // a pick or Escape gives the focus back to the chip (the layer itself closes through useDismissableLayer)
   const closeAndFocusTrigger = () => {
     setOpen(false);
@@ -107,8 +146,12 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
 
   const chipContent = (
     <>
-      {chosenSpace.icon ? <span className={styles.spaceChipIcon}>{chosenSpace.icon}</span> : null}
-      <span className={styles.spaceChipLabel}>{chosenSpace.label}</span>
+      {chosenSpace.icon ? (
+        <span className={styles.spaceChipIcon} aria-hidden="true">
+          {chosenSpace.icon}
+        </span>
+      ) : null}
+      <span className={showsIconOnly ? styles.visuallyHidden : styles.spaceChipLabel}>{chosenSpace.label}</span>
     </>
   );
 
@@ -116,11 +159,12 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
     <button
       ref={triggerRef}
       type="button"
-      className={classNames(styles.spaceChip, styles.spaceChipButton, triggerClassName)}
+      className={classNames(styles.spaceChip, styles.spaceChipButton, showsIconOnly && styles.spaceChipIconOnly, triggerClassName)}
       aria-label={triggerLabel}
       title={renderTooltip ? undefined : triggerLabel}
       aria-expanded={isOpen}
       aria-controls={isOpen ? listId : undefined}
+      data-icon-only={showsIconOnly || undefined}
       data-testid={`${testId}-trigger`}
       onClick={() => setOpen((wasOpen) => !wasOpen)}
     >
@@ -129,8 +173,9 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
     </button>
   ) : (
     <span
-      className={classNames(styles.spaceChip, triggerClassName)}
-      title={renderTooltip ? undefined : translateText("The agent works in this space for the whole conversation.")}
+      className={classNames(styles.spaceChip, showsIconOnly && styles.spaceChipIconOnly, triggerClassName)}
+      title={renderTooltip ? undefined : plainChipTooltip}
+      data-icon-only={showsIconOnly || undefined}
       data-testid={`${testId}-trigger`}
     >
       {chipContent}
@@ -138,9 +183,9 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
   );
 
   return (
-    <div className={classNames(styles.spaceChipBox, isCompact && styles.spaceChipBoxCompact, className)} data-testid={testId}>
+    <div ref={setBoxElement} className={classNames(styles.spaceChipBox, className)} data-testid={testId}>
       <div ref={anchorRef} className={styles.anchor} onKeyDown={onAnchorKeyDown}>
-        {renderTooltip ? renderTooltip(trigger, isPicker ? triggerLabel : translateText("The agent works in this space for the whole conversation.")) : trigger}
+        {renderTooltip ? renderTooltip(trigger, isPicker ? triggerLabel : plainChipTooltip) : trigger}
         {isPicker && isOpen ? (
           <div
             ref={listRef}
@@ -170,7 +215,11 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
                         if (!isChosen) onChoose(space.key);
                       }}
                     >
-                      {space.icon ? <span className={styles.spaceChipOptionIcon}>{space.icon}</span> : null}
+                      {space.icon ? (
+                        <span className={styles.spaceChipOptionIcon} aria-hidden="true">
+                          {space.icon}
+                        </span>
+                      ) : null}
                       <span className={styles.optionBody}>
                         <span className={styles.optionHead}>
                           <span className={styles.optionName}>{space.label}</span>
@@ -188,11 +237,30 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
           </div>
         ) : null}
       </div>
-      {switchNote ? (
-        <p className={styles.spaceChipNote} role="status" data-testid={`${testId}-note`}>
-          {switchNote}
-        </p>
-      ) : null}
     </div>
   );
 };
+
+export interface AgentSpaceSwitchNoteProps {
+  /** The host's one-line note after a space switch ("New conversation in the Admin team space …"); null draws nothing. */
+  note: string | null;
+  className?: string;
+  /** `data-testid` of the line; default `agent-space-switch-note`. */
+  testId?: string;
+}
+
+/**
+ * The note after a space switch, above the composer's text field (the host passes it in `inputTopSlot`, beside the
+ * attached files): the chat-controls standard keeps the chip in the bottom row, and the note under the chip would break
+ * that row. Inside a `status` region, so a screen reader announces it.
+ */
+export const AgentSpaceSwitchNote = ({ note, className, testId = "agent-space-switch-note" }: AgentSpaceSwitchNoteProps) => (
+  // the live region stays mounted (empty, no height) so the note that arrives later is announced
+  <div role="status" data-testid={`${testId}-region`}>
+    {note ? (
+      <p className={classNames(styles.spaceSwitchNote, className)} data-testid={testId}>
+        {note}
+      </p>
+    ) : null}
+  </div>
+);

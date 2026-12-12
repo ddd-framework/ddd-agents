@@ -2,19 +2,22 @@
 
 ## Unreleased
 
-- feat(web): `AgentSpaceChip` (`@mgamadeus/ddd-agents/chat`): where the agent works, as the chip in the composer's top
-  row with the list of the host's spaces (`AgentSpaceChoice`: `key`, `label`, `description`, `icon`), a check at the
-  chosen one and the host's switch note below. Props: `spaces`, `chosenSpaceKey` (null draws nothing), `onChoose`
-  (absent, or fewer than two spaces: the chip names the space and opens nothing), `ofConversation` (the heading "Space
-  of this conversation"), `hint`, `switchNote`, `isCompact`, `listSide` (`above` by default, `below`), `renderTooltip`,
-  `testId`. Keyboard: the open list takes the focus at the chosen space, a pick or Escape returns it to the chip. Roles
-  `--agents-space-chip-fill`, `--agents-space-chip-fill-hover`; four new text keys ("Space: %space%", "Space of the new
-  conversation", "Space of this conversation", "The agent works in this space for the whole conversation."). Generic
-  over the host's spaces; the start parameter and what a pick does to a running conversation stay the host's.
+- feat(web): `AgentSpaceChip` (`@mgamadeus/ddd-agents/chat`): where the agent works, as the chip in the composer's
+  bottom row after the attach button, with the list of the host's spaces (`AgentSpaceChoice`: `key`, `label`,
+  `description`, `icon`) above it and a check at the chosen one. Props: `spaces`, `chosenSpaceKey` (null draws
+  nothing), `onChoose` (absent, or fewer than two spaces: the chip names the space and opens nothing), `ofConversation`
+  (the heading "Space of this conversation"), `hint`, `isIconOnly` (absent: icon only while the row around the chip is
+  narrower than `iconOnlyBelowRowWidth`, default `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` 480 px), `listSide`
+  (`above` by default, `below`), `renderTooltip`, `testId`. `AgentSpaceSwitchNote`: the host's note after a switch,
+  above the text field, in a `status` region. Keyboard: the open list takes the focus at the chosen space, a pick or
+  Escape returns it to the chip. Roles `--agents-space-chip-fill`, `--agents-space-chip-fill-hover`; four new text keys
+  ("Space: %space%", "Space of the new conversation", "Space of this conversation", "The agent works in this space for
+  the whole conversation."). Generic over the host's spaces; the start parameter and what a pick does to a running
+  conversation stay the host's.
 - feat(web): `AgentModelPicker` takes `listSide` (`below` by default, `above` for the composer's bottom row).
-- docs(web): README › "Chat controls: placement": the one placement standard of the agent window (composer: space chip,
-  attach, context ring, model picker, voice / send; header: name, trace view, Details, gear; phone and floating
-  window).
+- docs(web): README › "Chat controls: placement": the one placement standard of the agent window (composer: no top
+  row; attach, space chip, record chip left and context ring, model picker, voice / send right in the bottom row;
+  header: name, trace view, Details, gear; phone and floating window).
 
 ## 2.5.0
 
