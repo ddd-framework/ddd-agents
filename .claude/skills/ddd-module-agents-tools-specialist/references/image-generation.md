@@ -13,7 +13,7 @@ Contents
 
 The skill `Agent.ImageGeneration` (`AISkill::AGENT_IMAGE_GENERATION`) binds `AgentImageGenerationMCPPackage`
 (package id `agent.imageGeneration`, right `AgentAccountRights::USE_IMAGE_GENERATION` = `useImageGeneration`, the
-`PAID_RIGHTS`: every call costs money). The providers, models, capability checks, gates and costs are ddd-ai's `AIImageGenerationService`
+`AgentAccountRights::PAID_RIGHTS`: every call costs money). The providers, models, capability checks, gates and costs are ddd-ai's `AIImageGenerationService`
 (`AI.imageGeneration`; skill `ddd-module-ai-specialist` › image generation). Every result is a NEW file in the own drive
 of the conversation's agent space, kept through the `AgentFileSink` port; an original is never overwritten.
 
