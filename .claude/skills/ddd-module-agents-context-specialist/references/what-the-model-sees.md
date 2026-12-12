@@ -269,10 +269,10 @@ The default output is byte-identical with every switch at its default; `AgentMod
 | The text the space contributes, its zone, the cache routing key | `AgentSpacesService` same-path subclass (entry skill) |
 
 The day context and the local situation are snapshots stored on `AgentWorkingState` at creation. The local situation
-is read anew at the start of a turn only (`AIConversationsService::recordInboundMessageActivity()` with `$startsATurn`
-true: the owner's message, a start signal, a turn-starting signal; then `refreshLocalSituation()` writes it when the
-text changed). An inbound inside a running turn — a chunk's continuation, a sub-agent's or background job's run end, a
-signal the running turn takes over — leaves it: a change of this system segment mid-turn writes the whole cached prefix
+is read anew at the start of a turn only (`AIConversationsService::recordInboundMessageActivity()`: the owner's
+message, a start signal, a turn-starting signal; then `refreshLocalSituation()` writes it when the text changed). An
+inbound inside a running turn — a chunk's continuation, a sub-agent's or background job's run end, a signal the
+running turn takes over — goes through `AIConversationsService::recordInboundMessageActivityWithinTurn()` and leaves it: a change of this system segment mid-turn writes the whole cached prefix
 again and makes the provider drop every thinking block bound to the old prefix (measured after a checkpoint: 115k and
 then 107k written on two calls in a row).
 

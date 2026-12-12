@@ -2885,7 +2885,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             if (isset($conversation->id)) {
                 /** @var AIConversationsService $aIConversationsService */
                 $aIConversationsService = AIConversation::getService();
-                $aIConversationsService->recordInboundMessageActivity($conversation, stampAgentTurnOwed: true, startsATurn: false);
+                $aIConversationsService->recordInboundMessageActivityWithinTurn($conversation, stampAgentTurnOwed: true);
             }
             $loopStopReason = $loopStopReason->withYieldForContinuation();
         }

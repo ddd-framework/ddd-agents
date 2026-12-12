@@ -14,9 +14,14 @@ use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseConve
  */
 class LoopExitConversationsServiceDouble extends RunReleaseConversationsServiceDouble
 {
-    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false, bool $startsATurn = true): void
+    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false): void
     {
-        $this->eventLog->record('recordInboundMessageActivity stampAgentTurnOwed=' . ($stampAgentTurnOwed ? 'yes' : 'no') . ' startsATurn=' . ($startsATurn ? 'yes' : 'no'));
+        $this->eventLog->record('recordInboundMessageActivity stampAgentTurnOwed=' . ($stampAgentTurnOwed ? 'yes' : 'no'));
+    }
+
+    public function recordInboundMessageActivityWithinTurn(AIConversation $conversation, bool $stampAgentTurnOwed = false): void
+    {
+        $this->eventLog->record('recordInboundMessageActivityWithinTurn stampAgentTurnOwed=' . ($stampAgentTurnOwed ? 'yes' : 'no'));
     }
 
     public function addOverheadCostsToConversation(int $aiConversationId, AIUsageBookedCosts $overheadBookedCosts): void

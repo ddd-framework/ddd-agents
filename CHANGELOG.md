@@ -12,8 +12,7 @@ picture waves sets `maxConcurrentToolRuns` instead; (3) a `generateImageSet` wav
 picture's end (no interim reply per picture; an eval case that expected one wake per picture changes) —
 `AI.agentImageGeneration.wakesModelPerPictureOfSet` true restores one wake per picture; (4) the turn-end card lists at
 most 8 files and leaves out pictures an `ImageGallery` of the turn showed; (5) the Anthropic cache lifetime of a turn is
-the one its first call chose (one hour only when that call offers `delegate`). Code steps: a host subclass that
-overrides `AIConversationsService::recordInboundMessageActivity()` adds the parameter `$startsATurn`; a host tool
+the one its first call chose (one hour only when that call offers `delegate`). Code steps: a host tool
 carrying both `#[MCPToolParallelSafe]` and `#[MCPToolNotParallelSafe]` drops one; the host's text export translates the
 collected pause report keys. No schema step.
 
@@ -45,9 +44,11 @@ collected pause report keys. No schema step.
 - fix(cache): **the local situation changes only between turns.** It lives in the system content, and every inbound
   re-read it — a chunk's continuation, each sub-agent or picture run end: a changed text wrote the whole cached prefix
   again and made the provider drop the thinking blocks bound to the old one (measured after a checkpoint: 115k and
-  107k written on two calls in a row, 27k read). `AIConversationsService::recordInboundMessageActivity()` takes
-  `$startsATurn` (default true); the continuation, the run-end notifications and a signal the running turn takes over
-  pass false. Host steps: a host subclass that overrides `recordInboundMessageActivity()` adds the parameter.
+  107k written on two calls in a row, 27k read). `AIConversationsService::recordInboundMessageActivity()` (signature
+  unchanged) stays the inbound that starts a turn; the new `recordInboundMessageActivityWithinTurn()` stamps the same
+  without the refresh and serves the continuation, the run-end notifications and a signal the running turn takes over.
+  Host steps: none (a host override of `recordInboundMessageActivity()` keeps working and is still called for turn
+  starts).
 
 - fix(cache): **a turn keeps one Anthropic cache lifetime from its first call to its last.** The first Anthropic call
   of a turn decides — one hour when it offers `delegate`, else the 5-minute default — and records it on its request

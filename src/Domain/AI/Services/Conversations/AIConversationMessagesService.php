@@ -3915,10 +3915,11 @@ class AIConversationMessagesService extends EntitiesService
         // resumes a turn for it.
         if (!$signalMessage->isSignalThatOwesNoWork()) {
             // only a signal that starts a turn reads the local situation anew; one a running turn takes over leaves it
-            $aIConversationsService->recordInboundMessageActivity(
-                $conversation,
-                startsATurn: $isStartSignal || AIConversationMessages::isTurnInitiatorMessage($signalMessage)
-            );
+            if ($isStartSignal || AIConversationMessages::isTurnInitiatorMessage($signalMessage)) {
+                $aIConversationsService->recordInboundMessageActivity($conversation);
+            } else {
+                $aIConversationsService->recordInboundMessageActivityWithinTurn($conversation);
+            }
         }
         return $signalMessage;
     }

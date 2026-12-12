@@ -313,13 +313,32 @@ class AIConversationsService extends EntitiesService
      * next idle window). Called wherever a turn-owing inbound is persisted (driveConversation's user message + start
      * signal, injectSignal). No-op on an ephemeral conversation.
      *
-     * `$startsATurn`: the inbound starts a turn (the owner's message, a start signal, a turn-starting signal) — only
-     * then is the LOCAL SITUATION brought up to now ({@see refreshLocalSituation()}). An inbound inside a running turn
-     * (a chunk's continuation, a run end, a waiting signal) leaves it as the turn began: it lives in the system content,
-     * and a change there wrote the whole cached prefix again after every such inbound (measured: 115k and 107k written
-     * on two calls in a row after a checkpoint, with the provider dropping the thinking blocks bound to the old prefix).
+     * This is the inbound that STARTS a turn (the owner's message, a start signal, a turn-starting signal): the LOCAL
+     * SITUATION is brought up to now ({@see refreshLocalSituation()}). An inbound inside a running turn goes through
+     * {@see recordInboundMessageActivityWithinTurn()}.
      */
-    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false, bool $startsATurn = true): void
+    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false): void
+    {
+        $this->stampInboundMessageActivity($conversation, $stampAgentTurnOwed, true);
+    }
+
+    /**
+     * {@see recordInboundMessageActivity()} for an inbound INSIDE a running turn (a chunk's continuation, a sub-agent's
+     * or background job's run end, a signal the running turn takes over): the same stamps, but the LOCAL SITUATION stays
+     * as the turn began. It lives in the system content, and a change there wrote the whole cached prefix again after
+     * every such inbound (measured: 115k and 107k written on two calls in a row after a checkpoint, with the provider
+     * dropping the thinking blocks bound to the old prefix).
+     */
+    public function recordInboundMessageActivityWithinTurn(AIConversation $conversation, bool $stampAgentTurnOwed = false): void
+    {
+        $this->stampInboundMessageActivity($conversation, $stampAgentTurnOwed, false);
+    }
+
+    /**
+     * The stamps of {@see recordInboundMessageActivity()} and {@see recordInboundMessageActivityWithinTurn()};
+     * `$refreshesLocalSituation`: the inbound starts a turn.
+     */
+    protected function stampInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed, bool $refreshesLocalSituation): void
     {
         if (!isset($conversation->id)) {
             return;
@@ -339,7 +358,7 @@ class AIConversationsService extends EntitiesService
         // every turn reads the local situation as it stands at its start: a conversation of yesterday gets today's
         // situation, the first conversation of a space the research that finished after it began. Inside a turn it
         // stays as it is — it lives in the cached system content.
-        if ($startsATurn) {
+        if ($refreshesLocalSituation) {
             $this->refreshLocalSituation($conversation);
         }
         if ($stampAgentTurnOwed) {

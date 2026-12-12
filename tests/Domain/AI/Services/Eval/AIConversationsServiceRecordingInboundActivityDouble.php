@@ -23,7 +23,7 @@ class AIConversationsServiceRecordingInboundActivityDouble extends AIConversatio
     /** @var int[] Per stamp: how many owner rows were stored before it */
     public array $storedOwnerRowsBeforeStamp = [];
 
-    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false, bool $startsATurn = true): void
+    public function recordInboundMessageActivity(AIConversation $conversation, bool $stampAgentTurnOwed = false): void
     {
         $this->stampedConversationIds[] = (int)$conversation->id;
         $this->storedOwnerRowsBeforeStamp[] = count($this->messagesServiceDouble?->storedInboundMessageTexts ?? []);
