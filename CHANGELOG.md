@@ -21,6 +21,8 @@
   (`DDD_BOTTOM_BAR_ATTRIBUTE`, …, `DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT`, `DDD_SHELL_CHROME_LAYER_PROPERTY`,
   `markDddBottomBarComposerFocus`, `readDddBottomBarState`). The composer dispatches the event on every focus change and
   sets `composer` on focus and `rest` on blur, only while the attribute is present and never over `other`.
+  The composer publishes `--ddd-composer-band-height` on `<body>` (`DDD_COMPOSER_BAND_HEIGHT_PROPERTY`): the room its
+  band takes at the window's bottom, `0px` while hidden, removed on unmount; a shell pads its content by it.
 - feat(web): every package composer marks its editable text with `data-agents-composer-input`;
   `focusAgentsComposerInput(scope)` focuses one now or once it mounts, `isAgentComposerBarShortcut` /
   `agentComposerBarShortcutLabel` are the ⌘J / Ctrl+J helpers.

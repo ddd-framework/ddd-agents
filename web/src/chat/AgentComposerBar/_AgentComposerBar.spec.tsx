@@ -342,6 +342,41 @@ describe("AgentComposerBar on a phone", () => {
   });
 });
 
+describe("the band height on <body>", () => {
+  const bandHeight = () => document.body.style.getPropertyValue("--ddd-composer-band-height");
+
+  test("publishes the room the band takes, 0px while hidden, and removes it on unmount", () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const isBand = this.hasAttribute("data-agent-composer-bar");
+      return { top: isBand ? 832 : 0, bottom: isBand ? 888 : 0, left: 0, right: 0, width: 0, height: isBand ? 56 : 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const { rerender, unmount } = render(<AgentComposerBar />);
+    expect(bandHeight()).toBe("68px");
+    rerender(<AgentComposerBar isHidden />);
+    expect(bandHeight()).toBe("0px");
+    rerender(<AgentComposerBar />);
+    expect(bandHeight()).toBe("68px");
+    act(() => document.body.classList.add("agent-modal-open"));
+    expect(bandHeight()).toBe("68px"); // the mutation observer runs after this task
+    unmount();
+    document.body.classList.remove("agent-modal-open");
+    expect(bandHeight()).toBe("");
+    rectSpy.mockRestore();
+  });
+
+  test("an open agent window publishes 0px", async () => {
+    document.body.classList.add("agent-modal-open");
+    render(<AgentComposerBar />);
+    expect(bandHeight()).toBe("0px");
+    document.body.classList.remove("agent-modal-open");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(bandHeight()).not.toBe("0px");
+  });
+});
+
 describe("useAgentComposerBarPageBottomBar", () => {
   const PageWithBottomBar = (props: { mode: "face" | "hidden" }) => {
     useAgentComposerBarPageBottomBar(props.mode);

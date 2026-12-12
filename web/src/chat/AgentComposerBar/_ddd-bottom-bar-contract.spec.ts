@@ -12,6 +12,7 @@ import {
   DDD_BOTTOM_BAR_STATE_COMPOSER,
   DDD_BOTTOM_BAR_STATE_OTHER,
   DDD_BOTTOM_BAR_STATE_REST,
+  DDD_COMPOSER_BAND_HEIGHT_PROPERTY,
   DDD_CONTENT_INSET_LEFT_PROPERTY,
   DDD_KEYBOARD_INSET_PROPERTY,
   DDD_SHELL_CHROME_LAYER_PROPERTY,
@@ -41,6 +42,7 @@ describe("the bottom-bar contract", () => {
     expect(AGENT_MODAL_OPEN_CLASS_NAME).toBe("agent-modal-open");
     expect(DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT).toBe("ddd-bottom-bar-composer-focus");
     expect(DDD_SHELL_CHROME_LAYER_PROPERTY).toBe("--layer-chrome");
+    expect(DDD_COMPOSER_BAND_HEIGHT_PROPERTY).toBe("--ddd-composer-band-height");
   });
 
   test("its properties are the ones the package check lets the stylesheet read", () => {
@@ -49,6 +51,7 @@ describe("the bottom-bar contract", () => {
     expect([...allowlist.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual([
       ...DDD_BOTTOM_BAR_CONTRACT_PROPERTIES,
       DDD_SHELL_CHROME_LAYER_PROPERTY,
+      DDD_COMPOSER_BAND_HEIGHT_PROPERTY,
     ]);
   });
 

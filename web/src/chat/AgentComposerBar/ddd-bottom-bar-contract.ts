@@ -28,6 +28,14 @@ export const DDD_KEYBOARD_INSET_PROPERTY = "--ddd-keyboard-inset";
 export const DDD_BOTTOM_BAR_LIFT_PROPERTY = "--ddd-bottom-bar-lift";
 
 /**
+ * Written by the composer on `<body>`: how much of the window's bottom its band takes, in px — the band's height with its
+ * offset from the bottom edge (the pill and the mascot, or the face alone in its form); `0px` while it is hidden.
+ * Frozen while the phone band rides on the keyboard. A shell pads its content by it, so the last row stays above the
+ * band. Removed when the composer unmounts.
+ */
+export const DDD_COMPOSER_BAND_HEIGHT_PROPERTY = "--ddd-composer-band-height";
+
+/**
  * The event the composer dispatches on `document` whenever its focus changes (`detail.focused`). A shell that keeps
  * the attribute from its own state (e.g. the bottom bar of `@mgamadeus/ddd-admin-ui`) listens to it, so its next write
  * says `composer` too instead of `other` once the keyboard is up.

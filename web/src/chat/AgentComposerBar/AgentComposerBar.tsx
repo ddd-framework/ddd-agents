@@ -14,7 +14,9 @@ import { AGENTS_PHONE_MAX_WIDTH_PX, agentsPhoneMediaQueryOf, useAgentsKeyboardIn
 import { agentComposerBarShortcutLabel, isAgentComposerBarShortcut } from "./agent-composer-bar-shortcut";
 import {
   AGENT_MODAL_OPEN_CLASS_NAME,
+  DDD_BOTTOM_BAR_ATTRIBUTE,
   DDD_BOTTOM_BAR_STATE_OTHER,
+  DDD_COMPOSER_BAND_HEIGHT_PROPERTY,
   markDddBottomBarComposerFocus,
   readDddBottomBarState,
 } from "./ddd-bottom-bar-contract";
@@ -139,6 +141,68 @@ const useHasFocusWithin = (element: HTMLElement | null): boolean => {
   return hasFocusWithin;
 };
 
+/** Whether something outside the bar hides it now: an open agent window, the shell's `other`, a page bar's `hidden`. */
+const isComposerBandHiddenByThePage = (): boolean =>
+  document.body.classList.contains(AGENT_MODAL_OPEN_CLASS_NAME) ||
+  readDddBottomBarState() === DDD_BOTTOM_BAR_STATE_OTHER ||
+  document.querySelector(`[${AGENTS_PAGE_BOTTOM_BAR_ATTRIBUTE}="hidden"]`) !== null;
+
+/**
+ * The room the band takes at the window's bottom: its layout height and its resolved `bottom` offset, both untouched by
+ * the reveal's `transform`; where the offset does not resolve to px, the distance of its top from the window's bottom.
+ */
+const measureComposerBandRoomPx = (band: HTMLElement): number => {
+  const bottomOffsetPx = parseFloat(getComputedStyle(band).bottom);
+  return Number.isFinite(bottomOffsetPx) && band.offsetHeight > 0
+    ? band.offsetHeight + bottomOffsetPx
+    : window.innerHeight - band.getBoundingClientRect().top;
+};
+
+/**
+ * Publishes `--ddd-composer-band-height` on `<body>`: the window's bottom the band takes (its height and its offset from
+ * the bottom edge), `0px` while it is hidden; measured on every resize of the band and the window and whenever the body's
+ * class or bottom-bar state changes. `isFrozen` keeps the last value (the phone band on the keyboard). Removed on unmount.
+ */
+const usePublishComposerBandHeight = (band: HTMLElement | null, isHidden: boolean, isFrozen: boolean): void => {
+  const isFrozenRef = useRef(isFrozen);
+  isFrozenRef.current = isFrozen;
+  useEffect(() => {
+    if (band === null || typeof window === "undefined") return undefined;
+    const body = document.body;
+    let lastValue = "";
+    const publish = () => {
+      if (isFrozenRef.current) return;
+      const heightPx =
+        isHidden || isComposerBandHiddenByThePage() ? 0 : Math.max(0, Math.round(measureComposerBandRoomPx(band)));
+      const value = `${heightPx}px`;
+      if (value === lastValue) return;
+      lastValue = value;
+      body.style.setProperty(DDD_COMPOSER_BAND_HEIGHT_PROPERTY, value);
+    };
+    publish();
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    resizeObserver?.observe(band);
+    // the body's style is left out: the bar writes there itself
+    const mutationObserver = typeof MutationObserver === "undefined" ? null : new MutationObserver(publish);
+    mutationObserver?.observe(body, { attributes: true, attributeFilter: ["class", DDD_BOTTOM_BAR_ATTRIBUTE, AGENTS_PAGE_BOTTOM_BAR_ATTRIBUTE] });
+    window.addEventListener("resize", publish);
+    // the band slides (compact, the lift): measure again once a transition ends
+    band.addEventListener("transitionend", publish);
+    return () => {
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener("resize", publish);
+      band.removeEventListener("transitionend", publish);
+    };
+  }, [band, isHidden, isFrozen]);
+  useEffect(
+    () => () => {
+      document.body?.style.removeProperty(DDD_COMPOSER_BAND_HEIGHT_PROPERTY);
+    },
+    [],
+  );
+};
+
 /**
  * The agent's input, always open at the bottom of every page: the host's mascot left of a pill, centred in the content
  * area (after `--ddd-content-inset-left`). While the page scrolls it shrinks to a short pill that shows only the
@@ -180,6 +244,7 @@ export const AgentComposerBar = (props: AgentComposerBarProps) => {
   const conversationClient = useOptionalAgentsConversationClient();
   const isPhone = useMatchesMediaQuery(agentsPhoneMediaQueryOf(phoneMaxWidthPx));
   const [rowElement, setRowElement] = useState<HTMLDivElement | null>(null);
+  const [bandElement, setBandElement] = useState<HTMLDivElement | null>(null);
   const hasFocusWithin = useHasFocusWithin(rowElement);
   const [isPointerOverInput, setPointerOverInput] = useState(false);
   const [collapsedPillWidthPx, setCollapsedPillWidthPx] = useState<number | null>(null);
@@ -213,6 +278,10 @@ export const AgentComposerBar = (props: AgentComposerBarProps) => {
     },
     [],
   );
+
+  // The room the band takes at the window's bottom, for the shell's content padding; kept while the phone band rides
+  // on the keyboard.
+  usePublishComposerBandHeight(bandElement, isHidden, isPhone && hasFocusWithin);
 
   // The keyboard's inset where no shell publishes `--ddd-keyboard-inset` (the CSS takes the shell's first).
   const keyboardInsetPx = useAgentsKeyboardInset(isPhone && hasFocusWithin);
@@ -294,6 +363,7 @@ export const AgentComposerBar = (props: AgentComposerBarProps) => {
 
   return (
     <div
+      ref={setBandElement}
       className={classNames(styles.band, isCompact && styles.bandCompact, !hasFace && styles.bandWithoutFace, className)}
       style={bandStyle}
       data-agent-composer-bar=""

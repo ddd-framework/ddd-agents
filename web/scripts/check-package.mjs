@@ -38,7 +38,8 @@ const writesPublicApi = process.argv.includes("--write-public-api");
 const PUBLIC_API_FILE = "public-api.json";
 const BOUNDARY_FILE = "boundary.json";
 // The bottom-bar contract a host shell publishes on <body> (src/chat/AgentComposerBar/ddd-bottom-bar-contract.ts,
-// `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES`, then the shell's layer `DDD_SHELL_CHROME_LAYER_PROPERTY`; the spec of that file
+// `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES`, then the shell's layer `DDD_SHELL_CHROME_LAYER_PROPERTY` and the property the
+// composer writes, `DDD_COMPOSER_BAND_HEIGHT_PROPERTY`; the spec of that file
 // holds both lists equal). Every read carries a fallback.
 const HOST_SHELL_CONTRACT_PROPERTIES = [
   "--ddd-bottom-bar-menu-width",
@@ -46,6 +47,7 @@ const HOST_SHELL_CONTRACT_PROPERTIES = [
   "--ddd-keyboard-inset",
   "--ddd-bottom-bar-lift",
   "--layer-chrome",
+  "--ddd-composer-band-height",
 ];
 const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf-8"));
 const distDir = path.join(packageDir, "dist");

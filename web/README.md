@@ -1587,13 +1587,14 @@ pinned by a spec; renaming one is a breaking change on both sides.
 | `--ddd-bottom-bar-lift` | `DDD_BOTTOM_BAR_LIFT_PROPERTY` | the shell | how far a bar pinned to the bottom edge lifts the row, px |
 | `body.agent-modal-open` | `AGENT_MODAL_OPEN_CLASS_NAME` | the host's agent window | both hide |
 | `ddd-bottom-bar-composer-focus` on `document`, `detail.focused` | `DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT` (`DddBottomBarComposerFocusDetail`) | the composer, on every focus change | a shell that keeps the attribute from its own state follows it (so an open keyboard reads `composer`, not `other`) |
+| `--ddd-composer-band-height` | `DDD_COMPOSER_BAND_HEIGHT_PROPERTY` | the composer | the window's bottom its band takes, px: the band's height with its offset from the bottom edge (the face alone in the face form), `0px` while it is hidden (`isHidden`, `other`, `agent-modal-open`, a page bar's `hidden`); kept while the phone band rides on the keyboard; removed on unmount. The shell pads its content by it, so the last row stays above the band |
 | `--layer-chrome` | `DDD_SHELL_CHROME_LAYER_PROPERTY` | the shell's theme | its fixed chrome's `z-index`; the band sits at `calc(var(--layer-chrome, 30) + 1)`, under the shell's overlays |
 
 On every focus change the composer first dispatches the event, then sets the attribute to `composer` (focus) or back to
 `rest` (blur), only while the attribute is present and never over `other` (`markDddBottomBarComposerFocus`,
 `readDddBottomBarState`); unmounted with the focus it reports the blur. `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES` lists the
-four properties; the package check lets the stylesheet read exactly these and `--layer-chrome` besides `--agents-*`,
-every read with a fallback.
+four properties the shell writes; the package check lets the stylesheet read exactly these, `--layer-chrome` and
+`--ddd-composer-band-height` besides `--agents-*`, every read with a fallback.
 
 ## Stylesheet and theme
 

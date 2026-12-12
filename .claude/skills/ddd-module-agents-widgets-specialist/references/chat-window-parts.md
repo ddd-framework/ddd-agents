@@ -467,7 +467,9 @@ importing nothing from `/voice`.
   shell's layer `--layer-chrome` (the band at `calc(var(--layer-chrome, 30) + 1)`). The composer dispatches the event on
   every focus change (a shell that derives the attribute from its own state would otherwise write `other` once the
   keyboard is up), then writes only `composer` on focus and `rest` on blur, only while the attribute exists, never over
-  `other` (`markDddBottomBarComposerFocus`). The shell package defines the same literals on its side;
+  `other` (`markDddBottomBarComposerFocus`). The composer also writes `--ddd-composer-band-height`
+  (`DDD_COMPOSER_BAND_HEIGHT_PROPERTY`) on `<body>`: the room its band takes at the window's bottom (`0px` hidden,
+  frozen while the phone band rides on the keyboard, removed on unmount), which the shell pads its content by. The shell package defines the same literals on its side;
   `_ddd-bottom-bar-contract.spec.ts` pins them and holds `scripts/check-package.mjs`'s `HOST_SHELL_CONTRACT_PROPERTIES`
   (the only non-`--agents-*` properties the stylesheet may read) equal to `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES`. A new
   contract property goes into both lists and both packages.
