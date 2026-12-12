@@ -99,14 +99,14 @@ class HistoryFilterOfTheSearchAcrossConversationsDatabaseTest extends DatabaseTe
             'no filter: the account alone, as before' => [null, [], [6010, 6030, 6040]],
         ] as $case => [$agentSpaceConversationsFilter, $searchableAgentSpaceIds, $expectedMessageIds]) {
             $messagesRepository = new DBAIConversationMessages();
-            self::assertSame($expectedMessageIds, $this->getSortedMessageIds($messagesRepository->findSimilarAcrossConversationsByEmbedding(
+            self::assertSame($expectedMessageIds, $this->getSortedMessageIds($messagesRepository->findSimilarAcrossConversationsByEmbeddingWithHistoryFilter(
                 $this->buildAccount(self::FIRST_ADMIN_ACCOUNT_ID),
                 new TextEmbedding($this->buildVectorValues()),
                 50,
                 $searchableAgentSpaceIds,
                 $agentSpaceConversationsFilter
             )), "$case: vector leg");
-            self::assertSame($expectedMessageIds, $this->getSortedMessageIds($messagesRepository->findByKeywordAcrossConversations(
+            self::assertSame($expectedMessageIds, $this->getSortedMessageIds($messagesRepository->findByKeywordAcrossConversationsWithHistoryFilter(
                 $this->buildAccount(self::FIRST_ADMIN_ACCOUNT_ID),
                 'bicycle',
                 50,
@@ -119,7 +119,7 @@ class HistoryFilterOfTheSearchAcrossConversationsDatabaseTest extends DatabaseTe
     public function testTheLimitIsFilledFromTheFilteredConversations(): void
     {
         // one hit asked for: the filter sits in the query, so the hit is of the filter (never an empty page after a cut)
-        $foundMessages = (new DBAIConversationMessages())->findByKeywordAcrossConversations(
+        $foundMessages = (new DBAIConversationMessages())->findByKeywordAcrossConversationsWithHistoryFilter(
             $this->buildAccount(self::FIRST_ADMIN_ACCOUNT_ID),
             'bicycle',
             1,
@@ -136,7 +136,7 @@ class HistoryFilterOfTheSearchAcrossConversationsDatabaseTest extends DatabaseTe
         $this->insertNode(903, 603);
         /** @var SemanticSearchService $semanticSearchService */
         $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
-        $nodeLeg = new ReflectionMethod($semanticSearchService, 'expandNodeRegionsToMessagesAcrossConversations');
+        $nodeLeg = new ReflectionMethod($semanticSearchService, 'expandNodeRegionsToMessagesAcrossConversationsWithHistoryFilter');
 
         $expandedMessages = $nodeLeg->invoke(
             $semanticSearchService,
@@ -170,14 +170,14 @@ class HistoryFilterOfTheSearchAcrossConversationsDatabaseTest extends DatabaseTe
         Config::overrideSettingForTest('AI.agentSpaceAnchors.shared.enabled', false);
         Config::overrideSettingForTest('AI.agentSpaceAnchors.personal.enabled', false);
 
-        self::assertSame([], $this->getSortedMessageIds((new DBAIConversationMessages())->findByKeywordAcrossConversations(
+        self::assertSame([], $this->getSortedMessageIds((new DBAIConversationMessages())->findByKeywordAcrossConversationsWithHistoryFilter(
             $this->buildAccount(self::FIRST_ADMIN_ACCOUNT_ID),
             'bicycle',
             50,
             [],
             $this->buildFilter(AgentSpaceConversationsFilter::KIND_ALL)
         )), 'a host without anchored spaces filters by agentSpaceId');
-        self::assertSame([6030], $this->getSortedMessageIds((new DBAIConversationMessages())->findByKeywordAcrossConversations(
+        self::assertSame([6030], $this->getSortedMessageIds((new DBAIConversationMessages())->findByKeywordAcrossConversationsWithHistoryFilter(
             $this->buildAccount(self::FIRST_ADMIN_ACCOUNT_ID),
             'bicycle',
             50,

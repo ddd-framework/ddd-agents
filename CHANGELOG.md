@@ -52,11 +52,16 @@
   `…/listSubjectsOfConversations` takes the same history filter as the list.
 - feat(search): **the search over all conversations (`GET …/search`) takes `agentSpaceId` / `agentSpaceKind`**, applied
   inside every leg's query (vector, keyword, compaction nodes), so a page of hits stays full; `SHARED` / `ALL` search
-  the colleagues' conversations of the caller's shared spaces as the list shows them. The legs take an optional
-  trailing `?AgentSpaceConversationsFilter` (`SemanticSearchService::searchAcrossConversations()`,
-  `searchAcrossConversationsGrouped()`, the protected leg methods, `DBAIConversationMessages::findSimilarAcrossConversationsByEmbedding()`,
-  `findByKeywordAcrossConversations()`, `DBConversationCompactionNodes::findSimilarAcrossConversationsByEmbedding()`
-  and their query builders): a host subclass that overrides one of them adds the parameter.
+  the colleagues' conversations of the caller's shared spaces as the list shows them. New methods carry the filter;
+  every existing signature is unchanged and a search without a filter goes through the existing methods (a host's
+  override keeps working): `SemanticSearchService::searchAcrossConversationsWithHistoryFilter()`,
+  `searchAcrossConversationsGroupedWithHistoryFilter()` (the route calls it) and the protected legs
+  `searchAcrossConversationsInScopeWithHistoryFilter()`, `findMessagesSimilarAcrossConversationsWithHistoryFilter()`,
+  `findMessagesByKeywordAcrossConversationsWithHistoryFilter()`, `expandNodeRegionsToMessagesAcrossConversationsWithHistoryFilter()`,
+  `expandNodeRegionsToMessagesAcrossConversationsInScopeWithHistoryFilter()`;
+  `DBAIConversationMessages::findSimilarAcrossConversationsByEmbeddingWithHistoryFilter()`,
+  `findByKeywordAcrossConversationsWithHistoryFilter()`;
+  `DBConversationCompactionNodes::findSimilarAcrossConversationsByEmbeddingWithHistoryFilter()`. No host change.
 - feat(web): `ConversationListQueryOptions` gains `agentSpaceKind` (`ConversationHistoryKind`),
   `includeDelegatedConversations`, `includeCountsByAgentSpace`, `includeCountsByAgentSpaceKind`; the optional
   `listConversationsPage` (HTTP, in-memory, polling wrapper) answers a `ConversationsListPage` with `totalCount`,

@@ -94,9 +94,14 @@ the table check are cached, keyed by the database scope (60 s; a missing table i
   `…/listSubjectsOfConversations` takes the same history filter as the list.
   The search over all conversations (`GET …/search`) takes `agentSpaceId` / `agentSpaceKind` too: every leg (vector,
   keyword, compaction nodes) applies the filter inside its query
-  (`DBAIConversations::restrictConversationAliasToAgentSpaces()`, the optional `AgentSpaceConversationsFilter` of
-  `SemanticSearchService::searchAcrossConversationsGrouped()` / `searchAcrossConversations()` and of the repository
-  legs), so a page of hits stays full; `SHARED` / `ALL` (or a shared space by id) add the caller's shared spaces to
+  (`DBAIConversations::restrictConversationAliasToAgentSpaces()`; the `…WithHistoryFilter()` twins of the search
+  methods carry the filter: `SemanticSearchService::searchAcrossConversationsGroupedWithHistoryFilter()`,
+  `SemanticSearchService::searchAcrossConversationsWithHistoryFilter()`, the protected legs,
+  `DBAIConversationMessages::findSimilarAcrossConversationsByEmbeddingWithHistoryFilter()`,
+  `DBAIConversationMessages::findByKeywordAcrossConversationsWithHistoryFilter()`,
+  `DBConversationCompactionNodes::findSimilarAcrossConversationsByEmbeddingWithHistoryFilter()`; without a filter they
+  call the earlier methods, whose signatures stay, so a host's override of them keeps working), so a page of hits
+  stays full; `SHARED` / `ALL` (or a shared space by id) add the caller's shared spaces to
   the search scope, so the colleagues' conversations there are searched like the list shows them.
   Each row's space:
   `expand=agentSpace(expand=agentSpaceChoice)` (`AgentSpace::$agentSpaceChoice`, loaded by

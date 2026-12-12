@@ -422,7 +422,7 @@ trait AgentConversationReadsTrait
         if ($requestDto->agentSpaceId !== null || $requestDto->agentSpaceKind !== null) {
             $agentSpaceConversationsFilter = $this->buildAgentSpaceConversationsFilter($requestDto->agentSpaceId, $requestDto->agentSpaceKind, null, false);
         }
-        $responseDto->conversations = $semanticSearchService->searchAcrossConversationsGrouped(
+        $responseDto->conversations = $semanticSearchService->searchAcrossConversationsGroupedWithHistoryFilter(
             $authAccount,
             $requestDto->query,
             $requestDto->limit ?? 10,
