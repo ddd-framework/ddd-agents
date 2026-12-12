@@ -160,7 +160,7 @@ is plain facts. A host replaces the prompt file to change it.
 ## Admission and capacity
 
 `AIConversationRunClaimsService::admitQueuedDelegationChildren()` admits QUEUED children of one tree under a named lock
-(`DELEGATION_CAPACITY_LOCK_PREFIX` + root id) until `DELEGATION_CONCURRENCY_CAP` slots are occupied. There is no limit
+(`DELEGATION_CAPACITY_LOCK_PREFIX` + root id) until `getDelegationConcurrencyCap()` slots are occupied (setting `AI.concurrency.maxConcurrentSubAgents` in `config/app/AI/concurrency.php`, default `DELEGATION_CONCURRENCY_CAP` 5). There is no limit
 on how many sub-agents wait; the bound is the queue wait of the deadline.
 
 - **One READ COMMITTED transaction** holds the lock, the count, the queued read and the `QUEUED → IDLE` stamps; the
@@ -397,7 +397,8 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Services\C
 
 ## Tunables
 
-All are constants (no config key): `AIConversationRunClaimsService::DELEGATION_CONCURRENCY_CAP`,
+The concurrency cap is a setting: `AI.concurrency.maxConcurrentSubAgents` (`AIConversationRunClaimsService::getDelegationConcurrencyCap()`,
+default `DELEGATION_CONCURRENCY_CAP` 5). The rest are constants (no config key):
 `AIConversationDelegationSpawnService::SUB_AGENT_RUN_TIMEOUT_SECONDS`,
 `AIConversationDelegationBatchesService::SUB_AGENT_QUEUED_MAX_WAIT_SECONDS`,
 `SUB_AGENT_RUN_NOTIFICATION_RECOVERY_DELAY_SECONDS`, `SUB_AGENT_RUN_NOTIFICATION_RECOVERY_LOOKBACK_SECONDS`, the quiet

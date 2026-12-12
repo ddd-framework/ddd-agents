@@ -243,7 +243,7 @@ reads dispatches once per window.
 
 A parent never holds its claim while its async children run: the turn that started them releases IDLE
 (`afterDelegationsStarted()`, or `afterWaitingForSubAgents()` after a text-less end) with status `running`. Each child
-claims its own row; the cap per tree is `DELEGATION_CONCURRENCY_CAP` (the rest wait QUEUED and are promoted when a slot
+claims its own row; the cap per tree is `getDelegationConcurrencyCap()` (setting `AI.concurrency.maxConcurrentSubAgents`, default `DELEGATION_CONCURRENCY_CAP` 5; the rest wait QUEUED and are promoted when a slot
 frees — level-triggered by every release that asks `promotesQueuedDelegations`). A run end notifies the parent with a
 WAITING signal: a parent turn that is running reads it at its next model call; an idle parent is resumed; a run end that
 landed after the parent's last model call is caught by the release probe. The parent stays conversational meanwhile:

@@ -6,7 +6,7 @@ Contents: how a limit setting is read · every key with its default · notes per
 
 Every limit of the agent that a host may raise or lower is a setting in the package's config files under
 `config/app/AI/`. The settings are read **per key** with Core's `Config::getSetting()` through
-`DDD\Domain\AI\Libs\Settings\AgentLimitSettings` (`readInt()`, `readBool()`, `readStringList()`): the application's file
+`DDD\Domain\AI\Libs\Settings\AgentLimitSettings` (`readInt()`, `readFloat()`, `readBool()`, `readStringList()`): the application's file
 (and its stage file below `@stages/<APP_STAGE>/`) first, then the package's file, then the default
 the code names. A host file that replaces a package file whole but leaves one of these keys out keeps the package
 default for that key. They are settings, never environment variables (skill `ddd-standards`, settings and secrets).
@@ -61,6 +61,10 @@ Defaults changed in 0.41.0 are marked with the old value.
 | `AI.webSearch.hits.maxHitsPerQueryCeiling` | 20 | ≥ 1 | `AIWebSearchService::getMaxHitsPerQueryCeiling()` |
 | `AI.contextRetention.maxIdenticalFailedReads` | 2 | ≥ 1 | `AIConversationToolCallHistory::getMaxIdenticalFailedReads()` |
 | `AI.contextRetention.maxStepsPerTurnCeiling` | 120 | ≥ 1 | `RunSettings::getMaxStepsPerTurnCeiling()` |
+| `AI.contextRetention.workingTurnMaxSteps` | 80 | ≥ 12, under `maxStepsPerTurnCeiling` | `AIConversationTurnBudget::getWorkingTurnMaxSteps()` (a turn with a task plan or with sub-agents it started; a purpose's own step budget wins) |
+| `AI.contextRetention.workingTurnMaxCostUsd` | 4.00 | ≥ 0.01 | `AIConversationTurnBudget::getWorkingTurnMaxCostUsd()` (its sub-agents' spend included) |
+| `AI.concurrency.maxConcurrentSubAgents` | 5 | ≥ 1 | `AIConversationRunClaimsService::getDelegationConcurrencyCap()` |
+| `AI.concurrency.maxConcurrentToolCallChildProcesses` | 6 | ≥ 1 | `AgentToolCallForkJoinService::getMaxConcurrentChildProcesses()` |
 
 The constants the getters fall back to keep their names (`AgentFileTransfersService::MAXIMUM_INLINE_PARTS`,
 `AgentConnectionChatPostFilesService::MAXIMUM_FILES`, `ImapClient::MAXIMUM_MESSAGE_BYTES`,

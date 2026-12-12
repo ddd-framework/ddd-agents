@@ -56,6 +56,11 @@
   the shared spaces the caller is a member of. Without anchored spaces in use a kind finds nothing (before: `PERSONAL`
   / `SHARED` found nothing only without the anchor table) — such a host filters by `agentSpaceId`.
   `…/listSubjectsOfConversations` takes the same history filter as the list.
+  Behaviour changes for hosts (no code change needed, but the lists differ): (1) `listAllConversations` leaves the
+  sub-conversations of delegations out by default — a host screen that showed them passes
+  `includeDelegatedConversations=true`; (2) `PERSONAL` includes the caller's own conversations without a space; (3) a
+  reader of every row (admin rights over all conversations) no longer sees other accounts' personal conversations under
+  `PERSONAL` (the list without a kind still shows them).
 - feat(search): **the search over all conversations (`GET …/search`) takes `agentSpaceId` / `agentSpaceKind`**, applied
   inside every leg's query (vector, keyword, compaction nodes), so a page of hits stays full; `SHARED` / `ALL` search
   the colleagues' conversations of the caller's shared spaces as the list shows them. New methods carry the filter;
@@ -84,7 +89,9 @@
   when nothing was found and for a connection the request names (`isConnectionNamedInRequest()`: its name or address in
   the owner's message or the search words). `findFiles` asks the new protected
   `AgentFilesMCPPackage::findSkippedConnectionDrivesOfSearch()`; `findSkippedConnectionDrives()` keeps its signature and
-  delegates to it with the defaults. No host change.
+  delegates to it with the defaults. Host step: a host that overrides `findSkippedConnectionDrives()` keeps compiling,
+  but `findFiles` no longer calls it, so the override no longer changes `findFiles`; move it to
+  `findSkippedConnectionDrivesOfSearch()`. Other hosts: no change.
 - fix(files): **"where are the files / in which folder" shows the folder.** The skills `Agent.Files` and
   `Agent.ImageGeneration`: one short line AND `showFiles` with the folder's reference or path (the `DriveFiles` folder
   card), never the text line alone. The image tools' result names the results' folder by reference
