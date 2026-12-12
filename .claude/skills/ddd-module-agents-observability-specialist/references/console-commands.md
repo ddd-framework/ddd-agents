@@ -759,7 +759,9 @@ limit (`AgentEvalRunCostsService`):
   `eval-suite` counts the judged tasks of the plan with `AgentEvalSuiteTasks::countTasksOfFlavor()`.
 - **Override points:** `AgentEvalRunCostsService::resolveMaxCostInUSD()`, `chargeCaseWithoutMeasuredCost()`,
   `estimateJudgedRunCost()`, `findJudgeCostsOfNewestStoredRuns()`; the commands' `confirmJudgedRunEstimate()` and
-  `isStandardInputTerminal()` and `askToStartJudgedRun()`.
+  `isStandardInputTerminal()` and `askToStartJudgedRun()`; `eval-tools`' `applyCostLimitToQueuedTasks()` (since 2.4.0
+  with the optional `?AgentEvalSuiteRetriedCases $retriedCases`, `?AgentEvalSuiteTasks $runningTasks`,
+  `?string $runDirectory`: an override with the old signature is a fatal error).
 
 ### `app:agent:eval-selection` — `AgentEvalSelectionCommand`
 

@@ -373,6 +373,12 @@ marked for the cache (`ArgusAIAgentConversation::$marksOnlySystemContentForPromp
 and the verdict are unchanged. An application that replaces `Verdict.md` keeps the line `HOW TO READ THE TRACE` before
 its stable part, or its prompt is sent whole.
 
+Override points of the split (signatures since 2.4.0): `AgentEvalJudgedRunService::buildHarnessModelInput(AIConversationMessage
+$promptMessage, string $cachedInstructions = '')` (the stable part arrives as `$cachedInstructions`, empty for a prompt
+sent whole); `findStablePartOffsetOfVerdictPrompt()` receives the TEMPLATE text, not the filled prompt;
+`splitHarnessPrompt()` no longer splits on its own, it returns the parts `judgeVerdict()` registered. A subclass with
+the old signature of `buildHarnessModelInput()` is a fatal error.
+
 ## How a suite plans a case
 
 `AgentEvalCase::resolveSuiteAccess()` and `AgentEvalSuitePlanService`:

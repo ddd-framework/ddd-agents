@@ -56,6 +56,13 @@
   override with the old signature is a fatal error; `AgentEvalJudgedRunService::splitHarnessPrompt()` no longer
   splits on its own (it returns the parts `judgeVerdict()` registered via `splitVerdictPrompt()`, else the prompt
   whole); `findStablePartOffsetOfVerdictPrompt()` now receives the template, not the filled text.
+- Host steps for 2.4.0, in short: apply the three new columns of `AgentEvalSuiteRuns` (`casesNotRun`,
+  `totalCostInUSD`, `runCosts`) through the schema diff (the code runs before it); turn on `AI.usageLog.enabled` where
+  the decision-model and other parts of a run's cost are wanted (else the total says `at least`); a run now stops at
+  20 USD — raise `AI.evalSuite.maxCostInUSD` or pass `--max-cost` for larger runs; a CI job that calls `eval-tools` /
+  `eval-suite` treats exit `3` (limit reached, what ran passed) and `4` (estimate declined) apart from `0` and `1`; a
+  host that replaces `Verdict.md` keeps the line `HOW TO READ THE TRACE` after the trace and before its stable part;
+  a host that overrides the methods named above takes their new signatures.
 
 ## 2.3.0
 
