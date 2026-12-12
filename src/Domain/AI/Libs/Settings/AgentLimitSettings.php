@@ -25,6 +25,12 @@ class AgentLimitSettings
     /** @var string Pictures one `viewImages` call shows (default 8, at most the executor's ceiling of 12) */
     public const string VIEW_IMAGES_MAX_PER_CALL = 'AI.fileSources.viewImages.maxPerCall';
 
+    /** viewImages shows more pictures than this as ONE contact sheet unless the call asks for them one by one */
+    public const string VIEW_IMAGES_CONTACT_SHEET_ABOVE = 'AI.fileSources.viewImages.contactSheetAbove';
+
+    /** The most pictures one contact sheet of viewImages holds */
+    public const string VIEW_IMAGES_MAX_PER_CONTACT_SHEET = 'AI.fileSources.viewImages.maxPerContactSheet';
+
     /** @var string The long edge of the PNG an SVG is rasterised to for `viewImages` (default 1024) */
     public const string VIEW_IMAGES_SVG_MAX_EDGE_PIXELS = 'AI.fileSources.viewImages.svgMaxEdgePixels';
 

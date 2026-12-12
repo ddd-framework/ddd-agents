@@ -844,3 +844,21 @@ Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\
   mirror serves the old name or folder until its next sync.
 - `readDocuments` shares the character budget: twenty documents get about 2 000 characters each; the rest of one is
   `readDocument` with `fromPage`.
+
+## Many pictures at a glance: the contact sheet of `viewImages`
+
+More pictures than `AgentFileSourceSettings::$contactSheetAbove` (setting `AgentLimitSettings::VIEW_IMAGES_CONTACT_SHEET_ABOVE`,
+default `AgentFileSourceSettings::DEFAULT_CONTACT_SHEET_ABOVE` 6), or `layout` `AgentDriveImagesViewRequestDto::LAYOUT_SHEET`,
+come back as ONE numbered image (`AgentFilesMCPPackage::showsViewedPicturesAsContactSheet()`): each picture is rendered
+for the model as before (rights, flow rule, Core's decoder; tile edge `AgentContactSheetService::TILE_MAX_EDGE_PIXELS`),
+then `AgentContactSheetService::composeContactSheet()` scales them into a near-square grid
+(`AgentContactSheetService::findColumnCount()`, `AgentContactSheetService::findTileEdgePixels()`) with the number under
+each tile (`AgentContactSheetService::LABEL_BAND_PIXELS`) on a JPEG of at most
+`AgentContactSheetService::SHEET_MAX_EDGE_PIXELS` (quality `AgentContactSheetService::SHEET_JPEG_QUALITY`). The text
+says so (`AgentFilesMCPPackage::VIEW_IMAGES_CONTACT_SHEET_LINE`) and lists `Tile k = <reference> …`. A sheet holds up to
+`AgentFileSourceSettings::$maxPerContactSheet` (setting `AgentLimitSettings::VIEW_IMAGES_MAX_PER_CONTACT_SHEET`, default
+`AgentFileSourceSettings::DEFAULT_MAX_PER_CONTACT_SHEET` 36, at most `AgentFileSourceSettings::MAX_PER_CONTACT_SHEET_CEILING`);
+`layout` `AgentDriveImagesViewRequestDto::LAYOUT_SEPARATE` keeps the pictures one by one (at most 8, for detail). A
+picture that does not decode keeps an empty tile with its number crossed out; a host without a font for the numbers
+keeps the tiles and the order of the lines.
+

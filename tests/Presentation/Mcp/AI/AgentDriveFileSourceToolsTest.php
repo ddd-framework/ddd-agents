@@ -225,6 +225,7 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
     public function testAtMostEightPicturesAreTakenPerCallByDefault(): void
     {
         $viewRequestDto = new AgentDriveImagesViewRequestDto();
+        $viewRequestDto->layout = AgentDriveImagesViewRequestDto::LAYOUT_SEPARATE;
         $viewRequestDto->files = ['media/901', 'media/902', 'media/903', 'drivespaces/library/Brand/Logo.svg', 'media/404', 'media/405', 'media/406', 'media/407', 'media/408'];
         $this->expectException(BadRequestException::class);
         $this->expectExceptionMessage('9 pictures were passed; look at most 8 per call');
@@ -267,6 +268,26 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         $toolResultImage = ToolResultImage::fromMcpImageContentPart($imageParts[0]);
         $resolvedImage = $agentDriveMCPPackage->resolveToolCallImage($toolResultImage->toToolCallImageReference());
         self::assertSame($toolResultImage->sha256, $resolvedImage->sha256);
+    }
+
+    public function testTheSheetLayoutShowsThePicturesAsOneNumberedImage(): void
+    {
+        if (!extension_loaded('imagick')) {
+            self::markTestSkipped('Imagick is not installed.');
+        }
+        $viewRequestDto = new AgentDriveImagesViewRequestDto();
+        $viewRequestDto->files = ['media/901', 'media/902', 'media/903', 'drivespaces/library/Brand/Logo.svg'];
+        $viewRequestDto->layout = AgentDriveImagesViewRequestDto::LAYOUT_SHEET;
+
+        $mcpToolResponse = (new AgentFilesMCPPackage())->viewImages($viewRequestDto, $this->agentDriveStoresService, new AgentFilePicturesService(), $this->fileSourcesService, AgentToolCallProvenance::forEvalHarness(null));
+
+        $text = (string)$mcpToolResponse->content[0]['text'];
+        self::assertStringContainsString(sprintf(AgentFilesMCPPackage::VIEW_IMAGES_CONTACT_SHEET_LINE, 3, 2), $text);
+        self::assertStringContainsString('Tile 1 = media/901', $text);
+        self::assertStringContainsString('Tile 3 = drive/2', $text);
+        self::assertStringContainsString("media/903 NOT shown.\n", $text);
+        $imageParts = array_values(array_filter($mcpToolResponse->content, static fn (array $contentPart): bool => $contentPart['type'] === 'image'));
+        self::assertCount(1, $imageParts, 'one sheet instead of three pictures');
     }
 
     public function testAMountNameSearchedAsWordsGetsItsListingHintAsThePlatformNoteNotInTheResult(): void

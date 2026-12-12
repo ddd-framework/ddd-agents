@@ -25,6 +25,15 @@ class AgentFileSourceSettings extends ValueObject
     /** @var int The pictures one viewImages call shows when the setting `viewImages.maxPerCall` is not set */
     public const int DEFAULT_MAX_VIEWED_IMAGES_PER_CALL = 8;
 
+    /** @var int viewImages shows more pictures than this as one contact sheet when `viewImages.contactSheetAbove` is not set */
+    public const int DEFAULT_CONTACT_SHEET_ABOVE = 6;
+
+    /** @var int The most pictures of one contact sheet when `viewImages.maxPerContactSheet` is not set */
+    public const int DEFAULT_MAX_PER_CONTACT_SHEET = 36;
+
+    /** @var int The most pictures of one contact sheet, whatever the configuration says */
+    public const int MAX_PER_CONTACT_SHEET_CEILING = 64;
+
     /** @var int The long edge of the PNG an SVG is rasterised to when `viewImages.svgMaxEdgePixels` is not set */
     public const int DEFAULT_SVG_MAX_EDGE_PIXELS = 1024;
 
@@ -33,6 +42,12 @@ class AgentFileSourceSettings extends ValueObject
 
     /** @var int The most pictures one viewImages call shows (`viewImages.maxPerCall`) */
     public int $maxViewedImagesPerCall = self::DEFAULT_MAX_VIEWED_IMAGES_PER_CALL;
+
+    /** @var int More pictures than this go on ONE contact sheet (`viewImages.contactSheetAbove`) */
+    public int $contactSheetAbove = self::DEFAULT_CONTACT_SHEET_ABOVE;
+
+    /** @var int The most pictures of one contact sheet (`viewImages.maxPerContactSheet`) */
+    public int $maxPerContactSheet = self::DEFAULT_MAX_PER_CONTACT_SHEET;
 
     /** @var int The long edge of the PNG an SVG picture is rasterised to for the model (`viewImages.svgMaxEdgePixels`) */
     public int $svgMaxEdgePixels = self::DEFAULT_SVG_MAX_EDGE_PIXELS;
@@ -54,6 +69,8 @@ class AgentFileSourceSettings extends ValueObject
         $settings = new static();
         // read per key: a host's fileSources.php without the key keeps the package default
         $settings->maxViewedImagesPerCall = AgentLimitSettings::readInt(AgentLimitSettings::VIEW_IMAGES_MAX_PER_CALL, static::DEFAULT_MAX_VIEWED_IMAGES_PER_CALL, 1, static::MAX_VIEWED_IMAGES_CEILING);
+        $settings->contactSheetAbove = AgentLimitSettings::readInt(AgentLimitSettings::VIEW_IMAGES_CONTACT_SHEET_ABOVE, static::DEFAULT_CONTACT_SHEET_ABOVE, 1, static::MAX_VIEWED_IMAGES_CEILING);
+        $settings->maxPerContactSheet = AgentLimitSettings::readInt(AgentLimitSettings::VIEW_IMAGES_MAX_PER_CONTACT_SHEET, static::DEFAULT_MAX_PER_CONTACT_SHEET, 2, static::MAX_PER_CONTACT_SHEET_CEILING);
         $settings->svgMaxEdgePixels = AgentLimitSettings::readInt(AgentLimitSettings::VIEW_IMAGES_SVG_MAX_EDGE_PIXELS, static::DEFAULT_SVG_MAX_EDGE_PIXELS, 16, 4096);
         if (!is_array($configNode)) {
             return $settings;

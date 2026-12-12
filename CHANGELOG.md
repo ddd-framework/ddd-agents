@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- feat(files): **`viewImages` shows many pictures as ONE numbered contact sheet.** More than 6 pictures (up to 36), or
+  `layout: SHEET`, come back as one JPEG grid with a number under each tile (`AgentContactSheetService`); `layout:
+  SEPARATE` keeps them one by one (at most 8). Checking 30 pictures is one image in the context. Settings
+  `AI.fileSources.viewImages.contactSheetAbove` (6) and `maxPerContactSheet` (36). Host steps: none (Imagick, as for
+  every picture).
+
 - feat(eval): **cache re-writes are visible and an evaluation fails on its numbers.** `app:agent:cache-diff` shows per
   call the cache tokens written again although the call before had them cached (`re-write`, a summary line); the run
   figures carry `cacheWriteTokens`, `cacheRewrittenTokens` and `modelCostUsd` (the model calls alone). The case budget
