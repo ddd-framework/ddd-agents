@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Conversations;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
+use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AIConversationTurnOptions;
@@ -1385,21 +1386,67 @@ class AIConversationRunClaimsService extends Service
     }
 
     /**
+     * The model-less tool runs of one tree that run at once, beside the sub-agents with a model: a tool run makes no
+     * model call (a picture call, a mechanical operation) and holds a worker only while its tool runs, so a picture set
+     * is not held to the cap of the model sub-agents.
+     */
+    public const int TOOL_RUN_CONCURRENCY_CAP = 12;
+
+    /** @var string The setting of the tool-run cap ({@see getToolRunConcurrencyCap()}) */
+    public const string TOOL_RUN_CONCURRENCY_CAP_SETTING = 'AI.concurrency.maxConcurrentToolRuns';
+
+    /**
+     * The cap of the model-less tool runs of one tree that run at once (children of the purpose
+     * {@see AIConversationPurpose::BACKGROUND_MECHANICAL_OPERATION}): the setting `AI.concurrency.maxConcurrentToolRuns`
+     * (config/app/AI/concurrency.php), else {@see TOOL_RUN_CONCURRENCY_CAP}; at least 1. Counted apart from
+     * {@see getDelegationConcurrencyCap()}.
+     */
+    public function getToolRunConcurrencyCap(): int
+    {
+        $configuredCap = Config::getSetting(self::TOOL_RUN_CONCURRENCY_CAP_SETTING);
+        return is_numeric($configuredCap) ? max(1, (int)$configuredCap) : self::TOOL_RUN_CONCURRENCY_CAP;
+    }
+
+    /**
+     * The SQL condition that keeps the children of one pool: `$toolRunPool` true = the tool runs (purpose
+     * {@see AIConversationPurpose::BACKGROUND_MECHANICAL_OPERATION}), false = every other child, null = every child.
+     * The condition names the parameter `:toolRunPurpose` (bound by {@see buildToolRunPoolParameters()}).
+     */
+    protected static function buildToolRunPoolCondition(string $childAlias, ?bool $toolRunPool): string
+    {
+        if ($toolRunPool === null) {
+            return '';
+        }
+        return $toolRunPool
+            ? " AND {$childAlias}`purposeName` = :toolRunPurpose"
+            : " AND ({$childAlias}`purposeName` IS NULL OR {$childAlias}`purposeName` <> :toolRunPurpose)";
+    }
+
+    /** @return array<string, string> the parameter of {@see buildToolRunPoolCondition()}; empty for every child */
+    protected static function buildToolRunPoolParameters(?bool $toolRunPool): array
+    {
+        return $toolRunPool === null ? [] : ['toolRunPurpose' => AIConversationPurpose::BACKGROUND_MECHANICAL_OPERATION];
+    }
+
+    /**
      * The delegation SLOTS occupied under a tree: a child that runs (RUNNING) or one admitted and not
      * yet claimed — IDLE with the admission stamp `agentTurnOwedAt` while its batch is unsettled (a child without a
      * batch counts while stamped). A parked (AWAITING_DELEGATES) or QUEUED child holds no slot; its own running
      * children count instead. Legacy IDLE children carry no stamp and never count. A root carries
-     * `rootConversationId = NULL`; `id <> :root` keeps an un-repaired legacy root out.
+     * `rootConversationId = NULL`; `id <> :root` keeps an un-repaired legacy root out. `$toolRunPool`: true = only the
+     * model-less tool runs, false = only the other children, null = every child.
      */
-    public function countOccupiedDelegationSlotsUnderRoot(int $rootConversationId): int
+    public function countOccupiedDelegationSlotsUnderRoot(int $rootConversationId, ?bool $toolRunPool = null): int
     {
         $conversationTableName = DBAIConversationModel::getTableName();
         return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
             "SELECT COUNT(*) FROM `{$conversationTableName}` `child`"
             . ' LEFT JOIN `' . DBAIConversationDelegationBatchModel::getTableName() . '` `batch` ON `batch`.`id` = `child`.`delegationBatchId`'
             . ' WHERE `child`.`rootConversationId` = :root AND `child`.`id` <> :root'
-            . ' AND (`child`.`runState` = :running OR (`child`.`runState` = :idle AND `child`.`agentTurnOwedAt` IS NOT NULL AND `batch`.`settledAt` IS NULL))',
+            . ' AND (`child`.`runState` = :running OR (`child`.`runState` = :idle AND `child`.`agentTurnOwedAt` IS NOT NULL AND `batch`.`settledAt` IS NULL))'
+            . self::buildToolRunPoolCondition('`child`.', $toolRunPool),
             ['root' => $rootConversationId, 'running' => AIConversationRunState::RUNNING, 'idle' => AIConversationRunState::IDLE]
+                + self::buildToolRunPoolParameters($toolRunPool)
         );
     }
 
@@ -1438,7 +1485,8 @@ class AIConversationRunClaimsService extends Service
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $lockName = self::DELEGATION_CAPACITY_LOCK_PREFIX . $rootConversationId;
         $delegationConcurrencyCap = $this->getDelegationConcurrencyCap();
-        $agentDelegationAdmission = AgentDelegationAdmission::forTree($rootConversationId, $delegationConcurrencyCap);
+        $toolRunConcurrencyCap = $this->getToolRunConcurrencyCap();
+        $agentDelegationAdmission = AgentDelegationAdmission::forTree($rootConversationId, $delegationConcurrencyCap, $toolRunConcurrencyCap);
         /** @var AIConversationTransactionsService $aIConversationTransactionsService */
         $aIConversationTransactionsService = DDDService::instance()->getService(AIConversationTransactionsService::class);
         $nestsInOpenTransaction = $connection->isTransactionActive();
@@ -1447,10 +1495,17 @@ class AIConversationRunClaimsService extends Service
         try {
             $this->acquireDelegationCapacityLockWithinTheWait($connection, $lockName, $agentDelegationAdmission);
             $lockObtained = $agentDelegationAdmission->isLockObtained();
-            $agentDelegationAdmission->occupiedSlotCount = $this->countOccupiedDelegationSlotsUnderRoot($rootConversationId);
+            // two pools: the sub-agents with a model and the model-less tool runs, each counted against its own cap
+            $agentDelegationAdmission->occupiedSlotCount = $this->countOccupiedDelegationSlotsUnderRoot($rootConversationId, false);
+            $agentDelegationAdmission->occupiedToolRunSlotCount = $this->countOccupiedDelegationSlotsUnderRoot($rootConversationId, true);
             $freeSlots = max(0, $delegationConcurrencyCap - $agentDelegationAdmission->occupiedSlotCount);
+            $freeToolRunSlots = max(0, $toolRunConcurrencyCap - $agentDelegationAdmission->occupiedToolRunSlotCount);
             // without the lock every queued row is read (the description), with it the oldest up to the free slots
-            $agentDelegationAdmission->queuedChildIds = $this->findQueuedDelegationChildIds($rootConversationId, $lockObtained ? $freeSlots : $delegationConcurrencyCap);
+            $queuedModelChildIds = $this->findQueuedDelegationChildIds($rootConversationId, $lockObtained ? $freeSlots : $delegationConcurrencyCap, false);
+            $agentDelegationAdmission->toolRunChildIds = $this->findQueuedDelegationChildIds($rootConversationId, $lockObtained ? $freeToolRunSlots : $toolRunConcurrencyCap, true);
+            $queuedChildIds = array_merge($queuedModelChildIds, $agentDelegationAdmission->toolRunChildIds);
+            sort($queuedChildIds);
+            $agentDelegationAdmission->queuedChildIds = $queuedChildIds;
             if ($lockObtained) {
                 foreach ($agentDelegationAdmission->queuedChildIds as $queuedChildId) {
                     $admitted = (int)$connection->executeStatement(
@@ -1605,15 +1660,17 @@ class AIConversationRunClaimsService extends Service
      *
      * @return int[]
      */
-    protected function findQueuedDelegationChildIds(int $rootConversationId, int $limit): array
+    protected function findQueuedDelegationChildIds(int $rootConversationId, int $limit, ?bool $toolRunPool = null): array
     {
         if ($limit < 1) {
             return [];
         }
         $ids = EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
             'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '`'
-            . ' WHERE `rootConversationId` = :root AND `id` <> :root AND `runState` = :queued ORDER BY `id` ASC LIMIT ' . $limit,
-            ['root' => $rootConversationId, 'queued' => AIConversationRunState::QUEUED]
+            . ' WHERE `rootConversationId` = :root AND `id` <> :root AND `runState` = :queued'
+            . self::buildToolRunPoolCondition('', $toolRunPool)
+            . ' ORDER BY `id` ASC LIMIT ' . $limit,
+            ['root' => $rootConversationId, 'queued' => AIConversationRunState::QUEUED] + self::buildToolRunPoolParameters($toolRunPool)
         );
         return array_map('intval', $ids);
     }

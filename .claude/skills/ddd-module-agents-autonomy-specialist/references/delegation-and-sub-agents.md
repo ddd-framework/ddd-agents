@@ -160,7 +160,14 @@ is plain facts. A host replaces the prompt file to change it.
 ## Admission and capacity
 
 `AIConversationRunClaimsService::admitQueuedDelegationChildren()` admits QUEUED children of one tree under a named lock
-(`DELEGATION_CAPACITY_LOCK_PREFIX` + root id) until `getDelegationConcurrencyCap()` slots are occupied (setting `AI.concurrency.maxConcurrentSubAgents` in `config/app/AI/concurrency.php`, default `DELEGATION_CONCURRENCY_CAP` 5). There is no limit
+(`DELEGATION_CAPACITY_LOCK_PREFIX` + root id) in two pools, each against its own cap: the sub-agents with a model until `getDelegationConcurrencyCap()` slots are
+occupied (setting `AI.concurrency.maxConcurrentSubAgents` in `config/app/AI/concurrency.php`, default
+`DELEGATION_CONCURRENCY_CAP` 5), the model-less tool runs (children of the purpose `Background.MechanicalOperation`)
+until `getToolRunConcurrencyCap()` slots are (setting `AI.concurrency.maxConcurrentToolRuns`, default
+`TOOL_RUN_CONCURRENCY_CAP` 12): a picture set no longer waits behind the model sub-agents, nor they behind it.
+`countOccupiedDelegationSlotsUnderRoot()` counts one pool (`$toolRunPool` true / false) or both (null); the admission
+(`AgentDelegationAdmission`) carries both counts and caps, `toolRunChildIds` names the tool runs it read, and a queued
+tool run's answer names the tool-run slots (`buildQueuedReasonText()` with the child's id). There is no limit
 on how many sub-agents wait; the bound is the queue wait of the deadline.
 
 - **One READ COMMITTED transaction** holds the lock, the count, the queued read and the `QUEUED → IDLE` stamps; the
@@ -400,8 +407,10 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Services\C
 
 ## Tunables
 
-The concurrency cap is a setting: `AI.concurrency.maxConcurrentSubAgents` (`AIConversationRunClaimsService::getDelegationConcurrencyCap()`,
-default `DELEGATION_CONCURRENCY_CAP` 5). The rest are constants (no config key):
+The concurrency caps are settings: `AI.concurrency.maxConcurrentSubAgents` (`AIConversationRunClaimsService::getDelegationConcurrencyCap()`,
+default `DELEGATION_CONCURRENCY_CAP` 5) for the sub-agents with a model, `AI.concurrency.maxConcurrentToolRuns`
+(`AIConversationRunClaimsService::getToolRunConcurrencyCap()`, `TOOL_RUN_CONCURRENCY_CAP_SETTING`, default
+`TOOL_RUN_CONCURRENCY_CAP` 12) for the model-less tool runs. The rest are constants (no config key):
 `AIConversationDelegationSpawnService::SUB_AGENT_RUN_TIMEOUT_SECONDS`,
 `AIConversationDelegationBatchesService::SUB_AGENT_QUEUED_MAX_WAIT_SECONDS`,
 `SUB_AGENT_RUN_NOTIFICATION_RECOVERY_DELAY_SECONDS`, `SUB_AGENT_RUN_NOTIFICATION_RECOVERY_LOOKBACK_SECONDS`, the quiet

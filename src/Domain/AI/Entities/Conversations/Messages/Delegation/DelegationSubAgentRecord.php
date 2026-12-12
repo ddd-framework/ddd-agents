@@ -334,7 +334,7 @@ class DelegationSubAgentRecord extends ValueObject
         }
         $spawnState = $admissionThatLeftItQueued === null
             ? 'started (running)'
-            : 'queued (' . $admissionThatLeftItQueued->buildQueuedReasonText() . ')';
+            : 'queued (' . $admissionThatLeftItQueued->buildQueuedReasonText($this->childConversationId) . ')';
         return 'Sub-agent ' . $this->buildName() . ' ' . $spawnState . '. Its result arrives as a notification when it ends.';
     }
 

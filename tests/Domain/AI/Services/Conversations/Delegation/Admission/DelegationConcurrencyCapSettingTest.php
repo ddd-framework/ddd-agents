@@ -33,4 +33,21 @@ class DelegationConcurrencyCapSettingTest extends UnitTestCase
         Config::overrideSettingForTest(AIConversationRunClaimsService::DELEGATION_CONCURRENCY_CAP_SETTING, 0);
         self::assertSame(1, $aIConversationRunClaimsService->getDelegationConcurrencyCap());
     }
+
+    public function testTheToolRunsHaveACapOfTheirOwnDefaultTwelve(): void
+    {
+        /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
+        $aIConversationRunClaimsService = self::instantiateWithoutConstructor(AIConversationRunClaimsService::class);
+        self::assertSame(AIConversationRunClaimsService::TOOL_RUN_CONCURRENCY_CAP, $aIConversationRunClaimsService->getToolRunConcurrencyCap());
+        self::assertSame(12, (require dirname(__DIR__, 7) . '/config/app/AI/concurrency.php')['maxConcurrentToolRuns']);
+
+        Config::overrideSettingForTest(AIConversationRunClaimsService::DELEGATION_CONCURRENCY_CAP_SETTING, 2);
+        self::assertSame(12, $aIConversationRunClaimsService->getToolRunConcurrencyCap(), 'the model sub-agents\' cap does not limit the tool runs');
+
+        Config::overrideSettingForTest(AIConversationRunClaimsService::TOOL_RUN_CONCURRENCY_CAP_SETTING, 20);
+        self::assertSame(20, $aIConversationRunClaimsService->getToolRunConcurrencyCap());
+
+        Config::overrideSettingForTest(AIConversationRunClaimsService::TOOL_RUN_CONCURRENCY_CAP_SETTING, -3);
+        self::assertSame(1, $aIConversationRunClaimsService->getToolRunConcurrencyCap());
+    }
 }

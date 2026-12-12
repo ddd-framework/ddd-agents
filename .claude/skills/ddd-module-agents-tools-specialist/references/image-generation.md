@@ -26,7 +26,7 @@ of the conversation's agent space, kept through the `AgentFileSink` port; an ori
 | `editImage` | changes `images` by `instructions`; the FIRST picture is changed, further ones are put in or guide; optional `mask` (a PNG of the first picture's size, transparent = may change) | size: the first picture's aspect ratio |
 | `enhanceImage` | a larger, cleaner copy of one `image` (`longEdgePixels`, default 2048) | quality `high`; a REDRAW where the model has no upscaler |
 | `removeBackground` | the subject of one `image` on a transparent background (new PNG; `subject` picks one of several) | quality `high`; a REDRAW on a generative model, exact with a segmentation adapter |
-| `generateImageSet` | a set of 2–36 different pictures in one call: `sharedDescription` once, `items` (`AgentImageSetItem`: `label`, `prompt`); each item becomes one `generateImages` tool run of one delegate wave (sub-agent cap, one notification per end, ONE gallery); a failed run is tried once more | the items' runs as `generateImages`; refused in a sub-agent |
+| `generateImageSet` | a set of 2–36 different pictures in one call: `sharedDescription` once, `items` (`AgentImageSetItem`: `label`, `prompt`); each item becomes one `generateImages` tool run of one delegate wave (tool-run cap `maxConcurrentToolRuns`, ONE gallery); a failed run is tried once more | the items' runs as `generateImages`; refused in a sub-agent |
 | `listImageModels` | the offered models with what each can do, sizes, qualities, the estimated price of EVERY quality (one 1024 × 1024 image; a closing line: `medium` unless print quality, several pictures through `delegate`); the only source of model names | READ, parallel-safe |
 
 The four writing tools: `MCPToolEffect::WRITE` with `identicalRepeatDoesNewWork` (each call costs and makes new
@@ -41,7 +41,7 @@ its own honest promise (the redraw note `RERENDER_NOTE` after an enhancement or 
 Several pictures: one call takes about 30 s (a field case before parallel calls: 26 different pictures asked as 26
 calls took 14 minutes). A list of different pictures goes through `generateImageSet` (the skill `Agent.ImageGeneration`
 sends picture lists there), which builds the wave itself; otherwise ONE `delegate` call whose `parallelTasks` holds
-one tool-run item per picture (`toolName` + `toolArguments`, no model; up to `AI.concurrency.maxConcurrentSubAgents` (5) side by side), the shared look in the
+one tool-run item per picture (`toolName` + `toolArguments`, no model; up to `AI.concurrency.maxConcurrentToolRuns` (12) side by side, a pool apart from the model sub-agents), the shared look in the
 same words in every prompt; variants of ONE picture stay one call with `count`. Quality `medium` unless the owner asks
 for print quality.
 

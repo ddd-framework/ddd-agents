@@ -64,6 +64,50 @@ class AgentDelegationAdmissionTest extends UnitTestCase
 
         $admissionWithAFreeSlot = AgentDelegationAdmission::forTree(900, 5);
         self::assertSame('0 of 5 sub-agent slots of this conversation are taken; it starts at the next admission', $admissionWithAFreeSlot->buildQueuedReasonText());
-        self::assertSame(['rootConversationId', 'lockOutcome', 'lockAttempts', 'concurrencyCap', 'occupiedSlotCount', 'queuedChildIds', 'admittedChildIds', 'retried'], array_keys($admissionWithAFreeSlot->buildTurnEventPayload()));
+        self::assertSame(
+            ['rootConversationId', 'lockOutcome', 'lockAttempts', 'concurrencyCap', 'occupiedSlotCount', 'toolRunConcurrencyCap', 'occupiedToolRunSlotCount', 'toolRunChildIds', 'queuedChildIds', 'admittedChildIds', 'retried'],
+            array_keys($admissionWithAFreeSlot->buildTurnEventPayload())
+        );
+    }
+
+    public function testTheToolRunsCountInAPoolOfTheirOwn(): void
+    {
+        $admission = AgentDelegationAdmission::forTree(900, 5, 12);
+        $admission->occupiedSlotCount = 5;
+        $admission->occupiedToolRunSlotCount = 3;
+        $admission->queuedChildIds = [301, 302];
+        $admission->toolRunChildIds = [301, 302];
+        $admission->admittedChildIds = [301, 302];
+
+        self::assertSame(5, $admission->getTakenSlotCountAfterAdmission(), 'the admitted tool runs take no model sub-agent slot');
+        self::assertSame(5, $admission->getTakenToolRunSlotCountAfterAdmission());
+        self::assertFalse($admission->hasFreeSlotAfterAdmission());
+        self::assertTrue($admission->hasFreeToolRunSlotAfterAdmission());
+        self::assertTrue($admission->leavesChildQueuedWhileSlotCouldBeFree([303]), 'a child the admission did not read: the tool-run pool has room');
+
+        $queuedToolRun = AgentDelegationAdmission::forTree(900, 5, 2);
+        $queuedToolRun->occupiedToolRunSlotCount = 2;
+        $queuedToolRun->queuedChildIds = [401];
+        $queuedToolRun->toolRunChildIds = [401];
+        self::assertFalse($queuedToolRun->leavesChildQueuedWhileSlotCouldBeFree([401]), 'its own pool is full although model slots are free');
+        self::assertSame('no slot is free: 2 of 2 tool-run slots of this conversation are taken; it starts when one of them ends', $queuedToolRun->buildQueuedReasonText(401));
+        self::assertSame('0 of 5 sub-agent slots of this conversation are taken; it starts at the next admission', $queuedToolRun->buildQueuedReasonText());
+    }
+
+    public function testARetryKeepsTheTakenSlotsOfEachPool(): void
+    {
+        $firstAdmission = AgentDelegationAdmission::forTree(900, 5, 12);
+        $firstAdmission->toolRunChildIds = [201];
+        $firstAdmission->admittedChildIds = [201];
+        $retryAdmission = AgentDelegationAdmission::forTree(900, 5, 12);
+        $retryAdmission->occupiedToolRunSlotCount = 1;
+        $retryAdmission->occupiedSlotCount = 0;
+        $retryAdmission->queuedChildIds = [202];
+        $retryAdmission->admittedChildIds = [202];
+
+        $combinedAdmission = $firstAdmission->withRetry($retryAdmission);
+
+        self::assertSame(1, $combinedAdmission->getTakenToolRunSlotCountAfterAdmission());
+        self::assertSame(1, $combinedAdmission->getTakenSlotCountAfterAdmission());
     }
 }

@@ -107,7 +107,10 @@ At most `AgentToolCallForkJoinService::getMaxConcurrentChildProcesses()` childre
 and start as a child ends (polled every `CHILD_SLOT_POLL_MILLISECONDS`, `AgentToolCallFork::$exitedChildToolCallIds`).
 The sub-agents of one tree have their own cap, `AI.concurrency.maxConcurrentSubAgents`
 (`AIConversationRunClaimsService::getDelegationConcurrencyCap()`, setting name `DELEGATION_CONCURRENCY_CAP_SETTING`,
-default `DELEGATION_CONCURRENCY_CAP` 5).
+default `DELEGATION_CONCURRENCY_CAP` 5); the model-less tool runs of the tree (a `delegate` tool run, the items of
+`generateImageSet`) count against `AI.concurrency.maxConcurrentToolRuns` instead
+(`AIConversationRunClaimsService::getToolRunConcurrencyCap()`, `TOOL_RUN_CONCURRENCY_CAP_SETTING`, default
+`TOOL_RUN_CONCURRENCY_CAP` 12).
 
 **Cost reservation.** A package whose tools spend per call implements `MCPToolCallCostEstimator`
 (`estimateToolCallCostInUSD()`; the image package does). Before a child starts, its estimate is reserved from the turn's
@@ -229,7 +232,7 @@ durations.
 
 - Caps: `AgentToolCallForkJoinService::MAX_CONCURRENT_CHILD_PROCESSES_SETTING`,
   `AgentToolCallForkJoinService::DEFAULT_MAX_CONCURRENT_CHILD_PROCESSES`, `AgentToolCallForkJoinService::CHILD_SLOT_POLL_MILLISECONDS`,
-  `AIConversationRunClaimsService::DELEGATION_CONCURRENCY_CAP_SETTING`.
+  `AIConversationRunClaimsService::DELEGATION_CONCURRENCY_CAP_SETTING`, `AIConversationRunClaimsService::TOOL_RUN_CONCURRENCY_CAP_SETTING`.
 - Reservation: `AgentToolCallForkJoinService::reserveTurnCostOfToolCall()`.
 - Gallery: `AgentToolCallForkJoinService::appendGalleryOfForkedCalls()`, `AgentToolCallForkJoinService::buildGalleryOfForkedCalls()`,
   `AgentToolCallForkJoinService::FORKED_CALLS_GALLERY_REASON`, `MCPToolResponse::getGalleryFileReferences()`,

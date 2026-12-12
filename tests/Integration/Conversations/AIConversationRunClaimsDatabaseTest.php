@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
+use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
@@ -287,6 +288,35 @@ class AIConversationRunClaimsDatabaseTest extends DatabaseTestCase
 
         $this->writeConversationColumns(201, ['runState' => AIConversationRunState::COMPLETED, 'agentTurnOwedAt' => null]);
         self::assertSame([206], $runClaimsService->admitQueuedDelegationChildren(self::ROOT_CONVERSATION_ID), 'the lock is free again and one slot is');
+    }
+
+    public function testTheToolRunsAreAdmittedAgainstACapOfTheirOwn(): void
+    {
+        $this->insertConversation(['id' => self::ROOT_CONVERSATION_ID, 'runState' => AIConversationRunState::AWAITING_DELEGATES]);
+        // five sub-agents with a model run: their pool is full
+        foreach ([201, 202, 203, 204, 205] as $runningChildId) {
+            $this->insertConversation(['id' => $runningChildId, 'rootConversationId' => self::ROOT_CONVERSATION_ID, 'runState' => AIConversationRunState::RUNNING]);
+        }
+        $this->insertConversation(['id' => 206, 'rootConversationId' => self::ROOT_CONVERSATION_ID, 'runState' => AIConversationRunState::QUEUED]);
+        foreach ([301, 302, 303] as $queuedToolRunId) {
+            $this->insertConversation([
+                'id' => $queuedToolRunId,
+                'rootConversationId' => self::ROOT_CONVERSATION_ID,
+                'runState' => AIConversationRunState::QUEUED,
+                'purposeName' => AIConversationPurpose::BACKGROUND_MECHANICAL_OPERATION,
+            ]);
+        }
+        $runClaimsService = $this->getRunClaimsService();
+
+        $agentDelegationAdmission = $runClaimsService->admitQueuedDelegationChildrenAndDescribeAdmission(self::ROOT_CONVERSATION_ID);
+
+        self::assertSame(5, $agentDelegationAdmission->occupiedSlotCount);
+        self::assertSame(0, $agentDelegationAdmission->occupiedToolRunSlotCount);
+        self::assertSame([301, 302, 303], $agentDelegationAdmission->admittedChildIds, 'the tool runs start although every model slot is taken');
+        self::assertSame(AIConversationRunState::QUEUED, $this->findStoredConversation(206)['runState']);
+        self::assertSame(3, $runClaimsService->countOccupiedDelegationSlotsUnderRoot(self::ROOT_CONVERSATION_ID, true));
+        self::assertSame(5, $runClaimsService->countOccupiedDelegationSlotsUnderRoot(self::ROOT_CONVERSATION_ID, false));
+        self::assertSame(8, $runClaimsService->countOccupiedDelegationSlotsUnderRoot(self::ROOT_CONVERSATION_ID));
     }
 
     public function testTheAdmissionDescribesTheLockTheRealCountAndTheQueuedRowsAndReleasesTheLock(): void
