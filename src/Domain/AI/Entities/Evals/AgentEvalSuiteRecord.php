@@ -125,12 +125,12 @@ class AgentEvalSuiteRecord extends ValueObject
     }
 
     /**
-     * {@see VERDICT_PASSED} when at least one case counts, every case that counts passed, no case is J/NA
-     * ({@see getJudgeUnavailable()}) and the run was not stopped, else {@see VERDICT_FAILED}.
+     * {@see VERDICT_PASSED} when every case that counts passed, no case is J/NA ({@see getJudgeUnavailable()}) and the
+     * run was not stopped, else {@see VERDICT_FAILED}. A run whose cases are all not applicable on their space passes.
      */
     public function getCorrectnessVerdict(): string
     {
-        return $this->getTotal() > 0 && $this->getPassed() === $this->getTotal() && $this->getJudgeUnavailable() === 0 && !$this->stopped
+        return $this->getPassed() === $this->getTotal() && $this->getJudgeUnavailable() === 0 && !$this->stopped
             ? static::VERDICT_PASSED
             : static::VERDICT_FAILED;
     }

@@ -90,7 +90,7 @@ class AgentEvalSuiteRecordTest extends UnitTestCase
         self::assertSame('FAILED', $stopped->getCorrectnessVerdict());
     }
 
-    public function testARunWithAJudgeUnavailableCaseOrWithoutACaseThatCountsIsNoPass(): void
+    public function testARunWithAJudgeUnavailableCaseIsNoPassButARunOfNotApplicableCasesStillPasses(): void
     {
         $runs = AgentEvalSuiteRecordRuns::newInstance();
         $runWithJudgeUnavailable = AgentEvalSuiteRecordRun::forRun('default|judge', AgentEvalRunSummary::buildForSuite($this->rows(
@@ -104,10 +104,13 @@ class AgentEvalSuiteRecordTest extends UnitTestCase
         self::assertFalse($withJudgeUnavailable->isSuccessful());
 
         $emptyRuns = AgentEvalSuiteRecordRuns::newInstance();
-        $runWithoutCases = AgentEvalSuiteRecordRun::forRun('default|judge', AgentEvalRunSummary::buildForSuite($this->rows(), 'default', 'judge'), null);
-        $emptyRuns->add($runWithoutCases);
-        $withoutCases = AgentEvalSuiteRecord::forFinishedRun(1_700_000_000, 0, false, $this->buildSettings([]), AgentEvalSuitePlanSummary::newInstance(), null, null, $emptyRuns);
-        self::assertSame('FAILED', $withoutCases->getCorrectnessVerdict(), 'nothing judged is no PASS');
+        $runOfNotApplicableCases = AgentEvalSuiteRecordRun::forRun('default|judge', AgentEvalRunSummary::buildForSuite($this->rows(
+            ['case' => 'c', 'passed' => null, 'outcome' => 'notApplicable', 'notApplicableReason' => 'notOnThisSpace', 'notApplicableDetail' => 'withheld']
+        ), 'default', 'judge'), null);
+        $emptyRuns->add($runOfNotApplicableCases);
+        $withoutCasesThatCount = AgentEvalSuiteRecord::forFinishedRun(1_700_000_000, 0, false, $this->buildSettings([]), AgentEvalSuitePlanSummary::newInstance(), null, null, $emptyRuns);
+        self::assertSame(0, $withoutCasesThatCount->getTotal());
+        self::assertSame('PASSED', $withoutCasesThatCount->getCorrectnessVerdict(), 'every case not applicable on its space: unchanged, a PASS');
     }
 
     public function testTheSettingsKeepTheStoredKeysInTheirOrderAndAnApplicationNamesTheScopeKey(): void

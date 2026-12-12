@@ -238,12 +238,13 @@ class AgentEvalRunSummary extends ValueObject
     }
 
     /**
-     * Whether the run succeeds: at least one case counts, every case that counts passed, and no case is J/NA
-     * ({@see $judgeUnavailable}: a case the judge could not rate is never a success — the run is not green).
+     * Whether the run succeeds: every case that counts passed and no case is J/NA ({@see $judgeUnavailable}: a case the
+     * judge could not rate is never a success — the run is not green). A run whose cases are all not applicable on
+     * their space passes, as before.
      */
     public function hasEveryCasePassed(): bool
     {
-        return $this->total > 0 && $this->passed === $this->total && $this->judgeUnavailable === 0;
+        return $this->passed === $this->total && $this->judgeUnavailable === 0;
     }
 
     /**

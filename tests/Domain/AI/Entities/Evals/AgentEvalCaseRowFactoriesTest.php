@@ -170,7 +170,11 @@ class AgentEvalCaseRowFactoriesTest extends UnitTestCase
         $onlyJudgeUnavailableRows->add($judgeUnavailableRow);
         $onlyJudgeUnavailableSummary = AgentEvalRunSummary::buildForSuite($onlyJudgeUnavailableRows, 'model', 'judge');
         self::assertSame(0, $onlyJudgeUnavailableSummary->total);
-        self::assertFalse($onlyJudgeUnavailableSummary->hasEveryCasePassed(), 'a run without a judged case is never a success');
+        self::assertFalse($onlyJudgeUnavailableSummary->hasEveryCasePassed(), 'a total of 0 caused by J/NA is no success');
+        $notApplicableRow = AgentEvalCaseRow::fromArray(['case' => 'catalog.list', 'passed' => null, 'outcome' => AgentEvalCaseRow::OUTCOME_NOT_APPLICABLE, 'notApplicableReason' => 'notOnThisSpace']);
+        $onlyNotApplicableRows = new AgentEvalCaseRows();
+        $onlyNotApplicableRows->add($notApplicableRow);
+        self::assertTrue(AgentEvalRunSummary::buildForSuite($onlyNotApplicableRows, 'model', 'judge')->hasEveryCasePassed(), 'every case not applicable on its space: unchanged, a success');
 
         $repeatedRows = new AgentEvalCaseRows();
         $repeatedRows->add($passedRow);

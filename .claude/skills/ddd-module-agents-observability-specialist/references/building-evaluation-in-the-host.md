@@ -109,9 +109,9 @@ A judge that answers without text twice leaves the run without a verdict: the ca
 the run line reads J/NA, the overall line of eval-tools and the run report of eval-suite count it apart
 (`AgentEvalRunSummary::$judgeUnavailable`, `AgentEvalCaseRows::countJudgeUnavailable()`, never also under "not
 applicable on their space"), and it is neither a failed case nor an error. But it never makes a run green: a run with a
-J/NA case, or without a single case that counts, does not pass (`AgentEvalRunSummary::hasEveryCasePassed()` false,
+J/NA case does not pass, a total of 0 caused by J/NA included (`AgentEvalRunSummary::hasEveryCasePassed()` false,
 `AgentEvalSuiteRecord::getCorrectnessVerdict()` FAILED, eval-tools and eval-suite exit `1`, like the compaction-tree
-evaluation), and the repetition rollup counts it as a run that did not pass (1 PASS and 4 J/NA is a pass rate of 0.2,
+evaluation; a run whose cases are all not applicable on their space still passes), and the repetition rollup counts it as a run that did not pass (1 PASS and 4 J/NA is a pass rate of 0.2,
 `AgentEvalCaseRows::rollUpRepetitionsByCase()`). The run's own measurements stay on the row. A missed deterministic
 gate or performance budget still fails the case: the gates decide without a judge.
 

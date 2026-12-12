@@ -559,8 +559,8 @@ and a judge model). Reports per case and overall, writes the run into the result
 - **Cost lines:** `Model cost:` is the agent's alone; a judged run adds `Judge and driver cost:` (total, judge,
   driver) from the rows' `judgeCostUsd` / `driverCostUsd`, stored as `metrics.harnessCosts`
   ([evaluation-fixtures](evaluation-fixtures.md#the-judged-flavors-keys)).
-- **Exit codes:** `0` when at least one case counts, every case that counts passed and no case is J/NA
-  (`AgentEvalRunSummary::hasEveryCasePassed()`); `1` otherwise or when no fixture is found; `2` for a
+- **Exit codes:** `0` when every case that counts passed and no case is J/NA
+  (`AgentEvalRunSummary::hasEveryCasePassed()`; a run whose cases are all not applicable on their space passes); `1` otherwise or when no fixture is found; `2` for a
   `--judge-model` / `--driver-model` the model catalog does not know ([the harness models](#the-harness-models)).
 - **Budget:** `--ignore-budget`, handed to every child.
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
@@ -611,7 +611,7 @@ against a baseline. LIVE.
 - **Writes:** a run folder `<date>_<time>-suite[-<label>]` in the results folder (see
   [evaluation-fixtures](evaluation-fixtures.md#result-files)); the stored suite run; what the children write.
 - **Envelope:** none of its own; the children book as above.
-- **Exit codes:** `0` when both verdicts pass (correctness: at least one case counts, all passed, none J/NA —
+- **Exit codes:** `0` when both verdicts pass (correctness: every case that counts passed, none J/NA —
   `AgentEvalSuiteRecord::getCorrectnessVerdict()`, `AgentEvalSuiteRecord::getJudgeUnavailable()`); `1` otherwise; `2` when no case matched or for an unknown
   `--judge-model` / `--driver-model` (refused before the plan); a stop signal before the first case started ends the
   process with `128 + signal`.

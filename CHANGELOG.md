@@ -48,11 +48,11 @@
   applicable with reason `judgeUnavailable` (`AgentEvalNotApplicableReason::REASON_JUDGE_UNAVAILABLE`): its own status
   `J/NA` on the run line, counted apart on the overall line of eval-tools and in the run report of eval-suite
   (`AgentEvalRunSummary::$judgeUnavailable`, `AgentEvalSuiteRecord::getJudgeUnavailable()`), neither a failed case nor
-  an error. A J/NA case never makes a run green: a run with one, or without any case that counts, does not pass
+  an error. A J/NA case never makes a run green: a run with one does not pass, a total of 0 caused by J/NA included
   (`hasEveryCasePassed()` false, correctness FAILED, eval-tools and eval-suite exit 1), and the repetition rollup counts
   it as a run that did not pass. A missed deterministic gate or budget still fails the case. Host step: none; a host
-  that reads stored rows treats `judgeUnavailable` like a case that did not pass; a CI job that ran an empty selection
-  of cases now sees exit 1.
+  that reads stored rows treats `judgeUnavailable` like a case that did not pass. A run whose cases are all not
+  applicable on their space passes as before.
 - fix(eval): `app:agent:eval-compaction-tree` names its verdict on the verdict line, `VERDICT PASS|FAIL|ERROR|J/NA (…)`,
   and shows the verdict `JUDGE_UNAVAILABLE` as J/NA in yellow, no longer in the red of a FAIL
   (`AgentEvalCompactionTreeCommand::buildVerdictLabel()`). The exit code is unchanged (`1`: not judged is no PASS).
