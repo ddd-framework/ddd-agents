@@ -71,6 +71,57 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
         self::assertArrayNotHasKey('resumesParentOnlyWhenRequestEnded', $firstPicture->mapToRepository(), 'stored only when set');
     }
 
+    public function testEachEndIsOneLineAndTheLastEndAddsTheSetSummary(): void
+    {
+        $now = new DateTime('2026-12-12 10:00:31');
+        $setRecords = self::buildSetRecords(AgentImageGenerationMCPPackage::buildImageSetStructuredContent(self::buildTwoPictureTasks(), false));
+        $firstPicture = $setRecords->getByNumber(1)->withRunEnded(DelegationSubAgentRun::STATUS_COMPLETED, self::buildPictureVerdict('drive/812'), null, null, 0.042, $now);
+        $setRecords = self::replaceRecord($setRecords, $firstPicture);
+
+        $firstEnd = DelegationRunEndNotification::buildFor($firstPicture, 1, $setRecords->getUnfinished(), $setRecords, new AgentBackgroundJobs(), $now);
+
+        self::assertSame('#1 «lion» done (31 s): drive/812 · $0.042', $firstEnd->text, 'one line: no model, size, folder or gallery sentence, no "Still running" list');
+
+        $secondPicture = $setRecords->getByNumber(2)->withRunEnded(DelegationSubAgentRun::STATUS_FAILED, "The provider refused the prompt.\nNothing else.", DelegationSubAgentRun::FAILURE_REASON_CHILD_FAILED, null, 0.0, $now);
+        $setRecords = self::replaceRecord($setRecords, $secondPicture);
+        $lastEnd = DelegationRunEndNotification::buildFor($secondPicture, 1, $setRecords->getUnfinished(), $setRecords, new AgentBackgroundJobs(), $now);
+
+        self::assertSame(
+            "#2 «zebra» FAILED: The provider refused the prompt. Nothing else. Nothing was saved by it.\n"
+            . 'Set of `generateImageSet` ended: 1 of 2 made, 1 failed (#2 «zebra»), total $0.04, in the folder drive/640.',
+            $lastEnd->text
+        );
+        self::assertStringEndsWith(
+            'The gallery with 1 picture is ALREADY shown to the owner: do not promise it, say in one short line what was made.',
+            DelegationRunEndNotification::buildFor($secondPicture, 1, $setRecords->getUnfinished(), $setRecords, new AgentBackgroundJobs(), $now, 1)->text
+        );
+    }
+
+    public function testTheDelegateRowsOfASetCarryNoArgumentsOfTheirOwn(): void
+    {
+        $setRecords = self::buildSetRecords(AgentImageGenerationMCPPackage::buildImageSetStructuredContent(self::buildTwoPictureTasks(), false));
+        $producingToolCall = new ToolCall();
+        $producingToolCall->toolCallId = 'call_set01';
+        $producingToolCall->name = 'generateImageSet';
+        $requests = AgentDelegationRequestFromToolResult::fromStructuredContent(
+            AgentImageGenerationMCPPackage::buildImageSetStructuredContent(self::buildTwoPictureTasks(), false),
+            1
+        )->buildSubAgentRequests($producingToolCall);
+
+        self::assertSame(['label' => 'lion', 'toolName' => 'generateImages', 'itemOf' => 'generateImageSet'], $requests->first()->buildDelegateCallArguments());
+        self::assertSame("Watercolour\n\nA lion cub", $setRecords->getByNumber(1)->task->toolArguments['prompt'], 'the record keeps the task the run executes');
+        self::assertSame('#1 «lion» queued.', $setRecords->getByNumber(1)->buildAnswerTextBeforeAdmission());
+    }
+
+    protected static function buildPictureVerdict(string $pictureReference): string
+    {
+        return "Generated 1 image with gpt-image-2 (OpenAI) · 1024x1536 · quality medium · cost $0.042.\n"
+            . "Saved as new files in AI images/ (folder drive/640) of the drive (kept until someone deletes them):\n"
+            . '- ' . $pictureReference . " \"AI images/2026-12-12 lion Generated 1.png\" · 812 KB\n"
+            . AgentImageGenerationMCPPackage::GALLERY_OF_WAVE_NOTE . "\n"
+            . DelegationSubAgentRecord::buildPicturesLine([$pictureReference]);
+    }
+
     /** @return array<int, array<string, mixed>> */
     protected static function buildTwoPictureTasks(): array
     {

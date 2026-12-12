@@ -26,6 +26,12 @@ class DelegationRunEndNotification extends ValueObject
     /** The other unfinished sub-agents named in the "Still running" line; the rest are counted. */
     public const int STILL_RUNNING_NAMED_MAX = 8;
 
+    /** The longest failure text of one item's line of a set ({@see buildSetItemLine()}). */
+    public const int SET_ITEM_FAILURE_MAX_LENGTH = 200;
+
+    /** The failed items a set's summary names; the rest are counted. */
+    public const int SET_SUMMARY_FAILED_NAMED_MAX = 8;
+
     /** The number of the sub-agent whose run ended; null for a legacy record. */
     public ?int $subAgentNumber = null;
 
@@ -43,6 +49,9 @@ class DelegationRunEndNotification extends ValueObject
      * @param DelegationSubAgentRecords $otherUnfinishedRecords the parent's OTHER records with an unfinished run
      * @param DelegationSubAgentRecords $requesterSiblingRecords every record of the same requesting tool call, this one included
      * @param AgentBackgroundJobs $otherUnreportedBackgroundJobs the root's unreported background jobs (named in "Still running")
+     * @param int|null $setGalleryPictureCount for the last end of a set ({@see DelegationSubAgentRecord::$reportsRunEndInOneLine}):
+     *        the set's pictures a gallery of the parent shows, written BEFORE this notification; 0 = none could be shown;
+     *        null = not known (no gallery sentence)
      */
     public static function buildFor(
         DelegationSubAgentRecord $delegationSubAgentRecord,
@@ -50,7 +59,8 @@ class DelegationRunEndNotification extends ValueObject
         DelegationSubAgentRecords $otherUnfinishedRecords,
         DelegationSubAgentRecords $requesterSiblingRecords,
         AgentBackgroundJobs $otherUnreportedBackgroundJobs,
-        DateTime $now
+        DateTime $now,
+        ?int $setGalleryPictureCount = null
     ): static {
         $delegationRunEndNotification = new static();
         $delegationRunEndNotification->subAgentNumber = $delegationSubAgentRecord->number;
@@ -63,6 +73,19 @@ class DelegationRunEndNotification extends ValueObject
         $delegationRunEndNotification->resumesParent = !$delegationSubAgentRecord->notifiesParentWithoutResuming
             && $endedRun?->failureReason !== DelegationSubAgentRun::FAILURE_REASON_SUPERSEDED
             && !($delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded && $delegationSubAgentRecord->hasUnfinishedSiblingOfRequest($requesterSiblingRecords));
+        if ($delegationSubAgentRecord->reportsRunEndInOneLine) {
+            // an item of a set: one line, and on the set's last end its summary — no verdict, no "Still running" list
+            $notificationLines = [self::buildSetItemLine($delegationSubAgentRecord, $endedRun, $now)];
+            if (self::isLastEndOfSet($delegationSubAgentRecord, $requesterSiblingRecords)) {
+                $notificationLines[] = self::buildSetSummary($delegationSubAgentRecord, $requesterSiblingRecords, $setGalleryPictureCount);
+            }
+            $requestEndedLine = self::buildRequestEndedLine($delegationSubAgentRecord, $requesterSiblingRecords);
+            if ($requestEndedLine !== null) {
+                $notificationLines[] = $requestEndedLine;
+            }
+            $delegationRunEndNotification->text = implode("\n", $notificationLines);
+            return $delegationRunEndNotification;
+        }
         $notificationLines = [self::buildRunEndText($delegationSubAgentRecord, $endedRun, $now)];
         $stillRunningLine = self::buildStillRunningLine($otherUnfinishedRecords, $otherUnreportedBackgroundJobs, $now);
         if ($stillRunningLine !== null) {
@@ -74,6 +97,101 @@ class DelegationRunEndNotification extends ValueObject
         }
         $delegationRunEndNotification->text = implode("\n", $notificationLines);
         return $delegationRunEndNotification;
+    }
+
+    /**
+     * Whether the end of `$delegationSubAgentRecord` is the last of its set: no other item of the request
+     * ({@see DelegationSubAgentRecord::$requestedByToolCallId}) has an unfinished run.
+     */
+    public static function isLastEndOfSet(DelegationSubAgentRecord $delegationSubAgentRecord, DelegationSubAgentRecords $requesterSiblingRecords): bool
+    {
+        return !$delegationSubAgentRecord->hasUnfinishedRun() && !$delegationSubAgentRecord->hasUnfinishedSiblingOfRequest($requesterSiblingRecords);
+    }
+
+    /**
+     * The one line of a set item's run end: `#7 «lion» done (31 s): drive/812 · $0.042`, or
+     * `#7 «lion» FAILED: <reason>. Nothing was saved by it.` — the item's files by reference, never the tool's whole result
+     * (model, size, quality, folder and the gallery note are the same for every item; the summary names them once).
+     */
+    public static function buildSetItemLine(DelegationSubAgentRecord $delegationSubAgentRecord, ?DelegationSubAgentRun $endedRun, DateTime $now): string
+    {
+        $itemName = $delegationSubAgentRecord->buildName();
+        if ($endedRun === null) {
+            return $itemName . ' ended without a result.';
+        }
+        if ($endedRun->hasFailed()) {
+            $failureText = trim((string)$endedRun->verdict) !== '' ? (string)$endedRun->verdict : (string)$endedRun->buildFailureText();
+            $failureText = trim((string)preg_replace('/\s+/u', ' ', $failureText));
+            if (mb_strlen($failureText) > self::SET_ITEM_FAILURE_MAX_LENGTH) {
+                $failureText = mb_substr($failureText, 0, self::SET_ITEM_FAILURE_MAX_LENGTH) . ' …';
+            }
+            return $itemName . ' FAILED: ' . rtrim($failureText, '.') . '. Nothing was saved by it.';
+        }
+        $runSeconds = $endedRun->getRunSeconds($now);
+        $itemHead = $itemName . ' done' . ($runSeconds === null ? '' : ' (' . DelegationSubAgentRun::formatDuration($runSeconds) . ')');
+        $pictureReferences = $delegationSubAgentRecord->findPictureReferencesOfCurrentRun();
+        $itemFacts = $pictureReferences === [] ? 'nothing to show yet' : implode(', ', $pictureReferences);
+        if ($endedRun->costInUsd !== null && $endedRun->costInUsd > 0.0) {
+            $itemFacts .= ' · $' . number_format($endedRun->costInUsd, 3, '.', '');
+        }
+        return $itemHead . ': ' . $itemFacts;
+    }
+
+    /**
+     * The summary of a set on its last end: how many items made and failed (the failed ones named), the total cost, the
+     * folder of the results, and whether the set's gallery is ALREADY shown to the owner (it is written before this
+     * notification) — the last words the model reads about the set, so it never promises a gallery that is on screen.
+     */
+    public static function buildSetSummary(DelegationSubAgentRecord $delegationSubAgentRecord, DelegationSubAgentRecords $requesterSiblingRecords, ?int $setGalleryPictureCount): string
+    {
+        $recordsOfSet = $delegationSubAgentRecord->requestedByToolCallId !== null
+            ? $requesterSiblingRecords->getOfRequesterToolCallId($delegationSubAgentRecord->requestedByToolCallId)
+            : new DelegationSubAgentRecords();
+        if ($recordsOfSet->getByNumber((int)$delegationSubAgentRecord->number) === null) {
+            $recordsOfSet->add($delegationSubAgentRecord);
+        }
+        $itemCount = 0;
+        $madeCount = 0;
+        $failedNames = [];
+        $failedCount = 0;
+        $totalCostInUsd = 0.0;
+        $folderReference = null;
+        foreach ($recordsOfSet->getElements() as $itemRecord) {
+            $itemRun = $itemRecord->number === $delegationSubAgentRecord->number ? $delegationSubAgentRecord->getCurrentRun() : $itemRecord->getCurrentRun();
+            $itemCount++;
+            $totalCostInUsd += (float)($itemRun?->costInUsd ?? 0.0);
+            if ($itemRun === null || $itemRun->hasFailed()) {
+                $failedCount++;
+                if (count($failedNames) < self::SET_SUMMARY_FAILED_NAMED_MAX) {
+                    $failedNames[] = $itemRecord->buildName();
+                }
+                continue;
+            }
+            $madeCount++;
+            if ($folderReference === null && preg_match('/\(folder ([^)\s]+)\)/', (string)$itemRun->verdict, $folderMatch) === 1) {
+                $folderReference = $folderMatch[1];
+            }
+        }
+        $summary = 'Set of `' . ($delegationSubAgentRecord->requestedByToolName ?? 'the tool') . '` ended: '
+            . $madeCount . ' of ' . $itemCount . ' made';
+        if ($failedCount > 0) {
+            $summary .= ', ' . $failedCount . ' failed (' . implode(', ', $failedNames) . ($failedCount > count($failedNames) ? ' and ' . ($failedCount - count($failedNames)) . ' more' : '') . ')';
+        }
+        if ($totalCostInUsd > 0.0) {
+            $summary .= ', total $' . number_format($totalCostInUsd, 2, '.', '');
+        }
+        if ($folderReference !== null) {
+            $summary .= ', in the folder ' . $folderReference;
+        }
+        $summary .= '.';
+        if ($setGalleryPictureCount !== null && $setGalleryPictureCount > 0) {
+            return $summary . ' The gallery with ' . $setGalleryPictureCount . ' picture' . ($setGalleryPictureCount === 1 ? '' : 's')
+                . ' is ALREADY shown to the owner: do not promise it, say in one short line what was made.';
+        }
+        if ($setGalleryPictureCount === 0 && $madeCount > 0) {
+            return $summary . ' No gallery could be shown here: name the folder if the owner asks where they are.';
+        }
+        return $summary;
     }
 
     protected static function buildRunEndText(DelegationSubAgentRecord $delegationSubAgentRecord, ?DelegationSubAgentRun $endedRun, DateTime $now): string

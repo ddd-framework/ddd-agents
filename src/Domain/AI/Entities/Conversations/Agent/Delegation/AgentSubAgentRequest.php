@@ -54,6 +54,9 @@ class AgentSubAgentRequest extends ValueObject
     /** Only the last run end of the request resumes the parent (the tool-result key `delegationResumesParentOnlyWhenAllEnded`). */
     public bool $resumesParentOnlyWhenRequestEnded = false;
 
+    /** The request is a set of tool runs told in one line per end (the tool-result key `delegationReportsRunEndsInOneLine`). */
+    public bool $reportsRunEndInOneLine = false;
+
     /** The child's own step budget; null = inherited. */
     public ?int $childMaxStepsPerTurn = null;
 
@@ -97,6 +100,7 @@ class AgentSubAgentRequest extends ValueObject
         $agentSubAgentRequest->nextStepWhenAllSubAgentsOfRequestEnded = $agentDelegationRequestFromToolResult->nextStepWhenAllSubAgentsEnded;
         $agentSubAgentRequest->notifiesParentWithoutResuming = $agentDelegationRequestFromToolResult->notifiesParentWithoutResuming;
         $agentSubAgentRequest->resumesParentOnlyWhenRequestEnded = $agentDelegationRequestFromToolResult->resumesParentOnlyWhenAllEnded;
+        $agentSubAgentRequest->reportsRunEndInOneLine = $agentDelegationRequestFromToolResult->reportsRunEndsInOneLine && $task instanceof AgentDelegationToolRunTask;
         $agentSubAgentRequest->childMaxStepsPerTurn = $agentDelegationRequestFromToolResult->childMaxStepsPerTurn;
         $agentSubAgentRequest->childModelName = $agentDelegationRequestFromToolResult->childModelName;
         return $agentSubAgentRequest;
@@ -129,12 +133,17 @@ class AgentSubAgentRequest extends ValueObject
 
     /**
      * The arguments of the synthetic `delegate` row the platform writes for this request (on the
-     * parent's wire like the model's own call): the record's label, then the task in the model's shape.
+     * parent's wire like the model's own call): the record's label, then the task in the model's shape. An item of a
+     * set ({@see $reportsRunEndInOneLine}) names only its label and tool: the producing call holds the arguments once,
+     * the record keeps the task.
      *
      * @return array<string, mixed>
      */
     public function buildDelegateCallArguments(): array
     {
+        if ($this->reportsRunEndInOneLine && $this->task instanceof AgentDelegationToolRunTask) {
+            return ['label' => $this->buildRecordLabel(), 'toolName' => $this->task->toolName, 'itemOf' => (string)$this->requestedByToolName];
+        }
         return ['label' => $this->buildRecordLabel()] + $this->task->buildDelegateCallArguments();
     }
 

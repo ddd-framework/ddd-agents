@@ -225,7 +225,8 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     }
 
     /**
-     * The structured content of a started picture set: its tool runs (`delegationTasks`) and, unless every picture's end
+     * The structured content of a started picture set: its tool runs (`delegationTasks`), one line per end with a summary
+     * at the set's end (`delegationReportsRunEndsInOneLine`) and, unless every picture's end
      * is to wake the model ({@see AgentImageGenerationSettings::$wakesModelPerPictureOfSet}), one wake when the whole set
      * ended (`delegationResumesParentOnlyWhenAllEnded`).
      *
@@ -234,7 +235,8 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
      */
     public static function buildImageSetStructuredContent(array $delegationTasks, bool $wakesModelPerPicture): array
     {
-        $structuredContent = ['delegationTasks' => $delegationTasks];
+        // one line per picture's end and one summary of the set, never the picture tool's whole result per picture
+        $structuredContent = ['delegationTasks' => $delegationTasks, 'delegationReportsRunEndsInOneLine' => true];
         if (!$wakesModelPerPicture) {
             $structuredContent['delegationResumesParentOnlyWhenAllEnded'] = true;
         }

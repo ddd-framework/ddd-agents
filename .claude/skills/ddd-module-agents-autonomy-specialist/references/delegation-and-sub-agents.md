@@ -266,6 +266,20 @@ last end resumes, and the turn it opens reads every end of the request at once. 
 per picture with an interim reply in between; `AI.agentImageGeneration.wakesModelPerPictureOfSet` (default false,
 `AgentImageGenerationSettings::$wakesModelPerPictureOfSet`) restores one wake per picture. The runs' progress stays on
 their records (the chat's sub-agent view, `check_delegations`).
+
+**A set of tool runs is told in one line per end.** A request with `delegationReportsRunEndsInOneLine`
+(`AgentDelegationRequestFromToolResult::$reportsRunEndsInOneLine`, `AgentSubAgentRequest::$reportsRunEndInOneLine`)
+marks its tool-run records `DelegationSubAgentRecord::$reportsRunEndInOneLine`. Their notification is ONE line
+(`DelegationRunEndNotification::buildSetItemLine()`: `#7 «lion» done (31 s): drive/812 · $0.042`, or `#7 «lion» FAILED:
+<reason, at most SET_ITEM_FAILURE_MAX_LENGTH>. Nothing was saved by it.`), never the tool's whole result and no "Still
+running" list; the set's last end (`DelegationRunEndNotification::isLastEndOfSet()`) adds the summary
+(`DelegationRunEndNotification::buildSetSummary()`: made and failed counts, at most `SET_SUMMARY_FAILED_NAMED_MAX`
+failed items named, the total cost, the results' folder read from the verdicts). Their synthetic `delegate` rows carry
+only `{label, toolName, itemOf}` (`AgentSubAgentRequest::buildDelegateCallArguments()`: the producing call holds the
+arguments once, the record keeps the task) and answer `#7 «lion» started (running).` / `queued.` The verdicts stay
+whole on the records (`check_delegations` shows them). `generateImageSet` asks for it: a 38-picture set grew the history by about 1,400 tokens per
+picture before (measured: the row's arguments with the shared description, the answer, the whole result and the "Still
+running" list per end); the row, its answer and the one line come to about 40.
 The sub-agent is told that length: `SubAgentDirective.md` names it through `{%VERDICT_MAX_LENGTH%}` and `{%VERDICT_MAX_WORDS%}` (a
 eighth of it), filled from the constant (`AIConversation::findSubAgentDirectiveText()`), so a result fits and the parent needs no `check_delegations`
 read. A host's own copy of the directive keeps the placeholder or writes the number itself.

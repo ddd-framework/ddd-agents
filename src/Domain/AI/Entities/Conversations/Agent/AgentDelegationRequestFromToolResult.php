@@ -29,6 +29,9 @@ use DDD\Domain\Base\Entities\ValueObject;
  *   resuming it (platform work the tool decided);
  * - `delegationResumesParentOnlyWhenAllEnded` — only the LAST run end of the request resumes the parent; the earlier
  *   ones wait for it (a set of tool runs that is one piece of work: the pictures of `generateImageSet`);
+ * - `delegationReportsRunEndsInOneLine` — the request is a SET of tool runs: each run end is told in one line, the last
+ *   one adds the set's summary, and the synthetic `delegate` rows carry no arguments of their own (the producing call
+ *   holds them);
  * - `delegationMaxStepsPerTurn` / `delegationModelName` — the agent tasks' child profile.
  * Pure parse; the spawn decides what to do with it.
  *
@@ -62,6 +65,9 @@ class AgentDelegationRequestFromToolResult extends ValueObject
 
     /** Only the last run end of the request resumes the parent; never set by the model. */
     public bool $resumesParentOnlyWhenAllEnded = false;
+
+    /** The request is a set of tool runs whose ends are told in one line each, with a summary; never set by the model. */
+    public bool $reportsRunEndsInOneLine = false;
 
     /** @param array<string, mixed>|null $structuredContent null = the result carried no structured content (nothing declared) */
     public static function fromStructuredContent(?array $structuredContent, int $ownConversationId): static
@@ -105,6 +111,7 @@ class AgentDelegationRequestFromToolResult extends ValueObject
         $request->childModelName = is_string($declaredChildModelName) && trim($declaredChildModelName) !== '' ? trim($declaredChildModelName) : null;
         $request->notifiesParentWithoutResuming = ($structuredContent['delegationNotifiesParentWithoutResuming'] ?? false) === true;
         $request->resumesParentOnlyWhenAllEnded = ($structuredContent['delegationResumesParentOnlyWhenAllEnded'] ?? false) === true;
+        $request->reportsRunEndsInOneLine = ($structuredContent['delegationReportsRunEndsInOneLine'] ?? false) === true;
         return $request;
     }
 

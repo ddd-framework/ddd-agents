@@ -97,6 +97,13 @@ class DelegationSubAgentRecord extends ValueObject
      */
     public bool $resumesParentOnlyWhenRequestEnded = false;
 
+    /**
+     * The record is an item of a set of tool runs: its run end is told in one line
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationRunEndNotification}), the set's last
+     * end adds the summary, and the set's pictures get a gallery of their own.
+     */
+    public bool $reportsRunEndInOneLine = false;
+
     /** The run the sub-agent is on. */
     public int $currentRunNumber = 1;
 
@@ -174,6 +181,7 @@ class DelegationSubAgentRecord extends ValueObject
             ? $storedRecord['nextStepWhenAllSubAgentsOfRequestEnded'] : null;
         $delegationSubAgentRecord->notifiesParentWithoutResuming = ($storedRecord['notifiesParentWithoutResuming'] ?? false) === true;
         $delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded = ($storedRecord['resumesParentOnlyWhenRequestEnded'] ?? false) === true;
+        $delegationSubAgentRecord->reportsRunEndInOneLine = ($storedRecord['reportsRunEndInOneLine'] ?? false) === true;
         $delegationSubAgentRecord->currentRunNumber = is_numeric($storedRecord['currentRunNumber'] ?? null) ? (int)$storedRecord['currentRunNumber'] : 1;
         $delegationSubAgentRecord->runs = DelegationSubAgentRuns::fromStoredArray(is_array($storedRecord['runs'] ?? null) ? $storedRecord['runs'] : []);
         return $delegationSubAgentRecord;
@@ -195,6 +203,7 @@ class DelegationSubAgentRecord extends ValueObject
             'notifiesParentWithoutResuming' => $this->notifiesParentWithoutResuming,
             // stored only when set: the records written before it read false
             'resumesParentOnlyWhenRequestEnded' => $this->resumesParentOnlyWhenRequestEnded ? true : null,
+            'reportsRunEndInOneLine' => $this->reportsRunEndInOneLine ? true : null,
             'currentRunNumber' => $this->currentRunNumber,
             'runs' => $this->runs->mapToRepository(),
         ];
@@ -364,6 +373,9 @@ class DelegationSubAgentRecord extends ValueObject
         $spawnState = $admissionThatLeftItQueued === null
             ? 'started (running)'
             : 'queued (' . $admissionThatLeftItQueued->buildQueuedReasonText($this->childConversationId) . ')';
+        if ($this->reportsRunEndInOneLine) {
+            return $this->buildName() . ' ' . $spawnState . '.'; // an item of a set: the set's end is told once
+        }
         return 'Sub-agent ' . $this->buildName() . ' ' . $spawnState . '. Its result arrives as a notification when it ends.';
     }
 
@@ -374,6 +386,9 @@ class DelegationSubAgentRecord extends ValueObject
      */
     public function buildAnswerTextBeforeAdmission(): string
     {
+        if ($this->reportsRunEndInOneLine) {
+            return $this->buildName() . ' queued.';
+        }
         return 'Sub-agent ' . $this->buildName() . ' queued. Its result arrives as a notification when it ends.';
     }
 
@@ -553,6 +568,7 @@ class DelegationSubAgentRecord extends ValueObject
         $delegationSubAgentRecord->nextStepWhenAllSubAgentsOfRequestEnded = $agentSubAgentRequest->nextStepWhenAllSubAgentsOfRequestEnded;
         $delegationSubAgentRecord->notifiesParentWithoutResuming = $agentSubAgentRequest->notifiesParentWithoutResuming;
         $delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded = $agentSubAgentRequest->resumesParentOnlyWhenRequestEnded;
+        $delegationSubAgentRecord->reportsRunEndInOneLine = $agentSubAgentRequest->reportsRunEndInOneLine;
         return $delegationSubAgentRecord;
     }
 }
