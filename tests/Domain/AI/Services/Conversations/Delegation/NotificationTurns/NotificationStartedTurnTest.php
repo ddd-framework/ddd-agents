@@ -122,7 +122,8 @@ class NotificationStartedTurnTest extends UnitTestCase
      */
     public function testTheStepBudgetOfANotificationStretchCountsOnlyItsOwnSteps(): void
     {
-        $firstCheck = $this->call(CheckDelegationsTool::NAME, AIConversationMessage::STATUS_COMPLETED, 4);
+        // a read of the result (a follow-up-only step, `check_delegations`, would be free of the budget)
+        $firstCheck = $this->call('readDocument', AIConversationMessage::STATUS_COMPLETED, 4);
         $firstCheck->inputTokens = 800;
         $messages = $this->answeredOwnerTurnFollowedBy(
             $this->signal(AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED, 3),
@@ -137,7 +138,7 @@ class NotificationStartedTurnTest extends UnitTestCase
         $ownerAfterAnswer = $this->answeredOwnerTurnFollowedBy(
             $this->text(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'And the prices?', 3)
         );
-        $ownerTurnCall = $this->call(CheckDelegationsTool::NAME, AIConversationMessage::STATUS_COMPLETED, 1);
+        $ownerTurnCall = $this->call('readDocument', AIConversationMessage::STATUS_COMPLETED, 1);
         $ownerTurnCall->inputTokens = 500;
         $ownerTurn = $this->messages(
             $this->text(AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'Check my three competitors.', 0),

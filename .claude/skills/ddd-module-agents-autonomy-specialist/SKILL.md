@@ -94,7 +94,9 @@ Not here: the conversation tree, run claims and the release of a child's run (lo
   day" re-creates its schedule on every run.
 - **No reaper cron line.** A child whose worker died never ends; its parent waits until the owner writes again.
 - **Reading the result from the `delegate` row's answer.** It says "started"; the result is a later signal row or
-  `check_delegations`.
+  `check_delegations`. A second overview check without news is answered "Nothing new since your last check_delegations"
+  (end the turn with `wait_for_sub_agents`); follow-up-only steps are free of the step budget up to a cap
+  (`ddd-module-agents-loop-specialist` › architecture of a turn).
 - **A sub-agent refused for a missing mandate.** A child is never granted one; the parent makes the first gated call of
   the request, then delegates.
 - **A gated call outside a one-instruction grant's request closes that grant** before it is refused or re-granted —

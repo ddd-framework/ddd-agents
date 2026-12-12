@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\GetTaskPlansTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
@@ -35,6 +36,19 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class AIConversationTurnMessages extends ValueObject
 {
+    /**
+     * @var string[] The follow-up calls of running sub-agents and background jobs: a model-call step that made only such
+     * calls is free of the step budget, up to {@see FREE_DELEGATION_FOLLOW_UP_STEPS_PER_TURN} per stretch
+     */
+    public const array DELEGATION_FOLLOW_UP_TOOL_NAMES = [CheckDelegationsTool::NAME, WaitForSubAgentsTool::NAME];
+
+    /**
+     * @var int The follow-up-only steps a stretch gets free of the step budget: a model that checks the running work a
+     * few times does not eat the owner turn's steps (a field case polled ten times in twenty seconds and hit the budget's
+     * closing step while every run was fine); beyond this they count again, so a polling loop still ends
+     */
+    public const int FREE_DELEGATION_FOLLOW_UP_STEPS_PER_TURN = 6;
+
     /** @var AIConversationMessage[] The turn's rows in set order, the initiator first when there is one. */
     protected array $rows = [];
 
@@ -270,25 +284,86 @@ class AIConversationTurnMessages extends ValueObject
      * and the result never reached the owner. What bounds a chain of such stretches is the cap
      * of jobs and wake-ups a root starts since the owner's newest message (`AI.backgroundJobs.maxJobsPerOwnerTurn`,
      * checked at every start), in a scheduled run also `scheduledRun.maxJobsPerRun`; the limits of open jobs and open
-     * wake-ups alone bound only how many run at once. Pure.
+     * wake-ups alone bound only how many run at once. A step that made only follow-up calls of running work
+     * (`check_delegations`, `wait_for_sub_agents`; {@see findDelegationFollowUpOnlyStepPositions()}) is free, up to
+     * {@see FREE_DELEGATION_FOLLOW_UP_STEPS_PER_TURN} per stretch. Pure.
      */
     public function countModelCallStepsAgainstTheBudget(): int
     {
-        if (!$this->isOpenedByBackgroundWorkEndsOnly()) {
-            return $this->countModelCallSteps();
-        }
-        $stepCountSinceTurnEnd = 0;
-        $turnEndPositions = $this->findTurnEndPositions();
+        $countsFromNewestTurnEnd = $this->isOpenedByBackgroundWorkEndsOnly();
+        $followUpOnlyStepPositions = $this->findDelegationFollowUpOnlyStepPositions();
+        $turnEndPositions = $countsFromNewestTurnEnd ? $this->findTurnEndPositions() : [];
+        $stepCount = 0;
+        $freeFollowUpStepCount = 0;
         foreach (array_values($this->rows) as $position => $message) {
             if (isset($turnEndPositions[$position])) {
-                $stepCountSinceTurnEnd = 0;
+                $stepCount = 0;
+                $freeFollowUpStepCount = 0;
                 continue;
             }
+            if (($message->inputTokens ?? 0) <= 0) {
+                continue;
+            }
+            if (isset($followUpOnlyStepPositions[$position]) && $freeFollowUpStepCount < self::FREE_DELEGATION_FOLLOW_UP_STEPS_PER_TURN) {
+                $freeFollowUpStepCount++;
+                continue;
+            }
+            $stepCount++;
+        }
+        return $stepCount;
+    }
+
+    /**
+     * The positions of the step heads (rows carrying a model call's usage) whose step made ONLY follow-up calls of
+     * running work ({@see DELEGATION_FOLLOW_UP_TOOL_NAMES}): the head is such a call and every call row of the step is
+     * one. A step with prose, or with any other call, is no such step. Pure.
+     *
+     * @return array<int, true>
+     */
+    public function findDelegationFollowUpOnlyStepPositions(): array
+    {
+        $followUpOnlyStepPositions = [];
+        $currentHeadPosition = null;
+        $currentStepIsFollowUpOnly = false;
+        foreach (array_values($this->rows) as $position => $message) {
+            $isFollowUpCallRow = ($message->messageType ?? null) === AIConversationMessage::MESSAGE_TOOL_CALL
+                && isset($message->toolCall)
+                && in_array($message->toolCall->name ?? null, self::DELEGATION_FOLLOW_UP_TOOL_NAMES, true);
             if (($message->inputTokens ?? 0) > 0) {
-                $stepCountSinceTurnEnd++;
+                if ($currentHeadPosition !== null && $currentStepIsFollowUpOnly) {
+                    $followUpOnlyStepPositions[$currentHeadPosition] = true;
+                }
+                $currentHeadPosition = $position;
+                $currentStepIsFollowUpOnly = $isFollowUpCallRow;
+                continue;
+            }
+            if ($currentHeadPosition !== null && ($message->messageType ?? null) === AIConversationMessage::MESSAGE_TOOL_CALL && !$isFollowUpCallRow) {
+                $currentStepIsFollowUpOnly = false;
+            }
+            if ($currentHeadPosition !== null && $message->isAssistantText()) {
+                $currentStepIsFollowUpOnly = false;
             }
         }
-        return $stepCountSinceTurnEnd;
+        if ($currentHeadPosition !== null && $currentStepIsFollowUpOnly) {
+            $followUpOnlyStepPositions[$currentHeadPosition] = true;
+        }
+        return $followUpOnlyStepPositions;
+    }
+
+    /**
+     * The sub-agents this turn started: its COMPLETED `delegate` rows (the model's own call and one row per further
+     * `parallelTasks` item, the synthetic rows of a tool result's `delegationTasks`). The step budget grows with them
+     * like with a plan's items ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget}). Pure.
+     */
+    public function countSubAgentsStarted(): int
+    {
+        $startedCount = 0;
+        foreach ($this->rows as $message) {
+            if ($message->isDelegationCall() && ($message->toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED) {
+                $startedCount++;
+            }
+        }
+        return $startedCount;
     }
 
     /**

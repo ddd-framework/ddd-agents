@@ -19,7 +19,8 @@ use DDD\Domain\Base\Entities\ValueObject;
  * turn of an autonomous purpose whose plan still has open items (the re-seeded plan is deliberately unstamped) — scales
  * with the plan's leaf count (base + per item, at least MAX_STEPS, NO step ceiling: the turn's cost cap is the brake);
  * a plan-less turn keeps the interactive default. A floor a TOOL or a loaded skill declared for this turn raises
- * whatever the plan yields, capped at {@see PLANNED_TURN_MAX_STEPS_CEILING}.
+ * whatever the plan yields, capped at {@see PLANNED_TURN_MAX_STEPS_CEILING}; so do the sub-agents the turn started
+ * ({@see findSubAgentsStepFloorOfCurrentTurn()}: base + steps per sub-agent, like a plan of that many items).
  *
  * A purpose may replace the steps per leaf ({@see AIConversationPurpose::$stepsPerPlanItem}) and set a ceiling of its
  * own ({@see AIConversationPurpose::$plannedTurnMaxStepsCeiling}: it caps the plan's steps and a declared floor).
@@ -83,13 +84,16 @@ class AIConversationTurnBudget extends ValueObject
         $turnBudget = new static();
         $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : null;
         $toolDeclaredFloor = self::combineStepFloors(self::getTurnMinimumStepsDeclaredForCurrentTurn($conversation), $loadedSkillsTurnMinimumSteps);
+        // the sub-agents this turn started raise the steps like a plan's items, whatever the model planned; no cost cap
+        // follows from it (their own spend, e.g. one image each, would meet the planned turn's default cap)
+        $subAgentsFloor = self::findSubAgentsStepFloorOfCurrentTurn($conversation, $stepsPerPlanItem);
         $taskPlanTouchedInCurrentTurn = self::isTaskPlanTouchedInCurrentTurn($conversation);
 
         if ($runSettings?->maxStepsPerTurn !== null) {
             // clamped here as well as at the DTO ingress — persisted/legacy run settings bypass DTO validation
             $turnBudget->totalMaxSteps = max(1, min(RunSettings::getMaxStepsPerTurnCeiling(), $runSettings->maxStepsPerTurn));
         } else {
-            $cappedToolFloor = min($declaredFloorCeiling, $toolDeclaredFloor ?? 0);
+            $cappedToolFloor = min($declaredFloorCeiling, max($toolDeclaredFloor ?? 0, $subAgentsFloor ?? 0));
             if (!$taskPlanTouchedInCurrentTurn && !self::workSignalTurnCarriesAnOpenPlan($conversation, $purposeWorksAutonomously)) {
                 $turnBudget->totalMaxSteps = max(self::MAX_STEPS, $cappedToolFloor);
             } else {
@@ -110,6 +114,20 @@ class AIConversationTurnBudget extends ValueObject
             $turnBudget->maxTurnCostUsd = self::PLANNED_TURN_DEFAULT_COST_CAP_USD;
         }
         return $turnBudget;
+    }
+
+    /**
+     * The step floor of the sub-agents the current turn started (`delegate` with `parallelTasks`, the item list of a
+     * tool result): {@see PLANNED_TURN_BASE_STEPS} plus `$stepsPerPlanItem` per sub-agent, as a plan of that many items
+     * would get; null when the turn started none. Capped with the declared floors.
+     */
+    public static function findSubAgentsStepFloorOfCurrentTurn(AIConversation $conversation, int $stepsPerPlanItem = self::PLANNED_TURN_STEPS_PER_ITEM): ?int
+    {
+        if (!isset($conversation->messages)) {
+            return null;
+        }
+        $subAgentsStartedCount = $conversation->messages->buildCurrentTurn()->countSubAgentsStarted();
+        return $subAgentsStartedCount > 0 ? self::PLANNED_TURN_BASE_STEPS + $stepsPerPlanItem * $subAgentsStartedCount : null;
     }
 
     /** The higher of two step floors; null only when neither is declared. */

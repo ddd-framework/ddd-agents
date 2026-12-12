@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- fix(loop): **polling running work no longer eats the owner turn.** A `check_delegations` overview without news since
+  the previous one (no run end, signal or owner row in between, work still running) is answered "Nothing new since your
+  last check_delegations … end the turn now with wait_for_sub_agents" (`CheckDelegationsTool::isRepeatWithoutNews()`);
+  a model-call step that only follows up running work (`check_delegations`, `wait_for_sub_agents`) is free of the step
+  budget, up to `AIConversationTurnMessages::FREE_DELEGATION_FOLLOW_UP_STEPS_PER_TURN` (6) per stretch. A field case
+  polled ten times in twenty seconds, met the closing step and told the owner the work had paused.
+- feat(loop): **the sub-agents a turn started raise its step budget** like a plan's items
+  (`AIConversationTurnBudget::findSubAgentsStepFloorOfCurrentTurn()`: base 6 + 3 per sub-agent, capped at 60), whatever
+  the model planned; this floor brings no cost cap. No host change.
 - feat: **parallel tool calls are on by default.** The parallel-safe tool calls of one model response run side by
   side in child processes with the kernel project directory's `bin/console`
   (`AgentToolCallForkJoinService::DEFAULT_CONSOLE_SCRIPT`; the package's `config/app/AI/agentToolCallChildProcess.php`

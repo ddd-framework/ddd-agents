@@ -275,7 +275,13 @@ class AgentToolCallDispatchService extends Service
                 // inline already; its notification follows the step.
                 $resultContent = $this->delegationSpawnService()->spawnSubAgentOfModelCall($agentRun, $agentChildTurnRunner, $conversation, $toolCall, $callMessage, $transientMessageIds, $modelNameOverride, $consoleStream, $asyncDelegations);
             } elseif ($toolName === CheckDelegationsTool::NAME) {
-                $metaToolCallAnswer = CheckDelegationsTool::answerCall($this->buildDelegationStatusReport($conversation, CheckDelegationsTool::readSubAgentNumberFromArguments($arguments)));
+                $checkedSubAgentNumber = CheckDelegationsTool::readSubAgentNumberFromArguments($arguments);
+                $delegationStatusReport = $this->buildDelegationStatusReport($conversation, $checkedSubAgentNumber);
+                // a repeat without news since the previous overview check is answered with the way out, not the report
+                $metaToolCallAnswer = $checkedSubAgentNumber === null && $delegationStatusReport->hasWorkStillRunning
+                    && isset($conversation->messages) && CheckDelegationsTool::isRepeatWithoutNews($conversation->messages, $callMessage->id ?? null)
+                    ? CheckDelegationsTool::answerNothingNewSinceTheLastCheck()
+                    : CheckDelegationsTool::answerCall($delegationStatusReport);
                 $resultContent = $this->takeMetaToolCallAnswer($toolCall, $metaToolCallAnswer);
             } elseif ($toolName === MessageSubAgentTool::NAME) {
                 // a running sub-agent reads the message at its next step, an ended one continues with it

@@ -43,6 +43,12 @@ class DelegationStatusReport extends ValueObject
     public string $text = '';
 
     /**
+     * A sub-agent of the report has an unfinished run, or a background job of it has not ended: the work the report
+     * names is still going (a check without news since the previous one is refused, {@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool::isRepeatWithoutNews()}).
+     */
+    public bool $hasWorkStillRunning = false;
+
+    /**
      * @param AgentBackgroundJobs $backgroundJobs the root's newest background jobs, newest first (at most {@see BACKGROUND_JOBS_LISTED_MAX} are listed)
      * @param array<int, string> $liveLineByBackgroundJobId the provider's live line of each running job, by job id
      */
@@ -58,6 +64,16 @@ class DelegationStatusReport extends ValueObject
         $delegationStatusReport->text = $subAgentNumber === null
             ? self::buildOverviewText($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, $backgroundJobs, $liveLineByBackgroundJobId)
             : self::buildDrillDownText($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, $subAgentNumber);
+        foreach ($delegationSubAgentRecords->getElements() as $delegationSubAgentRecord) {
+            if ($delegationSubAgentRecord->hasUnfinishedRun()) {
+                $delegationStatusReport->hasWorkStillRunning = true;
+            }
+        }
+        foreach ($backgroundJobs->getElements() as $agentBackgroundJob) {
+            if (!$agentBackgroundJob->hasEnded()) {
+                $delegationStatusReport->hasWorkStillRunning = true;
+            }
+        }
         return $delegationStatusReport;
     }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationStatusReport;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
@@ -25,6 +27,19 @@ class CheckDelegationsTool extends ValueObject implements AgentMetaTool
     /** The effect the stored-call readers see ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog}). */
     public const ?string DECLARED_EFFECT = MCPToolEffect::READ;
 
+    /**
+     * The answer to a check without news: the previous `check_delegations` of the same stretch saw the same work running,
+     * and no notification, signal or owner message arrived since (a field case polled ten times in twenty seconds, ran
+     * into the step budget and told the owner the work had paused while every run was fine).
+     */
+    public const string NOTHING_NEW_ANSWER = 'Nothing new since your last check_delegations: the sub-agents and background jobs are still running, '
+        . 'and each end arrives as a notification by itself. Do not check again. Do the work that does not need their results; '
+        . 'with nothing left, end the turn now with wait_for_sub_agents (or answer the owner with what you have and say in one '
+        . 'sentence what is still running).';
+
+    /** @var int Rows the look back for the previous check reads at most */
+    public const int PREVIOUS_CHECK_LOOK_BACK_ROWS = 60;
+
     public function __construct()
     {
         parent::__construct();
@@ -43,6 +58,42 @@ class CheckDelegationsTool extends ValueObject implements AgentMetaTool
     public static function answerCall(DelegationStatusReport $delegationStatusReport): AgentMetaToolCallAnswer
     {
         return AgentMetaToolCallAnswer::completed($delegationStatusReport->toModelText());
+    }
+
+    /**
+     * Whether this call repeats the previous `check_delegations` overview without news: walking back from the newest row
+     * (the call's own row `$callMessageId` skipped), a completed overview check comes before any signal (a run end, a
+     * job end, a notification) and before any owner row. A drill-down (`subAgent`) is never such a repeat, and neither is
+     * a check whose previous one lies before a signal. Pure.
+     */
+    public static function isRepeatWithoutNews(AIConversationMessages $aIConversationMessages, ?int $callMessageId): bool
+    {
+        $rows = array_values($aIConversationMessages->getElements());
+        $lookedBackRows = 0;
+        for ($position = count($rows) - 1; $position >= 0 && $lookedBackRows < self::PREVIOUS_CHECK_LOOK_BACK_ROWS; $position--) {
+            $message = $rows[$position];
+            if ($callMessageId !== null && ($message->id ?? null) === $callMessageId) {
+                continue;
+            }
+            $lookedBackRows++;
+            if (($message->messageType ?? null) === AIConversationMessage::MESSAGE_SIGNAL || $message->isOwnerAuthoredInbound()) {
+                return false;
+            }
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($toolCall !== null && ($toolCall->name ?? null) === self::NAME
+                && ($toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED
+                && self::readSubAgentNumberFromArguments($toolCall->arguments ?? []) === null
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The answer to a check without news ({@see NOTHING_NEW_ANSWER}). */
+    public static function answerNothingNewSinceTheLastCheck(): AgentMetaToolCallAnswer
+    {
+        return AgentMetaToolCallAnswer::completed(self::NOTHING_NEW_ANSWER);
     }
 
     /**

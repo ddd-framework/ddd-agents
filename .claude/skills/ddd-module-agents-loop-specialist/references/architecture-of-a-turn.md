@@ -195,7 +195,10 @@ then marks the waiting resuming ends of background work read (sub-agent run ends
   its optional `plannedTurnMaxStepsCeiling` (at most `RunSettings::getMaxStepsPerTurnCeiling()` (`AI.contextRetention.maxStepsPerTurnCeiling`, default 120)) caps the plan's steps. A tool-declared floor (`AgentWorkingState::$turnMinimumSteps`)
   and the floor of the skills loaded now (`turnMinimumSteps` in a skill file, the highest one counts;
   `AIConversationAgentService::findTurnMinimumStepsOfLoadedSkills()`) raise it, capped at
-  `PLANNED_TURN_MAX_STEPS_CEILING` (or the purpose's ceiling).
+  `PLANNED_TURN_MAX_STEPS_CEILING` (or the purpose's ceiling). So do the sub-agents the turn started, whatever the model
+  planned (`AIConversationTurnBudget::findSubAgentsStepFloorOfCurrentTurn()`: `PLANNED_TURN_BASE_STEPS` + the steps per
+  plan item × `AIConversationTurnMessages::countSubAgentsStarted()`, the completed `delegate` rows of the turn); this
+  floor brings no cost cap (the sub-agents' own spend, one image each, would meet it).
 - Cost: an explicit `maxTurnCostUsd` wins, then the purpose's `maxTurnCostUsd` (every turn of it). Otherwise `PLANNED_TURN_DEFAULT_COST_CAP_USD` applies when
   `maxStepsPerTurn` is set, the plan was touched in this turn or a tool or a loaded skill declared a step floor. Any other turn — an
   autonomous work-signal turn on an untouched plan included — has no cost cap.
@@ -207,6 +210,13 @@ then marks the waiting resuming ends of background work read (sub-agent run ends
   `wait_for_sub_agents` or an assistant text no call row of its step follows), so an end after a spent turn still gets
   steps. What bounds a chain of such strands is the cap of jobs since the owner's newest message
   (`AI.backgroundJobs.maxJobsPerOwnerTurn`) and, in a scheduled run, `scheduledRun.maxJobsPerRun`.
+- A step that only follows up running work (`check_delegations`, `wait_for_sub_agents`;
+  `AIConversationTurnMessages::DELEGATION_FOLLOW_UP_TOOL_NAMES`, `AIConversationTurnMessages::findDelegationFollowUpOnlyStepPositions()`)
+  is free of the budget, up to `AIConversationTurnMessages::FREE_DELEGATION_FOLLOW_UP_STEPS_PER_TURN` (6) per stretch;
+  beyond that it counts, so a polling loop still ends. A `check_delegations` overview without news since the previous
+  one (no signal, no owner row in between, work still running: `DelegationStatusReport::$hasWorkStillRunning`,
+  `CheckDelegationsTool::isRepeatWithoutNews()`, looking back at most `CheckDelegationsTool::PREVIOUS_CHECK_LOOK_BACK_ROWS` rows) is answered with `CheckDelegationsTool::NOTHING_NEW_ANSWER`
+  (`CheckDelegationsTool::answerNothingNewSinceTheLastCheck()`), which points to `wait_for_sub_agents`.
 
 After the loop, `shouldYieldInvocationForContinuation()` decides the chunk yield: only a worker invocation, only for
 `STEP_BUDGET_REACHED`, `BUDGET_CLOSING_STALLED` or `EMPTY_FINAL_TEXT`, only when the batch was used up and the turn's
