@@ -14,6 +14,12 @@
   `AI.webSearch.routes` (`pages`, `search`), read per key. Requires `mgamadeus/ddd` ^4.2.0. Host step: none for a host
   that does not mount the trait; a host that serves the endpoints itself mounts the trait on a batch controller,
   overrides the hook, points `AI.webSearch.endpoints` at the routes and sets the key for the search.
+- fix(admin-tools): the window line of the admin agent's lists no longer reads as an instruction to page on. It leads
+  with the total and offers further rows as an option: `689 rows in all. Rows 1–25 shown, newest first. More rows:
+  skip 25 (only if the admin wants them).` (before: `Rows 1–25 of 689, newest first. Next page: skip 25.`, which made
+  the model page through every row to answer a count question). New: `AdminToolResultLines::TOTAL_ROWS`,
+  `TOTAL_ONE_ROW`; `WINDOW` and `NEXT_PAGE` changed. Host step: none; a host test or evaluation case that pins the old
+  line text updates it.
 
 ## 2.2.0
 

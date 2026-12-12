@@ -8,8 +8,8 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 
 /**
  * The lines every list result of the admin agent's tools shares: the window a list leads with,
- * the page sizes, and the marking of lines that carry text written by users. The texts are pinned verbatim by
- * AdminToolTextsTest.
+ * the page sizes, and the marking of lines that carry text written by users. The window line is pinned verbatim by
+ * AdminToolResultLinesTest.
  */
 class AdminToolResultLines
 {
@@ -26,13 +26,25 @@ class AdminToolResultLines
     public const int MAX_ROWS_CHARACTERS = 4500;
 
     /**
-     * @var string The window of a list: which rows of how many, and in which order. First line of every list, so the
-     * model never takes a page for the whole (a list without it was reported as complete).
+     * @var string The total of a list, the first words of every list line: a count question is answered by it, never by
+     * reading further pages
      */
-    public const string WINDOW = 'Rows %d–%d of %d, %s.';
+    public const string TOTAL_ROWS = '%d rows in all.';
 
-    /** @var string Appended to the window when rows follow: the one argument that reads the next page */
-    public const string NEXT_PAGE = ' Next page: skip %d.';
+    /** @var string The total of a list of one row */
+    public const string TOTAL_ONE_ROW = '1 row in all.';
+
+    /**
+     * @var string The window of a list after its total: which rows are shown, and in which order. First line of every
+     * list, so the model never takes a page for the whole (a list without it was reported as complete).
+     */
+    public const string WINDOW = ' Rows %d–%d shown, %s.';
+
+    /**
+     * @var string Appended to the window when rows follow: more rows as an option, not as a next step (worded as an
+     * instruction, it made the model page through every row to answer a count)
+     */
+    public const string NEXT_PAGE = ' More rows: skip %d (only if the admin wants them).';
 
     /** @var string Appended to the window of the last page */
     public const string END_OF_LIST = ' End of the list.';
@@ -62,8 +74,9 @@ class AdminToolResultLines
     }
 
     /**
-     * The first line of a list.
-     * Examples: `Rows 1–25 of 134, newest first. Next page: skip 25.` · `Rows 26–30 of 30, newest first. End of the list.`
+     * The first line of a list: the total first, then the rows shown, then more rows as an option or the end.
+     * Examples: `134 rows in all. Rows 1–25 shown, newest first. More rows: skip 25 (only if the admin wants them).` ·
+     * `30 rows in all. Rows 26–30 shown, newest first. End of the list.`
      *
      * @param int $skip Rows before this page
      * @param int $rowCount Rows of this page
@@ -77,8 +90,18 @@ class AdminToolResultLines
             return sprintf(self::SKIP_BEYOND_END, $skip, $totalCount);
         }
         $lastRow = $skip + $rowCount;
-        return sprintf(self::WINDOW, $skip + 1, $lastRow, $totalCount, $orderDescription)
+        return self::totalLine($totalCount)
+            . sprintf(self::WINDOW, $skip + 1, $lastRow, $orderDescription)
             . ($lastRow < $totalCount ? sprintf(self::NEXT_PAGE, $lastRow) : self::END_OF_LIST);
+    }
+
+    /**
+     * @param int $totalCount Rows over every page
+     * @return string `134 rows in all.` (`1 row in all.` for one row)
+     */
+    protected static function totalLine(int $totalCount): string
+    {
+        return $totalCount === 1 ? self::TOTAL_ONE_ROW : sprintf(self::TOTAL_ROWS, $totalCount);
     }
 
     /**

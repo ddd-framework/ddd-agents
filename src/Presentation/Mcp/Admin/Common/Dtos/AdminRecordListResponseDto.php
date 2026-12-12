@@ -20,7 +20,7 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  *
  * Example (subjectLine set by a list that belongs to one record, e.g. the orders of a customer):
  *   Customer #88 "Example Ltd"
- *   Rows 1–2 of 2, newest first. End of the list.
+ *   2 rows in all. Rows 1–2 shown, newest first. End of the list.
  *   #141 Spring delivery · customer #88 · 2026-03-07 · SHIPPED
  *   #50 Winter delivery · customer #88 · 2025-12-08 · SHIPPED
  *   Customers: #88 Example Ltd

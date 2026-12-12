@@ -149,11 +149,15 @@ Clearing and compaction are the context skill's. Levers, in this order, each re-
 
 ## A list names its window
 
-A list tool that returns one page of a longer list leads its reading with the window it holds: "Rows 26–50 of 140,
-ordered by created, newest first (skip 25, top 25). More rows follow: skip 50 reads the next page." Without the line
-every page looks like the first; the model calls again to check, and a reader cannot tell pages apart. No package
-class carries this: it is a convention of the response DTO, set from the applied query options and rendered first
-(the template's `toLlmMarkdown()` shows the shape).
+A list tool that returns one page of a longer list leads its reading with the total, then the window it holds, then
+more rows as an option: "140 rows in all. Rows 26–50 shown, ordered by created, newest first. More rows: skip 50 (only
+if the admin wants them)." Without the line every page looks like the first; the model calls again to check, and a
+reader cannot tell pages apart. The total comes first and further pages are offered, never prescribed: worded as an
+instruction ("Next page: skip 50."), the line made the model page through 689 rows in 14 calls to answer a count
+question. The admin tools render it with `AdminToolResultLines::windowLine()` (`AdminToolResultLines::TOTAL_ROWS`,
+`AdminToolResultLines::TOTAL_ONE_ROW`, `WINDOW`, `NEXT_PAGE`, `END_OF_LIST`); another list tool keeps the convention
+in its response DTO, set from the applied query options and rendered first (the template's `toLlmMarkdown()` shows the
+shape).
 
 A document read is the same convention by pages: `readDocument` returns as many pages as fit into
 `maxCharactersPerRead` of `AI.documents` (each under a `--- page N ---` line, a sheet with its name), leads with

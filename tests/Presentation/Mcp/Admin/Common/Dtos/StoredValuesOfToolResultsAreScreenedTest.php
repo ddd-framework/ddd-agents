@@ -68,7 +68,7 @@ class StoredValuesOfToolResultsAreScreenedTest extends UnitTestCase
         $responseDto->setSubject('Venue', 7, 'Example');
         $responseDto->legendLines[] = 'Venues: #7 Example';
 
-        self::assertSame("Venue #7 \"Example\"\nRows 1–1 of 1, newest first. End of the list.\n#1 row\nVenues: #7 Example", $responseDto->toLlmMarkdown());
+        self::assertSame("Venue #7 \"Example\"\n1 row in all. Rows 1–1 shown, newest first. End of the list.\n#1 row\nVenues: #7 Example", $responseDto->toLlmMarkdown());
         self::assertNull($responseDto->buildPlatformNoteForModel());
     }
 
