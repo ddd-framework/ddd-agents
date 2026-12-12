@@ -38,10 +38,17 @@ class AgentDriveSkippedConnectionDrive extends ValueObject
      */
     public bool $isLeftOutBesideSearchedDrives = false;
 
+    /**
+     * @var bool The search found files in another place (the own drive, a mount) and the request does not name this
+     *     connection: a broad search that skips it writes no card (no ContinueInPersonalSpace, no permission refusal);
+     *     the line still names it, and the platform note says to bring it up only when the asked files lie there
+     */
+    public bool $isLeftOutBesideFoundFiles = false;
+
     /** The result line's tail when the owner's button was withheld in a parallel call */
     public const string BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT = 'ask again on its own to get the button';
 
-    public static function of(int $agentConnectionId, string $connectionLabel, string $reason, string $refusalText, bool $isOwnerButtonWithheldInParallelCall = false, bool $isLeftOutBesideSearchedDrives = false): static
+    public static function of(int $agentConnectionId, string $connectionLabel, string $reason, string $refusalText, bool $isOwnerButtonWithheldInParallelCall = false, bool $isLeftOutBesideSearchedDrives = false, bool $isLeftOutBesideFoundFiles = false): static
     {
         $agentDriveSkippedConnectionDrive = new static();
         $agentDriveSkippedConnectionDrive->agentConnectionId = $agentConnectionId;
@@ -50,6 +57,7 @@ class AgentDriveSkippedConnectionDrive extends ValueObject
         $agentDriveSkippedConnectionDrive->refusalText = $refusalText;
         $agentDriveSkippedConnectionDrive->isOwnerButtonWithheldInParallelCall = $isOwnerButtonWithheldInParallelCall;
         $agentDriveSkippedConnectionDrive->isLeftOutBesideSearchedDrives = $isLeftOutBesideSearchedDrives;
+        $agentDriveSkippedConnectionDrive->isLeftOutBesideFoundFiles = $isLeftOutBesideFoundFiles;
         return $agentDriveSkippedConnectionDrive;
     }
 
@@ -69,13 +77,21 @@ class AgentDriveSkippedConnectionDrive extends ValueObject
 
     /**
      * The platform-note line: the gate's refusal, and when the owner's button was withheld in a parallel call, that
-     * no button is shown and the same search on its own shows it.
+     * no button is shown and the same search on its own shows it. A drive left out beside searched drives or beside
+     * found files gets the short line without the gate's ways out (no button was written).
      */
     public function buildGuidanceLine(): string
     {
         if ($this->isLeftOutBesideSearchedDrives) {
             return sprintf(
                 'Connected drive "%s" not searched (%s); other connected drives were searched, so no button is shown for it. Bring it up only when what the owner asked for lies in that drive.',
+                $this->connectionLabel,
+                rtrim($this->reason, '.')
+            );
+        }
+        if ($this->isLeftOutBesideFoundFiles) {
+            return sprintf(
+                'Connected drive "%s" not searched (%s); the search found files elsewhere, so no button is shown for it. Answer from what was found; bring it up only when what the owner asked for lies in that drive.',
                 $this->connectionLabel,
                 rtrim($this->reason, '.')
             );

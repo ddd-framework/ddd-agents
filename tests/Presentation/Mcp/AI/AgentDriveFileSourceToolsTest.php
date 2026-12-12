@@ -25,6 +25,11 @@ use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Documents\AgentDocumentTextExtractionService;
 use DDD\Domain\AI\Services\Drives\AgentDriveFindService;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindResult;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
+use DDD\Domain\AI\Services\Drives\AgentDriveFileFinder;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesFindRequestDto;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
 use DDD\Domain\AI\Services\Drives\FileSourcesAgentDriveStoreService;
@@ -286,7 +291,7 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         $findRequestDto = new AgentDriveFilesFindRequestDto();
         $findRequestDto->query = 'Rahmenvertrag';
         $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
-            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
             {
                 $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
                 $skippedConnectionDrive = AgentDriveSkippedConnectionDrive::of(77, 'Anna (Google)', 'its connection is "only for me" and others read this conversation', 'This conversation is in a shared space. A button that continues the request in the owner\'s personal space is already shown below.');
@@ -308,6 +313,58 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         self::assertStringContainsString('Connected drive "Anna (Google)" not searched: This conversation is in a shared space. A button', (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
     }
 
+    public function testASearchOverEveryPlaceTellsTheGateWhetherItFoundFilesAndWithWhichWords(): void
+    {
+        $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
+            /** @var bool[] */
+            public array $answerFoundElsewhereFlags = [];
+
+            /** @var string[] */
+            public array $searchWordsOfCalls = [];
+
+            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
+            {
+                $this->answerFoundElsewhereFlags[] = $isAnswerFoundElsewhere;
+                $this->searchWordsOfCalls[] = $searchWords;
+                return new AgentDriveSkippedConnectionDrives();
+            }
+        };
+        // the own drive finds `Plan` (reports/Plan.md) and nothing else
+        $this->agentDriveStoresService->setAgentDriveFileFinders([new class () implements AgentDriveFileFinder {
+            public function getStoreName(): string
+            {
+                return InMemoryAgentDriveStore::STORE_NAME;
+            }
+
+            public function searchesMount(AgentDriveMount $agentDriveMount): bool
+            {
+                return true;
+            }
+
+            public function findFiles(AgentToolCallProvenance $callProvenance, AgentDriveMount $agentDriveMount, AgentDriveFindRequest $agentDriveFindRequest): AgentDriveFindResult
+            {
+                $agentDriveFindResult = new AgentDriveFindResult();
+                if ($agentDriveFindRequest->query === 'Plan') {
+                    $agentDriveFile = new AgentDriveFile();
+                    $agentDriveFile->path = 'reports/Plan.md';
+                    $agentDriveFile->reference = 'drive/1';
+                    $agentDriveFindResult->agentDriveFiles->add($agentDriveFile);
+                }
+                return $agentDriveFindResult;
+            }
+        }]);
+        $foundRequestDto = new AgentDriveFilesFindRequestDto();
+        $foundRequestDto->query = 'Plan';
+        $notFoundRequestDto = new AgentDriveFilesFindRequestDto();
+        $notFoundRequestDto->query = 'Rahmenvertrag';
+
+        $agentDriveMCPPackage->findFiles($foundRequestDto, $this->agentDriveStoresService, new AgentDriveFindService(), new AgentDocumentTextExtractionService(), AgentToolCallProvenance::forEvalHarness(null));
+        $agentDriveMCPPackage->findFiles($notFoundRequestDto, $this->agentDriveStoresService, new AgentDriveFindService(), new AgentDocumentTextExtractionService(), AgentToolCallProvenance::forEvalHarness(null));
+
+        self::assertSame([true, false], $agentDriveMCPPackage->answerFoundElsewhereFlags, 'found in the own drive: no card for a skipped connection; nothing found: the card stays');
+        self::assertSame(['Plan', 'Rahmenvertrag'], $agentDriveMCPPackage->searchWordsOfCalls, 'the words decide whether the request names a connection');
+    }
+
     public function testFindFilesStaysParallelSafe(): void
     {
         $findFilesMethod = new \ReflectionMethod(AgentFilesMCPPackage::class, 'findFiles');
@@ -320,7 +377,7 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         $findRequestDto = new AgentDriveFilesFindRequestDto();
         $findRequestDto->query = 'Rahmenvertrag';
         $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
-            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
             {
                 $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
                 $skippedConnectionDrive = AgentDriveSkippedConnectionDrive::of(77, 'Anna (Google)', 'FILES is OFF for this connection here', 'Its owner raises the level in the connection settings.', $callProvenance->isInParallelToolCallChild);
@@ -369,7 +426,7 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
             public int $askedCount = 0;
 
-            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
             {
                 $this->askedCount++;
                 return new AgentDriveSkippedConnectionDrives();

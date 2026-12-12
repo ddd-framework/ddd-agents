@@ -195,6 +195,56 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
         self::assertStringNotContainsString('already shown below', $skippedConnectionDrive->refusalText);
     }
 
+    public function testABroadSearchThatFoundFilesElsewhereWritesNoCardForTheSkippedConnection(): void
+    {
+        $audienceOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null);
+
+        $skippedConnectionDrives = $audienceOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID), isAnswerFoundElsewhere: true, searchWords: 'framework contract');
+
+        self::assertSame([], $audienceOperationsService->appendedWidgets, 'no ContinueInPersonalSpace card: the answer lies in the own drive');
+        $skippedConnectionDrive = $skippedConnectionDrives->first();
+        self::assertTrue($skippedConnectionDrive?->isLeftOutBesideFoundFiles);
+        self::assertFalse($skippedConnectionDrive->isLeftOutBesideSearchedDrives);
+        self::assertSame('Not searched here: the connected drive "Anna (Google)" (its connection is "only for me" and others read this conversation).', $skippedConnectionDrive->buildResultLine(), 'the tool result still names it');
+        self::assertSame(
+            'Connected drive "Anna (Google)" not searched (its connection is "only for me" and others read this conversation); the search found files elsewhere, so no button is shown for it. Answer from what was found; bring it up only when what the owner asked for lies in that drive.',
+            $skippedConnectionDrive->buildGuidanceLine()
+        );
+        self::assertSame(1, $audienceOperationsService->auditedRefusalCount, 'the refusal is still audited');
+
+        $levelOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+        $levelOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID), isAnswerFoundElsewhere: true);
+        self::assertSame([], $levelOperationsService->appendedWidgets, 'no permission card either');
+    }
+
+    public function testABroadSearchThatFoundNothingKeepsTheCard(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null);
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID), isAnswerFoundElsewhere: false, searchWords: 'framework contract');
+
+        self::assertCount(1, $operationsService->appendedWidgets);
+        self::assertInstanceOf(ContinueInPersonalSpaceConversationWidget::class, $operationsService->appendedWidgets[0]);
+        self::assertFalse($skippedConnectionDrives->first()?->isLeftOutBesideFoundFiles);
+    }
+
+    public function testAConnectionTheRequestNamesKeepsItsCardAlthoughFilesWereFoundElsewhere(): void
+    {
+        $namedInMessageOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null);
+        $callProvenance = $this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID);
+        $callProvenance->sourceUserMessage->message = 'Find the framework contract in Anna\'s drive';
+
+        $skippedConnectionDrives = $namedInMessageOperationsService->findSkippedConnectionDrivesOfCall($callProvenance, isAnswerFoundElsewhere: true, searchWords: 'framework contract');
+
+        self::assertCount(1, $namedInMessageOperationsService->appendedWidgets, 'the owner named the connection: an explicit target');
+        self::assertFalse($skippedConnectionDrives->first()?->isLeftOutBesideFoundFiles);
+
+        $namedInWordsOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+        $namedInWordsOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID), isAnswerFoundElsewhere: true, searchWords: 'contract anna (google)');
+        self::assertCount(1, $namedInWordsOperationsService->appendedWidgets, 'the search words name the connection');
+        self::assertInstanceOf(ExtendConnectionPermissionConversationWidget::class, $namedInWordsOperationsService->appendedWidgets[0]);
+    }
+
     public function testTheSetBuildsOneResultAndOneGuidanceLinePerDrive(): void
     {
         $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();

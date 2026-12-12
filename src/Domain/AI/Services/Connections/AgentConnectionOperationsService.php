@@ -1572,10 +1572,17 @@ class AgentConnectionOperationsService
      * drive is named with the reason and "ask again on its own to get the button". When another connected drive is
      * searchable in the same call, no skipped drive gets a button either ({@see AgentConnectionOperation::$withholdsOwnerButtons}):
      * the request is served by that drive, and a button for an unrelated connection would only confuse the owner; the
-     * line names the drive and the note says to bring it up only when the asked files lie there. Nothing of a drive is read. In an evaluation case's
+     * line names the drive and the note says to bring it up only when the asked files lie there. The same holds when the
+     * search found files elsewhere (`$isAnswerFoundElsewhere`, e.g. in the own drive): a broad search that skips a
+     * connection says so in its result only and writes no card. A connection the request names
+     * ({@see isConnectionNamedInRequest()}: the owner's message or the search words name it) is an explicit target: its
+     * owner gets the button in every case. Nothing of a drive is read. In an evaluation case's
      * workspace only FAKE connections count (no other drive is mounted there).
+     *
+     * @param bool $isAnswerFoundElsewhere the search found files in another place
+     * @param string $searchWords the search's words and place argument (a connection named there is an explicit target)
      */
-    public function findSkippedConnectionDrivesOfCall(AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+    public function findSkippedConnectionDrivesOfCall(AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
     {
         $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
         $actingAccountId = $callProvenance->getConversationOwnerAccountIdOrAuthAccountId(AuthService::instance()->getAccount()?->id !== null ? (int)AuthService::instance()->getAccount()->id : null);
@@ -1607,9 +1614,13 @@ class AgentConnectionOperationsService
                 $actingAccountId,
                 $callProvenance
             );
-            // another connected drive serves this search: the request most likely needs that one, so the gate
-            // refuses this drive without a button for its owner
-            $agentConnectionOperation->withholdsOwnerButtons = $isAnotherDriveSearched;
+            // another connected drive serves this search, or the search found files elsewhere: the request most likely
+            // needs those, so the gate refuses this drive without a card for its owner; a connection the request names
+            // is an explicit target and keeps its card
+            $isConnectionNamed = $this->isConnectionNamedInRequest($agentConnection, $callProvenance, $searchWords);
+            $isLeftOutBesideSearchedDrives = $isAnotherDriveSearched && !$isConnectionNamed;
+            $isLeftOutBesideFoundFiles = $isAnswerFoundElsewhere && !$isAnotherDriveSearched && !$isConnectionNamed;
+            $agentConnectionOperation->withholdsOwnerButtons = $isLeftOutBesideSearchedDrives || $isLeftOutBesideFoundFiles;
             $isRefusedByAudience = $agentConnectionReach->aIConversationId !== null
                 && $agentConnectionsService->isConversationSharedWithOthers($agentConnectionReach->aIConversationId, $agentConnection)
                 && $agentConnectionsService->getAccessOfAccount($agentConnection, $actingAccountId, $agentConnectionReach) === null;
@@ -1627,12 +1638,38 @@ class AgentConnectionOperationsService
                         : 'FILES is OFF for this connection here',
                     $refused->getMessage(),
                     $agentConnectionOperation->isOwnerButtonWithheldInParallelCall,
-                    $isAnotherDriveSearched
+                    $isLeftOutBesideSearchedDrives,
+                    $isLeftOutBesideFoundFiles
                 );
                 $skippedConnectionDrives->add($skippedConnectionDrive);
             }
         }
         return $skippedConnectionDrives;
+    }
+
+    /**
+     * Whether the request names this connection, which makes it the explicit target of a broad search: its display
+     * name (also without a trailing part in brackets, `Anna (Google)` → `Anna`) or its address appears in the owner's
+     * message or in the search's words, case-insensitive. Names shorter than three characters never count.
+     */
+    protected function isConnectionNamedInRequest(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, string $searchWords): bool
+    {
+        $requestText = mb_strtolower(trim((string)($callProvenance->sourceUserMessage->message ?? '') . "\n" . $searchWords));
+        if (trim($requestText) === '') {
+            return false;
+        }
+        $displayName = trim((string)($agentConnection->displayName ?? ''));
+        $connectionNames = [
+            $displayName,
+            trim((string)preg_replace('/\s*\([^)]*\)\s*$/u', '', $displayName)),
+            trim((string)($agentConnection->externalAddress ?? '')),
+        ];
+        foreach (array_unique($connectionNames) as $connectionName) {
+            if (mb_strlen($connectionName) >= 3 && str_contains($requestText, mb_strtolower($connectionName))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The connections a drive search of the acting account may skip ({@see findSkippedConnectionDrivesOfCall()}) */

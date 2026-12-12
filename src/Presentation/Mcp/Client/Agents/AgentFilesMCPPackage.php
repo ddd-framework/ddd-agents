@@ -433,8 +433,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentDriveFindAnswer->notes[] = $placeNote;
         }
         $this->addActionLines($agentDriveFindAnswer, $requestDto, $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
-        // a search over every place names each connected drive the gate refuses here, with the reason (and its owner's button)
-        $skippedConnectionDrives = $inMount === null ? $this->findSkippedConnectionDrives($agentDriveStoresService, $callProvenance) : new AgentDriveSkippedConnectionDrives();
+        // a search over every place names each connected drive the gate refuses here, with the reason; its owner's
+        // card only when the request names that connection or nothing was found elsewhere
+        $skippedConnectionDrives = $inMount === null
+            ? $this->findSkippedConnectionDrives($agentDriveStoresService, $callProvenance, !$agentDriveFindAnswer->hits->isEmpty(), trim((string)$requestDto->query . ' ' . $inArgument))
+            : new AgentDriveSkippedConnectionDrives();
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
         $agentDriveFindMcpResponseDto->lines = $agentDriveFindAnswer->lines;
         $agentDriveFindMcpResponseDto->continuation = $agentDriveFindAnswer->continuation;
@@ -459,9 +462,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * The connected drives a search over every place leaves out because the connection gate refuses them in this call
      * ({@see AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()}): only where a drive store serves
      * connected drives ({@see AgentDriveStoresService::servesConnectedDrives()}) and the connections are switched on.
-     * A failure leaves the list empty (logged); it never fails the search.
+     * A failure leaves the list empty (logged); it never fails the search. With `$isAnswerFoundElsewhere` (the search
+     * found files) a skipped connection the request does not name gets no card, only its line.
      */
-    protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+    protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
     {
         if (!$agentDriveStoresService->servesConnectedDrives() || !AgentConnectionsConfiguration::current()->isEnabled()) {
             return new AgentDriveSkippedConnectionDrives();
@@ -469,7 +473,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         try {
             /** @var AgentConnectionOperationsService $agentConnectionOperationsService */
             $agentConnectionOperationsService = DDDService::instance()->getService(AgentConnectionOperationsService::class);
-            return $agentConnectionOperationsService->findSkippedConnectionDrivesOfCall($callProvenance);
+            return $agentConnectionOperationsService->findSkippedConnectionDrivesOfCall($callProvenance, $isAnswerFoundElsewhere, $searchWords);
         } catch (AgentRunClaimLostException $runClaimLost) {
             throw $runClaimLost;
         } catch (Throwable $throwable) {
@@ -564,9 +568,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     /**
      * Shows files and folders to the owner as cards in the chat (name, type, size, date; open and download for people
      * with the right; a folder row shows its entries). Use it instead of pasting a link or the content. Uncommitted files are committed first by the drive;
-     * name files by workspace path or reference (also of another source: `images/901`).
+     * name files by workspace path or reference (also of another source: `images/901`). "Where are the files / in which
+     * folder": show the folder itself (its reference or path), beside one short line.
      *
      * @example {"paths": ["reports/Assignments.xlsx"]}
+     * @example {"paths": ["drive/640"], "title": "AI images"}
      * @example {"paths": ["drive/812", "drivespaces/library/Brand/Logo.svg"], "title": "Logos"}
      */
     #[MCPTool]

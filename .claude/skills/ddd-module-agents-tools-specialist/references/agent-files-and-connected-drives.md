@@ -253,6 +253,21 @@ named with its reason (`AgentDriveSkippedConnectionDrive::$isLeftOutBesideSearch
 button is shown and to bring the drive up only when the asked files lie there. Only when no connected drive can be
 searched is the refused one the drive the request needs, and its owner gets the button as above.
 
+No card beside found files: a broad search that found files elsewhere (the own drive, a mount;
+`findSkippedConnectionDrivesOfCall($callProvenance, $isAnswerFoundElsewhere, $searchWords)`, called by `findFiles` with
+`!hits->isEmpty()`) writes no card for a skipped connection either — no `ConnectionPermissionRefusal`, no
+`ContinueInPersonalSpace`, no `ExtendConnectionPermission` (`withholdsOwnerButtons`). The result still says
+`Not searched here: …`; the platform note says files were found elsewhere, to answer from them and to bring the drive
+up only when the asked files lie there (`AgentDriveSkippedConnectionDrive::$isLeftOutBesideFoundFiles`). The card
+stays when the search found nothing, and always for a connection the request names (an explicit target:
+`AgentConnectionOperationsService::isConnectionNamedInRequest()` — its display name, also without a trailing part in
+brackets, or its address in the owner's message or the search words). `findFiles` is the only broad reader over
+every drive; the connection tools take one connection each and keep their cards.
+
+Folder questions: "where are the files", "which folder", "show me the folder" are answered with one short line AND the
+folder card, `showFiles` with the folder's reference or path (a folder row of `DriveFiles` shows its entries); skill
+`Agent.Files`. An evaluation template with two phrasings: `templates/files/Agent.Files.json` of this skill.
+
 Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
 place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension
 search: the finders of the ddd-clouddrive package split such words off (its DriveNameQuery) and keep
