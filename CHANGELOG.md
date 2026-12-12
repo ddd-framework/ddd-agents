@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.5.0
 
 - feat(web): the agent composer bar, always open at the bottom of every page (`AgentComposerBar`,
   `@mgamadeus/ddd-agents/chat`). The host's mascot left outside a pill (a node or a function of the bar's state
