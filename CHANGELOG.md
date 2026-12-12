@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
 - feat(web-search): the two endpoints of the web research as a controller trait for a host's batch API,
   `WebResearchRoutesTrait` (`POST …/web/urlToMarkdown`, `POST …/web/perplexity/search`) with the access hook
