@@ -13,6 +13,7 @@ use DDD\Domain\Base\Entities\QueryOptions\SelectOptions;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Reflection\ReflectionClass;
 use DDD\Infrastructure\Reflection\ReflectionDocComment;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Traits\Serializer\Attributes\HideProperty;
 use DDD\Infrastructure\Traits\Serializer\Attributes\OverwritePropertyName;
@@ -150,6 +151,25 @@ class MCPSchema extends ValueObject
         return $this->isInputSchema && $reflectionProperty->getAttributes(MCPOutputOnlyProperty::class) !== [];
     }
 
+    /**
+     * The refusal of a tool parameter typed on the service locator ({@see DDDService} or an application's subclass of
+     * it): the executor injects only services extending {@see Service}; the locator is fetched inside the method.
+     *
+     * @param string $toolMethodName `Package::method()`
+     * @param string $parameterName without `$`
+     * @param string $parameterClassName
+     * @return string
+     */
+    public static function buildServiceLocatorParameterRefusal(string $toolMethodName, string $parameterName, string $parameterClassName): string
+    {
+        $shortClassName = substr($parameterClassName, (int)strrpos('\\' . $parameterClassName, '\\'));
+        return "Tool parameter \${$parameterName} of {$toolMethodName} is typed {$parameterClassName}, the service locator ("
+            . DDDService::class . ' or a subclass of it). A tool parameter is a request DTO, a value object, an entity, '
+            . 'a server-provided input or a service extending ' . Service::class . ' (injected from the container); the '
+            . "locator is never injected. Fetch it inside the method ({$shortClassName}::instance()) or type the "
+            . 'parameter on the service it is used to fetch.';
+    }
+
     public static function createFromReflectionMethod(
         MCPPackageDocumentation|MCPBundleDocumentation $bundleOrPackageDocumentation,
         MCPTool $function,
@@ -227,6 +247,14 @@ class MCPSchema extends ValueObject
                     // We ignore services, as these will be injected
                     if (is_a($type->getName(), Service::class, true)) {
                         continue;
+                    }
+                    // the service locator is no injectable service: refused with the cause and the way out
+                    if (is_a($type->getName(), DDDService::class, true)) {
+                        throw new TypeDefinitionMissingOrWrong(static::buildServiceLocatorParameterRefusal(
+                            $mcpPackageReflectionClass->getName() . '::' . $reflectionMethod->getName() . '()',
+                            $parameter->getName(),
+                            $type->getName()
+                        ));
                     }
                     // Server-provided inputs are filled by the executor from the agent-loop call context, never by the
                     // model — exclude from the schema (must come BEFORE the ValueObject check: the carrier IS a

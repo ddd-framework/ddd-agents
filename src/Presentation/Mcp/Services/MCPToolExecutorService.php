@@ -12,6 +12,7 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusApiOperations;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\MCPPackages\MCPEmptyStringIsValue;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAdminWithAccessToAllResources;
+use DDD\Domain\AI\Entities\MCPPackages\MCPSchema;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceToolArgument;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
@@ -3311,6 +3312,9 @@ class MCPToolExecutorService extends Service
                 $this->hydrateToolRequestDto($dto, $dtoRequest, $data);
                 $params[] = $dto;
             } else {
+                if (is_a($className, DDDService::class, true)) {
+                    throw new InternalErrorException(MCPSchema::buildServiceLocatorParameterRefusal($method->class . '::' . $method->getName() . '()', $param->getName(), $className));
+                }
                 $service = $this->resolveFromContainer($className);
                 if ($service) {
                     $params[] = $service;

@@ -29,6 +29,7 @@ a warning, or a `TypeDefinitionMissingOrWrong` at build time.
 | a `ValueObject` subclass | its public properties | filled from the arguments ONLY when its class declares a static `fromArray(array)` (neither `ValueObject` nor `DefaultObject` declares one); otherwise taken from the container if registered there, else constructed with no data — it arrives EMPTY although the schema advertised its properties |
 | a framework `Entity` (`DDD\Domain\Base\Entities\Entity`) | `TypeDefinitionMissingOrWrong`: the builder's entity test is `Doctrine\ORM\Mapping\Entity`, and the framework entity extends `DefaultObject`, not `ValueObject` | — |
 | a `Service` subclass | left out | taken from the container |
+| the service locator (`DDDService` or an application's subclass, e.g. `AppService`) | `TypeDefinitionMissingOrWrong` naming the parameter and the rule (`MCPSchema::buildServiceLocatorParameterRefusal()`) | `InternalErrorException` with the same sentence — the locator is never injected: fetch it in the method (the locator's own `instance()`) or type the parameter on the `Service` it fetches |
 | an `MCPServerProvidedInput` (the `AgentToolCallProvenance`) | left out | the provenance the loop passed; an empty instance on the HTTP path; never filled from the arguments |
 | any other class | `TypeDefinitionMissingOrWrong` | must be a public container service, else `InternalErrorException` — the model's arguments never build an arbitrary object |
 | a builtin (`int`, `string` …) | `TypeDefinitionMissingOrWrong` | — |

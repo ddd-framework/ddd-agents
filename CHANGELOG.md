@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- fix(tools): a tool parameter typed on the service locator (`DDDService` or an application's subclass such as
+  `AppService`) is refused by the documentation build with a message naming the parameter, the rule and the way out
+  (`MCPSchema::buildServiceLocatorParameterRefusal()`); before, the generic "inputs of Type RequestDTO, ValueObject or
+  Entity" line hid the cause. A call of such a tool fails with the same sentence. Host step: a tool that takes the
+  locator fetches it inside the method (`AppService::instance()`) or takes the service it fetches.
 - fix(tools): a tool call without a signed-in account (an admin-audience tool refused by the admin gate, any call
   over a mount without a session) opens its usage envelope without an account; it read the id of the missing account
   and logged "Attempt to read property id on null" on every such call. The refusal itself is unchanged

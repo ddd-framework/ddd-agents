@@ -58,7 +58,9 @@ are `ddd-module-agents-context-specialist`.
 3. **Inputs are request DTOs, services are parameters.** A tool method takes request DTOs, container services and,
    when it needs the call context, `AgentToolCallProvenance`. A `ValueObject` parameter is filled only when its class
    declares a static `fromArray()` — otherwise it arrives empty; a framework `Entity` parameter or return type,
-   builtins and unions fail the schema build; no other class is ever built from the model's arguments.
+   builtins and unions fail the schema build; no other class is ever built from the model's arguments. The service
+   locator (`DDDService`, an application's `AppService`) is no injectable service: a parameter typed on it fails the
+   documentation build with a message naming the parameter — fetch it inside the method instead.
 4. **Return a `RestResponseDto`.** Implement `LlmMarkdownRenderable` when the data is large or repetitive; the model
    reads `toLlmMarkdown()` by default and cannot ask for the structured shape.
 5. **The schema is generated.** Method docblock = description, `@example` lines = examples, property docblocks =
