@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Entities\Files\AgentStoredFile;
 use DDD\Domain\AI\Entities\Files\Images\AgentGeneratedImageFiles;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationRequest;
+use DDD\Domain\AI\Entities\ImageGeneration\AIImageModelOffer;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
@@ -50,7 +51,7 @@ use Throwable;
  * "change", "make it sharper / bigger", "cut it out"), and each has its own honest promise (an enhancement and a
  * background removal by a model without an upscaler or a segmentation model REDRAW the picture; the tool says so).
  *
- * Time: a call runs in the turn (up to 200 s): it writes the gallery into the chat, which a background job may not
+ * Time: a call runs in the turn (up to 200 s, about 30 s typical; several pictures go through `delegate` tool runs): it writes the gallery into the chat, which a background job may not
  * (OpenAI's guide: complex prompts up to two minutes; measured 7–25 s for one image). Not parallel-safe (a widget).
  */
 #[MCPRequiresAccountRights(AgentAccountRights::USE_IMAGE_GENERATION)]
@@ -94,7 +95,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage
      * folder; the released ones are shown to the owner as a gallery. With `references` (pictures of the drive, the
      * media library or the chat) the image follows their look, product, person or logo. Write the prompt in full:
      * subject, setting, style, light, composition, text in quotes. Costs money per image: make variants only when the
-     * owner wants a choice.
+     * owner wants a choice. One call takes about 30 s and runs alone (calls in one response run one after another): two or
+     * more DIFFERENT pictures go through ONE `delegate` call whose `parallelTasks` holds one tool-run item per picture
+     * (`toolName` `generateImages`, `toolArguments` its prompt with the shared style in the same words). Quality `medium`
+     * unless the owner asks for print quality; `listImageModels` names the price of each quality.
      *
      * @example {"prompt": "A cyclist in a yellow rain jacket riding along a wet city street at dusk, reflections of shop lights, cinematic photo, low angle", "size": "landscape"}
      * @example {"prompt": "A flat, friendly bicycle icon in turquoise (#06D6E3), thick rounded lines, no text", "transparentBackground": true, "count": 3}
@@ -104,7 +108,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Generate new images from a prompt (1–4, optionally guided by reference pictures); each is saved as a new drive file and shown to the owner.')]
+    #[MCPToolSummary('Generate new images from a prompt (1–4 variants of ONE picture, optionally guided by reference pictures); each is saved as a new drive file and shown to the owner. About 30 s, runs alone: several different pictures go through ONE delegate call with one tool-run item each.')]
     public function generateImages(
         AgentImagesGenerateRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -144,7 +148,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Change existing pictures by instructions (background, objects, colours, text, combine; optional mask); the result is a new drive file, the original stays.')]
+    #[MCPToolSummary('Change existing pictures by instructions (background, objects, colours, text, combine; optional mask); the result is a new drive file, the original stays. About 30 s, runs alone: several pictures go through ONE delegate call with one tool-run item each.')]
     public function editImage(
         AgentImageEditRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -182,7 +186,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Improve one picture (sharper, better light, cleaner, larger); a redraw where no upscaler exists; the result is a new drive file, the original stays.')]
+    #[MCPToolSummary('Improve one picture (sharper, better light, cleaner, larger); a redraw where no upscaler exists; the result is a new drive file, the original stays. About 30 s, runs alone: several pictures go through ONE delegate call with one tool-run item each.')]
     public function enhanceImage(
         AgentImageEnhanceRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -217,7 +221,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Cut out the subject of one picture onto a transparent background (new PNG in the drive; redrawn by a generative model, exact with a cut-out model).')]
+    #[MCPToolSummary('Cut out the subject of one picture onto a transparent background (new PNG in the drive; redrawn by a generative model, exact with a cut-out model). About 30 s, runs alone: several pictures go through ONE delegate call with one tool-run item each.')]
     public function removeBackground(
         AgentImageBackgroundRemovalRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -259,7 +263,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage
         $lines = ['Image models offered here (the first is the default; leave `model` out to use it):'];
         foreach ($aiImageModelOffers->getElements() as $aiImageModelOffer) {
             $capabilities = $aiImageModelOffer->getCapabilities();
-            $mediumPrice = $aiImageModelOffer->getImageModelSetting()?->findEstimatedCostsPerImageInUSD($capabilities->defaultQuality);
+            $pricesText = $this->describePricesPerQuality($aiImageModelOffer);
             $lines[] = sprintf(
                 '- %s (%s, provider %s)%s: %s. Can: %s. Sizes: %s%s. Qualities: %s (default %s). Up to %d images per call.%s',
                 $aiImageModelOffer->aiModel->name,
@@ -273,10 +277,34 @@ class AgentImageGenerationMCPPackage extends MCPPackage
                 $capabilities->qualities !== [] ? implode(', ', $capabilities->qualities) : 'one',
                 $capabilities->defaultQuality ?? 'the provider\'s',
                 $capabilities->maxImagesPerCall,
-                $mediumPrice !== null ? sprintf(' About $%s per image at 1024×1024 (default quality).', number_format($mediumPrice, 3, '.', '')) : ''
+                $pricesText
             );
         }
+        $lines[] = 'Pick `medium` unless the owner asks for print quality or a big screen; a larger size costs more by area. One call takes about 30 s and runs alone: several different pictures go through ONE delegate call with one tool-run item each.';
         return MCPToolResponse::success(implode("\n", $lines));
+    }
+
+    /**
+     * ` Price per image at 1024×1024: low $0.030, medium $0.050 (default), high $0.100.` — every quality of the model with
+     * the catalog's estimate (a quality without its own price gets the budget gate's figure); '' without a price
+     */
+    protected function describePricesPerQuality(AIImageModelOffer $aiImageModelOffer): string
+    {
+        $aiImageModelSetting = $aiImageModelOffer->getImageModelSetting();
+        if ($aiImageModelSetting === null) {
+            return '';
+        }
+        $capabilities = $aiImageModelOffer->getCapabilities();
+        $priceTexts = [];
+        foreach ($capabilities->qualities !== [] ? $capabilities->qualities : [null] as $quality) {
+            $costsPerImageInUSD = $aiImageModelSetting->findEstimatedCostsPerImageInUSD($quality);
+            if ($costsPerImageInUSD === null) {
+                continue;
+            }
+            $priceTexts[] = ($quality !== null ? $quality . ' ' : '') . '$' . number_format($costsPerImageInUSD, 3, '.', '')
+                . ($quality !== null && $quality === $capabilities->defaultQuality ? ' (default)' : '');
+        }
+        return $priceTexts !== [] ? ' Price per image at 1024×1024: ' . implode(', ', $priceTexts) . '.' : '';
     }
 
     /**

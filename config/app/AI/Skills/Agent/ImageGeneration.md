@@ -38,6 +38,19 @@ or a tool that puts a picture into a presentation, a record or a post.
 Pictures the owner attached (an `AttachedFiles` block) or named are already references: pass them as they are. A
 picture of a connected drive (`external/<id>`) goes into the own drive first (`copyFiles`), then use the copy.
 
+## Several pictures, time and price
+
+- **One call takes about 30 seconds and runs alone**: several image calls in one response run one after another
+  (26 pictures = 14 minutes). Two or more DIFFERENT pictures (a set of flashcards, one picture per slide, icons for a
+  menu) are ONE `delegate` call whose `parallelTasks` holds one tool-run item per picture: `{"toolName":
+  "generateImages", "toolArguments": {...}, "label": "card: lion"}`. Up to five run side by side; each end arrives as
+  a notification. Write the shared look (style, colours, light) into every item's prompt in the same words, so the
+  pictures match. Variants of ONE picture stay one call with `count`.
+- **Price per quality** (`listImageModels` names each model's price for every quality, for one 1024 × 1024 picture;
+  larger sizes cost more by area): `medium` unless the owner asks for print quality or a big screen (`high` costs about
+  twice as much); `low` for drafts. Never guess a price: take it from `listImageModels` or the tool's result, which
+  names the real cost of each call.
+
 ## A good prompt
 
 Write the prompt in the owner's intent, in full sentences, in English unless text in the picture must be in another

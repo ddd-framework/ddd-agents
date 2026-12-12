@@ -25,13 +25,20 @@ of the conversation's agent space, kept through the `AgentFileSink` port; an ori
 | `editImage` | changes `images` by `instructions`; the FIRST picture is changed, further ones are put in or guide; optional `mask` (a PNG of the first picture's size, transparent = may change) | size: the first picture's aspect ratio |
 | `enhanceImage` | a larger, cleaner copy of one `image` (`longEdgePixels`, default 2048) | quality `high`; a REDRAW where the model has no upscaler |
 | `removeBackground` | the subject of one `image` on a transparent background (new PNG; `subject` picks one of several) | quality `high`; a REDRAW on a generative model, exact with a segmentation adapter |
-| `listImageModels` | the offered models with what each can do, sizes, qualities, an estimated price; the only source of model names | READ, parallel-safe |
+| `listImageModels` | the offered models with what each can do, sizes, qualities, the estimated price of EVERY quality (one 1024 × 1024 image; a closing line: `medium` unless print quality, several pictures through `delegate`); the only source of model names | READ, parallel-safe |
 
 The four writing tools: `MCPToolEffect::WRITE` with `identicalRepeatDoesNewWork` (each call costs and makes new
 files), `MCPToolExecutionTimeout` of `AgentImageGenerationMCPPackage::TOOL_TIMEOUT_SECONDS` (200 s: one provider call
 plus the drive write and its scan wait), in the turn (they write an `ImageGallery` widget, which a background job may
 not), not parallel-safe. Why four tools and not one with a mode: each matches one intent in the owner's words and keeps
 its own honest promise (the redraw note `RERENDER_NOTE` after an enhancement or cut-out by redraw).
+
+Several pictures: one call takes about 30 s, and calls that are not parallel-safe run one after another in a response
+(a field case: 26 different pictures asked as 26 calls took 14 minutes). The skill `Agent.ImageGeneration`, the tools'
+summaries and `Agentic.md` send two or more DIFFERENT pictures through ONE `delegate` call whose `parallelTasks` holds
+one tool-run item per picture (`toolName` + `toolArguments`, no model; up to five side by side), the shared look in the
+same words in every prompt; variants of ONE picture stay one call with `count`. Quality `medium` unless the owner asks
+for print quality.
 
 `AgentImageGenerationMCPPackage::isAvailable()`: offered only while `AgentImageGenerationService::isAvailable()` — the
 setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`), and a configured provider in ddd-ai.

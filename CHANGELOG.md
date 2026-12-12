@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- docs(runtime): several different pictures go through ONE `delegate` call with one tool-run item per picture
+  (`Agent.ImageGeneration`, the image tools' summaries: about 30 s per call, runs alone); `listImageModels` names the
+  price of every quality of a model and advises `medium` unless print quality. `Agentic.md`: lever 1 runs side by side
+  only the calls of tools that are safe to run together; several slow independent calls of one tool go through
+  `delegate` tool runs; rule 5 and lever 3 no longer forbid the tool-run mode (one tool call per sub-agent). No host
+  change beyond the update.
 - fix: `GET …/listAllConversations` and `GET …/listConversationsOfSubject` expand their list
   (`AIConversations::expand()`), so a relation that no database join serves is loaded too:
   `expand=agentSpace(expand=agentSpaceChoice)` returns each row's space WITH its `agentSpaceChoice` (key, kind, label,
