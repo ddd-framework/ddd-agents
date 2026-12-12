@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
 
 - feat(images): **a picture set the reply cannot pay is refused before it starts.** `generateImageSet` prices the
   whole set (pictures × the estimated price of one) against the turn's cost brake minus its spend; over it, nothing
