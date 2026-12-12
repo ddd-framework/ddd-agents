@@ -30,6 +30,8 @@ class PromptCacheDiffReport extends ValueObject
     public const string CAUSE_OWNER_MESSAGE_REWRITE = 'ownerMessageRewrite';
     public const string CAUSE_RESULT_STUB = 'resultStub';
     public const string CAUSE_ARGUMENT_STUB = 'argumentStub';
+    /** A finished bulk call of an earlier turn went on the wire as one line ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolCompactedAfterTurn}) */
+    public const string CAUSE_BULK_CALL_COMPACTED = 'bulkCallCompacted';
     public const string CAUSE_HISTORY_REWRITE = 'historyRewrite';
     /** A tool result of the history changed (not by the clearing stub) — on the Messages API it sits in a user message. */
     public const string CAUSE_TOOL_RESULT_REWRITE = 'toolResultRewrite';
@@ -483,6 +485,11 @@ class PromptCacheDiffReport extends ValueObject
         $head = $firstMessageDifference->head;
         if ($firstMessageDifference->picturesLeftTheWire) {
             return self::CAUSE_PICTURE_LEFT_WIRE;
+        }
+        if ((in_array($firstMessageDifference->role, ['assistant', 'function_call'], true) && str_contains($head, '"compacted":true'))
+            || (in_array($firstMessageDifference->role, ['tool', 'function_call_output'], true) && str_contains($head, ', an earlier turn: '))
+        ) {
+            return self::CAUSE_BULK_CALL_COMPACTED;
         }
         if (in_array($firstMessageDifference->role, ['tool', 'function_call_output'], true) && str_starts_with($head, '[earlier tool result cleared')) {
             return self::CAUSE_RESULT_STUB;

@@ -19,6 +19,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostEstimator;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallsWriteOwnRows;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolCompactedAfterTurn;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOwnerFacingSubject;
@@ -88,6 +89,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     /** @var int The longest prompt of one item, in characters */
     public const int IMAGE_SET_ITEM_PROMPT_MAX_LENGTH = 1500;
 
+    /** @var string Why a finished picture call rides as one line in later turns */
+    public const string COMPACTED_AFTER_TURN_REASON = 'the pictures are files in the drive; the prompt and the long result are spent once the turn ended';
+
     /** @var string Why a failed picture call of a tool run is tried once more */
     public const string RETRY_ONCE_REASON = 'a failed image call made and charged nothing; a rate limit of the provider passes once the wave thins out';
 
@@ -146,6 +150,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
     #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
     #[MCPToolRetriedOnceInToolRun(20, self::RETRY_ONCE_REASON)]
+    #[MCPToolCompactedAfterTurn(self::COMPACTED_AFTER_TURN_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
     #[MCPToolSummary('Generate new images from a prompt (1–4 variants of ONE picture, optionally guided by reference pictures); each is saved as a new drive file and shown to the owner. About 30 s; several different pictures: one call each in ONE response, they run side by side and show in one gallery.')]
     public function generateImages(
@@ -186,6 +191,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
+    #[MCPToolCompactedAfterTurn(self::COMPACTED_AFTER_TURN_REASON)]
     #[MCPToolOwnerFacingSubject('AI images')]
     #[MCPToolSummary('Generate a set of 2–36 different pictures that share one look (flashcards, slides, icons) in ONE call: the shared description once, one short item per picture; they run side by side and show in one gallery.')]
     public function generateImageSet(AgentImageSetGenerateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): MCPToolResponse
@@ -319,6 +325,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
     #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
+    #[MCPToolCompactedAfterTurn(self::COMPACTED_AFTER_TURN_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
     #[MCPToolSummary('Change existing pictures by instructions (background, objects, colours, text, combine; optional mask); the result is a new drive file, the original stays. About 30 s; several pictures: one call each in ONE response, they run side by side.')]
     public function editImage(
@@ -359,6 +366,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
     #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
+    #[MCPToolCompactedAfterTurn(self::COMPACTED_AFTER_TURN_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
     #[MCPToolSummary('Improve one picture (sharper, better light, cleaner, larger); a redraw where no upscaler exists; the result is a new drive file, the original stays. About 30 s; several pictures: one call each in ONE response, they run side by side.')]
     public function enhanceImage(
@@ -396,6 +404,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
     #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
+    #[MCPToolCompactedAfterTurn(self::COMPACTED_AFTER_TURN_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
     #[MCPToolSummary('Cut out the subject of one picture onto a transparent background (new PNG in the drive; redrawn by a generative model, exact with a cut-out model). About 30 s; several pictures: one call each in ONE response, they run side by side.')]
     public function removeBackground(

@@ -2688,10 +2688,16 @@ class AIConversationMessage extends Entity
      *
      * @return array<string, mixed>
      */
-    public function toOpenAiToolCallEntryArray(bool $stubArguments = false): array
+    public function toOpenAiToolCallEntryArray(bool $stubArguments = false, bool $compactArguments = false): array
     {
         $toolCallEntry = (isset($this->toolCall) ? $this->toolCall : null)?->toOpenAiToolCallArray()
             ?? ['id' => '', 'type' => 'function', 'function' => ['name' => '', 'arguments' => '{}']];
+        if ($compactArguments) {
+            $toolCallEntry['function']['arguments'] = isset($this->toolCall) && $this->toolCall->deliveredThroughCallTool
+                ? \DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentCallToolDelivery::buildWrappedArgumentsJson($this->toolCall->name ?? '', '{"compacted":true}')
+                : '{"compacted":true}';
+            return $toolCallEntry;
+        }
         if ($stubArguments) {
             // a call made through `call_tool` keeps the tool's name: only the tool's own arguments are stubbed
             $toolCallEntry['function']['arguments'] = isset($this->toolCall) && $this->toolCall->deliveredThroughCallTool
@@ -2718,7 +2724,8 @@ class AIConversationMessage extends Entity
         bool $renderReferencePlaceholders = false,
         bool $imagesDroppedFromWire = false,
         bool $rendersEntityReferences = false,
-        bool $imagesRetiredFromContext = false
+        bool $imagesRetiredFromContext = false,
+        bool $compacted = false
     ): array {
         if ($this->isDelegationCall()) {
             // A delegate call carries no image (its result is the composed child verdicts) — the image
@@ -2729,7 +2736,7 @@ class AIConversationMessage extends Entity
                 'content' => $this->getDelegationResult(),
             ];
         }
-        return (isset($this->toolCall) ? $this->toolCall : null)?->toOpenAiToolResultArray($full, $resolvedImages, $capturedUnsentImage, $renderReferencePlaceholders, $imagesDroppedFromWire, $rendersEntityReferences, $imagesRetiredFromContext)
+        return (isset($this->toolCall) ? $this->toolCall : null)?->toOpenAiToolResultArray($full, $resolvedImages, $capturedUnsentImage, $renderReferencePlaceholders, $imagesDroppedFromWire, $rendersEntityReferences, $imagesRetiredFromContext, $compacted)
             ?? ['role' => 'tool', 'tool_call_id' => '', 'content' => ''];
     }
 

@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentPersonaNames;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\AgentContextSegment;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\AgentContextSegmentType;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolCompactedAfterTurn;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolNewestResultIsNeverStubbed;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
@@ -1852,6 +1853,9 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 )
                 : null;
         }
+        // a finished BULK call of an earlier turn (#[MCPToolCompactedAfterTurn]: the picture tools) rides as one line of
+        // arguments and one line of result; the running turn keeps its calls verbatim, the frozen Messages-API part too
+        $compactedBulkCallObjectIds = $this->findCompactedBulkCallObjectIds(array_values($messages), $currentTurnInitiatorPosition, $messagesWireReplay);
         $isSupersededTaskPlanCall = static fn (AIConversationMessage $callMessage): bool =>
             isset($taskPlanCallPositions[spl_object_id($callMessage)])
             && $taskPlanCallPositions[spl_object_id($callMessage)] < $newestTaskPlanCallPosition
@@ -1895,7 +1899,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         // the AgentModelInput) as a content-parts array on a vision model, the downgrade note on a blind one, or
         // the reference placeholder in the admin reconstruction. Without an AgentModelInput (bare-messages fold)
         // it is plain text — byte-identical to the pre-image behaviour.
-        $toolResultEntry = static function (AIConversationMessage $callMessage) use ($agentContext, $keepsFullToolResult): array {
+        $toolResultEntry = static function (AIConversationMessage $callMessage) use ($agentContext, $keepsFullToolResult, $compactedBulkCallObjectIds): array {
             $resolvedImages = [];
             $capturedUnsentImage = false;
             $renderReferencePlaceholders = false;
@@ -1920,6 +1924,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 $imagesDroppedFromWire,
                 $rendersEntityReferences,
                 $imagesRetiredFromContext,
+                isset($compactedBulkCallObjectIds[spl_object_id($callMessage)]),
             );
             // while the owner is on the phone line, a result's widget dictation never reaches the model —
             // the ONE place every tool result passes (the stored result stays untouched)
@@ -2025,7 +2030,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 $entries[] = $this->withReasoningItemsOfStep([
                     'role' => 'assistant',
                     'content' => '',
-                    'tool_calls' => array_map(fn (AIConversationMessage $c): array => $c->toOpenAiToolCallEntryArray($isArgumentStubbedCall($c)), $stepCallMessages),
+                    'tool_calls' => array_map(fn (AIConversationMessage $c): array => $c->toOpenAiToolCallEntryArray($isArgumentStubbedCall($c), isset($compactedBulkCallObjectIds[spl_object_id($c)])), $stepCallMessages),
                 ], $message, $i > $currentTurnInitiatorPosition);
                 foreach ($stepCallMessages as $stepCallMessage) {
                     $entries[] = $toolResultEntry($stepCallMessage);
@@ -2072,7 +2077,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                     $entries[] = $this->withReasoningItemsOfStep([
                         'role' => 'assistant',
                         'content' => $message->getOpenAiMessageContent(timezone: $agentContext?->resolveTimezoneForMessageIndex($messageIndex)),
-                        'tool_calls' => array_map(fn (AIConversationMessage $c): array => $c->toOpenAiToolCallEntryArray($isArgumentStubbedCall($c)), $calls),
+                        'tool_calls' => array_map(fn (AIConversationMessage $c): array => $c->toOpenAiToolCallEntryArray($isArgumentStubbedCall($c), isset($compactedBulkCallObjectIds[spl_object_id($c)])), $calls),
                     ], $message, $i > $currentTurnInitiatorPosition);
                     foreach ($calls as $call) {
                         $entries[] = $toolResultEntry($call);
@@ -2258,6 +2263,36 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::BUILD_FORMAT_VERSION} and
      * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::TEMPLATE_BUILD_FORMAT_VERSION}.
      */
+    /**
+     * The finished BULK calls of earlier turns that ride as one line ({@see MCPToolCompactedAfterTurn}): the calls
+     * before the current turn's initiator whose tool declares it, never one of the frozen Messages-API part.
+     *
+     * @param AIConversationMessage[] $messages the folded rows, in order
+     * @return array<int, true> spl_object_id of each compacted call row
+     */
+    protected function findCompactedBulkCallObjectIds(array $messages, int $currentTurnInitiatorPosition, ?AgentMessagesWireReplay $messagesWireReplay): array
+    {
+        $compactedBulkCallObjectIds = [];
+        for ($position = 0; $position < $currentTurnInitiatorPosition; $position++) {
+            $callMessage = $messages[$position];
+            $toolName = isset($callMessage->toolCall) ? ($callMessage->toolCall->name ?? null) : null;
+            if ($toolName === null || !$this->isToolCompactedAfterTurn((string)$toolName)) {
+                continue;
+            }
+            if ($messagesWireReplay !== null && $messagesWireReplay->rendersFrozen($callMessage->indexInConversation ?? null)) {
+                continue;
+            }
+            $compactedBulkCallObjectIds[spl_object_id($callMessage)] = true;
+        }
+        return $compactedBulkCallObjectIds;
+    }
+
+    /** Whether the tool declares {@see MCPToolCompactedAfterTurn} (read from the installed tools) */
+    protected function isToolCompactedAfterTurn(string $toolName): bool
+    {
+        return MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolCompactedAfterTurn::class);
+    }
+
     public static function buildTaskPlanTriggerText(bool $decisionModelGuidesThePlan): string
     {
         if (!$decisionModelGuidesThePlan) {

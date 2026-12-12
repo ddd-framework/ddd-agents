@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- feat(context): **finished picture calls shrink to one line after their turn.** A call of a tool declaring the new
+  `#[MCPToolCompactedAfterTurn]` (`generateImages`, `generateImageSet`, `editImage`, `enhanceImage`,
+  `removeBackground`) rides in later turns as `{"compacted":true}` and one result line (the tool and the file
+  references it made); the running turn keeps its calls verbatim, the frozen Messages-API part is never rewritten.
+  `app:agent:cache-diff` names the one rewrite `bulkCallCompacted`. Host steps: none; a host tool of the same kind
+  may declare the attribute.
+
 - feat(files): **`viewImages` shows many pictures as ONE numbered contact sheet.** More than 6 pictures (up to 36), or
   `layout: SHEET`, come back as one JPEG grid with a number under each tile (`AgentContactSheetService`); `layout:
   SEPARATE` keeps them one by one (at most 8). Checking 30 pictures is one image in the context. Settings
