@@ -895,6 +895,29 @@ class ToolCall extends ValueObject
         return mb_strlen((string)($this->result ?? '')) < self::MIN_RESULT_CHARS_TO_STUB;
     }
 
+    /** @var int The most file references one compacted result line names */
+    public const int COMPACTED_RESULT_MAX_REFERENCES = 12;
+
+    /**
+     * The ONE line a compacted bulk call's result rides as in later turns ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolCompactedAfterTurn}):
+     * the tool, whether it failed, and the file references (`drive/812`) its result named, at most
+     * {@see COMPACTED_RESULT_MAX_REFERENCES} — the files are in the drive.
+     */
+    public function buildCompactedResultLine(?string $resultText = null): string
+    {
+        $resultText ??= (string)($this->result ?? '');
+        preg_match_all('#\b(?:drive|media|images|files)/[0-9A-Za-z_-]+#', $resultText, $referenceMatches);
+        $references = array_values(array_unique(array_merge($this->galleryFileReferences, $referenceMatches[0] ?? [])));
+        $referenceCount = count($references);
+        $line = '[' . ($this->name ?? 'tool') . ', an earlier turn: ' . ($this->isError() ? 'failed' : 'done');
+        if ($referenceCount > 0) {
+            $line .= ' — ' . implode(', ', array_slice($references, 0, self::COMPACTED_RESULT_MAX_REFERENCES))
+                . ($referenceCount > self::COMPACTED_RESULT_MAX_REFERENCES ? ' and ' . ($referenceCount - self::COMPACTED_RESULT_MAX_REFERENCES) . ' more' : '')
+                . ' (files in the drive)';
+        }
+        return $line . ']';
+    }
+
     /**
      * This call's result as the OpenAI `role:"tool"` message (an associative array — `{role:tool, tool_call_id,
      * content}`), correlated to the call by `tool_call_id`. `$full=false` (tool-result clearing) replaces
@@ -920,29 +943,6 @@ class ToolCall extends ValueObject
      *        retention): one placeholder line per picture names its image id and the re-view tool
      * @return array<string, mixed>
      */
-    /** @var int The most file references one compacted result line names */
-    public const int COMPACTED_RESULT_MAX_REFERENCES = 12;
-
-    /**
-     * The ONE line a compacted bulk call's result rides as in later turns ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolCompactedAfterTurn}):
-     * the tool, whether it failed, and the file references (`drive/812`) its result named, at most
-     * {@see COMPACTED_RESULT_MAX_REFERENCES} — the files are in the drive.
-     */
-    public function buildCompactedResultLine(?string $resultText = null): string
-    {
-        $resultText ??= (string)($this->result ?? '');
-        preg_match_all('#\b(?:drive|media|images|files)/[0-9A-Za-z_-]+#', $resultText, $referenceMatches);
-        $references = array_values(array_unique(array_merge($this->galleryFileReferences, $referenceMatches[0] ?? [])));
-        $referenceCount = count($references);
-        $line = '[' . ($this->name ?? 'tool') . ', an earlier turn: ' . ($this->isError() ? 'failed' : 'done');
-        if ($referenceCount > 0) {
-            $line .= ' — ' . implode(', ', array_slice($references, 0, self::COMPACTED_RESULT_MAX_REFERENCES))
-                . ($referenceCount > self::COMPACTED_RESULT_MAX_REFERENCES ? ' and ' . ($referenceCount - self::COMPACTED_RESULT_MAX_REFERENCES) . ' more' : '')
-                . ' (files in the drive)';
-        }
-        return $line . ']';
-    }
-
     public function toOpenAiToolResultArray(
         bool $full = true,
         array $resolvedImages = [],

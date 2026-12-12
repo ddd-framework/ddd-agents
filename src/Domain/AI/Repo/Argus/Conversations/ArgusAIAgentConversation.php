@@ -2256,14 +2256,6 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     }
 
     /**
-     * The base prompt's plan-trigger bullet. `$decisionModelGuidesThePlan` false = the trigger by the request itself
-     * (the "before" arm); true = the rewritten trigger the decision model's per-turn directive sits on. Both keep a few
-     * short calls of the same kind the owner spelled out without a plan. The plan is shown each step under both delivery
-     * modes. The text is part of the cached base prompt: a change raises
-     * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::BUILD_FORMAT_VERSION} and
-     * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::TEMPLATE_BUILD_FORMAT_VERSION}.
-     */
-    /**
      * The finished BULK calls of earlier turns that ride as one line ({@see MCPToolCompactedAfterTurn}): the calls
      * before the current turn's initiator whose tool declares it, never one of the frozen Messages-API part.
      *
@@ -2293,6 +2285,14 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         return MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolCompactedAfterTurn::class);
     }
 
+    /**
+     * The base prompt's plan-trigger bullet. `$decisionModelGuidesThePlan` false = the trigger by the request itself
+     * (the "before" arm); true = the rewritten trigger the decision model's per-turn directive sits on. Both keep a few
+     * short calls of the same kind the owner spelled out without a plan. The plan is shown each step under both delivery
+     * modes. The text is part of the cached base prompt: a change raises
+     * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::BUILD_FORMAT_VERSION} and
+     * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::TEMPLATE_BUILD_FORMAT_VERSION}.
+     */
     public static function buildTaskPlanTriggerText(bool $decisionModelGuidesThePlan): string
     {
         if (!$decisionModelGuidesThePlan) {
