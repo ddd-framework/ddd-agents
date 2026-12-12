@@ -107,6 +107,9 @@ A conversation others read receives nothing only its owner may read:
 - **connections** (`AgentConnectionsService::isConversationReadByOthers()`, `isAccountMemberOfAgentSpace()`,
   `describeAgentSpace()`): a personal conversation is read by its owner alone; a release to the shared space counts
   for its members.
+- **generated images** (`AgentImageGenerationService::buildSinkContext()`): stored for the conversation's space (the
+  sink context's `agentSpaceId`), so an image made in a personal space stays in that space's files; the tool body is
+  refused like every tool body when the space is no longer usable or the conversation moved after the call.
 
 ## Web
 

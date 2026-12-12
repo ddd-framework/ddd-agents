@@ -42,6 +42,7 @@
   and mount `AgentSpaceChip` with `useAgentSpaces()`; run `app:agent:space-anchors:ensure` once. A host that overrides
   `applyNonAdminAccountCondition()` with joins adds the shared spaces in `applyConversationReadRights()`. Re-run the
   text export for the two new keys.
+
 ## 2.7.0
 
 - **feat: AI images for the agent** (skill `Agent.ImageGeneration`, package `agent.imageGeneration`,
