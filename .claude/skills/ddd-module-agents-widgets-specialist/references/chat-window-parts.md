@@ -104,14 +104,14 @@ const spaces: AgentSpaceChoice[] = [
 |---|---|
 | `spaces` | the host's spaces in the list's order (`AgentSpaceChoice`: `key`, `label` and `description` shown as they come, `icon`) |
 | `chosenSpaceKey` | the space of the shown conversation or of the next start; null (still loading) or an unknown key draws nothing |
-| `onChoose` | the pick (a key); picking the chosen space again only closes the list. Absent, or fewer than two spaces: a plain chip, no list |
+| `onChoose` | the pick (a key); picking the chosen space again only closes the list. Absent, or fewer than two spaces: a plain chip, no list (tooltip "The agent works in this space for the whole conversation."; icon only: "Space: …") |
 | `ofConversation` | the chip of a conversation that exists: heading "Space of this conversation" instead of "Space of the new conversation"; what a pick does (move, or start a new conversation) is the host's |
 | `hint` | a host line under the list's heading (e.g. what a pick does to a running conversation) |
 | `isIconOnly`, `iconOnlyBelowRowWidth` | the icon without the name: `true` always, `false` never, absent automatic while the row around the chip (its parent, measured with a `ResizeObserver`) is narrower than `iconOnlyBelowRowWidth` (default `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`, 480 px); the name stays the accessible name, the tooltip and the list; a space without an icon always shows its name; the trigger then carries `data-icon-only` |
 | `listSide`, `renderTooltip`, `className`, `triggerClassName`, `testId` | the list `above` (default, the bottom row) or `below`; the host's tooltip (label "Space: …"); test ids `<testId>-trigger`, `-list`, `-option-<key>`, default `agent-space-chip` |
 
 The note after a switch is the host's text in `AgentSpaceSwitchNote` (`note`, null draws nothing; test id
-`agent-space-switch-note`), placed in `inputTopSlot` above the text field: a note under the chip would break the
+`agent-space-switch-note`, its region `agent-space-switch-note-region`), placed in `inputTopSlot` above the text field: a note under the chip would break the
 bottom row.
 
 Keyboard: the chip is a disclosure button (`aria-expanded`, `aria-controls` on the list, a group labelled by its

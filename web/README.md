@@ -979,8 +979,8 @@ order are the standard.
   the conversation where the host has one (it truncates). In a narrow row (a phone, a floating window) the space chip
   shows its icon only; its name stays in the tooltip, the list and its accessible name.
 - Bottom row, right (`inputActionsSlot`), in this order: the context ring (`AgentContextFillRing` or `ContextRing`, only
-  in Verbose), the model picker `AgentModelPicker` as a compact chip (`listSide="above"`; it draws nothing with fewer
-  than two models), then voice / send (the chat's own).
+  in Verbose), the model picker `AgentModelPicker` as a compact chip (`listSide="above"`; it draws nothing without
+  selectable models), then voice / send (the chat's own).
 - No settings gear and no trace view switch in the composer.
 
 Why: the model is picked per send (`sendModelSource`) and is seen where the owner sends; the ring sits beside it
@@ -1019,7 +1019,8 @@ that exists (move it, or start a new one in the picked space; never widen a conv
 shows the icon only while the row around it is narrower than `iconOnlyBelowRowWidth` (default 480 px, measured with a
 `ResizeObserver`); `isIconOnly` `true` / `false` fixes it, a space without an icon always shows its name. Test ids
 `<testId>-trigger` (with `data-icon-only` in that mode), `-list`, `-option-<key>` (default `agent-space-chip`); the
-note `agent-space-switch-note`. Roles: `--agents-space-chip-fill`, `--agents-space-chip-fill-hover` (default
+note `agent-space-switch-note` (its region `agent-space-switch-note-region`). A chip without a list (no `onChoose`, one
+space) carries the tooltip "The agent works in this space for the whole conversation." (icon only: "Space: …"). Roles: `--agents-space-chip-fill`, `--agents-space-chip-fill-hover` (default
 `--agents-bg-var`, `--agents-bg-hover-primary`). Texts: "Space: %space%", "Space of the new conversation", "Space of
 this conversation", "The agent works in this space for the whole conversation." (`i18n-keys.json`).
 

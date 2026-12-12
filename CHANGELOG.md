@@ -18,6 +18,12 @@
 - docs(web): README › "Chat controls: placement": the one placement standard of the agent window (composer: no top
   row; attach, space chip, record chip left and context ring, model picker, voice / send right in the bottom row;
   header: name, trace view, Details, gear; phone and floating window).
+- Host steps for the chat controls: optional, nothing breaks without them (`AgentModelPicker` keeps `listSide="below"`
+  by default). To follow the placement standard, move the gear and the trace view switch out of the composer into the
+  header, put `AgentModelPicker` with `listSide="above"` right in the bottom row, mount `AgentSpaceChip` after the
+  attach button and `AgentSpaceSwitchNote` in `inputTopSlot` (web README › "Chat controls: placement"); set the roles
+  `--agents-space-chip-fill(-hover)` only for an own look; re-run the text export for the four new keys. No peer range
+  changes.
 
 ## 2.5.0
 
