@@ -1244,10 +1244,11 @@ class ToolCall extends ValueObject
     protected function stripBackgroundOperationsFromResultText(string $resultText): string
     {
         // `preservedFacts` is the platform's own record of what the tool read — persisted for the
-        // application's own history of the account, never shown to the model, which reads the markdown.
+        // application's own history of the account, never shown to the model, which reads the markdown; so are the
+        // `resultIdentifiers` (the ids of the result at their paths, for the evaluation harness).
         $carriesBackgroundOperations = str_contains($resultText, '"backgroundOperations"');
-        $carriesPreservedFacts = str_contains($resultText, '"preservedFacts"');
-        if (!$carriesBackgroundOperations && !$carriesPreservedFacts) {
+        $carriesPlatformOnlyFields = str_contains($resultText, '"preservedFacts"') || str_contains($resultText, '"resultIdentifiers"');
+        if (!$carriesBackgroundOperations && !$carriesPlatformOnlyFields) {
             return $resultText;
         }
         $decodedResult = json_decode($resultText, true);
@@ -1262,9 +1263,11 @@ class ToolCall extends ValueObject
             }
             $changed = true;
         }
-        if (array_key_exists('preservedFacts', $decodedResult)) {
-            unset($decodedResult['preservedFacts']);
-            $changed = true;
+        foreach (['preservedFacts', 'resultIdentifiers'] as $platformOnlyKey) {
+            if (array_key_exists($platformOnlyKey, $decodedResult)) {
+                unset($decodedResult[$platformOnlyKey]);
+                $changed = true;
+            }
         }
         return $changed ? (string)json_encode($decodedResult, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $resultText;
     }

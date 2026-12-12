@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\MCPPackages\MCPEmptyStringIsValue;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAdminWithAccessToAllResources;
 use DDD\Domain\AI\Entities\MCPPackages\MCPSchema;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolResultIdentifiers;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceToolArgument;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
@@ -1584,6 +1585,8 @@ class MCPToolExecutorService extends Service
                 } catch (Throwable) {
                     $response->preservedFacts = null;
                 }
+                // the ids the markdown names stay addressable by path (the evaluation harness reads them), off the wire
+                $response->resultIdentifiers = $serializedResult !== null ? MCPToolResultIdentifiers::extractFromSerializedResult($serializedResult) : null;
                 // a bindable result keeps its structured shape and its entity rows for `ComposedView`
                 $response->setBindableResultRecord($this->buildBindableResultRecord($result, $serializedResult, false));
             }

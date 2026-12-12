@@ -302,6 +302,29 @@ class AgentEvalHarnessToolCall extends ValueObject
     }
 
     /**
+     * The report line of a preparation step that succeeded but whose undo cannot be built: its result does not carry
+     * the value an `argsFromResult` entry reads (`restore undo <tool>: [ERROR] … what the step created stays`). Null
+     * when the step names no undo, failed (nothing to undo) or its undo is built.
+     */
+    public function buildUnresolvedUndoReportLine(): ?string
+    {
+        if ($this->undoCallTemplate === null || $this->resultIsError || $this->buildUndoCall() !== null) {
+            return null;
+        }
+        $unreadArgumentKeys = [];
+        foreach ($this->undoCallTemplate->argumentExtractions->getElements() as $argumentExtraction) {
+            if ($argumentExtraction->resolveValueFromToolResult($this->getResultContent()) === null) {
+                $unreadArgumentKeys[] = $argumentExtraction->argumentKey;
+            }
+        }
+        return $this->undoCallTemplate->buildReportLineWithDetail(sprintf(
+            'not run: %s could not be read from the result of %s (argsFromResult); what that step created stays',
+            implode(', ', $unreadArgumentKeys),
+            $this->toolName
+        ), true);
+    }
+
+    /**
      * The log text of a removal by the harness. An error answer there means that the record was gone already (the
      * agent removed it), so the text carries the tool's message and not the error flag of the raw result.
      */

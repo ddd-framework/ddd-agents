@@ -92,6 +92,15 @@ class MCPToolResponse extends ValueObject
     public ?array $preservedFacts = null;
 
     /**
+     * @var array<array-key, mixed>|null The IDS of a markdown-rendered result at their paths
+     *      ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolResultIdentifiers}: `entityId`, `note.id`). PERSISTED
+     *      with the result, so a reader that addresses the result by path (the evaluation harness's `path`
+     *      extractions) finds the ids the markdown names; NEVER on the model wire (stripped with `preservedFacts`).
+     *      Null when the result is structured already (its `structuredContent` carries them) or carries no id.
+     */
+    public ?array $resultIdentifiers = null;
+
+    /**
      * The tool's platform note for the model ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider}).
      * PROTECTED on purpose: the serializer writes only public fields into the stored result, and the note must never
      * be part of it (the injection screening reads the result).

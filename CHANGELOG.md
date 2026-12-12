@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- fix(eval): a markdown-rendered tool result keeps its ids addressable by `path`. The executor stores the result's
+  `id`, `…Id` and `…Ids` fields at their paths beside the markdown (`MCPToolResponse::$resultIdentifiers`, new
+  `MCPToolResultIdentifiers`; stripped from the model's wire like `preservedFacts`), and `AgentEvalToolResultExtraction`
+  reads them after `structuredContent`: `argsFromResult` / `argsFromToolResult` / `stateAfterRun` with
+  `path: "entityId"` now resolve on a write that renders markdown (before, only the loop-control fields were stored and
+  the undo was silently skipped). HTTP MCP responses of such results carry the new key too.
+- fix(eval): what a restore's setup created is always removed: the undo is collected before the step is judged (a step
+  lacking its `resultContains` text is undone), the undo calls run in `finally` around the revert write and the `after`
+  steps, one undo that throws no longer stops the others, and an undo whose argument cannot be read reports
+  `restore undo <tool>: [ERROR] not run: …` instead of nothing. Host step: none; a fixture that relied on a `regex`
+  for a markdown id may switch to `path`.
 - fix(tools): a tool parameter typed on the service locator (`DDDService` or an application's subclass such as
   `AppService`) is refused by the documentation build with a message naming the parameter, the rule and the way out
   (`MCPSchema::buildServiceLocatorParameterRefusal()`); before, the generic "inputs of Type RequestDTO, ValueObject or

@@ -397,6 +397,72 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
         self::assertSame([], MCPToolExecutorService::$blockedToolNames);
     }
 
+    public function testAFailedRevertStillRemovesWhatThePreparationCreated(): void
+    {
+        $this->scriptRestoreCaseResults();
+        $agentEvalRunOptions = $this->buildOptions();
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        $agentEvalRestoreBracket = $this->invokeOpenRestoreBracket($agentEvalRunnerService, AgentEvalCase::fromArray($this->buildRestoreCaseFields()), $agentEvalRunOptions);
+        $this->executorDouble->failingToolName = 'restoreEntry';
+
+        try {
+            $this->invokeCloseRestoreBracket($agentEvalRunnerService, $agentEvalRestoreBracket, $agentEvalRunOptions);
+            self::fail('the failed revert must reach the caller');
+        } catch (RuntimeException $revertFailure) {
+            self::assertSame('executor unreachable', $revertFailure->getMessage());
+        }
+        self::assertSame(['createEntry', 'createEntry', 'getEntry', 'restoreEntry', 'deleteEntry', 'deleteEntry'], $this->executorDouble->getExecutedToolNames(), 'the removals run after the failed revert');
+    }
+
+    public function testAMarkdownRenderedPreparationResultFeedsItsUndoThroughTheStoredIds(): void
+    {
+        $this->executorDouble->scriptResult('createEntry', '{"content":[{"type":"text","text":"Created entry #101."}],"resultIdentifiers":{"entry":{"id":101}}}');
+        $this->executorDouble->scriptResult('createEntry', '{"content":[{"type":"text","text":"Created entry #102."}],"resultIdentifiers":{"entry":{"id":102}}}');
+        $this->executorDouble->scriptResult('getEntry', '{"structuredContent":{"entry":{"id":9,"title":"Before"}}}');
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+
+        $agentEvalRunnerService->runWithRestore($this->buildScope(), AgentEvalCase::fromArray($this->buildRestoreCaseFields()), $this->buildOptions());
+
+        self::assertSame(['createEntry', 'createEntry', 'getEntry', 'restoreEntry', 'rebuildSite', 'deleteEntry', 'deleteEntry'], $this->executorDouble->getExecutedToolNames());
+        self::assertSame(102, $this->executorDouble->executedCalls[5]['arguments']['entryId']);
+        self::assertSame(101, $this->executorDouble->executedCalls[6]['arguments']['entryId']);
+    }
+
+    public function testAnUndoThatCannotReadItsIdIsReportedAndTheOthersStillRun(): void
+    {
+        $this->executorDouble->scriptResult('createEntry', '{"structuredContent":{"entry":{"id":101}}}');
+        $this->executorDouble->scriptResult('createEntry', '{"content":[{"type":"text","text":"Created."}]}');
+        $this->executorDouble->scriptResult('getEntry', '{"structuredContent":{"entry":{"id":9,"title":"Before"}}}');
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+
+        $agentEvalRunnerService->runWithRestore($this->buildScope(), AgentEvalCase::fromArray($this->buildRestoreCaseFields()), $this->buildOptions());
+
+        self::assertContains(
+            'restore undo deleteEntry: [ERROR] not run: entryId could not be read from the result of createEntry (argsFromResult); what that step created stays',
+            $this->progressLinesRecorder->progressLines
+        );
+        self::assertSame(['createEntry', 'createEntry', 'getEntry', 'restoreEntry', 'rebuildSite', 'deleteEntry'], $this->executorDouble->getExecutedToolNames());
+        self::assertSame(101, $this->executorDouble->executedCalls[5]['arguments']['entryId']);
+    }
+
+    public function testAPreparationStepWithoutItsExpectedTextStillRemovesWhatItCreated(): void
+    {
+        $this->executorDouble->scriptResult('createEntry', '{"structuredContent":{"entry":{"id":101}}}');
+        $caseFields = $this->buildRestoreCaseFields();
+        $caseFields['restore']['setup'] = [
+            ['tool' => 'createEntry', 'args' => ['title' => 'Seed A'], 'resultContains' => ['Seed A'], 'undo' => ['tool' => 'deleteEntry', 'argsFromResult' => ['entryId' => ['path' => 'entry.id']]]],
+        ];
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+
+        try {
+            $agentEvalRunnerService->runWithRestore($this->buildScope(), AgentEvalCase::fromArray($caseFields), $this->buildOptions());
+            self::fail('a step without its expected text ends the case');
+        } catch (AgentEvalPreconditionNotEstablishedException) {
+        }
+        self::assertSame(['createEntry', 'deleteEntry'], $this->executorDouble->getExecutedToolNames());
+        self::assertSame(101, $this->executorDouble->executedCalls[1]['arguments']['entryId']);
+    }
+
     public function testACaptureThatLeavesAnIdUnreadEndsTheCase(): void
     {
         $this->executorDouble->scriptResult('createEntry', '{"structuredContent":{"entry":{"id":101}}}');

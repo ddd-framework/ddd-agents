@@ -15,7 +15,9 @@ use DDD\Domain\Base\Entities\ValueObject;
  * check.
  *
  * The block: `{tool?, path?, regex?, requireArgsAbsent?}`.
- * - `path` walks the `structuredContent` of the result JSON by a dotted path ({@see extractByPath()});
+ * - `path` walks the `structuredContent` of the result JSON by a dotted path ({@see extractByPath()}), then — for a
+ *   result the model read as markdown, whose `structuredContent` holds only the loop-control fields — the ids the
+ *   result keeps at their paths (`resultIdentifiers`: every `id`, `…Id` and `…Ids` field, {@see decodeResultIdentifiers()});
  * - `regex` (capture group 1) scans the raw result text when the path found nothing or none is given — a result the
  *   agent read as rendered text carries an id only there (e.g. `[#123 · NOTE …]`). The pattern is written WITHOUT
  *   delimiters; a `/` in it needs no escaping ({@see buildDelimitedPattern()});
@@ -134,7 +136,8 @@ class AgentEvalToolResultExtraction extends ValueObject
     {
         $value = null;
         if ($this->structuredContentPath !== null) {
-            $value = $this->resolveValueFromStructuredContent($this->decodeStructuredContent($resultContent));
+            $value = $this->resolveValueFromStructuredContent($this->decodeStructuredContent($resultContent))
+                ?? $this->resolveValueFromStructuredContent($this->decodeResultIdentifiers($resultContent));
         }
         if ($value === null && $this->resultTextPattern !== null
             && preg_match($this->buildDelimitedPattern($this->resultTextPattern), $resultContent, $patternMatches) === 1
@@ -218,6 +221,16 @@ class AgentEvalToolResultExtraction extends ValueObject
     {
         $decodedResult = json_decode($resultContent, true);
         return is_array($decodedResult) ? ($decodedResult['structuredContent'] ?? null) : null;
+    }
+
+    /**
+     * The ids a markdown-rendered result keeps at their paths beside its markdown (`resultIdentifiers`,
+     * {@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolResultIdentifiers}); null when the result carries none.
+     */
+    public function decodeResultIdentifiers(string $resultContent): mixed
+    {
+        $decodedResult = json_decode($resultContent, true);
+        return is_array($decodedResult) ? ($decodedResult['resultIdentifiers'] ?? null) : null;
     }
 
     /**

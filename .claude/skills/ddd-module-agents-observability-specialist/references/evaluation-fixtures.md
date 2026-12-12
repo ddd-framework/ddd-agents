@@ -157,7 +157,11 @@ Every harness call runs through the tool executor outside the case's tool block.
 | `after` | step or list `{tool, args?}` | after the revert write |
 
 Order: setup calls → capture read → the agent's run → in `finally`: revert write, after calls, undo calls in reverse
-order. Restore cases run in both flavors.
+order. Restore cases run in both flavors. What the setup created is always removed: the undo of a step is collected
+before the step is judged (a step without its `resultContains` text ends the case and is still undone), the undo calls
+run also when the revert write or an `after` step threw, and one undo that throws does not stop the others. An undo
+whose `argsFromResult` reads nothing from the step's result is not run and reports `restore undo <tool>: [ERROR] not
+run: <argument> could not be read …` — the record stays, the line says so.
 
 ## The drift check
 
@@ -293,7 +297,11 @@ tool call run by another process (a background tool-call job) reads the configur
 ## Reading a value out of a tool result
 
 `AgentEvalToolResultExtraction`: `{tool?, path?, regex?, requireArgsAbsent?}`. `path` walks the result's
-`structuredContent` by a dotted path; `regex` (written without delimiters, capture group 1) scans the raw result text
+`structuredContent` by a dotted path. A result the model read as markdown (`LlmMarkdownRenderable`) stores only the
+loop-control fields there; its ids are stored beside it as `resultIdentifiers` (`MCPToolResultIdentifiers`: every
+field `id`, `…Id` and `…Ids` of the response DTO at its path, never on the model's wire), and `path` reads them next —
+so `path: "entityId"` resolves on a markdown write result. Any other field of a markdown result (a title, a status) is
+reachable only by `regex`; `regex` (written without delimiters, capture group 1) scans the raw result text
 when the path found nothing; `tool` names the agent's call to read (the LAST COMPLETED call of it); `requireArgsAbsent`
 skips calls that carry one of these arguments with a value (so a cleanup never lands on an update of an existing record).
 

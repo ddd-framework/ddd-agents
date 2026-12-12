@@ -801,12 +801,18 @@ class AgentEvalRunnerService extends Service
             foreach ($agentEvalRestorePlan->getSetupCalls()->getElements() as $setupCall) {
                 $this->executeHarnessToolCall($setupCall, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, true);
                 $agentEvalRunOptions->reportProgress($setupCall->buildReportLine());
-                $setupCall->refuseCaseWhosePreparationStepFailed();
-                $setupCall->refuseCaseWhosePreparationStepLacksExpectedResult();
-                $undoCall = $setupCall->buildUndoCall();
+                // the removal is collected BEFORE the step is judged: a step that created its record but lacks its
+                // expected text ends the case, and what it created is removed all the same
+                $undoCall = $setupCall->resultIsError ? null : $setupCall->buildUndoCall();
                 if ($undoCall !== null) {
                     $undoCalls->add($undoCall);
                 }
+                $unresolvedUndoReportLine = $setupCall->buildUnresolvedUndoReportLine();
+                if ($unresolvedUndoReportLine !== null) {
+                    $agentEvalRunOptions->reportProgress($unresolvedUndoReportLine);
+                }
+                $setupCall->refuseCaseWhosePreparationStepFailed();
+                $setupCall->refuseCaseWhosePreparationStepLacksExpectedResult();
             }
         } catch (Throwable $preparationFailure) {
             // what the earlier steps created is removed all the same
@@ -867,21 +873,26 @@ class AgentEvalRunnerService extends Service
         array $argumentsFilledByThePlatform,
         AgentEvalRunOptions $agentEvalRunOptions
     ): void {
-        $revertWriteCall = $agentEvalRestorePlan->buildRevertWriteCall($capturedValues);
-        if ($revertWriteCall !== null) {
-            $this->executeHarnessToolCall($revertWriteCall, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, true);
-            $agentEvalRunOptions->reportProgress($revertWriteCall->buildReportLine());
+        try {
+            $revertWriteCall = $agentEvalRestorePlan->buildRevertWriteCall($capturedValues);
+            if ($revertWriteCall !== null) {
+                $this->executeHarnessToolCall($revertWriteCall, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, true);
+                $agentEvalRunOptions->reportProgress($revertWriteCall->buildReportLine());
+            }
+            foreach ($agentEvalRestorePlan->getAfterCalls()->getElements() as $afterCall) {
+                $this->executeHarnessToolCall($afterCall, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, true);
+                $agentEvalRunOptions->reportProgress($afterCall->buildReportLine());
+            }
+        } finally {
+            // a revert or an `after` step that threw never leaves what the preparation created behind
+            $this->runUndoCalls($undoCalls, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, $agentEvalRunOptions);
         }
-        foreach ($agentEvalRestorePlan->getAfterCalls()->getElements() as $afterCall) {
-            $this->executeHarnessToolCall($afterCall, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, true);
-            $agentEvalRunOptions->reportProgress($afterCall->buildReportLine());
-        }
-        $this->runUndoCalls($undoCalls, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, $agentEvalRunOptions);
     }
 
     /**
      * Removes what the preparation steps created, the last created first; each removal is reported (marked as an
-     * error only when it left its object).
+     * error only when it left its object). A removal that throws is reported and the next one still runs; the first
+     * error is thrown after the last removal.
      *
      * @param AgentEvalHarnessToolCalls $undoCalls in the order the preparation created what they remove
      * @param array<int, class-string> $packageClasses
@@ -897,9 +908,18 @@ class AgentEvalRunnerService extends Service
         array $argumentsFilledByThePlatform,
         AgentEvalRunOptions $agentEvalRunOptions
     ): void {
+        $firstUndoFailure = null;
         foreach (array_reverse($undoCalls->getElements()) as $undoCall) {
-            $this->executeHarnessToolCall($undoCall, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, true);
-            $agentEvalRunOptions->reportProgress($undoCall->buildReportLine());
+            try {
+                $this->executeHarnessToolCall($undoCall, $packageClasses, $harnessToolCallProvenance, $argumentsFilledByThePlatform, true);
+                $agentEvalRunOptions->reportProgress($undoCall->buildReportLine());
+            } catch (Throwable $undoFailure) {
+                $agentEvalRunOptions->reportProgress($undoCall->buildReportLineWithDetail('threw ' . $undoFailure::class . ': ' . $undoFailure->getMessage(), true));
+                $firstUndoFailure ??= $undoFailure;
+            }
+        }
+        if ($firstUndoFailure !== null) {
+            throw $firstUndoFailure;
         }
     }
 
