@@ -1242,6 +1242,11 @@ if (redirect !== null) router.replace(redirect.kind === "account" ? hrefs.accoun
 
 The older panel (`AgentConnectionsPanel`) with its drawers and dialogs is removed.
 
+The tab `standard` shows only while two connected accounts offer one capability above OFF. History rows and the
+notice of a refusal date a change as "today, 14:02" / "yesterday, 18:44" / "9 Dec, 16:20" and name a team by the
+client's team name, never the server's stored `placeLabel`. Text contexts besides the account page's:
+`agent-connection-day-time`, `agent-connection-refusal-reason` (translate them with the other keys of `i18n-keys.json`).
+
 ### The connections without the screens (`/admin/connections-api`, `/connections/pure`)
 
 `/admin/connections-api` holds the connections without screens, icons or texts: `createAgentConnectionsApi` (with its

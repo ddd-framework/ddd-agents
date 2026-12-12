@@ -1173,7 +1173,9 @@ the caller sets (`AgentConnectionsService::usePermissionChangeTrigger()` returns
 `AgentConnectionsService::getPermissionChangeTrigger()`); a release value reads as
 `AgentConnectionsService::describeReleaseValue()`. A failed history write never fails the change it describes: it goes
 to the issues log and the entry is null. A revert (`AgentConnectionPermissionSettingsService::revert()`) is a new entry
-naming the one it takes back; a purpose goes back through `setPurpose()` with lowerings only and never to "not chosen".
+naming the one it takes back; a purpose goes back through `setPurpose()` with lowerings only and never to "not chosen". The
+stored `placeLabel` (the server's English description of the place) is data for logs and the CSV export; the web
+history and the refusal notice name a team by the client's team name and date a row by `changeHistory.createdTime`.
 
 ### Read boundaries
 
