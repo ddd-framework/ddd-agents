@@ -29,10 +29,12 @@ class AgentEvalHarnessModelCallFailedException extends RuntimeException
     public const string HARNESS_CALL_FAILED_PREFIX = 'harness model call failed: ';
 
     /**
-     * @var string The start of the failure reason of a call the provider answered without text (the language model
-     *     load's own words in mgamadeus/ddd-ai): the model answered, but there is nothing to read
+     * @var string The whole failure reason of a call the provider answered without text (the language model load's own
+     *     words in mgamadeus/ddd-ai): the model answered, but there is nothing to read. The load appends a provider's
+     *     error message to these words (`an answer without text: Rate limit exceeded`): that is a failed call, not an
+     *     empty answer, so only the exact reason counts ({@see isEmptyAnswer()})
      */
-    public const string EMPTY_ANSWER_REASON_PREFIX = 'an answer without text';
+    public const string EMPTY_ANSWER_REASON = 'an answer without text';
 
     /** @var string The model of the failed call */
     protected string $aiModelName;
@@ -79,10 +81,13 @@ class AgentEvalHarnessModelCallFailedException extends RuntimeException
         return $this->aiUsageScope;
     }
 
-    /** Whether the provider answered the call without text ({@see EMPTY_ANSWER_REASON_PREFIX}), not refused it. */
+    /**
+     * Whether the provider answered the call without text: the failure reason is exactly {@see EMPTY_ANSWER_REASON},
+     * nothing appended (a provider's error in a 2xx body is a failed call).
+     */
     public function isEmptyAnswer(): bool
     {
-        return str_starts_with($this->failureReason, static::EMPTY_ANSWER_REASON_PREFIX);
+        return trim($this->failureReason) === static::EMPTY_ANSWER_REASON;
     }
 
     /** Why the call failed, as the load reported it (e.g. `http 404 from the upstream call: <provider message>`). */

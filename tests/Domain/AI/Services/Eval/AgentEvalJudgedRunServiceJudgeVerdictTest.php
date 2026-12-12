@@ -163,13 +163,60 @@ class AgentEvalJudgedRunServiceJudgeVerdictTest extends IntegrationTestCase
         self::assertSame(AgentEvalJudgeVerdict::VERDICT_JUDGE_UNAVAILABLE, $agentEvalJudgeVerdict->getVerdict());
         self::assertFalse($agentEvalJudgeVerdict->isJudgeCallFailed());
         self::assertNull($agentEvalJudgeVerdict->findEvaluationError());
-        self::assertSame('judge call failed: judge-model: an answer without text', $agentEvalJudgeVerdict->getReasons());
+        self::assertSame('judge call failed: judge-model: an answer without text on both attempts', $agentEvalJudgeVerdict->getReasons());
         self::assertCount(2, $emptyAnswerJudge->modelCalls);
 
         $recoveringJudge = $this->buildJudgeWith(['{"verdict":"PASS","scorePercent":90,"reasons":"ok"}']);
         $recoveringJudge->judgeCallFailureReason = 'an answer without text';
         $recoveringJudge->remainingJudgeCallFailures = 1;
         self::assertSame('PASS', $this->judge($recoveringJudge)->getVerdict(), 'the retry\'s verdict counts');
+    }
+
+    public function testAProviderErrorAfterTheEmptyAnswerWordsIsAFailedCallNeverJudgeUnavailable(): void
+    {
+        $rateLimitedJudge = $this->buildJudgeWith(['never read']);
+        $rateLimitedJudge->judgeCallFailureReason = 'an answer without text: Rate limit exceeded: free-models-per-day';
+
+        $agentEvalJudgeVerdict = $this->judge($rateLimitedJudge);
+
+        self::assertSame(AgentEvalJudgeVerdict::VERDICT_ERROR, $agentEvalJudgeVerdict->getVerdict());
+        self::assertTrue($agentEvalJudgeVerdict->isJudgeCallFailed());
+        self::assertFalse($agentEvalJudgeVerdict->isJudgeUnavailable());
+        self::assertStringContainsString('Rate limit exceeded', (string)$agentEvalJudgeVerdict->findEvaluationError());
+    }
+
+    public function testAnEmptySecondAnswerAfterAFailedOrUnparseableFirstOneIsAnErrorNamingBothAttempts(): void
+    {
+        $failedThenEmptyJudge = $this->buildJudgeWith(['']);
+        $failedThenEmptyJudge->judgeCallFailureReason = 'http 503 from the upstream call: overloaded';
+        $failedThenEmptyJudge->remainingJudgeCallFailures = 1;
+
+        $failedThenEmptyVerdict = $this->judge($failedThenEmptyJudge);
+
+        self::assertSame(AgentEvalJudgeVerdict::VERDICT_ERROR, $failedThenEmptyVerdict->getVerdict());
+        self::assertFalse($failedThenEmptyVerdict->isJudgeUnavailable());
+        self::assertSame(
+            'judge call failed: judge-model: first attempt: judge call failed: judge-model: http 503 from the upstream call: overloaded; second attempt: an answer without text',
+            $failedThenEmptyVerdict->getReasons()
+        );
+
+        $unparseableThenEmptyVerdict = $this->judge($this->buildJudgeWith(['no verdict here', '']));
+
+        self::assertSame(AgentEvalJudgeVerdict::VERDICT_ERROR, $unparseableThenEmptyVerdict->getVerdict());
+        self::assertFalse($unparseableThenEmptyVerdict->isJudgeUnavailable());
+        self::assertStringContainsString('; second attempt: an answer without text', $unparseableThenEmptyVerdict->getReasons());
+    }
+
+    public function testACutOffVerdictFollowedByTwoEmptyAnswersIsAnErrorNotJudgeUnavailable(): void
+    {
+        $agentEvalJudgedRunService = $this->buildJudgeWith([self::CUT_OFF_PASS_ANSWER, '', '']);
+
+        $agentEvalJudgeVerdict = $this->judge($agentEvalJudgedRunService);
+
+        self::assertSame(AgentEvalJudgeVerdict::VERDICT_ERROR, $agentEvalJudgeVerdict->getVerdict());
+        self::assertFalse($agentEvalJudgeVerdict->isJudgeUnavailable(), 'the judge did answer once');
+        self::assertSame('judge call failed: judge-model: a verdict cut off by the output limit, then an answer without text twice', $agentEvalJudgeVerdict->getReasons());
+        self::assertCount(3, $agentEvalJudgedRunService->modelCalls);
     }
 
     public function testEveryJudgeCallIsBookedUnderTheJudgesUsageScopeWithTheFilledPrompt(): void

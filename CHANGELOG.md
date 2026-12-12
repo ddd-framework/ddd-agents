@@ -28,7 +28,9 @@
   `TOTAL_ONE_ROW`; `WINDOW` and `NEXT_PAGE` changed. Host step: none; a host test or evaluation case that pins the old
   line text updates it.
 - fix(eval): a judge that answers without text no longer ends the case as an ERROR row. The judge call is retried
-  once; a second answer without text (empty, or the load's `an answer without text`) is the verdict
+  once; only when both attempts answered without text (empty, or exactly the load's reason `an answer without text`,
+  `AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON`; a provider error appended to it, an HTTP error or an
+  unparseable answer on either attempt stays an ERROR naming both attempts) is it the verdict
   `JUDGE_UNAVAILABLE` (`AgentEvalJudgeVerdict::forEmptyJudgeAnswer()`, `isJudgeUnavailable()`), and the case row is not
   applicable with reason `judgeUnavailable` (`AgentEvalNotApplicableReason::REASON_JUDGE_UNAVAILABLE`): its own status
   `J/NA` on the run line, counted apart on the overall line of eval-tools and in the run report of eval-suite

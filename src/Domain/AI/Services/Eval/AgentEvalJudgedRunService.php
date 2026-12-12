@@ -938,13 +938,21 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         if ($agentEvalJudgeVerdict->isTruncated()) {
             $agentEvalJudgeVerdict->markAsEvaluationError($this->getTruncatedTwiceVerdictReasons());
         }
+        if ($agentEvalJudgeVerdict->isJudgeUnavailable()) {
+            // the first round answered with a cut-off verdict: not every attempt was empty — an evaluation error
+            return AgentEvalJudgeVerdict::forFailedJudgeCall(
+                AgentEvalHarnessModelCallFailedException::JUDGE_CALL_FAILED_PREFIX . $judgeModelName
+                . ': a verdict cut off by the output limit, then ' . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON . ' twice'
+            );
+        }
         return $agentEvalJudgeVerdict;
     }
 
     /**
      * The judge's verdict read from its answer; an unparseable answer, a failed call and an answer without text are
-     * asked once more, and a second one stays the unparseable FAIL, the failed-call ERROR or the JUDGE_UNAVAILABLE
-     * verdict ({@see AgentEvalJudgeVerdict::forEmptyJudgeAnswer()}).
+     * asked once more, and a second one stays the unparseable FAIL or the failed-call ERROR. JUDGE_UNAVAILABLE
+     * ({@see AgentEvalJudgeVerdict::forEmptyJudgeAnswer()}) only when BOTH attempts answered without text; an empty
+     * second answer after a failed or unparseable first one is the failed-call ERROR naming both attempts.
      *
      * @param AgentEvalScope $agentEvalScope
      * @param string $judgeModelName
@@ -953,11 +961,21 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      */
     protected function askJudgeWithOneRetryOnAnUnparseableAnswer(AgentEvalScope $agentEvalScope, string $judgeModelName, string $verdictPromptText): AgentEvalJudgeVerdict
     {
-        $agentEvalJudgeVerdict = $this->askJudgeOnce($agentEvalScope, $judgeModelName, $verdictPromptText);
-        if (!$agentEvalJudgeVerdict->isUnparseable() && !$agentEvalJudgeVerdict->isJudgeCallFailed() && !$agentEvalJudgeVerdict->isJudgeAnswerEmpty()) {
-            return $agentEvalJudgeVerdict;
+        $firstJudgeVerdict = $this->askJudgeOnce($agentEvalScope, $judgeModelName, $verdictPromptText);
+        if (!$firstJudgeVerdict->isUnparseable() && !$firstJudgeVerdict->isJudgeCallFailed() && !$firstJudgeVerdict->isJudgeAnswerEmpty()) {
+            return $firstJudgeVerdict;
         }
-        return $this->askJudgeOnce($agentEvalScope, $judgeModelName, $verdictPromptText);
+        $secondJudgeVerdict = $this->askJudgeOnce($agentEvalScope, $judgeModelName, $verdictPromptText);
+        if (!$secondJudgeVerdict->isJudgeAnswerEmpty()) {
+            return $secondJudgeVerdict;
+        }
+        $judgeCallPrefix = AgentEvalHarnessModelCallFailedException::JUDGE_CALL_FAILED_PREFIX . $judgeModelName . ': ';
+        if ($firstJudgeVerdict->isJudgeAnswerEmpty()) {
+            return AgentEvalJudgeVerdict::forEmptyJudgeAnswer($judgeCallPrefix . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON . ' on both attempts');
+        }
+        return AgentEvalJudgeVerdict::forFailedJudgeCall(
+            $judgeCallPrefix . 'first attempt: ' . $firstJudgeVerdict->getReasons() . '; second attempt: ' . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON
+        );
     }
 
     /**
@@ -980,7 +998,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         }
         if (trim($judgeOutput) === '') {
             return AgentEvalJudgeVerdict::forEmptyJudgeAnswer(
-                AgentEvalHarnessModelCallFailedException::JUDGE_CALL_FAILED_PREFIX . $judgeModelName . ': ' . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON_PREFIX
+                AgentEvalHarnessModelCallFailedException::JUDGE_CALL_FAILED_PREFIX . $judgeModelName . ': ' . AgentEvalHarnessModelCallFailedException::EMPTY_ANSWER_REASON
             );
         }
         return AgentEvalJudgeVerdict::fromJudgeOutput($judgeOutput);
