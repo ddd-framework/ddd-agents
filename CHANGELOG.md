@@ -3,8 +3,8 @@
 ## Unreleased
 
 - **feat: AI images for the agent** (skill `Agent.ImageGeneration`, package `agent.imageGeneration`,
-  `AgentImageGenerationMCPPackage`, right `useImageGeneration` — `AgentAccountRights::USE_IMAGE_GENERATION`, an
-  everyday right). Tools `generateImages` (1–4, optional `references`), `editImage` (the first picture is changed,
+  `AgentImageGenerationMCPPackage`, right `useImageGeneration` — `AgentAccountRights::USE_IMAGE_GENERATION`, a
+  paid right: `AgentAccountRights::PAID_RIGHTS`, by default superadmins only). Tools `generateImages` (1–4, optional `references`), `editImage` (the first picture is changed,
   further ones are put in or guide; optional `mask`), `enhanceImage` (a larger, cleaner copy; a redraw without an
   upscaler), `removeBackground` (a new PNG with alpha; a redraw on a generative model) and `listImageModels`. WRITE
   tools with new work on every repeat, 200 s in the turn (they write an `ImageGallery` widget), not parallel-safe.
@@ -28,7 +28,7 @@
   generation off, no provider configured, or no sink).
 - Host steps: bind `AISkill::AGENT_IMAGE_GENERATION => [AgentImageGenerationMCPPackage::class]` in a host's own
   `config/app/AI/skillPackages.php`; grant `useImageGeneration` in a host's own `config/app/AI/accountRights.php` or
-  rights object (the package's mapping gives it to every account); install a file sink (ddd-clouddrive ≥ the release
+  rights object (the package's mapping gives it to the superadmins only: grant further roles on purpose); install a file sink (ddd-clouddrive ≥ the release
   with `CloudDriveAgentFileSinkService`) and give conversations an agent space; set `folderName` in
   `config/app/AI/agentImageGeneration.php` when `AI images` does not fit; `AI_OPENAI_API_KEY` in the environment of the
   app and the workers. Evals that must not call the tools list them in `forbiddenTools`.

@@ -12,8 +12,8 @@ Contents
 - Not yet supported
 
 The skill `Agent.ImageGeneration` (`AISkill::AGENT_IMAGE_GENERATION`) binds `AgentImageGenerationMCPPackage`
-(package id `agent.imageGeneration`, right `AgentAccountRights::USE_IMAGE_GENERATION` = `useImageGeneration`, one of
-the `EVERYDAY_RIGHTS`). The providers, models, capability checks, gates and costs are ddd-ai's `AIImageGenerationService`
+(package id `agent.imageGeneration`, right `AgentAccountRights::USE_IMAGE_GENERATION` = `useImageGeneration`, the
+`PAID_RIGHTS`: every call costs money). The providers, models, capability checks, gates and costs are ddd-ai's `AIImageGenerationService`
 (`AI.imageGeneration`; skill `ddd-module-ai-specialist` › image generation). Every result is a NEW file in the own drive
 of the conversation's agent space, kept through the `AgentFileSink` port; an original is never overwritten.
 
@@ -104,7 +104,8 @@ quota, malware scan), wait up to `scanWaitSeconds`, record description and tags.
 
 - Bind the skill in `config/app/AI/skillPackages.php` (`AISkill::AGENT_IMAGE_GENERATION =>
   [AgentImageGenerationMCPPackage::class]`) when the host lists its skills itself.
-- Grant `useImageGeneration`: the package's role mapping gives it to every account; a host with its own
+- Grant `useImageGeneration`: the package's role mapping gives it to the superadmins only (every call costs money); grant it to
+  further roles on purpose; a host with its own
   `config/app/AI/accountRights.php` (which replaces the package's file whole) or its own rights object adds it there.
 - Install a file sink (ddd-clouddrive) and give the conversations an agent space; set the folder name if `AI images`
   does not fit; put `AI_OPENAI_API_KEY` into the environment of the app and the workers.

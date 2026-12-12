@@ -33,7 +33,7 @@ class AgentRoleMappedAccountRightsTest extends UnitTestCase
         $shippedMapping = require dirname(__DIR__, 6) . '/config/app/AI/accountRights.php';
         $customerRights = AgentRoleMappedAccountRights::forRoleNames([Role::LOGIN, Role::ADMIN], $shippedMapping);
 
-        self::assertSame(AgentAccountRights::OPERATOR_RIGHTS, $customerRights->getMissingRightNames(AgentAccountRights::RIGHTS));
+        self::assertSame([...AgentAccountRights::OPERATOR_RIGHTS, ...AgentAccountRights::PAID_RIGHTS], $customerRights->getMissingRightNames(AgentAccountRights::RIGHTS));
         self::assertSame(AgentAccountRights::PLATFORM_RIGHTS_OF_OTHER_PACKAGES, $customerRights->getMissingRightNames(AgentAccountRights::PLATFORM_RIGHTS_OF_OTHER_PACKAGES));
         self::assertSame([], AgentRoleMappedAccountRights::forRoleNames([Role::SUPERADMIN], $shippedMapping)->getMissingRightNames(AgentAccountRights::RIGHTS));
     }

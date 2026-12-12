@@ -51,11 +51,17 @@ class AgentAccountRights
     public const array OPERATOR_RIGHTS = [self::OPERATE_PLATFORM];
 
     /** @var string[] The rights of this package's everyday tools: every account that may talk to the agent */
-    public const array EVERYDAY_RIGHTS = [self::SCHEDULE_AGENT_TASKS, self::USE_AGENT_MEMORY, self::USE_AGENT_GOALS, self::USE_WEB, self::USE_UI, self::USE_IMAGE_GENERATION];
+    public const array EVERYDAY_RIGHTS = [self::SCHEDULE_AGENT_TASKS, self::USE_AGENT_MEMORY, self::USE_AGENT_GOALS, self::USE_WEB, self::USE_UI];
 
     /** @var string[] Rights other packages declare that the default mapping gives to the platform operators */
     public const array PLATFORM_RIGHTS_OF_OTHER_PACKAGES = [self::MANAGE_TEXTS, self::USE_SANDBOX, self::USE_BROWSER];
 
+    /**
+     * @var string[] The rights of this package's tools whose every call costs money at a provider (image generation):
+     *     the default mapping gives them to the superadmins; a host grants them to further roles on purpose
+     */
+    public const array PAID_RIGHTS = [self::USE_IMAGE_GENERATION];
+
     /** @var string[] Every right of this package's tools */
-    public const array RIGHTS = [...self::OPERATOR_RIGHTS, ...self::EVERYDAY_RIGHTS];
+    public const array RIGHTS = [...self::OPERATOR_RIGHTS, ...self::EVERYDAY_RIGHTS, ...self::PAID_RIGHTS];
 }
