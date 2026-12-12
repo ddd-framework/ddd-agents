@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\Base\Entities\ValueObject;
@@ -57,6 +58,12 @@ class AIConversationTurnBudget extends ValueObject
      */
     public const float PLANNED_TURN_DEFAULT_COST_CAP_USD = 2.00;
 
+    /** The steps of a working turn when the setting names none ({@see AgentLimitSettings::WORKING_TURN_MAX_STEPS}) */
+    public const int WORKING_TURN_DEFAULT_MAX_STEPS = 80;
+
+    /** The cost brake of a working turn when the setting names none ({@see AgentLimitSettings::WORKING_TURN_MAX_COST_USD}) */
+    public const float WORKING_TURN_DEFAULT_MAX_COST_USD = 4.00;
+
     /** The effective step budget of the whole owner turn, across all of its chunked worker invocations. */
     public int $totalMaxSteps = self::MAX_STEPS;
 
@@ -104,16 +111,43 @@ class AIConversationTurnBudget extends ValueObject
                 }
                 $turnBudget->totalMaxSteps = max(self::MAX_STEPS, $cappedToolFloor, $plannedSteps);
             }
+            // a WORKING turn (a plan, or sub-agents it started): the cost brake stops it, not a count of cheap steps
+            // a purpose that sets its own step budget (steps per item, a ceiling) keeps it
+            $purposeSetsItsStepBudget = $aIConversationPurpose?->stepsPerPlanItem !== null || $purposeStepsCeiling !== null;
+            if (!$purposeSetsItsStepBudget && self::isWorkingTurn($taskPlanTouchedInCurrentTurn, $subAgentsFloor, $conversation, $purposeWorksAutonomously)) {
+                $workingTurnSteps = min(RunSettings::getMaxStepsPerTurnCeiling(), $purposeStepsCeiling ?? PHP_INT_MAX, self::getWorkingTurnMaxSteps());
+                $turnBudget->totalMaxSteps = max($turnBudget->totalMaxSteps, $workingTurnSteps);
+            }
         }
 
         if ($runSettings?->maxTurnCostUsd !== null) {
             $turnBudget->maxTurnCostUsd = $runSettings->maxTurnCostUsd;
         } elseif ($aIConversationPurpose?->maxTurnCostUsd !== null) {
             $turnBudget->maxTurnCostUsd = $aIConversationPurpose->maxTurnCostUsd;
+        } elseif ($runSettings?->maxStepsPerTurn === null && self::isWorkingTurn($taskPlanTouchedInCurrentTurn, $subAgentsFloor, $conversation, $purposeWorksAutonomously)) {
+            $turnBudget->maxTurnCostUsd = self::getWorkingTurnMaxCostUsd();
         } elseif ($runSettings?->maxStepsPerTurn !== null || $taskPlanTouchedInCurrentTurn || $toolDeclaredFloor !== null) {
             $turnBudget->maxTurnCostUsd = self::PLANNED_TURN_DEFAULT_COST_CAP_USD;
         }
         return $turnBudget;
+    }
+
+    /** A working turn: a task plan in the current turn (or the open plan of an autonomous work signal), or sub-agents it started */
+    public static function isWorkingTurn(bool $taskPlanTouchedInCurrentTurn, ?int $subAgentsFloor, AIConversation $conversation, bool $purposeWorksAutonomously): bool
+    {
+        return $taskPlanTouchedInCurrentTurn || $subAgentsFloor !== null || self::workSignalTurnCarriesAnOpenPlan($conversation, $purposeWorksAutonomously);
+    }
+
+    /** The steps of a working turn: the setting `AI.contextRetention.workingTurnMaxSteps`, else {@see WORKING_TURN_DEFAULT_MAX_STEPS} */
+    public static function getWorkingTurnMaxSteps(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::WORKING_TURN_MAX_STEPS, self::WORKING_TURN_DEFAULT_MAX_STEPS, self::MAX_STEPS);
+    }
+
+    /** The cost brake of a working turn: the setting `AI.contextRetention.workingTurnMaxCostUsd`, else {@see WORKING_TURN_DEFAULT_MAX_COST_USD} */
+    public static function getWorkingTurnMaxCostUsd(): float
+    {
+        return AgentLimitSettings::readFloat(AgentLimitSettings::WORKING_TURN_MAX_COST_USD, self::WORKING_TURN_DEFAULT_MAX_COST_USD, 0.01);
     }
 
     /**

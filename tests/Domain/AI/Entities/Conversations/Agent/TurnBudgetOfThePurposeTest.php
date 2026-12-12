@@ -26,8 +26,9 @@ class TurnBudgetOfThePurposeTest extends TestCase
     {
         $turnBudget = AIConversationTurnBudget::buildForConversation($this->buildPlannedConversation(4), false, null, new AIConversationPurpose());
 
-        self::assertSame(AIConversationTurnBudget::PLANNED_TURN_BASE_STEPS + 3 * 4, $turnBudget->totalMaxSteps);
-        self::assertSame(AIConversationTurnBudget::PLANNED_TURN_DEFAULT_COST_CAP_USD, $turnBudget->maxTurnCostUsd);
+        // a working turn: the working-turn steps (more than 6 + 3 × 4) and its cost brake
+        self::assertSame(AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_STEPS, $turnBudget->totalMaxSteps);
+        self::assertSame(AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_COST_USD, $turnBudget->maxTurnCostUsd);
     }
 
     public function testThePurposesStepsPerItemAndCostCapApply(): void
@@ -57,11 +58,11 @@ class TurnBudgetOfThePurposeTest extends TestCase
         $turnBudget = AIConversationTurnBudget::buildForConversation($this->buildPlannedConversation(40), false, null, null);
 
         self::assertSame(AIConversationTurnBudget::PLANNED_TURN_BASE_STEPS + 3 * 40, $turnBudget->totalMaxSteps, '126: no ceiling');
-        self::assertSame(AIConversationTurnBudget::PLANNED_TURN_DEFAULT_COST_CAP_USD, $turnBudget->maxTurnCostUsd);
+        self::assertSame(AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_COST_USD, $turnBudget->maxTurnCostUsd);
         self::assertSame(
-            AIConversationTurnBudget::PLANNED_TURN_MAX_STEPS_CEILING,
+            AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_STEPS,
             AIConversationTurnBudget::buildForConversation($this->buildPlannedConversation(0), false, 500, null)->totalMaxSteps,
-            'a declared floor stays capped'
+            'a declared floor stays capped at 60; the working turn gets its own steps'
         );
     }
 
@@ -98,5 +99,18 @@ class TurnBudgetOfThePurposeTest extends TestCase
         $conversation->agentWorkingState = new AgentWorkingState();
         $conversation->agentWorkingState->taskPlan = $taskPlan;
         return $conversation;
+    }
+
+    public function testTheWorkingTurnBudgetIsAHostSetting(): void
+    {
+        \DDD\Infrastructure\Libs\Config::overrideSettingForTest(\DDD\Domain\AI\Libs\Settings\AgentLimitSettings::WORKING_TURN_MAX_STEPS, 40);
+        \DDD\Infrastructure\Libs\Config::overrideSettingForTest(\DDD\Domain\AI\Libs\Settings\AgentLimitSettings::WORKING_TURN_MAX_COST_USD, 1.5);
+        try {
+            $turnBudget = AIConversationTurnBudget::buildForConversation($this->buildPlannedConversation(2), false, null, null);
+            self::assertSame(40, $turnBudget->totalMaxSteps);
+            self::assertSame(1.5, $turnBudget->maxTurnCostUsd);
+        } finally {
+            \DDD\Infrastructure\Libs\Config::resetSettingOverridesForTest();
+        }
     }
 }

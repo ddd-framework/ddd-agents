@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- feat(loop): **a working turn is braked by cost, not by a count of cheap steps.** A turn with a task plan or with
+  sub-agents it started gets at least 80 steps (`AI.contextRetention.workingTurnMaxSteps`, under the ceiling of 120;
+  a purpose that sets its own step budget keeps it) and a cost brake of $4.00 (`workingTurnMaxCostUsd`, its
+  sub-agents' spend included) instead of 6 + 3 per item and $2.00 (planned) or no cap (sub-agents). A 30-picture job
+  ended at its step limit with the deliverable unshown. Host steps: none; a host changes the keys in its own
+  `config/app/AI/contextRetention.php`.
+
 - feat(history): **the chips of the history count what their lists show.** The conversations list
   (`listAllConversations`) lists ROOT conversations unless `includeDelegatedConversations=true` (a sub-agent's
   conversation is part of its root's tree), answers `totalCount` (the filter's rows before `top` / `skip`, the request's

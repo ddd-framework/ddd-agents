@@ -133,6 +133,15 @@ class AgentLimitSettings
     /** @var string The ceiling of the steps of one turn, over every purpose, delegation and run setting (default 120) */
     public const string MAX_STEPS_PER_TURN_CEILING = 'AI.contextRetention.maxStepsPerTurnCeiling';
 
+    /**
+     * @var string The steps of a WORKING turn — a task plan in the turn, or sub-agents it started (default 80, at most
+     *      the ceiling {@see MAX_STEPS_PER_TURN_CEILING}): its cost brake stops it, not a count of cheap cached steps
+     */
+    public const string WORKING_TURN_MAX_STEPS = 'AI.contextRetention.workingTurnMaxSteps';
+
+    /** @var string The cost brake of a working turn without its own cap, in USD, its sub-agents' spend included (default 4.00) */
+    public const string WORKING_TURN_MAX_COST_USD = 'AI.contextRetention.workingTurnMaxCostUsd';
+
     /** @var int The most filters a screen call takes whatever the setting says: what the web client applies */
     public const int MAX_SCREEN_FILTERS_CEILING = 20;
 
@@ -148,6 +157,16 @@ class AgentLimitSettings
             : $default;
         $limit = max($minimum, $limit);
         return $maximum !== null ? min($maximum, $limit) : $limit;
+    }
+
+    /** The number setting at `$settingPath`, else `$default`; at least `$minimum` (a value of the wrong type counts as not set) */
+    public static function readFloat(string $settingPath, float $default, float $minimum = 0.0): float
+    {
+        $settingValue = static::readSettingValue($settingPath);
+        $number = is_int($settingValue) || is_float($settingValue) || (is_string($settingValue) && is_numeric(trim($settingValue)))
+            ? (float)$settingValue
+            : $default;
+        return max($minimum, $number);
     }
 
     /** The boolean setting at `$settingPath`, else `$default` */

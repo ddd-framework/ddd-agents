@@ -101,11 +101,12 @@ class DelegationFollowUpPollingAndBudgetTest extends UnitTestCase
 
         $turnBudget = AIConversationTurnBudget::buildForConversation($conversation, false);
         self::assertSame(10, $conversation->messages->buildCurrentTurn()->countSubAgentsStarted());
-        self::assertSame(AIConversationTurnBudget::PLANNED_TURN_BASE_STEPS + 10 * AIConversationTurnBudget::PLANNED_TURN_STEPS_PER_ITEM, $turnBudget->totalMaxSteps);
-        self::assertNull($turnBudget->maxTurnCostUsd, 'the sub-agents\' own spend would meet the planned turn\'s cost cap');
+        // a working turn: its steps and its cost brake (high enough for the sub-agents' own spend)
+        self::assertSame(AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_STEPS, $turnBudget->totalMaxSteps);
+        self::assertSame(AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_COST_USD, $turnBudget->maxTurnCostUsd);
     }
 
-    public function testManySubAgentsAreCappedByTheCeiling(): void
+    public function testManySubAgentsGetTheWorkingTurnSteps(): void
     {
         $rows = [$this->ownerText('Draw 30 cards.', 0)];
         for ($itemNumber = 0; $itemNumber < 30; $itemNumber++) {
@@ -113,7 +114,9 @@ class DelegationFollowUpPollingAndBudgetTest extends UnitTestCase
         }
         $conversation = new AIConversation();
         $conversation->messages = $this->messages(...$rows);
-        self::assertSame(AIConversationTurnBudget::PLANNED_TURN_MAX_STEPS_CEILING, AIConversationTurnBudget::buildForConversation($conversation, false)->totalMaxSteps);
+        // the sub-agents' floor (6 + 3 × 30) stays capped at 60; the working turn gets its 80 steps
+        self::assertSame(60, min(AIConversationTurnBudget::PLANNED_TURN_MAX_STEPS_CEILING, AIConversationTurnBudget::findSubAgentsStepFloorOfCurrentTurn($conversation)));
+        self::assertSame(AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_STEPS, AIConversationTurnBudget::buildForConversation($conversation, false)->totalMaxSteps);
     }
 
     protected function delegateCall(int $index): AIConversationMessage

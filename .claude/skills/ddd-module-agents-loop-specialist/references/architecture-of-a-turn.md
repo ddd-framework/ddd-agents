@@ -197,9 +197,16 @@ then marks the waiting resuming ends of background work read (sub-agent run ends
   `AIConversationAgentService::findTurnMinimumStepsOfLoadedSkills()`) raise it, capped at
   `PLANNED_TURN_MAX_STEPS_CEILING` (or the purpose's ceiling). So do the sub-agents the turn started, whatever the model
   planned (`AIConversationTurnBudget::findSubAgentsStepFloorOfCurrentTurn()`: `PLANNED_TURN_BASE_STEPS` + the steps per
-  plan item × `AIConversationTurnMessages::countSubAgentsStarted()`, the completed `delegate` rows of the turn); this
-  floor brings no cost cap (the sub-agents' own spend, one image each, would meet it).
-- Cost: an explicit `maxTurnCostUsd` wins, then the purpose's `maxTurnCostUsd` (every turn of it). Otherwise `PLANNED_TURN_DEFAULT_COST_CAP_USD` applies when
+  plan item × `AIConversationTurnMessages::countSubAgentsStarted()`, the completed `delegate` rows of the turn).
+  A WORKING turn (`AIConversationTurnBudget::isWorkingTurn()`: the plan touched in this turn, the open plan of an
+  autonomous work signal, or sub-agents it started) gets at least `AIConversationTurnBudget::getWorkingTurnMaxSteps()`
+  (setting `AgentLimitSettings::WORKING_TURN_MAX_STEPS`, default `AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_STEPS` 80, under the ceiling)
+  unless its purpose sets its own step budget (`stepsPerPlanItem` or a ceiling): cheap cached steps of a long job are no
+  reason to stop it — its cost brake is.
+- Cost: an explicit `maxTurnCostUsd` wins, then the purpose's `maxTurnCostUsd` (every turn of it). A working turn without
+  `maxStepsPerTurn` gets `AIConversationTurnBudget::getWorkingTurnMaxCostUsd()` (setting
+  `AgentLimitSettings::WORKING_TURN_MAX_COST_USD`, default `AIConversationTurnBudget::WORKING_TURN_DEFAULT_MAX_COST_USD` 4.00, read with
+  `AgentLimitSettings::readFloat()`; the sub-agents' spend counts into it). Otherwise `PLANNED_TURN_DEFAULT_COST_CAP_USD` applies when
   `maxStepsPerTurn` is set, the plan was touched in this turn or a tool or a loaded skill declared a step floor. Any other turn — an
   autonomous work-signal turn on an untouched plan included — has no cost cap.
 - `deriveInvocationStepLimit()`: a worker invocation runs at most `MAX_STEPS` steps; a sync path runs the remainder.

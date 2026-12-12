@@ -33,6 +33,10 @@ declare(strict_types=1);
  * identical read is refused with the last failure (`AIConversationToolCallHistory::getMaxIdenticalFailedReads()`).
  * `maxStepsPerTurnCeiling` (default 120): the ceiling of the steps of one turn over every run setting, purpose and
  * delegation (`RunSettings::getMaxStepsPerTurnCeiling()`).
+ * `workingTurnMaxSteps` (default 80) and `workingTurnMaxCostUsd` (default 4.00): a WORKING turn — a task plan in the
+ * turn or sub-agents it started — gets at least these steps (under the ceiling and a purpose's own ceiling) and, without
+ * a cap of its own, this cost brake, its sub-agents' spend included: cheap cached steps of a long job are no reason to
+ * stop it, its cost is (`AIConversationTurnBudget::buildForConversation()`).
  */
 return [
     'unloadGranularity' => 'skill',
@@ -52,4 +56,6 @@ return [
     'dropColdSkillsAtCompactionRebase' => true,
     'maxIdenticalFailedReads' => 2,
     'maxStepsPerTurnCeiling' => 120,
+    'workingTurnMaxSteps' => 80,
+    'workingTurnMaxCostUsd' => 4.00,
 ];
