@@ -30,6 +30,7 @@ use DDD\Domain\AI\Services\Conversations\AgentConversationRecallService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
+use DDD\Domain\Base\Entities\QueryOptions\ExpandDefinitions;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Common\Entities\Roles\Role;
@@ -41,10 +42,12 @@ use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationsGetRequestDto;
 use DDD\Tests\Agents\Domain\AI\Services\Rights\AgentAccountRightsServiceWithoutReadersOfAllRowsDouble;
 use DDD\Tests\Agents\Support\DatabaseTestCase;
 use DDD\Tests\Agents\Support\PackageTestDatabaseSchema;
 use DDD\Tests\Agents\Support\PackageTestEnvironment;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * The anchored spaces against the database, on both engines: two internal admins (members of the shared audience,
@@ -92,6 +95,13 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
     {
         Config::resetSettingOverridesForTest();
         AgentSpaceAnchorsService::forgetAnchorCaches();
+        $this->forgetExpandDefinitions();
+    }
+
+    /** The expand definitions are kept per class and process; a test that switches `expandOnParentElements` reads them anew. */
+    protected function forgetExpandDefinitions(): void
+    {
+        (fn () => static::$expandDefinitionsForClass = [])->bindTo(null, ExpandDefinitions::class)();
     }
 
     public function testSwitchedOffWithoutTheTableNothingIsAnchoredAndAStartRunsAtAccountLevel(): void
@@ -242,6 +252,44 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
         $expectedCounts = [(string)$sharedAgentSpaceId => [AgentSpaceAnchor::KIND_SHARED, 2], (string)$secondPersonalAgentSpaceId => [AgentSpaceAnchor::KIND_PERSONAL, 1], 'account' => [null, 1]];
         ksort($expectedCounts);
         self::assertSame($expectedCounts, $countsByAgentSpaceId, 'one grouped query under the read rights');
+    }
+
+    public function testTheConversationsListExpandsEachRowsSpaceWithItsChoice(): void
+    {
+        [$sharedAgentSpaceId, $firstPersonalAgentSpaceId] = $this->createAnchoredSpaces();
+        $this->insertConversationWithMessage(426, self::SECOND_ADMIN_ACCOUNT_ID, $sharedAgentSpaceId);
+        $this->insertConversationWithMessage(427, self::FIRST_ADMIN_ACCOUNT_ID, $firstPersonalAgentSpaceId);
+        $this->insertConversationWithMessage(428, self::FIRST_ADMIN_ACCOUNT_ID, null);
+        $this->authenticateAsAccount(self::FIRST_ADMIN_ACCOUNT_ID);
+        // the space is the conversation's parent: a request expands it only where the application allows the expand
+        // of parent relations (the framework's default refuses it with 400)
+        Config::overrideSettingForTest('Base.QueryOptions.expandOnParentElements', true);
+        $this->forgetExpandDefinitions();
+
+        $requestDto = new AIConversationsGetRequestDto();
+        $requestDto->setPropertiesFromRequest(Request::create('/listAllConversations', 'GET', ['expand' => 'agentSpace(expand=agentSpaceChoice)']));
+        $responseDto = (new SharedConversationWritesFixtureController())->listAllConversations($requestDto, $this->getAIConversationsService());
+
+        $agentSpacesByConversationId = [];
+        foreach (json_decode((string)$responseDto->getContent(), true, 512, JSON_THROW_ON_ERROR)['aiConversations']['elements'] as $wireConversation) {
+            $agentSpacesByConversationId[(int)$wireConversation['id']] = $wireConversation['agentSpace'] ?? null;
+        }
+        ksort($agentSpacesByConversationId);
+        self::assertSame([426, 427, 428], array_keys($agentSpacesByConversationId), 'the colleague\'s shared, the own personal and the account-level conversation');
+        self::assertNull($agentSpacesByConversationId[428], 'account level has no space');
+
+        $sharedAgentSpaceChoice = $agentSpacesByConversationId[426]['agentSpaceChoice'] ?? null;
+        self::assertIsArray($sharedAgentSpaceChoice, 'the nested expand loads the choice of the shared space');
+        self::assertSame(AgentSpaceKey::forShared($this->agentSpaceAnchorsService->getSharedAudienceKey())->toString(), $sharedAgentSpaceChoice['agentSpaceKey']);
+        self::assertSame(AgentSpaceAnchor::KIND_SHARED, $sharedAgentSpaceChoice['kind']);
+        self::assertSame($this->agentSpaceAnchorsService->getConfiguration()->getSharedSpaceName(), $sharedAgentSpaceChoice['label']);
+        self::assertSame($this->agentSpaceAnchorsService->getConfiguration()->getSharedSpaceIcon(), $sharedAgentSpaceChoice['icon'] ?? null);
+
+        $personalAgentSpaceChoice = $agentSpacesByConversationId[427]['agentSpaceChoice'] ?? null;
+        self::assertIsArray($personalAgentSpaceChoice, 'and of the personal space');
+        self::assertSame(AgentSpaceAnchor::KIND_PERSONAL, $personalAgentSpaceChoice['kind']);
+        self::assertSame($this->agentSpaceAnchorsService->getConfiguration()->getPersonalSpaceName(), $personalAgentSpaceChoice['label']);
+        self::assertSame($this->agentSpaceAnchorsService->getConfiguration()->getPersonalSpaceIcon(), $personalAgentSpaceChoice['icon'] ?? null);
     }
 
     public function testARevocationBetweenAdmissionAndExecutionRefusesTheTurnTheDriveAndTheToolBody(): void

@@ -77,7 +77,10 @@ the table check are cached, keyed by the database scope (60 s; a missing table i
   (`SHARED`, `PERSONAL`; `RECORD` reserved), the reserved `recordKind`, and `includeCountsByAgentSpace`
   (`countsByAgentSpace`: one grouped query under the read rights). Each row's space:
   `expand=agentSpace(expand=agentSpaceChoice)` (`AgentSpace::$agentSpaceChoice`, loaded by
-  `AgentSpace::loadAgentSpaceChoice()`). Service side: `AIConversationsService::findAllVisibleToCustomerInAgentSpaces()`
+  `AgentSpace::loadAgentSpaceChoice()` when the route expands its list; also on `…/listConversationsOfSubject`).
+  The space is the conversation's parent relation: the host allows the expand of parent relations
+  (`Base.QueryOptions.expandOnParentElements` `true`), else the framework answers 400 for `agentSpace`.
+  Service side: `AIConversationsService::findAllVisibleToCustomerInAgentSpaces()`
   with an `AgentSpaceConversationsFilter` (`agentSpaceId`, `kind`, reserved `recordKind`; empty = the whole history)
   and `AIConversationsService::countVisibleToCustomerByAgentSpace()` (`AgentSpaceConversationCounts` of
   `AgentSpaceConversationCount`: `agentSpaceId` — null for account level —, `agentSpaceKey`, `kind`, `count`).

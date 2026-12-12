@@ -97,6 +97,9 @@ trait AgentConversationReadsTrait
         $this->hideAgentForensicsUnlessImpersonating();
         $responseDto = new AIConversationsGetResponseDto();
         $responseDto->aiConversations = $aiConversationsService->findAllVisibleToCustomerInAgentSpaces($this->buildAgentSpaceConversationsFilterOfRequest($requestDto));
+        // the query fetch-joins the relations a database load serves; a relation loaded by a method or another
+        // repository (e.g. `expand=agentSpace(expand=agentSpaceChoice)`) is loaded only here
+        $responseDto->aiConversations->expand();
         if ($requestDto->includeCountsByAgentSpace) {
             $responseDto->countsByAgentSpace = $aiConversationsService->countVisibleToCustomerByAgentSpace();
         }

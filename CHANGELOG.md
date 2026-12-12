@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- fix: `GET …/listAllConversations` and `GET …/listConversationsOfSubject` expand their list
+  (`AIConversations::expand()`), so a relation that no database join serves is loaded too:
+  `expand=agentSpace(expand=agentSpaceChoice)` returns each row's space WITH its `agentSpaceChoice` (key, kind, label,
+  icon, group); before, the space came from the join and its choice was never loaded. The space is the conversation's
+  parent relation: the expand needs `Base.QueryOptions.expandOnParentElements` `true` in the host (else the framework
+  answers 400 for `agentSpace`). No host change beyond the update.
+
 ## 2.8.1
 
 - fix(security): a security fix of this patch release, no code API removed and no host change required (the commit is
