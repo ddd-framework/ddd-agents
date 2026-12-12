@@ -447,7 +447,7 @@ setAgentsEnvironment({ ...environment, phoneLayout: {} });
 The agent's input always open at the bottom of every page (web README › "The agent composer bar"). One mount in the
 host's shell, outside the page, so a draft survives navigation. Built on `ConversationMessageInput` (`compact`,
 `collapsed`, `onCollapsedPillWidthChange`); the voice start button comes in as `voiceStartButton`, so `/chat` keeps
-importing nothing from `/voice`.
+importing nothing from `/voice`. Host steps: web README › "Host adoption of the composer bar".
 
 - **Geometry.** Wide windows: bottom centre of the content area after `--ddd-content-inset-left`, mascot left outside
   the pill. Phone (`phoneMaxWidthPx`, default 767, a media query of its own, not `AgentsEnvironment.phoneLayout`): a band

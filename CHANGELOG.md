@@ -26,6 +26,8 @@
 - feat(web): every package composer marks its editable text with `data-agents-composer-input`;
   `focusAgentsComposerInput(scope)` focuses one now or once it mounts, `isAgentComposerBarShortcut` /
   `agentComposerBarShortcutLabel` are the ⌘J / Ctrl+J helpers.
+- Host steps for the composer bar: web README › "Host adoption of the composer bar" (mount, mascot, options, the
+  shell contract, roles; re-run the text export for "Open the conversation" without a context). No peer range changes.
 
 ## 2.4.0
 

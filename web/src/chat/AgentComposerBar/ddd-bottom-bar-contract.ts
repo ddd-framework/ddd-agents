@@ -24,7 +24,7 @@ export const DDD_BOTTOM_BAR_MENU_WIDTH_PROPERTY = "--ddd-bottom-bar-menu-width";
 export const DDD_CONTENT_INSET_LEFT_PROPERTY = "--ddd-content-inset-left";
 /** The height the on-screen keyboard covers at the bottom of the layout window, in px. */
 export const DDD_KEYBOARD_INSET_PROPERTY = "--ddd-keyboard-inset";
-/** How far a bar the shell pins to the bottom edge (an action bar) lifts the bottom row, in px. */
+/** How far a bar the host pins to the bottom edge (an action bar) lifts the bottom row, in px; set by the host, read by the shell and the composer. */
 export const DDD_BOTTOM_BAR_LIFT_PROPERTY = "--ddd-bottom-bar-lift";
 
 /**

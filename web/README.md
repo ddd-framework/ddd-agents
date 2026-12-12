@@ -1519,7 +1519,7 @@ import { AgentVoiceChatStartButton } from "@mgamadeus/ddd-agents/voice";
 - **Phone** (window ≤ `phoneMaxWidthPx`, default `AGENTS_PHONE_MAX_WIDTH_PX`, 767; independent of
   `AgentsEnvironment.phoneLayout`): the band spans the window, the mascot 12 px from the left, bottom
   `calc(4px + env(safe-area-inset-bottom) + var(--ddd-bottom-bar-lift, 0px))` with 8 px padding below, so it rests as a
-48 px input pill exactly on the line of a shell's 48 px menu button (12 px from the bottom). With a
+  48 px input pill exactly on the line of a shell's 48 px menu button (12 px from the bottom). With a
   shell's bottom bar (`body[data-ddd-bottom-bar]`) it ends before the menu button
   (`padding-right: calc(20px + var(--ddd-bottom-bar-menu-width, 0px))`), on its line. With the focus it grows, takes the
   whole row and stands above the keyboard (`+ var(--ddd-keyboard-inset)`, else the bar's own measure). Without a shell
@@ -1584,7 +1584,7 @@ pinned by a spec; renaming one is a breaking change on both sides.
 | `--ddd-bottom-bar-menu-width` | `DDD_BOTTOM_BAR_MENU_WIDTH_PROPERTY` | the shell | the menu button's width, px |
 | `--ddd-content-inset-left` | `DDD_CONTENT_INSET_LEFT_PROPERTY` | the shell | where the content area starts on a wide window (side menu or rail) |
 | `--ddd-keyboard-inset` | `DDD_KEYBOARD_INSET_PROPERTY` | the shell | the on-screen keyboard's height, px |
-| `--ddd-bottom-bar-lift` | `DDD_BOTTOM_BAR_LIFT_PROPERTY` | the shell | how far a bar pinned to the bottom edge lifts the row, px |
+| `--ddd-bottom-bar-lift` | `DDD_BOTTOM_BAR_LIFT_PROPERTY` | the host (the shell only reads it) | how far a bar the host pins to the bottom edge lifts the row, px; read with a `0px` fallback |
 | `body.agent-modal-open` | `AGENT_MODAL_OPEN_CLASS_NAME` | the host's agent window | both hide |
 | `ddd-bottom-bar-composer-focus` on `document`, `detail.focused` | `DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT` (`DddBottomBarComposerFocusDetail`) | the composer, on every focus change | a shell that keeps the attribute from its own state follows it (so an open keyboard reads `composer`, not `other`) |
 | `--ddd-composer-band-height` | `DDD_COMPOSER_BAND_HEIGHT_PROPERTY` | the composer | the window's bottom its band takes, px: the band's height with its offset from the bottom edge (the face alone in the face form), `0px` while it is hidden (`isHidden`, `other`, `agent-modal-open`, a page bar's `hidden`); kept while the phone band rides on the keyboard; removed on unmount. The shell pads its content by it, so the last row stays above the band |
@@ -1593,8 +1593,29 @@ pinned by a spec; renaming one is a breaking change on both sides.
 On every focus change the composer first dispatches the event, then sets the attribute to `composer` (focus) or back to
 `rest` (blur), only while the attribute is present and never over `other` (`markDddBottomBarComposerFocus`,
 `readDddBottomBarState`); unmounted with the focus it reports the blur. `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES` lists the
-four properties the shell writes; the package check lets the stylesheet read exactly these, `--layer-chrome` and
+four properties the composer reads (three written by the shell, the lift by the host); the package check lets the stylesheet read exactly these, `--layer-chrome` and
 `--ddd-composer-band-height` besides `--agents-*`, every read with a fallback.
+
+### Host adoption of the composer bar
+
+What a host sets to put the composer bar on every page (no new peer and no changed peer range; `lucide-react` and the
+other peers as in 2.4):
+
+1. **Mount** `AgentComposerBar` once in the shell, outside the page content, where the host's agents environment
+   reaches it (its texts; the conversation client only when the bar starts conversations itself).
+2. **Mascot and texts:** `mascot` (the host's own figure; a function of `AgentComposerBarState` for its poses),
+   `mascotLabel`, `placeholder` (a text key), `firstVisitHint` with the host's own text and storage key.
+3. **Sending and opening:** `onSubmit` to open the host's chat with the text (or `agentSpaceKey` and
+   `onConversationStarted` to let the bar start the conversation), `onOpenConversation` for a click on the mascot,
+   `isHidden` on the host's chat route or while its agent window is open, `isBusy`, `countBadge`, `voiceStartButton`,
+   `keyboardShortcut` with `onKeyboardShortcutWithoutInput`.
+4. **Shell:** a shell with a phone bottom bar (e.g. `@mgamadeus/ddd-admin-ui` 0.17.0 or later with `bottomBar`) needs
+   nothing more: the contract above does the rest. The host's agent window sets `agent-modal-open` on `<body>` while
+   open; a page with its own bottom bar marks it (`data-agents-page-bottom-bar`) or calls
+   `useAgentComposerBarPageBottomBar`.
+5. **Look:** the roles `--agents-composer-bar-*` in the host's theme (pill, glow, face sizes, layer).
+6. **Texts:** re-run the text export; the mascot's default name "Open the conversation" is now also used without a
+   context.
 
 ## Stylesheet and theme
 
