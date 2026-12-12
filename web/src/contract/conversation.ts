@@ -458,12 +458,65 @@ export interface ConversationSignal {
   source?: string;
 }
 
+/**
+ * generic — a history kind of the conversations list and the search (`agentSpaceKind`): `SHARED` the shared spaces of
+ * the viewer's audiences (every member's conversations), `PERSONAL` the viewer's own conversations in its personal
+ * space and without a space (the old conversations from before the spaces), `ALL` both. Without anchored spaces enabled
+ * on the server a kind finds nothing: such a host filters by the space key.
+ */
+export type ConversationHistoryKind = "ALL" | "SHARED" | "PERSONAL";
+
+/** generic — the counts of the history chips (`countsByAgentSpaceKind`): each is the `totalCount` of the list of its kind. */
+export interface ConversationHistoryKindCounts {
+  /** generic */
+  shared: number;
+  /** generic */
+  personal: number;
+  /** generic — `shared` and `personal` together (they never overlap) */
+  all: number;
+}
+
+/** generic — how many root conversations of the history work in one space (`countsByAgentSpace`). */
+export interface ConversationAgentSpaceCount {
+  /** generic — the space; null = the conversations without a space (the viewer's own) */
+  agentSpaceId: number | null;
+  /** generic — the key of an anchored space; null otherwise */
+  agentSpaceKey: string | null;
+  /** generic — the kind of an anchored space */
+  kind: AgentSpaceKind | null;
+  /** generic */
+  count: number;
+}
+
 /** How a list read pages and which conversations it includes. */
 export interface ConversationListQueryOptions {
   /** generic — include conversations that have no summary (title) yet, e.g. a just-started one */
   includeUnsummarized?: boolean;
   /** generic — the host application's history reads the newest 50 */
   paging?: { top?: number; skip?: number };
+  /** generic — only the conversations of this history kind (with the space key, of that space too) */
+  agentSpaceKind?: ConversationHistoryKind;
+  /** generic — also the sub-agents' (delegated) conversations; default root conversations only */
+  includeDelegatedConversations?: boolean;
+  /** generic — the page also answers the counts per space (`countsByAgentSpace`) */
+  includeCountsByAgentSpace?: boolean;
+  /** generic — the page also answers the counts of the history chips (`countsByAgentSpaceKind`) */
+  includeCountsByAgentSpaceKind?: boolean;
+}
+
+/** generic — one page of the conversations list with its totals (`listConversationsPage`). */
+export interface ConversationsListPage {
+  /** generic — the page's conversations (without the unsummarized ones unless `includeUnsummarized`) */
+  conversations: AgentsConversation[];
+  /**
+   * generic — all conversations of the filter, before top/skip, as the server counts them (the unsummarized included);
+   * null from a server before the total count
+   */
+  totalCount: number | null;
+  /** generic — with `includeCountsByAgentSpace`; null otherwise */
+  countsByAgentSpace: ConversationAgentSpaceCount[] | null;
+  /** generic — with `includeCountsByAgentSpaceKind`; null otherwise */
+  countsByAgentSpaceKind: ConversationHistoryKindCounts | null;
 }
 
 /** The size of a search answer. */
@@ -472,6 +525,10 @@ export interface ConversationSearchOptions {
   limit?: number;
   /** generic — the excerpt length in characters; the host application's chat asks for 420 */
   excerptLength?: number;
+  /** generic — the search over all conversations only: the conversations of this space */
+  agentSpaceKey?: number;
+  /** generic — the search over all conversations only: the conversations of this history kind, as the list */
+  agentSpaceKind?: ConversationHistoryKind;
 }
 
 /** app extension — the reconstructed request a model call was sent with (the admin details panel); opaque data. */

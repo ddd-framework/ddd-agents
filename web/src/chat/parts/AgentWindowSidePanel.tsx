@@ -27,6 +27,11 @@ export interface AgentWindowSidePanelProps {
   /** The icons of the close button and the search field; default the package icons `close` and `search`. */
   closeIcon?: ReactNode;
   searchIcon?: ReactNode;
+  /**
+   * Beside the search field, at its end: the host's control of the list's filter (a filter button opening the history
+   * kinds, a chip). Default none: the field takes the whole row.
+   */
+  searchAccessory?: ReactNode;
   className?: string;
   /**
    * What the panel holds, for the phone layout's sheet (`data-sheet`): `history` (default; the focus goes to the
@@ -49,7 +54,7 @@ export interface AgentWindowSidePanelProps {
  * no room, a drawer over the chat with a dimmed scrim that closes it. It stays inside the window's box (no portal).
  */
 export const AgentWindowSidePanel = (props: AgentWindowSidePanelProps) => {
-  const { title, search, closeLabel, onClose, coversChat, closeIcon, searchIcon, className, children } = props;
+  const { title, search, closeLabel, onClose, coversChat, closeIcon, searchIcon, searchAccessory, className, children } = props;
   const { kind = "history", foot, isOpen = true } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const focusRequest = search.focusRequest;
@@ -64,7 +69,7 @@ export const AgentWindowSidePanel = (props: AgentWindowSidePanelProps) => {
     if (isPhoneLayout && isFirstFocus) return;
     inputRef.current?.focus({ preventScroll: true });
   }, [focusRequest]);
-  const searchField = (
+  const searchInputField = (
     <div className={styles.searchField}>
       <span className={styles.searchIcon} aria-hidden>
         {searchIcon ?? <Icon name="search" pixelSize={16} />}
@@ -84,6 +89,17 @@ export const AgentWindowSidePanel = (props: AgentWindowSidePanelProps) => {
       />
     </div>
   );
+  const searchField =
+    searchAccessory !== undefined && searchAccessory !== null ? (
+      <div className={styles.searchRow}>
+        {searchInputField}
+        <div className={styles.searchAccessory} data-testid="agent-window-side-panel-search-accessory">
+          {searchAccessory}
+        </div>
+      </div>
+    ) : (
+      searchInputField
+    );
   if (isPhoneLayout) {
     return (
       <AgentSheet

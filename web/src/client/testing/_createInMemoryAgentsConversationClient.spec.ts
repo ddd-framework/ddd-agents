@@ -80,6 +80,43 @@ const buildClient = () =>
   });
 
 describe("createInMemoryAgentsConversationClient", () => {
+  it("filters the list and the search by history kind, with totals and chip counts that agree", async () => {
+    const listedSpace = (agentSpaceId: number, kind: "SHARED" | "PERSONAL") => ({
+      agentSpaceKey: kind === "SHARED" ? "shared:ADMINS" : "personal",
+      kind,
+      label: kind,
+      icon: null,
+      groupKey: kind.toLowerCase(),
+      groupLabel: kind,
+      agentSpaceId,
+      isReadByOthers: kind === "SHARED",
+      isDefault: kind === "SHARED",
+      recordKind: null,
+      recordId: null,
+    });
+    const client = createInMemoryAgentsConversationClient({
+      conversations: [
+        { conversation: buildConversation({ id: 1, agentSpaceKey: 7 }), messages: [buildMessage(11, 1, 0, "USER", "invoice shared")] },
+        { conversation: buildConversation({ id: 2, agentSpaceKey: 7, title: null }), messages: [] },
+        { conversation: buildConversation({ id: 3, agentSpaceKey: 8 }), messages: [buildMessage(31, 3, 0, "USER", "invoice personal")] },
+        { conversation: buildConversation({ id: 4, agentSpaceKey: null }), messages: [buildMessage(41, 4, 0, "USER", "invoice old")] },
+      ],
+      agentSpaces: { agentSpaces: [listedSpace(7, "SHARED"), listedSpace(8, "PERSONAL")], totalCount: 2, defaultAgentSpaceKey: "shared:ADMINS", isAvailable: true },
+    });
+
+    const sharedPage = await client.listConversationsPage(0, { agentSpaceKind: "SHARED", paging: { top: 1 }, includeCountsByAgentSpaceKind: true });
+    expect(sharedPage.conversations.map((conversation) => conversation.id)).toEqual([]);
+    expect(sharedPage.totalCount).toBe(2);
+    expect(sharedPage.countsByAgentSpaceKind).toEqual({ shared: 2, personal: 2, all: 4 });
+    expect((await client.listConversations(0, { agentSpaceKind: "PERSONAL" })).map((conversation) => conversation.id)).toEqual([4, 3]);
+    expect((await client.listConversationsPage(0, { agentSpaceKind: "ALL" })).totalCount).toBe(4);
+    expect((await client.searchConversations("invoice", { agentSpaceKind: "PERSONAL" })).map((group) => group.conversationId)).toEqual([3, 4]);
+    expect((await client.searchConversations("invoice", { agentSpaceKey: 7 })).map((group) => group.conversationId)).toEqual([1]);
+
+    const withoutSpaces = createInMemoryAgentsConversationClient({ conversations: [{ conversation: buildConversation({ id: 1 }), messages: [] }] });
+    expect((await withoutSpaces.listConversationsPage(0, { agentSpaceKind: "ALL" })).totalCount).toBe(0);
+  });
+
   it("lists the conversations of an agent space newest first, untitled ones only on request", async () => {
     const client = buildClient();
     expect((await client.listConversations(7)).map((conversation) => conversation.id)).toEqual([1]);

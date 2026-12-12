@@ -237,9 +237,28 @@ export interface WireConversationsOfSubjectResponse extends WireConversationsRes
   subject?: WireBoundConversationSubject | null;
 }
 
+/** `AgentSpaceConversationCount`. */
+export interface WireAgentSpaceConversationCount {
+  agentSpaceId?: number | null;
+  agentSpaceKey?: string | null;
+  kind?: string | null;
+  count?: number | null;
+}
+
+/** `AgentSpaceKindConversationCounts`. */
+export interface WireAgentSpaceKindConversationCounts {
+  shared?: number | null;
+  personal?: number | null;
+  all?: number | null;
+}
+
 /** `AIConversationsGetResponseDto`. */
 export interface WireConversationsResponse {
   aiConversations?: WireSet<WireConversation> | null;
+  /** absent from a server before the total count */
+  totalCount?: number | null;
+  countsByAgentSpace?: WireSet<WireAgentSpaceConversationCount> | null;
+  countsByAgentSpaceKind?: WireAgentSpaceKindConversationCounts | null;
 }
 
 /** `AIConversationMessagesGetResponseDto`. */

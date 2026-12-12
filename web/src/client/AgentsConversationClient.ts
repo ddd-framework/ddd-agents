@@ -10,6 +10,7 @@ import type {
   ConversationBackgroundJobStop,
   ConversationChangeSignal,
   ConversationListQueryOptions,
+  ConversationsListPage,
   ConversationMessageSearchHit,
   ConversationMessageSentPayload,
   ConversationMessagesPage,
@@ -159,10 +160,23 @@ export interface AgentsConversationClient {
 
   deleteConversation: (conversationId: number) => Promise<void>;
 
-  /** The root conversations of an agent space, newest first. */
+  /**
+   * The root conversations of an agent space (`agentSpaceKey` > 0; otherwise of every space), newest first; with
+   * `agentSpaceKind` only those of that history kind.
+   */
   listConversations: (agentSpaceKey: number, options?: ConversationListQueryOptions) => Promise<AgentsConversation[]>;
 
-  /** Search across the account's conversations, grouped by conversation. */
+  /**
+   * {@link listConversations} with the totals of the read: `totalCount` of the filter before top/skip and, on request,
+   * the counts per space and of the history chips (`includeCountsByAgentSpace`, `includeCountsByAgentSpaceKind`).
+   * Optional: a binding without it offers no totals.
+   */
+  listConversationsPage?: (agentSpaceKey: number, options?: ConversationListQueryOptions) => Promise<ConversationsListPage>;
+
+  /**
+   * Search across the account's conversations, grouped by conversation; `agentSpaceKey` / `agentSpaceKind` keep it to
+   * the conversations of the history filter.
+   */
   searchConversations: (text: string, options?: ConversationSearchOptions) => Promise<ConversationSearchGroup[]>;
 
   /** Search inside one conversation. */

@@ -17,6 +17,7 @@ import {
   type ConversationStepConfirmation,
   type ConversationConnectionStatus,
   type ConversationListQueryOptions,
+  type ConversationsListPage,
   type ConversationMessageSearchHit,
   type ConversationMessagesPage,
   type ConversationRunStateRead,
@@ -70,6 +71,8 @@ import {
   mapWireSearchHit,
   mapWireSelectableModel,
   mapWireAgentSpaceChoice,
+  mapWireAgentSpaceConversationCount,
+  mapWireAgentSpaceKindConversationCounts,
   readWireSetElements,
 } from "./agents-http-mappers";
 import {
@@ -356,28 +359,46 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     return { messages: page.messages };
   };
 
-  /** The query of the root conversations list (of one space, or of all), newest first: shared by the list and the read of its records. */
+  /**
+   * The query of the conversations list (of one space, or of all; root conversations unless the delegated ones are
+   * asked for; the history kind), newest first: shared by the list and the read of its records.
+   */
   protected buildConversationsListQuery(agentSpaceKey: number, options: ConversationListQueryOptions) {
-    const filters = ["rootConversationId eq null"];
+    const filters: string[] = [];
+    if (!options.includeDelegatedConversations) filters.push("rootConversationId eq null");
     if (agentSpaceKey > 0) filters.push(`agentSpaceId eq ${quoteFilterValue(agentSpaceKey)}`);
     return {
-      filters: filters.join(" and "),
+      filters: filters.length > 0 ? filters.join(" and ") : undefined,
       orderBy: "id desc",
       top: options.paging?.top,
       skip: options.paging?.skip,
+      agentSpaceKind: options.agentSpaceKind,
+      includeDelegatedConversations: options.includeDelegatedConversations ? true : undefined,
     };
   }
 
-  listConversations = async (agentSpaceKey: number, options: ConversationListQueryOptions = {}): Promise<AgentsConversation[]> => {
+  listConversations = async (agentSpaceKey: number, options: ConversationListQueryOptions = {}): Promise<AgentsConversation[]> =>
+    (await this.listConversationsPage(agentSpaceKey, options)).conversations;
+
+  listConversationsPage = async (agentSpaceKey: number, options: ConversationListQueryOptions = {}): Promise<ConversationsListPage> => {
     const response = await this.request<WireConversationsResponse>({
       operation: "listConversations",
       method: "GET",
       path: "/listAllConversations",
-      query: this.buildConversationsListQuery(agentSpaceKey, options),
+      query: {
+        ...this.buildConversationsListQuery(agentSpaceKey, options),
+        includeCountsByAgentSpace: options.includeCountsByAgentSpace ? true : undefined,
+        includeCountsByAgentSpaceKind: options.includeCountsByAgentSpaceKind ? true : undefined,
+      },
     });
     const conversations = readWireSetElements(response.aiConversations).map(mapWireConversation);
-    // Without a summary there is no title yet; the list leaves such a conversation out unless asked for it.
-    return options.includeUnsummarized ? conversations : conversations.filter((conversation) => conversation.title !== null);
+    return {
+      // Without a summary there is no title yet; the list leaves such a conversation out unless asked for it.
+      conversations: options.includeUnsummarized ? conversations : conversations.filter((conversation) => conversation.title !== null),
+      totalCount: typeof response.totalCount === "number" ? response.totalCount : null,
+      countsByAgentSpace: response.countsByAgentSpace ? readWireSetElements(response.countsByAgentSpace).map(mapWireAgentSpaceConversationCount) : null,
+      countsByAgentSpaceKind: response.countsByAgentSpaceKind ? mapWireAgentSpaceKindConversationCounts(response.countsByAgentSpaceKind) : null,
+    };
   };
 
   listConversationsOfSubject = async (subject: ConversationSubject, options: ConversationListQueryOptions = {}): Promise<ConversationsOfSubject> => {
@@ -427,7 +448,13 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       operation: "searchConversations",
       method: "GET",
       path: "/search",
-      query: { query: text, limit: options.limit, excerptChars: options.excerptLength },
+      query: {
+        query: text,
+        limit: options.limit,
+        excerptChars: options.excerptLength,
+        agentSpaceId: options.agentSpaceKey !== undefined && options.agentSpaceKey > 0 ? options.agentSpaceKey : undefined,
+        agentSpaceKind: options.agentSpaceKind,
+      },
     });
     return readWireSetElements(response.conversations).map(mapWireSearchGroup);
   };

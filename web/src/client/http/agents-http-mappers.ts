@@ -32,6 +32,8 @@ import {
   type ConversationSubAgent,
   type SelectableModel,
   type AgentSpaceKind,
+  type ConversationAgentSpaceCount,
+  type ConversationHistoryKindCounts,
   type ListedAgentSpace,
 } from "../../contract/conversation";
 import type {
@@ -58,6 +60,8 @@ import type {
   WireReaderLivePhase,
   WireSelectableModel,
   WireAgentSpaceChoice,
+  WireAgentSpaceConversationCount,
+  WireAgentSpaceKindConversationCounts,
   WireSemanticSearchHit,
   WireSet,
 } from "./agents-http-wire";
@@ -485,6 +489,21 @@ export const mapWireAgentSpaceChoice = (wireChoice: WireAgentSpaceChoice): Liste
     recordId: wireChoice.recordId ?? null,
   };
 };
+
+/** An `AgentSpaceConversationCount` (the conversations list with `includeCountsByAgentSpace`). */
+export const mapWireAgentSpaceConversationCount = (wireCount: WireAgentSpaceConversationCount): ConversationAgentSpaceCount => ({
+  agentSpaceId: wireCount.agentSpaceId ?? null,
+  agentSpaceKey: wireCount.agentSpaceKey ?? null,
+  kind: wireCount.kind === "SHARED" || wireCount.kind === "PERSONAL" || wireCount.kind === "RECORD" ? wireCount.kind : null,
+  count: wireCount.count ?? 0,
+});
+
+/** The `AgentSpaceKindConversationCounts` (the conversations list with `includeCountsByAgentSpaceKind`). */
+export const mapWireAgentSpaceKindConversationCounts = (wireCounts: WireAgentSpaceKindConversationCounts): ConversationHistoryKindCounts => ({
+  shared: wireCounts.shared ?? 0,
+  personal: wireCounts.personal ?? 0,
+  all: wireCounts.all ?? 0,
+});
 
 /** An `AgentCustomerSelectableModel`. */
 export const mapWireSelectableModel = (wireModel: WireSelectableModel): SelectableModel => ({

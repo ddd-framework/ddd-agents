@@ -469,6 +469,23 @@ span.spaceChipIconOnly {
   align-items: center;
 }
 
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+}
+
+.searchRow > .searchField {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.searchAccessory {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 .searchIcon {
   position: absolute;
   left: px(12);

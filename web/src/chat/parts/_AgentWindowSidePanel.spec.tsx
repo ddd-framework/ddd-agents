@@ -44,4 +44,41 @@ describe("AgentWindowSidePanel", () => {
     fireEvent.click(screen.getByTestId("agent-window-side-panel-scrim"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("puts the host's accessory beside the search field, and the field alone without one", () => {
+    const onFilterClick = vi.fn();
+    const { rerender } = render(
+      <AgentWindowSidePanel
+        title="Conversations"
+        search={{ query: "", onQueryChange: () => undefined, placeholder: "Search conversations" }}
+        closeLabel="Close"
+        onClose={() => undefined}
+        coversChat={false}
+        searchAccessory={
+          <button type="button" onClick={onFilterClick}>
+            Filter
+          </button>
+        }
+      >
+        <p>results</p>
+      </AgentWindowSidePanel>,
+    );
+    const accessory = screen.getByTestId("agent-window-side-panel-search-accessory");
+    const field = screen.getByRole("searchbox", { name: "Search conversations" });
+    expect(accessory.parentElement).toBe(field.parentElement?.parentElement ?? null);
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    expect(onFilterClick).toHaveBeenCalledTimes(1);
+    rerender(
+      <AgentWindowSidePanel
+        title="Conversations"
+        search={{ query: "", onQueryChange: () => undefined, placeholder: "Search conversations" }}
+        closeLabel="Close"
+        onClose={() => undefined}
+        coversChat={false}
+      >
+        <p>results</p>
+      </AgentWindowSidePanel>,
+    );
+    expect(screen.queryByTestId("agent-window-side-panel-search-accessory")).toBeNull();
+  });
 });

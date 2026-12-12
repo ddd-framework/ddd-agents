@@ -381,8 +381,10 @@ const split = useResizableSplit({
 
 The history of conversations or the search in a conversation: `title`, `search` (`AgentWindowSidePanelSearch`: `query`, `onQueryChange`,
 `placeholder`, `focusRequest` — a change focuses the field again), `closeLabel`, `onClose`, `coversChat` (a drawer over
-the chat with a scrim that closes it, instead of a column beside it), `closeIcon`, `searchIcon`, `children` (the
-results). It stays inside the window's box (no portal).
+the chat with a scrim that closes it, instead of a column beside it), `closeIcon`, `searchIcon`, `searchAccessory` (the
+host's control beside the field, at its end — e.g. the filter button of the history kinds fed by
+`useConversationHistory()`; none = the field takes the row), `children` (the results). It stays inside the window's
+box (no portal).
 
 ## Compact trace view menu — `TraceViewModeMenu`
 

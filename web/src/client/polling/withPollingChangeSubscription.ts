@@ -11,6 +11,7 @@ import type {
   ConversationConnectionStatus,
   ConversationChangeSignal,
   ConversationListQueryOptions,
+  ConversationsListPage,
   ConversationMessageSearchHit,
   ConversationMessageSentPayload,
   ConversationMessagesPage,
@@ -69,6 +70,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
   readonly getConversationRunState?: (conversationId: number) => Promise<ConversationRunStateRead>;
   readonly getAccountRealtimeMessages?: (clientId?: string) => Promise<AccountRealtimeRead>;
   readonly startPurpose?: (request: PurposeStartRequest) => Promise<StartedPurposeConversation>;
+  readonly listConversationsPage?: (agentSpaceKey: number, options?: ConversationListQueryOptions) => Promise<ConversationsListPage>;
   readonly listConversationsOfSubject?: (subject: ConversationSubject, options?: ConversationListQueryOptions) => Promise<ConversationsOfSubject>;
   readonly getConversationSubject?: (conversationId: number) => Promise<BoundConversationSubject | null>;
   readonly listSubjectsOfConversations?: (agentSpaceKey: number, options?: ConversationListQueryOptions) => Promise<BoundConversationSubject[]>;
@@ -96,6 +98,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     this.getConversationRunState = binding.getConversationRunState?.bind(binding);
     this.getAccountRealtimeMessages = binding.getAccountRealtimeMessages?.bind(binding);
     this.startPurpose = binding.startPurpose?.bind(binding);
+    this.listConversationsPage = binding.listConversationsPage?.bind(binding);
     this.listConversationsOfSubject = binding.listConversationsOfSubject?.bind(binding);
     this.getConversationSubject = binding.getConversationSubject?.bind(binding);
     this.listSubjectsOfConversations = binding.listSubjectsOfConversations?.bind(binding);

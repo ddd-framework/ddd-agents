@@ -12,6 +12,9 @@ import {
   type ConversationConnectionStatus,
   type ConversationChangeSignal,
   type ConversationListQueryOptions,
+  type ConversationsListPage,
+  type ConversationHistoryKind,
+  type ConversationAgentSpaceCount,
   type ConversationMessageSearchHit,
   type ConversationMessageSentPayload,
   type ConversationMessagesPage,
@@ -187,27 +190,85 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
 
   // ── Port ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  listConversations = async (
-    agentSpaceKey: number,
-    options: ConversationListQueryOptions = {},
-  ): Promise<AgentsConversation[]> => {
+  listConversations = async (agentSpaceKey: number, options: ConversationListQueryOptions = {}): Promise<AgentsConversation[]> => {
     this.countRequest("listConversations");
-    const { includeUnsummarized = false, paging = {} } = options;
-    const { top, skip = 0 } = paging;
-    const conversationsOfAgentSpace = [...this.recordsByConversationId.values()]
-      .map((recorded) => recorded.conversation)
-      .filter((conversation) => conversation.agentSpaceKey === agentSpaceKey)
-      .filter((conversation) => includeUnsummarized || conversation.title !== null)
-      .sort((first, second) => second.id - first.id);
-    const end = top === undefined ? undefined : skip + top;
-    return copyOf(conversationsOfAgentSpace.slice(skip, end));
+    return this.readConversationsPage(agentSpaceKey, options).conversations;
   };
 
-  /** Account-wide, like the server: every recorded conversation is searched. */
+  /** {@link listConversations} with the totals, counted like the server: before top/skip, the unsummarized included. */
+  listConversationsPage = async (agentSpaceKey: number, options: ConversationListQueryOptions = {}): Promise<ConversationsListPage> => {
+    this.countRequest("listConversations");
+    return this.readConversationsPage(agentSpaceKey, options);
+  };
+
+  protected readConversationsPage(agentSpaceKey: number, options: ConversationListQueryOptions): ConversationsListPage {
+    const { includeUnsummarized = false, paging = {}, agentSpaceKind } = options;
+    const { top, skip = 0 } = paging;
+    const allConversations = [...this.recordsByConversationId.values()].map((recorded) => recorded.conversation);
+    // Without a kind one space, as before; with a kind the space key narrows it only when one is given (as the server).
+    const conversationsOfSpaceFilter =
+      agentSpaceKind === undefined
+        ? allConversations.filter((conversation) => conversation.agentSpaceKey === agentSpaceKey)
+        : allConversations.filter((conversation) => agentSpaceKey <= 0 || conversation.agentSpaceKey === agentSpaceKey);
+    const matchingConversations = conversationsOfSpaceFilter
+      .filter((conversation) => agentSpaceKind === undefined || this.isConversationOfHistoryKind(conversation, agentSpaceKind))
+      .sort((first, second) => second.id - first.id);
+    const end = top === undefined ? undefined : skip + top;
+    const pageConversations = matchingConversations
+      .slice(skip, end)
+      .filter((conversation) => includeUnsummarized || conversation.title !== null);
+    const countedConversations = allConversations.filter((conversation) => agentSpaceKey <= 0 || conversation.agentSpaceKey === agentSpaceKey);
+    return copyOf({
+      conversations: pageConversations,
+      totalCount: matchingConversations.length,
+      countsByAgentSpace: options.includeCountsByAgentSpace ? this.countConversationsByAgentSpace(countedConversations) : null,
+      countsByAgentSpaceKind: options.includeCountsByAgentSpaceKind
+        ? {
+            shared: countedConversations.filter((conversation) => this.isConversationOfHistoryKind(conversation, "SHARED")).length,
+            personal: countedConversations.filter((conversation) => this.isConversationOfHistoryKind(conversation, "PERSONAL")).length,
+            all: countedConversations.filter((conversation) => this.isConversationOfHistoryKind(conversation, "ALL")).length,
+          }
+        : null,
+    });
+  }
+
+  /**
+   * The history kind of a recorded conversation, from the spaces of the data (`agentSpaces`; the viewer owns every
+   * recorded conversation): SHARED a shared space, PERSONAL the personal space or none. Without spaces in the data (or
+   * with `isAvailable` false) no kind matches, as the server without anchored spaces.
+   */
+  protected isConversationOfHistoryKind(conversation: AgentsConversation, historyKind: ConversationHistoryKind): boolean {
+    if (this.agentSpacesPage?.isAvailable !== true) return false;
+    const listedAgentSpace = this.agentSpacesPage.agentSpaces.find(
+      (agentSpace) => agentSpace.agentSpaceId !== null && agentSpace.agentSpaceId === conversation.agentSpaceKey,
+    );
+    const isShared = listedAgentSpace?.kind === "SHARED";
+    const isPersonal = conversation.agentSpaceKey === null || conversation.agentSpaceKey <= 0 || listedAgentSpace?.kind === "PERSONAL";
+    if (historyKind === "SHARED") return isShared;
+    if (historyKind === "PERSONAL") return isPersonal;
+    return isShared || isPersonal;
+  }
+
+  protected countConversationsByAgentSpace(conversations: AgentsConversation[]): ConversationAgentSpaceCount[] {
+    const countsByAgentSpaceId = new Map<number | null, number>();
+    for (const conversation of conversations) {
+      const agentSpaceId = conversation.agentSpaceKey !== null && conversation.agentSpaceKey > 0 ? conversation.agentSpaceKey : null;
+      countsByAgentSpaceId.set(agentSpaceId, (countsByAgentSpaceId.get(agentSpaceId) ?? 0) + 1);
+    }
+    return [...countsByAgentSpaceId.entries()].map(([agentSpaceId, count]) => {
+      const listedAgentSpace = this.agentSpacesPage?.agentSpaces.find((agentSpace) => agentSpaceId !== null && agentSpace.agentSpaceId === agentSpaceId);
+      return { agentSpaceId, agentSpaceKey: listedAgentSpace?.agentSpaceKey ?? null, kind: listedAgentSpace?.kind ?? null, count };
+    });
+  }
+
+  /** Account-wide, like the server: every recorded conversation is searched (of the space and history kind when given). */
   searchConversations = async (text: string, options: ConversationSearchOptions = {}): Promise<ConversationSearchGroup[]> => {
     this.countRequest("searchConversations");
     const searchGroups: ConversationSearchGroup[] = [];
     for (const recorded of this.recordsByConversationId.values()) {
+      const { agentSpaceKey, agentSpaceKind } = options;
+      if (agentSpaceKey !== undefined && agentSpaceKey > 0 && recorded.conversation.agentSpaceKey !== agentSpaceKey) continue;
+      if (agentSpaceKind !== undefined && !this.isConversationOfHistoryKind(recorded.conversation, agentSpaceKind)) continue;
       const hits = this.findMessageSearchHits(recorded, text);
       if (hits.length === 0) continue;
       searchGroups.push({

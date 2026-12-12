@@ -52,12 +52,12 @@ const client = createAgentsHttpConversationClient({
 
 | Port function | Route below `baseUrl` |
 |---|---|
-| `listConversations` | `GET /listAllConversations` (root conversations, `agentSpaceId` filter for a key above 0, newest first) |
+| `listConversations`, `listConversationsPage` | `GET /listAllConversations` (root conversations unless `includeDelegatedConversations`, `agentSpaceId` filter for a key above 0, `agentSpaceKind`, newest first; the page adds `totalCount` and, on request, `countsByAgentSpace` / `countsByAgentSpaceKind`) |
 | `getConversationMetadata` | `GET /{id}` |
 | `getConversationRunState` | `GET /{id}/runState` |
 | `getNewestMessagesPage`, `getOlderMessagesPage`, `getChangedMessages` | `GET /{id}/messages` (query options `filters`, `orderBy`, `top`, `expand`) |
 | `getConversationActivity` | `GET /{id}/activity` |
-| `searchConversations` | `GET /search` |
+| `searchConversations` | `GET /search` (`agentSpaceKey` above 0 / `agentSpaceKind` of `ConversationSearchOptions`: the history filter of the list) |
 | `searchConversationMessages` | `GET /{id}/messages/search` |
 | `startConversation` | `POST /start`, or `POST /start/{agentSpaceKey}` for a key above 0 (`buildStartPath` changes it) |
 | `postMessage`, `injectSignal`, `retryConversation` | `POST /{id}/postMessage`, `/{id}/injectSignal`, `/{id}/retry` |
@@ -1034,6 +1034,19 @@ binding offers both with `hasAgentSpacesRoutes: true` (wire `WireAgentSpacesResp
 `WireConversationAgentSpaceMoveResponse`, `mapWireAgentSpaceChoice`); the in-memory client with `agentSpaces`. Show the
 chip only while `isAvailable`; groups ("Shared", "Personal") come as `groupLabel`, the search goes to the server
 (`onSearchTextChange={agentSpaces.search}`); a personal → shared move asks the owner first (`confirmSharing`).
+
+The history list with kind chips ("All spaces", the shared space, "Personal space", each with its count) reads through
+`useConversationHistory({ agentSpaceKind })` (`UseConversationHistoryOptions`, `UseConversationHistoryResult`:
+`conversations`, `totalCount`, `countsByAgentSpaceKind`, `countsByAgentSpace`, `reload`): one
+`listConversationsPage(agentSpaceKey, options)` per read (`ConversationListQueryOptions` with `agentSpaceKind` —
+`ConversationHistoryKind` `ALL` / `SHARED` / `PERSONAL` —, `includeDelegatedConversations`, `includeCountsByAgentSpace`,
+`includeCountsByAgentSpaceKind`; answer `ConversationsListPage` with `ConversationHistoryKindCounts` and
+`ConversationAgentSpaceCount`; wire `WireAgentSpaceConversationCount`, `WireAgentSpaceKindConversationCounts`, mapped by
+`mapWireAgentSpaceConversationCount` / `mapWireAgentSpaceKindConversationCounts`). The chips' counts are root
+conversations under the same filter as the list, so a chip's count is the `totalCount` of its list. "All spaces"
+includes the old conversations without a space; without anchored spaces on the server a kind finds nothing (filter by
+the space key instead). The search over all conversations takes the same filter (`searchConversations(text, {
+agentSpaceKind })`). The filter button sits beside the panel's search field: `AgentWindowSidePanel`'s `searchAccessory`.
 `AgentModelPicker` draws nothing below two selectable models unless `isShownWithSingleModel`.
 
 ## The agent's admin views (`/admin`)

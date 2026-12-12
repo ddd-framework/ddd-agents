@@ -208,6 +208,11 @@ export {
   type UseAgentSpacesOptions,
   type UseAgentSpacesResult,
 } from "../chat/parts/use-agent-spaces";
+export {
+  useConversationHistory,
+  type UseConversationHistoryOptions,
+  type UseConversationHistoryResult,
+} from "../chat/parts/use-conversation-history";
 export type { AgentChatPartTooltipRenderer } from "../chat/parts/chat-part-tooltip";
 export { canSeeAgentDebugPartsOfPolicy, resolveCanSeeAgentDebugParts } from "../chat/parts/agent-debug-parts";
 export { contextFillOfComposition, useLatestContextFill, type LatestContextFill } from "../chat/parts/use-latest-context-fill";

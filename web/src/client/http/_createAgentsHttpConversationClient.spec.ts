@@ -168,6 +168,47 @@ describe("createAgentsHttpConversationClient", () => {
     expect(all.map((conversation) => conversation.id)).toEqual([2, 1]);
   });
 
+  test("reads a list page of a history kind with its total and the counts, and searches with the space filter", async () => {
+    const { client, requests } = buildClient([
+      {
+        body: {
+          aiConversations: { elements: [{ id: 5, summary: { title: "Shared" } }] },
+          totalCount: 12,
+          countsByAgentSpace: { elements: [{ agentSpaceId: 4, agentSpaceKey: "shared:ADMINS", kind: "SHARED", count: 12 }, { agentSpaceId: null, count: 3 }] },
+          countsByAgentSpaceKind: { shared: 12, personal: 3, all: 15 },
+        },
+      },
+      { body: { aiConversations: { elements: [] } } },
+      { body: { conversations: { elements: [] } } },
+    ]);
+
+    const page = await client.listConversationsPage(0, {
+      agentSpaceKind: "SHARED",
+      paging: { top: 1 },
+      includeCountsByAgentSpace: true,
+      includeCountsByAgentSpaceKind: true,
+    });
+    const olderServerPage = await client.listConversationsPage(0, { includeDelegatedConversations: true });
+    await client.searchConversations("visits", { agentSpaceKind: "PERSONAL", agentSpaceKey: 0 });
+
+    expect(requests[0].url.searchParams.get("agentSpaceKind")).toBe("SHARED");
+    expect(requests[0].url.searchParams.get("includeCountsByAgentSpace")).toBe("true");
+    expect(requests[0].url.searchParams.get("includeCountsByAgentSpaceKind")).toBe("true");
+    expect(requests[0].url.searchParams.get("filters")).toBe("rootConversationId eq null");
+    expect(page.totalCount).toBe(12);
+    expect(page.countsByAgentSpaceKind).toEqual({ shared: 12, personal: 3, all: 15 });
+    expect(page.countsByAgentSpace).toEqual([
+      { agentSpaceId: 4, agentSpaceKey: "shared:ADMINS", kind: "SHARED", count: 12 },
+      { agentSpaceId: null, agentSpaceKey: null, kind: null, count: 3 },
+    ]);
+    expect(requests[1].url.searchParams.get("filters")).toBeNull();
+    expect(requests[1].url.searchParams.get("includeDelegatedConversations")).toBe("true");
+    expect(olderServerPage).toEqual({ conversations: [], totalCount: null, countsByAgentSpace: null, countsByAgentSpaceKind: null });
+    expect(requests[2].url.pathname).toBe("/api/agents/conversations/search");
+    expect(requests[2].url.searchParams.get("agentSpaceKind")).toBe("PERSONAL");
+    expect(requests[2].url.searchParams.get("agentSpaceId")).toBeNull();
+  });
+
   test("starts at /start without an agent space and at /start/{key} with one; a reopened start has no messages", async () => {
     const { client, requests } = buildClient([
       { body: { aiConversation: { id: 8, messages: { elements: [wireMessage] } }, reopenedExistingConversation: false } },

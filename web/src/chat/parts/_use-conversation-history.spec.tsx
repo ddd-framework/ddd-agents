@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { createInMemoryAgentsConversationClient } from "../../client/testing/createInMemoryAgentsConversationClient";
+import type { AgentsConversation, ListedAgentSpace } from "../../contract/conversation";
+import { useConversationHistory } from "./use-conversation-history";
+
+const listedSpace = (agentSpaceId: number, kind: "SHARED" | "PERSONAL"): ListedAgentSpace => ({
+  agentSpaceKey: kind === "SHARED" ? "shared:ADMINS" : "personal",
+  kind,
+  label: kind,
+  icon: null,
+  groupKey: kind.toLowerCase(),
+  groupLabel: kind,
+  agentSpaceId,
+  isReadByOthers: kind === "SHARED",
+  isDefault: kind === "SHARED",
+  recordKind: null,
+  recordId: null,
+});
+
+const conversation = (id: number, agentSpaceKey: number | null): AgentsConversation => ({
+  id,
+  agentSpaceKey,
+  runState: "IDLE",
+  agentTurnOwedAt: null,
+  title: `Conversation ${id}`,
+  titleManuallyEdited: false,
+  summary: null,
+  created: null,
+  updated: null,
+  purposeName: null,
+  initiatorType: null,
+  scheduleId: null,
+  entryPointKey: null,
+  progressSteps: [],
+});
+
+afterEach(() => cleanup());
+
+describe("useConversationHistory", () => {
+  it("reads the page of the chosen kind with its total and the counts of every chip", async () => {
+    const client = createInMemoryAgentsConversationClient({
+      conversations: [
+        { conversation: conversation(1, 7), messages: [] },
+        { conversation: conversation(2, 8), messages: [] },
+        { conversation: conversation(3, null), messages: [] },
+      ],
+      agentSpaces: { agentSpaces: [listedSpace(7, "SHARED"), listedSpace(8, "PERSONAL")], totalCount: 2, defaultAgentSpaceKey: null, isAvailable: true },
+    });
+    const { result, rerender } = renderHook((props: { kind: "ALL" | "SHARED" | "PERSONAL" }) => useConversationHistory({ client, agentSpaceKind: props.kind }), {
+      initialProps: { kind: "PERSONAL" },
+    });
+    await waitFor(() => expect(result.current.totalCount).toBe(2));
+    expect(result.current.isAvailable).toBe(true);
+    expect(result.current.conversations.map((listed) => listed.id)).toEqual([3, 2]);
+    expect(result.current.countsByAgentSpaceKind).toEqual({ shared: 1, personal: 2, all: 3 });
+
+    rerender({ kind: "SHARED" });
+    await waitFor(() => expect(result.current.totalCount).toBe(1));
+    expect(result.current.conversations.map((listed) => listed.id)).toEqual([1]);
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
+
+  it("reads nothing from a client without pages", () => {
+    const { result } = renderHook(() => useConversationHistory({ client: null }));
+    expect(result.current.isAvailable).toBe(false);
+    expect(result.current.totalCount).toBeNull();
+  });
+});
