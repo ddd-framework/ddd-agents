@@ -8,6 +8,12 @@
   `expect.performance` gains `maxConversationWallSeconds`, `maxOutputTokens`, `maxCacheWriteTokens`,
   `maxCacheRewrittenTokens`, `maxModelCostUsd`. A template of the flashcards-PDF job (one turn, one `generateImageSet`
   call, the PDF shown, measured limits) ships in the tools skill. Host steps: none; copy the template to measure it.
+- feat(plan): **a job of many deliverables gets its plan first.** The `needs_working_plan` question counts deliverables
+  (a list of things to make, several sheets, one document built from many generated parts); the base prompt tells the
+  agent to plan such a job first, start the slow parts as ONE wave and build the document as they arrive.
+  `app:agent:decision-fixtures` runs `"site": "planDynamics"` fixtures; the package's regression fixture
+  `tests/Fixtures/Decisions/PlanDynamics.Deliverables.json` expects P >= 0.80 for those jobs. Host steps: none; a host
+  with its own base prompt adds the "Many separate outputs" rule.
 
 ## 2.9.0
 

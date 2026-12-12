@@ -87,6 +87,12 @@ use Throwable;
  * With `"shownAs": "mailPreview"` (and `mailTo`, comma-separated, `mailSubject`, `mailBody`) the content is shown as the
  * mail tool's DRAFT preview row instead, and `assistantText` is the agent's one line under it.
  *
+ * Plan-dynamics fixture (`"site": "planDynamics"`): the owner's message, the assistant's text before it, the recent
+ * turns and the finished plans; the live `needs_working_plan` question is asked and its probability scored against the
+ * case's bounds (`minProbability`, `maxProbability`; required is P ≥ 0.80, direct P ≤ 0.10):
+ *   {"site": "planDynamics", "agentSpaceId": 7, "cases": [{"id": "...", "ownerMessage": "...", "assistantTextBefore": "",
+ *     "recentTurns": [], "finishedPlans": [], "minProbability": 0.8}]}
+ *
  * The run acts as the account that owns the space the fixture names ({@see resolveBillingScope()}); every call is
  * booked under its own evaluation envelope for that account and billed to the space's billing entity. An application
  * whose fixtures name the scope by a key of its own overrides {@see getFixtureScopeKey()} and
@@ -118,6 +124,9 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
 
     /** @var string[] The table headers of a sub-skill pass run */
     public const array SUB_SKILL_TABLE_HEADERS = ['case', 'picked (conf)', 'expected', '', 'top-3 · latency'];
+
+    /** @var string[] The table headers of a plan-dynamics run */
+    public const array PLAN_DYNAMICS_TABLE_HEADERS = ['case', 'P(needs plan)', 'expected', '', 'latency'];
 
     /** @var string[] The table headers of a reply-language run */
     public const array REPLY_LANGUAGE_TABLE_HEADERS = ['case', 'written (conf)', 'requested (conf)', 'reply', 'anchor', 'latency'];
@@ -174,6 +183,9 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         );
         if ($agentDecisionFixture->getSite() === AgentDecisionModelSettings::SITE_OWNER_CONSENT) {
             return $this->runOwnerConsentCases($agentDecisionFixtureCases, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings, $symfonyStyle);
+        }
+        if ($agentDecisionFixture->getSite() === AgentDecisionModelSettings::SITE_PLAN_DYNAMICS) {
+            return $this->runPlanDynamicsCases($agentDecisionFixtureCases, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings, $symfonyStyle);
         }
         if ($agentDecisionFixture->getSite() === AgentDecisionModelSettings::SITE_REPLY_LANGUAGE) {
             return $this->runReplyLanguageCases($agentDecisionFixtureCases, $agentDecisionFixture, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings, $symfonyStyle);
@@ -652,6 +664,76 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
      * @param SymfonyStyle $symfonyStyle
      * @return int `SUCCESS`
      */
+    protected function runPlanDynamicsCases(
+        AgentDecisionFixtureCases $agentDecisionFixtureCases,
+        AgentDecisionFixtureScope $agentDecisionFixtureScope,
+        AgentDecisionFixtureRunSettings $agentDecisionFixtureRunSettings,
+        SymfonyStyle $symfonyStyle
+    ): int {
+        $agentDecisionFixtureScore = AgentDecisionFixtureScore::newInstance();
+        foreach ($agentDecisionFixtureCases->getElements() as $agentDecisionFixtureCase) {
+            $caseId = $agentDecisionFixtureCase->getId();
+            for ($callNumber = 0; $callNumber < $agentDecisionFixtureRunSettings->repeat; $callNumber++) {
+                $argusDecision = $this->buildPlanDynamicsDecision($agentDecisionFixtureCase, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings);
+                if ($agentDecisionFixtureRunSettings->showState && $callNumber === 0) {
+                    $this->printStateOfCase($argusDecision, $caseId, $symfonyStyle);
+                }
+                $startedAtNanoseconds = hrtime(true);
+                try {
+                    $this->loadDecisionInsideEvaluationEnvelope($argusDecision, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings->timeoutSeconds);
+                } catch (Throwable $callError) {
+                    $agentDecisionFixtureScore->addTableRow($caseId, 'ERROR ' . mb_substr($callError->getMessage(), 0, 80), '', '', '');
+                    continue;
+                }
+                $elapsedMs = $this->findElapsedMilliseconds($startedAtNanoseconds);
+                $agentDecisionFixtureScore->recordLatencyMs($elapsedMs);
+                $this->scorePlanDynamicsAnswer($argusDecision->needsWorkingPlanProbability, $agentDecisionFixtureCase, $elapsedMs, $agentDecisionFixtureScore);
+            }
+        }
+        $agentDecisionFixtureScore->renderTable($symfonyStyle, static::PLAN_DYNAMICS_TABLE_HEADERS);
+        $symfonyStyle->writeln($agentDecisionFixtureScore->buildPickScoreLine());
+        return Command::SUCCESS;
+    }
+
+    /** The decision of one plan-dynamics call: only the `needs_working_plan` site, with the case's texts as the live site sends them */
+    protected function buildPlanDynamicsDecision(
+        AgentDecisionFixtureCase $agentDecisionFixtureCase,
+        AgentDecisionFixtureScope $agentDecisionFixtureScope,
+        AgentDecisionFixtureRunSettings $agentDecisionFixtureRunSettings
+    ): ArgusAgentTurnStartDecision {
+        $argusDecision = ArgusAgentTurnStartDecision::newInstance();
+        $argusDecision->planDynamicsSiteRequested = true;
+        $argusDecision->planOwnerMessage = mb_substr($agentDecisionFixtureCase->getText('ownerMessage'), 0, ArgusAgentTurnStartDecision::MAX_OWNER_MESSAGE_CHARS);
+        $argusDecision->planAssistantTextBefore = mb_substr($agentDecisionFixtureCase->getText('assistantTextBefore'), 0, ArgusAgentTurnStartDecision::MAX_ASSISTANT_TEXT_CHARS);
+        $argusDecision->planRecentTurns = $agentDecisionFixtureCase->getTexts('recentTurns');
+        $argusDecision->planFinishedPlans = $agentDecisionFixtureCase->getTexts('finishedPlans');
+        $argusDecision->billingEntity = $agentDecisionFixtureScope->billingEntity;
+        $argusDecision->budgetAccount = $agentDecisionFixtureScope->ownerAccount;
+        $argusDecision->setTimeoutSeconds($agentDecisionFixtureRunSettings->timeoutSeconds);
+        return $argusDecision;
+    }
+
+    /**
+     * Scores the probability against the case's bounds (`minProbability`, `maxProbability`; an absent bound always
+     * holds; no answer is a miss) and adds its row.
+     */
+    public function scorePlanDynamicsAnswer(?float $needsWorkingPlanProbability, AgentDecisionFixtureCase $agentDecisionFixtureCase, int $elapsedMs, AgentDecisionFixtureScore $agentDecisionFixtureScore): void
+    {
+        $minProbability = $agentDecisionFixtureCase->getNullableText('minProbability');
+        $maxProbability = $agentDecisionFixtureCase->getNullableText('maxProbability');
+        $hit = $needsWorkingPlanProbability !== null
+            && ($minProbability === null || $needsWorkingPlanProbability >= (float)$minProbability)
+            && ($maxProbability === null || $needsWorkingPlanProbability <= (float)$maxProbability);
+        $agentDecisionFixtureScore->recordScoredPick($hit);
+        $agentDecisionFixtureScore->addTableRow(
+            $agentDecisionFixtureCase->getId(),
+            $needsWorkingPlanProbability === null ? '(no answer)' : number_format($needsWorkingPlanProbability, 2),
+            ($minProbability !== null ? '≥ ' . $minProbability : '') . ($minProbability !== null && $maxProbability !== null ? ', ' : '') . ($maxProbability !== null ? '≤ ' . $maxProbability : ''),
+            $hit ? '✓' : '✗',
+            $elapsedMs . ' ms'
+        );
+    }
+
     protected function runReplyLanguageCases(
         AgentDecisionFixtureCases $agentDecisionFixtureCases,
         AgentDecisionFixture $agentDecisionFixture,

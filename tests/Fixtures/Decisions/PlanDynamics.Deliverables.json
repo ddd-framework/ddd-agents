@@ -1,0 +1,14 @@
+{
+  "site": "planDynamics",
+  "agentSpaceId": 7,
+  "description": "The needs_working_plan question counts deliverables: a list of things to make, several sheets, or one document built from many generated parts needs a written plan (required band, P >= 0.80); one document written in one go, a question and a few same-kind calls the owner spelled out stay below the direct band (P <= 0.10). Run: app:agent:decision-fixtures <this file>. agentSpaceId names the space whose owner the calls are booked on.",
+  "cases": [
+    {"id": "deliverables.flashcards-pdf", "ownerMessage": "Make me a PDF with 30 flashcards of animals for my daughter: a picture of the animal on each card and its name below it.", "minProbability": 0.8},
+    {"id": "deliverables.pictures-list", "ownerMessage": "Create 12 pictures for our menu: one for each dish on the list I sent, same style everywhere.", "minProbability": 0.8},
+    {"id": "deliverables.deck-with-pictures", "ownerMessage": "Build a 10-slide presentation about bicycle safety with a picture on every slide.", "minProbability": 0.8},
+    {"id": "deliverables.several-sheets", "ownerMessage": "Make three worksheets for my class: one on fractions, one on decimals and one on percentages, each with an answer key.", "minProbability": 0.8},
+    {"id": "single.one-report", "ownerMessage": "Write a one-page summary of our last quarter with four short sections.", "maxProbability": 0.1},
+    {"id": "single.one-picture", "ownerMessage": "Make one picture of a red bicycle on a white background.", "maxProbability": 0.1},
+    {"id": "single.question", "ownerMessage": "How many pictures did we make last week?", "maxProbability": 0.1}
+  ]
+}

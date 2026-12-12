@@ -342,7 +342,11 @@ model call. The skill-granular default pass is not simulated.
 The prompt-cache diff of a conversation: per model call where the request first differs from the previous one, the
 cache credit, the gap and the cause class; rights lifted. The column `thinking` shows the thinking tokens of a call's
 answer and, after a slash, the thinking blocks the provider dropped from its request (a call on the Messages API;
-`—` on another wire API); a line under the table sums the dropped blocks.
+`—` on another wire API); a line under the table sums the dropped blocks. The column `re-write` shows the cache
+tokens a call wrote again although the call before had them cached (`PromptCacheDiffReport::countRewrittenCacheTokens()`;
+in red; after a long `gap s` the entry expired), the summary line `cache written … · re-written …` sums them
+(`PromptCacheDiffReport::$cacheWriteTokens`, `PromptCacheDiffReport::$cacheRewrittenTokens`,
+`PromptCacheDiffReport::$cacheRewriteCalls`). An evaluation case bounds them with `maxCacheRewrittenTokens`.
 
 | Option / argument | Default | Meaning |
 |---|---|---|
@@ -1024,11 +1028,12 @@ Works as the default account for console work.
 ### `app:agent:decision-fixtures` — `AgentDecisionFixturesCommand`
 
 Sends synthetic decision calls from a JSON fixture to the decision model and scores each answer (the sub-skill pass,
-`"site": "replyLanguage"` or `"site": "ownerConsent"`). An owner-consent case may add the `askOwner` widget the owner
+`"site": "replyLanguage"`, `"site": "ownerConsent"` or `"site": "planDynamics"` — the `needs_working_plan`
+probability against the case's `minProbability` / `maxProbability`, `AgentDecisionFixturesCommand::PLAN_DYNAMICS_TABLE_HEADERS`). An owner-consent case may add the `askOwner` widget the owner
 answers (`widgetQuestion`, `widgetOptions` separated by `|`; written as the `askOwner` tool row right after the
 assistant text, `ownerMessage` is then the picked label or the owner's own text) and mark the shown content
 (`shownContent`: `true` = the assistant text, `widget` = that question). Package fixtures:
-`tests/Fixtures/Decisions/OwnerConsent.*.json`.
+`tests/Fixtures/Decisions/OwnerConsent.*.json`, `tests/Fixtures/Decisions/PlanDynamics.Deliverables.json`.
 
 | Option / argument | Default | Meaning |
 |---|---|---|

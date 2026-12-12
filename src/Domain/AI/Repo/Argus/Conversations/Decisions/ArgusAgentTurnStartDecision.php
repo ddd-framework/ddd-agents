@@ -617,7 +617,11 @@ class ArgusAgentTurnStartDecision extends ValueObject
                         . 'action and each reported on their own ("set the attribute, add the service and tell me what is missing"; '
                         . '"write and publish three posts"; "fix every broken listing"); gives an explicit list of tasks that differ in '
                         . 'kind or each need several steps; asks the assistant to work through many records one by one (every unanswered review, every keyword, '
-                        . 'every directory); asks for work that must continue without them, over a pause, or as a scheduled job; or '
+                        . 'every directory); asks to MAKE a number of separate things — count the deliverables, not the files: a list of '
+                        . 'pictures, records or cards to create ("30 animal pictures", "a card for each team member"), several sheets or '
+                        . 'pages each made on its own, or ONE document BUILT FROM many generated parts ("a PDF of 30 flashcards, each with '
+                        . 'its own picture", "a deck with a picture on every slide"); asks for work that must continue without them, over '
+                        . 'a pause, or as a scheduled job; or '
                         . 'asks for a whole programme (a full audit with an action plan across several areas that then gets executed)',
                     'false' => 'a question, however many look-ups it takes ("how do my rankings compare?", "what do my reviews say?"); '
                         . 'one action together with its check or confirmation ("add the service and check it is there"); a handful of '
@@ -626,7 +630,8 @@ class ArgusAgentTurnStartDecision extends ValueObject
                         . 'when the owner numbers them; a preference, '
                         . 'a rule or a way of being addressed ("call me X", "show rankings weekly"); a follow-up that steers work already '
                         . 'under way ("yes", "both", "the second one", "same for the other page"); ONE deliverable even when it has several '
-                        . 'sections (four paragraphs, five headlines, one report); an interview step that gathers information first; a '
+                        . 'sections, written in one go (four paragraphs, five headlines, one report) — not a document built from many '
+                        . 'separately made parts; an interview step that gathers information first; a '
                         . 'request to report or summarise what was already done; small talk, thanks, an opinion',
                 ],
             ],
