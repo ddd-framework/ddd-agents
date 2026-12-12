@@ -327,7 +327,9 @@ tag and the firewall. Every gate refuses by default, so a mounted trait answers 
 | | | `recordAgentDriveAction()` | a log line per action | write its audit trail |
 
 - The chat trait reads under the owner's read rights and adds no gate of its own: who may read a conversation may read
-  its trace up to the level of the reader's trace view policy (package default STEPS) and stop its running turn. The
+  its trace up to the level of the reader's trace view policy (package default STEPS). Stopping its running turn
+  writes: it takes the write rights (`findWritableConversation()`, the owner rule), so a member of a shared space who
+  reads a colleague's conversation gets 404 there. The
   policy reaches the client as `traceViewPolicy` (`ddd-module-agents-observability-specialist` ›
   references/turn-trace-and-inspect.md, section 3).
 - The admin traits read with the entity rights lifted after their gate. A conversation outside the scope answers 404

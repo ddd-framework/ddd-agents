@@ -139,7 +139,11 @@ shared space whose audience the account belongs to. Update and delete of a conve
 the owner rule (`applyUpdateRightsQuery()` of `DBAIConversation`, `DBAIConversationMessage`, `DBAgentSpace`). With
 the shared kind off the read rule is exactly the owner rule. A host whose `applyNonAdminAccountCondition()` joins
 tables gets the owner rule alone (fail closed) and adds the shared spaces in its override of
-`applyConversationReadRights()` ([agent-space-anchors.md](agent-space-anchors.md), "Rights").
+`applyConversationReadRights()` ([agent-space-anchors.md](agent-space-anchors.md), "Rights"). Every route and drive
+that writes into a conversation (post, signal, retry, stop, rename, delete, model change, step or client answer, voice
+call) resolves it under the write rights — `AIConversationsService::findWritableByCustomer()`, the chat hook
+`findWritableConversation()` — and answers 404 to a caller who only reads it (same section, "Write routes and
+drives").
 
 **Who reads every row.** Every "an admin reads all" rule of the module asks one predicate,
 `AgentAccountRightsService::isAccountReaderOfAllAgentRows()`: the spaces and the use of a space, the mandates, the
