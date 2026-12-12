@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.0
 
 - **feat: AI images for the agent** (skill `Agent.ImageGeneration`, package `agent.imageGeneration`,
   `AgentImageGenerationMCPPackage`, right `useImageGeneration` — `AgentAccountRights::USE_IMAGE_GENERATION`, a
