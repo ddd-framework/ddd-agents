@@ -17,6 +17,8 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\UsageLogs\AIUsageEnvelopeContext;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKey;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\ClientTools\AgentClientPresenceService;
 use DDD\Domain\AI\Services\ClientTools\AgentUIRealtimeMessageTypeProviderService;
@@ -38,6 +40,7 @@ use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationInjectSignalPostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationPostMessagePostRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartInAgentSpacePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartPurposePostRequestDto;
 use DDD\Presentation\Base\Dtos\RequestDto;
@@ -111,6 +114,47 @@ trait AgentConversationControllerHooksTrait
             return null;
         }
         return $this->findReadableAgentSpaceOfRequest($requestedAgentSpaceId);
+    }
+
+    /**
+     * The space of a start request in an application that uses the anchored spaces ({@see AgentSpaceAnchorsService}):
+     * its routed start method takes {@see AIConversationStartInAgentSpacePostRequestDto} and hands the space on:
+     *
+     *     return $this->buildConversationStartedResponse($requestDto, $this->findAnchoredAgentSpaceOfStartRequest($requestDto, $requestDto->agentSpaceKey), $aiConversationAgentService);
+     *
+     * A request that names an `agentSpaceId` goes the way of {@see self::findAgentSpaceOfStartRequest()} (the space's
+     * own check, which knows the anchors). A request that names an `agentSpaceKey` gets exactly that space or a
+     * refusal — never account level instead: 400 for a key of no known form, 403 `feature_not_available` while its kind
+     * is off or the table is missing, 403 for a key the caller may not use. Without either the default space
+     * ({@see AgentSpaceAnchorsService::findDefaultAgentSpaceKeyOfAccount()}), or account level when no kind can be used.
+     *
+     * @param AIConversationStartWithMessagePostRequestDto $requestDto
+     * @param string|null $agentSpaceKey
+     * @return AgentSpace|null null = account level
+     * @throws ForbiddenException
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     */
+    protected function findAnchoredAgentSpaceOfStartRequest(AIConversationStartWithMessagePostRequestDto $requestDto, ?string $agentSpaceKey): ?AgentSpace
+    {
+        if (($requestDto->agentSpaceId ?? null) !== null) {
+            return $this->findAgentSpaceOfStartRequest($requestDto);
+        }
+        $requestedAgentSpaceKey = null;
+        if ($agentSpaceKey !== null && trim($agentSpaceKey) !== '') {
+            $requestedAgentSpaceKey = AgentSpaceKey::fromString($agentSpaceKey) ?? throw new BadRequestException(AgentSpaceAnchorsService::UNKNOWN_AGENT_SPACE_KEY_MESSAGE);
+        }
+        $authAccount = AuthService::instance()->getAccount();
+        if ($authAccount === null) {
+            if ($requestedAgentSpaceKey !== null) {
+                throw new ForbiddenException(AgentSpaceAnchorsService::FEATURE_NOT_AVAILABLE_MESSAGE);
+            }
+            return $this->findAgentSpaceOfStartRequest($requestDto);
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->findAgentSpaceOfStartRequest($authAccount, $requestedAgentSpaceKey)
+            ?? $this->findAgentSpaceOfStartRequest($requestDto);
     }
 
     /**

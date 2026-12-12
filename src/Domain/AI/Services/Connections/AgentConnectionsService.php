@@ -54,6 +54,8 @@ use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChanges;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
+use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Cache\CacheCapabilityUnavailableException;
 use DDD\Infrastructure\Services\IssuesLogService;
@@ -1512,11 +1514,24 @@ class AgentConnectionsService extends EntitiesService
     /**
      * HOST HOOK (audience rule): whether people other than the conversation's owner read the conversation (a space
      * whose conversations its members read). There a connection is used only through a release to the conversation's
-     * space; the owner's own access does not count. Default: true (fail closed): a host answers for its spaces.
+     * space; the owner's own access does not count. Default: true (fail closed): a host answers for its spaces — except
+     * for an anchored space ({@see AgentSpaceAnchorsService::isAnchoredAgentSpaceReadByOthers()}): a conversation of a
+     * personal space is read by its owner alone (false), one of a shared space by its audience (true).
      */
     public function isConversationReadByOthers(int $aIConversationId, AgentConnection $agentConnection): bool
     {
-        return true;
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        if (!$agentSpaceAnchorsService->isAnchoringInUse()) {
+            return true;
+        }
+        /** @var AIConversationsService $aIConversationsService */
+        $aIConversationsService = DDDService::instance()->getService(AIConversationsService::class);
+        $agentSpaceId = $aIConversationsService->findAgentSpaceIdOfConversationId($aIConversationId);
+        if ($agentSpaceId === null) {
+            return true;
+        }
+        return $agentSpaceAnchorsService->isAnchoredAgentSpaceReadByOthers($agentSpaceId) ?? true;
     }
 
     /** Whether others read the conversation: a shared chat thread of a connection, or the host's answer */
@@ -1546,12 +1561,15 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
-     * HOST HOOK: the name of an agent space as the permission screens show it ("Team space"); default "Space #<id>".
+     * HOST HOOK: the name of an agent space as the permission screens show it ("Team space"); default the configured
+     * name of an anchored space ({@see AgentSpaceAnchorsService::findAnchoredAgentSpaceName()}), else "Space #<id>".
      * Since the permissions release.
      */
     public function describeAgentSpace(int $agentSpaceId): string
     {
-        return 'Space #' . $agentSpaceId;
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->findAnchoredAgentSpaceName($agentSpaceId) ?? 'Space #' . $agentSpaceId;
     }
 
     /**
@@ -1563,10 +1581,16 @@ class AgentConnectionsService extends EntitiesService
         return null;
     }
 
-    /** HOST HOOK. Whether `$accountId` is a member of the space: the ONLY gate of a release. Default: no (fail closed). */
+    /**
+     * HOST HOOK. Whether `$accountId` is a member of the space: the ONLY gate of a release. Default: no (fail closed),
+     * except for an anchored space ({@see AgentSpaceAnchorsService::isAccountIdMemberOfAnchoredAgentSpace()}: the
+     * owner of a personal space, a member of the audience of a shared one).
+     */
     public function isAccountMemberOfAgentSpace(int $accountId, int $agentSpaceId): bool
     {
-        return false;
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->isAccountIdMemberOfAnchoredAgentSpace($accountId, $agentSpaceId) === true;
     }
 
     /**

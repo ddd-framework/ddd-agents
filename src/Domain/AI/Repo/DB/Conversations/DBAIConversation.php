@@ -37,13 +37,17 @@ use Doctrine\DBAL\ParameterType;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAIConversation extends DBEntity
 {
+    /** @var bool While the write rights are applied: the read rule is the owner rule ({@see self::applyUpdateRightsQuery()}) */
+    protected static bool $isApplyingWriteRights = false;
+
     public const string BASE_ENTITY_CLASS = AIConversation::class;
     public const string BASE_ORM_MODEL = DBAIConversationModel::class;
 
     /**
      * The account read rights of the conversation's own `accountId` column, through the account-rights service
-     * ({@see AgentAccountRightsService::applyAccountReadRights()}: no account → nothing, a full admin → everything,
-     * otherwise the account's rows; the application's subclass adds its account hierarchy).
+     * ({@see AgentAccountRightsService::applyConversationReadRights()}: no account → nothing, a full admin → everything,
+     * otherwise the account's rows and the conversations of the shared spaces it is a member of; the application's
+     * subclass adds its account hierarchy).
      *
      * @param DoctrineQueryBuilder $queryBuilder
      * @return bool
@@ -55,7 +59,28 @@ class DBAIConversation extends DBEntity
         }
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
-        return $agentAccountRightsService->applyAccountReadRights($queryBuilder, static::getBaseModelAlias());
+        if (static::$isApplyingWriteRights) {
+            return $agentAccountRightsService->applyAccountReadRights($queryBuilder, static::getBaseModelAlias());
+        }
+        return $agentAccountRightsService->applyConversationReadRights($queryBuilder, static::getBaseModelAlias());
+    }
+
+    /**
+     * Update and delete through the rights: the owner rule alone ({@see AgentAccountRightsService::applyAccountReadRights()}) —
+     * a member of a shared space reads a colleague's conversation, never changes or deletes it.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @return bool
+     */
+    public static function applyUpdateRightsQuery(DoctrineQueryBuilder &$queryBuilder): bool
+    {
+        $wasApplyingWriteRights = static::$isApplyingWriteRights;
+        static::$isApplyingWriteRights = true;
+        try {
+            return static::applyReadRightsQuery($queryBuilder);
+        } finally {
+            static::$isApplyingWriteRights = $wasApplyingWriteRights;
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Repo\DB\AgentSpaces;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoad;
 use DDD\Domain\Base\Repo\DB\DBEntity;
@@ -26,6 +27,9 @@ use ReflectionException;
  */
 class DBAgentSpace extends DBEntity
 {
+    /** @var bool While the write rights are applied: the read rule leaves the shared spaces out ({@see self::applyUpdateRightsQuery()}) */
+    protected static bool $isApplyingWriteRights = false;
+
     public const string BASE_ENTITY_CLASS = AgentSpace::class;
     public const string BASE_ORM_MODEL = DBAgentSpaceModel::class;
 
@@ -78,6 +82,12 @@ class DBAgentSpace extends DBEntity
      * without an account (an application that anchors its spaces on an entity of its own) is visible to no one by this
      * rule: such an application overrides this method in the repository of its subclass and decides by its own entity.
      *
+     * With the shared space switched on ({@see AgentSpaceAnchorsService}) a member of its audience also sees it
+     * ({@see self::findSharedAgentSpaceIdsReadableByAccount()}); a personal space carries its owner as `accountId` and
+     * needs no rule of its own. An application that overrides this method and uses the anchored spaces adds the same ids
+     * to its own condition. Writes through the rights stay with the space's account
+     * ({@see self::applyUpdateRightsQuery()}): a member reads the shared space, never changes it.
+     *
      * @param DoctrineQueryBuilder $queryBuilder
      * @return bool true = a condition was added (the expand join of a relation to a space merges it only then)
      */
@@ -98,8 +108,50 @@ class DBAgentSpace extends DBEntity
         if ($agentAccountRightsService->isAccountReaderOfAllAgentSpaces($authAccount)) {
             return false;
         }
-        $queryBuilder->andWhere("{$alias}.accountId = :agentSpaceRightsAuthAccountId")
-            ->setParameter('agentSpaceRightsAuthAccountId', $authAccount->id);
+        $sharedAudienceAgentSpaceIds = static::findSharedAgentSpaceIdsReadableByAccount($authAccount);
+        if ($sharedAudienceAgentSpaceIds === []) {
+            $queryBuilder->andWhere("{$alias}.accountId = :agentSpaceRightsAuthAccountId")
+                ->setParameter('agentSpaceRightsAuthAccountId', $authAccount->id);
+            return true;
+        }
+        $queryBuilder->andWhere("({$alias}.accountId = :agentSpaceRightsAuthAccountId OR {$alias}.id IN (:agentSpaceRightsSharedAudienceAgentSpaceIds))")
+            ->setParameter('agentSpaceRightsAuthAccountId', $authAccount->id)
+            ->setParameter('agentSpaceRightsSharedAudienceAgentSpaceIds', $sharedAudienceAgentSpaceIds);
         return true;
+    }
+
+    /**
+     * The shared spaces `$account` reads as a member of their audience; none while the shared kind is switched off or
+     * the table is missing (then no row of it is read).
+     *
+     * @param Account $account
+     * @return int[]
+     */
+    public static function findSharedAgentSpaceIdsReadableByAccount(Account $account): array
+    {
+        if (static::$isApplyingWriteRights) {
+            return [];
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->findSharedAgentSpaceIdsOfMember($account);
+    }
+
+    /**
+     * Writes through the rights: the read rule ({@see self::applyReadRightsQuery()}, an application's override
+     * included) without the shared spaces — a member of a shared space's audience reads it, never changes it.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @return bool
+     */
+    public static function applyUpdateRightsQuery(DoctrineQueryBuilder &$queryBuilder): bool
+    {
+        $wasApplyingWriteRights = static::$isApplyingWriteRights;
+        static::$isApplyingWriteRights = true;
+        try {
+            return static::applyReadRightsQuery($queryBuilder);
+        } finally {
+            static::$isApplyingWriteRights = $wasApplyingWriteRights;
+        }
     }
 }

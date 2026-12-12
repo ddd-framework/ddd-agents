@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationCount;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationCounts;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
@@ -715,6 +719,16 @@ class AIConversationsService extends EntitiesService
         }
         if (!$account instanceof Account) {
             throw new BadRequestException($isAdmin ? static::NO_ACCOUNT_TO_DRIVE_AS_MESSAGE : 'Authentication is required to drive a conversation.');
+        }
+        if ($existingConversation instanceof AIConversation) {
+            // an EXISTING conversation: its space must still be usable by its owner (a revoked membership, a kind
+            // switched off), read fresh — never continued at account level instead
+            /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+            $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+            $spaceRefusal = $agentSpaceAnchorsService->findReasonAgainstWorkInConversation($existingConversation);
+            if ($spaceRefusal !== null) {
+                throw new ForbiddenException($spaceRefusal);
+            }
         }
         if (!$existingConversation instanceof AIConversation) {
             // a NEW conversation: the one check before a row is stored with (or without) a space
@@ -2912,6 +2926,29 @@ class AIConversationsService extends EntitiesService
         );
     }
 
+    /**
+     * The space the conversation `$conversationId` works in, by a raw read (no registry, no rights): null at account
+     * level and when the row is gone.
+     */
+    public function findAgentSpaceIdOfConversationId(int $conversationId): ?int
+    {
+        $agentSpaceId = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT `agentSpaceId` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` = :id',
+            ['id' => $conversationId]
+        );
+        return $agentSpaceId === false || $agentSpaceId === null ? null : (int)$agentSpaceId;
+    }
+
+    /** The account of the conversation `$conversationId`, by a raw read (no registry, no rights); null when the row is gone */
+    public function findAccountIdOfConversationId(int $conversationId): ?int
+    {
+        $accountId = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT `accountId` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` = :id',
+            ['id' => $conversationId]
+        );
+        return $accountId === false || $accountId === null ? null : (int)$accountId;
+    }
+
     /** The conversation's stored delegation anchor by a raw read (no registry, no rights) — null when the row is gone. */
     public function findDelegationAnchorById(int $conversationId): ?AgentDelegationAnchor
     {
@@ -3251,6 +3288,51 @@ class AIConversationsService extends EntitiesService
     public function findAllVisibleToCustomer(): AIConversations
     {
         return $this->getEntitySetRepoClassInstance()->findAllVisibleToCustomer();
+    }
+
+    /**
+     * {@see self::findAllVisibleToCustomer()} in the spaces of `$agentSpaceConversationsFilter` (the history filter of
+     * the chat: one space, or the anchored spaces of one kind); an empty filter is the whole history.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findAllVisibleToCustomerInAgentSpaces(AgentSpaceConversationsFilter $agentSpaceConversationsFilter): AIConversations
+    {
+        if ($agentSpaceConversationsFilter->isEmpty()) {
+            return $this->findAllVisibleToCustomer();
+        }
+        return $this->getEntitySetRepoClassInstance()->findAllVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter);
+    }
+
+    /**
+     * How many conversations of the caller's history work in each space (one grouped query under the read rights), with
+     * the key and kind of every anchored space; account level is the row without a space.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function countVisibleToCustomerByAgentSpace(): AgentSpaceConversationCounts
+    {
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        $agentSpaceConversationCounts = new AgentSpaceConversationCounts();
+        foreach ($this->getEntitySetRepoClassInstance()->countVisibleToCustomerByAgentSpaceId() as $agentSpaceId => $conversationCount) {
+            $agentSpaceConversationCount = new AgentSpaceConversationCount();
+            $agentSpaceConversationCount->agentSpaceId = $agentSpaceId === '' ? null : (int)$agentSpaceId;
+            $agentSpaceConversationCount->count = $conversationCount;
+            if ($agentSpaceConversationCount->agentSpaceId !== null) {
+                $agentSpaceChoice = $agentSpaceAnchorsService->findAgentSpaceChoiceOfAgentSpaceId($agentSpaceConversationCount->agentSpaceId);
+                $agentSpaceConversationCount->agentSpaceKey = $agentSpaceChoice?->agentSpaceKey;
+                $agentSpaceConversationCount->kind = $agentSpaceChoice?->kind;
+            }
+            $agentSpaceConversationCounts->add($agentSpaceConversationCount);
+        }
+        return $agentSpaceConversationCounts;
     }
 
     /**

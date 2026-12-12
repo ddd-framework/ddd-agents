@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
@@ -145,6 +146,9 @@ class AIConversationSchedulesService extends EntitiesService
      * class the container resolves.
      */
     public const string OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE = 'AGENT_SPACE_NOT_ELIGIBLE';
+
+    /** @var string A firing skipped because the schedule's owner may no longer work in its anchored space */
+    public const string OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_USABLE = 'AGENT_SPACE_NOT_USABLE';
 
     /**
      * @var string Skip reason: the schedule names a space that no longer exists — it can never run; closed CANCELLED /
@@ -1407,6 +1411,15 @@ class AIConversationSchedulesService extends EntitiesService
             }
             return AIConversationScheduleOccurrenceSpawn::skipped(static::OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE, $scheduleEligibility);
         }
+        // SPACE GATE — the schedule's owner must still be allowed to work in the space (an anchored space whose
+        // membership was revoked or whose kind was switched off), read fresh at every firing; skipped like an
+        // ineligible scope, never run at account level instead
+        if ($agentSpace !== null && $this->findReasonAgainstWorkOfScheduleInAgentSpace($schedule, $agentSpace) !== null) {
+            if (!$schedule->isOneTime()) {
+                $this->refundClaimedOccurrence($schedule, reArmNow: false);
+            }
+            return AIConversationScheduleOccurrenceSpawn::skipped(static::OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_USABLE);
+        }
         // SCHEDULE BUDGET POT (50/50): autonomous spend past the pot never spawns.
         // NOT a failure of the task — no failureStreak. The claim already advanced the anchor (recurring) /
         // consumed the single occurrence (one-time), so: recurring → refund the iteration and wait for the next
@@ -1990,6 +2003,36 @@ class AIConversationSchedulesService extends EntitiesService
         /** @var AgentSpacesService $agentSpacesService */
         $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
         return !$agentSpacesService->isScheduleWithoutAgentSpaceAllowed($schedule);
+    }
+
+    /**
+     * Why the owner of `$schedule` may not work in `$agentSpace` now ({@see AgentSpaceAnchorsService::findReasonAgainstWorkInAgentSpace()});
+     * null = it may. A failed check refuses (fail closed).
+     */
+    protected function findReasonAgainstWorkOfScheduleInAgentSpace(AIConversationSchedule $schedule, AgentSpace $agentSpace): ?string
+    {
+        if (!isset($agentSpace->id)) {
+            return null;
+        }
+        try {
+            /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+            $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+            if (!$agentSpaceAnchorsService->isAnchoringInUse()) {
+                return null;
+            }
+            $owningAccount = null;
+            if (($schedule->accountId ?? null) !== null) {
+                DDDService::instance()->deactivateEntityRightsRestrictions();
+                try {
+                    $owningAccount = Account::getService()->find((int)$schedule->accountId, false);
+                } finally {
+                    DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+                }
+            }
+            return $agentSpaceAnchorsService->findReasonAgainstWorkInAgentSpace((int)$agentSpace->id, $owningAccount instanceof Account ? $owningAccount : null);
+        } catch (\Throwable) {
+            return AgentSpaceAnchorsService::SPACE_NO_LONGER_USABLE_MESSAGE;
+        }
     }
 
     /**

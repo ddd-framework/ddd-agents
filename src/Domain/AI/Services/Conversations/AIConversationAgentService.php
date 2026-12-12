@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationTurnStartListener;
@@ -909,6 +910,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      */
     protected function releaseRunOfIneligibleScope(AgentRun $agentRun, AIConversation $conversation, string $runToken): bool
     {
+        if ($this->releaseRunOfUnusableAgentSpace($agentRun, $conversation, $runToken)) {
+            return true;
+        }
         if (isset($conversation->runSettings) && ($conversation->runSettings?->supportOverride ?? false)) {
             return false;
         }
@@ -936,6 +940,40 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // the claim stays ours: the turn is driven and the model-call gate refuses the scope inside the guarded drive
             $this->aiTrace('turn.skipped.scopeNotEligible.releaseFailed', ['conversationId' => $conversation->id ?? null, 'error' => $releaseError->getMessage()]);
             return false;
+        }
+        return true;
+    }
+
+    /**
+     * Releases the claimed run of a conversation whose space its owner may no longer use
+     * ({@see AgentSpaceAnchorsService::findReasonAgainstWorkInConversation()}: an anchored space whose membership was
+     * revoked or whose kind was switched off, read fresh at every turn start — owner input, background delivery, a
+     * scheduled run, a recovery). No support override skips it. A failed check refuses (fail closed).
+     *
+     * @return bool true = released, the turn does not run
+     * @throws AgentRunClaimLostException
+     */
+    protected function releaseRunOfUnusableAgentSpace(AgentRun $agentRun, AIConversation $conversation, string $runToken): bool
+    {
+        try {
+            /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+            $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+            $spaceRefusal = $agentSpaceAnchorsService->findReasonAgainstWorkInConversation($conversation);
+        } catch (Throwable $spaceCheckError) {
+            $this->aiTrace('turn.space.checkFailed', ['conversationId' => $conversation->id ?? null, 'error' => $spaceCheckError->getMessage()]);
+            $spaceRefusal = AgentSpaceAnchorsService::SPACE_NO_LONGER_USABLE_MESSAGE;
+        }
+        if ($spaceRefusal === null) {
+            return false;
+        }
+        $this->aiTrace('turn.skipped.spaceNotUsable', ['conversationId' => $conversation->id ?? null, 'reason' => $spaceRefusal]);
+        try {
+            $this->releaseScopeNotEligible($agentRun, $conversation, $runToken, false, null);
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable $releaseError) {
+            $this->aiTrace('turn.skipped.spaceNotUsable.releaseFailed', ['conversationId' => $conversation->id ?? null, 'error' => $releaseError->getMessage()]);
+            $this->applyRunRelease($agentRun, $conversation, $runToken, AgentRunRelease::afterScopeNotEligible(false, false));
         }
         return true;
     }

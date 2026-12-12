@@ -32,6 +32,9 @@ use Doctrine\DBAL\Exception as DBALException;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAIConversationMessage extends DBEntity
 {
+    /** @var bool While the write rights are applied: the read rule takes the conversation's owner rule ({@see self::applyUpdateRightsQuery()}) */
+    protected static bool $isApplyingWriteRights = false;
+
     public const string BASE_ENTITY_CLASS = AIConversationMessage::class;
     public const string BASE_ORM_MODEL = DBAIConversationMessageModel::class;
 
@@ -134,7 +137,8 @@ class DBAIConversationMessage extends DBEntity
 
     /**
      * Applies restrictions based on Auth::instance()->getAccount: the truncated filter on every read, then the account
-     * read rights of the owning conversation ({@see AgentAccountRightsService::applyAccountReadRights()}).
+     * read rights of the owning conversation ({@see AgentAccountRightsService::applyConversationReadRights()}: the
+     * owner, and the members of the shared space it works in).
      * @param DoctrineQueryBuilder $queryBuilder
      * @return bool
      */
@@ -160,7 +164,28 @@ class DBAIConversationMessage extends DBEntity
 
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
-        return $agentAccountRightsService->applyAccountReadRights($queryBuilder, $baseModelAlias, 'aiConversation');
+        if (static::$isApplyingWriteRights) {
+            return $agentAccountRightsService->applyAccountReadRights($queryBuilder, $baseModelAlias, 'aiConversation');
+        }
+        return $agentAccountRightsService->applyConversationReadRights($queryBuilder, $baseModelAlias, 'aiConversation');
+    }
+
+    /**
+     * Update and delete through the rights: the read rule with the owner rule of the conversation — a member of a
+     * shared space reads a colleague's transcript, never changes it.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @return bool
+     */
+    public static function applyUpdateRightsQuery(DoctrineQueryBuilder &$queryBuilder): bool
+    {
+        $wasApplyingWriteRights = static::$isApplyingWriteRights;
+        static::$isApplyingWriteRights = true;
+        try {
+            return static::applyReadRightsQuery($queryBuilder);
+        } finally {
+            static::$isApplyingWriteRights = $wasApplyingWriteRights;
+        }
     }
 
     /**

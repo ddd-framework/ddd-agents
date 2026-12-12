@@ -18,6 +18,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolShowsNoActivityLine;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolWritesAgentMemoryOnly;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemories;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoryStoreService;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -91,13 +92,13 @@ class AgentMemoryMCPPackage extends MCPPackage
         if (trim($requestDto->query) === '') {
             throw new BadRequestException('searchMemory needs a query — for everything that is stored call listMemories.');
         }
-        return AgentMemoriesMcpResponseDto::forMemories($agentMemoryStoreService->findSimilarMemories(
+        return AgentMemoriesMcpResponseDto::forMemories($this->keepOnlyMemoriesFitForCallingConversation($agentMemoryStoreService->findSimilarMemories(
             $requestDto->query,
             (int)$actingAccount->id,
             $this->findAgentSpaceIdOfCall($requestDto->agentSpaceId, $callProvenance),
             $this->clampLimit($requestDto->limit, static::DEFAULT_SEARCH_LIMIT, static::MAX_SEARCH_LIMIT),
             $this->normalizeMemoryType($requestDto->memoryType)
-        ));
+        ), $callProvenance));
     }
 
     /**
@@ -119,12 +120,12 @@ class AgentMemoryMCPPackage extends MCPPackage
     ): AgentMemoriesMcpResponseDto {
         $this->requireMemoryStoreEnabled();
         $actingAccount = $this->requireActingAccount($callProvenance);
-        return AgentMemoriesMcpResponseDto::forMemories($agentMemoryStoreService->findCurrentMemoriesForScope(
+        return AgentMemoriesMcpResponseDto::forMemories($this->keepOnlyMemoriesFitForCallingConversation($agentMemoryStoreService->findCurrentMemoriesForScope(
             (int)$actingAccount->id,
             $this->findAgentSpaceIdOfCall($requestDto->agentSpaceId, $callProvenance),
             $this->normalizeMemoryType($requestDto->memoryType),
             $this->clampLimit($requestDto->limit, static::DEFAULT_LIST_LIMIT, static::MAX_LIST_LIMIT)
-        ));
+        ), $callProvenance));
     }
 
     /**
@@ -305,5 +306,17 @@ class AgentMemoryMCPPackage extends MCPPackage
             return $defaultLimit;
         }
         return min($limit, $maximumLimit);
+    }
+
+    /**
+     * The memories a call may hand to its conversation: in a conversation others read (a shared space) only those of that
+     * space ({@see AgentMemoriesService::keepOnlyMemoriesFitForConversationSpaceId()}).
+     */
+    protected function keepOnlyMemoriesFitForCallingConversation(AgentMemories $agentMemories, AgentToolCallProvenance $callProvenance): AgentMemories
+    {
+        /** @var AgentMemoriesService $agentMemoriesService */
+        $agentMemoriesService = DDDService::instance()->getService(AgentMemoriesService::class);
+        $conversationAgentSpaceId = $callProvenance->agentSpaceId ?? (isset($callProvenance->agentSpace->id) ? (int)$callProvenance->agentSpace->id : null);
+        return $agentMemoriesService->keepOnlyMemoriesFitForConversationSpaceId($agentMemories, $conversationAgentSpaceId);
     }
 }

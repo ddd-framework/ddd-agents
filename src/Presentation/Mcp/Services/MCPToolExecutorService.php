@@ -16,6 +16,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPSchema;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResultIdentifiers;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceToolArgument;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
@@ -1089,6 +1090,14 @@ class MCPToolExecutorService extends Service
     ): ?MCPToolResponse {
         $this->takeWorkingSlotsFromGatePass($mCPToolGatePass);
         $arguments = $mCPToolGatePass->gatedArguments;
+        // the space of the call, re-authorized at the body (inline, a background worker, an evaluation, a stored step):
+        // the conversation's stored space and its owner, read now — a revocation or a move after the gates counts
+        if ($serverProvidedInput instanceof AgentToolCallProvenance) {
+            $spaceRefusal = $this->findSpaceRefusalOfToolCall($serverProvidedInput);
+            if ($spaceRefusal !== null) {
+                return MCPToolResponse::error($spaceRefusal);
+            }
+        }
         try {
             $reflection = new ReflectionClass($mCPToolGatePass->toolPackageClass);
             $method = $reflection->getMethod($toolName);
@@ -1315,6 +1324,21 @@ class MCPToolExecutorService extends Service
             throw $this->buildToolNotFoundError($toolName);
         }
         return $gateStep;
+    }
+
+    /**
+     * Why the body of a call may not run in its space now ({@see AgentSpaceAnchorsService::findReasonAgainstToolCall()});
+     * null = it may. A failed check refuses (fail closed).
+     */
+    protected function findSpaceRefusalOfToolCall(AgentToolCallProvenance $agentToolCallProvenance): ?string
+    {
+        try {
+            /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+            $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+            return $agentSpaceAnchorsService->findReasonAgainstToolCall($agentToolCallProvenance);
+        } catch (Throwable) {
+            return AgentSpaceAnchorsService::SPACE_NO_LONGER_USABLE_MESSAGE;
+        }
     }
 
     /**

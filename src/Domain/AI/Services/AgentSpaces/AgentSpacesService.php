@@ -100,17 +100,33 @@ class AgentSpacesService extends EntitiesService
      * schedule or a mandate is stored with the space (and before its space is set), never only in an endpoint: the
      * database does not enforce that the space of a row is one its account may use.
      *
-     * The default: the space belongs to the account, or the account reads every space
-     * ({@see AgentAccountRightsService::isAccountReaderOfAllAgentSpaces()}). An
-     * application whose spaces are anchored on an entity of its own decides by its rights on that entity.
+     * An ANCHORED space ({@see AgentSpaceAnchorsService}) is decided by its anchor alone, first: a shared space for a
+     * member of its audience, a personal space for its owner only — a reader of every space included. Every other
+     * space: it belongs to the account, or the account reads every space
+     * ({@see AgentAccountRightsService::isAccountReaderOfAllAgentSpaces()}). An application whose spaces are anchored
+     * on an entity of its own decides by its rights on that entity, and keeps the anchored rule by calling
+     * {@see AgentSpaceAnchorsService::isAnchoredAgentSpaceUsableByAccount()} first.
      *
      * @param AgentSpace $agentSpace
      * @param Account $account the account the row is stored for
      * @return void
      * @throws ForbiddenException
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
      */
     public function requireAgentSpaceUsableByAccount(AgentSpace $agentSpace, Account $account): void
     {
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        $isAnchoredAgentSpaceUsable = $agentSpaceAnchorsService->isAnchoredAgentSpaceUsableByAccount($agentSpace, $account);
+        if ($isAnchoredAgentSpaceUsable !== null) {
+            if ($isAnchoredAgentSpaceUsable) {
+                return;
+            }
+            throw new ForbiddenException(static::NO_ACCESS_TO_AGENT_SPACE_MESSAGE);
+        }
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
         if ($agentAccountRightsService->isAccountReaderOfAllAgentSpaces($account)) {

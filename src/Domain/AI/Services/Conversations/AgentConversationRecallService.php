@@ -19,6 +19,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessagePosition;
 use DDD\Domain\AI\Repo\DB\AgentSpaces\DBAgentSpace;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessages;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\Base\Repo\DB\DBEntity;
 use DDD\Infrastructure\Services\AuthService;
@@ -387,11 +388,19 @@ class AgentConversationRecallService extends Service
 
     /**
      * HOST HOOK (audience rule): whether people other than its owner read `$conversation` (a shared space). Default:
-     * true (fail closed): such a conversation receives text only from conversations of its own space.
+     * true (fail closed): such a conversation receives text only from conversations of its own space — except for a
+     * conversation of a personal anchored space ({@see AgentSpaceAnchorsService::isAnchoredAgentSpaceReadByOthers()}),
+     * which its owner alone reads (false).
      */
     public function isConversationReadByOthers(AIConversation $conversation): bool
     {
-        return true;
+        $agentSpaceId = $conversation->agentSpaceId ?? null;
+        if ($agentSpaceId === null) {
+            return true;
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->isAnchoredAgentSpaceReadByOthers((int)$agentSpaceId) ?? true;
     }
 
     /**

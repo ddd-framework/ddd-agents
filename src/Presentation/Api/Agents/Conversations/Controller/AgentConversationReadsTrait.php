@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
@@ -95,8 +96,23 @@ trait AgentConversationReadsTrait
         $aiConversationsService->throwErrors = true;
         $this->hideAgentForensicsUnlessImpersonating();
         $responseDto = new AIConversationsGetResponseDto();
-        $responseDto->aiConversations = $aiConversationsService->findAllVisibleToCustomer();
+        $responseDto->aiConversations = $aiConversationsService->findAllVisibleToCustomerInAgentSpaces($this->buildAgentSpaceConversationsFilterOfRequest($requestDto));
+        if ($requestDto->includeCountsByAgentSpace) {
+            $responseDto->countsByAgentSpace = $aiConversationsService->countVisibleToCustomerByAgentSpace();
+        }
         return $responseDto;
+    }
+
+    /**
+     * The history filter of the list request: `agentSpaceId`, `agentSpaceKind` (+ the reserved `recordKind`).
+     */
+    protected function buildAgentSpaceConversationsFilterOfRequest(AIConversationsGetRequestDto $requestDto): AgentSpaceConversationsFilter
+    {
+        $agentSpaceConversationsFilter = new AgentSpaceConversationsFilter();
+        $agentSpaceConversationsFilter->agentSpaceId = $requestDto->agentSpaceId;
+        $agentSpaceConversationsFilter->kind = $requestDto->agentSpaceKind !== null ? strtoupper($requestDto->agentSpaceKind) : null;
+        $agentSpaceConversationsFilter->recordKind = $requestDto->recordKind;
+        return $agentSpaceConversationsFilter;
     }
 
     /**

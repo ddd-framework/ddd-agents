@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -187,6 +190,75 @@ class DBAIConversations extends DBEntitySet
         $queryBuilder = self::createQueryBuilder(true);
         static::restrictToCustomerVisibleConversations($queryBuilder);
         return $this->find($queryBuilder);
+    }
+
+    /**
+     * {@see self::findAllVisibleToCustomer()} restricted to the space filter `$agentSpaceConversationsFilter` (one space,
+     * or the anchored spaces of one kind: {@see AgentSpaceAnchor}). A kind filter while the anchor table is missing finds
+     * nothing.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findAllVisibleToCustomerInAgentSpaces(AgentSpaceConversationsFilter $agentSpaceConversationsFilter): AIConversations
+    {
+        $queryBuilder = self::createQueryBuilder(true);
+        static::restrictToCustomerVisibleConversations($queryBuilder);
+        static::restrictToAgentSpaces($queryBuilder, $agentSpaceConversationsFilter);
+        return $this->find($queryBuilder);
+    }
+
+    /**
+     * How many conversations of the authenticated account's history (customer-visible, under its read rights) work in
+     * each space: space id (null = account level) => count, one grouped query.
+     *
+     * @return array<int|string, int> space id ('' for account level) => count
+     */
+    public function countVisibleToCustomerByAgentSpaceId(): array
+    {
+        $queryBuilder = self::createQueryBuilder(true);
+        static::restrictToCustomerVisibleConversations($queryBuilder);
+        $conversationRepositoryClass = AIConversation::getRepoClassInstance()::class;
+        $conversationRepositoryClass::applyReadRightsQuery($queryBuilder);
+        $alias = static::getBaseModelAlias();
+        $queryBuilder->select("{$alias}.agentSpaceId AS countedAgentSpaceId, COUNT({$alias}.id) AS conversationCount")
+            ->groupBy("{$alias}.agentSpaceId");
+        $countsByAgentSpaceId = [];
+        foreach ($queryBuilder->getQuery()->getScalarResult() as $row) {
+            $countsByAgentSpaceId[$row['countedAgentSpaceId'] === null ? '' : (int)$row['countedAgentSpaceId']] = (int)$row['conversationCount'];
+        }
+        return $countsByAgentSpaceId;
+    }
+
+    /** Restricts a conversation query to the space filter (see {@see self::findAllVisibleToCustomerInAgentSpaces()}) */
+    public static function restrictToAgentSpaces(DoctrineQueryBuilder $queryBuilder, AgentSpaceConversationsFilter $agentSpaceConversationsFilter): void
+    {
+        $alias = static::getBaseModelAlias();
+        if ($agentSpaceConversationsFilter->agentSpaceId !== null) {
+            $queryBuilder->andWhere("$alias.agentSpaceId = :filteredAgentSpaceId")
+                ->setParameter('filteredAgentSpaceId', $agentSpaceConversationsFilter->agentSpaceId);
+        }
+        if ($agentSpaceConversationsFilter->kind === null) {
+            return;
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        if (!$agentSpaceAnchorsService->isAnchorTableAvailable()) {
+            $queryBuilder->andWhere("$alias.id IS NULL");
+            return;
+        }
+        $anchorModelClass = AgentSpaceAnchor::getRepoClassInstance()::BASE_ORM_MODEL;
+        $recordKindCondition = '';
+        if ($agentSpaceConversationsFilter->recordKind !== null) {
+            $recordKindCondition = ' AND filteredSpaceAnchor.recordKind = :filteredSpaceRecordKind';
+            $queryBuilder->setParameter('filteredSpaceRecordKind', $agentSpaceConversationsFilter->recordKind);
+        }
+        $queryBuilder->andWhere(
+            "$alias.agentSpaceId IN (SELECT filteredSpaceAnchor.agentSpaceId FROM {$anchorModelClass} filteredSpaceAnchor"
+            . " WHERE filteredSpaceAnchor.kind = :filteredSpaceKind{$recordKindCondition})"
+        )->setParameter('filteredSpaceKind', $agentSpaceConversationsFilter->kind);
     }
 
     /**

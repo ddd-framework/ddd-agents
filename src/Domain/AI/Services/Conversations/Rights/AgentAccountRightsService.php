@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations\Rights;
 
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Services\AuthService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 
 /**
@@ -36,6 +38,62 @@ use DDD\Infrastructure\Services\Service;
  */
 class AgentAccountRightsService extends Service
 {
+    /**
+     * The read rights of a conversation row and of its transcript (messages): {@see applyAccountReadRights()}, OR the
+     * conversation works in a shared space of an audience the account belongs to
+     * ({@see AgentSpaceAnchorsService::findSharedAgentSpaceIdsOfMember()}) — its members read the conversations of that
+     * space. Without such a space (the shared kind off, or no member) exactly {@see applyAccountReadRights()}. Only
+     * reads: update and delete keep the owner rule. An application whose {@see applyNonAdminAccountCondition()} joins
+     * further tables gets the owner rule alone here (fail closed) and adds the shared spaces in an override of this
+     * method.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias
+     * @param string|null $conversationRelation null = the row is the conversation, else the relation to it
+     * @return bool always true (a condition, or "all rows" for a reader of every row)
+     */
+    public function applyConversationReadRights(DoctrineQueryBuilder &$queryBuilder, string $baseModelAlias, ?string $conversationRelation = null): bool
+    {
+        $authAccount = AuthService::instance()->getAccount();
+        if (!$authAccount instanceof Account || $this->isAccountReaderOfAllAgentRows($authAccount)) {
+            return $this->applyAccountReadRights($queryBuilder, $baseModelAlias, $conversationRelation);
+        }
+        $sharedAgentSpaceIds = $this->findSharedAgentSpaceIdsReadableByAccount($authAccount);
+        if ($sharedAgentSpaceIds === []) {
+            return $this->applyAccountReadRights($queryBuilder, $baseModelAlias, $conversationRelation);
+        }
+        $accountIdExpression = $this->joinAccountIdExpression($queryBuilder, $baseModelAlias, $conversationRelation, 'accountId');
+        $agentSpaceIdExpression = $conversationRelation === null
+            ? "$baseModelAlias.agentSpaceId"
+            : "{$baseModelAlias}_{$conversationRelation}_rights.agentSpaceId";
+        $accountConditionQueryBuilder = new DoctrineQueryBuilder($queryBuilder->getEntityManager());
+        $this->applyNonAdminAccountCondition($accountConditionQueryBuilder, $authAccount, $accountIdExpression);
+        $accountCondition = $accountConditionQueryBuilder->getDQLPart('where');
+        if ($accountCondition === null || $accountConditionQueryBuilder->getDQLPart('join') !== []) {
+            $this->applyNonAdminAccountCondition($queryBuilder, $authAccount, $accountIdExpression);
+            return true;
+        }
+        foreach ($accountConditionQueryBuilder->getParameters() as $accountConditionParameter) {
+            $queryBuilder->setParameter($accountConditionParameter->getName(), $accountConditionParameter->getValue(), $accountConditionParameter->getType());
+        }
+        $queryBuilder->andWhere("(({$accountCondition}) OR {$agentSpaceIdExpression} IN (:rights_shared_agent_space_ids))")
+            ->setParameter('rights_shared_agent_space_ids', $sharedAgentSpaceIds);
+        return true;
+    }
+
+    /**
+     * The shared spaces whose conversations `$account` reads as a member of their audience.
+     *
+     * @param Account $account
+     * @return int[]
+     */
+    protected function findSharedAgentSpaceIdsReadableByAccount(Account $account): array
+    {
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->findSharedAgentSpaceIdsOfMember($account);
+    }
+
     /**
      * Restricts `$queryBuilder` to the rows the authenticated account may read.
      *

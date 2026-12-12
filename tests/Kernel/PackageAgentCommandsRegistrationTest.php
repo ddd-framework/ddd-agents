@@ -14,6 +14,8 @@ use DDD\Symfony\Commands\Agents\AgentConnectionsAnswerApprovalCommand;
 use DDD\Symfony\Commands\Agents\AgentActivityLinesCommand;
 use DDD\Symfony\Commands\Agents\AgentCacheDiffCommand;
 use DDD\Symfony\Commands\Agents\AgentChatCommand;
+use DDD\Symfony\Commands\Agents\AgentSpaceAnchorsEnsureCommand;
+use DDD\Symfony\Commands\Agents\AgentSpaceAnchorsListCommand;
 use DDD\Symfony\Commands\Agents\AgentCheckInstallationCommand;
 use DDD\Symfony\Commands\Agents\AgentChatTuiCommand;
 use DDD\Symfony\Commands\Agents\AgentCloseSchedulesForInactiveAgentSpacesCommand;
@@ -104,6 +106,8 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
         'app:agent:check-installation' => AgentCheckInstallationCommand::class,
         'app:agent:run-report' => AgentRunReportCommand::class,
         'app:agent:skill-token-map' => SkillTokenMapCommand::class,
+        'app:agent:space-anchors:ensure' => AgentSpaceAnchorsEnsureCommand::class,
+        'app:agent:space-anchors:list' => AgentSpaceAnchorsListCommand::class,
         'app:agent:chat' => AgentChatCommand::class,
         'app:agent:chat-tui' => AgentChatTuiCommand::class,
         'app:agent:inspect' => AgentInspectConversationCommand::class,
@@ -181,12 +185,12 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
 
         $visibleCommandNames = array_keys(self::COMMAND_CLASSES_BY_NAME);
         $visibleCommandNames = array_values(array_diff($visibleCommandNames, [self::HIDDEN_COMMAND_NAME]));
-        self::assertCount(58, $visibleCommandNames);
+        self::assertCount(60, $visibleCommandNames);
         self::assertSame([], array_values(array_diff($visibleCommandNames, $listedCommandNames)), 'every visible command is listed');
         self::assertNotContains(self::HIDDEN_COMMAND_NAME, $listedCommandNames);
         self::assertContains(self::HIDDEN_COMMAND_NAME, $hiddenCommandNames);
         $textListProcess = $this->runConsoleScript('list', '--raw');
-        self::assertSame(58, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 58 visible commands');
+        self::assertSame(60, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 60 visible commands');
 
         $helpProcess = $this->runConsoleScript('help', self::HIDDEN_COMMAND_NAME);
         self::assertSame(0, $helpProcess->getExitCode(), $helpProcess->getErrorOutput());

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Memories;
 
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentEmbeddingRepairTargets;
@@ -66,7 +67,10 @@ class AgentMemoriesService extends Service
         if (!static::isMemoryStoreEnabled()) {
             return null;
         }
-        $currentDirectives = $this->getAgentMemoryStoreService()->findCurrentDirectivesForScope($accountId, $this->findAgentSpaceId($agentSpace));
+        $currentDirectives = $this->keepOnlyMemoriesFitForAgentSpace(
+            $this->getAgentMemoryStoreService()->findCurrentDirectivesForScope($accountId, $this->findAgentSpaceId($agentSpace)),
+            $agentSpace
+        );
         $directivesBlock = $currentDirectives->toDirectivesBlockUnderHeader($this->getDirectivesBlockHeader());
         if ($directivesBlock === '') {
             return null;
@@ -125,7 +129,10 @@ class AgentMemoriesService extends Service
         if (!static::isMemoryStoreEnabled()) {
             return $agentMemoryHits;
         }
-        $similarMemories = $this->getAgentMemoryStoreService()->findSimilarMemories($query, $accountId, $this->findAgentSpaceId($agentSpace), $limit);
+        $similarMemories = $this->keepOnlyMemoriesFitForAgentSpace(
+            $this->getAgentMemoryStoreService()->findSimilarMemories($query, $accountId, $this->findAgentSpaceId($agentSpace), $limit),
+            $agentSpace
+        );
         foreach ($similarMemories->getElements() as $agentMemory) {
             $agentMemoryHit = $this->buildMemoryHit($agentMemory);
             $agentMemoryHits->add($agentMemoryHit);
@@ -162,6 +169,40 @@ class AgentMemoriesService extends Service
         $agentMemoryHit->createdTime = $agentMemory->getCreatedTime();
         $agentMemoryHit->modifiedTime = $agentMemory->getModifiedTime();
         return $agentMemoryHit;
+    }
+
+    /**
+     * The data-flow rule of memories: in a space whose conversations others read (a shared space,
+     * {@see AgentSpaceAnchorsService::isAnchoredAgentSpaceReadByOthers()}) only the memories of that space itself enter
+     * the conversation — the account-level memories of the owner (said in a personal space or at account level) stay
+     * out, or every member would read them. Every other space keeps the space's and the account's memories.
+     */
+    protected function keepOnlyMemoriesFitForAgentSpace(AgentMemories $agentMemories, ?AgentSpace $agentSpace): AgentMemories
+    {
+        return $this->keepOnlyMemoriesFitForConversationSpaceId($agentMemories, $this->findAgentSpaceId($agentSpace));
+    }
+
+    /**
+     * {@see self::keepOnlyMemoriesFitForAgentSpace()} for the space id of the conversation the memories go into (the
+     * memory tools pass the space of the calling conversation, whatever space the call asked for).
+     */
+    public function keepOnlyMemoriesFitForConversationSpaceId(AgentMemories $agentMemories, ?int $agentSpaceId): AgentMemories
+    {
+        if ($agentSpaceId === null) {
+            return $agentMemories;
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        if ($agentSpaceAnchorsService->isAnchoredAgentSpaceReadByOthers($agentSpaceId) !== true) {
+            return $agentMemories;
+        }
+        $memoriesOfTheSpace = AgentMemories::newInstance();
+        foreach ($agentMemories->getElements() as $agentMemory) {
+            if ((int)($agentMemory->agentSpaceId ?? 0) === $agentSpaceId) {
+                $memoriesOfTheSpace->add($agentMemory);
+            }
+        }
+        return $memoriesOfTheSpace;
     }
 
     protected function findAgentSpaceId(?AgentSpace $agentSpace): ?int

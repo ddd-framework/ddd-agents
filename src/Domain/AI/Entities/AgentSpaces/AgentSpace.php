@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\AgentSpaces;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceChoice;
 use DDD\Domain\AI\Repo\DB\AgentSpaces\DBAgentSpace;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\Base\Entities\ChangeHistory\ChangeHistoryTrait;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoad;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsTrait;
+use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseIndex;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Traits\Serializer\Attributes\HidePropertyOnSystemSerialization;
 use Symfony\Component\Validator\Constraints\Length;
 
 /**
@@ -88,6 +93,16 @@ class AgentSpace extends Entity
     public ?string $timezone = null;
 
     /**
+     * @var AgentSpaceChoice|null What kind of anchored space this is — its key, kind, label, icon and group
+     * ({@see AgentSpaceAnchorsService}) —, loaded on demand (`expand=agentSpace(expand=agentSpaceChoice)` on a
+     * conversation). Null for a space without an anchor and while no kind is switched on. Computed, never persisted.
+     */
+    #[LazyLoad(repoType: LazyLoadRepo::CLASS_METHOD, loadMethod: 'loadAgentSpaceChoice')]
+    #[HidePropertyOnSystemSerialization]
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?AgentSpaceChoice $agentSpaceChoice = null;
+
+    /**
      * The id a row references `$agentSpace` with, or a lock is named by: null without a space (a row at account
      * level).
      *
@@ -105,6 +120,22 @@ class AgentSpace extends Entity
             throw new InternalErrorException('An agent space without an id cannot be referenced by a row.');
         }
         return (int)$agentSpace->id;
+    }
+
+    /**
+     * The description of this space as an anchored space (the caller read the space itself under its rights); null
+     * without an anchor, for a space that is not stored, and while no kind is switched on.
+     *
+     * @return AgentSpaceChoice|null
+     */
+    public function loadAgentSpaceChoice(): ?AgentSpaceChoice
+    {
+        if (!isset($this->id)) {
+            return null;
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->findAgentSpaceChoiceOfAgentSpaceId((int)$this->id);
     }
 
     /**
