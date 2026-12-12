@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.1
 
 Fixes of the connections admin, web only (no PHP change, no public API change). Host step: translate the 11 new text
 keys (`%name% asked.`, `It is the only account that can do this there.`, `only account`, `today, %time%`,
