@@ -89,6 +89,14 @@ apply with the foreign key checks off. There is no command that creates or migra
 release reach a host as a difference between the generated DDL and its database: the host applies them through its
 schema diff, and the changelog of the release names each one and whether the code runs before it is applied.
 
+`AgentEvalSuiteRuns` gets three columns for the whole cost of an evaluation run in 2.4.0: `casesNotRun` (integer,
+default 0: the cases the cost limit left not run), `totalCostInUSD` (double, nullable: agent, decision model, simulated
+owner, judge and other together) and `runCosts` (JSON, nullable: that split, `AgentEvalRunCosts`). The code runs
+before that DDL: the columns are probed (`AgentEvalSuiteRunCostSchemaService`, rechecked every minute while missing),
+reads leave them at their defaults and writes leave them out until they exist, so a run is stored without its cost
+and the estimate falls back to its constant. Apply it through the schema diff of the entities (MariaDB `INT DEFAULT 0`,
+`DOUBLE`, `JSON`; PostgreSQL `integer DEFAULT 0`, `double precision`, `json`); no data migration, no backfill.
+
 `AIConversationFileChanges` gets three nullable columns for downloaded files (`sourceUrl`, `agentBackgroundJobId`
 with an index, `fileRole`) in 0.46.0. The code runs before that DDL: the columns are probed
 (`AIConversationFileChangeSchemaService`, rechecked every minute while missing), reads leave them null and writes

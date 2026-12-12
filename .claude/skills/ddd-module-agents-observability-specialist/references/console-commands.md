@@ -526,6 +526,8 @@ and a judge model). Reports per case and overall, writes the run into the result
 | `--skill` | none | only the fixture whose `skill` matches |
 | `--case` | none | only this case id (runs in this process), or a comma list (runs in child processes like a whole fixture) |
 | `--max-duration` | none | stop gracefully after this many seconds ([stop signals](#stop-signals-and-the-stop-file)); the line says how many cases were not run |
+| `--max-cost` | `AI.evalSuite.maxCostInUSD` (20.0) | [the cost limit](#the-cost-limit-of-an-evaluation-run) of the run in USD; `0` = none |
+| `--yes` | flag | start a judged run without asking after its cost estimate |
 | `--full` | flag | tool arguments and results also for passing cases |
 | `--json` | flag | the result document instead of the report |
 | `--model` | none | the agent model; `--tier` / `--vendor` too ([model and tier options](#model-and-tier-options)) |
@@ -556,12 +558,20 @@ and a judge model). Reports per case and overall, writes the run into the result
   `--no-save` or `--no-prune`.
 - **Envelope:** every agent turn `ENVELOPE.AI.CONVERSATION.TURN` for the space's owner; the driver and the judge
   `ENVELOPE.AI.AGENT.EVALUATION` (booked as `AI.AGENT.SIMULATE.OWNER` / `AI.AGENT.JUDGE.EVALUATION`).
-- **Cost lines:** `Model cost:` is the agent's alone; a judged run adds `Judge and driver cost:` (total, judge,
-  driver) from the rows' `judgeCostUsd` / `driverCostUsd`, stored as `metrics.harnessCosts`
-  ([evaluation-fixtures](evaluation-fixtures.md#the-judged-flavors-keys)).
+- **Cost lines:** first `TOTAL cost of the run: $X = agent … + decision model … + simulated owner … + judge … +
+  other …` — the whole cost the run caused (`AgentEvalRunCosts::buildTotalCostLine()`, stored as `metrics.runCosts`;
+  [the whole cost of a run](metrics-and-cost.md#the-whole-cost-of-an-evaluation-run)); then `Agent model cost (part of
+  the total)`, the agent's alone, and for a judged run `Judge and driver cost (harness count, part of the total)` from
+  the rows' `judgeCostUsd` / `driverCostUsd` (`metrics.harnessCosts`,
+  [evaluation-fixtures](evaluation-fixtures.md#the-judged-flavors-keys)).
+- **Estimate:** a judged run (not `--json`) prints `Estimated judge cost: ~$X = N judged case(s) × $Y/case …` before
+  it starts ([the estimate](#the-cost-limit-of-an-evaluation-run)).
 - **Exit codes:** `0` when every case that counts passed and no case is J/NA
-  (`AgentEvalRunSummary::hasEveryCasePassed()`; a run whose cases are all not applicable on their space passes); `1` otherwise or when no fixture is found; `2` for a
-  `--judge-model` / `--driver-model` the model catalog does not know ([the harness models](#the-harness-models)).
+  (`AgentEvalRunSummary::hasEveryCasePassed()`; a run whose cases are all not applicable on their space passes; a case
+  not run for the cost limit does not count); `1` otherwise or when no fixture is found; `2` for a
+  `--judge-model` / `--driver-model` the model catalog does not know ([the harness models](#the-harness-models));
+  `3` (`AgentEvalConsoleCommand::EXIT_BUDGET_REACHED`) when the cost limit left cases not run and the cases that ran
+  passed (a failure or a J/NA among them keeps `1`).
 - **Budget:** `--ignore-budget`, handed to every child.
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
   ([stop signals](#stop-signals-and-the-stop-file)); a run in this process starts no further case.
@@ -591,6 +601,8 @@ against a baseline. LIVE.
 | `--skill` | none | only tools-style fixtures whose skill or file name matches |
 | `--case` | none | one case id or a comma list |
 | `--max-duration` | none | stop gracefully after this many seconds; the line says how many cases were not run |
+| `--max-cost` | `AI.evalSuite.maxCostInUSD` (20.0) | [the cost limit](#the-cost-limit-of-an-evaluation-run) of the suite run in USD; `0` = none (the children run without a limit of their own) |
+| `--yes` | flag | start a judged run without asking after its cost estimate |
 | `--max-processes` | `'24'` (`DEFAULT_MAX_PROCESSES`) | process slots |
 | `--head-start-seconds` | `'45'` (`DEFAULT_HEAD_START_SECONDS`) | the first case runs alone this long or until it ends |
 | `--stagger-ms` | `'500'` (`DEFAULT_STAGGER_MILLISECONDS`) | between two starts after the head start |
@@ -611,12 +623,17 @@ against a baseline. LIVE.
 - **Writes:** a run folder `<date>_<time>-suite[-<label>]` in the results folder (see
   [evaluation-fixtures](evaluation-fixtures.md#result-files)); the stored suite run; what the children write.
 - **Envelope:** none of its own; the children book as above.
+- **Cost lines:** each run block ends its suite lines with `TOTAL cost of the run: …`, the verdict lines end with
+  `TOTAL cost of the suite run: …` (agent, decision model, simulated owner, judge, other). A `--dry-run` of a judged
+  plan prints the estimate; a real run prints it before the first case.
 - **Exit codes:** `0` when both verdicts pass (correctness: every case that counts passed, none J/NA —
   `AgentEvalSuiteRecord::getCorrectnessVerdict()`, `AgentEvalSuiteRecord::getJudgeUnavailable()`; the verdict line names
   them, `correctness FAILED (9/9, 1 not judged)`, and `_suite.json` stores `judgeUnavailable` at the top and per run,
-  read back with `AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord()`, 0 for an older file); `1` otherwise; `2` when no case matched or for an unknown
-  `--judge-model` / `--driver-model` (refused before the plan); a stop signal before the first case started ends the
-  process with `128 + signal`.
+  read back with `AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord()`, 0 for an older file; a case not run
+  for the cost limit does not count); `1` otherwise; `2` when no case matched or for an unknown
+  `--judge-model` / `--driver-model` (refused before the plan); `3` (`EXIT_BUDGET_REACHED`) when the cost limit left
+  cases not run and both verdicts of what ran pass (a failure or a J/NA keeps `1`); a stop signal before the first
+  case started ends the process with `128 + signal`.
 - **Budget:** inverted: lifted unless `--enforce-budget`.
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
   ([stop signals](#stop-signals-and-the-stop-file)).
@@ -699,6 +716,36 @@ harness calls.
   (where a script is looked for, as the refusal names it), `getMcpClassSourceRoots()` (the source roots of packages
   and bundles). The session, the service and the stored formats are adapted at their own override points:
   [record-and-replay](record-and-replay.md#the-tool-call-comparison).
+
+### The cost limit of an evaluation run
+
+`app:agent:eval-tools` and `app:agent:eval-suite` stop starting cases once the run's own measured cost reaches the
+limit (`AgentEvalRunCostsService`):
+
+- **The limit:** `--max-cost`, else the application's `AI.evalSuite.maxCostInUSD`, else 20.0 USD
+  (`DEFAULT_MAX_COST_IN_USD`; `resolveMaxCostInUSD()`). Not unlimited by default: only `--max-cost=0` or an
+  application value of null, 0 or less switches it off.
+- **The check:** between cases, against the whole measured cost of the cases finished so far (agent, decision model,
+  simulated owner, judge, other — `isBudgetReached()`); a case already running finishes.
+- **Once reached:** the line `Budget of X USD reached after N of M cases (measured $…); remaining cases not run`
+  (`buildBudgetReachedLine()`, on stderr); every remaining case becomes a row "not run" (`notApplicableReason`
+  `budgetReached`, a SKIP — never a failure; `metrics.notRunForBudget`; stored verdict `NOT_RUN`, counted in
+  `AgentEvalSuiteRun::$casesNotRun`); the command exits with `3`.
+- **The estimate:** before a judged run the command prints judged cases × the mean judge cost per judged case of the
+  newest stored runs (`ESTIMATE_HISTORY_RUN_COUNT` = 20, their `runCosts`), else × `FALLBACK_JUDGE_COST_PER_CASE_IN_USD`
+  (0.12 USD, measured on a judge call of about 21,500 input tokens) — `estimateJudgedRunCost()`,
+  `AgentEvalJudgedRunCostEstimate`. On a terminal it asks `Start the judged run? [Y/n]` unless `--yes` or
+  `AI.evalSuite.confirmCostEstimate` is false; a run without a terminal (CI, a child) only prints it.
+- **Names in code:** the options `AgentEvalConsoleCommand::OPTION_MAX_COST` / `AgentEvalConsoleCommand::OPTION_YES`; the limit of a run
+  `AgentEvalToolsRunSettings::$maxCostInUSD` and `AgentEvalSuiteRunState::$maxCostInUSD`, the line once reached
+  `AgentEvalSuiteRunState::$budgetReachedLine`; a row not run is built by
+  `AgentEvalNotApplicableReason::buildBudgetReachedReason()` (reason `AgentEvalNotApplicableReason::REASON_BUDGET_REACHED`,
+  detail prefixed `AgentEvalNotApplicableReason::BUDGET_REACHED_PREFIX` "not run: "), recognised by `AgentEvalNotApplicableReason::isBudgetReached()` and
+  `AgentEvalCaseRow::isNotRunForBudget()`, counted by `AgentEvalCaseRows::countNotRunForBudget()` and
+  `AgentEvalRunSummary::$notRunForBudget`; stored as `AgentEvalSuiteCase::VERDICT_NOT_RUN`. The estimate of
+  `eval-suite` counts the judged tasks of the plan with `AgentEvalSuiteTasks::countTasksOfFlavor()`.
+- **Override points:** `AgentEvalRunCostsService::resolveMaxCostInUSD()`, `estimateJudgedRunCost()`,
+  `findJudgeCostsOfNewestStoredRuns()`; the commands' `confirmJudgedRunEstimate()`.
 
 ### `app:agent:eval-selection` — `AgentEvalSelectionCommand`
 

@@ -64,6 +64,31 @@ of `AIConversation::buildAgentTurns()`; fleet figures come from the control pane
 (`AIConversationsService::sumConversationTreeCostsByRootConversationId()`, `findConversationTreeCostRows()`) are
 explained in `ddd-module-agents-loop-specialist` (usage scopes and cost summaries).
 
+## The whole cost of an evaluation run
+
+An evaluation run pays more than its agent: the decision model (`AI.AGENT.DECIDE.TURN`), the simulated owner
+(`AI.AGENT.SIMULATE.OWNER`), the judge (`AI.AGENT.JUDGE.EVALUATION`) and summaries cost too, and a judged run's judge
+alone can cost many times the agent. `AgentEvalRunCostsService` measures each case in the process that runs it:
+
+- an outer booked-cost recording (`AIUsageEnvelopesService::startRecordingBookedCosts()`) around the case takes every
+  booking that is not nested deeper — the judge, the driver, a decision call outside a turn — by usage scope;
+- the overhead the conversation tree stored per scope (`AIConversation::$overheadBookedCosts`: the reply's and turn's
+  decision and summary calls, nested recordings the outer one never sees);
+- the agent's part is the row's `costUsd` (messages and tool execution), never the `AI.CONVERSATION.SEND.MESSAGE`
+  bookings a second time.
+
+The split (`AgentEvalRunCosts`: agent, decision model, simulated owner, judge, other; `addCostOfUsageScope()` maps a
+scope to its part) is stamped on the row as `runCosts`, summed per run (`AgentEvalRunCosts::fromCaseRows()`) into
+`metrics.runCosts` (`AgentEvalRunSummary::$runCosts`), the stored run's `AgentEvalSuiteRun::$runCosts` and
+`AgentEvalSuiteRun::$totalCostInUSD`, and printed first as `TOTAL cost of the run: …`. A retried case's first attempt
+keeps its own block (`AgentEvalFirstAttempt::$runCosts`), and the sum counts it.
+`metrics.performance.totalCostUsd` stays the agent's figure (baselines compare it).
+
+The decision and other parts need the AI usage log on (`AI.usageLog.enabled`): without it a case counts the row's own
+figures (`costUsd`, `judgeCostUsd`, `driverCostUsd`), is counted in `casesWithoutUsageLog`, and the line says `at
+least`. Rows written before 2.4.0, a selection or recall case and a child that timed out carry no block and are
+counted the same way. The cost limit and the estimate read these figures ([console-commands](console-commands.md#the-cost-limit-of-an-evaluation-run)).
+
 ## The scorecard worker
 
 The chain: the package's command `app:agent:mark-finalized-conversations` marks idle conversations finalized

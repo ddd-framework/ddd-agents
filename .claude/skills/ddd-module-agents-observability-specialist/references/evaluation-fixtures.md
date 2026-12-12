@@ -351,7 +351,19 @@ write tool is refused. The judge and the driver run `AI.evalSuite.judgeModelName
 names its own (`--judge-model`, `--driver-model`), else the package's defaults. Their cost is not the agent's: a judged
 row carries it as `judgeCostUsd` and `driverCostUsd` (the provider-reported cost of each harness call,
 `AgentEvalHarnessCosts`), the summary sums it under `metrics.harnessCosts` (only when not zero) and eval-tools prints a
-`Judge and driver cost:` line below `Model cost:`.
+`Judge and driver cost (harness count, part of the total)` line. The whole cost of the case, split into agent, decision
+model, simulated owner, judge and other, is the row's `runCosts` block ([the whole cost of a
+run](metrics-and-cost.md#the-whole-cost-of-an-evaluation-run)).
+
+The judge's prompt (`Evaluation/Verdict.md`) is sent in two parts: from the line `HOW TO READ THE TRACE` to its end —
+legend, rules, scoring, output format, the same on every judge call — inside the system prompt, which the prompt cache
+keeps between calls; the part before it (role, goal, opening, rubric, trace, the application's sections) as the one
+message (`AgentEvalJudgedRunService::splitHarnessPrompt()`, `AgentEvalHarnessPrompt`; the cut is the last line
+starting with `AgentEvalJudgedRunService::VERDICT_PROMPT_STABLE_PART_HEADING`, the system prompt leads the stable part
+with `AgentEvalJudgedRunService::CACHED_INSTRUCTIONS_LEAD`). No message of a harness call is
+marked for the cache (`ArgusAIAgentConversation::$marksOnlySystemContentForPromptCache`): none is sent twice. The words
+and the verdict are unchanged. An application that replaces `Verdict.md` keeps the line `HOW TO READ THE TRACE` before
+its stable part, or its prompt is sent whole.
 
 ## How a suite plans a case
 
@@ -465,6 +477,8 @@ stage's config file instead raises the limits of every connection of that stage,
 | `fixturePaths` | object name → path | `[]` | `tools`, `recall`, `guard`: a file or a folder; `selection`, `eviction`: one file |
 | `judgeModelName` | string or null | `null` | the judge of a judged case when the run names none; null or empty = the package's default (`AgentEvalJudgedRunService::CONFIG_KEY_JUDGE_MODEL_NAME`) |
 | `driverModelName` | string or null | `null` | the driver of a judged case when the run names none; null or empty = the package's default |
+| `maxCostInUSD` | number or null | `20.0` | the cost limit of one run in USD, checked between cases against its whole measured cost; a key left out = 20.0; null, 0 or less = none; `--max-cost` replaces it ([the cost limit](console-commands.md#the-cost-limit-of-an-evaluation-run)) |
+| `confirmCostEstimate` | bool | `true` | a judged run started on a terminal without `--yes` asks after printing its estimate; false never asks |
 
 ## Result files
 
@@ -477,15 +491,20 @@ stage's config file instead raises the limits of every connection of that stage,
 | another evaluation command | `<Y-m-d_His>-<model>-<name>.json` (e.g. eval-guard `…-guard-sentinel.json`) |
 | eval-suite | folder `<Y-m-d_His>-suite[-<label>]/` with `<model>-<flavor>/<suite>-<caseId>.json`, `<model>-<flavor>/.result-<suite>-<caseId>.json` (the child's file while it runs), `<model>-<flavor>/_summary.json`, `_progress.json` while running, `_suite.json` at the end, and the operator's `STOP` |
 
+Every case row of a measured run carries `runCosts` (`agentCostUsd`, `decisionModelCostUsd`, `simulatedOwnerCostUsd`,
+`judgeCostUsd`, `otherCostUsd`, `totalCostUsd`, `measuredCases`, `judgedCases`, `casesWithoutUsageLog`), a retried
+case's first attempt its own; a summary carries their sum as `metrics.runCosts` and, when the cost limit was reached,
+`metrics.notRunForBudget`. A case the limit left not run is a row with `notApplicableReason` `budgetReached`.
+
 The retention sweep deletes entries whose name starts with a date older than 28 days
 (`RUN_ENTRY_NAME_PATTERN`); it never touches a name it does not recognise or follows a symbolic link. An application
 adds its own dated folders through `getRetainedFolderNamePatterns()`.
 
 ## Full class names
 
-`DDD\Domain\AI\Entities\Evals\{AgentEvalFixture, AgentEvalCase, AgentEvalExpectation, AgentEvalRecordReference, AgentEvalRecordReferences, AgentEvalHarnessCosts, AgentEvalRestorePlan, AgentEvalDriftCheck, AgentEvalHarnessToolCall, AgentEvalStateAfterRunCheck, AgentEvalToolResultExtraction, AgentEvalPerformanceBudget, AgentEvalSimCase, AgentEvalJudgedCaseTexts, AgentEvalApplicabilityFacts, AgentEvalSuiteDefinition, AgentEvalEvictionFixture, AgentEvalPlanDynamicsSummary, AgentEvalCaseRowHeader, AgentEvalDriveAfterRunCheck, AgentEvalListedDriveFiles, AgentEvalImagesAfterRunCheck, AgentEvalImageFingerprint, AgentEvalFakeConnectionWorld}` ·
+`DDD\Domain\AI\Entities\Evals\{AgentEvalFixture, AgentEvalCase, AgentEvalExpectation, AgentEvalRecordReference, AgentEvalRecordReferences, AgentEvalHarnessCosts, AgentEvalRestorePlan, AgentEvalDriftCheck, AgentEvalHarnessToolCall, AgentEvalStateAfterRunCheck, AgentEvalToolResultExtraction, AgentEvalPerformanceBudget, AgentEvalSimCase, AgentEvalJudgedCaseTexts, AgentEvalApplicabilityFacts, AgentEvalSuiteDefinition, AgentEvalEvictionFixture, AgentEvalPlanDynamicsSummary, AgentEvalCaseRowHeader, AgentEvalDriveAfterRunCheck, AgentEvalListedDriveFiles, AgentEvalImagesAfterRunCheck, AgentEvalImageFingerprint, AgentEvalFakeConnectionWorld, AgentEvalRunCosts, AgentEvalJudgedRunCostEstimate, AgentEvalHarnessPrompt}` ·
 `DDD\Domain\AI\Entities\Evals\Guard\AgentEvalGuardCells` ·
-`DDD\Domain\AI\Services\Eval\{AgentEvalRunnerService, AgentEvalJudgedRunService, AgentEvalSuitePlanService, AgentEvalResultFilesService, AgentEvalRunHooksService, AgentEvalHarnessPackagesProvider, AgentEvalHarnessPackagesService, AgentEvalDriveChecksService, AgentEvalImageChecksService, AgentEvalImageFingerprintsService}` ·
+`DDD\Domain\AI\Services\Eval\{AgentEvalRunnerService, AgentEvalJudgedRunService, AgentEvalSuitePlanService, AgentEvalResultFilesService, AgentEvalRunHooksService, AgentEvalHarnessPackagesProvider, AgentEvalHarnessPackagesService, AgentEvalDriveChecksService, AgentEvalImageChecksService, AgentEvalImageFingerprintsService, AgentEvalRunCostsService, AgentEvalSuiteRunCostSchemaService}` ·
 `DDD\Symfony\Commands\Agents\Eval\AgentEvalCompactionTreeCaseFile` · `DDD\Symfony\Commands\Agents\DecisionFixtures\AgentDecisionFixture`
 
 ## The case's own workspace
