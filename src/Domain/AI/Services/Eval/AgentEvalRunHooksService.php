@@ -400,6 +400,24 @@ class AgentEvalRunHooksService extends Service
     }
 
     /**
+     * HOST HOOK, the host's veto over write cases: null when a case that writes may run against `$agentEvalScope` in
+     * this process, else why not (one sentence for the operator, e.g. "database app_prod is not an evaluation
+     * database"). Asked by the runner's write gate ({@see AgentEvalRunnerService::requireWriteCasesAllowedForCase()})
+     * before a writing case touches anything and only when the setting `AI.evalSuite.allowWriteCases` and the stage
+     * allow write cases; it can only refuse more. Fail-closed: a throw refuses the case. Typical check: the name of the database
+     * the process writes to against an allow-list of evaluation databases.
+     *
+     * The default: no veto.
+     *
+     * @param AgentEvalScope $agentEvalScope
+     * @return string|null
+     */
+    public function findReasonToRefuseWriteCases(AgentEvalScope $agentEvalScope): ?string
+    {
+        return null;
+    }
+
+    /**
      * Null when the agent space of the scope is eligible for automation, else its state and the reason as the
      * operator reads them (a locked or suspended space runs nothing). Asked by the applicability check
      * ({@see \DDD\Domain\AI\Entities\Evals\AgentEvalApplicabilityFacts::$ineligibleScopeReason}).

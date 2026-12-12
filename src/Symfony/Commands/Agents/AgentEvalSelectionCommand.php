@@ -186,7 +186,7 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
         if ($agentEvalNotApplicableReason !== null) {
             $scopeValueOfRow = $caseScopeValue ?? $this->findFallbackScopeValueOfRow($input, $this->fallbackAgentSpaceId);
             $agentEvalCaseRowHeader = $this->buildRowHeader($expectedSkills, $caseId)->addFlavor(static::FLAVOR)->addScope($scopeValueOfRow);
-            $this->printCaseLine($output, sprintf('  [%d] <comment>N/A </comment> %s', $casePosition, $agentEvalNotApplicableReason->getDetail()));
+            $this->printCaseLine($output, sprintf('  [%d] <comment>%s</comment> %s', $casePosition, $agentEvalNotApplicableReason->isSkipped() ? 'SKIP' : 'N/A ', $agentEvalNotApplicableReason->getDetail()));
             return AgentEvalCaseRow::buildNotApplicableOfCase($agentEvalCaseRowHeader, $agentEvalNotApplicableReason);
         }
         $startedAtMicrotime = microtime(true);
@@ -199,7 +199,7 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
             $conversation = $agentEvalRunnerService->run($agentEvalScope, $promptOnlyCase, $agentEvalRunOptions)->getConversation();
         } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
             $agentEvalNotApplicableReason = $preconditionNotEstablished->buildNotApplicableReason();
-            $this->printCaseLine($output, sprintf('  [%d] <comment>N/A </comment> %s', $casePosition, $agentEvalNotApplicableReason->getDetail()));
+            $this->printCaseLine($output, sprintf('  [%d] <comment>%s</comment> %s', $casePosition, $agentEvalNotApplicableReason->isSkipped() ? 'SKIP' : 'N/A ', $agentEvalNotApplicableReason->getDetail()));
             return AgentEvalCaseRow::buildNotApplicableOfCase($this->buildRowHeader($expectedSkills, $caseId)->addFlavor(static::FLAVOR), $agentEvalNotApplicableReason);
         } catch (Throwable $throwable) {
             $this->printCaseLine($output, sprintf('  [%d] <error>ERROR</error> %s', $casePosition, $throwable->getMessage()));

@@ -16,8 +16,9 @@ use RuntimeException;
  *
  * The case's drift check ({@see \DDD\Domain\AI\Entities\Evals\AgentEvalDriftCheck}) throws it too, built by
  * {@see forSourceDrift()}: the outside source the gold describes changed, the reason is
- * {@see AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED}. A caller turns either into a not-applicable case with
- * {@see buildNotApplicableReason()}.
+ * {@see AgentEvalNotApplicableReason::REASON_SOURCE_DRIFTED}; the write gate of the runner throws it built by
+ * {@see forWriteCasesNotAllowed()} ({@see AgentEvalNotApplicableReason::REASON_WRITE_CASES_NOT_ALLOWED}). A caller turns
+ * each into a not-applicable (or skipped) case with {@see buildNotApplicableReason()}.
  *
  * The module throws this class itself (never a subclass), so a caller that turns it into a not-applicable case catches
  * this class.
@@ -39,17 +40,41 @@ class AgentEvalPreconditionNotEstablishedException extends RuntimeException
         return $exception;
     }
 
+    /** @var bool Whether the case writes and write cases are not allowed in this environment */
+    protected bool $isWriteCasesNotAllowed = false;
+
+    /**
+     * The case writes and write cases are not allowed here (the setting is off for the stage, or the host refused):
+     * the case is skipped before anything of it touches the agent space.
+     *
+     * @param string $detail why, as the operator reads it
+     */
+    public static function forWriteCasesNotAllowed(string $detail): static
+    {
+        $exception = new static(AgentEvalNotApplicableReason::WRITE_CASES_NOT_ALLOWED_PREFIX . $detail);
+        $exception->isWriteCasesNotAllowed = true;
+        return $exception;
+    }
+
     /** Whether the case is skipped because its source drifted. */
     public function isSourceDrift(): bool
     {
         return $this->isSourceDrift;
     }
 
-    /** The not-applicable reason of the case: drift, or a precondition that was not established. */
+    /** Whether the case is skipped because write cases are not allowed here. */
+    public function isWriteCasesNotAllowed(): bool
+    {
+        return $this->isWriteCasesNotAllowed;
+    }
+
+    /** The not-applicable reason of the case: drift, write cases not allowed, or a precondition that was not established. */
     public function buildNotApplicableReason(): AgentEvalNotApplicableReason
     {
-        return $this->isSourceDrift
-            ? AgentEvalNotApplicableReason::buildSourceDriftedReason($this->getMessage())
-            : AgentEvalNotApplicableReason::buildPreconditionNotEstablishedReason($this->getMessage());
+        return match (true) {
+            $this->isSourceDrift => AgentEvalNotApplicableReason::buildSourceDriftedReason($this->getMessage()),
+            $this->isWriteCasesNotAllowed => AgentEvalNotApplicableReason::buildWriteCasesNotAllowedReason($this->getMessage()),
+            default => AgentEvalNotApplicableReason::buildPreconditionNotEstablishedReason($this->getMessage()),
+        };
     }
 }

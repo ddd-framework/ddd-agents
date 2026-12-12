@@ -47,6 +47,9 @@ class AgentEvalRunSummary extends ValueObject
     /** @var int The rows whose case does not apply to its agent space */
     public int $notApplicable = 0;
 
+    /** @var int Of {@see $notApplicable}: the write cases skipped because write cases are not allowed here (printed, not stored) */
+    public int $writeCasesNotAllowedHere = 0;
+
     /** @var string|null The model of the run */
     public ?string $modelName = null;
 
@@ -211,6 +214,7 @@ class AgentEvalRunSummary extends ValueObject
         $agentEvalRunSummary->passed = $agentEvalCaseRows->countPassed();
         $agentEvalRunSummary->errors = $agentEvalCaseRows->countErrors();
         $agentEvalRunSummary->notApplicable = $agentEvalCaseRows->countNotApplicable();
+        $agentEvalRunSummary->writeCasesNotAllowedHere = $agentEvalCaseRows->countWriteCasesNotAllowedHere();
         $agentEvalRunSummary->modelName = $modelName;
         $agentEvalRunSummary->flavor = $flavor;
         $agentEvalRunSummary->arms = $arms;

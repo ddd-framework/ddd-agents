@@ -84,7 +84,7 @@ children of kind `toolsCase`; "runner" = `AgentEvalRunnerService`.
 | `runsOnIneligibleScope` | `true` | false | applicability: stays applicable on a space not eligible for automation |
 | `runsWithoutCapability` | `true` | false | applicability: tests the answer to a withheld skill or tool; applicable where it is withheld |
 | `sequential` | `true` | false | planning: the case writes (never runs beside another case of its resource) |
-| `access` | `read`, `write`, `exclusive` | derived | planning and eval-tools: how the case touches its space ([how a suite plans a case](#how-a-suite-plans-a-case)) |
+| `access` | `read`, `write`, `exclusive` | derived | planning and eval-tools: how the case touches its space ([how a suite plans a case](#how-a-suite-plans-a-case)); a writing case is skipped where write cases are not allowed (a production stage, `AI.evalSuite.allowWriteCases: false`, the host's veto) ([eval-safety › the write gate](eval-safety.md#the-write-gate)) |
 | `exclusive` | `true` | false | planning: a writing case runs alone on its space |
 | `lane` | string | the fixture's resource group | planning: the resource group of the case |
 | `scratchFiles` | list of `{path, content}`, `{path, contentBase64}` or `{path, contentFile}` | none | tools, judged: the files put into the case's own workspace before the agent runs (`AgentEvalRunHooksService::prepareWorkspaceOfCase()`); paths relative to the workspace root; `contentFile` is a file of the application (relative to its project directory, `AgentEvalScratchFile::readContentFile()`), for binary test data kept beside the fixture (a spreadsheet, a ZIP) |
@@ -161,7 +161,8 @@ order. Restore cases run in both flavors. What the setup created is always remov
 before the step is judged (a step without its `resultContains` text ends the case and is still undone), the undo calls
 run also when the revert write or an `after` step threw, and one undo that throws does not stop the others. An undo
 whose `argsFromResult` reads nothing from the step's result is not run and reports `restore undo <tool>: [ERROR] not
-run: <argument> could not be read …` — the record stays, the line says so.
+run: <argument> could not be read …` (`AgentEvalHarnessToolCall::buildUnresolvedUndoReportLine()`) — the record
+stays, the line says so.
 
 ## The drift check
 
@@ -298,7 +299,8 @@ tool call run by another process (a background tool-call job) reads the configur
 
 `AgentEvalToolResultExtraction`: `{tool?, path?, regex?, requireArgsAbsent?}`. `path` walks the result's
 `structuredContent` by a dotted path. A result the model read as markdown (`LlmMarkdownRenderable`) stores only the
-loop-control fields there; its ids are stored beside it as `resultIdentifiers` (`MCPToolResultIdentifiers`: every
+loop-control fields there; its ids are stored beside it as `MCPToolResponse::$resultIdentifiers` (read by
+`AgentEvalToolResultExtraction::decodeResultIdentifiers()`; `MCPToolResultIdentifiers`: every
 field `id`, `…Id` and `…Ids` of the response DTO at its path, never on the model's wire), and `path` reads them next —
 so `path: "entityId"` resolves on a markdown write result. Any other field of a markdown result (a title, a status) is
 reachable only by `regex`; `regex` (written without delimiters, capture group 1) scans the raw result text

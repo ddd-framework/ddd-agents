@@ -554,7 +554,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         OutputInterface $output
     ): AgentEvalCaseRow {
         if (!$runSettings->jsonOutput) {
-            $output->writeln(sprintf('  <comment>%s</comment> %-32s %s', $agentEvalNotApplicableReason->isSourceDrift() ? 'SKIP' : 'N/A ', $agentEvalToolsCaseRun->getCaseId(), $agentEvalNotApplicableReason->getDetail()));
+            $output->writeln(sprintf('  <comment>%s</comment> %-32s %s', $agentEvalNotApplicableReason->isSkipped() ? 'SKIP' : 'N/A ', $agentEvalToolsCaseRun->getCaseId(), $agentEvalNotApplicableReason->getDetail()));
         }
         return AgentEvalCaseRow::buildNotApplicableOfCase($agentEvalToolsCaseRun->buildNotApplicableRowHeader($flavor), $agentEvalNotApplicableReason);
     }
@@ -1399,7 +1399,10 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $agentEvalRunSummary->passed,
             $agentEvalRunSummary->total,
             $passRate,
-            $agentEvalRunSummary->notApplicable > 0 ? $this->buildNotApplicableNote($agentEvalRunSummary->notApplicable) : ''
+            ($agentEvalRunSummary->notApplicable > 0 ? $this->buildNotApplicableNote($agentEvalRunSummary->notApplicable) : '')
+            . ($agentEvalRunSummary->writeCasesNotAllowedHere > 0
+                ? sprintf(' · <comment>%d write case(s) SKIPPED: write cases not allowed here</comment>', $agentEvalRunSummary->writeCasesNotAllowedHere)
+                : '')
         ));
         $output->writeln(sprintf(
             'Model cost: <info>$%.4f</info> total · <info>$%.4f</info>/case · %s/pass · %d tok  <fg=gray>(%s — excl. judge/driver)</>',

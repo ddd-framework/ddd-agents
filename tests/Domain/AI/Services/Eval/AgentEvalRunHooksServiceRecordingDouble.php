@@ -112,6 +112,24 @@ class AgentEvalRunHooksServiceRecordingDouble extends AgentEvalRunHooksService
         return $this->hostTeardownLines;
     }
 
+    /** @var string|null The host's veto over write cases */
+    public ?string $writeCasesRefusalReason = null;
+
+    /** @var string|null When set, the veto check throws with this message */
+    public ?string $writeCasesRefusalErrorMessage = null;
+
+    /** @var int How often the veto was asked (kept out of {@see $hookCalls}) */
+    public int $writeCasesRefusalChecks = 0;
+
+    public function findReasonToRefuseWriteCases(AgentEvalScope $agentEvalScope): ?string
+    {
+        $this->writeCasesRefusalChecks++;
+        if ($this->writeCasesRefusalErrorMessage !== null) {
+            throw new RuntimeException($this->writeCasesRefusalErrorMessage);
+        }
+        return $this->writeCasesRefusalReason;
+    }
+
     public function findIneligibleScopeReason(AgentEvalScope $agentEvalScope): ?string
     {
         $this->hookCalls[] = 'findIneligibleScopeReason';

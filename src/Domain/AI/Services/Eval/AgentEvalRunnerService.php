@@ -117,6 +117,12 @@ class AgentEvalRunnerService extends Service
     /** @var int The longest error text a teardown report line carries */
     public const int REPORT_ERROR_MAX_LENGTH = 200;
 
+    /** @var string The setting that allows the cases that write ({@see findReasonToRefuseWriteCases()}) */
+    public const string ALLOW_WRITE_CASES_SETTING = 'AI.evalSuite.allowWriteCases';
+
+    /** @var string[] The stages (lower case) on which write cases are refused while the setting is not configured */
+    public const array PRODUCTION_STAGE_NAMES = ['prod', 'production', 'live'];
+
     /** @var int The longest error text the report line of a failed applicability check carries */
     public const int APPLICABILITY_ERROR_MAX_LENGTH = 300;
 
@@ -184,6 +190,7 @@ class AgentEvalRunnerService extends Service
      */
     public function runCase(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): AgentEvalRunOutcome
     {
+        $this->requireWriteCasesAllowedForCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         $agentEvalCase = $this->resolveRecordReferencesOfCase($agentEvalScope, $agentEvalCase);
         $this->prepareWorkspaceOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         $this->checkDriftOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
@@ -290,6 +297,69 @@ class AgentEvalRunnerService extends Service
     }
 
     /**
+     * THE WRITE GATE: a case whose run writes ({@see doesRunOfCaseWrite()}) runs only where write cases are allowed
+     * ({@see findReasonToRefuseWriteCases()}). Checked before anything of the case touches the agent space — by
+     * {@see runCase()}, {@see run()}, {@see runWithRestore()} and the restore bracket (its preparation steps and undo
+     * calls write), and by the judged runs. A refused case is SKIPPED ("skipped: write cases not allowed here — …",
+     * {@see AgentEvalNotApplicableReason::REASON_WRITE_CASES_NOT_ALLOWED}): no write, no agent run, a row the run
+     * shows. A case that cannot write passes.
+     *
+     * @param AgentEvalScope $agentEvalScope
+     * @param AgentEvalCase $agentEvalCase
+     * @param AgentEvalRunOptions $agentEvalRunOptions
+     * @return void
+     * @throws AgentEvalPreconditionNotEstablishedException built by {@see AgentEvalPreconditionNotEstablishedException::forWriteCasesNotAllowed()}
+     */
+    public function requireWriteCasesAllowedForCase(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): void
+    {
+        if (!$this->doesRunOfCaseWrite($agentEvalCase, $agentEvalRunOptions)) {
+            return;
+        }
+        $refusalReason = $this->findReasonToRefuseWriteCases($agentEvalScope);
+        if ($refusalReason !== null) {
+            throw AgentEvalPreconditionNotEstablishedException::forWriteCasesNotAllowed($refusalReason);
+        }
+    }
+
+    /**
+     * Whether the run of the case may write: the agent runs without the read-only switch (every write tool open — a
+     * case of access `write` or `exclusive`, a run that names no access), or the harness writes for the case (a
+     * `restore` block: preparation, revert, undo; a state check: its cleanup). The conversations an evaluation stores
+     * itself (its runs, recall seeds) are no writes of a case.
+     */
+    public function doesRunOfCaseWrite(AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): bool
+    {
+        return !$agentEvalRunOptions->everyWriteToolBlocked
+            || $agentEvalCase->getRestore() !== null
+            || $agentEvalCase->getStateAfterRun() !== null;
+    }
+
+    /**
+     * Why write cases are not allowed in this process against `$agentEvalScope`; null when they are. First the setting
+     * {@see ALLOW_WRITE_CASES_SETTING} (`config/app/AI/evalSuite.php`): `true` allows, `false` refuses, null (not
+     * configured, the package's value) refuses on a production stage ({@see PRODUCTION_STAGE_NAMES}, any case) and
+     * allows everywhere else, an unset `APP_STAGE` included. Then the host's veto
+     * ({@see AgentEvalRunHooksService::findReasonToRefuseWriteCases()}, e.g. a database allow-list). Fail-closed: a
+     * veto that throws refuses.
+     */
+    public function findReasonToRefuseWriteCases(AgentEvalScope $agentEvalScope): ?string
+    {
+        $allowWriteCases = Config::getSetting(static::ALLOW_WRITE_CASES_SETTING);
+        $stage = Config::getStage();
+        if ($allowWriteCases === false) {
+            return sprintf('the setting %s is false', static::ALLOW_WRITE_CASES_SETTING);
+        }
+        if ($allowWriteCases !== true && $stage !== null && in_array(strtolower($stage), static::PRODUCTION_STAGE_NAMES, true)) {
+            return sprintf('APP_STAGE %s is a production stage and %s is not set to true', $stage, static::ALLOW_WRITE_CASES_SETTING);
+        }
+        try {
+            return $this->getAgentEvalRunHooksService()->findReasonToRefuseWriteCases($agentEvalScope);
+        } catch (Throwable $vetoError) {
+            return 'the host check of write cases failed (' . $vetoError::class . '): ' . mb_substr($vetoError->getMessage(), 0, static::APPLICABILITY_ERROR_MAX_LENGTH);
+        }
+    }
+
+    /**
      * Drives the case's prompt through the agent in the scope and returns the driven conversation. The case's tool
      * block guards the agent's run ({@see applyToolBlockOfCase()}) and is lifted when the run ends.
      *
@@ -310,6 +380,7 @@ class AgentEvalRunnerService extends Service
      */
     public function run(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): AgentEvalRunOutcome
     {
+        $this->requireWriteCasesAllowedForCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         $this->authenticateOwnerOfScope($agentEvalScope);
         $this->applyToolBlockOfCase($agentEvalCase, $agentEvalRunOptions);
         $this->startOwnerStepClicksOfCase();
@@ -687,6 +758,7 @@ class AgentEvalRunnerService extends Service
      */
     public function runWithRestore(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): AgentEvalRunOutcome
     {
+        $this->requireWriteCasesAllowedForCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         // the workspace first: the restore's harness calls run in it (run() keeps the key)
         $this->prepareWorkspaceOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         $this->checkDriftOfCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
@@ -716,6 +788,8 @@ class AgentEvalRunnerService extends Service
      */
     protected function openRestoreBracket(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): AgentEvalRestoreBracket
     {
+        // the preparation steps write: the gate stands before them, whoever opens the bracket
+        $this->requireWriteCasesAllowedForCase($agentEvalScope, $agentEvalCase, $agentEvalRunOptions);
         $this->authenticateOwnerOfScope($agentEvalScope);
         $harnessCallsStartedAt = new DateTime();
         $agentEvalRestorePlan = AgentEvalRestorePlan::fromRestoreBlock($agentEvalCase->getRestore() ?? []);

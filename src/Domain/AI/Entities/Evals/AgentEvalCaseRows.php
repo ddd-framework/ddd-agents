@@ -130,6 +130,16 @@ class AgentEvalCaseRows extends ObjectSet
         return count(array_filter($this->getElements(), static fn (AgentEvalCaseRow $agentEvalCaseRow): bool => $agentEvalCaseRow->isNotApplicable()));
     }
 
+    /** The rows whose case writes and was skipped because write cases are not allowed here */
+    public function countWriteCasesNotAllowedHere(): int
+    {
+        $writeCasesNotAllowedHere = 0;
+        foreach ($this->getElements() as $agentEvalCaseRow) {
+            $writeCasesNotAllowedHere += $agentEvalCaseRow->isWriteCaseNotAllowedHere() ? 1 : 0;
+        }
+        return $writeCasesNotAllowedHere;
+    }
+
     /** The rows that carry an error. */
     public function countErrors(): int
     {

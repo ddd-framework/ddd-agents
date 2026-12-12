@@ -11,7 +11,7 @@ use DDD\Domain\Base\Entities\ValueObject;
  * a pass nor as a fail. A reason (a short key the case rows store and a suite compares) and a detail (the sentence for
  * the operator).
  *
- * The reason is an open string. The module declares its four neutral reasons as constants; an application's hooks
+ * The reason is an open string. The module declares its neutral reasons as constants; an application's hooks
  * ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService::findUnmetRequirementDetails()}) return reasons of its
  * own, with the values its stored rows already carry. A reason of an unmet requirement names the requirement
  * ({@see getRequirementName()}) and is held under that name in an {@see AgentEvalNotApplicableReasons}.
@@ -40,6 +40,16 @@ class AgentEvalNotApplicableReason extends ValueObject
 
     /** @var string The start of the detail of a drifted case, as the operator reads it */
     public const string SOURCE_DRIFTED_PREFIX = 'skipped (drift): ';
+
+    /**
+     * @var string The case writes (`access: write` / `exclusive`, a restore block, a state check, a run without the
+     *     read-only switch) and write cases are not allowed in this environment: "skipped: write cases not allowed here"
+     *     ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunnerService::requireWriteCasesAllowedForCase()})
+     */
+    public const string REASON_WRITE_CASES_NOT_ALLOWED = 'writeCasesNotAllowed';
+
+    /** @var string The start of the detail of a write case that was refused here, as the operator reads it */
+    public const string WRITE_CASES_NOT_ALLOWED_PREFIX = 'skipped: write cases not allowed here — ';
 
     /** @var string The reason key */
     protected string $reason = '';
@@ -104,10 +114,30 @@ class AgentEvalNotApplicableReason extends ValueObject
         return static::withReasonAndDetail(static::REASON_SOURCE_DRIFTED, str_starts_with($detail, static::SOURCE_DRIFTED_PREFIX) ? $detail : static::SOURCE_DRIFTED_PREFIX . $detail);
     }
 
+    /**
+     * The reason of a write case refused by the write gate: the agent was not run, nothing was written.
+     *
+     * @param string $detail why write cases are not allowed here (starts with {@see WRITE_CASES_NOT_ALLOWED_PREFIX}; added when missing)
+     * @return static
+     */
+    public static function buildWriteCasesNotAllowedReason(string $detail): static
+    {
+        return static::withReasonAndDetail(
+            static::REASON_WRITE_CASES_NOT_ALLOWED,
+            str_starts_with($detail, static::WRITE_CASES_NOT_ALLOWED_PREFIX) ? $detail : static::WRITE_CASES_NOT_ALLOWED_PREFIX . $detail
+        );
+    }
+
     /** Whether the case was skipped because its source drifted. */
     public function isSourceDrift(): bool
     {
         return $this->reason === static::REASON_SOURCE_DRIFTED;
+    }
+
+    /** Whether the case was SKIPPED (its source drifted, or write cases are not allowed here), not merely not applicable. */
+    public function isSkipped(): bool
+    {
+        return in_array($this->reason, [static::REASON_SOURCE_DRIFTED, static::REASON_WRITE_CASES_NOT_ALLOWED], true);
     }
 
     /** The reason key. */

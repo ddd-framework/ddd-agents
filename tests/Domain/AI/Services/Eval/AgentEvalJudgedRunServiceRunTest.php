@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 
+use DDD\Domain\AI\Services\Eval\AgentEvalRunnerService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -28,6 +29,7 @@ use DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService;
 use DDD\Domain\Base\Entities\StaticRegistry;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
@@ -57,6 +59,8 @@ class AgentEvalJudgedRunServiceRunTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // these cases write: the write gate allows them on whatever stage the suite runs
+        Config::overrideSettingForTest(AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING, true);
         $this->hooksDouble = new AgentEvalRunHooksServiceRecordingDouble();
         $harnessAgentSpace = new AgentSpace();
         $harnessAgentSpace->id = 17;
@@ -71,6 +75,7 @@ class AgentEvalJudgedRunServiceRunTest extends IntegrationTestCase
 
     protected function onTearDown(): void
     {
+        Config::resetSettingOverridesForTest();
         MCPToolExecutorService::resetToolBlocksForNewJob();
         StaticRegistry::$entityServices = [];
     }

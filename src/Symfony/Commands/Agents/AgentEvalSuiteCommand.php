@@ -769,6 +769,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         $output->writeln(sprintf(
             '  %s %-7s %-10s %-44s %5.0f s%s  <fg=gray>[%d/%d · %d running · %d queued]</>',
             match (true) {
+                $agentEvalCaseRow->isSkipped() => '<comment>SKIP</comment>',
                 $agentEvalCaseRow->isNotApplicable() => '<comment>N/A </comment>',
                 $agentEvalCaseRow->isPassed() => '<info>PASS</info>',
                 $agentEvalCaseRow->getValue('error') !== null => '<error>ERR </error>',

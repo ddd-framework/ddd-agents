@@ -33,6 +33,13 @@ declare(strict_types=1);
  * `driverModelName`: the model that plays the owner of a judged case when the run names none (`--driver-model`), read
  *   by {@see \DDD\Domain\AI\Services\Eval\AgentEvalJudgedRunService::getDefaultDriverModelName()}; null or empty =
  *   the package's default.
+ * `allowWriteCases`: whether cases that WRITE run in this environment (a case of access `write` / `exclusive`, a run
+ *   without the read-only switch, a `restore` block, a state check with its cleanup), read per key with
+ *   `Config::getSetting()` by {@see \DDD\Domain\AI\Services\Eval\AgentEvalRunnerService::findReasonToRefuseWriteCases()}.
+ *   null (the package's value) = not configured: refused on a production stage (`APP_STAGE` `prod`, `production` or
+ *   `live`, any case), allowed everywhere else, an unset `APP_STAGE` included. true / false decide on every stage. A
+ *   refused case is skipped ("skipped: write cases not allowed here"). The host hook
+ *   `AgentEvalRunHooksService::findReasonToRefuseWriteCases()` can veto further (e.g. a database allow-list).
  */
 return [
     'resultsDirectory' => 'var/agent-evals',
@@ -42,4 +49,5 @@ return [
     'fixturePaths' => [],
     'judgeModelName' => null,
     'driverModelName' => null,
+    'allowWriteCases' => null,
 ];

@@ -232,6 +232,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      */
     public function runSim(AgentEvalScope $agentEvalScope, AgentEvalSimCase $agentEvalSimCase, AgentEvalJudgedRunOptions $agentEvalJudgedRunOptions): AgentEvalSimRunResult
     {
+        $this->requireWriteCasesAllowedForCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
         $this->authenticateOwnerOfScope($agentEvalScope);
         $this->refuseUnknownModelNamesOfRun($agentEvalJudgedRunOptions);
         $this->applyToolBlockOfCase($this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
@@ -269,6 +270,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      */
     public function runSimWithRestore(AgentEvalScope $agentEvalScope, AgentEvalSimCase $agentEvalSimCase, AgentEvalJudgedRunOptions $agentEvalJudgedRunOptions): AgentEvalSimRunResult
     {
+        $this->requireWriteCasesAllowedForCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
         // the workspace first: the restore's harness calls run in it (runSim() keeps the key)
         $this->prepareWorkspaceOfCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);
         $this->checkDriftOfCase($agentEvalScope, $this->buildRunCaseOfSimCase($agentEvalSimCase), $agentEvalJudgedRunOptions);

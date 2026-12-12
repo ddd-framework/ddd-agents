@@ -201,6 +201,7 @@ The override points of every command and how a new command is added:
 | Adapt the console chat, build an HTML transcript or a TUI on the printer | [console-chat-on-the-printer](references/console-chat-on-the-printer.md) |
 | Record a run and replay it against the recording to prove a refactor; drive the session from another harness | [record-and-replay](references/record-and-replay.md) |
 | Prove an MCP package change with a comparison script; adapt the comparison session, its scope, its recorders or its stored keys | [record-and-replay](references/record-and-replay.md#the-tool-call-comparison) |
+| Allow or refuse evaluation cases that write in an environment (`AI.evalSuite.allowWriteCases`, `findReasonToRefuseWriteCases()`, "skipped: write cases not allowed here") | [eval-safety](references/eval-safety.md) |
 | Keep a test run from writing to a real profile, mailbox or phone; guard a push, in-app message or chat post to the application's own accounts (`checkAccountRecipients()`, `CHANNEL_IN_APP_MESSAGE`, `CHANNEL_CHAT_POST`); a connection step refused by the guard in an eval run | [eval-safety](references/eval-safety.md) |
 | Agent time, owner time, tool failures, cost per conversation, scorecards | [metrics-and-cost](references/metrics-and-cost.md) |
 | The runner, the judged run, the suite's parts and their override points | [building-evaluation-in-the-host](references/building-evaluation-in-the-host.md) |

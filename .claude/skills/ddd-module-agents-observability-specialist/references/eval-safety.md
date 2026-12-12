@@ -2,7 +2,7 @@
 
 **Reader:** host developer and package maintainer
 
-Contents: the layers · the eval marker · the eval tool block · writes to connected accounts · the outbound recipient guard · the host's part of the guard · what else the marker switches · what no layer covers · for the package maintainer · full class names
+Contents: the layers · the write gate · the eval marker · the eval tool block · writes to connected accounts · the outbound recipient guard · the host's part of the guard · what else the marker switches · what no layer covers · for the package maintainer · full class names
 
 An evaluation drives the real agent with real tools against a test agent space. What keeps it from writing to a
 customer's profile, mailing a real person or calling a real phone is a set of layers, each switched by the eval
@@ -12,11 +12,45 @@ marker on the conversation. The runner that sets them is the host's ([building-e
 
 | Layer | Stops | Lives in |
 |---|---|---|
+| the write gate | every case that writes, in an environment where write cases are not allowed — before anything of the case runs | `AgentEvalRunnerService::requireWriteCasesAllowedForCase()`: the setting `AI.evalSuite.allowWriteCases`, then the host hook `AgentEvalRunHooksService::findReasonToRefuseWriteCases()` |
 | the eval marker | nothing by itself; it switches every layer below | `RunSettings::$evalRun` |
 | the eval tool block | a named tool, or every tool that is not a declared read | `RunSettings::setEvalToolBlock()`, read by `MCPToolExecutorService` |
 | the connection write block | a write to a REAL connected account (mail, calendar, contacts, files, chat, drafts), at the outward call | `AgentConnectionOperationsService::requireEvalExternalWriteAllowed()`, reading `RunSettings::$evalAllowedExternalWriteToolNames` |
 | the outbound recipient guard | a mail, SMS, call, push, in-app ring, in-app message, chat post or webhook to anyone but a test sink | `EvalOutboundRecipientsService` at the host's send points and at the package's own (connection stages, thread replies, approval posts, the voice ring) |
 | the report-mail skip | the owner report mail of an eval run | `AIConversationOwnerReportDeliveryService` |
+
+## The write gate
+
+A case that writes runs only where write cases are allowed; the runner checks it before the case touches anything
+(`AgentEvalRunnerService::requireWriteCasesAllowedForCase()`, called by `runCase()`, `run()`, `runWithRestore()`, the
+restore bracket and the judged runs `runSim()` / `runSimWithRestore()`).
+
+- **A case writes** (`AgentEvalRunnerService::doesRunOfCaseWrite()`) when the agent runs without the read-only switch
+  (`AgentEvalRunOptions::$everyWriteToolBlocked` false: access `write` or `exclusive` in eval-tools and the suite, every
+  run of eval-tiers), or the harness writes for it (a `restore` block: preparation, revert, undo; `expect.stateAfterRun`:
+  its cleanup). The conversations an evaluation stores itself (its runs, the recall seeds) are no writes of a case.
+- **Allowed** by the setting `AI.evalSuite.allowWriteCases` (`config/app/AI/evalSuite.php`, read per key with
+  `Config::getSetting()`): `true` allows and `false` refuses on every stage. Not configured (null, the package's
+  value), write cases are refused on a production stage — `APP_STAGE` `prod`, `production` or `live`, any case
+  (`AgentEvalRunnerService::PRODUCTION_STAGE_NAMES`) — and allowed everywhere else, an unset `APP_STAGE` included. A
+  host sets its own value in its `evalSuite.php` or a stage file (never an env variable).
+- **The host's veto** — asked only when the setting allows: `AgentEvalRunHooksService::findReasonToRefuseWriteCases()`
+  returns null or one sentence, e.g. a check of the database name the process writes to against an allow-list of
+  evaluation databases. It can only refuse more; a veto that throws refuses (fail-closed).
+- **A refused case is SKIPPED**, not failed and not silently not applicable: the runner throws
+  `AgentEvalPreconditionNotEstablishedException::forWriteCasesNotAllowed()`, the row is a not-applicable row with the
+  reason `AgentEvalNotApplicableReason::REASON_WRITE_CASES_NOT_ALLOWED` and the detail `skipped: write cases not
+  allowed here — <why>`, the console line reads `SKIP` (eval-tools, eval-suite, eval-selection) and the overall line of
+  eval-tools counts `N write case(s) SKIPPED: write cases not allowed here`. eval-tiers counts it as a failed run with
+  that error. Nothing of the case ran: no preparation, no agent turn, no undo.
+- **Names for a host's own runner or report:** `AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING` (the setting's
+  path), `AgentEvalRunnerService::findReasonToRefuseWriteCases()` (setting, then veto; null = allowed),
+  `AgentEvalPreconditionNotEstablishedException::isWriteCasesNotAllowed()`,
+  `AgentEvalNotApplicableReason::buildWriteCasesNotAllowedReason()` with its prefix
+  `AgentEvalNotApplicableReason::WRITE_CASES_NOT_ALLOWED_PREFIX`, `AgentEvalNotApplicableReason::isSkipped()` and
+  `AgentEvalCaseRow::isSkipped()` (drift or the write gate: print SKIP, not N/A), `AgentEvalCaseRow::isWriteCaseNotAllowedHere()`,
+  `AgentEvalCaseRows::countWriteCasesNotAllowedHere()` and `AgentEvalRunSummary::$writeCasesNotAllowedHere` (printed,
+  not stored in the summary file).
 
 ## The eval marker
 

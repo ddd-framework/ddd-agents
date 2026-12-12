@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- fix(eval): a write gate for evaluation cases. A case that writes (access `write` / `exclusive`, a run without the
+  read-only switch such as every eval-tiers run, a `restore` block, `expect.stateAfterRun`) is checked before any
+  preparation, agent turn or undo (`AgentEvalRunnerService::requireWriteCasesAllowedForCase()`). New setting
+  `AI.evalSuite.allowWriteCases`: null in the package (not configured) refuses write cases only on a production stage
+  (`APP_STAGE` `prod`, `production` or `live`, any case) and allows them everywhere else, an unset `APP_STAGE`
+  included; `true` / `false` decide on every stage. The new host hook
+  `AgentEvalRunHooksService::findReasonToRefuseWriteCases()` can veto further (e.g. a database allow-list; a throw
+  refuses). A refused case is SKIPPED: reason `writeCasesNotAllowed`, detail `skipped: write cases not allowed here — …`,
+  a `SKIP` line and a count on the overall line of eval-tools. Host step: none outside production; a host that runs
+  write cases on a production stage on purpose sets `'allowWriteCases' => true` in its `config/app/AI/evalSuite.php`.
 - fix(eval): a markdown-rendered tool result keeps its ids addressable by `path`. The executor stores the result's
   `id`, `…Id` and `…Ids` fields at their paths beside the markdown (`MCPToolResponse::$resultIdentifiers`, new
   `MCPToolResultIdentifiers`; stripped from the model's wire like `preservedFacts`), and `AgentEvalToolResultExtraction`

@@ -471,6 +471,18 @@ class AgentEvalCaseRow extends ValueObject
         return !$this->isPassed() && !$this->isNotApplicable();
     }
 
+    /** Whether the row's case was SKIPPED (its source drifted, or write cases are not allowed here): a not-applicable row the operator must see */
+    public function isSkipped(): bool
+    {
+        return $this->isNotApplicable() && AgentEvalNotApplicableReason::withReasonAndDetail((string)($this->rowFields['notApplicableReason'] ?? ''), '')->isSkipped();
+    }
+
+    /** Whether the row's case writes and was skipped because write cases are not allowed here */
+    public function isWriteCaseNotAllowedHere(): bool
+    {
+        return $this->isNotApplicable() && ($this->rowFields['notApplicableReason'] ?? null) === AgentEvalNotApplicableReason::REASON_WRITE_CASES_NOT_ALLOWED;
+    }
+
     /** `notApplicableDetail`: the sentence of a not-applicable row; empty for every other row. */
     public function getNotApplicableDetail(): string
     {

@@ -35,6 +35,7 @@ use DDD\Domain\Base\Entities\StaticRegistry;
 use DDD\Domain\Base\Repo\DatabaseRepoEntity;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
@@ -63,6 +64,8 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // these cases write: the write gate allows them on whatever stage the suite runs
+        Config::overrideSettingForTest(AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING, true);
         $this->hooksDouble = new AgentEvalRunHooksServiceRecordingDouble();
         $this->hooksDouble->harnessAgentSpace = $this->buildStoredAgentSpace(17);
         $this->replaceService(AgentEvalRunHooksService::class, $this->hooksDouble);
@@ -75,6 +78,7 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
 
     protected function onTearDown(): void
     {
+        Config::resetSettingOverridesForTest();
         MCPToolExecutorService::resetToolBlocksForNewJob();
         StaticRegistry::$entityServices = [];
     }
@@ -461,6 +465,97 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
         }
         self::assertSame(['createEntry', 'deleteEntry'], $this->executorDouble->getExecutedToolNames());
         self::assertSame(101, $this->executorDouble->executedCalls[1]['arguments']['entryId']);
+    }
+
+    public function testAWriteCaseIsSkippedBeforeAnyWriteWhereTheSettingIsFalse(): void
+    {
+        Config::overrideSettingForTest(AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING, false);
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+
+        try {
+            $agentEvalRunnerService->runCase($this->buildScope(), AgentEvalCase::fromArray($this->buildRestoreCaseFields()), $this->buildOptions());
+            self::fail('a write case must be refused where write cases are not allowed');
+        } catch (AgentEvalPreconditionNotEstablishedException $writeCasesNotAllowed) {
+            $agentEvalNotApplicableReason = $writeCasesNotAllowed->buildNotApplicableReason();
+            self::assertSame(AgentEvalNotApplicableReason::REASON_WRITE_CASES_NOT_ALLOWED, $agentEvalNotApplicableReason->getReason());
+            self::assertTrue($agentEvalNotApplicableReason->isSkipped());
+            self::assertSame('skipped: write cases not allowed here — the setting AI.evalSuite.allowWriteCases is false', $agentEvalNotApplicableReason->getDetail());
+        }
+        self::assertSame([], $this->executorDouble->getExecutedToolNames(), 'no preparation step ran');
+        self::assertSame([], $agentEvalRunnerService->agentRuns);
+        self::assertSame(0, $this->hooksDouble->writeCasesRefusalChecks, 'the host is asked only when the setting allows');
+    }
+
+    public function testTheHostVetoesWriteCasesAndAVetoThatThrowsRefusesToo(): void
+    {
+        $this->hooksDouble->writeCasesRefusalReason = 'database app_prod is not an evaluation database';
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        try {
+            $agentEvalRunnerService->runWithRestore($this->buildScope(), AgentEvalCase::fromArray($this->buildRestoreCaseFields()), $this->buildOptions());
+            self::fail('the host veto must refuse the case');
+        } catch (AgentEvalPreconditionNotEstablishedException $vetoed) {
+            self::assertSame('skipped: write cases not allowed here — database app_prod is not an evaluation database', $vetoed->buildNotApplicableReason()->getDetail());
+        }
+
+        $this->hooksDouble->writeCasesRefusalReason = null;
+        $this->hooksDouble->writeCasesRefusalErrorMessage = 'database unknown';
+        try {
+            $agentEvalRunnerService->runWithRestore($this->buildScope(), AgentEvalCase::fromArray($this->buildRestoreCaseFields()), $this->buildOptions());
+            self::fail('a veto that throws must refuse the case');
+        } catch (AgentEvalPreconditionNotEstablishedException $vetoFailed) {
+            self::assertStringContainsString('the host check of write cases failed (RuntimeException): database unknown', $vetoFailed->getMessage());
+        }
+        self::assertSame([], $this->executorDouble->getExecutedToolNames());
+    }
+
+    public function testAReadCaseRunsWhereWriteCasesAreNotAllowed(): void
+    {
+        Config::overrideSettingForTest(AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING, false);
+        $agentEvalRunOptions = $this->buildOptions();
+        $agentEvalRunOptions->everyWriteToolBlocked = true;
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+
+        $agentEvalRunnerService->runCase($this->buildScope(), AgentEvalCase::fromArray(['id' => 'entry.read', 'prompt' => 'Show the entry.']), $agentEvalRunOptions);
+
+        self::assertSame(['Show the entry.'], $agentEvalRunnerService->agentRuns);
+        self::assertFalse($agentEvalRunnerService->doesRunOfCaseWrite(AgentEvalCase::fromArray(['id' => 'entry.read', 'prompt' => 'Show the entry.']), $agentEvalRunOptions));
+    }
+
+    public function testWithoutTheSettingWriteCasesAreRefusedOnAProductionStageOnly(): void
+    {
+        Config::overrideSettingForTest(AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING, null);
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        try {
+            foreach (['prod' => false, 'Production' => false, 'LIVE' => false, 'dev' => true, 'staging' => true, null => true] as $stage => $allowsWriteCases) {
+                Config::setStage($stage === '' ? null : (string)$stage);
+                self::assertSame($allowsWriteCases, $agentEvalRunnerService->findReasonToRefuseWriteCases($this->buildScope()) === null, 'stage ' . ($stage === '' ? 'unset' : $stage));
+            }
+            Config::setStage('prod');
+            self::assertSame(
+                'APP_STAGE prod is a production stage and AI.evalSuite.allowWriteCases is not set to true',
+                $agentEvalRunnerService->findReasonToRefuseWriteCases($this->buildScope())
+            );
+            Config::overrideSettingForTest(AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING, true);
+            self::assertNull($agentEvalRunnerService->findReasonToRefuseWriteCases($this->buildScope()), 'an explicit true allows on production too');
+        } finally {
+            Config::resetStage();
+        }
+    }
+
+    public function testAWriteCaseOnAProductionStageIsSkippedBeforeAnyWrite(): void
+    {
+        Config::overrideSettingForTest(AgentEvalRunnerService::ALLOW_WRITE_CASES_SETTING, null);
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        Config::setStage('prod');
+        try {
+            $agentEvalRunnerService->runCase($this->buildScope(), AgentEvalCase::fromArray($this->buildRestoreCaseFields()), $this->buildOptions());
+            self::fail('a write case must be refused on a production stage');
+        } catch (AgentEvalPreconditionNotEstablishedException $writeCasesNotAllowed) {
+            self::assertTrue($writeCasesNotAllowed->isWriteCasesNotAllowed());
+        } finally {
+            Config::resetStage();
+        }
+        self::assertSame([], $this->executorDouble->getExecutedToolNames());
     }
 
     public function testACaptureThatLeavesAnIdUnreadEndsTheCase(): void
