@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Presentation\Mcp;
 
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
 use ReflectionMethod;
@@ -66,6 +67,32 @@ class ReadToolsRunSideBySideByDefaultTest extends UnitTestCase
             }
             self::assertArrayHasKey($toolName, self::OPTED_OUT_READ_TOOLS, $toolName . ' opts out: add it to the audit list');
         }
+    }
+
+    public function testNoToolDeclaresTheAdmissionBesideTheOptOut(): void
+    {
+        foreach ($this->findToolMethodsOfThePackage() as $toolName => $toolMethod) {
+            $packageReflectionClass = new ReflectionClass($toolMethod->class);
+            $declaresTheAdmission = $toolMethod->getAttributes(MCPToolParallelSafe::class) !== [] || $packageReflectionClass->getAttributes(MCPToolParallelSafe::class) !== [];
+            self::assertFalse(
+                $declaresTheAdmission && MCPToolNotParallelSafe::isDeclaredOn($packageReflectionClass, $toolMethod),
+                $toolName . ' declares both #[MCPToolParallelSafe] and #[MCPToolNotParallelSafe]'
+            );
+        }
+    }
+
+    public function testTheCatalogBuildRefusesAToolWithBothDeclarations(): void
+    {
+        $packageWithBothDeclarations = new class {
+            #[MCPTool, MCPToolParallelSafe('writes only its own row'), MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes a widget')]
+            public function contradictoryTool(): void
+            {
+            }
+        };
+        $packageReflectionClass = new ReflectionClass($packageWithBothDeclarations);
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('contradictoryTool declares both');
+        MCPToolNotParallelSafe::throwWhenDeclaredBesideParallelSafe($packageReflectionClass, $packageReflectionClass->getMethod('contradictoryTool'));
     }
 
     public function testAnUnknownCodeIsRefused(): void

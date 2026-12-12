@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\MCPPackages;
 
 use Attribute;
 use InvalidArgumentException;
+use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -77,6 +78,29 @@ readonly class MCPToolNotParallelSafe
     public static function isDeclaredOn(ReflectionClass $packageReflectionClass, ReflectionMethod $reflectionMethod): bool
     {
         return $reflectionMethod->getAttributes(self::class) !== [] || $packageReflectionClass->getAttributes(self::class) !== [];
+    }
+
+    /**
+     * Refuses a tool that declares both #[MCPToolParallelSafe] and this opt-out (on the method or its package, in any
+     * mix): the admission reads the declarations as OR, so such a tool would fork although its author opted it out.
+     * Called where the tool catalog is built ({@see MCPTool::createFromReflectionMethod()}).
+     *
+     * @throws LogicException the tool carries both declarations
+     */
+    public static function throwWhenDeclaredBesideParallelSafe(ReflectionClass $packageReflectionClass, ReflectionMethod $reflectionMethod): void
+    {
+        if (!self::isDeclaredOn($packageReflectionClass, $reflectionMethod)) {
+            return;
+        }
+        if ($reflectionMethod->getAttributes(MCPToolParallelSafe::class) === [] && $packageReflectionClass->getAttributes(MCPToolParallelSafe::class) === []) {
+            return;
+        }
+        throw new LogicException(sprintf(
+            'The tool %s::%s declares both #[MCPToolParallelSafe] and #[MCPToolNotParallelSafe] (on the method or its package): '
+            . 'keep the one that holds — a tool that opts out never runs side by side.',
+            $packageReflectionClass->getName(),
+            $reflectionMethod->getName()
+        ));
     }
 
     /**

@@ -116,6 +116,8 @@ class MCPTool extends ValueObject
         // guard because it reports changed state each call (the browser capture case).
         $mcpFunction->refreshesStateOnEveryCall = $reflectionMethod->getAttributes(MCPToolRefreshesState::class) !== []
             || $mcpPackageReflectionClass->getAttributes(MCPToolRefreshesState::class) !== [];
+        // a tool may not declare both the admission and the opt-out: the OR below would let it fork
+        MCPToolNotParallelSafe::throwWhenDeclaredBesideParallelSafe($mcpPackageReflectionClass, $reflectionMethod);
         // #[MCPToolParallelSafe] — same method-OR-class read; admits the tool to the concurrent execution of a
         // multi-call model response (the fork-join). Declared by the author, never inferred from the name.
         $mcpFunction->isParallelSafe = $reflectionMethod->getAttributes(MCPToolParallelSafe::class) !== []

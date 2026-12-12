@@ -135,7 +135,7 @@ memory reaches the parent. Decide from the tool method AND its whole call chain 
 call, dispatch), never from the name — a `get…` may append a widget or warm state. A READ runs side by side by
 default: one that does any of the below declares `#[MCPToolNotParallelSafe(<CODE constant>, '<the concrete write>')]`
 (`MCPToolNotParallelSafe::CODES`; the package's audit is the test `ReadToolsRunSideBySideByDefaultTest`, a host lists
-its own READ tools with `isAdmittedByDefault()`). A WRITE declares `MCPToolParallelSafe` only when none applies:
+its own READ tools with `isAdmittedByDefault()`). A WRITE declares `MCPToolParallelSafe` only when none applies. The two declarations never stand together on one tool (method or package, in any mix): the catalog build throws (`MCPToolNotParallelSafe::throwWhenDeclaredBesideParallelSafe()`, called by `MCPTool::createFromReflectionMethod()`), since the admission reads them as OR and the tool would fork:
 
 | Code | Does |
 |---|---|
