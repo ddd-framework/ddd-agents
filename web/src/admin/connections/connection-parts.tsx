@@ -6,6 +6,9 @@ import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, Dropdo
 import { ChevronDown, FolderTree, Hash, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Signature, SlidersHorizontal, Unplug, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+  AGENT_CONNECTION_DAY_TIME_CONTEXT,
+  AGENT_CONNECTION_DAY_TIME_LABEL,
+  agentConnectionDayKindOf,
   AGENT_CONNECTION_CAPABILITY_CONTEXT,
   AGENT_CONNECTION_CAPABILITY_LABEL,
   AGENT_CONNECTION_LEVEL_CONTEXT,
@@ -44,6 +47,28 @@ export const AgentConnectionRelativeTime = ({ value, fallback }: { value: string
   return (
     <time dateTime={date.toISOString()} title={date.toLocaleString(locale ?? undefined)}>
       {formatRelativeTime(date, undefined, locale ?? undefined)}
+    </time>
+  );
+};
+
+/**
+ * The day and time of an offsetless UTC backend time as a list shows it: "today, 14:02", "yesterday, 18:44",
+ * "9 Dec, 16:20" (with the year when it is another year); `fallback` without one.
+ */
+export const AgentConnectionDayTime = ({ value, fallback, now = () => new Date() }: { value: string | null | undefined; fallback: string; now?: () => Date }) => {
+  const { t } = useTranslate();
+  const locale = useFormatLocale();
+  const date = parseDddDateTime(value ?? null);
+  if (!date) return <>{fallback}</>;
+  const kind = agentConnectionDayKindOf(date, now());
+  const time = date.toLocaleTimeString(locale ?? undefined, { hour: "2-digit", minute: "2-digit" });
+  const text =
+    kind === "today" || kind === "yesterday"
+      ? t(AGENT_CONNECTION_DAY_TIME_LABEL[kind], { context: AGENT_CONNECTION_DAY_TIME_CONTEXT, replacements: { time } })
+      : `${date.toLocaleDateString(locale ?? undefined, kind === "thisYear" ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" })}, ${time}`;
+  return (
+    <time dateTime={date.toISOString()} title={date.toLocaleString(locale ?? undefined)}>
+      {text}
     </time>
   );
 };

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+Fixes of the connections admin, web only (no PHP change, no public API change). Host step: translate the 11 new text
+keys (`%name% asked.`, `It is the only account that can do this there.`, `only account`, `today, %time%`,
+`yesterday, %time%` in the new context `agent-connection-day-time`, and in the context
+`agent-connection-refusal-reason`: `not shared`, `only in its owner's own conversations`, `the consent at the provider
+is missing`, `never on its own in a team`, `paused`, `stays with its owner`).
+
+- fix(connections): the notice of a refusal link names when the agent was stopped ("· today, 14:02"); it read
+  `created`, which the wire does not carry, and now reads the change's `changeHistory.createdTime`.
+- fix(connections): the refusal notice names a team by the client's team name (`useAgentConnectionTeamNameOf`), never
+  the server's English description of a space.
+- feat(connections): the history's sentence rows date a change as "today, 14:02", "yesterday, 18:44", "9 Dec, 16:20"
+  (`AgentConnectionDayTime`, `agentConnectionDayKindOf`); a stopped step reads "<agent>" in the who column and its
+  reason in the sentence ("Mail in Admin-Team: not shared. Jana asked."), no "Reason: as the connection" note.
+- feat(connections): the team row of an account names it as the team's first choice when it is the only account that
+  can do a capability there ("only account", `agentConnectionOnlyAccountCapabilitiesOf`).
+- fix(connections): the footnote of Standard-Accounts names an account that may not once per reason with all its
+  capabilities (`agentConnectionNotAllowedGroupsOf`), not once per capability; a capability with exactly one account
+  and no standard shows that account with "only account" instead of a select set to "asks every time".
+- feat(connections): the list tab "Standard-Accounts" shows only while a real choice exists: two connected accounts
+  offer the same capability above OFF (`agentConnectionsHaveStandardChoice`); one account per capability leaves no tab.
+- fix(connections): the history never shows a change's stored `placeLabel` (the server's English description of the
+  conversation's place); a team is named on the client, a change without a team names no place.
+
 ## 2.0.0
 
 **BREAKING: major release 2.0.0.** The connections admin is one page per account (tabs rights, channels, people,

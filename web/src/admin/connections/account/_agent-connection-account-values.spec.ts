@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionSummary } from "../agent-connections-types";
 import {
   agentConnectionAccountTabOf,
   agentConnectionAccountTabsOf,
   agentConnectionHrefOfPermissionsLocation,
+  agentConnectionNotAllowedGroupsOf,
+  agentConnectionOnlyAccountCapabilitiesOf,
+  agentConnectionsHaveStandardChoice,
   agentConnectionsRedirectOf,
   agentConnectionStepsOf,
   buildAgentConnectionsHrefs,
@@ -86,5 +90,58 @@ describe("a refusal link and the steps", () => {
     expect(suggestedAgentConnectionPurposeOf({ purpose: "TEAM", ownership: "ACCOUNT_GRANTED" })).toBe("TEAM");
     expect(suggestedAgentConnectionPurposeOf({ purpose: null, ownership: "AGENT_OWNED" })).toBe("AGENT");
     expect(suggestedAgentConnectionPurposeOf({ purpose: null, ownership: "ACCOUNT_GRANTED" })).toBe("PERSONAL");
+  });
+});
+
+describe("the Standard-Accounts table", () => {
+  const set = <T,>(elements: T[]) => ({ elements });
+  const jana = { agentConnectionId: 3, label: "Google · Jana" };
+  const box = { agentConnectionId: 49, label: "Owner box", isOwnerRequestOnly: true };
+  const rows = [
+    { capability: "CONTACTS", allowedConnections: set([]), notAllowedConnections: set([jana]) },
+    { capability: "MAIL", allowedConnections: set([]), notAllowedConnections: set([jana, box]) },
+    { capability: "CALENDAR", allowedConnections: set([]), notAllowedConnections: set([jana]) },
+    { capability: "CHAT", allowedConnections: set([{ agentConnectionId: 28, label: "Slack" }]), notAllowedConnections: set([box]) },
+    { capability: "FILES", mainConnection: { agentConnectionId: 3 }, allowedConnections: set([{ agentConnectionId: 3 }]) },
+  ];
+
+  it("names an account that may not once per reason, with its capabilities in the table's order", () => {
+    expect(agentConnectionNotAllowedGroupsOf(rows).map((group) => [group.entry.label, group.capabilities, group.isOwnerRequestOnly])).toEqual([
+      ["Google · Jana", ["MAIL", "CALENDAR", "CONTACTS"], false],
+      ["Owner box", ["MAIL", "CHAT"], true],
+    ]);
+  });
+
+  it("finds the capabilities without a standard where this account is the only one that can", () => {
+    expect(agentConnectionOnlyAccountCapabilitiesOf(rows, 28)).toEqual(["CHAT"]);
+    expect(agentConnectionOnlyAccountCapabilitiesOf(rows, 3)).toEqual([]);
+  });
+});
+
+describe("the list tab Standard-Accounts", () => {
+  type Listed = Pick<AgentConnectionSummary, "status" | "levels" | "capabilityLevels">;
+  const account = (status: string, levels: Record<string, AgentConnectionLevel>): Listed => ({
+    status,
+    capabilityLevels: { elements: Object.entries(levels).map(([capability, level]) => ({ capability: capability as AgentConnectionCapability, level })) },
+  });
+
+  it("is there while two connected accounts offer the same capability", () => {
+    expect(agentConnectionsHaveStandardChoice([account("CONNECTED", { MAIL: "READ", CALENDAR: "READ" }), account("CONNECTED", { MAIL: "SEND_WITH_APPROVAL" })])).toBe(true);
+  });
+
+  it("is gone when every capability has one account", () => {
+    expect(agentConnectionsHaveStandardChoice([account("CONNECTED", { MAIL: "READ" }), account("CONNECTED", { CHAT: "SEND_WITH_APPROVAL" })])).toBe(false);
+  });
+
+  it("does not count a capability at OFF", () => {
+    expect(agentConnectionsHaveStandardChoice([account("CONNECTED", { MAIL: "READ" }), account("CONNECTED", { MAIL: "OFF", CHAT: "READ" })])).toBe(false);
+  });
+
+  it("does not count an account that is not connected", () => {
+    expect(agentConnectionsHaveStandardChoice([account("CONNECTED", { MAIL: "READ" }), account("REVOKED", { MAIL: "READ" })])).toBe(false);
+  });
+
+  it("reads the levels text of an older server", () => {
+    expect(agentConnectionsHaveStandardChoice([{ status: "CONNECTED", levels: "MAIL=READ (read)" }, { status: "CONNECTED", levels: "MAIL=DRAFT (draft); CHAT=READ (read)" }] satisfies Listed[])).toBe(true);
   });
 });

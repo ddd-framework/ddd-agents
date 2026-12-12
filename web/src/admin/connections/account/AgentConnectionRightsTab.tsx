@@ -18,6 +18,7 @@ import {
   agentConnectionCellOf,
   agentConnectionPermissionLevelOf,
   agentConnectionPlacesOf,
+  agentSpaceIdOfAgentConnectionPlaceKey,
 } from "../permissions/agent-connection-permissions-values";
 import { AgentConnectionOwnerRequestRulesDialog } from "../permissions/AgentConnectionOwnerRequest";
 import { AgentConnectionPurposeDialog } from "../permissions/AgentConnectionPurposeDialog";
@@ -26,7 +27,7 @@ import { PermissionLevelChip, usePermissionWords } from "../permissions/permissi
 import { usePermissionsApi } from "../permissions/use-permissions-api";
 import { useAgentConnectionAccount } from "./account-context";
 import { agentConnectionLevelSentenceKeyOf } from "./agent-connection-account-texts";
-import { type AgentConnectionAccountNotice, agentConnectionStepsOf, sortAgentConnectionCapabilities } from "./agent-connection-account-values";
+import { type AgentConnectionAccountNotice, agentConnectionOnlyAccountCapabilitiesOf, agentConnectionStepsOf, sortAgentConnectionCapabilities } from "./agent-connection-account-values";
 import { AgentConnectionStepPicker } from "./AgentConnectionStepPicker";
 import { AgentConnectionPurposeSetup } from "./AgentConnectionPurposeSetup";
 import { AgentConnectionWhyNotice } from "./AgentConnectionWhyNotice";
@@ -142,6 +143,45 @@ export interface AgentConnectionRightsTabProps {
   reconnectRequested?: boolean;
   onReconnectHandled?: () => void;
 }
+
+/**
+ * The sentence of a team row about the standard: the capabilities this account is the standard for in the team, else
+ * the ones it is the only account for (the agent takes it first there too, "only account"), else that the agent takes
+ * it only when someone names it. Reads the team's choice table (`GET connections/choice?agentSpaceId=`).
+ */
+const TeamMainSentence = ({ connectionId, agentSpaceId, teamLabel, mainCapabilities, standardHref }: { connectionId: number; agentSpaceId: number | null; teamLabel: string; mainCapabilities: string[]; standardHref: string | null }) => {
+  const { t } = useTranslate();
+  const Link = useLinkComponent();
+  const { agentName, capabilityLabel } = usePermissionWords();
+  const permissionsApi = usePermissionsApi();
+  const choiceQuery = permissionsApi.useChoiceQuery({ agentSpaceId: agentSpaceId ?? undefined }, { skip: agentSpaceId === null || mainCapabilities.length > 0 });
+  const onlyCapabilities = mainCapabilities.length > 0 ? [] : agentConnectionOnlyAccountCapabilitiesOf(wireElementsOf(choiceQuery.data?.choice?.rows), connectionId).map((capability) => capabilityLabel(capability));
+  const capabilities = mainCapabilities.length > 0 ? mainCapabilities : onlyCapabilities;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5" data-testid="agent-connection-main-sentence">
+      <Star aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="grid min-w-0 flex-[1_1_14rem] gap-0.5">
+        <span className="text-sm font-semibold">
+          {capabilities.length > 0
+            ? t("%agentName% takes this account first in %team% for %capabilities%.", { context: "agent-connection-account", replacements: { agentName, team: teamLabel, capabilities: capabilities.join(", ") } })
+            : t("%agentName% takes this account in %team% only when someone names it, or when it is the only one that can.", { context: "agent-connection-account", replacements: { agentName, team: teamLabel } })}
+        </span>
+        {onlyCapabilities.length > 0 && <span className="text-xs text-muted-foreground">{t("It is the only account that can do this there.", { context: "agent-connection-account" })}</span>}
+      </span>
+      {onlyCapabilities.length > 0 ? (
+        <span className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 text-xs font-medium text-muted-foreground" data-testid="agent-connection-only-account">
+          {t("only account", { context: "agent-connection-account" })}
+        </span>
+      ) : (
+        standardHref !== null && (
+          <Link href={standardHref} className="text-sm font-semibold text-brand-emphasis underline-offset-2 hover:underline">
+            {t("Standard accounts", { context: "agent-connection-account" })}
+          </Link>
+        )
+      )}
+    </div>
+  );
+};
 
 /**
  * The tab "Rechte": three questions — whose account it is, what the agent may do with it (one step per
@@ -550,21 +590,13 @@ export const AgentConnectionRightsTab = ({ notice, onNoticeClose, reconnectReque
                 />
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5" data-testid="agent-connection-main-sentence">
-              <Star aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="grid min-w-0 flex-[1_1_14rem] gap-0.5">
-                <span className="text-sm font-semibold">
-                  {mainCapabilities.length > 0
-                    ? t("%agentName% takes this account first in %team% for %capabilities%.", { context: "agent-connection-account", replacements: { agentName, team: place.label ?? "", capabilities: mainCapabilities.join(", ") } })
-                    : t("%agentName% takes this account in %team% only when someone names it, or when it is the only one that can.", { context: "agent-connection-account", replacements: { agentName, team: place.label ?? "" } })}
-                </span>
-              </span>
-              {hasStandardTab && (
-                <Link href={hrefs.list("standard")} className="text-sm font-semibold text-brand-emphasis underline-offset-2 hover:underline">
-                  {t("Standard accounts", { context: "agent-connection-account" })}
-                </Link>
-              )}
-            </div>
+            <TeamMainSentence
+              connectionId={connectionId}
+              agentSpaceId={agentSpaceIdOfAgentConnectionPlaceKey(placeKey)}
+              teamLabel={place.label ?? ""}
+              mainCapabilities={mainCapabilities}
+              standardHref={hasStandardTab ? hrefs.list("standard") : null}
+            />
           </div>
         )}
       </div>

@@ -33,6 +33,7 @@ import {
   type AgentConnectionsListTab,
   type AgentConnectionWhose,
   agentConnectionHrefOfPermissionsLocation,
+  agentConnectionsHaveStandardChoice,
   agentConnectionsToConfirmOf,
   agentConnectionWhoseOf,
   agentConnectionWhoseRank,
@@ -332,7 +333,7 @@ const ListContent = ({
   const open = ordered.filter((connection) => connection.status !== "REVOKED" && matches(connection));
   const closed = ordered.filter((connection) => connection.status === "REVOKED" && matches(connection));
   const toConfirm = agentConnectionsToConfirmOf(profiles).filter((profile) => profile.purpose != null);
-  const hasStandardTab = connections.filter((connection) => connection.status === "CONNECTED").length > 1;
+  const hasStandardTab = agentConnectionsHaveStandardChoice(connections);
 
   // ---- the provider's return: a new account opens its page (question 1 waits there); the rest is a notice here
   const [connectReturn, setConnectReturn] = useState<AgentConnectReturn | null>(null);

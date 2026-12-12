@@ -2769,6 +2769,19 @@
       ]
     },
     {
+      "key": "%name% asked.",
+      "defaultText": "%name% asked.",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-permissions"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
+      ]
+    },
+    {
       "key": "%name% could not be downloaded.",
       "defaultText": "%name% could not be downloaded.",
       "placeholders": [
@@ -12833,6 +12846,17 @@
       "contexts": [],
       "usedIn": [
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "It is the only account that can do this there.",
+      "defaultText": "It is the only account that can do this there.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-account"
+      ],
+      "usedIn": [
+        "src/admin/connections/account/AgentConnectionRightsTab.tsx"
       ]
     },
     {
@@ -34228,6 +34252,17 @@
       ]
     },
     {
+      "key": "never on its own in a team",
+      "defaultText": "never on its own in a team",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-refusal-reason"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
+      ]
+    },
+    {
       "key": "never on its own in spaces",
       "defaultText": "never on its own in spaces",
       "placeholders": [],
@@ -34570,6 +34605,17 @@
       ]
     },
     {
+      "key": "not shared",
+      "defaultText": "not shared",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-refusal-reason"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
+      ]
+    },
+    {
       "key": "not sorted yet",
       "defaultText": "not sorted yet",
       "placeholders": [],
@@ -34747,6 +34793,18 @@
       ]
     },
     {
+      "key": "only account",
+      "defaultText": "only account",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-account"
+      ],
+      "usedIn": [
+        "src/admin/connections/account/AgentConnectionRightsTab.tsx",
+        "src/admin/connections/account/AgentConnectionStandardAccounts.tsx"
+      ]
+    },
+    {
       "key": "only applies in spaces",
       "defaultText": "only applies in spaces",
       "placeholders": [],
@@ -34774,6 +34832,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
+      "key": "only in its owner's own conversations",
+      "defaultText": "only in its owner's own conversations",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-refusal-reason"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
       ]
     },
     {
@@ -34884,6 +34953,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "paused",
+      "defaultText": "paused",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-refusal-reason"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
       ]
     },
     {
@@ -35792,6 +35872,17 @@
       ]
     },
     {
+      "key": "stays with its owner",
+      "defaultText": "stays with its owner",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-refusal-reason"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
+      ]
+    },
+    {
       "key": "stays with you",
       "defaultText": "stays with you",
       "placeholders": [],
@@ -36056,6 +36147,17 @@
       ]
     },
     {
+      "key": "the consent at the provider is missing",
+      "defaultText": "the consent at the provider is missing",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-refusal-reason"
+      ],
+      "usedIn": [
+        "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
+      ]
+    },
+    {
       "key": "the fallback rule (the check did not answer)",
       "defaultText": "the fallback rule (the check did not answer)",
       "placeholders": [],
@@ -36240,6 +36342,19 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
+      ]
+    },
+    {
+      "key": "today, %time%",
+      "defaultText": "today, %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-day-time"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -36578,10 +36693,12 @@
         "time"
       ],
       "contexts": [
-        "agent-connection-chat"
+        "agent-connection-chat",
+        "agent-connection-day-time"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionChatParts.tsx"
+        "src/admin/connections/AgentConnectionChatParts.tsx",
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {

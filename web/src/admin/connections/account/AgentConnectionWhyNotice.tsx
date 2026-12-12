@@ -4,12 +4,13 @@ import { Hand } from "lucide-react";
 import { wireElementsOf } from "../../wire/admin-wire";
 import { useAgentConnectionsContext } from "../agent-connections-context";
 import type { AgentConnectionPermissionChange, AgentConnectionPermissionWayOut } from "../agent-connections-types";
-import { AgentConnectionRelativeTime } from "../connection-parts";
-import { AGENT_CONNECTION_OWNER_PLACE_KEY, agentConnectionPlaceKeyOfAgentSpace } from "../permissions/agent-connection-permissions-values";
+import { AgentConnectionDayTime } from "../connection-parts";
+import { AGENT_CONNECTION_OWNER_PLACE_KEY, agentConnectionPlaceKeyOfAgentSpace, agentSpaceIdOfAgentConnectionPlaceKey } from "../permissions/agent-connection-permissions-values";
 import { usePermissionWords } from "../permissions/permission-parts";
 import { usePermissionsApi } from "../permissions/use-permissions-api";
 import { useAgentConnectionAccount } from "./account-context";
 import type { AgentConnectionAccountNotice } from "./agent-connection-account-values";
+import { useAgentConnectionTeamNameOf } from "./use-team-names";
 
 
 export interface AgentConnectionWhyNoticeProps {
@@ -45,7 +46,11 @@ export const AgentConnectionWhyNotice = ({ notice, onClose, onOpenRow, onConsent
   const explanation = explanationQuery.data?.explanation ?? null;
   const waysOut = wireElementsOf(explanation?.waysOut);
   const askerLabel = refusal?.actingAccountId != null ? (names.find((name) => name.kind === "ACCOUNT" && name.referenceId === refusal.actingAccountId)?.label ?? null) : null;
-  const placeLabel = explanation?.placeLabel ?? refusal?.placeLabel ?? "";
+  // a team by its name, read on the client: never the server's English description of a space
+  const teamNameOf = useAgentConnectionTeamNameOf();
+  const placeLabel = teamNameOf(agentSpaceIdOfAgentConnectionPlaceKey(placeKey)) ?? explanation?.placeLabel ?? refusal?.placeLabel ?? "";
+  // the wire carries the time of a change in its change history, not in `created`
+  const refusedAt = refusal?.changeHistory?.createdTime ?? refusal?.created ?? null;
   // the owner's place has its own sentence ("in deinen eigenen Gesprächen"), not the server's row label ("Nur ich")
   const isOwnerPlace = placeKey === AGENT_CONNECTION_OWNER_PLACE_KEY;
   const capabilityName = capability !== null ? capabilityLabel(capability) : "";
@@ -120,9 +125,9 @@ export const AgentConnectionWhyNotice = ({ notice, onClose, onOpenRow, onConsent
       <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
         <Hand aria-hidden className="size-4" />
         {isNowAllowed ? t("This works now", { context: "agent-connection-account" }) : t("%agentName% was stopped here", { context: "agent-connection-account", replacements: { agentName } })}
-        {refusal?.created != null && (
+        {refusedAt != null && (
           <span className="font-semibold">
-            · <AgentConnectionRelativeTime value={refusal.created} fallback="" />
+            · <AgentConnectionDayTime value={refusedAt} fallback="" />
           </span>
         )}
       </p>

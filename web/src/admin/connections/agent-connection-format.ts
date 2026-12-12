@@ -173,3 +173,24 @@ export const AGENT_CONNECTION_LAST_ERROR_SUMMARY: Readonly<Record<string, string
 /** The English key of a connection's last error: by its kind (since 0.33.2), else the generic summary (an older server). */
 export const agentConnectionLastErrorSummaryOf = (lastErrorKind: string | null | undefined): string =>
   AGENT_CONNECTION_LAST_ERROR_SUMMARY[lastErrorKind ?? ""] ?? (AGENT_CONNECTION_LAST_ERROR_SUMMARY.PROVIDER_ERROR as string);
+
+/** The translation context of a day with its time ("today, 14:02"). */
+export const AGENT_CONNECTION_DAY_TIME_CONTEXT = "agent-connection-day-time";
+
+/** "today, %time%" and "yesterday, %time%" of a time in a list. */
+export const AGENT_CONNECTION_DAY_TIME_LABEL = {
+  today: m("today, %time%", { context: "agent-connection-day-time" }),
+  yesterday: m("yesterday, %time%", { context: "agent-connection-day-time" }),
+} as const;
+
+/**
+ * Which day a moment is to the person reading, in their own time zone: today, yesterday, a day of this year, or a day of
+ * another year (then the year is named too).
+ */
+export const agentConnectionDayKindOf = (date: Date, now: Date): "today" | "yesterday" | "thisYear" | "otherYear" => {
+  const dayOf = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round((dayOf(now) - dayOf(date)) / 86_400_000);
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  return date.getFullYear() === now.getFullYear() ? "thisYear" : "otherYear";
+};

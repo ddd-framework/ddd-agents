@@ -9,7 +9,7 @@ import type { AgentConnectionChoiceEntry, AgentConnectionChoiceRow } from "../ag
 import { CapabilityIcon } from "../connection-logos";
 import { usePermissionWords } from "../permissions/permission-parts";
 import { usePermissionsApi } from "../permissions/use-permissions-api";
-import { type AgentConnectionsHrefs, sortAgentConnectionCapabilities } from "./agent-connection-account-values";
+import { type AgentConnectionsHrefs, agentConnectionNotAllowedGroupsOf, sortAgentConnectionCapabilities } from "./agent-connection-account-values";
 
 
 /** The select's value for "the agent asks every time" (no standard account). */
@@ -62,8 +62,9 @@ export const AgentConnectionStandardAccounts = ({ hrefs }: { hrefs: AgentConnect
     t("the only one that can", { context: "agent-connection-account" }),
     t("otherwise %agentName% asks", { context: "agent-connection-account", replacements: { agentName } }),
   ];
-  const notAllowed = rows.flatMap((row) => wireElementsOf(row.notAllowedConnections).map((entry) => ({ entry, capability: row.capability })));
   const entryName = (entry: AgentConnectionChoiceEntry) => entry.label ?? entry.externalAddress ?? "";
+  // one line per account and reason, its capabilities together ("Google · Jana (Mail, Calendar, Contacts, not shared here)")
+  const notAllowed = agentConnectionNotAllowedGroupsOf(rows);
   return (
     <div className="grid gap-4 p-4" data-testid="agent-connection-standard-accounts">
       {/* the order in one line */}
@@ -120,7 +121,7 @@ export const AgentConnectionStandardAccounts = ({ hrefs }: { hrefs: AgentConnect
                 {rows.map((row) => {
                   const allowed = wireElementsOf(row.allowedConnections);
                   const candidates = [...(row.mainConnection != null ? [row.mainConnection] : []), ...allowed.filter((entry) => entry.agentConnectionId !== row.mainConnection?.agentConnectionId)];
-                  const others = candidates.filter((entry) => entry.agentConnectionId !== row.mainConnection?.agentConnectionId);
+                  const others = row.mainConnection == null && candidates.length === 1 ? [] : candidates.filter((entry) => entry.agentConnectionId !== row.mainConnection?.agentConnectionId);
                   const mayChange = candidates.some((entry) => entry.mayChange === true);
                   return (
                     <TableRow key={row.capability} data-capability={row.capability}>
@@ -131,6 +132,13 @@ export const AgentConnectionStandardAccounts = ({ hrefs }: { hrefs: AgentConnect
                         </span>
                       </TableCell>
                       <TableCell>
+                        {row.mainConnection == null && candidates.length === 1 ? (
+                          // step 3 of the order: the only account that can is taken first anyway, nothing to choose
+                          <span className="inline-flex flex-wrap items-center gap-2 text-sm font-medium" data-testid="agent-connection-standard-only">
+                            {entryName(candidates[0] as AgentConnectionChoiceEntry)} · {levelLabel(candidates[0]?.effectiveLevel, row.capability)}
+                            <span className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 text-xs font-medium text-muted-foreground">{t("only account", { context: "agent-connection-account" })}</span>
+                          </span>
+                        ) : (
                         <Select value={row.mainConnection?.agentConnectionId != null ? String(row.mainConnection.agentConnectionId) : ASK_EVERY_TIME} onValueChange={(value) => void choose(row, value)} disabled={!writesAllowed || !mayChange || mainState.isLoading}>
                           <SelectTrigger className="h-8 w-64" aria-label={t("Standard account for %capability%", { context: "agent-connection-account", replacements: { capability: capabilityLabel(row.capability) } })}>
                             <SelectValue />
@@ -144,6 +152,7 @@ export const AgentConnectionStandardAccounts = ({ hrefs }: { hrefs: AgentConnect
                             <SelectItem value={ASK_EVERY_TIME}>{t("%agentName% asks every time", { context: "agent-connection-account", replacements: { agentName } })}</SelectItem>
                           </SelectContent>
                         </Select>
+                        )}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {others.length === 0
@@ -168,11 +177,12 @@ export const AgentConnectionStandardAccounts = ({ hrefs }: { hrefs: AgentConnect
           <p className="text-xs text-muted-foreground">
             {t("Not in it:", { context: "agent-connection-account" })}{" "}
             {notAllowed
-              .map(({ entry, capability }) =>
-                entry.isOwnerRequestOnly === true
-                  ? t("%name% (%capability%, only when its owner asks)", { context: "agent-connection-account", replacements: { name: entryName(entry), capability: capabilityLabel(capability) } })
-                  : t("%name% (%capability%, not shared here)", { context: "agent-connection-account", replacements: { name: entryName(entry), capability: capabilityLabel(capability) } }),
-              )
+              .map(({ entry, capabilities, isOwnerRequestOnly }) => {
+                const capability = capabilities.map((value) => capabilityLabel(value)).join(", ");
+                return isOwnerRequestOnly
+                  ? t("%name% (%capability%, only when its owner asks)", { context: "agent-connection-account", replacements: { name: entryName(entry), capability } })
+                  : t("%name% (%capability%, not shared here)", { context: "agent-connection-account", replacements: { name: entryName(entry), capability } });
+              })
               .join(" · ")}
           </p>
         )}

@@ -158,15 +158,31 @@ describe("the account's rights", () => {
       {
         permissions: () => ({ profiles: { elements: [profile] } }),
         permissionProfile: () => ({ profile }),
-        explainPermission: () => ({ explanation: { neededLevel: "SEND_WITH_APPROVAL", stoppingLimitKind: "RELEASE", placeLabel: "Sales", isViewerAbleToChange: true, waysOut: { elements: [{ kind: "RELEASE" }, { kind: "OWNER_REQUEST" }] } } }),
+        explainPermission: () => ({ explanation: { neededLevel: "SEND_WITH_APPROVAL", stoppingLimitKind: "RELEASE", placeLabel: "the shared space every admin reads", isViewerAbleToChange: true, waysOut: { elements: [{ kind: "RELEASE" }, { kind: "OWNER_REQUEST" }] } } }),
         permissionChanges: () => ({ changes: { elements: [] } }),
-      },
+        // the team's name comes from the client's list of teams, never from the server's description of the space
+        connectionChoice: () => ({ agentSpaces: { elements: [{ referenceId: 5, label: "Sales" }] } }),
+      } as StaticAgentConnectionsData,
       "capability=MAIL&place=space-5&needed=SEND_WITH_APPROVAL",
     );
     const notice = within(await screen.findByTestId("agent-connection-why-notice"));
     expect(notice.getByText("Mail is not shared with Sales.")).toBeTruthy();
     expect(notice.getByRole("button", { name: "Share Mail with Sales …" })).toBeTruthy();
     expect(notice.getByText("Just this once:")).toBeTruthy();
+  });
+
+  it("dates the notice of a refusal link by the change's history time (the wire has no `created`)", async () => {
+    renderAccount(
+      {
+        permissions: () => ({ profiles: { elements: [profile] } }),
+        permissionProfile: () => ({ profile }),
+        explainPermission: () => ({ explanation: { neededLevel: "WRITE_WITH_APPROVAL", stoppingLimitKind: "CONNECTION_LEVEL", effectiveLevel: "READ", placeLabel: "Nur ich", isViewerAbleToChange: true, waysOut: { elements: [{ kind: "RAISE_LEVEL", level: "WRITE_WITH_APPROVAL" }] } } }),
+        permissionChanges: () => ({ changes: { elements: [{ id: 79, kind: "REFUSED", capability: "MAIL", toValue: "READ", neededValue: "WRITE_WITH_APPROVAL", changeHistory: { createdTime: "2026-12-10 12:51:24" } }] } }),
+      } as StaticAgentConnectionsData,
+      "capability=MAIL&place=owner&refusal=79",
+    );
+    const notice = await screen.findByTestId("agent-connection-why-notice");
+    await waitFor(() => expect(notice.querySelector("time")?.getAttribute("dateTime")).toBe("2026-12-10T12:51:24.000Z"));
   });
 
   it("asks question 1 of a new account first: three answers, the starting values, nothing else yet", async () => {

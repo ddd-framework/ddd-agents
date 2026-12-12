@@ -1,4 +1,4 @@
-import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionPermissionProfile, AgentConnectionPermissionRow, AgentConnectionSummary } from "../agent-connections-types";
+import type { AgentConnectionCapability, AgentConnectionChoiceEntry, AgentConnectionChoiceRow, AgentConnectionLevel, AgentConnectionPermissionProfile, AgentConnectionPermissionRow, AgentConnectionSummary } from "../agent-connections-types";
 import { wireElementsOf } from "../../wire/admin-wire";
 import { type AgentConnectionPermissionsLocation, isAgentConnectionPermissionLevel, isAgentConnectionPlaceKey } from "../permissions/agent-connection-permissions-values";
 
@@ -66,6 +66,30 @@ const capabilitiesOf = (connection: Pick<AgentConnectionSummary, "levels" | "cap
     .split(";")
     .map((part) => part.split("=")[0]?.trim() ?? "")
     .filter((capability) => capability !== "");
+};
+
+/**
+ * Whether the list offers "Standard-Accounts": only while a choice exists, i.e. two connected accounts offer the same
+ * capability (a level above OFF). One account per capability leaves nothing to choose.
+ */
+export const agentConnectionsHaveStandardChoice = (
+  connections: readonly Pick<AgentConnectionSummary, "status" | "levels" | "capabilityLevels">[],
+): boolean => {
+  const accountsPerCapability = new Map<string, number>();
+  for (const connection of connections) {
+    if (connection.status !== "CONNECTED") continue;
+    const fromData = wireElementsOf(connection.capabilityLevels);
+    const offered =
+      fromData.length > 0
+        ? fromData.filter((entry) => (entry.level ?? "OFF") !== "OFF").map((entry) => entry.capability ?? "")
+        : capabilitiesOf(connection);
+    for (const capability of new Set(offered.filter((value) => value !== ""))) {
+      const count = (accountsPerCapability.get(capability) ?? 0) + 1;
+      if (count > 1) return true;
+      accountsPerCapability.set(capability, count);
+    }
+  }
+  return false;
 };
 
 /**
@@ -229,6 +253,43 @@ export const AGENT_CONNECTION_CAPABILITY_ORDER: readonly string[] = ["MAIL", "CA
 
 export const sortAgentConnectionCapabilities = <T extends { capability?: string | null }>(rows: readonly T[]): T[] =>
   [...rows].sort((first, second) => AGENT_CONNECTION_CAPABILITY_ORDER.indexOf(first.capability ?? "") - AGENT_CONNECTION_CAPABILITY_ORDER.indexOf(second.capability ?? ""));
+
+/** An account the agent may not take in a place, with every capability it may not take there for the same reason. */
+export interface AgentConnectionNotAllowedGroup {
+  entry: AgentConnectionChoiceEntry;
+  capabilities: string[];
+  /** A personal account: only on its owner's request (else: not shared here). */
+  isOwnerRequestOnly: boolean;
+}
+
+/**
+ * The footnote of the Standard-Accounts table: the accounts that may not, one entry per account and reason with its
+ * capabilities in the table's order (an account not shared for Mail, Calendar and Contacts is one entry, not three).
+ */
+export const agentConnectionNotAllowedGroupsOf = (rows: readonly AgentConnectionChoiceRow[]): AgentConnectionNotAllowedGroup[] => {
+  const groups = new Map<string, AgentConnectionNotAllowedGroup>();
+  for (const row of sortAgentConnectionCapabilities(rows)) {
+    for (const entry of wireElementsOf(row.notAllowedConnections)) {
+      const isOwnerRequestOnly = entry.isOwnerRequestOnly === true;
+      const key = `${entry.agentConnectionId ?? entry.label ?? ""}|${isOwnerRequestOnly ? "request" : "not-shared"}`;
+      const group = groups.get(key) ?? { entry, capabilities: [], isOwnerRequestOnly };
+      if (row.capability != null && !group.capabilities.includes(row.capability)) group.capabilities.push(row.capability);
+      groups.set(key, group);
+    }
+  }
+  return [...groups.values()];
+};
+
+/**
+ * The capabilities a team has no standard for and this account is the only one that can do there: the agent takes it
+ * first anyway (step 3 of the order, "the only one that can"). In the table's order.
+ */
+export const agentConnectionOnlyAccountCapabilitiesOf = (rows: readonly AgentConnectionChoiceRow[], connectionId: number): string[] =>
+  sortAgentConnectionCapabilities(rows).flatMap((row) => {
+    if (row.capability == null || row.mainConnection != null) return [];
+    const allowed = wireElementsOf(row.allowedConnections);
+    return allowed.length === 1 && allowed[0]?.agentConnectionId === connectionId ? [row.capability] : [];
+  });
 
 /** "Whose account": the purpose shown on a tile and in question 1. */
 export type AgentConnectionWhose = "AGENT" | "OWN" | "TEAM" | "SHARED_BY_COLLEAGUE" | "OPEN";

@@ -17,6 +17,7 @@ import {
   agentConnectionStatusGroupOf,
   agentConnectionVisibilityOf,
   canManageAgentConnection,
+  agentConnectionDayKindOf,
   countAgentConnectionsByStatusGroup,
   filterAgentConnections,
   hasAgentConnectionDriveAccess,
@@ -199,5 +200,15 @@ describe("the labels of the connection log and of the last error", () => {
     expect(agentConnectionLastErrorSummaryOf("ITEM_NOT_FOUND")).toBe("The provider did not find an item it was asked for.");
     expect(agentConnectionLastErrorSummaryOf(undefined)).toBe("A call to the provider failed.");
     expect(agentConnectionLastErrorSummaryOf("SOMETHING_NEW")).toBe("A call to the provider failed.");
+  });
+});
+
+describe("the day of a time in a list", () => {
+  it("says today and yesterday by the calendar day, then the day with or without the year", () => {
+    const now = new Date(2026, 11, 12, 0, 30);
+    expect(agentConnectionDayKindOf(new Date(2026, 11, 12, 0, 5), now)).toBe("today");
+    expect(agentConnectionDayKindOf(new Date(2026, 11, 11, 23, 50), now)).toBe("yesterday");
+    expect(agentConnectionDayKindOf(new Date(2026, 11, 9, 16, 20), now)).toBe("thisYear");
+    expect(agentConnectionDayKindOf(new Date(2025, 11, 31, 9, 0), now)).toBe("otherYear");
   });
 });

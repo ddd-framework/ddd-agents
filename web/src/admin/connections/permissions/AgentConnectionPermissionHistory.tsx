@@ -1,9 +1,8 @@
-import { useFormatLocale, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
+import { m, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { SearchField } from "@mgamadeus/ddd-admin-ui/list";
 import { notify, toFormSubmitError, useConfirm } from "@mgamadeus/ddd-admin-ui/logic";
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Checkbox, cn, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@mgamadeus/ddd-admin-ui/primitives";
-import { parseDddDateTime } from "@mgamadeus/ddd-web/contract";
 import { ArrowLeft, Download, Hand, Undo2 } from "lucide-react";
 import { useAgentConnectionTeamNameOf } from "../account/use-team-names";
 import { useId, useMemo, useState } from "react";
@@ -12,7 +11,7 @@ import { wireElementsOf } from "../../wire/admin-wire";
 import { AGENT_CONNECTION_CAPABILITIES } from "../agent-connection-format";
 import { useAgentConnectionsContext } from "../agent-connections-context";
 import type { AgentConnectionPermissionChange, AgentConnectionPermissionName } from "../agent-connections-types";
-import { AgentConnectionStatusBadge } from "../connection-parts";
+import { AgentConnectionDayTime, AgentConnectionStatusBadge } from "../connection-parts";
 import {
   AGENT_CONNECTION_CHANGE_KIND_LABEL,
   AGENT_CONNECTION_CHANGE_TRIGGER_LABEL,
@@ -29,6 +28,19 @@ import { PageHeader } from "@mgamadeus/ddd-admin-ui/page";
 import { ChangeValues, PermissionLevelChip, usePermissionWords } from "./permission-parts";
 import { usePermissionsNavigation } from "./permissions-navigation";
 import { usePermissionsApi } from "./use-permissions-api";
+
+/**
+ * The reason a refusal names in its sentence ("Mail im Admin-Team: nicht geteilt."), by the limit that stopped it; a
+ * limit without one (the step itself is too low, a ceiling) shows the step held against the step needed.
+ */
+export const AGENT_CONNECTION_REFUSAL_REASON: Readonly<Record<string, string>> = {
+  NOT_RELEASED: m("not shared", { context: "agent-connection-refusal-reason" }),
+  OWNER_ONLY: m("only in its owner's own conversations", { context: "agent-connection-refusal-reason" }),
+  PROVIDER_CONSENT: m("the consent at the provider is missing", { context: "agent-connection-refusal-reason" }),
+  PERSONAL_IN_SPACE: m("never on its own in a team", { context: "agent-connection-refusal-reason" }),
+  RESTING: m("paused", { context: "agent-connection-refusal-reason" }),
+  STAYS_WITH_OWNER: m("stays with its owner", { context: "agent-connection-refusal-reason" }),
+};
 
 /** Entries per page of the history; "Show more" asks for the next ones. */
 export const AGENT_CONNECTION_HISTORY_PAGE_SIZE = 50;
@@ -72,7 +84,6 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
   const navigation = usePermissionsNavigation();
   const permissionsApi = usePermissionsApi();
   const confirm = useConfirm();
-  const locale = useFormatLocale();
   const refusalsId = useId();
   const [kind, setKind] = useState<string>(ALL);
   const [capability, setCapability] = useState<string>(ALL);
@@ -127,12 +138,12 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
     }
   };
 
-  const timeOf = (change: AgentConnectionPermissionChange): string => {
-    const date = parseDddDateTime(change.changeHistory?.createdTime ?? change.created ?? null);
-    return date === null ? "" : date.toLocaleString(locale ?? undefined, { dateStyle: "short", timeStyle: "short" });
-  };
+  // "today, 14:02", "9 Dec, 16:20": the day as the reader says it
+  const timeOf = (change: AgentConnectionPermissionChange) => <AgentConnectionDayTime value={change.changeHistory?.createdTime ?? change.created ?? null} fallback="" now={today} />;
   const whoOf = (change: AgentConnectionPermissionChange): string => {
-    if (change.kind === "REFUSED" || change.kind === "ON_REQUEST") {
+    // a stopped step: the agent; who asked is in its sentence ("Jana asked.")
+    if (change.kind === "REFUSED") return agentName;
+    if (change.kind === "ON_REQUEST") {
       const acting = nameOf(names, "ACCOUNT", change.actingAccountId);
       return acting !== "" ? t("%agentName% for %name%", { context: "agent-connection-permissions", replacements: { agentName, name: acting } }) : agentName;
     }
@@ -144,8 +155,9 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
   const connectionNameOf = (change: AgentConnectionPermissionChange): string =>
     change.agentConnectionId == null ? t("Every connection", { context: "agent-connection-permissions" }) : nameOf(names, "CONNECTION", change.agentConnectionId);
   // a team by its name, read on the client (never the server's English description of a space)
+  // (the stored `placeLabel` is the server's English description of the conversation's place: never shown)
   const placeOf = (change: AgentConnectionPermissionChange): string =>
-    (change.agentSpaceId != null ? teamNameOf(change.agentSpaceId) : null) ?? change.placeLabel ?? (change.agentSpaceId != null ? nameOf(names, "AGENT_SPACE", change.agentSpaceId) : change.agentConnectionId == null ? t("everywhere", { context: "agent-connection-permissions" }) : t("Connection", { context: "agent-connection-permissions" }));
+    (change.agentSpaceId != null ? teamNameOf(change.agentSpaceId) : null) ?? (change.agentSpaceId != null ? nameOf(names, "AGENT_SPACE", change.agentSpaceId) : change.agentConnectionId == null ? t("everywhere", { context: "agent-connection-permissions" }) : t("Connection", { context: "agent-connection-permissions" }));
   const kindLabelOf = (change: AgentConnectionPermissionChange): string => {
     const label = AGENT_CONNECTION_CHANGE_KIND_LABEL[(change.kind ?? "") as AgentConnectionPermissionChangeKind];
     return label !== undefined ? t(label, { context: "agent-connection-change-kind" }) : (change.kind ?? "");
@@ -178,12 +190,7 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
   const changeCell = (change: AgentConnectionPermissionChange) => {
     switch (change.kind) {
       case "REFUSED":
-        return (
-          <span className="flex flex-wrap items-center gap-1.5">
-            <PermissionLevelChip level={change.toValue} capability={change.capability} size="sm" />
-            <span className="text-xs text-muted-foreground">{t("needed: %level%", { context: "agent-connection-permissions", replacements: { level: levelLabel(change.neededValue, change.capability) } })}</span>
-          </span>
-        );
+        return <span className="flex flex-wrap items-center gap-1.5">{refusalOf(change)}</span>;
       case "ON_REQUEST":
         return (
           <span className="inline-flex h-[18px] items-center rounded-full bg-muted px-2 text-[10.5px] font-bold">
@@ -201,7 +208,6 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
   };
   const noteOf = (change: AgentConnectionPermissionChange): string[] =>
     [
-      change.kind === "REFUSED" && change.limitKind != null ? t("Reason: %limit%", { context: "agent-connection-permissions", replacements: { limit: limitLabel(change.limitKind) } }) : null,
       change.note ?? null,
       change.revertedAt != null ? t("reverted", { context: "agent-connection-permissions" }) : null,
     ].filter((text): text is string => text !== null && text !== "");
@@ -247,6 +253,29 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
     </span>
   );
 
+  /** Why a step was stopped, in the words of a sentence: the limit a person can lift ("not shared"), else the step held against the step needed. */
+  const refusalOf = (change: AgentConnectionPermissionChange) => {
+    const asker = nameOf(names, "ACCOUNT", change.actingAccountId);
+    const askerSentence = asker !== "" ? <span className="text-muted-foreground">{t("%name% asked.", { context: "agent-connection-permissions", replacements: { name: asker } })}</span> : null;
+    const reason = AGENT_CONNECTION_REFUSAL_REASON[change.limitKind ?? ""];
+    if (reason !== undefined) {
+      return (
+        <>
+          <span className="text-foreground">{t(reason, { context: "agent-connection-refusal-reason" })}.</span>
+          {askerSentence}
+        </>
+      );
+    }
+    return (
+      <>
+        <PermissionLevelChip level={change.toValue} capability={change.capability} size="sm" />
+        <span className="text-xs text-muted-foreground">{t("needed: %level%", { context: "agent-connection-permissions", replacements: { level: levelLabel(change.neededValue, change.capability) } })}</span>
+        {change.limitKind != null && change.limitKind !== "SAME" && <span className="text-xs text-muted-foreground">{t("Reason: %limit%", { context: "agent-connection-permissions", replacements: { limit: limitLabel(change.limitKind) } })}</span>}
+        {askerSentence}
+      </>
+    );
+  };
+
   /** One change as a sentence: "Mail im Admin-Team: nicht geteilt.", "Dateien: Lesen › Löschen mit Rückfrage". */
   const sentenceOf = (change: AgentConnectionPermissionChange) => {
     const subject = [
@@ -266,7 +295,7 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
           </span>
         )}
         <span className="text-foreground">{subject}:</span>
-        {changeCell(change)}
+        {change.kind === "REFUSED" ? refusalOf(change) : changeCell(change)}
         {change.hasEffect === false && <span className="text-xs font-semibold text-warning">{t("without effect where it was meant", { context: "agent-connection-permissions" })}</span>}
         {notes.length > 0 && <span className="text-xs text-muted-foreground">{notes.join(" · ")}</span>}
       </span>
@@ -488,7 +517,7 @@ export const AgentConnectionPermissionHistory = ({ connectionId, today = () => n
             const notes = noteOf(change);
             const isRevertible = isAgentConnectionPermissionChangeRevertible(change) && mayChangeConnection(change.agentConnectionId);
             // the place only where it says more than "the connection" (a space, or everywhere)
-            const place = change.placeLabel == null && change.agentSpaceId == null && change.agentConnectionId != null ? "" : placeOf(change);
+            const place = change.agentSpaceId == null && change.agentConnectionId != null ? "" : placeOf(change);
             return (
               <li key={String(change.id)} className={cn("grid gap-1.5 rounded-2xl border bg-card px-3.5 py-3 text-sm", change.kind === "REFUSED" && "bg-muted/40 text-muted-foreground")} data-change-kind={change.kind}>
                 <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-muted-foreground">
