@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.0
 
 - feat: anchored agent spaces — ONE shared space of an audience (e.g. the internal admins) and one personal space per
   account, opt-in per kind (`config/app/AI/agentSpaceAnchors.php`, both off). New table `AgentSpaceAnchors`
