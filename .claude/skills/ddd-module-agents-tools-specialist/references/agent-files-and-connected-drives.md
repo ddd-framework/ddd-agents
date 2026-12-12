@@ -254,8 +254,9 @@ button is shown and to bring the drive up only when the asked files lie there. O
 searched is the refused one the drive the request needs, and its owner gets the button as above.
 
 No card beside found files: a broad search that found files elsewhere (the own drive, a mount;
-`findSkippedConnectionDrivesOfCall($callProvenance, $isAnswerFoundElsewhere, $searchWords)`, called by `findFiles` with
-`!hits->isEmpty()`) writes no card for a skipped connection either — no `ConnectionPermissionRefusal`, no
+`findSkippedConnectionDrivesOfCall($callProvenance, $isAnswerFoundElsewhere, $searchWords)`, called by `findFiles`
+through `AgentFilesMCPPackage::findSkippedConnectionDrivesOfSearch()` with `!hits->isEmpty()`; the older
+`AgentFilesMCPPackage::findSkippedConnectionDrives()` keeps its signature and delegates with the defaults) writes no card for a skipped connection either — no `ConnectionPermissionRefusal`, no
 `ContinueInPersonalSpace`, no `ExtendConnectionPermission` (`withholdsOwnerButtons`). The result still says
 `Not searched here: …`; the platform note says files were found elsewhere, to answer from them and to bring the drive
 up only when the asked files lie there (`AgentDriveSkippedConnectionDrive::$isLeftOutBesideFoundFiles`). The card

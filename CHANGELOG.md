@@ -9,8 +9,9 @@
   `ContinueInPersonalSpace` or `ExtendConnectionPermission` card, only its `Not searched here: …` line and a platform
   note to answer from what was found (`AgentDriveSkippedConnectionDrive::$isLeftOutBesideFoundFiles`). The card stays
   when nothing was found and for a connection the request names (`isConnectionNamedInRequest()`: its name or address in
-  the owner's message or the search words). A host that overrides `AgentFilesMCPPackage::findSkippedConnectionDrives()`
-  adds the two new optional parameters to its signature.
+  the owner's message or the search words). `findFiles` asks the new protected
+  `AgentFilesMCPPackage::findSkippedConnectionDrivesOfSearch()`; `findSkippedConnectionDrives()` keeps its signature and
+  delegates to it with the defaults. No host change.
 - fix(files): **"where are the files / in which folder" shows the folder.** The skills `Agent.Files` and
   `Agent.ImageGeneration`: one short line AND `showFiles` with the folder's reference or path (the `DriveFiles` folder
   card), never the text line alone. The image tools' result names the results' folder by reference

@@ -436,7 +436,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         // a search over every place names each connected drive the gate refuses here, with the reason; its owner's
         // card only when the request names that connection or nothing was found elsewhere
         $skippedConnectionDrives = $inMount === null
-            ? $this->findSkippedConnectionDrives($agentDriveStoresService, $callProvenance, !$agentDriveFindAnswer->hits->isEmpty(), trim((string)$requestDto->query . ' ' . $inArgument))
+            ? $this->findSkippedConnectionDrivesOfSearch($agentDriveStoresService, $callProvenance, !$agentDriveFindAnswer->hits->isEmpty(), trim((string)$requestDto->query . ' ' . $inArgument))
             : new AgentDriveSkippedConnectionDrives();
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
         $agentDriveFindMcpResponseDto->lines = $agentDriveFindAnswer->lines;
@@ -462,10 +462,20 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * The connected drives a search over every place leaves out because the connection gate refuses them in this call
      * ({@see AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()}): only where a drive store serves
      * connected drives ({@see AgentDriveStoresService::servesConnectedDrives()}) and the connections are switched on.
-     * A failure leaves the list empty (logged); it never fails the search. With `$isAnswerFoundElsewhere` (the search
-     * found files) a skipped connection the request does not name gets no card, only its line.
+     * A failure leaves the list empty (logged); it never fails the search. Kept with its signature for overrides:
+     * `findFiles` calls {@see findSkippedConnectionDrivesOfSearch()}, which knows whether the search found files.
      */
-    protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
+    protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+    {
+        return $this->findSkippedConnectionDrivesOfSearch($agentDriveStoresService, $callProvenance);
+    }
+
+    /**
+     * The skipped connected drives of one search ({@see findSkippedConnectionDrives()}), with what the search found:
+     * with `$isAnswerFoundElsewhere` (the search found files) a skipped connection the request does not name gets no
+     * card, only its line; `$searchWords` (the words and the place argument) may name a connection, which keeps its card.
+     */
+    protected function findSkippedConnectionDrivesOfSearch(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, bool $isAnswerFoundElsewhere = false, string $searchWords = ''): AgentDriveSkippedConnectionDrives
     {
         if (!$agentDriveStoresService->servesConnectedDrives() || !AgentConnectionsConfiguration::current()->isEnabled()) {
             return new AgentDriveSkippedConnectionDrives();
