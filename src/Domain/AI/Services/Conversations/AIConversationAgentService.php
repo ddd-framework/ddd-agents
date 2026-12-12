@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\RunReportTexts\AgentRunReportTexts;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
@@ -135,7 +136,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
 
     /** User-facing reply when a resume stalls past MAX_RESUME_ATTEMPTS (model emitted only LOOP_NUDGE turns) — the
      * graceful terminal instead of a silent unanswered question ({@see appendStallGiveUpReply}). */
-    public const string STALL_GIVE_UP_REPLY = "I wasn't able to produce a response to that just now. Could you rephrase it or add a little more detail?";
+    public const string STALL_GIVE_UP_REPLY = AgentRunReportTexts::STALL_GIVE_UP_REPLY_MESSAGE;
 
     /**
      * User-facing reply persisted when a turn dies on the AI-budget cap ({@see AiBudgetExceededException}) — the

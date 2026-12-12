@@ -3,16 +3,169 @@
     "format": 1,
     "package": "mgamadeus/ddd-agents",
     "scanDirectories": [
-        "src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/StepTexts"
+        "src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/StepTexts",
+        "src/Domain/AI/Entities/Conversations/Agent/RunReportTexts"
     ],
     "excludedFiles": [],
     "keys": [
+        {
+            "key": "%note% (needs your action to unblock)",
+            "text": "%note% (needs your action to unblock)",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: one blocked task item without a title: the reason, then that the owner must act. %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "%note% (temporary problem — will be retried)",
+            "text": "%note% (temporary problem — will be retried)",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: one blocked task item without a title: the reason, then that the agent retries later. %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "%title% — %note%",
+            "text": "%title% — %note%",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: one blocked or not-applicable task item: its title, a dash, its reason. Translate only the punctuation and order; %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "%title% — %note% (needs your action to unblock)",
+            "text": "%title% — %note% (needs your action to unblock)",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: one blocked task item: its title, its reason, then that the owner must act to unblock it. %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "%title% — %note% (temporary problem — will be retried)",
+            "text": "%title% — %note% (temporary problem — will be retried)",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: one blocked task item: its title, its reason, then that the problem is temporary and the agent retries. %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "Blocked: %items%.",
+            "text": "Blocked: %items%.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: line listing the blocked task items (%items%: the item lines joined by \" | \"). %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "Done: %done% of %total% step.",
+            "text": "Done: %done% of %total% step.",
+            "hint": "AI agent chat, closing message after the agent's task plan ended: how many steps of the plan are done (singular key; the plural wording \"Done: %done% of %total% steps.\" is its MANY value). %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I am waiting for your answer above.",
+            "text": "I am waiting for your answer above.",
+            "hint": "AI agent chat, closing message after the agent's task plan ended: first line when an item waits only for the owner's answer to a question card shown above.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I could not make progress on this request.",
+            "text": "I could not make progress on this request.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). Used when the run stopped without a more specific reason.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I kept repeating the same step without making progress — I may be missing information I would need (you can rephrase or narrow the task down).",
+            "text": "I kept repeating the same step without making progress — I may be missing information I would need (you can rephrase or narrow the task down).",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). The agent looped on one step; suggests rephrasing or narrowing the task.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I paused here:",
+            "text": "I paused here:",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: first words of the short pause footer under a model-written closing message; the translated stop reason follows after a space.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I paused here: %reason%",
+            "text": "I paused here: %reason%",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: first line, %reason% is the translated stop reason (a full sentence of its own). %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I reached the limit for how many steps I may work in one go — a safety brake, nothing went wrong.",
+            "text": "I reached the limit for how many steps I may work in one go — a safety brake, nothing went wrong.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). The step budget of one working stretch is used up; reassures that nothing failed.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I reached the spending limit for one continuous stretch of work — a safety brake, nothing went wrong.",
+            "text": "I reached the spending limit for one continuous stretch of work — a safety brake, nothing went wrong.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). The cost budget of one working stretch is used up; reassures that nothing failed.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "I wasn't able to produce a response to that just now. Could you rephrase it or add a little more detail?",
+            "text": "I wasn't able to produce a response to that just now. Could you rephrase it or add a little more detail?",
+            "hint": "AI agent chat, the agent's whole reply when the model gave no usable answer after several attempts: asks the owner to rephrase or add detail.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
         {
             "key": "IGNORED: #%issueGroupId% in %environment% never alerts again",
             "text": "IGNORED: #%issueGroupId% in %environment% never alerts again",
             "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line when an error group of the system's issue log is set to IGNORED: that group never raises an alert again. Keep IGNORED as the status code, %placeholders% stay.",
             "origins": [
                 "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "Just reply \"continue\" and I will pick up exactly where I stopped.",
+            "text": "Just reply \"continue\" and I will pick up exactly where I stopped.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: last line, invites the owner to type the word continue. Keep \"continue\" in quotes; it may be translated as the word the owner would type.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "Next up: %items% … and %count% more.",
+            "text": "Next up: %items% … and %count% more.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the next open task items by title (%items%, joined by \"; \") and how many more follow (%count%; plural via the MANY value). %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "Next up: %items%.",
+            "text": "Next up: %items%.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the next open task items by title (%items%, joined by \"; \"). %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "Nothing of the plan could be done.",
+            "text": "Nothing of the plan could be done.",
+            "hint": "AI agent chat, closing message after the agent's task plan ended: first line when no item of the agent's task plan could be done (all blocked or not applicable).",
+            "origins": [
+                "AgentRunReportTexts"
             ]
         },
         {
@@ -24,11 +177,59 @@
             ]
         },
         {
+            "key": "Progress so far: %done% of %total% step is done.",
+            "text": "Progress so far: %done% of %total% step is done.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: progress counter of the task plan (singular key; plural wording \"… steps are done.\" is its MANY value). %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "Progress so far: %done% of %total% steps are done.",
+            "text": "Progress so far: %done% of %total% steps are done.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: progress counter of the task plan in the short pause footer and the plural wording of the report's counter. %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
             "key": "RESOLVED: a new event of #%issueGroupId% in %environment% reopens it and alerts again",
             "text": "RESOLVED: a new event of #%issueGroupId% in %environment% reopens it and alerts again",
             "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line when an error group of the system's issue log is set to RESOLVED: a new event reopens it and alerts again. Keep RESOLVED as the status code, %placeholders% stay.",
             "origins": [
                 "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "Saved in this stretch:",
+            "text": "Saved in this stretch:",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: lead of the list of things the agent saved before it paused; the translated subjects follow, comma-separated.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "The task is done as far as I could take it.",
+            "text": "The task is done as far as I could take it.",
+            "hint": "AI agent chat, closing message after the agent's task plan ended: first line when the plan ended with some items blocked: everything else is done.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "The task is done.",
+            "text": "The task is done.",
+            "hint": "AI agent chat, closing message after the agent's task plan ended: first line when every item of the agent's task plan is done.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "a technical problem stopped me (the AI service returned an error).",
+            "text": "a technical problem stopped me (the AI service returned an error).",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). The AI provider returned an error.",
+            "origins": [
+                "AgentRunReportTexts"
             ]
         },
         {
@@ -72,6 +273,22 @@
             ]
         },
         {
+            "key": "no reason given",
+            "text": "no reason given",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: stand-in reason of a blocked task item the agent gave no reason for (lower case, inside a line).",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "not applicable",
+            "text": "not applicable",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: stand-in reason of a task item judged not applicable to this account (lower case, inside a line).",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
             "key": "people of that space (%audience%) see the change",
             "text": "people of that space (%audience%) see the change",
             "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of a write into a drive space people outside the staff see (e.g. a new folder in a space shared with partners); %audience% names who sees that space. %placeholders% stay.",
@@ -104,11 +321,35 @@
             ]
         },
         {
+            "key": "the AI model gave me no answer, even after I asked it again.",
+            "text": "the AI model gave me no answer, even after I asked it again.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). The model returned nothing twice.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
             "key": "the agent read text written by third parties in this turn (%readToolNames%); the step runs only because the owner asked for it",
             "text": "the agent read text written by third parties in this turn (%readToolNames%); the step runs only because the owner asked for it",
             "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of a write after the agent read text written by third parties (tool names in brackets stay): the step runs only because the owner asked for it.",
             "origins": [
                 "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "the monthly AI budget of your plan is used up — it resets at the start of next month.",
+            "text": "the monthly AI budget of your plan is used up — it resets at the start of next month.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). The account's monthly AI budget is spent until next month.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "the run ended unexpectedly.",
+            "text": "the run ended unexpectedly.",
+            "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the stop reason, inserted after \"I paused here:\" (starts lower-case when it continues that sentence). The run ended without a known cause.",
+            "origins": [
+                "AgentRunReportTexts"
             ]
         }
     ]

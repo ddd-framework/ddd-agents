@@ -111,6 +111,13 @@ subclass. A host that defines a global function `___()` keeps it: the default ca
 never calls a global function that neither the framework nor the module defines (the contract test
 `SourceCallsOnlyDefinedGlobalFunctionsTest`).
 
+The fixed texts of the template report, the closing message, the pause footer, the stop reasons and the plan-less
+stall reply are the `…MESSAGE…` constants of `AgentRunReportTexts` (`AgentRunReport::STOP_REASON_*` and
+`AIConversationAgentService::STALL_GIVE_UP_REPLY` name them). Their folder is a scan directory of the package's
+`i18n/server-messages.json`, so `ddd-server-messages collect` hands the keys with their hints to the application's text
+export; a count-dependent line lists its singular key, its plural wording (`…_PLURAL_WORDING`) is that key's MANY value.
+The test `RunReportTextsAreListedForTheTextExportTest` fails on a report text written as a literal or not listed.
+
 ## Late delivery
 
 A run that died before it delivered still owes. The package command
@@ -172,7 +179,8 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Services\C
 
 - `AgentOwnerReportEmailsService` (same path) — without it no report mail ever leaves.
 - The owed-reports console command and its cron line.
-- The translation keys of the template report lines (or its own `AgentOwnerFacingTextTranslationService`), and the
+- The translations of the template report lines (the keys of `AgentRunReportTexts`, collected from the package's
+  `i18n/server-messages.json`; or its own `AgentOwnerFacingTextTranslationService`), and the
   wording keys of `agentApplicationWording.php`.
 - `reportChannel` and `initiatorType` on the runs it starts itself.
 

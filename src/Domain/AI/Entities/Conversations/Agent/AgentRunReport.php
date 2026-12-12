@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Agent\RunReportTexts\AgentRunReportTexts;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOverlays;
@@ -38,16 +39,16 @@ class AgentRunReport extends ValueObject
     // The KNOWN stop reasons — the report OWNS this vocabulary (every string doubles as its translation key in
     // the app translation admin, so a wording tweak at a call site would silently drop the translation; call
     // sites reference the consts instead of re-typing the sentence).
-    public const string STOP_REASON_REPEATED_STEP_WITHOUT_PROGRESS = 'I kept repeating the same step without making progress — I may be missing information I would need (you can rephrase or narrow the task down).';
-    public const string STOP_REASON_COST_BUDGET_USED_UP = 'I reached the spending limit for one continuous stretch of work — a safety brake, nothing went wrong.';
-    public const string STOP_REASON_STEP_BUDGET_USED_UP = 'I reached the limit for how many steps I may work in one go — a safety brake, nothing went wrong.';
+    public const string STOP_REASON_REPEATED_STEP_WITHOUT_PROGRESS = AgentRunReportTexts::STOP_REASON_REPEATED_STEP_WITHOUT_PROGRESS_MESSAGE;
+    public const string STOP_REASON_COST_BUDGET_USED_UP = AgentRunReportTexts::STOP_REASON_COST_BUDGET_USED_UP_MESSAGE;
+    public const string STOP_REASON_STEP_BUDGET_USED_UP = AgentRunReportTexts::STOP_REASON_STEP_BUDGET_USED_UP_MESSAGE;
     /** The model ended its step with neither a text nor a tool call, also after being asked again (the stall give-up). */
-    public const string STOP_REASON_MODEL_GAVE_NO_ANSWER = 'the AI model gave me no answer, even after I asked it again.';
-    public const string STOP_REASON_RUN_ENDED_UNEXPECTEDLY = 'the run ended unexpectedly.';
-    public const string STOP_REASON_NO_PROGRESS_ON_REQUEST = 'I could not make progress on this request.';
+    public const string STOP_REASON_MODEL_GAVE_NO_ANSWER = AgentRunReportTexts::STOP_REASON_MODEL_GAVE_NO_ANSWER_MESSAGE;
+    public const string STOP_REASON_RUN_ENDED_UNEXPECTEDLY = AgentRunReportTexts::STOP_REASON_RUN_ENDED_UNEXPECTEDLY_MESSAGE;
+    public const string STOP_REASON_NO_PROGRESS_ON_REQUEST = AgentRunReportTexts::STOP_REASON_NO_PROGRESS_ON_REQUEST_MESSAGE;
     /** Owner-facing sentences the inline terminals translate before the report names them ({@see AgentRunTerminalReport}). */
-    public const string STOP_REASON_MONTHLY_AI_BUDGET_USED_UP = 'the monthly AI budget of your plan is used up — it resets at the start of next month.';
-    public const string STOP_REASON_AI_SERVICE_ERROR = 'a technical problem stopped me (the AI service returned an error).';
+    public const string STOP_REASON_MONTHLY_AI_BUDGET_USED_UP = AgentRunReportTexts::STOP_REASON_MONTHLY_AI_BUDGET_USED_UP_MESSAGE;
+    public const string STOP_REASON_AI_SERVICE_ERROR = AgentRunReportTexts::STOP_REASON_AI_SERVICE_ERROR_MESSAGE;
 
     /**
      * @var string[] The stop reasons of a safety brake (the step and the cost budget): the run stopped although nothing
@@ -184,7 +185,7 @@ class AgentRunReport extends ValueObject
                 $fixedEnglishBlockedStatusNote = $taskPlanItem->getFixedEnglishBlockedStatusNote();
                 $blockedStatusNote = $fixedEnglishBlockedStatusNote !== null
                     ? $this->translate($fixedEnglishBlockedStatusNote)
-                    : (string)($taskPlanItem->statusNote ?? $this->translate('no reason given'));
+                    : (string)($taskPlanItem->statusNote ?? $this->translate(AgentRunReportTexts::NO_REASON_GIVEN_MESSAGE));
                 $this->blockedItemLines[] = $this->renderBlockedItemLine(
                     $blockedItemTitle,
                     $blockedStatusNote,
@@ -195,10 +196,10 @@ class AgentRunReport extends ValueObject
             }
             if ($taskPlanItem->status === TaskPlanItem::STATUS_NOT_APPLICABLE) {
                 $notApplicableItemTitle = $taskPlanItem->ownerFacingTitle !== null ? $this->translate($taskPlanItem->ownerFacingTitle) : null;
-                $notApplicableStatusNote = (string)($taskPlanItem->statusNote ?? $this->translate('not applicable'));
+                $notApplicableStatusNote = (string)($taskPlanItem->statusNote ?? $this->translate(AgentRunReportTexts::NOT_APPLICABLE_MESSAGE));
                 // Without a title the bare note IS the line — model text or the already translated fallback.
                 $this->notApplicableItemLines[] = $notApplicableItemTitle !== null
-                    ? $this->translate('%title% — %note%', ['title' => $notApplicableItemTitle, 'note' => $notApplicableStatusNote])
+                    ? $this->translate(AgentRunReportTexts::ITEM_LINE_MESSAGE, ['title' => $notApplicableItemTitle, 'note' => $notApplicableStatusNote])
                     : $notApplicableStatusNote;
                 continue; // not-applicable prunes its subtree — the judgment covers the children
             }
@@ -235,18 +236,18 @@ class AgentRunReport extends ValueObject
         $linePlaceholders = ['title' => (string)$blockedItemTitle, 'note' => $blockedStatusNote];
         if ($blockedItemTitle !== null) {
             if ($requiresUserAction) {
-                return $this->translate('%title% — %note% (needs your action to unblock)', $linePlaceholders);
+                return $this->translate(AgentRunReportTexts::ITEM_LINE_NEEDS_OWNER_ACTION_MESSAGE, $linePlaceholders);
             }
             if ($retryable) {
-                return $this->translate('%title% — %note% (temporary problem — will be retried)', $linePlaceholders);
+                return $this->translate(AgentRunReportTexts::ITEM_LINE_WILL_BE_RETRIED_MESSAGE, $linePlaceholders);
             }
-            return $this->translate('%title% — %note%', $linePlaceholders);
+            return $this->translate(AgentRunReportTexts::ITEM_LINE_MESSAGE, $linePlaceholders);
         }
         if ($requiresUserAction) {
-            return $this->translate('%note% (needs your action to unblock)', $linePlaceholders);
+            return $this->translate(AgentRunReportTexts::NOTE_NEEDS_OWNER_ACTION_MESSAGE, $linePlaceholders);
         }
         if ($retryable) {
-            return $this->translate('%note% (temporary problem — will be retried)', $linePlaceholders);
+            return $this->translate(AgentRunReportTexts::NOTE_WILL_BE_RETRIED_MESSAGE, $linePlaceholders);
         }
         return $blockedStatusNote;
     }
@@ -272,7 +273,7 @@ class AgentRunReport extends ValueObject
             return $this->toClosingMessageText();
         }
         $reportLines = [
-            $this->translate('I paused here: %reason%', ['reason' => $this->translate($this->stopReason)]),
+            $this->translate(AgentRunReportTexts::PAUSED_HERE_WITH_REASON_MESSAGE, ['reason' => $this->translate($this->stopReason)]),
         ];
         // The customer WATCHED the completed work happen in the chat right above — a progress counter is honest
         // and readable; re-listing every internal task title plus its status note produced an unreadable insider
@@ -284,13 +285,13 @@ class AgentRunReport extends ValueObject
         if ($this->savedTitles !== []) {
             // The cut turn's landed writes, by subject — the owner was never told before the pause.
             $reportLines[] = '';
-            $reportLines[] = $this->translate('Saved in this stretch:') . ' ' . implode(', ', array_map(fn (string $savedTitle): string => $this->translate($savedTitle), $this->savedTitles)) . '.';
+            $reportLines[] = $this->translate(AgentRunReportTexts::SAVED_IN_THIS_STRETCH_MESSAGE) . ' ' . implode(', ', array_map(fn (string $savedTitle): string => $this->translate($savedTitle), $this->savedTitles)) . '.';
         }
         if ($totalCount > 0) {
             $reportLines[] = '';
             $reportLines[] = $this->translatePlural(
-                'Progress so far: %done% of %total% step is done.',
-                'Progress so far: %done% of %total% steps are done.',
+                AgentRunReportTexts::PROGRESS_SO_FAR_MESSAGE,
+                AgentRunReportTexts::PROGRESS_SO_FAR_STEPS_MESSAGE,
                 $totalCount,
                 ['done' => (string)$doneCount, 'total' => (string)$totalCount]
             );
@@ -312,17 +313,17 @@ class AgentRunReport extends ValueObject
             $reportLines[] = '';
             $reportLines[] = $remainingOpenCount > 0
                 ? $this->translatePlural(
-                    'Next up: %items% … and %count% more.',
-                    'Next up: %items% … and %count% more.',
+                    AgentRunReportTexts::NEXT_UP_AND_MORE_MESSAGE,
+                    AgentRunReportTexts::NEXT_UP_AND_MORE_MESSAGE,
                     $remainingOpenCount,
                     ['items' => $shownOpenItemsText, 'count' => (string)$remainingOpenCount]
                 )
-                : $this->translate('Next up: %items%.', ['items' => $shownOpenItemsText]);
+                : $this->translate(AgentRunReportTexts::NEXT_UP_MESSAGE, ['items' => $shownOpenItemsText]);
         }
         if ($this->blockedItemLines !== []) {
             // blocked stays DETAILED — the reason + call-to-action is exactly what the customer must act on
             $reportLines[] = '';
-            $reportLines[] = $this->translate('Blocked: %items%.', ['items' => implode(' | ', $this->blockedItemLines)]);
+            $reportLines[] = $this->translate(AgentRunReportTexts::BLOCKED_MESSAGE, ['items' => implode(' | ', $this->blockedItemLines)]);
         }
         if ($this->notApplicableItemLines !== []) {
             $reportLines[] = '';
@@ -332,7 +333,7 @@ class AgentRunReport extends ValueObject
             );
         }
         $reportLines[] = '';
-        $reportLines[] = $this->translate('Just reply "continue" and I will pick up exactly where I stopped.');
+        $reportLines[] = $this->translate(AgentRunReportTexts::REPLY_CONTINUE_MESSAGE);
         return implode("\n", $reportLines);
     }
 
@@ -387,32 +388,32 @@ class AgentRunReport extends ValueObject
     {
         $doneCount = count($this->doneItemPaths);
         if ($this->awaitingOwnerAnswerItemCount > 0) {
-            $closingLine = $this->translate('I am waiting for your answer above.');
+            $closingLine = $this->translate(AgentRunReportTexts::WAITING_FOR_ANSWER_MESSAGE);
         } elseif ($doneCount === 0) {
-            $closingLine = $this->translate('Nothing of the plan could be done.');
+            $closingLine = $this->translate(AgentRunReportTexts::NOTHING_OF_THE_PLAN_DONE_MESSAGE);
         } elseif ($this->blockedItemLines !== []) {
-            $closingLine = $this->translate('The task is done as far as I could take it.');
+            $closingLine = $this->translate(AgentRunReportTexts::TASK_DONE_AS_FAR_AS_POSSIBLE_MESSAGE);
         } else {
-            $closingLine = $this->translate('The task is done.');
+            $closingLine = $this->translate(AgentRunReportTexts::TASK_DONE_MESSAGE);
         }
         $reportLines = [$closingLine];
         if ($this->savedTitles !== []) {
             $reportLines[] = '';
-            $reportLines[] = $this->translate('Saved in this stretch:') . ' ' . implode(', ', array_map(fn (string $savedTitle): string => $this->translate($savedTitle), $this->savedTitles)) . '.';
+            $reportLines[] = $this->translate(AgentRunReportTexts::SAVED_IN_THIS_STRETCH_MESSAGE) . ' ' . implode(', ', array_map(fn (string $savedTitle): string => $this->translate($savedTitle), $this->savedTitles)) . '.';
         }
         $totalCount = $doneCount + count($this->openItemPaths) + count($this->blockedItemLines) + count($this->notApplicableItemLines);
         if ($doneCount > 0) {
             $reportLines[] = '';
             $reportLines[] = $this->translatePlural(
-                'Done: %done% of %total% step.',
-                'Done: %done% of %total% steps.',
+                AgentRunReportTexts::DONE_COUNT_MESSAGE,
+                AgentRunReportTexts::DONE_COUNT_PLURAL_WORDING,
                 $totalCount,
                 ['done' => (string)$doneCount, 'total' => (string)$totalCount]
             );
         }
         if ($this->blockedItemLines !== []) {
             $reportLines[] = '';
-            $reportLines[] = $this->translate('Blocked: %items%.', ['items' => implode(' | ', $this->blockedItemLines)]);
+            $reportLines[] = $this->translate(AgentRunReportTexts::BLOCKED_MESSAGE, ['items' => implode(' | ', $this->blockedItemLines)]);
         }
         if ($this->notApplicableItemLines !== []) {
             $reportLines[] = '';
@@ -435,15 +436,15 @@ class AgentRunReport extends ValueObject
     {
         $doneCount = count($this->doneItemPaths);
         $totalCount = $doneCount + count($this->openItemPaths) + count($this->blockedItemLines) + count($this->notApplicableItemLines);
-        $footerLines = [$this->translate('I paused here:') . ' ' . $this->translate($this->stopReason)];
+        $footerLines = [$this->translate(AgentRunReportTexts::PAUSED_HERE_MESSAGE) . ' ' . $this->translate($this->stopReason)];
         if ($totalCount > 0) {
             $footerLines[] = $this->translate(
-                'Progress so far: %done% of %total% steps are done.',
+                AgentRunReportTexts::PROGRESS_SO_FAR_STEPS_MESSAGE,
                 ['done' => (string)$doneCount, 'total' => (string)$totalCount]
             );
         }
         if ($invitesOwnerToContinue) {
-            $footerLines[] = $this->translate('Just reply "continue" and I will pick up exactly where I stopped.');
+            $footerLines[] = $this->translate(AgentRunReportTexts::REPLY_CONTINUE_MESSAGE);
         }
         return implode("\n", $footerLines);
     }
