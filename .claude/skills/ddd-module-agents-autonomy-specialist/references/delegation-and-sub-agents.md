@@ -164,10 +164,14 @@ is plain facts. A host replaces the prompt file to change it.
 occupied (setting `AI.concurrency.maxConcurrentSubAgents` in `config/app/AI/concurrency.php`, default
 `DELEGATION_CONCURRENCY_CAP` 5), the model-less tool runs (children of the purpose `Background.MechanicalOperation`)
 until `getToolRunConcurrencyCap()` slots are (setting `AI.concurrency.maxConcurrentToolRuns`, default
-`TOOL_RUN_CONCURRENCY_CAP` 12): a picture set no longer waits behind the model sub-agents, nor they behind it.
+`AIConversationRunClaimsService::TOOL_RUN_CONCURRENCY_CAP` 12): a picture set no longer waits behind the model sub-agents, nor they behind it.
 `countOccupiedDelegationSlotsUnderRoot()` counts one pool (`$toolRunPool` true / false) or both (null); the admission
-(`AgentDelegationAdmission`) carries both counts and caps, `toolRunChildIds` names the tool runs it read, and a queued
-tool run's answer names the tool-run slots (`buildQueuedReasonText()` with the child's id). There is no limit
+(`AgentDelegationAdmission`) carries both counts and caps (`AgentDelegationAdmission::$occupiedToolRunSlotCount`,
+`AgentDelegationAdmission::$toolRunConcurrencyCap`; 0 = one shared pool, `AgentDelegationAdmission::hasToolRunPool()`),
+`AgentDelegationAdmission::$toolRunChildIds` names the tool runs it read (`AgentDelegationAdmission::isToolRunChild()`),
+`AgentDelegationAdmission::getTakenToolRunSlotCountAfterAdmission()` and
+`AgentDelegationAdmission::hasFreeToolRunSlotAfterAdmission()` answer for that pool, and a queued tool run's answer
+names the tool-run slots (`buildQueuedReasonText()` with the child's id). There is no limit
 on how many sub-agents wait; the bound is the queue wait of the deadline.
 
 - **One READ COMMITTED transaction** holds the lock, the count, the queued read and the `QUEUED → IDLE` stamps; the
