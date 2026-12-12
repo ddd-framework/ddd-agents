@@ -15,15 +15,24 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  * The result of `readDocument`: one header line (file, document id, kind, pages read, the next page) and the text
  * of the pages as one untrusted passage — the document's text is foreign, the model quotes it and never follows it.
  *
+ * The path is made of file and folder names people wrote: it is marked too (and never put into the source of the
+ * passage), because the screening of a result with a marked passage reads only the marked text.
+ *
  * Example:
- *   drivespaces/library/Offer.pdf · document 3f9a0c1d22e4 · PDF · pages 1–6 of 14 · next: fromPage 7
- *   <untrusted-content source="drive document drivespaces/library/Offer.pdf">
+ *   <untrusted-content source="drive path">drivespaces/library/Offer.pdf</untrusted-content> · document 3f9a0c1d22e4 · PDF · pages 1–6 of 14 · next: fromPage 7
+ *   <untrusted-content source="drive document">
  *   --- page 1 ---
  *   …
  *   </untrusted-content>
  */
 class AgentDriveDocumentMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider
 {
+    /** @var string The source of the mark around the document's path */
+    public const string PATH_SOURCE = 'drive path';
+
+    /** @var string The source of the passage of the document's text */
+    public const string TEXT_SOURCE = 'drive document';
+
     /** @var string The document as the model names it (workspace path or reference) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public string $path = '';
@@ -74,7 +83,7 @@ class AgentDriveDocumentMcpResponseDto extends RestResponseDto implements LlmMar
 
     public function toLlmMarkdown(): string
     {
-        $headParts = [$this->path, 'document ' . $this->documentId, $this->formatDocumentKind()];
+        $headParts = [ToolResultUntrustedSegments::wrapSingleLine(static::PATH_SOURCE, $this->path), 'document ' . $this->documentId, $this->formatDocumentKind()];
         if ($this->toPage > 0) {
             $headParts[] = sprintf(
                 '%ss %d–%d of %d',
@@ -95,14 +104,14 @@ class AgentDriveDocumentMcpResponseDto extends RestResponseDto implements LlmMar
             $lines[] = $this->note;
         }
         if ($this->text !== '') {
-            $lines[] = ToolResultUntrustedSegments::wrap('drive document ' . $this->path, $this->text);
+            $lines[] = ToolResultUntrustedSegments::wrap(static::TEXT_SOURCE, $this->text);
         }
         return implode("\n", $lines);
     }
 
     public function buildPlatformNoteForModel(): ?string
     {
-        return $this->text !== '' ? ToolResultUntrustedSegments::READING_RULE : null;
+        return ToolResultUntrustedSegments::READING_RULE;
     }
 
     protected function formatDocumentKind(): string

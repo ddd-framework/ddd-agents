@@ -118,6 +118,16 @@ tool's own note); a signal that holds a mark gets the rule appended
 ends; the screening of a tool marked `MCPToolReturnsUntrustedContent` then reads only the marked passages (both
 forms).
 
+**Once a result marks one passage, every stored value goes inside a mark.** The screening of a marked result never
+reads the text outside the marks, so a record's name in a head line, a legend or a title printed beside the marked
+rows is not screened at all. Mark it too (`wrapSingleLine()` inside the line), and never put a stored value into the
+`source` of a mark (the source is not screened either). Only the platform's own text stays outside: ids, counts, the
+window line, a reading hint. The shipped DTOs follow it: `AdminRecordListResponseDto` marks the stored name of
+`setSubject()` (label and id stay plain), a `subjectLine` set directly and the `legendLines` whenever its rows are
+marked (`untrustedSource`) or a record line marks a passage itself, and keeps `noteLines` (the platform's lines after
+the legend) unmarked; `readConversation` puts the title into the passage and marks the owner's label;
+`readDocument` / `readDocuments` mark the path in the head line and name the passage `drive document`.
+
 ## Why size matters, and the levers in order
 
 A result is sent again with every later model call until the wire clears it (the clearing stub replaces results of

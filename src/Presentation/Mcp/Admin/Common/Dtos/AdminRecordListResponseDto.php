@@ -24,6 +24,13 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  *   #141 Spring delivery · customer #88 · 2026-03-07 · SHIPPED
  *   #50 Winter delivery · customer #88 · 2025-12-08 · SHIPPED
  *   Customers: #88 Example Ltd
+ *
+ * Marked passages: once the result marks a passage as untrusted (`untrustedSource`, or a record line that marks one
+ * itself), the injection screening reads ONLY the marked text ({@see ToolResultUntrustedSegments::buildTextToScreen()}).
+ * So every line composed from a caller's or a record's text is marked then too: the stored name of the subject (the
+ * entity label and the id stay plain), a subject line set directly, and the legend lines. Text the platform writes
+ * (the window, `emptyText`, `noteLines`, `narrowingHint`) stays unmarked. A result that marks nothing is screened
+ * whole, as before.
  */
 class AdminRecordListResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider
 {
@@ -55,9 +62,13 @@ class AdminRecordListResponseDto extends RestResponseDto implements LlmMarkdownR
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public string $emptyText = '';
 
-    /** @var string[] Lines after the rows that say what the rows refer to, e.g. the names of the customers */
+    /** @var string[] Lines after the rows that say what the rows refer to, e.g. the names of the customers (stored values: marked when the result marks a passage) */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public array $legendLines = [];
+
+    /** @var string[] Lines the platform writes after the legend, never a stored value (a reading hint, the time zone of the times): never marked */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public array $noteLines = [];
 
     /** @var string|null The arguments that narrow the list; shown when more records match than one page can hold */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
@@ -77,6 +88,15 @@ class AdminRecordListResponseDto extends RestResponseDto implements LlmMarkdownR
     /** @var int The characters the added rows take */
     protected int $rowsCharacters = 0;
 
+    /** @var string|null The plain part of a subject set by setSubject() (`Order #12`) */
+    protected ?string $subjectLabelAndId = null;
+
+    /** @var string|null The stored name of a subject set by setSubject(), as displayed */
+    protected ?string $subjectName = null;
+
+    /** @var string The source of a marked passage of stored values when the result names no `untrustedSource` itself */
+    public const string STORED_VALUES_SOURCE = 'names and texts stored in the records';
+
     /**
      * Names the record the list belongs to (the first line of the result, also of an empty one).
      *
@@ -87,7 +107,9 @@ class AdminRecordListResponseDto extends RestResponseDto implements LlmMarkdownR
      */
     public function setSubject(string $entityLabel, int $id, ?string $name): void
     {
-        $this->subjectLine = $entityLabel . ' #' . $id . ($name !== null && $name !== '' ? ' ' . LlmTextRendering::displayValue($name) : '');
+        $this->subjectLabelAndId = $entityLabel . ' #' . $id;
+        $this->subjectName = $name !== null && $name !== '' ? LlmTextRendering::displayValue($name) : null;
+        $this->subjectLine = $this->subjectLabelAndId . ($this->subjectName !== null ? ' ' . $this->subjectName : '');
     }
 
     /**
@@ -132,7 +154,8 @@ class AdminRecordListResponseDto extends RestResponseDto implements LlmMarkdownR
      */
     public function toLlmMarkdown(): string
     {
-        $subjectLines = $this->subjectLine !== null ? [$this->subjectLine] : [];
+        $marksPassages = $this->marksPassages();
+        $subjectLines = $this->subjectLine !== null ? [$this->renderSubjectLine($marksPassages)] : [];
         if ($this->totalCount === 0) {
             return implode("\n", array_merge($subjectLines, [$this->emptyText]));
         }
@@ -142,8 +165,13 @@ class AdminRecordListResponseDto extends RestResponseDto implements LlmMarkdownR
                 ? AdminToolResultLines::wrapUntrustedLines($this->untrustedSource, $this->lines)
                 : implode("\n", $this->lines);
         }
-        foreach ($this->legendLines as $legendLine) {
-            $resultLines[] = $legendLine;
+        if ($this->legendLines !== []) {
+            $resultLines[] = $marksPassages
+                ? AdminToolResultLines::wrapUntrustedLines($this->getSourceOfStoredValues(), $this->legendLines)
+                : implode("\n", $this->legendLines);
+        }
+        foreach ($this->noteLines as $noteLine) {
+            $resultLines[] = $noteLine;
         }
         if ($this->narrowingHint !== null && $this->totalCount > AdminToolResultLines::MAX_PAGE_SIZE) {
             $resultLines[] = $this->narrowingHint;
@@ -152,10 +180,54 @@ class AdminRecordListResponseDto extends RestResponseDto implements LlmMarkdownR
     }
 
     /**
+     * Whether the result marks a passage: the rows are marked (`untrustedSource`) or a record line marks one itself.
+     * Then the screening reads only marked text, and every stored value of the result has to be inside a mark.
+     */
+    protected function marksPassages(): bool
+    {
+        if ($this->untrustedSource !== null) {
+            return true;
+        }
+        foreach ($this->lines as $line) {
+            if (ToolResultUntrustedSegments::containsMarkedSegment($line)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The source named on a marked subject name or legend: the rows' own source, else {@see STORED_VALUES_SOURCE} */
+    protected function getSourceOfStoredValues(): string
+    {
+        return $this->untrustedSource ?? static::STORED_VALUES_SOURCE;
+    }
+
+    /**
+     * The first line: as set when the result marks nothing; else the stored name of a setSubject() subject in a mark
+     * (`Cron #5 <untrusted-content …>"Nightly import"</untrusted-content>`), a subject line set directly marked whole.
+     */
+    protected function renderSubjectLine(bool $marksPassages): string
+    {
+        $subjectLine = (string)$this->subjectLine;
+        if (!$marksPassages) {
+            return $subjectLine;
+        }
+        $setBySetSubject = $this->subjectLabelAndId !== null
+            && $subjectLine === $this->subjectLabelAndId . ($this->subjectName !== null ? ' ' . $this->subjectName : '');
+        if (!$setBySetSubject) {
+            return ToolResultUntrustedSegments::wrapSingleLine($this->getSourceOfStoredValues(), $subjectLine);
+        }
+        if ($this->subjectName === null) {
+            return $subjectLine;
+        }
+        return $this->subjectLabelAndId . ' ' . ToolResultUntrustedSegments::wrapSingleLine($this->getSourceOfStoredValues(), $this->subjectName);
+    }
+
+    /**
      * @return string|null The reading rule for untrusted passages, when this result carries one
      */
     public function buildPlatformNoteForModel(): ?string
     {
-        return $this->untrustedSource !== null && $this->lines !== [] ? ToolResultUntrustedSegments::READING_RULE : null;
+        return ToolResultUntrustedSegments::containsMarkedSegment($this->toLlmMarkdown()) ? ToolResultUntrustedSegments::READING_RULE : null;
     }
 }

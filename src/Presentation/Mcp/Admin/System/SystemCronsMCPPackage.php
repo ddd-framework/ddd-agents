@@ -165,7 +165,7 @@ class SystemCronsMCPPackage extends MCPPackage
                 break;
             }
         }
-        $responseDto->legendLines[] = static::SCHEDULE_TIME_ZONE_NOTE;
+        $responseDto->noteLines[] = static::SCHEDULE_TIME_ZONE_NOTE;
         return $responseDto;
     }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- fix(untrusted): stored values of a tool result that marks a passage are marked too, so the injection screening
+  (which reads only the marked text of such a result) covers them. `AdminRecordListResponseDto`: the stored name of
+  `setSubject()`, a `subjectLine` set directly and the `legendLines` are marked whenever the rows are marked
+  (`untrustedSource`) or a record line marks a passage; new `noteLines` for the platform's own lines after the legend
+  (never marked; the System crons and issues lists moved their hint lines there). `readConversation` puts the title
+  into the passage and marks the owner's label (`searchConversations` too); `readDocument` / `readDocuments` mark the
+  path in the head line and name the passage `drive document` (the path was in the source of the mark).
+  Host step: a host list that writes a stored value into `legendLines` needs nothing; a platform hint in
+  `legendLines` belongs in `noteLines` (else it is marked and screened); a host DTO that prints stored values beside a
+  marked passage marks them the same way (tools skill › results-and-their-size.md).
+
 ## 2.0.2
 
 Evaluation fix: record references of a case. Host step: none; a fixture whose reference never resolved now shows as a

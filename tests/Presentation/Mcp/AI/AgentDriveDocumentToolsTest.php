@@ -63,7 +63,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         self::assertSame(3, $responseDto->totalPageCount);
         self::assertSame(1, $responseDto->fromPage);
         self::assertNotNull($responseDto->nextPage);
-        self::assertStringStartsWith('drivespaces/library/Deck.pptx · document ' . $responseDto->documentId . ' · presentation · slides 1–', $markdown);
+        self::assertStringStartsWith('<untrusted-content source="drive path">drivespaces/library/Deck.pptx</untrusted-content> · document ' . $responseDto->documentId . ' · presentation · slides 1–', $markdown);
         self::assertStringContainsString('next: fromPage ' . $responseDto->nextPage, $markdown);
         self::assertStringContainsString(ToolResultUntrustedSegments::OPENING_TAG, $markdown);
         self::assertStringContainsString("--- slide 1 ---\nOpening", $markdown);
@@ -85,7 +85,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
 
         self::assertStringContainsString('legacy Office', (string)$responseDto->note);
         self::assertSame('', $responseDto->text);
-        self::assertNull($responseDto->buildPlatformNoteForModel());
+        self::assertSame(ToolResultUntrustedSegments::READING_RULE, $responseDto->buildPlatformNoteForModel(), 'the path is a marked passage');
 
         $readRequestDto->path = 'drivespaces/library/Deck.pptx';
         $readRequestDto->fromPage = 9;
@@ -146,10 +146,10 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         self::assertSame(2, $responseDto->readCount, 'the blank and the repeated path are dropped');
         self::assertSame(2, $responseDto->failedCount);
         self::assertStringStartsWith("2 documents read · 2 not read\nEach document shows up to 2250 characters from page 1", $markdown, 'the four distinct paths share the read');
-        self::assertStringContainsString('drivespaces/library/Deck.pptx · document ', $markdown);
-        self::assertStringContainsString('reports/Notes.txt · document ', $markdown);
+        self::assertStringContainsString('drivespaces/library/Deck.pptx</untrusted-content> · document ', $markdown);
+        self::assertStringContainsString('reports/Notes.txt</untrusted-content> · document ', $markdown);
         self::assertStringContainsString('Invoice total 650 EUR', $markdown);
-        self::assertSame(2, substr_count($markdown, ToolResultUntrustedSegments::OPENING_TAG), 'every document is its own untrusted passage');
+        self::assertSame(2, substr_count($markdown, ToolResultUntrustedSegments::OPENING_TAG . ' source="drive document"'), 'every document is its own untrusted passage');
         self::assertStringContainsString('Not read: reports/Scan.pdf: reports/Scan.pdf waits for its virus scan', $markdown);
         self::assertStringContainsString('Not read: reports/Missing.pdf: ', $markdown);
         self::assertStringNotContainsString('readDocument with its path', $markdown, 'how to read more is guidance: the platform note');

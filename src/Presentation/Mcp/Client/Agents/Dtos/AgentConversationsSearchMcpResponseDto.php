@@ -126,7 +126,7 @@ class AgentConversationsSearchMcpResponseDto extends RestResponseDto implements 
     {
         $headParts = ['conversation #' . $row->conversationId, 'space: ' . $row->agentSpace];
         if ($row->owner !== null) {
-            $headParts[] = 'of: ' . $row->owner . ' (not the owner\'s own conversation)';
+            $headParts[] = 'of: ' . ToolResultUntrustedSegments::wrapSingleLine(AgentConversationReadMcpResponseDto::OWNER_LABEL_SOURCE, $row->owner) . ' (not the owner\'s own conversation)';
         }
         if ($row->updated !== null) {
             $headParts[] = 'last active ' . AgentClock::formatMoment($row->updated);

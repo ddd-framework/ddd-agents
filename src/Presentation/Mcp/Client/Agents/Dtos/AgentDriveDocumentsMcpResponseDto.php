@@ -17,8 +17,8 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  *
  * Example:
  *   2 documents read · 1 not read
- *   drivespaces/Sales/Invoices/R-01.pdf · document 3f9a0c1d22e4 · PDF · pages 1–1 of 1
- *   <untrusted-content source="drive document drivespaces/Sales/Invoices/R-01.pdf">
+ *   <untrusted-content source="drive path">drivespaces/Sales/Invoices/R-01.pdf</untrusted-content> · document 3f9a0c1d22e4 · PDF · pages 1–1 of 1
+ *   <untrusted-content source="drive document">
  *   …
  *   </untrusted-content>
  *   …

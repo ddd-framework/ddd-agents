@@ -377,7 +377,8 @@ class AgentConversationRecallService extends Service
     /**
      * HOST HOOK: how the owner of a conversation of another account is named beside a result (`of: …`), so the model
      * never tells another person's words as the owner's. Default: `account #<id>`. Runs outside the lifted rights: a
-     * host that reads a name loads it itself (with the rights it needs).
+     * host that reads a name loads it itself (with the rights it needs). The results mark the label as third-party
+     * text (a name a person wrote is screened like the dialogue).
      */
     public function describeOwnerOfConversation(AIConversation $conversation): string
     {
@@ -411,7 +412,9 @@ class AgentConversationRecallService extends Service
 
     /**
      * HOST HOOK: how a space is named to the model beside a result. Default: the label of
-     * {@see AgentSpacesService::buildAgentSpaceLabelForTheModel()}, `account level` without a space.
+     * {@see AgentSpacesService::buildAgentSpaceLabelForTheModel()}, `account level` without a space. The label stands
+     * outside the marked passages and is never screened: it names the space by id or by a word of the platform, never
+     * by a name a person wrote.
      */
     public function describeAgentSpace(?int $agentSpaceId): string
     {

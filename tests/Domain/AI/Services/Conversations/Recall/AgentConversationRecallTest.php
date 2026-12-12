@@ -395,7 +395,7 @@ class AgentConversationRecallTest extends UnitTestCase
         self::assertNull($result->rows->getElements()[0]->owner, 'an own conversation names no owner');
         self::assertSame('account #8', $result->rows->getElements()[1]->owner);
         $markdown = AgentConversationsSearchMcpResponseDto::forResult($result)->toLlmMarkdown();
-        self::assertStringContainsString('conversation #22 · space: space 5 · of: account #8', $markdown);
+        self::assertStringContainsString('conversation #22 · space: space 5 · of: <untrusted-content source="the name of the conversation\'s owner">account #8</untrusted-content>', $markdown);
     }
 
     public function testTheAudienceRuleStillKeepsAnotherSpaceOutOfAConversationOthersRead(): void
@@ -494,7 +494,7 @@ class AgentConversationRecallTest extends UnitTestCase
 
         $markdown = AgentConversationReadMcpResponseDto::forTranscript($transcript)->toLlmMarkdown();
 
-        self::assertStringContainsString('conversation #31 · space: space 5 · of: account #8', $markdown);
+        self::assertStringContainsString('conversation #31 · space: space 5 · of: <untrusted-content source="the name of the conversation\'s owner">account #8</untrusted-content>', $markdown);
     }
 
     protected function buildRowWithHit(int $conversationId, int $indexInConversation, string $excerpt): AgentConversationRecallRow

@@ -232,7 +232,7 @@ class SystemIssuesMCPPackage extends MCPPackage
                 break;
             }
         }
-        $responseDto->legendLines[] = 'One group in depth (entry points, newest events with stack frames): getIssueGroup with the #number.';
+        $responseDto->noteLines[] = 'One group in depth (entry points, newest events with stack frames): getIssueGroup with the #number.';
         return $responseDto;
     }
 
