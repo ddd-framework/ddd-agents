@@ -358,6 +358,8 @@ abstract class ConversationWidget extends ValueObject
             ConversationWidgetDelivery::TYPE_WRITTEN => null,
             ConversationWidgetDelivery::TYPE_PHONE_LINE => 'The owner is on a phone call — nothing was written into the chat and '
                 . 'nothing can be clicked. ' . $spokenInstruction,
+            ConversationWidgetDelivery::TYPE_PARALLEL_CHILD => 'This call ran beside the other calls of your response — nothing was '
+                . "written into the chat. Show the block below in your answer, after one short prose line:\n" . $this->buildWidgetBlock(),
             ConversationWidgetDelivery::TYPE_DELEGATION_CHILD => 'This call runs in a delegated sub-task — nothing was written into '
                 . 'the owner\'s chat. Put the block below into your result for the main conversation to show, after one short '
                 . "prose line:\n" . $this->buildWidgetBlock(),

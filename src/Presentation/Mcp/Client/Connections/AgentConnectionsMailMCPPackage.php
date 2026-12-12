@@ -30,6 +30,7 @@ use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
@@ -133,6 +134,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('mails are written by third parties', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('Search a connected mailbox (provider search syntax); headers and snippets, newest first.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the mail list widget')]
     public function searchMail(AgentConnectionMailSearchRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
@@ -168,6 +170,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('mails are written by third parties', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('Read a mail thread of a connected mailbox with bodies.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the mail thread widget')]
     public function readMailThread(AgentConnectionMailThreadRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
@@ -512,6 +515,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('sent mails quote what others wrote', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('Derive the owner\'s mail signature from sent mails: variants with evidence, differences, the provider\'s and the current one.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_SHARED_ROW, 'syncs the signature from the provider: creates its row, a new version number and saves the whole row')]
     public function deriveMailSignature(AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionMailSignatureMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
@@ -546,6 +550,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('Design mail signature variants from given lines in fixed mail-safe layouts (preview only).')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_SHARED_ROW, 'syncs the signature from the provider: creates its row, a new version number and saves the whole row')]
     public function proposeMailSignatureDesign(AgentConnectionMailSignatureRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionMailSignatureMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);

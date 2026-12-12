@@ -15,6 +15,10 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostEstimator;
+use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolWritesAgentMemoryOnly;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
@@ -77,6 +81,15 @@ class AgentToolCallForkJoinService extends Service
      */
     public const string DEFAULT_CONSOLE_SCRIPT = 'bin/console';
 
+    /** @var string The setting of the child processes of one response that run at once */
+    public const string MAX_CONCURRENT_CHILD_PROCESSES_SETTING = 'AI.concurrency.maxConcurrentToolCallChildProcesses';
+
+    /** @var int The child processes of one response that run at once when the setting names none */
+    public const int DEFAULT_MAX_CONCURRENT_CHILD_PROCESSES = 6;
+
+    /** @var int How often the join looks for an ended child while calls wait for a slot */
+    public const int CHILD_SLOT_POLL_MILLISECONDS = 50;
+
     /**
      * The recorded-run comparison runs every tool call in its own process: its Argus transport is recorded and
      * played there, a forked child would reach the real network. Never set in a normal run.
@@ -122,11 +135,12 @@ class AgentToolCallForkJoinService extends Service
             if ($toolCall->changesOnlyTheWorkspace()) {
                 continue;
             }
-            // Two calls of the SAME tool never fork: the admission declares the tool's rows disjoint from OTHER
-            // tools' rows, not from its own — two partial writes of one facet (two description fields, phone and
-            // e-mail of the contact row) each write the whole facet back from their own fresh load, and the second
-            // reverts the first. Run one after the other they merge, as they always did.
-            if (($callCountsByToolName[$toolName] ?? 0) > 1) {
+            // Two calls of the SAME tool fork only for a READ or a tool whose calls write rows of their own
+            // (#[MCPToolCallsWriteOwnRows]: new files each call). For every other tool the admission declares its rows
+            // disjoint from OTHER tools' rows, not from its own — two partial writes of one facet (two description
+            // fields, phone and e-mail of the contact row) each write the whole facet back from their own fresh load,
+            // and the second reverts the first. Run one after the other they merge, as they always did.
+            if (($callCountsByToolName[$toolName] ?? 0) > 1 && !$toolDefinition->callsWriteOwnRows) {
                 continue;
             }
             $forkable[] = $toolCall;
@@ -183,54 +197,137 @@ class AgentToolCallForkJoinService extends Service
         if ($consoleScriptPath === null || $commandName === null) {
             throw new LogicException('No console script for tool call child processes resolves (config/app/AI/agentToolCallChildProcess.php, default bin/console of the project directory).');
         }
-        $projectDir = (string)$this->findProjectDirectory();
+        $maxConcurrentChildProcesses = $this->getMaxConcurrentChildProcesses();
+        $agentToolCallFork->toolCallIdsWaitingForAChildSlot = [];
         foreach ($agentToolCallFork->toolCalls as $toolCall) {
             $toolCallId = (string)$toolCall->toolCallId;
-            $messageId = $agentToolCallFork->callMessageIdsByToolCallId[$toolCallId] ?? null;
-            if ($messageId === null) {
+            if (!isset($agentToolCallFork->callMessageIdsByToolCallId[$toolCallId])) {
                 continue;
             }
-            $lease = bin2hex(random_bytes(16));
-            $timeoutSeconds = max(1, $agentToolCallFork->declaredTimeoutSecondsByToolCallId[$toolCallId] ?? 60);
-            $arguments = [
-                PHP_BINARY,
-                '-d', 'memory_limit=1024M',
-                $consoleScriptPath,
-                '--no-debug',
-                $commandName,
-                (string)$messageId,
-                '--lease=' . $lease,
-                '--timeout=' . $timeoutSeconds,
-            ];
-            // the child writes into the conversation under THIS worker's claim, never unfenced
-            /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
-            $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
-            $parentRunToken = $aIConversationRunClaimsService->getRunTokenClaimedInThisProcess($conversation);
-            if ($parentRunToken !== null) {
-                $arguments[] = '--run-token=' . $parentRunToken;
+            $budgetRefusalText = $this->reserveTurnCostOfToolCall($agentToolCallFork, $toolCall);
+            if ($budgetRefusalText !== null) {
+                $agentToolCallFork->refusalTextByToolCallId[$toolCallId] = $budgetRefusalText;
+                continue;
             }
-            // The eval harness's process-static guards travel to the child explicitly (a fresh process has none).
-            if (MCPToolExecutorService::$blockedToolNames !== []) {
-                $arguments[] = '--blocked-tools=' . implode(',', MCPToolExecutorService::$blockedToolNames);
+            if (count($agentToolCallFork->processesByToolCallId) >= $maxConcurrentChildProcesses) {
+                // the slot cap: the further children start as one ends ({@see waitForAllChildrenOfFork()})
+                $agentToolCallFork->toolCallIdsWaitingForAChildSlot[] = $toolCallId;
+                continue;
             }
-            if (MCPToolExecutorService::$everyWriteToolBlocked) {
-                $arguments[] = '--every-write-blocked';
-            }
-            $process = new Process($arguments, $projectDir);
-            $process->setTimeout((float)($timeoutSeconds + self::PARENT_TIMEOUT_GRACE_SECONDS));
-            $process->start();
-            $agentToolCallFork->processesByToolCallId[$toolCallId] = $process;
-            $agentToolCallFork->leasesByToolCallId[$toolCallId] = $lease;
-            $agentToolCallFork->messageIdsByToolCallId[$toolCallId] = (int)$messageId;
-            $agentToolCallFork->timeoutSecondsByToolCallId[$toolCallId] = $timeoutSeconds;
-            $this->aiTrace('turn.toolCall.forked', [
-                'conversationId' => $conversation->id ?? null,
-                'name' => $toolCall->name ?? null,
-                'messageId' => $messageId,
-                'pid' => $process->getPid(),
-                'timeoutSeconds' => $timeoutSeconds,
-            ]);
+            $this->startChildOfToolCall($agentToolCallFork, $toolCall, $conversation, $consoleScriptPath, $commandName);
         }
+    }
+
+    /**
+     * Reserve the estimated cost of one call from the turn's budget left ({@see AgentToolCallFork::$turnCostLeftInUSD});
+     * the refusal text when the rest does not cover it, null when it is reserved (or nothing is to reserve).
+     */
+    public function reserveTurnCostOfToolCall(AgentToolCallFork $agentToolCallFork, ToolCall $toolCall): ?string
+    {
+        if ($agentToolCallFork->turnCostLeftInUSD === null) {
+            return null;
+        }
+        $estimatedCostInUSD = $this->estimateToolCallCostInUSD($toolCall);
+        if ($estimatedCostInUSD === null || $estimatedCostInUSD <= 0.0) {
+            return null;
+        }
+        if ($estimatedCostInUSD > $agentToolCallFork->turnCostLeftInUSD) {
+            return sprintf(
+                "Tool error: not run — this reply's cost budget does not cover '%s' (about $%s; $%s left of the budget after the other calls of this response). Nothing was spent. Deliver what is done; the owner may ask for the rest in a new message.",
+                (string)($toolCall->name ?? ''),
+                number_format($estimatedCostInUSD, 3, '.', ''),
+                number_format(max(0.0, $agentToolCallFork->turnCostLeftInUSD), 3, '.', '')
+            );
+        }
+        $agentToolCallFork->turnCostLeftInUSD -= $estimatedCostInUSD;
+        return null;
+    }
+
+    /** The cost estimate of one call by its tool's package ({@see MCPToolCallCostEstimator}); null = none */
+    protected function estimateToolCallCostInUSD(ToolCall $toolCall): ?float
+    {
+        $toolName = (string)($toolCall->name ?? '');
+        $toolMethod = MCPToolAttributeCatalog::getToolMethodsByToolName()[$toolName] ?? null;
+        $packageClass = $toolMethod?->getDeclaringClass()->getName();
+        if ($packageClass === null || !is_subclass_of($packageClass, MCPToolCallCostEstimator::class)) {
+            return null;
+        }
+        try {
+            return $packageClass::estimateToolCallCostInUSD($toolName, is_array($toolCall->arguments) ? $toolCall->arguments : []);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The child processes of one response that run at once: the setting `AI.concurrency.maxConcurrentToolCallChildProcesses`
+     * (config/app/AI/concurrency.php), else {@see DEFAULT_MAX_CONCURRENT_CHILD_PROCESSES}; at least 1.
+     */
+    public function getMaxConcurrentChildProcesses(): int
+    {
+        $configuredMaximum = Config::getSetting(self::MAX_CONCURRENT_CHILD_PROCESSES_SETTING);
+        return is_numeric($configuredMaximum) ? max(1, (int)$configuredMaximum) : static::DEFAULT_MAX_CONCURRENT_CHILD_PROCESSES;
+    }
+
+    /** Start the child of one call of the fork (its lease, its timeout, the worker's claim and blocks). */
+    protected function startChildOfToolCall(AgentToolCallFork $agentToolCallFork, ToolCall $toolCall, AIConversation $conversation, string $consoleScriptPath, string $commandName): void
+    {
+        $projectDir = (string)$this->findProjectDirectory();
+        $toolCallId = (string)$toolCall->toolCallId;
+        $messageId = $agentToolCallFork->callMessageIdsByToolCallId[$toolCallId] ?? null;
+        if ($messageId === null) {
+            return;
+        }
+        $lease = bin2hex(random_bytes(16));
+        $timeoutSeconds = max(1, $agentToolCallFork->declaredTimeoutSecondsByToolCallId[$toolCallId] ?? 60);
+        $arguments = [
+            PHP_BINARY,
+            '-d', 'memory_limit=1024M',
+            $consoleScriptPath,
+            '--no-debug',
+            $commandName,
+            (string)$messageId,
+            '--lease=' . $lease,
+            '--timeout=' . $timeoutSeconds,
+        ];
+        // the child writes into the conversation under THIS worker's claim, never unfenced
+        /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
+        $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
+        $parentRunToken = $aIConversationRunClaimsService->getRunTokenClaimedInThisProcess($conversation);
+        if ($parentRunToken !== null) {
+            $arguments[] = '--run-token=' . $parentRunToken;
+        }
+        // The eval harness's process-static guards travel to the child explicitly (a fresh process has none).
+        if (MCPToolExecutorService::$blockedToolNames !== []) {
+            $arguments[] = '--blocked-tools=' . implode(',', MCPToolExecutorService::$blockedToolNames);
+        }
+        if (MCPToolExecutorService::$everyWriteToolBlocked) {
+            $arguments[] = '--every-write-blocked';
+        }
+        $process = $this->createChildProcess($arguments, $projectDir);
+        $process->setTimeout((float)($timeoutSeconds + self::PARENT_TIMEOUT_GRACE_SECONDS));
+        $process->start();
+        $agentToolCallFork->processesByToolCallId[$toolCallId] = $process;
+        $agentToolCallFork->leasesByToolCallId[$toolCallId] = $lease;
+        $agentToolCallFork->messageIdsByToolCallId[$toolCallId] = (int)$messageId;
+        $agentToolCallFork->timeoutSecondsByToolCallId[$toolCallId] = $timeoutSeconds;
+        $this->aiTrace('turn.toolCall.forked', [
+            'conversationId' => $conversation->id ?? null,
+            'name' => $toolCall->name ?? null,
+            'messageId' => $messageId,
+            'pid' => $process->getPid(),
+            'timeoutSeconds' => $timeoutSeconds,
+        ]);
+    }
+
+    /**
+     * The process of one child (a test replaces it)
+     *
+     * @param string[] $arguments
+     */
+    protected function createChildProcess(array $arguments, string $projectDirectory): Process
+    {
+        return new Process($arguments, $projectDirectory);
     }
 
     /**
@@ -317,6 +414,9 @@ class AgentToolCallForkJoinService extends Service
      */
     public function waitForOutcome(AgentToolCallFork $agentToolCallFork, string $toolCallId, AIConversation $conversation): ToolCall|string
     {
+        if (isset($agentToolCallFork->refusalTextByToolCallId[$toolCallId])) {
+            return $agentToolCallFork->refusalTextByToolCallId[$toolCallId];
+        }
         $process = $agentToolCallFork->processesByToolCallId[$toolCallId] ?? null;
         $messageId = $agentToolCallFork->messageIdsByToolCallId[$toolCallId] ?? null;
         $lease = $agentToolCallFork->leasesByToolCallId[$toolCallId] ?? '';
@@ -376,6 +476,7 @@ class AgentToolCallForkJoinService extends Service
         if ($agentToolCallFork->allChildrenExited) {
             return;
         }
+        $this->startWaitingChildrenAsSlotsFree($agentToolCallFork, $conversation);
         foreach ($agentToolCallFork->processesByToolCallId as $toolCallId => $process) {
             $failureText = $this->waitForChildExit($agentToolCallFork, (string)$toolCallId, $process, $conversation);
             if ($failureText !== null) {
@@ -383,6 +484,59 @@ class AgentToolCallForkJoinService extends Service
             }
         }
         $agentToolCallFork->allChildrenExited = true;
+    }
+
+    /**
+     * While calls of the fork wait for a child slot ({@see getMaxConcurrentChildProcesses()}): look every
+     * {@see CHILD_SLOT_POLL_MILLISECONDS} for a child that ended (a child past its timeout is stopped and its failure
+     * kept) and start the next waiting call in its slot. Returns once every call has its child.
+     */
+    protected function startWaitingChildrenAsSlotsFree(AgentToolCallFork $agentToolCallFork, AIConversation $conversation): void
+    {
+        if ($agentToolCallFork->toolCallIdsWaitingForAChildSlot === []) {
+            return;
+        }
+        $consoleScriptPath = (string)$this->findChildProcessConsoleScriptPath();
+        $commandName = (string)$this->getChildProcessCommandName();
+        $maxConcurrentChildProcesses = $this->getMaxConcurrentChildProcesses();
+        $toolCallsById = [];
+        foreach ($agentToolCallFork->toolCalls as $toolCall) {
+            $toolCallsById[(string)$toolCall->toolCallId] = $toolCall;
+        }
+        while ($agentToolCallFork->toolCallIdsWaitingForAChildSlot !== []) {
+            $runningCount = 0;
+            foreach ($agentToolCallFork->processesByToolCallId as $toolCallId => $process) {
+                if (isset($agentToolCallFork->exitedChildToolCallIds[(string)$toolCallId])) {
+                    continue;
+                }
+                try {
+                    $process->checkTimeout();
+                    $isRunning = $process->isRunning();
+                } catch (ProcessTimedOutException) {
+                    $agentToolCallFork->waitFailureTextByToolCallId[(string)$toolCallId] = sprintf(
+                        "Tool error: tool '%s' exceeded the %ds execution timeout and was aborted — the underlying call (likely a stuck external API) did not return.",
+                        $this->toolNameForTrace($conversation, (int)($agentToolCallFork->messageIdsByToolCallId[(string)$toolCallId] ?? 0)),
+                        $agentToolCallFork->timeoutSecondsByToolCallId[(string)$toolCallId] ?? 0
+                    );
+                    $isRunning = false;
+                }
+                if ($isRunning) {
+                    $runningCount++;
+                } else {
+                    $agentToolCallFork->exitedChildToolCallIds[(string)$toolCallId] = true;
+                }
+            }
+            while ($runningCount < $maxConcurrentChildProcesses && $agentToolCallFork->toolCallIdsWaitingForAChildSlot !== []) {
+                $nextToolCallId = array_shift($agentToolCallFork->toolCallIdsWaitingForAChildSlot);
+                if (isset($toolCallsById[$nextToolCallId])) {
+                    $this->startChildOfToolCall($agentToolCallFork, $toolCallsById[$nextToolCallId], $conversation, $consoleScriptPath, $commandName);
+                    $runningCount++;
+                }
+            }
+            if ($agentToolCallFork->toolCallIdsWaitingForAChildSlot !== []) {
+                usleep(self::CHILD_SLOT_POLL_MILLISECONDS * 1000);
+            }
+        }
     }
 
     /** Wait for one child to exit; the failure text of a timed-out or failed wait, null when it exited on its own. */
@@ -506,6 +660,71 @@ class AgentToolCallForkJoinService extends Service
         } catch (Throwable $recordError) {
             $this->aiTrace('turn.toolCall.forkBatch.finishFailed', ['conversationId' => $conversation->id ?? null, 'error' => $recordError->getMessage()]);
         }
+    }
+
+    /** @var string The platform reason of the one gallery of a response's forked picture calls */
+    public const string FORKED_CALLS_GALLERY_REASON = 'forkedToolCallsGallery';
+
+    /**
+     * The ONE picture gallery of the response's forked calls: every picture a joined call could not show itself
+     * ({@see ToolCall::$galleryFileReferences}, written by a call in a child process), in call order, one row after the
+     * join instead of one per call. A call that failed is named in the title. Nothing when no call contributed. The
+     * gallery row holds file references only — the pictures never enter the model's context.
+     */
+    public function appendGalleryOfForkedCalls(AgentToolCallFork $agentToolCallFork, AIConversation $conversation): ?ConversationWidgetDelivery
+    {
+        $imageGalleryWidget = $this->buildGalleryOfForkedCalls($agentToolCallFork);
+        if ($imageGalleryWidget === null) {
+            return null;
+        }
+        try {
+            /** @var AIConversationMessagesService $aIConversationMessagesService */
+            $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+            return $aIConversationMessagesService->appendPlatformWidget($conversation, $imageGalleryWidget, self::FORKED_CALLS_GALLERY_REASON);
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $writeError) {
+            $this->aiTrace('turn.toolCall.forkGallery.writeFailed', ['conversationId' => $conversation->id ?? null, 'error' => $writeError->getMessage()]);
+            return null;
+        }
+    }
+
+    /** The gallery of the fork's contributions; null when no joined call contributed a picture */
+    public function buildGalleryOfForkedCalls(AgentToolCallFork $agentToolCallFork): ?ImageGalleryConversationWidget
+    {
+        $imageGalleryWidget = new ImageGalleryConversationWidget();
+        $contributingCallCount = 0;
+        $galleryTitle = null;
+        $contributingToolNames = [];
+        $failedToolNames = [];
+        foreach ($agentToolCallFork->toolCalls as $toolCall) {
+            if ($toolCall->galleryFileReferences === []) {
+                if ($toolCall->status === AIConversationMessage::STATUS_FAILED) {
+                    $failedToolNames[] = (string)($toolCall->name ?? '');
+                }
+                continue;
+            }
+            $contributingCallCount++;
+            $contributingToolNames[(string)($toolCall->name ?? '')] = true;
+            $galleryTitle ??= $toolCall->galleryTitle;
+            foreach ($toolCall->galleryFileReferences as $fileReference) {
+                $imageGalleryWidget->addFile($fileReference);
+            }
+        }
+        if ($imageGalleryWidget->files === []) {
+            return null;
+        }
+        // a failed call of a tool that contributed pictures is a picture that is missing
+        $failedCallCount = count(array_filter($failedToolNames, static fn (string $toolName): bool => isset($contributingToolNames[$toolName])));
+        $pictureCount = count($imageGalleryWidget->files);
+        $imageGalleryWidget->title = mb_substr(
+            ($contributingCallCount > 1 || $galleryTitle === null ? $pictureCount . ' new picture' . ($pictureCount === 1 ? '' : 's') : $galleryTitle)
+            . ($failedCallCount > 0 ? ' · ' . $failedCallCount . ' failed' : ''),
+            0,
+            160
+        );
+        $imageGalleryWidget->layout = ImageGalleryConversationWidget::LAYOUT_LARGE;
+        return $imageGalleryWidget;
     }
 
     /** Kill every child of the fork still running — the turn is aborting (claim lost, throw) and nobody will read their rows. */

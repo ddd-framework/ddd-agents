@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
@@ -153,6 +154,7 @@ class AgentUIActionsMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolSummary('Sets filters, sorts, opens a row, switches a tab or presses a declared button on the user\'s open screen; never saves, deletes or sends.')]
     #[MCPToolReturnsUntrustedContent('the acted-on elements are named by their labels on the screen')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_OWNERS_SCREEN, 'pushes the act-on-screen request to the owner\'s live screen and counts the screen actions of the turn')]
     public function actOnScreen(
         ActOnScreenRequestDto $requestDto,
         AgentClientToolRequestsService $agentClientToolRequestsService,

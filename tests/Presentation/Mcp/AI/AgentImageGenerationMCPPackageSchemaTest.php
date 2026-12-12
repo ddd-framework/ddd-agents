@@ -53,7 +53,7 @@ class AgentImageGenerationMCPPackageSchemaTest extends UnitTestCase
         self::assertStringNotContainsString('array<', $serializedDocumentation);
     }
 
-    public function testTheWritingToolsDoNewWorkRunInTheTurnAndAreNotParallelSafe(): void
+    public function testTheWritingToolsDoNewWorkAndRunSideBySideWritingOwnRows(): void
     {
         foreach (self::WRITE_TOOL_NAMES as $writeToolName) {
             $method = new ReflectionMethod(AgentImageGenerationMCPPackage::class, $writeToolName);
@@ -64,7 +64,9 @@ class AgentImageGenerationMCPPackageSchemaTest extends UnitTestCase
             /** @var MCPToolExecutionTimeout $timeout */
             $timeout = $method->getAttributes(MCPToolExecutionTimeout::class)[0]->newInstance();
             self::assertGreaterThanOrEqual(120, $timeout->seconds, $writeToolName);
-            self::assertSame([], $method->getAttributes(MCPToolParallelSafe::class), $writeToolName);
+            self::assertCount(1, $method->getAttributes(MCPToolParallelSafe::class), $writeToolName);
+            self::assertCount(1, $method->getAttributes(\DDD\Domain\AI\Entities\MCPPackages\MCPToolCallsWriteOwnRows::class), $writeToolName);
+            self::assertSame([], $method->getAttributes(\DDD\Domain\AI\Entities\MCPPackages\MCPToolImageBudget::class), $writeToolName . ' attaches no picture');
         }
         $listMethod = new ReflectionMethod(AgentImageGenerationMCPPackage::class, 'listImageModels');
         self::assertSame(MCPToolEffect::READ, $listMethod->getAttributes(MCPToolEffect::class)[0]->newInstance()->effect);

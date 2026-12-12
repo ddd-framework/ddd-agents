@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- feat(tools): **reads run side by side by default; picture calls too, in one gallery.** Every tool whose
+  `MCPToolEffect` is READ forks with the other calls of a response unless it opts out with the new
+  `#[MCPToolNotParallelSafe(code, reason)]` (codes W, C, M, I, S, D, B and U for the owner's live screen); the package's
+  21 READ tools that write a widget, push to the screen, attach pictures or persist on a read path opt out, the rest
+  (system, crons, issues, workers, model info) now fork. Several calls of ONE tool fork for a READ or a tool declaring
+  the new `#[MCPToolCallsWriteOwnRows]`; the four writing image tools declare it with `MCPToolParallelSafe`, so several
+  pictures in one response run at once and the turn shows them in ONE `ImageGallery` after the join (failed calls
+  named in its title). Each call of a package implementing the new `MCPToolCallCostEstimator` reserves its estimate
+  from the reply's cost budget before its child starts; a call the rest does not cover is refused unspent. A widget a
+  child tries to write comes back as the new delivery `parallelChild` (the model shows the block). Host steps: a host
+  READ tool that writes a widget or a row, pushes to the screen or attaches pictures declares `MCPToolNotParallelSafe`
+  (check your READ tools with `MCPToolNotParallelSafe::isAdmittedByDefault()`); a host tool that spends per call
+  implements `MCPToolCallCostEstimator`.
+
+- feat(config): **concurrency caps are host settings** in `config/app/AI/concurrency.php` (`Config::getSetting()`):
+  `maxConcurrentSubAgents` (default 5, was a constant) and `maxConcurrentToolCallChildProcesses` (default 6; the
+  further calls of a response start as a child ends). No host change; a host changes a key in its own file.
 - feat(loop): **a working turn is braked by cost, not by a count of cheap steps.** A turn with a task plan or with
   sub-agents it started gets at least 80 steps (`AI.contextRetention.workingTurnMaxSteps`, under the ceiling of 120;
   a purpose that sets its own step budget keeps it) and a cost brake of $4.00 (`workingTurnMaxCostUsd`, its

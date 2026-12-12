@@ -29,6 +29,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchMod
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonValueKind;
@@ -1370,6 +1371,19 @@ class AIConversationRunClaimsService extends Service
      */
     public const int DELEGATION_CONCURRENCY_CAP = 5;
 
+    /** @var string The setting of the cap ({@see getDelegationConcurrencyCap()}) */
+    public const string DELEGATION_CONCURRENCY_CAP_SETTING = 'AI.concurrency.maxConcurrentSubAgents';
+
+    /**
+     * The cap of sub-agents of one tree that run at once: the setting `AI.concurrency.maxConcurrentSubAgents`
+     * (config/app/AI/concurrency.php), else {@see DELEGATION_CONCURRENCY_CAP}; at least 1.
+     */
+    public function getDelegationConcurrencyCap(): int
+    {
+        $configuredCap = Config::getSetting(self::DELEGATION_CONCURRENCY_CAP_SETTING);
+        return is_numeric($configuredCap) ? max(1, (int)$configuredCap) : self::DELEGATION_CONCURRENCY_CAP;
+    }
+
     /**
      * The delegation SLOTS occupied under a tree: a child that runs (RUNNING) or one admitted and not
      * yet claimed — IDLE with the admission stamp `agentTurnOwedAt` while its batch is unsettled (a child without a
@@ -1423,7 +1437,8 @@ class AIConversationRunClaimsService extends Service
     {
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $lockName = self::DELEGATION_CAPACITY_LOCK_PREFIX . $rootConversationId;
-        $agentDelegationAdmission = AgentDelegationAdmission::forTree($rootConversationId, self::DELEGATION_CONCURRENCY_CAP);
+        $delegationConcurrencyCap = $this->getDelegationConcurrencyCap();
+        $agentDelegationAdmission = AgentDelegationAdmission::forTree($rootConversationId, $delegationConcurrencyCap);
         /** @var AIConversationTransactionsService $aIConversationTransactionsService */
         $aIConversationTransactionsService = DDDService::instance()->getService(AIConversationTransactionsService::class);
         $nestsInOpenTransaction = $connection->isTransactionActive();
@@ -1433,9 +1448,9 @@ class AIConversationRunClaimsService extends Service
             $this->acquireDelegationCapacityLockWithinTheWait($connection, $lockName, $agentDelegationAdmission);
             $lockObtained = $agentDelegationAdmission->isLockObtained();
             $agentDelegationAdmission->occupiedSlotCount = $this->countOccupiedDelegationSlotsUnderRoot($rootConversationId);
-            $freeSlots = max(0, self::DELEGATION_CONCURRENCY_CAP - $agentDelegationAdmission->occupiedSlotCount);
+            $freeSlots = max(0, $delegationConcurrencyCap - $agentDelegationAdmission->occupiedSlotCount);
             // without the lock every queued row is read (the description), with it the oldest up to the free slots
-            $agentDelegationAdmission->queuedChildIds = $this->findQueuedDelegationChildIds($rootConversationId, $lockObtained ? $freeSlots : self::DELEGATION_CONCURRENCY_CAP);
+            $agentDelegationAdmission->queuedChildIds = $this->findQueuedDelegationChildIds($rootConversationId, $lockObtained ? $freeSlots : $delegationConcurrencyCap);
             if ($lockObtained) {
                 foreach ($agentDelegationAdmission->queuedChildIds as $queuedChildId) {
                     $admitted = (int)$connection->executeStatement(

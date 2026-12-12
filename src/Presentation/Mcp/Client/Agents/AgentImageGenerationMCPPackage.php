@@ -15,6 +15,8 @@ use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostEstimator;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallsWriteOwnRows;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOwnerFacingSubject;
@@ -55,7 +57,7 @@ use Throwable;
  * (OpenAI's guide: complex prompts up to two minutes; measured 7–25 s for one image). Not parallel-safe (a widget).
  */
 #[MCPRequiresAccountRights(AgentAccountRights::USE_IMAGE_GENERATION)]
-class AgentImageGenerationMCPPackage extends MCPPackage
+class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCostEstimator
 {
     public static ?string $name = 'agent.imageGeneration';
 
@@ -72,6 +74,15 @@ class AgentImageGenerationMCPPackage extends MCPPackage
 
     /** The note of a call in a tool run: its pictures are in the wave's one gallery */
     public const string GALLERY_OF_WAVE_NOTE = 'These pictures are shown to the owner in ONE gallery together with those of the other picture runs, once every picture run ended.';
+
+    /** Why the writing tools run side by side with the other calls of a response */
+    public const string PARALLEL_SAFE_REASON = 'writes only new drive files and their own usage row; reads its input pictures; attaches no picture to its result; in a child its gallery goes to the turn';
+
+    /** Why several calls of one writing tool run side by side */
+    public const string OWN_ROWS_REASON = 'each call writes new files of its own, never a row another call writes';
+
+    /** The note of a call that ran beside others: its pictures are in the response's one gallery */
+    public const string GALLERY_OF_RESPONSE_NOTE = 'These pictures are shown to the owner together with those of the other calls of this response, in ONE gallery once every call ended: say in one short line what was made, never paste references or file paths.';
 
     /** @var string The platform note after written results */
     public const string RESULT_NOTE = 'The released pictures are already shown to the owner as a gallery: say in one short line what was made, never paste references or file paths. '
@@ -101,9 +112,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage
      * folder; the released ones are shown to the owner as a gallery. With `references` (pictures of the drive, the
      * media library or the chat) the image follows their look, product, person or logo. Write the prompt in full:
      * subject, setting, style, light, composition, text in quotes. Costs money per image: make variants only when the
-     * owner wants a choice. One call takes about 30 s and runs alone (calls in one response run one after another): two or
-     * more DIFFERENT pictures go through ONE `delegate` call whose `parallelTasks` holds one tool-run item per picture
-     * (`toolName` `generateImages`, `toolArguments` its prompt with the shared style in the same words). Quality `medium`
+     * owner wants a choice. One call takes about 30 s; the calls of one response run side by side and show in ONE gallery: two
+     * or more DIFFERENT pictures are one call each in one response (the shared style in the same words); a long list for
+     * a document goes through ONE `delegate` call whose `parallelTasks` holds one tool-run item per picture. Quality `medium`
      * unless the owner asks for print quality; `listImageModels` names the price of each quality.
      *
      * @example {"prompt": "A cyclist in a yellow rain jacket riding along a wet city street at dusk, reflections of shop lights, cinematic photo, low angle", "size": "landscape"}
@@ -113,8 +124,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
+    #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Generate new images from a prompt (1–4 variants of ONE picture, optionally guided by reference pictures); each is saved as a new drive file and shown to the owner. About 30 s, runs alone: several different pictures go through ONE delegate call with one tool-run item each.')]
+    #[MCPToolSummary('Generate new images from a prompt (1–4 variants of ONE picture, optionally guided by reference pictures); each is saved as a new drive file and shown to the owner. About 30 s; several different pictures: one call each in ONE response, they run side by side and show in one gallery.')]
     public function generateImages(
         AgentImagesGenerateRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -153,8 +166,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
+    #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Change existing pictures by instructions (background, objects, colours, text, combine; optional mask); the result is a new drive file, the original stays. About 30 s, runs alone: several pictures go through ONE delegate call with one tool-run item each.')]
+    #[MCPToolSummary('Change existing pictures by instructions (background, objects, colours, text, combine; optional mask); the result is a new drive file, the original stays. About 30 s; several pictures: one call each in ONE response, they run side by side.')]
     public function editImage(
         AgentImageEditRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -191,8 +206,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
+    #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Improve one picture (sharper, better light, cleaner, larger); a redraw where no upscaler exists; the result is a new drive file, the original stays. About 30 s, runs alone: several pictures go through ONE delegate call with one tool-run item each.')]
+    #[MCPToolSummary('Improve one picture (sharper, better light, cleaner, larger); a redraw where no upscaler exists; the result is a new drive file, the original stays. About 30 s; several pictures: one call each in ONE response, they run side by side.')]
     public function enhanceImage(
         AgentImageEnhanceRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -226,8 +243,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
+    #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
-    #[MCPToolSummary('Cut out the subject of one picture onto a transparent background (new PNG in the drive; redrawn by a generative model, exact with a cut-out model). About 30 s, runs alone: several pictures go through ONE delegate call with one tool-run item each.')]
+    #[MCPToolSummary('Cut out the subject of one picture onto a transparent background (new PNG in the drive; redrawn by a generative model, exact with a cut-out model). About 30 s; several pictures: one call each in ONE response, they run side by side.')]
     public function removeBackground(
         AgentImageBackgroundRemovalRequestDto $requestDto,
         AgentImageGenerationService $agentImageGenerationService,
@@ -286,7 +305,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage
                 $pricesText
             );
         }
-        $lines[] = 'Pick `medium` unless the owner asks for print quality or a big screen; a larger size costs more by area. One call takes about 30 s and runs alone: several different pictures go through ONE delegate call with one tool-run item each.';
+        $lines[] = 'Pick `medium` unless the owner asks for print quality or a big screen; a larger size costs more by area. One call takes about 30 s: for several different pictures put one call each into ONE response — they run side by side and show in one gallery; a long list of pictures for a document goes through ONE delegate call with one tool-run item each.';
         return MCPToolResponse::success(implode("\n", $lines));
     }
 
@@ -311,6 +330,48 @@ class AgentImageGenerationMCPPackage extends MCPPackage
                 . ($quality !== null && $quality === $capabilities->defaultQuality ? ' (default)' : '');
         }
         return $priceTexts !== [] ? ' Price per image at 1024×1024: ' . implode(', ', $priceTexts) . '.' : '';
+    }
+
+    /**
+     * What one call will cost (the catalog's estimate of the named or default model at the size and quality asked);
+     * null for a tool that does not spend or when no model is offered. The loop reserves it before the call runs
+     * beside others.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public static function estimateToolCallCostInUSD(string $toolName, array $arguments): ?float
+    {
+        $operation = match ($toolName) {
+            'generateImages' => AIImageOperation::GENERATE,
+            'editImage' => AIImageOperation::EDIT,
+            'enhanceImage' => AIImageOperation::ENHANCE,
+            'removeBackground' => AIImageOperation::REMOVE_BACKGROUND,
+            default => null,
+        };
+        if ($operation === null) {
+            return null;
+        }
+        /** @var AIImageGenerationService $aiImageGenerationService */
+        $aiImageGenerationService = DDDService::instance()->getService(AIImageGenerationService::class);
+        $aiImageModelOffers = $aiImageGenerationService->findModelOffers();
+        $modelName = is_string($arguments['model'] ?? null) ? trim($arguments['model']) : '';
+        $aiImageModelOffer = $modelName !== '' ? $aiImageModelOffers->findByModelName($modelName) : null;
+        $aiImageModelOffer ??= $aiImageModelOffers->first();
+        if ($aiImageModelOffer === null) {
+            return null;
+        }
+        $aiImageGenerationRequest = new AIImageGenerationRequest();
+        $aiImageGenerationRequest->operation = $operation;
+        $aiImageGenerationRequest->numberOfImages = max(1, is_numeric($arguments['count'] ?? null) ? (int)$arguments['count'] : 1);
+        $aiImageGenerationRequest->size = is_string($arguments['size'] ?? null) && trim($arguments['size']) !== '' ? trim($arguments['size']) : null;
+        $quality = is_string($arguments['quality'] ?? null) && trim($arguments['quality']) !== '' ? strtolower(trim($arguments['quality'])) : null;
+        $capabilities = $aiImageModelOffer->getCapabilities();
+        try {
+            $size = $aiImageGenerationService->resolveSize($capabilities, $aiImageGenerationRequest);
+        } catch (Throwable) {
+            $size = '1024x1024';
+        }
+        return $aiImageGenerationService->estimateCosts($aiImageModelOffer, $aiImageGenerationRequest, $size, $quality ?? $capabilities->defaultQuality)?->amount;
     }
 
     /**
@@ -397,9 +458,16 @@ class AgentImageGenerationMCPPackage extends MCPPackage
             $imageGalleryWidget->title = mb_substr($operationText . ' · ' . $agentGeneratedImageFiles->modelExternalId, 0, 160);
             $imageGalleryWidget->layout = ImageGalleryConversationWidget::LAYOUT_LARGE;
             $imageGalleryWidget->widgetSelfHydrationKey = $callProvenance->agentSpace?->getWidgetSelfHydrationKey();
-            if ($callProvenance->conversation?->isToolRunDelegationChild() === true) {
-                // a tool run of a delegate wave: the parent shows the pictures of every run of the wave in ONE gallery
-                $lines[] = static::GALLERY_OF_WAVE_NOTE;
+            $isToolRunOfAWave = $callProvenance->conversation?->isToolRunDelegationChild() === true;
+            if ($isToolRunOfAWave || ($callProvenance->isInParallelToolCallChild && !$callProvenance->isInDelegationChild())) {
+                // a tool run of a delegate wave, or a call beside others: the platform shows the pictures of every run
+                // or call in ONE gallery
+                if ($isToolRunOfAWave) {
+                    $lines[] = static::GALLERY_OF_WAVE_NOTE;
+                } else {
+                    $lines[] = 'Shown to the owner with the pictures of the other calls of this response, in one gallery.';
+                    $platformNotes[] = static::GALLERY_OF_RESPONSE_NOTE;
+                }
                 if ($agentGeneratedImageFiles->isRerender) {
                     $platformNotes[] = static::RERENDER_NOTE;
                 }

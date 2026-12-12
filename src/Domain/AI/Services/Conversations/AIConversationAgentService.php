@@ -3156,6 +3156,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 $forkJoinService = null;
             } else {
                 $agentToolCallFork = AgentToolCallFork::forToolCallsOfEmittedBatch($forkableToolCalls, (string)$emittedBatchId);
+                // the calls run side by side reserve their estimated cost from the budget left, before any spends
+                $maxTurnCostUsdOfFork = $this->buildTurnBudget($conversation)->maxTurnCostUsd;
+                $agentToolCallFork->turnCostLeftInUSD = $maxTurnCostUsdOfFork !== null
+                    ? max(0.0, $maxTurnCostUsdOfFork - $conversation->messages->buildCurrentTurn()->getCostInUSD())
+                    : null;
                 foreach ($forkableToolCalls as $forkableToolCall) {
                     $forkableToolCall->emittedBatchId = $emittedBatchId;
                     $forkableToolCall->emittedBatchSize = $emittedBatchSize;
@@ -3298,6 +3303,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         }
         if ($agentToolCallFork !== null) {
             $forkJoinService->recordBatchFinished($agentToolCallFork, $conversation);
+            // the pictures the forked calls made, in ONE gallery after the join (a child writes no widget row)
+            $forkJoinService->appendGalleryOfForkedCalls($agentToolCallFork, $conversation);
         }
         // The sub-agents this step ran inline (sync) ended already — their notifications follow the
         // step's call rows (never between a call and its result), and the next model call of this turn reads them.

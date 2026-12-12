@@ -2972,6 +2972,11 @@ class AIConversationMessagesService extends EntitiesService
         if ($deliveryWithoutRow !== null) {
             return $deliveryWithoutRow;
         }
+        // a child process of the fork-join writes only its own call row: the model shows the block instead (the safety
+        // net of a READ that shows a widget and did not opt out, #[MCPToolNotParallelSafe])
+        if ($agentToolCallProvenance->isInParallelToolCallChild) {
+            return ConversationWidgetDelivery::parallelChild();
+        }
         $trimmedToolRowText = trim($toolRowText);
         /** @var AIConversation $conversation the check above returned for a call without one */
         $conversation = $agentToolCallProvenance->getConversationToWriteInto();

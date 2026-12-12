@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
@@ -92,6 +93,7 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('Shows the owner the connections usable here as a live overview (status, levels, reconnect). For your own reading use listConnections.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the connection status widget')]
     public function showConnections(
         AgentConnectionsListRequestDto $requestDto,
         AgentToolCallProvenance $callProvenance,

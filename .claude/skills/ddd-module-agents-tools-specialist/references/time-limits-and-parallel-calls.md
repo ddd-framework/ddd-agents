@@ -93,21 +93,49 @@ when ALL of this holds:
 - forking is not switched off for the process (`AgentToolCallForkJoinService::$forkingDisabled`, set by the recorded-run
   comparison);
 - the call has a tool name and a provider call id, is no meta tool (`AIConversationMessage::META_TOOL_NAMES`), and its
-  loaded `ToolDefinition::$isParallelSafe` is true;
-- no other call of the same response calls the same tool — two calls of one tool never fork (two partial writes of
-  one facet would revert each other);
+  loaded `ToolDefinition::$isParallelSafe` is true — a tool declaring `MCPToolParallelSafe`, or a READ that does not
+  opt out (`MCPToolNotParallelSafe::isAdmittedByDefault()`: effect READ, no `MCPToolNotParallelSafe`, no
+  `MCPToolImageBudget`, not a background job);
+- two or more calls of the same tool fork only when `ToolDefinition::$callsWriteOwnRows` is true — a READ, or a tool
+  declaring `MCPToolCallsWriteOwnRows` (each call writes new rows of its own: the image tools); any other tool's
+  calls run one after the other (two partial writes of one facet would revert each other);
 - at least `MIN_FORKABLE_CALLS` (2) calls qualify — one child buys no concurrency.
+
+At most `AgentToolCallForkJoinService::getMaxConcurrentChildProcesses()` children run at once (setting
+`AI.concurrency.maxConcurrentToolCallChildProcesses` in `config/app/AI/concurrency.php`, default
+`DEFAULT_MAX_CONCURRENT_CHILD_PROCESSES` 6); the further calls wait in `AgentToolCallFork::$toolCallIdsWaitingForAChildSlot`
+and start as a child ends (polled every `CHILD_SLOT_POLL_MILLISECONDS`, `AgentToolCallFork::$exitedChildToolCallIds`).
+The sub-agents of one tree have their own cap, `AI.concurrency.maxConcurrentSubAgents`
+(`AIConversationRunClaimsService::getDelegationConcurrencyCap()`, setting name `DELEGATION_CONCURRENCY_CAP_SETTING`,
+default `DELEGATION_CONCURRENCY_CAP` 5).
+
+**Cost reservation.** A package whose tools spend per call implements `MCPToolCallCostEstimator`
+(`estimateToolCallCostInUSD()`; the image package does). Before a child starts, its estimate is reserved from the turn's
+cost budget left (`AgentToolCallFork::$turnCostLeftInUSD`, `reserveTurnCostOfToolCall()`); a call the rest does not
+cover gets no child, and its row reads the refusal (`AgentToolCallFork::$refusalTextByToolCallId`, "Nothing was spent").
+
+**One gallery.** A call in a child cannot write a widget row. A picture tool hands its pictures to the turn instead
+(`MCPToolResponse::setGalleryContribution()` → `ToolResult::$galleryFileReferences` / `$galleryTitle` →
+`ToolCall::$galleryFileReferences` / `$galleryTitle`, adopted after the join); after the join the parent writes ONE
+`ImageGallery` of every call's pictures (`appendGalleryOfForkedCalls()` / `buildGalleryOfForkedCalls()`, platform reason
+`FORKED_CALLS_GALLERY_REASON`), naming the failed picture calls in its title. A gallery without a pick holds up to
+`ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION` (36) pictures, the tiles after L numbered
+(`findMaxFiles()`); with a pick it stays at `MAX_FILES` (12). Any other widget a child tries to write comes back as
+`ConversationWidgetDelivery::parallelChild()` (`TYPE_PARALLEL_CHILD`): the model shows the block itself.
 
 Calls the loop's guards would answer without executing (repeats, reused reads, an unloaded skill) are excluded by the
 caller before admission. When the response also carries an inline call that may write — not a meta tool, not forked,
 not a declared read, not a tool declaring `MCPToolWritesAgentMemoryOnly` — the children start only after the inline
 calls completed (`responseHasInlineWriteBesideTheFork()`).
 
-## Admission: when a tool may declare MCPToolParallelSafe
+## Admission: when a tool may declare MCPToolParallelSafe, when a READ opts out
 
 The child loads the conversation fresh, runs the tool, writes only its own call row and exits; nothing it holds in
 memory reaches the parent. Decide from the tool method AND its whole call chain (service, entity, repository, remote
-call, dispatch), never from the name — a `get…` may append a widget or warm state. Do NOT declare it when the tool:
+call, dispatch), never from the name — a `get…` may append a widget or warm state. A READ runs side by side by
+default: one that does any of the below declares `#[MCPToolNotParallelSafe(<CODE constant>, '<the concrete write>')]`
+(`MCPToolNotParallelSafe::CODES`; the package's audit is the test `ReadToolsRunSideBySideByDefaultTest`, a host lists
+its own READ tools with `isAdmittedByDefault()`). A WRITE declares `MCPToolParallelSafe` only when none applies:
 
 | Code | Does |
 |---|---|
@@ -118,6 +146,7 @@ call, dispatch), never from the name — a `get…` may append a widget or warm 
 | S | claims, warms or counts per-space state a sibling could observe half-written |
 | D | dispatches work whose message carries the conversation object or expects the parent's memory |
 | B | depends on process-static state the parent set during the turn (the evaluation blocks are passed to the child explicitly) |
+| U | pushes a request to the owner's live screen and waits for its answer (`MCPToolNotParallelSafe::CODE_OWNERS_SCREEN`) |
 
 A WRITE may declare it only when every row it writes is its own — own-table rows set-level, on a shared row strictly
 its own columns through a partial write, a shared JSON column under the host's per-space lock. A READ that writes a
@@ -195,3 +224,17 @@ durations.
   the endpoint timings, and runs the inline path's post-processing (the delete-retry rule, the capability use stamps).
 - The `AIConversationToolCallBatch` docblock still describes a queued design with a resume; the code uses the row only
   as the inspector's record (`AIConversationToolCallBatchesService` carries the entity binding only).
+
+## Symbols of concurrency, reservation and the one gallery
+
+- Caps: `AgentToolCallForkJoinService::MAX_CONCURRENT_CHILD_PROCESSES_SETTING`,
+  `AgentToolCallForkJoinService::DEFAULT_MAX_CONCURRENT_CHILD_PROCESSES`, `AgentToolCallForkJoinService::CHILD_SLOT_POLL_MILLISECONDS`,
+  `AIConversationRunClaimsService::DELEGATION_CONCURRENCY_CAP_SETTING`.
+- Reservation: `AgentToolCallForkJoinService::reserveTurnCostOfToolCall()`.
+- Gallery: `AgentToolCallForkJoinService::appendGalleryOfForkedCalls()`, `AgentToolCallForkJoinService::buildGalleryOfForkedCalls()`,
+  `AgentToolCallForkJoinService::FORKED_CALLS_GALLERY_REASON`, `MCPToolResponse::getGalleryFileReferences()`,
+  `MCPToolResponse::getGalleryTitle()`, `ToolResult::$galleryTitle`, `ToolCall::$galleryTitle`,
+  `ImageGalleryConversationWidget::findMaxFiles()`, `ConversationWidgetDelivery::TYPE_PARALLEL_CHILD`.
+- Admission: `MCPTool::$callsWriteOwnRows` (copied onto `ToolDefinition::$callsWriteOwnRows`).
+- The image package: `AgentImageGenerationMCPPackage::PARALLEL_SAFE_REASON`, `AgentImageGenerationMCPPackage::OWN_ROWS_REASON`,
+  `AgentImageGenerationMCPPackage::GALLERY_OF_RESPONSE_NOTE` (the note of a call that ran beside others).

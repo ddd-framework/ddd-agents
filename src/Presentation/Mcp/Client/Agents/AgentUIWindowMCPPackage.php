@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
@@ -64,6 +65,7 @@ class AgentUIWindowMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolSummary('Sets the view mode of the agent window in the user\'s client (a mode the application knows, or restore).')]
     #[MCPToolReturnsTrustedContent('a fixed sentence of the server')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_OWNERS_SCREEN, 'pushes the window mode to the owner\'s live screen')]
     public function setAgentWindowMode(
         SetAgentWindowModeRequestDto $requestDto,
         AgentClientToolRequestsService $agentClientToolRequestsService,

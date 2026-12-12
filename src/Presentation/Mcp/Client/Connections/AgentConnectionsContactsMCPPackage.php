@@ -21,6 +21,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ContactCardConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ContactChangeProposalConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ContactsListConversationWidget;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
@@ -100,6 +101,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('contact fields and notes are written by others')]
     #[MCPToolSummary('Find people in the contacts of one or all usable connections (prefix search, or e-mail domain / organization).')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the contact list widget')]
     public function findContacts(AgentConnectionContactsSearchRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $maximumResults = max(1, min(30, $requestDto->maximumResults));
@@ -162,6 +164,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolReturnsUntrustedContent('contact fields and notes are written by others')]
     #[MCPToolSummary('Read one person of a contacts connection with labels, etag and linked records.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the contact card widget')]
     public function getContact(AgentConnectionContactGetRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
@@ -215,6 +218,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('contact fields and notes are written by others')]
     #[MCPToolSummary('List the members of a label of a contacts connection.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the contact list widget')]
     public function listContactGroupMembers(AgentConnectionContactGroupMembersRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);

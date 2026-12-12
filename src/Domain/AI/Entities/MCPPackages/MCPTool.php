@@ -45,8 +45,11 @@ class MCPTool extends ValueObject
     /** @var int|null The tool's own execution ceiling in seconds (#[MCPToolExecutionTimeout], method before package class); null = the loop's default. */
     public ?int $executionTimeoutSeconds = null;
 
-    /** True if this tool carries #[MCPToolParallelSafe] (on the method OR its package class) — the loop may run it concurrently with the other calls of the same model response. */
+    /** True if this tool carries #[MCPToolParallelSafe] (on the method OR its package class), or is a READ that does not opt out ({@see MCPToolNotParallelSafe::isAdmittedByDefault()}) — the loop may run it concurrently with the other calls of the same model response. */
     public bool $isParallelSafe = false;
+
+    /** True if the tool declares #[MCPToolCallsWriteOwnRows] (method OR package) or is a READ: several calls of it in one response fork side by side. */
+    public bool $callsWriteOwnRows = false;
 
     /** True if this tool carries #[MCPToolRunsAsBackgroundJob] (on the method) — in the agent loop the call runs in a worker of its own and the turn detaches from it after the detach window. */
     public bool $runsAsBackgroundJob = false;
@@ -116,7 +119,14 @@ class MCPTool extends ValueObject
         // #[MCPToolParallelSafe] — same method-OR-class read; admits the tool to the concurrent execution of a
         // multi-call model response (the fork-join). Declared by the author, never inferred from the name.
         $mcpFunction->isParallelSafe = $reflectionMethod->getAttributes(MCPToolParallelSafe::class) !== []
-            || $mcpPackageReflectionClass->getAttributes(MCPToolParallelSafe::class) !== [];
+            || $mcpPackageReflectionClass->getAttributes(MCPToolParallelSafe::class) !== []
+            // every READ forks by default unless it opts out (#[MCPToolNotParallelSafe] with its code)
+            || MCPToolNotParallelSafe::isAdmittedByDefault($mcpPackageReflectionClass, $reflectionMethod);
+        // several calls of the SAME tool fork only for a READ or a tool whose calls write rows of their own
+        $declaredEffectAttributes = $reflectionMethod->getAttributes(MCPToolEffect::class);
+        $mcpFunction->callsWriteOwnRows = $reflectionMethod->getAttributes(MCPToolCallsWriteOwnRows::class) !== []
+            || $mcpPackageReflectionClass->getAttributes(MCPToolCallsWriteOwnRows::class) !== []
+            || ($declaredEffectAttributes !== [] && $declaredEffectAttributes[0]->newInstance()->effect === MCPToolEffect::READ);
         // #[MCPToolRunsAsBackgroundJob] — the METHOD's own declaration only: each tool's call is checked on its own code
         // (no conversation write, no turn state), a package-wide declaration would cover tools nobody checked
         $runsAsBackgroundJobAttributes = $reflectionMethod->getAttributes(MCPToolRunsAsBackgroundJob::class);

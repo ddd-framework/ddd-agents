@@ -241,6 +241,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#27ae207ef882 (438 characters)",
                     "effect": {
                         "effect": "READ"
@@ -285,6 +286,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#bb121681ca27 (422 characters)",
                     "effect": {
                         "effect": "READ",
@@ -340,6 +342,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#6d6420a358f2 (415 characters)",
                     "effect": {
                         "effect": "READ",
@@ -399,6 +402,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#183e27e11368 (287 characters)",
                     "effect": {
                         "effect": "READ",
@@ -507,6 +511,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#2764fa82a37f (216 characters)",
                     "effect": {
                         "effect": "READ",
@@ -583,11 +588,13 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#93409771be45 (244 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "summary": "Tell which language model answers in this conversation (now and after a pending switch).",
                     "title": "getConversationModel",
                     "parameters": [],
@@ -620,6 +627,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#90c4cb33896a (436 characters)",
                     "effect": {
                         "effect": "READ",
@@ -863,6 +871,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#0bfcfe4b0a67 (899 characters)",
                     "effect": {
                         "effect": "READ",
@@ -940,6 +949,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#b070bb5fdf97 (972 characters)",
                     "effect": {
                         "effect": "READ",
@@ -1007,6 +1017,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#e8396d6664d0 (510 characters)",
                     "effect": {
                         "effect": "READ",
@@ -1268,6 +1279,7 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#e3e3349cb012 (476 characters)",
                     "effect": {
                         "effect": "READ"
@@ -1298,6 +1310,10 @@
                         "MCPToolEffect": [
                             "READ"
                         ],
+                        "MCPToolNotParallelSafe": [
+                            "U",
+                            "asks the owner's live screen for its content (a picture with format=picture)"
+                        ],
                         "MCPToolReturnsUntrustedContent": [
                             "a screen shows texts other people wrote"
                         ],
@@ -1319,6 +1335,7 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "The screens this user can open: menu entries and record screens with their tabs and filters. Pass a key to\nopenScreen.",
                     "effect": {
                         "effect": "READ"
@@ -1341,6 +1358,10 @@
                         "MCPToolEffect": [
                             "READ"
                         ],
+                        "MCPToolNotParallelSafe": [
+                            "U",
+                            "asks the owner's live screen for its targets"
+                        ],
                         "MCPToolReturnsTrustedContent": [
                             "the application's own screen catalogue"
                         ],
@@ -1362,6 +1383,7 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#ecdf4321253d (197 characters)",
                     "effect": {
                         "effect": "READ"
@@ -1401,6 +1423,10 @@
                         "MCPToolEffect": [
                             "READ"
                         ],
+                        "MCPToolNotParallelSafe": [
+                            "U",
+                            "navigates the owner's live screen and counts the screens opened in the turn"
+                        ],
                         "MCPToolReturnsUntrustedContent": [
                             "the opened screen's title and content are texts other people wrote"
                         ],
@@ -1426,6 +1452,7 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#65b620d70435 (191 characters)",
                     "effect": {
                         "effect": "READ"
@@ -1449,6 +1476,10 @@
                     "declarations": {
                         "MCPToolEffect": [
                             "READ"
+                        ],
+                        "MCPToolNotParallelSafe": [
+                            "U",
+                            "pushes the highlight to the owner's live screen"
                         ],
                         "MCPToolReturnsUntrustedContent": [
                             "the marked elements are named by their labels on the screen"
@@ -1477,11 +1508,13 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#526c6b396d74 (423 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1538,11 +1571,13 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#3cc8cfcf830e (318 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1584,11 +1619,13 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#d341db6a1398 (320 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1651,11 +1688,13 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#ace76dafb698 (333 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1696,11 +1735,13 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#5ef683cdceba (407 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1772,11 +1813,13 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#05bc033512db (342 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1827,11 +1870,13 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#1395a5e294a8 (313 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1942,11 +1987,13 @@
                         "idempotentHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#3a478314f02d (407 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],
@@ -1977,11 +2024,13 @@
                         "openWorldHint": true,
                         "readOnlyHint": true
                     },
+                    "callsWriteOwnRows": true,
                     "description": "#87fcb9d9955a (342 characters)",
                     "effect": {
                         "effect": "READ",
                         "resultIsReusedWithinTurn": true
                     },
+                    "isParallelSafe": true,
                     "requiredAccountRightNames": [
                         "operatePlatform"
                     ],

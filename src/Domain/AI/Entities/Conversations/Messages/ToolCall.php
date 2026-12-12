@@ -97,9 +97,10 @@ class ToolCall extends ValueObject
     public ?string $dictatedWidgetType = null;
 
     /**
-     * @var string[] The pictures this call made that it could not show itself (a call that runs where it writes no
-     *      chat row, e.g. a tool run of a delegate wave): the platform shows them with those of the other calls in ONE
-     *      picture gallery ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationSubAgentPicturesGalleryService}).
+     * @var string[] The pictures this call made that it could not show itself (it ran in a child process beside the
+     *      other calls of its response, or as a tool run of a delegate wave): the platform shows them with those of the
+     *      other calls in ONE picture gallery ({@see \DDD\Domain\AI\Services\Conversations\AgentToolCallForkJoinService::appendGalleryOfForkedCalls()},
+     *      {@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationSubAgentPicturesGalleryService}).
      *      A platform fact, never shown to the model.
      */
     #[HideProperty]

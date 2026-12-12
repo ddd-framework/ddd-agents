@@ -117,9 +117,10 @@ Three levers, in this order:
    array) — the platform runs the calls of tools that are safe to run together side by side, and the others one after
    another. Examples: the research for one task (three independent reads side by side); the writes after an approval
    (one write per changed record); several independent reads for one answer; several queries in one search call.
-   Several SLOW independent calls of one tool (pictures, renders, crawls; the tool's description says it is slow and
-   runs alone) go through ONE `delegate` call whose `parallelTasks` holds one tool-run item per call (`toolName` +
-   `toolArguments`, no model): up to five run side by side, each end arrives as a notification.
+   Reads run side by side by default, and so do slow calls whose description says so (pictures). A long list of slow
+   calls that feeds further work (pictures for a document, renders, crawls) goes through ONE `delegate` call whose
+   `parallelTasks` holds one tool-run item per call (`toolName` + `toolArguments`, no model): each end arrives as a
+   notification while you go on.
 2. **No call you do not need.** A write result IS the new state — never re-read it; never repeat a call whose result
    you have; a refused call names its fix — apply it, never retry it unchanged; nothing is loaded or checked "to be
    safe".

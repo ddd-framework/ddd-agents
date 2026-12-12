@@ -25,8 +25,9 @@ class ConversationWidgetDelivery extends ValueObject
     public const string TYPE_NO_CHAT = 'noChat';
     public const string TYPE_DELEGATION_CHILD = 'delegationChild';
     public const string TYPE_PHONE_LINE = 'phoneLine';
+    public const string TYPE_PARALLEL_CHILD = 'parallelChild';
 
-    #[Choice(choices: [self::TYPE_WRITTEN, self::TYPE_NO_CHAT, self::TYPE_DELEGATION_CHILD, self::TYPE_PHONE_LINE])]
+    #[Choice(choices: [self::TYPE_WRITTEN, self::TYPE_NO_CHAT, self::TYPE_DELEGATION_CHILD, self::TYPE_PHONE_LINE, self::TYPE_PARALLEL_CHILD])]
     public string $type = self::TYPE_NO_CHAT;
 
     /** The row the widget was written into; null unless WRITTEN. */
@@ -61,6 +62,18 @@ class ConversationWidgetDelivery extends ValueObject
         return $conversationWidgetDelivery;
     }
 
+    /**
+     * The call runs in a child process beside the other calls of its response (the fork-join): no row — the child
+     * writes only its own call row. A READ runs there by default; one that shows a widget opts out
+     * (#[MCPToolNotParallelSafe]), and this delivery is the safety net of one that does not: the model shows the block.
+     */
+    public static function parallelChild(): static
+    {
+        $conversationWidgetDelivery = new static();
+        $conversationWidgetDelivery->type = self::TYPE_PARALLEL_CHILD;
+        return $conversationWidgetDelivery;
+    }
+
     public static function ofHostMessage(?AIConversationMessage $hostMessage): self
     {
         return $hostMessage !== null ? self::written($hostMessage) : self::noChat();
@@ -91,6 +104,8 @@ class ConversationWidgetDelivery extends ValueObject
                 . 'yourself in ONE short spoken sentence, in the owner\'s language: "' . $factSentence . '"',
             self::TYPE_DELEGATION_CHILD => 'NOT POSTED — this call runs in a delegated sub-task, so nothing reached the owner: '
                 . 'put this fact into your result in one sentence, so the main conversation tells the owner: "' . $factSentence . '"',
+            self::TYPE_PARALLEL_CHILD => 'NOT POSTED — this call ran beside the other calls of your response, so nothing was '
+                . 'written into the chat: tell the owner yourself in ONE short sentence, in their language: "' . $factSentence . '"',
             default => 'NOT POSTED — nothing was written into a chat here: tell the owner yourself in ONE short sentence, in '
                 . 'their language: "' . $factSentence . '"',
         };

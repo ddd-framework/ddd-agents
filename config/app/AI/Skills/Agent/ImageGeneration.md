@@ -40,13 +40,16 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
 
 ## Several pictures, time and price
 
-- **One call takes about 30 seconds and runs alone**: several image calls in one response run one after another
-  (26 pictures = 14 minutes). Two or more DIFFERENT pictures (a set of flashcards, one picture per slide, icons for a
-  menu) are ONE `delegate` call whose `parallelTasks` holds one tool-run item per picture: `{"toolName":
-  "generateImages", "toolArguments": {...}, "label": "card: lion"}`. Up to five run side by side; each end arrives as
-  a notification, and once the last one ended the owner sees all of them in ONE gallery. After the `delegate` call
-  end the step: never poll with `check_delegations` or set a `wake_me` for it. Write the shared look (style, colours, light) into every item's prompt in the same words, so the
-  pictures match. Variants of ONE picture stay one call with `count`.
+- **One call takes about 30 seconds; the calls of one response run side by side**: two or more DIFFERENT pictures (a
+  few icons, three logo ideas) are one call each in ONE response — they run together and the owner sees them in ONE
+  gallery once all ended. A long list of pictures for a document (a set of flashcards, one picture per slide) is ONE
+  `delegate` call whose `parallelTasks` holds one tool-run item per picture: `{"toolName": "generateImages",
+  "toolArguments": {...}, "label": "card: lion"}`; each end arrives as a notification while you build the document,
+  and once the last one ended the owner sees all of them in ONE gallery. After the `delegate` call end the step:
+  never poll with `check_delegations` or set a `wake_me` for it. Write the shared look (style, colours, light) into
+  every prompt in the same words, so the pictures match. Variants of ONE picture stay one call with `count`. Each
+  call side by side reserves its price from the reply's budget before it runs: a call the rest of the budget does not
+  cover is refused and spends nothing.
 - **Price per quality** (`listImageModels` names each model's price for every quality, for one 1024 × 1024 picture;
   larger sizes cost more by area): `medium` unless the owner asks for print quality or a big screen (`high` costs about
   twice as much); `low` for drafts. Never guess a price: take it from `listImageModels` or the tool's result, which

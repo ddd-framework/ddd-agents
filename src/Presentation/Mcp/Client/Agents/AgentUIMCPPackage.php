@@ -26,6 +26,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
@@ -195,6 +196,7 @@ class AgentUIMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolSummary('Reads what the user sees on the open screen (unsaved values, visible rows, messages) as Markdown with references, or as a picture.')]
     #[MCPToolReturnsUntrustedContent('a screen shows texts other people wrote')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_OWNERS_SCREEN, 'asks the owner\'s live screen for its content (a picture with format=picture)')]
     public function getCurrentScreen(
         GetCurrentScreenRequestDto $requestDto,
         AgentClientToolRequestsService $agentClientToolRequestsService,
@@ -236,6 +238,7 @@ class AgentUIMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolSummary('Lists the screens this user can open (keys, tabs, filters) for openScreen; searchText narrows.')]
     #[MCPToolReturnsTrustedContent('the application\'s own screen catalogue')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_OWNERS_SCREEN, 'asks the owner\'s live screen for its targets')]
     public function listScreens(
         ListScreensRequestDto $requestDto,
         AgentClientToolRequestsService $agentClientToolRequestsService,
@@ -268,6 +271,7 @@ class AgentUIMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolSummary('Opens a screen (a key from listScreens, record id, tab, filters) in the user\'s client.')]
     #[MCPToolReturnsUntrustedContent('the opened screen\'s title and content are texts other people wrote')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_OWNERS_SCREEN, 'navigates the owner\'s live screen and counts the screens opened in the turn')]
     public function openScreen(
         OpenScreenRequestDto $requestDto,
         AgentClientToolRequestsService $agentClientToolRequestsService,
@@ -361,6 +365,7 @@ class AgentUIMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolSummary('Marks fields, buttons, rows or sections on the user\'s screen by their references, with a short note.')]
     #[MCPToolReturnsUntrustedContent('the marked elements are named by their labels on the screen')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_OWNERS_SCREEN, 'pushes the highlight to the owner\'s live screen')]
     public function highlightOnScreen(
         HighlightOnScreenRequestDto $requestDto,
         AgentClientToolRequestsService $agentClientToolRequestsService,

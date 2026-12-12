@@ -34,6 +34,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolImageBudget;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
@@ -588,6 +589,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('Shows drive files to the owner as cards in the chat (open, download); never paste links or content instead.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the file list widget into the chat')]
     public function showFiles(
         AgentDriveFilesShowRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,
@@ -677,6 +679,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('Shows pictures to the owner in the chat (up to 4 large, the rest behind "more", captions); optional pick of one or several. viewImages shows pictures only to you.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the picture gallery widget into the chat')]
     public function showImages(
         AgentDriveImagesShowRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,
@@ -963,6 +966,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPToolReturnsUntrustedContent('the pages of a document someone uploaded')]
     #[MCPToolImageBudget(12, 'one image per requested PDF page, capped by AI.documents pageImages.maxPerCall')]
     #[MCPToolSummary('Looks at pages of a drive PDF as images (charts, layout, scans); read the text first, ask only for the pages needed.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_ATTACHES_IMAGES, 'attaches the page pictures to its result')]
     public function viewDocumentPages(
         AgentDriveDocumentPagesViewRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,
@@ -1039,6 +1043,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPToolReturnsUntrustedContent('file names and the text inside pictures someone uploaded')]
     #[MCPToolImageBudget(12, 'one picture per named file, capped by AI.fileSources viewImages.maxPerCall')]
     #[MCPToolSummary('Look at up to 8 pictures yourself (only you see them, the owner sees nothing; to show the owner use showImages): files of any source by reference (images/901, drive/812) or drive path.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_ATTACHES_IMAGES, 'attaches the pictures to its result')]
     public function viewImages(
         AgentDriveImagesViewRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,

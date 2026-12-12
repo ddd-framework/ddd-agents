@@ -134,9 +134,9 @@ class MCPToolResponse extends ValueObject
     }
 
     /**
-     * @var string[] The file references of pictures this call made for the owner that it could not show itself (a tool
-     * run of a delegate wave writes no chat row): the platform shows them, with those of the other calls, in ONE
-     * picture gallery ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$galleryFileReferences}).
+     * @var string[] The file references of pictures this call made for the owner that it could not show itself (a call
+     * in a child process beside the other calls of its response, a tool run of a delegate wave): the platform shows
+     * them, with those of the other calls, in ONE picture gallery ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$galleryFileReferences}).
      * PROTECTED like the platform note.
      */
     protected array $galleryFileReferences = [];

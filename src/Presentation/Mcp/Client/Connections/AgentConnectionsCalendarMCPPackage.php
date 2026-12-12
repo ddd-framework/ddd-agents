@@ -26,6 +26,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\CalendarFreeSlotsConversationWi
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
@@ -150,6 +151,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('Free slots of a length across calendars, computed from their busy periods; the owner picks one.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the free slots picker the owner clicks')]
     public function findFreeSlots(AgentConnectionCalendarFreeSlotsRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionCalendarFreeSlotsMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
@@ -233,6 +235,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('event texts are written by others', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('Events of a calendar between two times.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the agenda widget')]
     public function listCalendarEvents(AgentConnectionCalendarRangeRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
@@ -268,6 +271,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('event texts are written by others', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('The events of several calendars between two times, merged by start.')]
+    #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the agenda widget')]
     public function listAgenda(AgentConnectionCalendarAgendaRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);

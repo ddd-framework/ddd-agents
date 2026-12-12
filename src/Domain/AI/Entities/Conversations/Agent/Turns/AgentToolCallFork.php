@@ -47,6 +47,21 @@ class AgentToolCallFork
     /** @var Process[] the started children not yet joined or stopped, keyed by tool call id */
     public array $processesByToolCallId = [];
 
+    /** @var string[] the calls whose child waits for a slot (the cap of children that run at once), in start order */
+    public array $toolCallIdsWaitingForAChildSlot = [];
+
+    /**
+     * The turn's cost budget left for the calls of this fork, in USD; null = no cap. Each call whose tool estimates its
+     * cost ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostEstimator}) reserves its estimate before its child starts.
+     */
+    public ?float $turnCostLeftInUSD = null;
+
+    /** @var array<string, string> the refusal of a call the budget did not cover (no child started), by tool call id */
+    public array $refusalTextByToolCallId = [];
+
+    /** @var array<string, true> the children the slot wait saw end, by tool call id */
+    public array $exitedChildToolCallIds = [];
+
     /** @var array<string, string> the lease each child was started with */
     public array $leasesByToolCallId = [];
 

@@ -60,8 +60,9 @@ class AgentImageGenerationGuidanceTest extends UnitTestCase
     public function testTheSkillSendsSeveralPicturesThroughOneDelegateCall(): void
     {
         $skillText = (string)file_get_contents(dirname(__DIR__, 4) . '/config/app/AI/Skills/Agent/ImageGeneration.md');
-        self::assertStringContainsString('ONE `delegate` call whose `parallelTasks` holds one tool-run item per picture', $skillText);
-        self::assertStringContainsString('about 30 seconds and runs alone', $skillText);
+        self::assertStringContainsString('`parallelTasks` holds one tool-run item per picture', $skillText);
+        self::assertStringContainsString('the calls of one response run side by side', $skillText);
+        self::assertStringContainsString('gallery once all ended', $skillText);
         self::assertStringContainsString('`medium` unless the owner asks for print quality', $skillText);
     }
 
@@ -73,12 +74,13 @@ class AgentImageGenerationGuidanceTest extends UnitTestCase
         self::assertStringContainsString('the platform runs the calls of tools that are safe to run together side by side', $agenticText);
     }
 
-    public function testEveryWritingImageToolSaysItIsSlowAndRunsAlone(): void
+    public function testEveryWritingImageToolSaysItIsSlowAndRunsSideBySide(): void
     {
         foreach (AgentImageGenerationMCPPackageSchemaTest::WRITE_TOOL_NAMES as $writeToolName) {
             $method = new \ReflectionMethod(AgentImageGenerationMCPPackage::class, $writeToolName);
             $summary = $method->getAttributes(\DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary::class)[0]->newInstance()->summary;
-            self::assertStringContainsString('About 30 s, runs alone', $summary, $writeToolName);
+            self::assertStringContainsString('About 30 s; several', $summary, $writeToolName);
+            self::assertStringContainsString('run side by side', $summary, $writeToolName);
         }
     }
 }
