@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.10.0
 
 - feat(context): **finished picture calls shrink to one line after their turn.** A call of a tool declaring the new
   `#[MCPToolCompactedAfterTurn]` (`generateImages`, `generateImageSet`, `editImage`, `enhanceImage`,
