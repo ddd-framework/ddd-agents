@@ -3370,6 +3370,15 @@ class AIConversationsService extends EntitiesService
     }
 
     /**
+     * {@see self::countVisibleToCustomerByAgentSpaceKind()}, the eval-run conversations counted when
+     * `$includeEvalRunConversations` (as the list of the same request; by default they are left out).
+     */
+    public function countVisibleToCustomerByAgentSpaceKindWithEvalRuns(bool $includeEvalRunConversations): AgentSpaceKindConversationCounts
+    {
+        return $this->getEntitySetRepoClassInstance()->countVisibleToCustomerByAgentSpaceKindWithEvalRuns($includeEvalRunConversations);
+    }
+
+    /**
      * How many ROOT conversations of the caller's history work in each space (one grouped query under the read rights),
      * with the key and kind of every anchored space; account level is the row without a space and counts the caller's
      * own conversations only.
@@ -3381,10 +3390,24 @@ class AIConversationsService extends EntitiesService
      */
     public function countVisibleToCustomerByAgentSpace(): AgentSpaceConversationCounts
     {
+        return $this->countVisibleToCustomerByAgentSpaceWithEvalRuns(false);
+    }
+
+    /**
+     * {@see self::countVisibleToCustomerByAgentSpace()}, the eval-run conversations counted when
+     * `$includeEvalRunConversations` (as the list of the same request; by default they are left out).
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function countVisibleToCustomerByAgentSpaceWithEvalRuns(bool $includeEvalRunConversations): AgentSpaceConversationCounts
+    {
         /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
         $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
         $agentSpaceConversationCounts = new AgentSpaceConversationCounts();
-        foreach ($this->getEntitySetRepoClassInstance()->countVisibleToCustomerByAgentSpaceId() as $agentSpaceId => $conversationCount) {
+        foreach ($this->getEntitySetRepoClassInstance()->countVisibleToCustomerByAgentSpaceIdWithEvalRuns($includeEvalRunConversations) as $agentSpaceId => $conversationCount) {
             $agentSpaceConversationCount = new AgentSpaceConversationCount();
             $agentSpaceConversationCount->agentSpaceId = $agentSpaceId === '' ? null : (int)$agentSpaceId;
             $agentSpaceConversationCount->count = $conversationCount;

@@ -87,6 +87,23 @@ class DBConversationCompactionNodes extends DBEntitySet
         int $limit,
         array $searchableAgentSpaceIds = []
     ): DoctrineQueryBuilder {
+        $queryBuilder = $this->buildVectorSearchQueryBuilderForConversationsOfAccountIncludingEvalRuns($account, $queryEmbedding, $limit, $searchableAgentSpaceIds);
+        DBAIConversations::restrictToConversationsThatAreNoEvalRunExceptSeededHistory($queryBuilder, self::getBaseModelAlias() . '_aiConversation_ofAccount');
+        return $queryBuilder;
+    }
+
+    /**
+     * {@see buildVectorSearchQueryBuilderForConversationsOfAccount()} with the eval-run conversations: the search of a
+     * history filter that asks for them (`includeEvalRunConversations`).
+     *
+     * @param int[] $searchableAgentSpaceIds
+     */
+    public function buildVectorSearchQueryBuilderForConversationsOfAccountIncludingEvalRuns(
+        Account $account,
+        TextEmbedding $queryEmbedding,
+        int $limit,
+        array $searchableAgentSpaceIds = []
+    ): DoctrineQueryBuilder {
         $alias = self::getBaseModelAlias();
         $conversationAlias = $alias . '_aiConversation_ofAccount';
         $queryBuilder = $this->buildVectorSearchQueryBuilder($queryEmbedding, $limit);
@@ -98,7 +115,7 @@ class DBConversationCompactionNodes extends DBEntitySet
             $searchableAgentSpaceIds,
             'conversation'
         );
-        DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFrom($queryBuilder, $conversationAlias);
+        DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFromIncludingEvalRuns($queryBuilder, $conversationAlias);
         return $queryBuilder;
     }
 
@@ -123,7 +140,11 @@ class DBConversationCompactionNodes extends DBEntitySet
         if ($queryEmbedding->isEmpty() || !isset($account->id)) {
             return AIConversationCompactionNodes::newInstance();
         }
-        $queryBuilder = $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds);
+        if ($agentSpaceConversationsFilter->includeEvalRunConversations) {
+            $queryBuilder = $this->buildVectorSearchQueryBuilderForConversationsOfAccountIncludingEvalRuns($account, $queryEmbedding, $limit, $searchableAgentSpaceIds);
+        } else {
+            $queryBuilder = $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds);
+        }
         DBAIConversations::restrictConversationAliasToAgentSpaces(
             $queryBuilder,
             self::getBaseModelAlias() . '_aiConversation_ofAccount',
@@ -152,6 +173,8 @@ class DBConversationCompactionNodes extends DBEntitySet
             // never NULL. "Has a real summary embedding" = NOT the zero vector (matches the AccountAIMemory pattern).
             ->andWhere("$alias.summaryEmbedding != VEC_FROM_TEXT(:zeroVector)")
             ->addOrderBy("COSINE_DISTANCE($alias.summaryEmbedding, VEC_FROM_TEXT(:searchVector)) + 0", 'ASC')
+            // equal distances cut at the limit in the same order on every call
+            ->addOrderBy("$alias.id", 'DESC')
             ->setParameter('searchVector', '[' . implode(',', $vectorValues) . ']')
             ->setParameter('zeroVector', '[' . str_repeat('0,', max(0, count($vectorValues) - 1)) . '0]')
             ->setMaxResults($limit);

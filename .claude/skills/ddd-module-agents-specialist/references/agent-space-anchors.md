@@ -74,9 +74,16 @@ the table check are cached, keyed by the database scope (60 s; a missing table i
   or a step waits for the owner's click — checked before and again under the move's own run claim; the column is
   written with a guarded update (`WHERE agentSpaceId = <from>`). Then one turn is driven with the switch's note.
 - **History**: the conversations list (`listAllConversations`) lists ROOT conversations unless
-  `includeDelegatedConversations=true`, and takes `agentSpaceId`, `agentSpaceKind`, the reserved `recordKind`,
+  `includeDelegatedConversations=true`, and no eval-run conversation (`runSettings.evalRun`, a seeded eval history
+  included) unless `includeEvalRunConversations=true` — the same for `totalCount`, `countsByAgentSpace`
+  (`AIConversationsService::countVisibleToCustomerByAgentSpaceWithEvalRuns()`), `countsByAgentSpaceKind`
+  (`AIConversationsService::countVisibleToCustomerByAgentSpaceKindWithEvalRuns()`) and the search of a history filter (`GET …/search` takes
+  the flag too; `AgentSpaceConversationsFilter::$includeEvalRunConversations`,
+  `DBAIConversations::restrictToConversationsThatAreNoEvalRun()`). It takes `agentSpaceId`, `agentSpaceKind`, the reserved `recordKind`,
   `includeCountsByAgentSpace` (`countsByAgentSpace`) and `includeCountsByAgentSpaceKind` (`countsByAgentSpaceKind`);
   every answer carries `totalCount` (the rows of the filter before `top` / `skip`, the request's `filters` included).
+  `countsByAgentSpace` follows the request's `filters` too (since 2.9.0): counts per space of the whole history come
+  from a read without a space filter (`useConversationHistory()` makes that second read itself).
   The history kinds (`AgentSpaceConversationsFilter::HISTORY_KINDS`, the chips of the history):
   - `SHARED`: the conversations of the shared spaces whose audience the caller belongs to (every member's);
   - `PERSONAL`: the caller's OWN conversations in its personal space and without a space — never another account's,

@@ -32,13 +32,19 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
      in its covered range — recalls a compacted topic no raw message matches;
    - keyword: full-text match over the message text (needs no embedding, covers un-embedded rows);
    - recency: newest first over the union.
-3. Reciprocal rank fusion (`k` = 60) over the four lists.
+   Equal distances and equal keyword scores are ordered by the higher message id, so the cut at the over-fetch limit
+   is the same on every call.
+3. Reciprocal rank fusion (`k` = 60) over the four lists; equal scores by the higher id, the recency list's equal
+   times by the higher id.
 4. Across conversations, the search answers from the owner's dialogue only. The three queries of step 2 leave out,
    inside the query (`DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFrom()`), so those
    rows are never read for a distance, ranked or given an over-fetch place:
    - every sub-agent's conversation (`delegatedFromMessageId` set) — a child of an eval run carries no eval mark of its
      own; what a sub-agent found reached its parent as a notification;
-   - eval runs without seeded history (`runSettings.evalRun` / `evalSeededHistory`);
+   - eval runs without seeded history (`runSettings.evalRun` / `evalSeededHistory`;
+     `DBAIConversations::restrictToConversationsThatAreNoEvalRunExceptSeededHistory()`). The search of a history filter
+     (`agentSpaceId` / `agentSpaceKind`) leaves out every eval run, a seeded history too, as the list; with
+     `includeEvalRunConversations` it searches them all (`restrictToConversationsTheSearchAcrossConversationsAnswersFromIncludingEvalRuns()`);
    - conversations whose own or root purpose is in `AIConversationPurpose::getPurposeNamesLeftOutOfTheSearchAcrossConversations()`
      (the customer-hidden purposes and `Schedule.Run`; the application extends
      `PURPOSE_NAMES_LEFT_OUT_OF_THE_SEARCH_ACROSS_CONVERSATIONS` on its purpose class);
@@ -55,10 +61,18 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
    customer chat, subject binding) never land in a deleted conversation either.
    After the fusion the eval-run and customer-hidden checks run once more over the candidates (fail-closed for hidden).
 5. Rerank (`ArgusSearchRerank`, a cheap fast model, prompt `AgentAIPromptNames::APP_AI_SEARCH_RERANK`): at most
-   `MAX_RERANK_CANDIDATES` (40) candidates, each cut to `RERANK_CANDIDATE_CHARS` (400) around the query. A parseable
-   verdict is honoured exactly — omitted candidates are dropped, an empty verdict is an empty result. Only a failed or
-   unparseable call falls back to the fused order.
-6. Trim to the limit and window each excerpt around the first query term (`windowExcerpt()`; `DEFAULT_EXCERPT_CHARS`
+   `MAX_RERANK_CANDIDATES` (40) candidates, each cut to `RERANK_CANDIDATE_CHARS` (400) around the query. Across
+   conversations the window holds at most `SemanticSearchService::MAX_RERANK_CANDIDATES_PER_CONVERSATION` (4) candidates of one conversation
+   (`spreadCandidatesOverConversations()`; the others move behind), so one long chat that repeats the searched word
+   does not fill it. A parseable verdict is honoured exactly — omitted candidates are dropped, an empty verdict is an
+   empty result — except across conversations, where every candidate holding EVERY word of the query (three characters
+   or more) follows the verdict (`withMessagesHoldingEveryQueryWordAppended()`): a search for a word answers up to the
+   limit of conversations that hold it. Only a failed or unparseable call falls back to the fused order. The model's
+   verdict is not reproducible call by call: a parseable verdict is cached for `SemanticSearchService::RERANK_VERDICT_CACHE_TTL_SECONDS` (600)
+   under a hash of the query and the candidate texts (key prefix `SemanticSearchService::RERANK_VERDICT_CACHE_KEY_PREFIX`) (`findCachedRerankVerdict()`, `storeRerankVerdict()`, the default
+   cache), so the same search repeated answers the same hits.
+6. Trim to the limit (the grouped search: `limit` × `MAX_HITS_PER_CONVERSATION` hits, at most 2 per conversation,
+   then at most `limit` groups) and window each excerpt around the first query term (`windowExcerpt()`; `DEFAULT_EXCERPT_CHARS`
    200, 0 = the full text).
 
 A failing vector query (a bad row) is logged and the search continues on the other legs.

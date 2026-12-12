@@ -102,10 +102,10 @@ trait AgentConversationReadsTrait
         $responseDto->aiConversations->expand();
         $responseDto->totalCount = $aiConversationsService->countVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter);
         if ($requestDto->includeCountsByAgentSpace) {
-            $responseDto->countsByAgentSpace = $aiConversationsService->countVisibleToCustomerByAgentSpace();
+            $responseDto->countsByAgentSpace = $aiConversationsService->countVisibleToCustomerByAgentSpaceWithEvalRuns($requestDto->includeEvalRunConversations);
         }
         if ($requestDto->includeCountsByAgentSpaceKind) {
-            $responseDto->countsByAgentSpaceKind = $aiConversationsService->countVisibleToCustomerByAgentSpaceKind();
+            $responseDto->countsByAgentSpaceKind = $aiConversationsService->countVisibleToCustomerByAgentSpaceKindWithEvalRuns($requestDto->includeEvalRunConversations);
         }
         return $responseDto;
     }
@@ -419,8 +419,9 @@ trait AgentConversationReadsTrait
             throw new ForbiddenException('No authenticated account');
         }
         $agentSpaceConversationsFilter = null;
-        if ($requestDto->agentSpaceId !== null || $requestDto->agentSpaceKind !== null) {
+        if ($requestDto->agentSpaceId !== null || $requestDto->agentSpaceKind !== null || $requestDto->includeEvalRunConversations) {
             $agentSpaceConversationsFilter = $this->buildAgentSpaceConversationsFilter($requestDto->agentSpaceId, $requestDto->agentSpaceKind, null, false);
+            $agentSpaceConversationsFilter->includeEvalRunConversations = $requestDto->includeEvalRunConversations;
         }
         $responseDto->conversations = $semanticSearchService->searchAcrossConversationsGroupedWithHistoryFilter(
             $authAccount,

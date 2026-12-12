@@ -14,7 +14,8 @@ use DDD\Presentation\Base\QueryOptions\DtoQueryOptions;
 use Symfony\Component\Validator\Constraints\Length;
 
 /**
- * The conversations list (the history). Root conversations only unless `includeDelegatedConversations`. The space
+ * The conversations list (the history). Root conversations only unless `includeDelegatedConversations`, no eval run
+ * unless `includeEvalRunConversations`. The space
  * parameters are the history filter of the anchored spaces ({@see AgentSpaceConversationsFilter},
  * {@see \DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService}) and apply to the list route
  * (`listAllConversations`) only; each row's space comes with `expand=agentSpace(expand=agentSpaceChoice)`. The answer
@@ -45,6 +46,10 @@ class AIConversationsGetRequestDto extends RequestDto
     /** @var bool Also list the sub-agents' (delegated) conversations; default: root conversations only */
     #[Parameter(in: Parameter::QUERY, required: false)]
     public bool $includeDelegatedConversations = false;
+
+    /** @var bool Also list and count the eval-run conversations (`runSettings.evalRun`, e.g. of `app:agent:eval-suite`); default: left out */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public bool $includeEvalRunConversations = false;
 
     /** @var bool Also answer how many root conversations of the history work in each space (`countsByAgentSpace`) */
     #[Parameter(in: Parameter::QUERY, required: false)]

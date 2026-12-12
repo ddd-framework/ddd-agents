@@ -9,7 +9,8 @@ use DDD\Domain\Base\Entities\ValueObject;
 /**
  * The space filter of the conversations list (the history): one space by id, and/or one history kind. ROOT
  * conversations only unless {@see self::$includeDelegatedConversations} (a sub-agent's conversation is part of its
- * root's tree, never a row of the history).
+ * root's tree, never a row of the history); no eval run (`runSettings.evalRun`) unless
+ * {@see self::$includeEvalRunConversations} (an evaluation's simulated conversations would bury the real history).
  *
  * The kinds are the chips of the history ({@see AgentSpaceKindConversationCounts} counts the same rows):
  * - SHARED: the conversations in the shared spaces whose audience the caller belongs to (every member's);
@@ -45,9 +46,15 @@ class AgentSpaceConversationsFilter extends ValueObject
     /** @var bool Also the delegation sub-conversations (default: root conversations only) */
     public bool $includeDelegatedConversations = false;
 
-    /** Whether the filter restricts nothing: every conversation the caller may read, sub-conversations included */
+    /** @var bool Also the eval-run conversations (`runSettings.evalRun`; default: left out) */
+    public bool $includeEvalRunConversations = false;
+
+    /** Whether the filter restricts nothing: every conversation the caller may read, sub-conversations and eval runs included */
     public function isEmpty(): bool
     {
-        return $this->agentSpaceId === null && $this->kind === null && $this->includeDelegatedConversations;
+        return $this->agentSpaceId === null
+            && $this->kind === null
+            && $this->includeDelegatedConversations
+            && $this->includeEvalRunConversations;
     }
 }

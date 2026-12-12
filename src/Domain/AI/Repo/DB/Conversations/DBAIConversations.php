@@ -149,11 +149,32 @@ class DBAIConversations extends DBEntitySet
         DoctrineQueryBuilder $queryBuilder,
         string $conversationAlias
     ): void {
-        static::restrictToConversationsNotDeletedByOwner($queryBuilder, $conversationAlias, 'deletedRootOfSearchedConversation');
-        $queryBuilder->andWhere("$conversationAlias.delegatedFromMessageId IS NULL");
+        static::restrictToConversationsTheSearchAcrossConversationsAnswersFromIncludingEvalRuns($queryBuilder, $conversationAlias);
+        static::restrictToConversationsThatAreNoEvalRunExceptSeededHistory($queryBuilder, $conversationAlias);
+    }
+
+    /**
+     * The eval-run condition of {@see self::restrictToConversationsTheSearchAcrossConversationsAnswersFrom()}: no eval
+     * run (`runSettings.evalRun` true) unless it holds the history an eval seeded (`runSettings.evalSeededHistory`), so
+     * a recall case of an eval finds its seeded history.
+     */
+    public static function restrictToConversationsThatAreNoEvalRunExceptSeededHistory(DoctrineQueryBuilder $queryBuilder, string $conversationAlias): void
+    {
         $evalRunMark = "JSON_FIELD_TEXT($conversationAlias.runSettings, 'evalRun')";
         $evalSeededHistoryMark = "JSON_FIELD_TEXT($conversationAlias.runSettings, 'evalSeededHistory')";
         $queryBuilder->andWhere("($evalRunMark IS NULL OR $evalRunMark <> 'true' OR $evalSeededHistoryMark = 'true')");
+    }
+
+    /**
+     * {@see self::restrictToConversationsTheSearchAcrossConversationsAnswersFrom()} without its eval-run condition: the
+     * search of a history filter that asks for the eval runs (`includeEvalRunConversations`).
+     */
+    public static function restrictToConversationsTheSearchAcrossConversationsAnswersFromIncludingEvalRuns(
+        DoctrineQueryBuilder $queryBuilder,
+        string $conversationAlias
+    ): void {
+        static::restrictToConversationsNotDeletedByOwner($queryBuilder, $conversationAlias, 'deletedRootOfSearchedConversation');
+        $queryBuilder->andWhere("$conversationAlias.delegatedFromMessageId IS NULL");
 
         $rootConditions = [];
         $leftOutPurposeNames = AIConversationPurpose::getPurposeNamesLeftOutOfTheSearchAcrossConversations();
@@ -237,10 +258,22 @@ class DBAIConversations extends DBEntitySet
      */
     public function countVisibleToCustomerByAgentSpaceKind(): AgentSpaceKindConversationCounts
     {
+        return $this->countVisibleToCustomerByAgentSpaceKindWithEvalRuns(false);
+    }
+
+    /**
+     * {@see self::countVisibleToCustomerByAgentSpaceKind()}, the eval-run conversations counted when
+     * `$includeEvalRunConversations` (as the list of the same request).
+     *
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    public function countVisibleToCustomerByAgentSpaceKindWithEvalRuns(bool $includeEvalRunConversations): AgentSpaceKindConversationCounts
+    {
         $agentSpaceKindConversationCounts = new AgentSpaceKindConversationCounts();
-        $agentSpaceKindConversationCounts->shared = $this->countRootConversationsVisibleToCustomerOfHistoryKind(AgentSpaceAnchor::KIND_SHARED);
-        $agentSpaceKindConversationCounts->personal = $this->countRootConversationsVisibleToCustomerOfHistoryKind(AgentSpaceAnchor::KIND_PERSONAL);
-        $agentSpaceKindConversationCounts->all = $this->countRootConversationsVisibleToCustomerOfHistoryKind(AgentSpaceConversationsFilter::KIND_ALL);
+        $agentSpaceKindConversationCounts->shared = $this->countRootConversationsVisibleToCustomerOfHistoryKindWithEvalRuns(AgentSpaceAnchor::KIND_SHARED, $includeEvalRunConversations);
+        $agentSpaceKindConversationCounts->personal = $this->countRootConversationsVisibleToCustomerOfHistoryKindWithEvalRuns(AgentSpaceAnchor::KIND_PERSONAL, $includeEvalRunConversations);
+        $agentSpaceKindConversationCounts->all = $this->countRootConversationsVisibleToCustomerOfHistoryKindWithEvalRuns(AgentSpaceConversationsFilter::KIND_ALL, $includeEvalRunConversations);
         return $agentSpaceKindConversationCounts;
     }
 
@@ -253,8 +286,21 @@ class DBAIConversations extends DBEntitySet
      */
     protected function countRootConversationsVisibleToCustomerOfHistoryKind(string $historyKind): int
     {
+        return $this->countRootConversationsVisibleToCustomerOfHistoryKindWithEvalRuns($historyKind, false);
+    }
+
+    /**
+     * {@see self::countRootConversationsVisibleToCustomerOfHistoryKind()}, the eval runs counted when
+     * `$includeEvalRunConversations`.
+     *
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    protected function countRootConversationsVisibleToCustomerOfHistoryKindWithEvalRuns(string $historyKind, bool $includeEvalRunConversations): int
+    {
         $agentSpaceConversationsFilter = new AgentSpaceConversationsFilter();
         $agentSpaceConversationsFilter->kind = $historyKind;
+        $agentSpaceConversationsFilter->includeEvalRunConversations = $includeEvalRunConversations;
         return $this->countVisibleToCustomerInAgentSpaces($agentSpaceConversationsFilter);
     }
 
@@ -268,11 +314,25 @@ class DBAIConversations extends DBEntitySet
      */
     public function countVisibleToCustomerByAgentSpaceId(): array
     {
+        return $this->countVisibleToCustomerByAgentSpaceIdWithEvalRuns(false);
+    }
+
+    /**
+     * {@see self::countVisibleToCustomerByAgentSpaceId()}, the eval-run conversations counted when
+     * `$includeEvalRunConversations` (as the list of the same request).
+     *
+     * @return array<int|string, int> space id ('' for account level) => count
+     */
+    public function countVisibleToCustomerByAgentSpaceIdWithEvalRuns(bool $includeEvalRunConversations): array
+    {
         $queryBuilder = self::createQueryBuilder(true);
         static::restrictToCustomerVisibleConversations($queryBuilder);
         $conversationRepositoryClass = AIConversation::getRepoClassInstance()::class;
         $conversationRepositoryClass::applyReadRightsQuery($queryBuilder);
         $alias = static::getBaseModelAlias();
+        if (!$includeEvalRunConversations) {
+            static::restrictToConversationsThatAreNoEvalRun($queryBuilder, $alias);
+        }
         $queryBuilder->andWhere("{$alias}.rootConversationId IS NULL")
             ->andWhere("({$alias}.agentSpaceId IS NOT NULL OR {$alias}.accountId = :countingAccountLevelAccountId)")
             ->setParameter('countingAccountLevelAccountId', (int)(AuthService::instance()->getAccount()?->id ?? 0));
@@ -287,8 +347,20 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
+     * Leaves out the eval-run conversations (`runSettings.evalRun` is the text `true`; a seeded history of an eval is one
+     * too) of a query that has the conversation row as `$conversationAlias`: the history list, its counts and the
+     * search of a history filter, unless they ask for them (`includeEvalRunConversations`).
+     */
+    public static function restrictToConversationsThatAreNoEvalRun(DoctrineQueryBuilder $queryBuilder, string $conversationAlias): void
+    {
+        $evalRunMark = "JSON_FIELD_TEXT($conversationAlias.runSettings, 'evalRun')";
+        $queryBuilder->andWhere("($evalRunMark IS NULL OR $evalRunMark <> 'true')");
+    }
+
+    /**
      * Restricts a conversation query to the space filter (see {@see AgentSpaceConversationsFilter}): root conversations
-     * only unless the filter includes the delegated ones, the space id, the history kind. The kind conditions are
+     * only unless the filter includes the delegated ones, no eval run unless it includes them, the space id, the
+     * history kind. The kind conditions are
      * {@see self::buildHistoryKindCondition()}; the read rights are the caller's.
      */
     public static function restrictToAgentSpaces(DoctrineQueryBuilder $queryBuilder, AgentSpaceConversationsFilter $agentSpaceConversationsFilter): void
@@ -309,6 +381,9 @@ class DBAIConversations extends DBEntitySet
     ): void {
         if (!$agentSpaceConversationsFilter->includeDelegatedConversations) {
             $queryBuilder->andWhere("$conversationAlias.rootConversationId IS NULL");
+        }
+        if (!$agentSpaceConversationsFilter->includeEvalRunConversations) {
+            static::restrictToConversationsThatAreNoEvalRun($queryBuilder, $conversationAlias);
         }
         if ($agentSpaceConversationsFilter->agentSpaceId !== null) {
             $queryBuilder->andWhere("$conversationAlias.agentSpaceId = :filteredAgentSpaceId")

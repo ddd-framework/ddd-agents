@@ -265,16 +265,18 @@ trait AgentConversationControllerHooksTrait
 
     /**
      * The history filter of the list request: `agentSpaceId`, `agentSpaceKind` (+ the reserved `recordKind`),
-     * `includeDelegatedConversations`.
+     * `includeDelegatedConversations`, `includeEvalRunConversations`.
      */
     protected function buildAgentSpaceConversationsFilterOfRequest(AIConversationsGetRequestDto $requestDto): AgentSpaceConversationsFilter
     {
-        return $this->buildAgentSpaceConversationsFilter(
+        $agentSpaceConversationsFilter = $this->buildAgentSpaceConversationsFilter(
             $requestDto->agentSpaceId,
             $requestDto->agentSpaceKind,
             $requestDto->recordKind,
             $requestDto->includeDelegatedConversations
         );
+        $agentSpaceConversationsFilter->includeEvalRunConversations = $requestDto->includeEvalRunConversations;
+        return $agentSpaceConversationsFilter;
     }
 
     /** The history filter of a request's values (the list, the search across conversations) */

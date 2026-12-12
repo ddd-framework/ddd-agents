@@ -147,7 +147,12 @@ class DBAIConversationMessages extends DBEntitySet
         if ($queryEmbedding->isEmpty() || !isset($account->id)) {
             return AIConversationMessages::newInstance();
         }
-        $queryBuilder = $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds);
+        if ($agentSpaceConversationsFilter->includeEvalRunConversations) {
+            $queryBuilder = $this->buildVectorSearchQueryBuilder($queryEmbedding, $limit);
+            $this->restrictToConversationsOfAccountIncludingEvalRuns($queryBuilder, $account, $searchableAgentSpaceIds);
+        } else {
+            $queryBuilder = $this->buildVectorSearchQueryBuilderForConversationsOfAccount($account, $queryEmbedding, $limit, $searchableAgentSpaceIds);
+        }
         $this->restrictSearchedConversationsToHistoryFilter($queryBuilder, $agentSpaceConversationsFilter);
         return $this->findWithSearchHitColumns($queryBuilder);
     }
@@ -172,7 +177,12 @@ class DBAIConversationMessages extends DBEntitySet
         if (trim($query) === '' || !isset($account->id)) {
             return AIConversationMessages::newInstance();
         }
-        $messageIdsQueryBuilder = $this->buildKeywordSearchMessageIdsQueryBuilderForConversationsOfAccount($account, $query, $limit, $searchableAgentSpaceIds);
+        if ($agentSpaceConversationsFilter->includeEvalRunConversations) {
+            $messageIdsQueryBuilder = $this->buildKeywordSearchMessageIdsQueryBuilder($query, $limit);
+            $this->restrictToConversationsOfAccountIncludingEvalRuns($messageIdsQueryBuilder, $account, $searchableAgentSpaceIds);
+        } else {
+            $messageIdsQueryBuilder = $this->buildKeywordSearchMessageIdsQueryBuilderForConversationsOfAccount($account, $query, $limit, $searchableAgentSpaceIds);
+        }
         $this->restrictSearchedConversationsToHistoryFilter($messageIdsQueryBuilder, $agentSpaceConversationsFilter);
         return $this->findMessagesRankedByMessageIdsQuery($messageIdsQueryBuilder);
     }
@@ -216,6 +226,8 @@ class DBAIConversationMessages extends DBEntitySet
             ->andWhere("$alias.truncatedAt IS NULL")
             ->andWhere(self::MESSAGE_EMBEDDING_JOIN_ALIAS . '.embedding != VEC_FROM_TEXT(:zeroVector)')
             ->addOrderBy(self::EXACT_DISTANCE_TO_SEARCH_VECTOR, 'ASC')
+            // equal distances (the same text twice) cut at the limit in the same order on every call
+            ->addOrderBy("$alias.id", 'DESC')
             ->setParameter('searchVector', '[' . implode(',', $vectorValues) . ']')
             ->setParameter('zeroVector', self::buildZeroVectorText(count($vectorValues)))
             ->setMaxResults($limit);
@@ -330,6 +342,8 @@ class DBAIConversationMessages extends DBEntitySet
                 ->addOrderBy("MATCH($alias.message) AGAINST(:keywordQuery)", 'DESC')
                 ->setParameter('keywordQuery', $query);
         }
+        // equal scores (common for one searched word) cut at the limit in the same order on every call: newest id first
+        $messageIdsQueryBuilder->addOrderBy("$alias.id", 'DESC');
         $messageIdsQueryBuilder->setMaxResults($limit);
         // find() applies the read rights by itself; a scalar query does not — they are added here (they also exclude
         // truncated messages)
@@ -416,6 +430,18 @@ class DBAIConversationMessages extends DBEntitySet
      */
     protected function restrictToConversationsOfAccount(DoctrineQueryBuilder $queryBuilder, Account $account, array $searchableAgentSpaceIds = []): void
     {
+        $this->restrictToConversationsOfAccountIncludingEvalRuns($queryBuilder, $account, $searchableAgentSpaceIds);
+        DBAIConversations::restrictToConversationsThatAreNoEvalRunExceptSeededHistory($queryBuilder, self::getBaseModelAlias() . '_aiConversation_ofAccount');
+    }
+
+    /**
+     * {@see restrictToConversationsOfAccount()} with the eval-run conversations: the search of a history filter that
+     * asks for them (`includeEvalRunConversations`).
+     *
+     * @param int[] $searchableAgentSpaceIds
+     */
+    protected function restrictToConversationsOfAccountIncludingEvalRuns(DoctrineQueryBuilder $queryBuilder, Account $account, array $searchableAgentSpaceIds = []): void
+    {
         $alias = self::getBaseModelAlias();
         $conversationAlias = $alias . '_aiConversation_ofAccount';
         $queryBuilder->innerJoin($alias . '.aiConversation', $conversationAlias);
@@ -435,7 +461,7 @@ class DBAIConversationMessages extends DBEntitySet
             'conversation',
             $dialogueCondition
         );
-        DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFrom($queryBuilder, $conversationAlias);
+        DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFromIncludingEvalRuns($queryBuilder, $conversationAlias);
     }
 
     /**

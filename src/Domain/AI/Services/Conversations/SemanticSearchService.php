@@ -29,6 +29,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\ArrayParameterType;
 use Throwable;
@@ -89,6 +90,18 @@ class SemanticSearchService extends Service
     /** Cross-conversation search: max hits kept PER conversation, so the result spans several chats (E4) rather than
      *  being dominated by one. */
     public const int MAX_HITS_PER_CONVERSATION = 2;
+
+    /** Cross-conversation search: max candidates of ONE conversation inside the rerank window
+     *  ({@see MAX_RERANK_CANDIDATES}); the others move behind the window. Without it one long chat that repeats the
+     *  searched word fills the window and the answer holds a few conversations although more of them match. */
+    public const int MAX_RERANK_CANDIDATES_PER_CONVERSATION = 4;
+
+    /** How long a rerank verdict is reused for the same query over the same candidate texts: the model's verdict is
+     *  not reproducible call by call, so the same search repeated answers the same hits in this time. */
+    public const int RERANK_VERDICT_CACHE_TTL_SECONDS = 600;
+
+    /** The key prefix of the cached rerank verdicts (the rest is a hash of the query and the candidate texts). */
+    public const string RERANK_VERDICT_CACHE_KEY_PREFIX = 'agents.searchRerankVerdict.';
 
     /**
      * Search ONE conversation. Returns {@see SemanticSearchHit}[] best-first. Empty when the conversation is
@@ -230,6 +243,10 @@ class SemanticSearchService extends Service
         if ($count <= 1) {
             return array_keys($texts);
         }
+        $cachedVerdict = $this->findCachedRerankVerdict($query, $texts);
+        if ($cachedVerdict !== null) {
+            return $cachedVerdict;
+        }
         try {
             $rerank = ArgusSearchRerank::newInstance();
             $rerank->query = $query;
@@ -252,10 +269,63 @@ class SemanticSearchService extends Service
                     $taken[$candidateIndex] = true;
                 }
             }
+            // only a parseable verdict is kept: a failed call is tried again by the next search
+            $this->storeRerankVerdict($query, $texts, $order);
             return $order;
         } catch (Throwable) {
             return range(0, $count - 1); // graceful: vector recall already holds, the rerank is precision-only
         }
+    }
+
+    /**
+     * The verdict {@see rerankTextIndices()} stored for the same query over the same candidate texts (in the same
+     * order) within {@see RERANK_VERDICT_CACHE_TTL_SECONDS}; null when none is stored or the cache is not reachable.
+     * The key is a hash of the query and the texts, so a changed or new message is a new key.
+     *
+     * @param string[] $texts
+     * @return int[]|null
+     */
+    protected function findCachedRerankVerdict(string $query, array $texts): ?array
+    {
+        try {
+            $cachedVerdict = Cache::instance()->get($this->buildRerankVerdictCacheKey($query, $texts));
+        } catch (Throwable) {
+            return null;
+        }
+        if (!is_array($cachedVerdict)) {
+            return null;
+        }
+        $count = count($texts);
+        $verdict = [];
+        foreach ($cachedVerdict as $candidateIndex) {
+            if (!is_int($candidateIndex) || $candidateIndex < 0 || $candidateIndex >= $count) {
+                return null;
+            }
+            $verdict[] = $candidateIndex;
+        }
+        return $verdict;
+    }
+
+    /**
+     * Stores the verdict of {@see rerankTextIndices()} for {@see findCachedRerankVerdict()}; a cache that is not
+     * reachable stores nothing (the next search asks the model again).
+     *
+     * @param string[] $texts
+     * @param int[] $verdict
+     */
+    protected function storeRerankVerdict(string $query, array $texts, array $verdict): void
+    {
+        try {
+            Cache::instance()->set($this->buildRerankVerdictCacheKey($query, $texts), $verdict, self::RERANK_VERDICT_CACHE_TTL_SECONDS);
+        } catch (Throwable) {
+            // no cache: the search works, a repeated search asks the model again
+        }
+    }
+
+    /** @param string[] $texts */
+    protected function buildRerankVerdictCacheKey(string $query, array $texts): string
+    {
+        return self::RERANK_VERDICT_CACHE_KEY_PREFIX . hash('sha256', json_encode([trim($query), array_values($texts)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     /**
@@ -481,14 +551,21 @@ class SemanticSearchService extends Service
                 $fusedMessages[] = $messagesById[$messageId];
             }
         }
-        // an eval run is no owner history — its conversations never answer "what did we talk about"
-        $fusedMessages = $this->withoutMessagesOfEvalRuns($fusedMessages);
+        // an eval run is no owner history — its conversations never answer "what did we talk about" (unless the history
+        // filter asks for them)
+        if (!($agentSpaceConversationsFilter?->includeEvalRunConversations ?? false)) {
+            $fusedMessages = $this->withoutMessagesOfEvalRuns($fusedMessages);
+        }
         // the platform's own runs are no conversation the customer had
         $fusedMessages = $this->withoutMessagesOfCustomerHiddenConversations($fusedMessages);
         if ($fusedMessages === []) {
             return [];
         }
+        // the rerank sees the first MAX_RERANK_CANDIDATES: spread them over the conversations first
+        $fusedMessages = $this->spreadCandidatesOverConversations($fusedMessages, self::MAX_RERANK_CANDIDATES_PER_CONVERSATION);
         $rankedMessages = $this->rerank($query, $fusedMessages, $account);
+        // a message holding every word of the query is a hit: the rerank orders it, never drops it
+        $rankedMessages = $this->withMessagesHoldingEveryQueryWordAppended($rankedMessages, $fusedMessages, $query);
 
         $hits = [];
         $perConversationCount = [];
@@ -1002,20 +1079,27 @@ class SemanticSearchService extends Service
             ) {
                 continue;
             }
+            $isConversationOfAnotherAccount = $searchableAgentSpaceIds !== []
+                && !in_array((int)$node->aiConversationId, $conversationIdsOfAccount, true);
+            // of another account's conversation only the dialogue counts: read more of the range, so its tool and
+            // platform rows do not take the places of the dialogue
             $inRange = $messageRepo->findSimilarByEmbedding(
                 $queryEmbedding,
                 (int)$node->aiConversationId,
-                self::MESSAGES_PER_NODE,
+                $isConversationOfAnotherAccount ? self::MESSAGES_PER_NODE * self::OVERFETCH_FACTOR : self::MESSAGES_PER_NODE,
                 $node->coveredFromMessageIndex,
                 $node->coveredToMessageIndex
             )?->getElements() ?? [];
-            $isConversationOfAnotherAccount = $searchableAgentSpaceIds !== []
-                && !in_array((int)$node->aiConversationId, $conversationIdsOfAccount, true);
+            $expandedOfNodeCount = 0;
             foreach ($inRange as $message) {
                 if ($isConversationOfAnotherAccount && !$message->isDialogueText()) {
                     continue;
                 }
+                if ($expandedOfNodeCount >= self::MESSAGES_PER_NODE) {
+                    break;
+                }
                 $expanded[] = $message;
+                $expandedOfNodeCount++;
             }
         }
         return $expanded;
@@ -1038,6 +1122,73 @@ class SemanticSearchService extends Service
         /** @var DBAIConversations $conversationsRepository */
         $conversationsRepository = AIConversations::getRepoClassInstance();
         return $conversationsRepository->findIdsOfConversationsOfAccountAmong($conversationIds, (int)$account->id);
+    }
+
+    /**
+     * The candidates in their order, except that each conversation keeps at most `$maxCandidatesPerConversation` of
+     * them in front; its further candidates follow behind all those, in their order. So the head the rerank sees
+     * ({@see MAX_RERANK_CANDIDATES}) holds as many conversations as there are, not the many messages of one long
+     * chat. Nothing is dropped. Pure.
+     *
+     * @param AIConversationMessage[] $candidateMessages
+     * @return AIConversationMessage[]
+     */
+    protected function spreadCandidatesOverConversations(array $candidateMessages, int $maxCandidatesPerConversation): array
+    {
+        $frontMessages = [];
+        $deferredMessages = [];
+        $frontCountByConversationId = [];
+        foreach ($candidateMessages as $candidateMessage) {
+            $conversationId = (int)($candidateMessage->aiConversationId ?? 0);
+            if (($frontCountByConversationId[$conversationId] ?? 0) >= $maxCandidatesPerConversation) {
+                $deferredMessages[] = $candidateMessage;
+                continue;
+            }
+            $frontCountByConversationId[$conversationId] = ($frontCountByConversationId[$conversationId] ?? 0) + 1;
+            $frontMessages[] = $candidateMessage;
+        }
+        return array_merge($frontMessages, $deferredMessages);
+    }
+
+    /**
+     * `$rankedMessages` (the rerank's verdict), then every candidate it does not hold whose text holds EVERY word of
+     * the query (case ignored; words as the keyword search counts them, {@see DBAIConversationMessages::KEYWORD_QUERY_MINIMUM_WORD_LENGTH}),
+     * in candidate order. Such a message matches literally: the rerank's pruning of loose matches and its window of
+     * {@see MAX_RERANK_CANDIDATES} never hide it, so a search for a word finds every conversation holding it, up to the
+     * limit. A query without such a word appends nothing.
+     *
+     * @param AIConversationMessage[] $rankedMessages
+     * @param AIConversationMessage[] $candidateMessages
+     * @return AIConversationMessage[]
+     */
+    protected function withMessagesHoldingEveryQueryWordAppended(array $rankedMessages, array $candidateMessages, string $query): array
+    {
+        $queryWords = [];
+        foreach (preg_split('/[^\p{L}\p{N}_]+/u', mb_strtolower($query), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $queryWord) {
+            if (mb_strlen($queryWord) >= DBAIConversationMessages::KEYWORD_QUERY_MINIMUM_WORD_LENGTH) {
+                $queryWords[$queryWord] = $queryWord;
+            }
+        }
+        if ($queryWords === []) {
+            return $rankedMessages;
+        }
+        $isRankedByObjectId = [];
+        foreach ($rankedMessages as $rankedMessage) {
+            $isRankedByObjectId[spl_object_id($rankedMessage)] = true;
+        }
+        foreach ($candidateMessages as $candidateMessage) {
+            if (isset($isRankedByObjectId[spl_object_id($candidateMessage)])) {
+                continue;
+            }
+            $searchableText = mb_strtolower(AIConversationMessage::toSearchableText((string)($candidateMessage->message ?? '')));
+            foreach ($queryWords as $queryWord) {
+                if (!str_contains($searchableText, $queryWord)) {
+                    continue 2;
+                }
+            }
+            $rankedMessages[] = $candidateMessage;
+        }
+        return $rankedMessages;
     }
 
     /**
@@ -1092,7 +1243,8 @@ class SemanticSearchService extends Service
         uasort($messagesById, static function (AIConversationMessage $a, AIConversationMessage $b): int {
             // The created time lives on the changeHistory (there is NO `createdAt` property — reading it returns null,
             // which silently flattened this recency leg to a no-op). getCreatedTime() is the canonical null-safe accessor.
-            return ($b->getCreatedTime()?->getTimestamp() ?? 0) <=> ($a->getCreatedTime()?->getTimestamp() ?? 0);
+            // equal times (one second): the higher id first, so the ranking does not depend on the order the legs returned
+            return [($b->getCreatedTime()?->getTimestamp() ?? 0), (int)($b->id ?? 0)] <=> [($a->getCreatedTime()?->getTimestamp() ?? 0), (int)($a->id ?? 0)];
         });
         return array_keys($messagesById);
     }
@@ -1112,7 +1264,8 @@ class SemanticSearchService extends Service
                 $scoreById[$id] = ($scoreById[$id] ?? 0.0) + 1.0 / ($k + $rank + 1);
             }
         }
-        arsort($scoreById);
+        // equal scores: the higher id first — the order never depends on which list named an id first
+        uksort($scoreById, static fn (int $leftId, int $rightId): int => [$scoreById[$rightId], $rightId] <=> [$scoreById[$leftId], $leftId]);
         return array_keys($scoreById);
     }
 
