@@ -131,7 +131,7 @@ class AgentEvalCaseRowFactoriesTest extends UnitTestCase
         self::assertSame('judge evaluation error: cut off twice', $errorRow->getError());
     }
 
-    public function testAJudgedRunWithoutAJudgeIsNeitherAFailedCaseNorAnErrorAndIsCountedApart(): void
+    public function testAJudgedRunWithoutAJudgeIsNeitherAFailedCaseNorAnErrorButNeverMakesTheRunGreen(): void
     {
         $conversation = $this->conversationWithOneToolCall();
         $measurement = AgentEvalCaseRunMeasurement::forConversation($conversation, 50);
@@ -164,7 +164,25 @@ class AgentEvalCaseRowFactoriesTest extends UnitTestCase
         self::assertSame(1, $agentEvalRunSummary->total, 'the case without a judge does not count for the pass rate');
         self::assertSame(1, $agentEvalRunSummary->passed);
         self::assertSame(0, $agentEvalRunSummary->errors);
-        self::assertTrue($agentEvalRunSummary->hasEveryCasePassed());
+        self::assertFalse($agentEvalRunSummary->hasEveryCasePassed(), 'a J/NA case never makes the run green');
+
+        $onlyJudgeUnavailableRows = new AgentEvalCaseRows();
+        $onlyJudgeUnavailableRows->add($judgeUnavailableRow);
+        $onlyJudgeUnavailableSummary = AgentEvalRunSummary::buildForSuite($onlyJudgeUnavailableRows, 'model', 'judge');
+        self::assertSame(0, $onlyJudgeUnavailableSummary->total);
+        self::assertFalse($onlyJudgeUnavailableSummary->hasEveryCasePassed(), 'a run without a judged case is never a success');
+
+        $repeatedRows = new AgentEvalCaseRows();
+        $repeatedRows->add($passedRow);
+        foreach (range(1, 4) as $repetition) {
+            $repeatedJudgeUnavailableRow = AgentEvalCaseRow::buildForJudgedRun($header, AgentEvalSimRunResult::forRun($judgeUnavailableVerdict, AgentEvalSimRunResult::STOP_REASON_DONE, 2, $conversation), $measurement, []);
+            $repeatedRows->add($repeatedJudgeUnavailableRow);
+        }
+        $agentEvalCaseRepetition = $repeatedRows->rollUpRepetitionsByCase()->first();
+        self::assertSame(5, $agentEvalCaseRepetition->runs, 'a J/NA run counts as a run');
+        self::assertSame(1, $agentEvalCaseRepetition->passed);
+        self::assertSame(0.2, $agentEvalCaseRepetition->passRate, '1 PASS and 4 J/NA is not reliable');
+        self::assertStringStartsWith(AgentEvalNotApplicableReason::JUDGE_UNAVAILABLE_PREFIX, $agentEvalCaseRepetition->failureDetails[0]);
     }
 
     public function testTheErrorRowsOfBothFlavorsKeepTheirKeyOrder(): void

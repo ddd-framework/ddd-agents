@@ -39,7 +39,7 @@ use Throwable;
  *   php bin/console app:agent:eval-compaction-tree --case-file=<case.json> --agentSpaceId=<id> --ignore-budget
  *   php bin/console app:agent:eval-compaction-tree --case-file=<case.json> --max-turns=16 --fan-in=2 --json
  *
- * The verdict line names PASS, FAIL or J/NA (the judge was unavailable: the case is not judged, never a FAIL).
+ * The verdict line names PASS, FAIL, ERROR or J/NA (the judge was unavailable: the case is not judged, never a FAIL).
  * Exit code: success only when the verdict is PASS and — with `--persist` — the stored build validates.
  */
 #[AsCommand(
@@ -349,7 +349,7 @@ class AgentEvalCompactionTreeCommand extends AgentEvalConsoleCommand
 
     /**
      * The label of the verdict line: `PASS`, `J/NA` when the judge was unavailable (the case is not judged — the
-     * label of the suite and the tools evaluation), else `FAIL`.
+     * label of the suite and the tools evaluation), `ERROR` when the evaluation failed, else `FAIL`.
      *
      * @param AgentEvalJudgeVerdict $agentEvalJudgeVerdict
      * @return string
@@ -359,6 +359,7 @@ class AgentEvalCompactionTreeCommand extends AgentEvalConsoleCommand
         return match (true) {
             $agentEvalJudgeVerdict->isPass() => 'PASS',
             $agentEvalJudgeVerdict->isJudgeUnavailable() => 'J/NA',
+            $agentEvalJudgeVerdict->getVerdict() === AgentEvalJudgeVerdict::VERDICT_ERROR => 'ERROR',
             default => 'FAIL',
         };
     }

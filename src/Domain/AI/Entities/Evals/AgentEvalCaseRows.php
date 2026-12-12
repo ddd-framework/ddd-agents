@@ -260,13 +260,14 @@ class AgentEvalCaseRows extends ObjectSet
     /**
      * Per case (first-seen order) how many runs it had, how many passed, how many ended in an error row (a child that
      * crashed or timed out) and the pass rate over the runs (three decimals) — the reliability of one prompt over
-     * repeated runs. A not-applicable row is left out.
+     * repeated runs. A not-applicable row is left out; a J/NA row ({@see AgentEvalCaseRow::isJudgeUnavailable()}) is a
+     * run that did not pass — a case the judge could not rate is not reliable.
      */
     public function rollUpRepetitionsByCase(): AgentEvalCaseRepetitions
     {
         $agentEvalCaseRepetitions = AgentEvalCaseRepetitions::newInstance();
         foreach ($this->getElements() as $agentEvalCaseRow) {
-            if (!$agentEvalCaseRow->isNotApplicable()) {
+            if (!$agentEvalCaseRow->isNotApplicable() || $agentEvalCaseRow->isJudgeUnavailable()) {
                 $agentEvalCaseRepetitions->countRunOfRow($agentEvalCaseRow);
             }
         }

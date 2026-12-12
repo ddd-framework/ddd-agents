@@ -1020,8 +1020,10 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             $agentEvalRunSummary->total,
             $agentEvalRunSummary->total > 0 ? 100 * $agentEvalRunSummary->passed / $agentEvalRunSummary->total : 0,
             $agentEvalRunSummary->errors > 0 ? sprintf(' · <error>%d error(s)</error>', $agentEvalRunSummary->errors) : '',
-            $agentEvalRunSummary->notApplicable > 0 ? sprintf(' · %d not applicable on their %s (not counted)', $agentEvalRunSummary->notApplicable, $this->getAgentSpaceWord()) : '',
-            $agentEvalRunSummary->judgeUnavailable > 0 ? sprintf(' · <comment>%d judge unavailable (J/NA, not judged, not counted)</comment>', $agentEvalRunSummary->judgeUnavailable) : ''
+            $agentEvalRunSummary->notApplicable > $agentEvalRunSummary->judgeUnavailable
+                ? sprintf(' · %d not applicable on their %s (not counted)', $agentEvalRunSummary->notApplicable - $agentEvalRunSummary->judgeUnavailable, $this->getAgentSpaceWord())
+                : '',
+            $agentEvalRunSummary->judgeUnavailable > 0 ? sprintf(' · <error>%d judge unavailable (J/NA, not judged: the run does not pass)</error>', $agentEvalRunSummary->judgeUnavailable) : ''
         ));
         foreach ($agentEvalSuiteRecordRun->buildFiguresBySuite()->getElements() as $agentEvalFiguresOfSuite) {
             $output->writeln(sprintf(

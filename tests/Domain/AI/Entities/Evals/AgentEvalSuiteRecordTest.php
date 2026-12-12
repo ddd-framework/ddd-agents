@@ -90,6 +90,26 @@ class AgentEvalSuiteRecordTest extends UnitTestCase
         self::assertSame('FAILED', $stopped->getCorrectnessVerdict());
     }
 
+    public function testARunWithAJudgeUnavailableCaseOrWithoutACaseThatCountsIsNoPass(): void
+    {
+        $runs = AgentEvalSuiteRecordRuns::newInstance();
+        $runWithJudgeUnavailable = AgentEvalSuiteRecordRun::forRun('default|judge', AgentEvalRunSummary::buildForSuite($this->rows(
+            ['case' => 'a', 'passed' => true],
+            ['case' => 'b', 'passed' => null, 'outcome' => 'notApplicable', 'notApplicableReason' => 'judgeUnavailable', 'notApplicableDetail' => 'judge unavailable — not judged: empty']
+        ), 'default', 'judge'), null);
+        $runs->add($runWithJudgeUnavailable);
+        $withJudgeUnavailable = AgentEvalSuiteRecord::forFinishedRun(1_700_000_000, 0, false, $this->buildSettings([]), AgentEvalSuitePlanSummary::newInstance(), null, null, $runs);
+        self::assertSame(1, $withJudgeUnavailable->getJudgeUnavailable());
+        self::assertSame('FAILED', $withJudgeUnavailable->getCorrectnessVerdict(), '1/1 passed with one J/NA is no PASS');
+        self::assertFalse($withJudgeUnavailable->isSuccessful());
+
+        $emptyRuns = AgentEvalSuiteRecordRuns::newInstance();
+        $runWithoutCases = AgentEvalSuiteRecordRun::forRun('default|judge', AgentEvalRunSummary::buildForSuite($this->rows(), 'default', 'judge'), null);
+        $emptyRuns->add($runWithoutCases);
+        $withoutCases = AgentEvalSuiteRecord::forFinishedRun(1_700_000_000, 0, false, $this->buildSettings([]), AgentEvalSuitePlanSummary::newInstance(), null, null, $emptyRuns);
+        self::assertSame('FAILED', $withoutCases->getCorrectnessVerdict(), 'nothing judged is no PASS');
+    }
+
     public function testTheSettingsKeepTheStoredKeysInTheirOrderAndAnApplicationNamesTheScopeKey(): void
     {
         $agentEvalSuiteRecordSettings = $this->buildSettings(['VENDOR.MODEL']);

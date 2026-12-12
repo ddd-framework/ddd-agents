@@ -192,6 +192,19 @@ class AgentEvalCompactionTreeCommandTest extends UnitTestCase
         self::assertSame(1, $exitCode, 'not judged is no PASS: the command does not succeed');
     }
 
+    public function testAnEvaluationErrorIsShownAsAnErrorNotAsAFail(): void
+    {
+        $this->judgedRunServiceDouble->scriptedRunResult = $this->buildRunResult('ERROR');
+        $commandTester = new CommandTester($this->buildProbeCommand());
+
+        $exitCode = $commandTester->execute([
+            '--case-file' => $this->writeCaseFile(['goal' => 'Explore.', 'openingPrompt' => 'Hello.', 'agentSpaceId' => 3]),
+        ]);
+
+        self::assertStringContainsString("\nVERDICT ERROR (2 turns, stop=DONE)\n", $commandTester->getDisplay());
+        self::assertSame(1, $exitCode);
+    }
+
     public function testTheCaseFilesSpaceWinsOverTheSpaceOfTheScopeOptions(): void
     {
         $this->judgedRunServiceDouble->scriptedRunResult = $this->buildRunResult('PASS');

@@ -64,12 +64,13 @@ class AgentEvalCaseRepetition extends ValueObject
         }
     }
 
-    /** Why a run did not pass: its error, else its first failure, else `failed`; one line, cut to the kept length. */
+    /** Why a run did not pass: its error, else its first failure, else the J/NA sentence, else `failed`; one line, cut to the kept length. */
     public static function buildFailureDetailOfRow(AgentEvalCaseRow $agentEvalCaseRow): string
     {
         $failures = $agentEvalCaseRow->getValue('failures');
         $firstFailure = is_array($failures) && $failures !== [] ? (string)reset($failures) : null;
-        $failureDetail = trim((string)preg_replace('/\s+/', ' ', $agentEvalCaseRow->getError() ?? $firstFailure ?? 'failed'));
+        $notJudgedDetail = $agentEvalCaseRow->isJudgeUnavailable() ? $agentEvalCaseRow->getNotApplicableDetail() : null;
+        $failureDetail = trim((string)preg_replace('/\s+/', ' ', $agentEvalCaseRow->getError() ?? $firstFailure ?? $notJudgedDetail ?? 'failed'));
         return mb_strlen($failureDetail) > static::MAX_FAILURE_DETAIL_LENGTH ? mb_substr($failureDetail, 0, static::MAX_FAILURE_DETAIL_LENGTH - 1) . '…' : $failureDetail;
     }
 

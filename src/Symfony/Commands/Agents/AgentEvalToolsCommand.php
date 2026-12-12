@@ -1403,12 +1403,14 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $agentEvalRunSummary->passed,
             $agentEvalRunSummary->total,
             $passRate,
-            ($agentEvalRunSummary->notApplicable > 0 ? $this->buildNotApplicableNote($agentEvalRunSummary->notApplicable) : '')
+            ($agentEvalRunSummary->notApplicable > $agentEvalRunSummary->judgeUnavailable
+                ? $this->buildNotApplicableNote($agentEvalRunSummary->notApplicable - $agentEvalRunSummary->judgeUnavailable)
+                : '')
             . ($agentEvalRunSummary->writeCasesNotAllowedHere > 0
                 ? sprintf(' · <comment>%d write case(s) SKIPPED: write cases not allowed here</comment>', $agentEvalRunSummary->writeCasesNotAllowedHere)
                 : '')
             . ($agentEvalRunSummary->judgeUnavailable > 0
-                ? sprintf(' · <comment>%d case(s) J/NA: judge unavailable (answered without text twice), not judged</comment>', $agentEvalRunSummary->judgeUnavailable)
+                ? sprintf(' · <error>%d case(s) J/NA: judge unavailable (answered without text twice), not judged — the run does not pass</error>', $agentEvalRunSummary->judgeUnavailable)
                 : '')
         ));
         $output->writeln(sprintf(

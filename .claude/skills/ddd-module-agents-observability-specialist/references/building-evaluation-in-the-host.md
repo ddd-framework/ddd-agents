@@ -105,11 +105,15 @@ provider's message and runs the remaining cases) instead of sending the "please 
 A judge that answers without text twice leaves the run without a verdict: the case row is not applicable with reason
 `judgeUnavailable` (`AgentEvalNotApplicableReason::REASON_JUDGE_UNAVAILABLE`, detail starting with
 `AgentEvalNotApplicableReason::JUDGE_UNAVAILABLE_PREFIX`, `AgentEvalNotApplicableReason::buildJudgeUnavailableReason()`,
-`AgentEvalNotApplicableReason::isJudgeUnavailable()`, `AgentEvalCaseRow::isJudgeUnavailable()`). It is its own status,
-reported like a SKIP: the run line reads J/NA, the overall line of eval-tools and the run report of eval-suite
-count it apart (`AgentEvalRunSummary::$judgeUnavailable`, `AgentEvalCaseRows::countJudgeUnavailable()`), and it counts
-neither for the pass rate nor as a failed case or an error. The run's own measurements stay on the row. A missed
-deterministic gate or performance budget still fails the case: the gates decide without a judge.
+`AgentEvalNotApplicableReason::isJudgeUnavailable()`, `AgentEvalCaseRow::isJudgeUnavailable()`). It is its own status:
+the run line reads J/NA, the overall line of eval-tools and the run report of eval-suite count it apart
+(`AgentEvalRunSummary::$judgeUnavailable`, `AgentEvalCaseRows::countJudgeUnavailable()`, never also under "not
+applicable on their space"), and it is neither a failed case nor an error. But it never makes a run green: a run with a
+J/NA case, or without a single case that counts, does not pass (`AgentEvalRunSummary::hasEveryCasePassed()` false,
+`AgentEvalSuiteRecord::getCorrectnessVerdict()` FAILED, eval-tools and eval-suite exit `1`, like the compaction-tree
+evaluation), and the repetition rollup counts it as a run that did not pass (1 PASS and 4 J/NA is a pass rate of 0.2,
+`AgentEvalCaseRows::rollUpRepetitionsByCase()`). The run's own measurements stay on the row. A missed deterministic
+gate or performance budget still fails the case: the gates decide without a judge.
 
 Override points of the application's same-path subclass (each default is neutral):
 `applyCaseFixtures()` (its own case keys on the new conversation, read with `AgentEvalSimCase::getApplicationValue()`),

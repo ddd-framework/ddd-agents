@@ -559,7 +559,8 @@ and a judge model). Reports per case and overall, writes the run into the result
 - **Cost lines:** `Model cost:` is the agent's alone; a judged run adds `Judge and driver cost:` (total, judge,
   driver) from the rows' `judgeCostUsd` / `driverCostUsd`, stored as `metrics.harnessCosts`
   ([evaluation-fixtures](evaluation-fixtures.md#the-judged-flavors-keys)).
-- **Exit codes:** `0` when every case that counts passed; `1` otherwise or when no fixture is found; `2` for a
+- **Exit codes:** `0` when at least one case counts, every case that counts passed and no case is J/NA
+  (`AgentEvalRunSummary::hasEveryCasePassed()`); `1` otherwise or when no fixture is found; `2` for a
   `--judge-model` / `--driver-model` the model catalog does not know ([the harness models](#the-harness-models)).
 - **Budget:** `--ignore-budget`, handed to every child.
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
@@ -610,7 +611,8 @@ against a baseline. LIVE.
 - **Writes:** a run folder `<date>_<time>-suite[-<label>]` in the results folder (see
   [evaluation-fixtures](evaluation-fixtures.md#result-files)); the stored suite run; what the children write.
 - **Envelope:** none of its own; the children book as above.
-- **Exit codes:** `0` when both verdicts pass; `1` otherwise; `2` when no case matched or for an unknown
+- **Exit codes:** `0` when both verdicts pass (correctness: at least one case counts, all passed, none J/NA —
+  `AgentEvalSuiteRecord::getCorrectnessVerdict()`, `AgentEvalSuiteRecord::getJudgeUnavailable()`); `1` otherwise; `2` when no case matched or for an unknown
   `--judge-model` / `--driver-model` (refused before the plan); a stop signal before the first case started ends the
   process with `128 + signal`.
 - **Budget:** inverted: lifted unless `--enforce-budget`.
@@ -864,8 +866,9 @@ rates the tree from the per-turn snapshots.
 
 - **Writes:** the conversation with `--persist`; nothing stored otherwise.
 - **Envelope:** agent turns `ENVELOPE.AI.CONVERSATION.TURN`; driver and judge `ENVELOPE.AI.AGENT.EVALUATION`.
-- **Verdict line:** `VERDICT PASS|FAIL|J/NA (<turns> turns, stop=<reason>)`, then the verdict as JSON; J/NA is the
-  verdict `JUDGE_UNAVAILABLE` (the judge answered without text twice: the tree is not judged, never a FAIL).
+- **Verdict line:** `VERDICT PASS|FAIL|ERROR|J/NA (<turns> turns, stop=<reason>)`, then the verdict as JSON; J/NA is
+  the verdict `JUDGE_UNAVAILABLE` (the judge answered without text twice: the tree is not judged, never a FAIL), ERROR
+  an evaluation error.
 - **Exit codes:** `0` only when the verdict is PASS and, with `--persist`, the stored build validates; `1` otherwise,
   J/NA included (a failed driver call: `eval failed: driver call failed: <model>: <reason>`); `2` without a readable
   case file or a space, or for an unknown `--judge-model` / `--driver-model`.
