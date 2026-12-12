@@ -93,6 +93,34 @@ class AgentEvalRunCostsTest extends UnitTestCase
         self::assertSame('not run: budget of 0.10 USD reached', $notRunRow->getNotApplicableDetail());
     }
 
+    public function testAJudgeUnavailableCaseIsPaidAndRedAndACaseNotRunIsNeither(): void
+    {
+        $judgeUnavailableRow = AgentEvalCaseRow::buildNotApplicable(
+            ['case' => 'judged.na', AgentEvalRunCosts::ROW_KEY => ['agentCostUsd' => 0.01, 'judgeCostUsd' => 0.24, 'measuredCases' => 1, 'judgedCases' => 1]],
+            AgentEvalNotApplicableReason::buildJudgeUnavailableReason('the judge answered without text on both attempts')
+        );
+        $notRunRow = AgentEvalCaseRow::buildNotApplicable(['case' => 'judged.left'], AgentEvalNotApplicableReason::buildBudgetReachedReason('budget reached'));
+        $passedRow = AgentEvalCaseRow::fromArray(['case' => 'judged.ok', 'passed' => true, AgentEvalRunCosts::ROW_KEY => ['agentCostUsd' => 0.01, 'judgeCostUsd' => 0.12, 'measuredCases' => 1, 'judgedCases' => 1]]);
+        $agentEvalCaseRows = AgentEvalCaseRows::newInstance();
+        $agentEvalCaseRows->add($passedRow);
+        $agentEvalCaseRows->add($judgeUnavailableRow);
+        $agentEvalCaseRows->add($notRunRow);
+
+        $agentEvalRunSummary = AgentEvalRunSummary::buildForSuite($agentEvalCaseRows, 'VENDOR.MODEL', 'judge');
+
+        self::assertEqualsWithDelta(0.36, $agentEvalRunSummary->runCosts->judgeCostUsd, 1e-9, 'both calls of the J/NA case are paid');
+        self::assertSame(2, $agentEvalRunSummary->runCosts->judgedCases, 'the estimate divides by the judged cases, J/NA included');
+        self::assertSame([1, 1], [$agentEvalRunSummary->judgeUnavailable, $agentEvalRunSummary->notRunForBudget], 'kept apart');
+        self::assertFalse($agentEvalRunSummary->hasEveryCasePassed(), 'a J/NA case makes the run red');
+        self::assertFalse($judgeUnavailableRow->isNotRunForBudget());
+        self::assertFalse($notRunRow->isJudgeUnavailable());
+
+        $withoutJudgeUnavailable = AgentEvalCaseRows::newInstance();
+        $withoutJudgeUnavailable->add($passedRow);
+        $withoutJudgeUnavailable->add($notRunRow);
+        self::assertTrue(AgentEvalRunSummary::buildForSuite($withoutJudgeUnavailable, 'VENDOR.MODEL', 'judge')->hasEveryCasePassed(), 'a case not run never makes a run red');
+    }
+
     public function testTheStoredRunCarriesItsTotalCostAndCountsTheCasesNotRun(): void
     {
         $agentEvalCaseRows = AgentEvalCaseRows::fromRowArrays([

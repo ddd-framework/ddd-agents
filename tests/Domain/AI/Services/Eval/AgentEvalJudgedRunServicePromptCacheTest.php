@@ -73,6 +73,26 @@ class AgentEvalJudgedRunServicePromptCacheTest extends IntegrationTestCase
         self::assertTrue($agentEvalJudgedRunService->lastCompletionRequest?->marksOnlySystemContentForPromptCache, 'the driver\'s transcript is never sent again either');
     }
 
+    public function testAJudgeRetrySendsTheSameCachedPartAndBothCallsArePaid(): void
+    {
+        $agentEvalJudgedRunService = new AgentEvalJudgedRunServiceScriptedHarnessAnswersDouble();
+        $agentEvalJudgedRunService->scriptedAnswers = ['', '{"verdict":"PASS","scorePercent":100,"criteria":[],"goalMet":true,"grounded":true,"toolAppropriate":true,"clarificationOk":true,"ungroundedClaims":[],"reasons":"ok"}'];
+        $agentEvalJudgedRunService->completionCostUsd = 0.08;
+        $agentEvalHarnessCosts = $agentEvalJudgedRunService->startCountingHarnessCostsOfRun();
+        $verdictPrompt = $agentEvalJudgedRunService->buildVerdictPrompt($this->buildConversation(), $this->buildSimCase('the goal'), 'THE TRACE');
+
+        $agentEvalJudgeVerdict = $agentEvalJudgedRunService->judgeVerdict($this->buildScope(), AIModel::MODEL_ANTHROPIC_CLAUDE_OPUS_5_5, $verdictPrompt);
+
+        self::assertFalse($agentEvalJudgeVerdict->isJudgeUnavailable(), 'the second attempt answered');
+        self::assertCount(2, $agentEvalJudgedRunService->completionRequests, 'an empty first answer is asked once more');
+        [$firstRequest, $retryRequest] = $agentEvalJudgedRunService->completionRequests;
+        self::assertSame((string)$firstRequest->modelInput?->composeSystemContent(), (string)$retryRequest->modelInput?->composeSystemContent(), 'the retry reads the part the first call cached');
+        self::assertStringContainsString('HOW TO READ THE TRACE', (string)$retryRequest->modelInput?->composeSystemContent());
+        self::assertSame($firstRequest->modelInput->messages[0]->message ?? null, $retryRequest->modelInput->messages[0]->message ?? null);
+        self::assertTrue($retryRequest->marksOnlySystemContentForPromptCache);
+        self::assertEqualsWithDelta(0.16, $agentEvalHarnessCosts->judgeCostUsd, 1e-9, 'both judge calls are paid');
+    }
+
     public function testARequestThatMarksOnlyItsSystemContentLeavesEveryMessageUnmarked(): void
     {
         $wireMessages = [['role' => 'user', 'content' => 'the case'], ['role' => 'assistant', 'content' => 'an answer'], ['role' => 'user', 'content' => 'more']];

@@ -608,13 +608,14 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         } else {
             $this->writeReport($output, $agentEvalSuiteRecord, $suiteDirectory);
         }
-        if ($agentEvalSuiteRunState->budgetReachedLine !== null) {
-            if ($asJson) {
-                $this->getErrorOutput($output)->writeln('<comment>' . ucfirst($agentEvalSuiteRunState->budgetReachedLine) . '</comment>');
-            }
-            return static::EXIT_BUDGET_REACHED;
+        if ($agentEvalSuiteRunState->budgetReachedLine !== null && $asJson) {
+            $this->getErrorOutput($output)->writeln('<comment>' . ucfirst($agentEvalSuiteRunState->budgetReachedLine) . '</comment>');
         }
-        return $agentEvalSuiteRecord->isSuccessful() ? Command::SUCCESS : Command::FAILURE;
+        if (!$agentEvalSuiteRecord->isSuccessful()) {
+            // a failure or a J/NA among the cases that ran stays red; the cases not run never count
+            return Command::FAILURE;
+        }
+        return $agentEvalSuiteRunState->budgetReachedLine !== null ? static::EXIT_BUDGET_REACHED : Command::SUCCESS;
     }
 
     /** Starts, watches and collects the case processes until the queue is empty and nothing runs. */
@@ -661,7 +662,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
      * Between cases: once the whole measured cost of the run's rows reached the run's limit (`--max-cost`,
      * `AI.evalSuite.maxCostInUSD`), every queued task is kept as a row "not run" (neither a pass nor a fail, no process
      * starts for it), the line is printed and the queue is dropped; the running cases finish. The run then exits with
-     * {@see EXIT_BUDGET_REACHED}.
+     * {@see EXIT_BUDGET_REACHED} when what ran passed, with a failure when a case that ran failed or is J/NA.
      */
     protected function applyCostLimit(InputInterface $input, OutputInterface $output, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
     {

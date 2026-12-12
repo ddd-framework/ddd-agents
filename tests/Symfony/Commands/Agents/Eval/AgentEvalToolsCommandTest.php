@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTasks;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRunningCases;
 use DDD\Symfony\Commands\Agents\AgentEvalToolsCommand;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
+use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
 use DDD\Symfony\Commands\Agents\AgentEvalConsoleCommand;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Services\AIModelsService;
@@ -201,6 +202,28 @@ class AgentEvalToolsCommandTest extends AgentEvalResultFilesTestCase
         $unlimitedTester = $this->runProbeCommand($this->buildProbeCommandWithCostlyCases(), ['--fixture' => $fixturePath, '--parallel' => '1', '--no-save' => true, '--max-cost' => '0']);
         self::assertSame(Command::SUCCESS, $unlimitedTester->getStatusCode(), '--max-cost=0: no limit, every case runs');
         self::assertStringContainsString('Overall: 3/3 (100%)', $unlimitedTester->getDisplay());
+    }
+
+    public function testAFailureOrAJudgeUnavailableCaseKeepsTheRunRedWhenTheCostLimitWasReached(): void
+    {
+        $probeCommand = new AgentEvalToolsProbeCommand();
+        $resolveExitCode = new ReflectionMethod($probeCommand, 'resolveExitCodeOfRun');
+        $notRunRow = AgentEvalCaseRow::buildNotApplicable(['case' => 'left'], AgentEvalNotApplicableReason::buildBudgetReachedReason('budget reached'));
+        $exitCodeOf = static function (AgentEvalCaseRow ...$agentEvalCaseRows) use ($probeCommand, $resolveExitCode, $notRunRow): int {
+            $rowsOfRun = AgentEvalCaseRows::newInstance();
+            foreach ($agentEvalCaseRows as $agentEvalCaseRow) {
+                $rowsOfRun->add($agentEvalCaseRow);
+            }
+            $rowsOfRun->add($notRunRow);
+            return $resolveExitCode->invoke($probeCommand, AgentEvalRunSummary::buildForSuite($rowsOfRun, null, 'judge'));
+        };
+
+        self::assertSame(AgentEvalConsoleCommand::EXIT_BUDGET_REACHED, $exitCodeOf(AgentEvalCaseRow::fromArray(['case' => 'ok', 'passed' => true])));
+        self::assertSame(Command::FAILURE, $exitCodeOf(AgentEvalCaseRow::fromArray(['case' => 'bad', 'passed' => false])));
+        self::assertSame(Command::FAILURE, $exitCodeOf(
+            AgentEvalCaseRow::fromArray(['case' => 'ok', 'passed' => true]),
+            AgentEvalCaseRow::buildNotApplicable(['case' => 'na'], AgentEvalNotApplicableReason::buildJudgeUnavailableReason('empty twice'))
+        ), 'J/NA is red, the cost limit does not hide it');
     }
 
     public function testBetweenChildProcessesTheReachedLimitTurnsTheQueueIntoCasesNotRun(): void

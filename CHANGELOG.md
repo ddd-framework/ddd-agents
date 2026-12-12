@@ -16,7 +16,9 @@
   application = none) and `--max-cost` on `eval-tools` / `eval-suite`. Checked between cases against the run's whole
   measured cost; once reached the command prints `Budget of X USD reached after N of M cases …; remaining cases not
   run`, records the remaining cases as not run (`notApplicableReason` `budgetReached`, stored verdict `NOT_RUN`,
-  counted in `casesNotRun`, never failed) and exits with `3` (`AgentEvalConsoleCommand::EXIT_BUDGET_REACHED`).
+  counted in `casesNotRun`, never failed) and exits with `3` (`AgentEvalConsoleCommand::EXIT_BUDGET_REACHED`) when
+  the cases that ran passed; a failure or a J/NA case among them keeps `1`. Not run and J/NA stay apart: a case not
+  run never makes a run red, a J/NA case always does.
   Behaviour change: a run that used to cost more than 20 USD now stops there unless the host raises the setting or
   passes `--max-cost=0`.
 - feat(eval): a judged run prints its estimated judge cost before it starts (cases × the mean judge cost per judged

@@ -218,15 +218,15 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
     }
 
     /**
-     * The exit code of a finished run: {@see EXIT_BUDGET_REACHED} when its cost limit left cases not run, else success
-     * when every case that counts passed, else failure.
+     * The exit code of a finished run: failure when a case that counts failed or is J/NA (the cases not run for the cost
+     * limit never count), else {@see EXIT_BUDGET_REACHED} when the cost limit left cases not run, else success.
      */
     protected function resolveExitCodeOfRun(AgentEvalRunSummary $agentEvalRunSummary): int
     {
-        if ($agentEvalRunSummary->notRunForBudget > 0) {
-            return static::EXIT_BUDGET_REACHED;
+        if (!$agentEvalRunSummary->hasEveryCasePassed()) {
+            return Command::FAILURE;
         }
-        return $agentEvalRunSummary->hasEveryCasePassed() ? Command::SUCCESS : Command::FAILURE;
+        return $agentEvalRunSummary->notRunForBudget > 0 ? static::EXIT_BUDGET_REACHED : Command::SUCCESS;
     }
 
     /** The cases the run plans: every case of the run's fixtures its skill and case filters keep, times `--repeat`. */
