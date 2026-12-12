@@ -72,6 +72,12 @@ class AgentEvalSuiteRunState extends ValueObject
     /** @var float The moment the progress file was written last (`microtime(true)`) */
     public float $lastProgressAtMicrotime = 0.0;
 
+    /** @var float|null The cost limit of the run in USD (`--max-cost`, `AI.evalSuite.maxCostInUSD`); null = none */
+    public ?float $maxCostInUSD = null;
+
+    /** @var string|null The line of the reached cost limit; null while the limit was not reached */
+    public ?string $budgetReachedLine = null;
+
     /**
      * The state of a run of the tasks `$queue` (in start order) in the folder `$suiteDirectory` under `$schedule`.
      *

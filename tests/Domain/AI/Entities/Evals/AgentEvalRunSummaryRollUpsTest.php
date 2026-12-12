@@ -51,7 +51,7 @@ class AgentEvalRunSummaryRollUpsTest extends UnitTestCase
             'arm' => 'shadow', 'judgedTurns' => 2, 'hits' => 1, 'wrongPicks' => 1, 'skips' => 0, 'notAsked' => 0, 'hitRate' => 0.5,
             'wrongPickRate' => 0.5, 'modelFirstLoadHits' => 1, 'modelFirstLoadHitRate' => 0.5,
         ], $metrics['skillPreload']);
-        self::assertSame(['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance', 'taskPlanSize', 'repetitions', 'planDynamics', 'skillPreload'], array_keys($metrics));
+        self::assertSame(['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance', 'runCosts', 'taskPlanSize', 'repetitions', 'planDynamics', 'skillPreload'], array_keys($metrics));
     }
 
     public function testWithoutBlocksAndWithoutRepetitionsTheRollUpsAreAbsent(): void

@@ -45,7 +45,7 @@ class AgentEvalRunSummaryTest extends UnitTestCase
         self::assertSame(4.0, $summary['metrics']['avgToolCallCount']);
         self::assertSame(4.0, $summary['metrics']['performance']['avgModelCallsPerCase']);
         self::assertSame(
-            ['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance'],
+            ['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance', 'runCosts'],
             array_keys($summary['metrics'])
         );
         self::assertArrayNotHasKey('messages', $summary['cases'][0]);
@@ -117,7 +117,7 @@ class AgentEvalRunSummaryTest extends UnitTestCase
         self::assertSame(3, $summaryArray['total']);
         self::assertSame(2, $summaryArray['repeat']);
         self::assertSame(
-            ['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance', 'taskPlanSize', 'repetitions', 'planDynamics', 'skillPreload'],
+            ['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance', 'runCosts', 'taskPlanSize', 'repetitions', 'planDynamics', 'skillPreload'],
             array_keys($summaryArray['metrics'])
         );
         self::assertSame(0.01, $summaryArray['metrics']['avgCostPerCaseUsd'], 'the tools summary rounds the average cost to two decimals first');
@@ -145,7 +145,7 @@ class AgentEvalRunSummaryTest extends UnitTestCase
         $summary = AgentEvalRunSummary::buildForToolsRun($this->rows(['case' => 'a', 'passed' => true, 'durationMs' => 10]), null, 'judge', [], 1, 'default', 'default')->toArray();
 
         self::assertSame(
-            ['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance', 'taskPlanSize'],
+            ['totalDurationMs', 'totalTokens', 'totalCostUsd', 'avgDurationMs', 'avgTotalTokens', 'avgCostPerCaseUsd', 'avgToolCallCount', 'avgWorkToolCallCount', 'costPerPassUsd', 'performance', 'runCosts', 'taskPlanSize'],
             array_keys($summary['metrics'])
         );
         self::assertNull($summary['metrics']['taskPlanSize']);

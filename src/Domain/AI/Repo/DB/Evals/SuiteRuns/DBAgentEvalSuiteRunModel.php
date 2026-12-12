@@ -55,6 +55,15 @@ class DBAgentEvalSuiteRunModel extends DoctrineModel
 	#[ORM\Column(type: 'integer')]
 	public ?int $casesFailedAsExpected = 0;
 
+	#[ORM\Column(type: 'integer')]
+	public ?int $casesNotRun = 0;
+
+	#[ORM\Column(type: 'float')]
+	public ?float $totalCostInUSD;
+
+	#[ORM\Column(type: 'json')]
+	public mixed $runCosts;
+
 	#[ORM\Column(type: 'string')]
 	public ?string $runOptionsJson;
 

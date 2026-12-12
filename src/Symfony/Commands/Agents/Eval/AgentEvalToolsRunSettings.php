@@ -114,6 +114,9 @@ class AgentEvalToolsRunSettings extends ValueObject
     public string $runName = '';
 
     /** Whether the run is of the judged flavor. */
+    /** @var float|null The cost limit of the run in USD (`--max-cost`, `AI.evalSuite.maxCostInUSD`); null = none */
+    public ?float $maxCostInUSD = null;
+
     public function isJudged(): bool
     {
         return $this->flavor === AgentEvalSuiteTask::FLAVOR_JUDGE;

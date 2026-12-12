@@ -140,6 +140,12 @@ class AgentEvalCaseRows extends ObjectSet
         return $writeCasesNotAllowedHere;
     }
 
+    /** The rows whose case was not run because the run's cost limit was reached */
+    public function countNotRunForBudget(): int
+    {
+        return count(array_filter($this->getElements(), static fn (AgentEvalCaseRow $agentEvalCaseRow): bool => $agentEvalCaseRow->isNotRunForBudget()));
+    }
+
     /** The rows whose case ran but was not judged because the judge answered without text twice */
     public function countJudgeUnavailable(): int
     {

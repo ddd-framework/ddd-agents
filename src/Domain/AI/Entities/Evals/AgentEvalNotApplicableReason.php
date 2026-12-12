@@ -60,6 +60,15 @@ class AgentEvalNotApplicableReason extends ValueObject
     /** @var string The start of the detail of a case whose judge was unavailable, as the operator reads it */
     public const string JUDGE_UNAVAILABLE_PREFIX = 'judge unavailable — not judged: ';
 
+    /**
+     * @var string The run reached its cost limit (`--max-cost`, `AI.evalSuite.maxCostInUSD`) before the case started:
+     *     the case was not run, neither a pass nor a fail ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService})
+     */
+    public const string REASON_BUDGET_REACHED = 'budgetReached';
+
+    /** @var string The start of the detail of a case the budget left out, as the operator reads it */
+    public const string BUDGET_REACHED_PREFIX = 'not run: ';
+
     /** @var string The reason key */
     protected string $reason = '';
 
@@ -151,6 +160,26 @@ class AgentEvalNotApplicableReason extends ValueObject
         );
     }
 
+    /**
+     * The reason of a case the run did not start because its cost limit was reached.
+     *
+     * @param string $detail the budget line (starts with {@see BUDGET_REACHED_PREFIX}; added when missing)
+     * @return static
+     */
+    public static function buildBudgetReachedReason(string $detail): static
+    {
+        return static::withReasonAndDetail(
+            static::REASON_BUDGET_REACHED,
+            str_starts_with($detail, static::BUDGET_REACHED_PREFIX) ? $detail : static::BUDGET_REACHED_PREFIX . $detail
+        );
+    }
+
+    /** Whether the case was not run because the run's cost limit was reached (a SKIP, never a fail). */
+    public function isBudgetReached(): bool
+    {
+        return $this->reason === static::REASON_BUDGET_REACHED;
+    }
+
     /** Whether the case ran but was not judged because its judge was unavailable (its own status, not a SKIP). */
     public function isJudgeUnavailable(): bool
     {
@@ -163,10 +192,13 @@ class AgentEvalNotApplicableReason extends ValueObject
         return $this->reason === static::REASON_SOURCE_DRIFTED;
     }
 
-    /** Whether the case was SKIPPED (its source drifted, or write cases are not allowed here), not merely not applicable. */
+    /**
+     * Whether the case was SKIPPED (its source drifted, write cases are not allowed here, or the run's cost limit was
+     * reached), not merely not applicable.
+     */
     public function isSkipped(): bool
     {
-        return in_array($this->reason, [static::REASON_SOURCE_DRIFTED, static::REASON_WRITE_CASES_NOT_ALLOWED], true);
+        return in_array($this->reason, [static::REASON_SOURCE_DRIFTED, static::REASON_WRITE_CASES_NOT_ALLOWED, static::REASON_BUDGET_REACHED], true);
     }
 
     /** The reason key. */

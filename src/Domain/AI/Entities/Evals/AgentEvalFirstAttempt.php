@@ -8,7 +8,8 @@ use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * What a first attempt that ended in an infrastructure error leaves on the row of the second attempt (`firstAttempt`):
- * its error (at most {@see ERROR_MAX_LENGTH} characters), its process seconds and its harness log.
+ * its error (at most {@see ERROR_MAX_LENGTH} characters), its process seconds, its harness log and, when it measured them,
+ * its costs ({@see AgentEvalRunCosts}: the first attempt was paid too, so the run's cost counts it).
  *
  * @phpstan-consistent-constructor
  */
@@ -26,6 +27,9 @@ class AgentEvalFirstAttempt extends ValueObject
     /** @var string[] The harness lines of the first attempt */
     public array $harnessLog = [];
 
+    /** @var AgentEvalRunCosts|null What the first attempt cost; null when its row carries no `runCosts` block */
+    public ?AgentEvalRunCosts $runCosts = null;
+
     /** What the row `$firstAttemptRow` of the first attempt leaves. */
     public static function fromRow(AgentEvalCaseRow $firstAttemptRow): static
     {
@@ -33,17 +37,23 @@ class AgentEvalFirstAttempt extends ValueObject
         $agentEvalFirstAttempt->error = mb_substr((string)$firstAttemptRow->getValue('error'), 0, static::ERROR_MAX_LENGTH);
         $agentEvalFirstAttempt->processSeconds = $firstAttemptRow->getProcessSeconds();
         $agentEvalFirstAttempt->harnessLog = (array)($firstAttemptRow->getValue('harnessLog') ?? []);
+        $runCostsOfFirstAttempt = $firstAttemptRow->getValue(AgentEvalRunCosts::ROW_KEY);
+        $agentEvalFirstAttempt->runCosts = is_array($runCostsOfFirstAttempt) ? AgentEvalRunCosts::fromArray($runCostsOfFirstAttempt) : null;
         return $agentEvalFirstAttempt;
     }
 
     /**
      * The block as the row of the second attempt stores it under `firstAttempt`: part of the stored document of
-     * `<model>-<flavor>/<suite>-<caseId>.json`.
+     * `<model>-<flavor>/<suite>-<caseId>.json`; `runCosts` only when the first attempt measured its costs.
      *
-     * @return array{error: string, processSeconds: float, harnessLog: array}
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {
-        return ['error' => $this->error, 'processSeconds' => $this->processSeconds, 'harnessLog' => $this->harnessLog];
+        $firstAttemptFields = ['error' => $this->error, 'processSeconds' => $this->processSeconds, 'harnessLog' => $this->harnessLog];
+        if ($this->runCosts !== null) {
+            $firstAttemptFields[AgentEvalRunCosts::ROW_KEY] = $this->runCosts->toArray();
+        }
+        return $firstAttemptFields;
     }
 }

@@ -9,6 +9,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSetti
 use DDD\Domain\AI\Entities\Evals\AgentEvalBaselineChoice;
 use DDD\Domain\AI\Entities\Evals\AgentEvalBaselineComparison;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
+use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
+use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRowsOfRun;
 use DDD\Domain\AI\Entities\Evals\AgentEvalFixtures;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunSummary;
@@ -39,6 +41,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -180,6 +183,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             ->addOption('json', null, InputOption::VALUE_NONE, 'Print the suite record as JSON at the end instead of the report.');
         $this->configureBudgetOption();
         $this->configureMaxDurationOption();
+        $this->configureCostLimitOptions();
         $this->configureEvalScopeOptions();
         $this->addEvalArmOptions();
         $this->configureApplicationOptions();
@@ -265,7 +269,21 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         if (!$asJson) {
             $this->writePlan($output, $agentEvalSuitePlanSummary, $agentEvalSuiteRecordSettings);
         }
-        if ((bool)$input->getOption('dry-run')) {
+        $maxCostInUSD = $this->resolveMaxCostInUSD($input);
+        $isDryRun = (bool)$input->getOption('dry-run');
+        if (!$asJson && $isDryRun) {
+            $judgedTaskCount = $agentEvalSuiteTasks->countTasksOfFlavor(AgentEvalSuiteTask::FLAVOR_JUDGE);
+            if ($judgedTaskCount > 0) {
+                $output->writeln('<comment>' . OutputFormatter::escape($this->getRunCostsService()->estimateJudgedRunCost($judgedTaskCount, $maxCostInUSD)->buildEstimateLine()) . '</comment>');
+            }
+        }
+        if (!$asJson && !$isDryRun
+            && !$this->confirmJudgedRunEstimate($input, $output, $agentEvalSuiteTasks->countTasksOfFlavor(AgentEvalSuiteTask::FLAVOR_JUDGE), $maxCostInUSD)
+        ) {
+            $output->writeln('<comment>Not started.</comment>');
+            return Command::SUCCESS;
+        }
+        if ($isDryRun) {
             if ($asJson) {
                 $output->writeln($this->getResultFilesService()->encodeJsonDocument(['settings' => $agentEvalSuiteRecordSettings->toArray(), 'plan' => $agentEvalSuitePlanSummary->toArray()]));
             }
@@ -568,6 +586,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             $agentEvalSuiteRecordSettings->arms,
             max(0, (int)$input->getOption('head-start-seconds'))
         );
+        $agentEvalSuiteRunState->maxCostInUSD = $this->resolveMaxCostInUSD($input);
         $this->runTasks($input, $output, $agentEvalSuiteRunState);
         $wallSeconds = (int)round(microtime(true) - $startedAtMicrotime);
 
@@ -589,6 +608,12 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         } else {
             $this->writeReport($output, $agentEvalSuiteRecord, $suiteDirectory);
         }
+        if ($agentEvalSuiteRunState->budgetReachedLine !== null) {
+            if ($asJson) {
+                $this->getErrorOutput($output)->writeln('<comment>' . ucfirst($agentEvalSuiteRunState->budgetReachedLine) . '</comment>');
+            }
+            return static::EXIT_BUDGET_REACHED;
+        }
         return $agentEvalSuiteRecord->isSuccessful() ? Command::SUCCESS : Command::FAILURE;
     }
 
@@ -599,6 +624,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         while ($agentEvalSuiteRunState->hasWork()) {
             $this->applyStopRequests($input, $output, $agentEvalSuiteRunState);
             $this->collectFinishedCases($input, $output, $agentEvalSuiteRunState);
+            $this->applyCostLimit($input, $output, $agentEvalSuiteRunState);
             $this->startRunnableCases($input, $agentEvalSuiteRunState);
             $this->writeProgressWhenDue($agentEvalSuiteRunState);
             usleep(static::POLL_INTERVAL_MICROSECONDS);
@@ -629,6 +655,41 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
                 $agentEvalSuiteRunningCase->process->stop(static::STOP_TIMEOUT_SECONDS);
             }
         }
+    }
+
+    /**
+     * Between cases: once the whole measured cost of the run's rows reached the run's limit (`--max-cost`,
+     * `AI.evalSuite.maxCostInUSD`), every queued task is kept as a row "not run" (neither a pass nor a fail, no process
+     * starts for it), the line is printed and the queue is dropped; the running cases finish. The run then exits with
+     * {@see EXIT_BUDGET_REACHED}.
+     */
+    protected function applyCostLimit(InputInterface $input, OutputInterface $output, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
+    {
+        if ($agentEvalSuiteRunState->maxCostInUSD === null || $agentEvalSuiteRunState->queue->count() === 0) {
+            return;
+        }
+        $agentEvalRunCostsService = $this->getRunCostsService();
+        $agentEvalRunCosts = AgentEvalRunCosts::fromCaseRows($agentEvalSuiteRunState->rowsByRun->buildAllRows());
+        if (!$agentEvalRunCostsService->isBudgetReached($agentEvalRunCosts, $agentEvalSuiteRunState->maxCostInUSD)) {
+            return;
+        }
+        $agentEvalSuiteRunState->budgetReachedLine = $agentEvalRunCostsService->buildBudgetReachedLine(
+            $agentEvalSuiteRunState->maxCostInUSD,
+            $agentEvalRunCosts,
+            $agentEvalSuiteRunState->finishedCount,
+            $agentEvalSuiteRunState->totalTasks
+        );
+        if (!(bool)$input->getOption('json')) {
+            $output->writeln('<comment>' . ucfirst($agentEvalSuiteRunState->budgetReachedLine) . '</comment>');
+        }
+        $budgetReachedReason = AgentEvalNotApplicableReason::buildBudgetReachedReason($agentEvalSuiteRunState->budgetReachedLine);
+        foreach ($agentEvalSuiteRunState->queue->getElements() as $queuedTask) {
+            $notRunRow = AgentEvalCaseRow::buildNotApplicable([], $budgetReachedReason);
+            $notRunRow->stampTask($queuedTask, 0.0);
+            $agentEvalSuiteRunState->rowsByRun->addRowOfTask($queuedTask, $notRunRow);
+            $agentEvalSuiteRunState->countFinishedRow($notRunRow);
+        }
+        $agentEvalSuiteRunState->queue->clear();
     }
 
     /** Collects every case whose child process ended or ran out of time: a retry, or a row of its run. */
@@ -1013,17 +1074,18 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     {
         $agentEvalRunSummary = $agentEvalSuiteRecordRun->runSummary;
         $output->writeln(sprintf(
-            '<info>%s · %s</info>: %d/%d passed (%.1f %%)%s%s%s',
+            '<info>%s · %s</info>: %d/%d passed (%.1f %%)%s%s%s%s',
             $agentEvalSuiteRecordRun->modelName,
             $agentEvalSuiteRecordRun->flavor,
             $agentEvalRunSummary->passed,
             $agentEvalRunSummary->total,
             $agentEvalRunSummary->total > 0 ? 100 * $agentEvalRunSummary->passed / $agentEvalRunSummary->total : 0,
             $agentEvalRunSummary->errors > 0 ? sprintf(' · <error>%d error(s)</error>', $agentEvalRunSummary->errors) : '',
-            $agentEvalRunSummary->notApplicable > $agentEvalRunSummary->judgeUnavailable
-                ? sprintf(' · %d not applicable on their %s (not counted)', $agentEvalRunSummary->notApplicable - $agentEvalRunSummary->judgeUnavailable, $this->getAgentSpaceWord())
+            $agentEvalRunSummary->notApplicable > $agentEvalRunSummary->judgeUnavailable + $agentEvalRunSummary->notRunForBudget
+                ? sprintf(' · %d not applicable on their %s (not counted)', $agentEvalRunSummary->notApplicable - $agentEvalRunSummary->judgeUnavailable - $agentEvalRunSummary->notRunForBudget, $this->getAgentSpaceWord())
                 : '',
-            $agentEvalRunSummary->judgeUnavailable > 0 ? sprintf(' · <error>%d judge unavailable (J/NA, not judged: the run does not pass)</error>', $agentEvalRunSummary->judgeUnavailable) : ''
+            $agentEvalRunSummary->judgeUnavailable > 0 ? sprintf(' · <error>%d judge unavailable (J/NA, not judged: the run does not pass)</error>', $agentEvalRunSummary->judgeUnavailable) : '',
+            $agentEvalRunSummary->notRunForBudget > 0 ? sprintf(' · <comment>%d not run: cost limit reached (not counted)</comment>', $agentEvalRunSummary->notRunForBudget) : ''
         ));
         foreach ($agentEvalSuiteRecordRun->buildFiguresBySuite()->getElements() as $agentEvalFiguresOfSuite) {
             $output->writeln(sprintf(
@@ -1036,6 +1098,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
                 $agentEvalFiguresOfSuite->performanceRollUp->avgCostPerCaseUsd ?? 0.0
             ));
         }
+        $output->writeln('    <info>' . OutputFormatter::escape($agentEvalRunSummary->runCosts->buildTotalCostLine()) . '</info>');
         $agentEvalPerformanceRollUp = $agentEvalRunSummary->performanceRollUp;
         $output->writeln(sprintf(
             '    performance: %.2f model calls/case · %.2f owner turns/case · %.1f s/owner turn (median %.1f, p90 %.1f) · %.0f tokens/case · $%.4f/case · decision layer %d ms/owner turn',
@@ -1111,6 +1174,11 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
                 default => 'not compared (no baseline)',
             }
         ));
+        $suiteRunCosts = AgentEvalRunCosts::newInstance();
+        foreach ($agentEvalSuiteRecord->runs->getElements() as $agentEvalSuiteRecordRun) {
+            $suiteRunCosts->addRunCosts($agentEvalSuiteRecordRun->runSummary->runCosts);
+        }
+        $output->writeln('<info>' . OutputFormatter::escape(str_replace('TOTAL cost of the run', 'TOTAL cost of the suite run', $suiteRunCosts->buildTotalCostLine())) . '</info>');
         $output->writeln(sprintf(
             'Wall time %s for %s of case time (× %s) — planned %s. Saved: <fg=gray>%s/</>',
             $this->renderDuration($agentEvalSuiteRecord->wallSeconds),

@@ -54,6 +54,17 @@
             "medianConversationWallSeconds": null,
             "p90ConversationWallSeconds": null
         },
+        "runCosts": {
+            "totalCostUsd": 0.0123,
+            "agentCostUsd": 0.0123,
+            "decisionModelCostUsd": 0,
+            "simulatedOwnerCostUsd": 0,
+            "judgeCostUsd": 0,
+            "otherCostUsd": 0,
+            "measuredCases": 2,
+            "judgedCases": 0,
+            "casesWithoutUsageLog": 2
+        },
         "taskPlanSize": null
     },
     "cases": [

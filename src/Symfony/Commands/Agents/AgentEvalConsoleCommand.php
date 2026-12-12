@@ -11,6 +11,7 @@ use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
 use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalJudgedRunService;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
+use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
@@ -20,11 +21,13 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
+use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 /**
  * The base of the evaluation commands, on top of {@see AgentConsoleCommand}. What every evaluation command shares:
@@ -47,7 +50,12 @@ use Symfony\Component\Console\Output\StreamOutput;
  * - the command line of a child process ({@see buildChildConsoleCommandLine()}, the child's name from
  *   {@see getChildCommandName()});
  * - the judge and driver models: a `--judge-model` / `--driver-model` the model catalog does not know is refused
- *   before anything runs, with the exit code `Command::INVALID` ({@see findUnknownHarnessModelNameRefusal()}).
+ *   before anything runs, with the exit code `Command::INVALID` ({@see findUnknownHarnessModelNameRefusal()});
+ * - the cost limit and the estimate ({@see configureCostLimitOptions()}): `--max-cost` (else
+ *   `AI.evalSuite.maxCostInUSD`, default 20 USD) is checked between cases against the run's whole measured cost; once
+ *   reached the remaining cases are not run (rows "not run", never failed) and the command exits with
+ *   {@see EXIT_BUDGET_REACHED}. A judged run prints the estimate of its judge's cost before it starts and, interactive
+ *   and without `--yes`, asks to go on ({@see confirmJudgedRunEstimate()}); a run without a terminal only prints it.
  */
 abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements SignalableCommandInterface
 {
@@ -71,6 +79,15 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
 
     /** @var string[] The options that name a model of the evaluation harness (the judge, the simulated owner) */
     public const array HARNESS_MODEL_OPTION_NAMES = ['judge-model', 'driver-model'];
+
+    /** @var string The option of the run's cost limit in USD */
+    public const string OPTION_MAX_COST = 'max-cost';
+
+    /** @var string The option that skips the confirmation of the cost estimate */
+    public const string OPTION_YES = 'yes';
+
+    /** @var int The exit code of a run that stopped at its cost limit with cases not run (neither success nor failure) */
+    public const int EXIT_BUDGET_REACHED = 3;
 
     /** @var int The stop signals this run received (0 = none) */
     protected int $stopSignalCount = 0;
@@ -471,6 +488,55 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
     }
 
     /** The result files service (the application's class, when it replaces it). */
+    /** The options of the cost limit (`--max-cost`) and of the estimate's confirmation (`--yes`). */
+    protected function configureCostLimitOptions(): void
+    {
+        $this->addOption(
+            static::OPTION_MAX_COST,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Cost limit of the run in USD, checked between cases against everything the run booked (agent, decision model, simulated owner, judge, other); once reached the remaining cases are not run and the command exits with ' . static::EXIT_BUDGET_REACHED . '. 0 = no limit. Default: AI.evalSuite.maxCostInUSD (' . AgentEvalRunCostsService::DEFAULT_MAX_COST_IN_USD . ').'
+        );
+        $this->addOption(static::OPTION_YES, null, InputOption::VALUE_NONE, 'Start a judged run without asking to confirm its cost estimate (a run without a terminal never asks).');
+    }
+
+    /** The run's cost limit in USD; null = none ({@see AgentEvalRunCostsService::resolveMaxCostInUSD()}). */
+    protected function resolveMaxCostInUSD(InputInterface $input): ?float
+    {
+        $maxCostOptionValue = $input->hasOption(static::OPTION_MAX_COST) ? $input->getOption(static::OPTION_MAX_COST) : null;
+        return $this->getRunCostsService()->resolveMaxCostInUSD(is_scalar($maxCostOptionValue) ? (string)$maxCostOptionValue : null);
+    }
+
+    /**
+     * Prints the estimate of a judged run's judge cost and, on an interactive run without `--yes` whose setting asks for
+     * it (`AI.evalSuite.confirmCostEstimate`), asks whether to go on (Enter = yes). A run without a terminal only prints.
+     *
+     * @return bool false when the operator declined
+     */
+    protected function confirmJudgedRunEstimate(InputInterface $input, OutputInterface $output, int $judgedCaseCount, ?float $maxCostInUSD): bool
+    {
+        if ($judgedCaseCount <= 0) {
+            return true;
+        }
+        $agentEvalRunCostsService = $this->getRunCostsService();
+        $agentEvalJudgedRunCostEstimate = $agentEvalRunCostsService->estimateJudgedRunCost($judgedCaseCount, $maxCostInUSD);
+        $output->writeln('<comment>' . OutputFormatter::escape($agentEvalJudgedRunCostEstimate->buildEstimateLine()) . '</comment>');
+        $skipsConfirmation = $input->hasOption(static::OPTION_YES) && (bool)$input->getOption(static::OPTION_YES);
+        if ($skipsConfirmation || !$input->isInteractive() || !$agentEvalRunCostsService->isEstimateConfirmationRequested()) {
+            return true;
+        }
+        $questionHelper = new QuestionHelper();
+        return (bool)$questionHelper->ask($input, $output, new ConfirmationQuestion('Start the judged run? [Y/n] ', true));
+    }
+
+    /** The service that measures, limits and estimates the costs of a run. */
+    protected function getRunCostsService(): AgentEvalRunCostsService
+    {
+        /** @var AgentEvalRunCostsService $agentEvalRunCostsService */
+        $agentEvalRunCostsService = DDDService::instance()->getService(AgentEvalRunCostsService::class);
+        return $agentEvalRunCostsService;
+    }
+
     protected function getResultFilesService(): AgentEvalResultFilesService
     {
         /** @var AgentEvalResultFilesService $agentEvalResultFilesService */

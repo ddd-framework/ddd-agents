@@ -40,6 +40,15 @@ declare(strict_types=1);
  *   `live`, any case), allowed everywhere else, an unset `APP_STAGE` included. true / false decide on every stage. A
  *   refused case is skipped ("skipped: write cases not allowed here"). The host hook
  *   `AgentEvalRunHooksService::findReasonToRefuseWriteCases()` can veto further (e.g. a database allow-list).
+ * `maxCostInUSD`: the cost limit of one run of `eval-tools` / `eval-suite` in USD, read by
+ *   {@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService::resolveMaxCostInUSD()}; `--max-cost` replaces it
+ *   for a run. Checked between cases against the run's whole measured cost (agent, decision model, simulated owner,
+ *   judge, other); once reached the remaining cases are not run (rows "not run", never failed) and the command exits
+ *   with 3. Not unlimited by default: 20.0 when the application's file leaves the key out. null, 0 or a negative value
+ *   set by the application (or `--max-cost=0`) = no limit.
+ * `confirmCostEstimate`: whether a judged run started on a terminal without `--yes` asks to go on after printing the
+ *   estimate of its judge's cost ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService::isEstimateConfirmationRequested()});
+ *   a run without a terminal only prints it. Default true; false never asks.
  */
 return [
     'resultsDirectory' => 'var/agent-evals',
@@ -50,4 +59,6 @@ return [
     'judgeModelName' => null,
     'driverModelName' => null,
     'allowWriteCases' => null,
+    'maxCostInUSD' => 20.0,
+    'confirmCostEstimate' => true,
 ];

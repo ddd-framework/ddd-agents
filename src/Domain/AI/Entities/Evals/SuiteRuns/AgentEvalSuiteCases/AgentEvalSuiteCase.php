@@ -39,7 +39,10 @@ class AgentEvalSuiteCase extends Entity
     public const string VERDICT_NOT_APPLICABLE = 'NOT_APPLICABLE';
     public const string VERDICT_EXPECTED_FAIL = 'EXPECTED_FAIL';
 
-    public const array VERDICTS = [self::VERDICT_PASS, self::VERDICT_FAIL, self::VERDICT_ERROR, self::VERDICT_NOT_APPLICABLE, self::VERDICT_EXPECTED_FAIL];
+    /** @var string The run's cost limit was reached before the case started: not run, neither a pass nor a fail */
+    public const string VERDICT_NOT_RUN = 'NOT_RUN';
+
+    public const array VERDICTS = [self::VERDICT_PASS, self::VERDICT_FAIL, self::VERDICT_ERROR, self::VERDICT_NOT_APPLICABLE, self::VERDICT_EXPECTED_FAIL, self::VERDICT_NOT_RUN];
 
     /** @var int The longest findings text stored; a longer one is cut and ends with "…". */
     public const int FINDINGS_MAX_LENGTH = 1500;
@@ -80,7 +83,7 @@ class AgentEvalSuiteCase extends Entity
     /** @var int|null The conversation the case drove; null when the case kept no conversation (transient run, error before the start). */
     public ?int $aiConversationId = null;
 
-    /** @var string|null PASS, FAIL, ERROR, NOT_APPLICABLE or EXPECTED_FAIL. */
+    /** @var string|null PASS, FAIL, ERROR, NOT_APPLICABLE, EXPECTED_FAIL or NOT_RUN. */
     #[NotNull]
     #[Choice(choices: self::VERDICTS)]
     #[Length(max: 16)]
@@ -132,7 +135,8 @@ class AgentEvalSuiteCase extends Entity
     }
 
     /**
-     * Fills this case from one case row. The verdict: not applicable → NOT_APPLICABLE, passed → PASS, a case failing
+     * Fills this case from one case row. The verdict: not run for the cost limit → NOT_RUN, not applicable →
+     * NOT_APPLICABLE, passed → PASS, a case failing
      * by design → EXPECTED_FAIL, an `error` → ERROR, else FAIL. The wall seconds are the process seconds, else the
      * duration, else the conversation's wall seconds. A row without `model` / `flavor` takes the run's.
      *
@@ -190,6 +194,7 @@ class AgentEvalSuiteCase extends Entity
     {
         $caseRowValues = $caseRow->toArray();
         return match (true) {
+            $caseRow->isNotRunForBudget() => static::VERDICT_NOT_RUN,
             $caseRow->isNotApplicable() => static::VERDICT_NOT_APPLICABLE,
             ($caseRowValues['passed'] ?? false) === true => static::VERDICT_PASS,
             ($caseRowValues['expectedFail'] ?? false) === true => static::VERDICT_EXPECTED_FAIL,

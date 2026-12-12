@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Evals\SuiteRuns;
 
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
+use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCases;
@@ -34,6 +35,10 @@ use Symfony\Component\Validator\Constraints\NotNull;
  *
  * Read rights: an admin with access to all resources reads every row, every other account none
  * ({@see DBAgentEvalSuiteRun::applyReadRightsQuery()}).
+ *
+ * The cost columns (`casesNotRun`, `totalCostInUSD`, `runCosts`, added in 2.4.0) are read and written only once the
+ * table has them ({@see \DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunCostSchemaService}); before their DDL a run is
+ * stored without them and a loaded run leaves them null (0 for `casesNotRun`).
  *
  * @method static AgentEvalSuiteRunsService getService()
  * @method static DBAgentEvalSuiteRun getRepoClassInstance(string $repoType = null)
@@ -101,6 +106,21 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public int $casesFailedAsExpected = 0;
 
+    /** @var int Cases with the verdict NOT_RUN (the run's cost limit was reached before they started; neither pass nor fail). */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $casesNotRun = 0;
+
+    /**
+     * @var float|null The whole cost of the run in USD: agent, decision model, simulated owner, judge and other
+     * ({@see $runCosts}); null for a run stored before the column existed.
+     */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?float $totalCostInUSD = null;
+
+    /** @var AgentEvalRunCosts|null The run's cost split by who made the calls; null for a run stored before the column existed. */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_JSON)]
+    public ?AgentEvalRunCosts $runCosts = null;
+
     /** @var string|null The run's options as a small JSON object: models, flavors, suites, arms, and the like. */
     #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
@@ -147,7 +167,8 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
 
     /**
      * Fills this run from a finished run (see {@see forFinishedRun()}): the header cut to its column lengths, the
-     * options as JSON (none stored when empty), one case per row and the count per verdict. A row without its own
+     * options as JSON (none stored when empty), one case per row, the count per verdict and the run's whole cost
+     * ({@see AgentEvalRunCosts::fromCaseRows()}). A row without its own
      * `model` or `flavor` takes the run's (`runOptions.model` / `runOptions.flavor`).
      *
      * @param string $command
@@ -189,6 +210,9 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
             $agentEvalSuiteCases->add($agentEvalSuiteCase);
         }
         $this->agentEvalSuiteCases = $agentEvalSuiteCases;
+        $agentEvalRunCosts = AgentEvalRunCosts::fromCaseRows($caseRows);
+        $this->runCosts = $agentEvalRunCosts;
+        $this->totalCostInUSD = round($agentEvalRunCosts->getTotalCostUsd(), 6);
     }
 
     /**
@@ -204,6 +228,7 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
             AgentEvalSuiteCase::VERDICT_PASS => $this->casesPassed++,
             AgentEvalSuiteCase::VERDICT_ERROR => $this->casesErrored++,
             AgentEvalSuiteCase::VERDICT_NOT_APPLICABLE => $this->casesNotApplicable++,
+            AgentEvalSuiteCase::VERDICT_NOT_RUN => $this->casesNotRun++,
             AgentEvalSuiteCase::VERDICT_EXPECTED_FAIL => $this->casesFailedAsExpected++,
             default => $this->casesFailed++,
         };
@@ -248,10 +273,10 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
         return AgentEvalStoredRunOptions::fromStoredDocument(is_array($runOptions) ? $runOptions : []);
     }
 
-    /** The cases that counted: every case but the not-applicable ones. */
+    /** The cases that counted: every case but the not-applicable ones and the ones not run. */
     public function getCountedCases(): int
     {
-        return $this->casesTotal - $this->casesNotApplicable;
+        return $this->casesTotal - $this->casesNotApplicable - $this->casesNotRun;
     }
 
     /** One line: id, command, label, start, duration and the counts per verdict. */
@@ -266,10 +291,14 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
             'errors' => $this->casesErrored,
             'failed as expected' => $this->casesFailedAsExpected,
             'not applicable' => $this->casesNotApplicable,
+            'not run (cost limit)' => $this->casesNotRun,
         ] as $countName => $count) {
             if ($count > 0) {
                 $countParts[] = "$count $countName";
             }
+        }
+        if ($this->totalCostInUSD !== null && $this->totalCostInUSD > 0.0) {
+            $countParts[] = sprintf('total cost $%.2f', $this->totalCostInUSD);
         }
         return sprintf(
             '#%s %s%s · started %s UTC%s · %s',

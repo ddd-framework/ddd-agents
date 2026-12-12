@@ -120,6 +120,12 @@ class AgentEvalSuiteTasks extends ObjectSet
         return array_map(static fn (AgentEvalSuiteTask $agentEvalSuiteTask): string => $agentEvalSuiteTask->taskId, $this->getElements());
     }
 
+    /** How many tasks run in `$flavor` (the judged tasks of a run's cost estimate). */
+    public function countTasksOfFlavor(string $flavor): int
+    {
+        return count(array_filter($this->getElements(), static fn (AgentEvalSuiteTask $agentEvalSuiteTask): bool => $agentEvalSuiteTask->flavor === $flavor));
+    }
+
     /** The tasks that read a live scope, in their order. */
     public function buildReadingTasks(): static
     {

@@ -117,6 +117,15 @@ class AgentEvalRunSummary extends ValueObject
      */
     public ?AgentEvalHarnessCosts $harnessCosts = null;
 
+    /**
+     * @var AgentEvalRunCosts The WHOLE cost of the run, split into agent, decision model, simulated owner, judge and
+     * other ({@see AgentEvalRunCosts::fromCaseRows()}); `totalCostUsd` is the agent's part of older rows only
+     */
+    public AgentEvalRunCosts $runCosts;
+
+    /** @var int The cases not run because the run's cost limit was reached (part of `notApplicable`) */
+    public int $notRunForBudget = 0;
+
     /** @var AgentEvalCaseRows The rows of the run */
     public AgentEvalCaseRows $caseRows;
 
@@ -234,6 +243,8 @@ class AgentEvalRunSummary extends ValueObject
         $agentEvalRunSummary->performanceRollUp = AgentEvalPerformanceRollUp::fromCaseRows($agentEvalCaseRows);
         $agentEvalHarnessCosts = AgentEvalHarnessCosts::fromCaseRows($agentEvalCaseRows);
         $agentEvalRunSummary->harnessCosts = $agentEvalHarnessCosts->hasCost() ? $agentEvalHarnessCosts : null;
+        $agentEvalRunSummary->runCosts = AgentEvalRunCosts::fromCaseRows($agentEvalCaseRows);
+        $agentEvalRunSummary->notRunForBudget = $agentEvalCaseRows->countNotRunForBudget();
         return $agentEvalRunSummary;
     }
 
@@ -268,6 +279,10 @@ class AgentEvalRunSummary extends ValueObject
         ];
         if ($this->harnessCosts !== null) {
             $metrics['harnessCosts'] = $this->harnessCosts->toArray();
+        }
+        $metrics[AgentEvalRunCosts::ROW_KEY] = $this->runCosts->toArray();
+        if ($this->notRunForBudget > 0) {
+            $metrics['notRunForBudget'] = $this->notRunForBudget;
         }
         if ($this->format !== static::FORMAT_TOOLS) {
             return $metrics;

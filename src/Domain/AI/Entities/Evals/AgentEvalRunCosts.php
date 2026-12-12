@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Entities\Evals;
+
+use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
+use DDD\Domain\Base\Entities\ValueObject;
+
+/**
+ * What an evaluation run (or one of its cases) cost in USD, all of it, split by who made the calls: the agent under
+ * evaluation (its own model steps), the decision model (`AI.AGENT.DECIDE.TURN`), the simulated owner
+ * (`AI.AGENT.SIMULATE.OWNER`), the judge (`AI.AGENT.JUDGE.EVALUATION`) and everything else (summaries, compaction,
+ * activity lines, tool fees, …). {@see getTotalCostUsd()} is the run's whole cost.
+ *
+ * Measured per case by {@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService} from the bookings that write the
+ * AI usage log (ddd-ai's `AIUsageLog` rows) and stamped on the case row as `runCosts` ({@see toArray()}); a run sums its
+ * rows ({@see fromCaseRows()}). A row without the block (written before 2.4.0, a selection or recall child) counts its
+ * `costUsd` as the agent's and its `judgeCostUsd` / `driverCostUsd` as the judge's and the simulated owner's
+ * ({@see fromCaseRow()}), and counts as a case measured without the usage log.
+ *
+ * @phpstan-consistent-constructor
+ */
+class AgentEvalRunCosts extends ValueObject
+{
+    /** @var string The key of the block on a case row and in a run summary's `metrics` */
+    public const string ROW_KEY = 'runCosts';
+
+    /** @var float The agent's own model steps (its message rows) in USD */
+    public float $agentCostUsd = 0.0;
+
+    /** @var float The decision model's calls (`AI.AGENT.DECIDE.TURN`) in USD */
+    public float $decisionModelCostUsd = 0.0;
+
+    /** @var float The simulated owner's calls (`AI.AGENT.SIMULATE.OWNER`) in USD */
+    public float $simulatedOwnerCostUsd = 0.0;
+
+    /** @var float The judge's calls (`AI.AGENT.JUDGE.EVALUATION`) in USD */
+    public float $judgeCostUsd = 0.0;
+
+    /** @var float Every other booked cost of the run (summaries, compaction, activity lines, tool fees, …) in USD */
+    public float $otherCostUsd = 0.0;
+
+    /** @var int The cases whose costs are in these figures */
+    public int $measuredCases = 0;
+
+    /** @var int Of {@see $measuredCases}: the cases with a judge cost (the base of the judge's mean per case) */
+    public int $judgedCases = 0;
+
+    /**
+     * @var int Of {@see $measuredCases}: the cases measured without the AI usage log (switched off, or a row without
+     * the block): their decision-model and other costs are not known, so the total is a lower bound
+     */
+    public int $casesWithoutUsageLog = 0;
+
+    /** The run's whole cost: every part together. */
+    public function getTotalCostUsd(): float
+    {
+        return $this->agentCostUsd + $this->decisionModelCostUsd + $this->simulatedOwnerCostUsd + $this->judgeCostUsd + $this->otherCostUsd;
+    }
+
+    /** Whether every measured case was measured from the usage log (the total is complete). */
+    public function isComplete(): bool
+    {
+        return $this->casesWithoutUsageLog === 0;
+    }
+
+    /**
+     * Adds one booked amount under its usage scope: the decision model's, the simulated owner's and the judge's scope
+     * to their part, the agent's own chat scope to the agent, every other scope to "other".
+     */
+    public function addCostOfUsageScope(string $usageScope, float $costUsd): void
+    {
+        match ($usageScope) {
+            AgentAIUsageScope::AI_AGENT_DECIDE_TURN => $this->decisionModelCostUsd += $costUsd,
+            AgentAIUsageScope::AI_AGENT_SIMULATE_OWNER => $this->simulatedOwnerCostUsd += $costUsd,
+            AgentAIUsageScope::AI_AGENT_JUDGE_EVALUATION => $this->judgeCostUsd += $costUsd,
+            AgentAIUsageScope::AI_CONVERSATION_SEND_MESSAGE => $this->agentCostUsd += $costUsd,
+            default => $this->otherCostUsd += $costUsd,
+        };
+    }
+
+    /** Adds the figures of another run or case to these. */
+    public function addRunCosts(AgentEvalRunCosts $otherRunCosts): void
+    {
+        $this->agentCostUsd += $otherRunCosts->agentCostUsd;
+        $this->decisionModelCostUsd += $otherRunCosts->decisionModelCostUsd;
+        $this->simulatedOwnerCostUsd += $otherRunCosts->simulatedOwnerCostUsd;
+        $this->judgeCostUsd += $otherRunCosts->judgeCostUsd;
+        $this->otherCostUsd += $otherRunCosts->otherCostUsd;
+        $this->measuredCases += $otherRunCosts->measuredCases;
+        $this->judgedCases += $otherRunCosts->judgedCases;
+        $this->casesWithoutUsageLog += $otherRunCosts->casesWithoutUsageLog;
+    }
+
+    /**
+     * The costs of one case row: its `runCosts` block, else (a row without it) its `costUsd` as the agent's and its
+     * `judgeCostUsd` / `driverCostUsd` as the judge's and the simulated owner's, counted as measured without the usage
+     * log. A second attempt carries its first attempt's block (`firstAttempt.runCosts`), which is added: both ran.
+     */
+    public static function fromCaseRow(AgentEvalCaseRow $agentEvalCaseRow): static
+    {
+        $agentEvalRunCosts = static::fromRowFields($agentEvalCaseRow->toArray());
+        $firstAttempt = $agentEvalCaseRow->getValue('firstAttempt');
+        if (is_array($firstAttempt) && is_array($firstAttempt[static::ROW_KEY] ?? null)) {
+            $firstAttemptRunCosts = static::fromArray($firstAttempt[static::ROW_KEY]);
+            $firstAttemptRunCosts->measuredCases = 0;
+            $firstAttemptRunCosts->judgedCases = 0;
+            $agentEvalRunCosts->addRunCosts($firstAttemptRunCosts);
+        }
+        return $agentEvalRunCosts;
+    }
+
+    /**
+     * The costs of a decoded case row (see {@see fromCaseRow()}, without the first attempt).
+     *
+     * @param array<string, mixed> $rowFields
+     * @return static
+     */
+    public static function fromRowFields(array $rowFields): static
+    {
+        if (is_array($rowFields[static::ROW_KEY] ?? null)) {
+            return static::fromArray($rowFields[static::ROW_KEY]);
+        }
+        $agentEvalRunCosts = static::newInstance();
+        $agentEvalRunCosts->agentCostUsd = (float)($rowFields['costUsd'] ?? 0.0);
+        $agentEvalRunCosts->judgeCostUsd = (float)($rowFields['judgeCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->simulatedOwnerCostUsd = (float)($rowFields['driverCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->measuredCases = 1;
+        $agentEvalRunCosts->judgedCases = $agentEvalRunCosts->judgeCostUsd > 0.0 ? 1 : 0;
+        $agentEvalRunCosts->casesWithoutUsageLog = 1;
+        return $agentEvalRunCosts;
+    }
+
+    /**
+     * The sum of the costs of every row ({@see fromCaseRow()}). A row of a case the agent never ran (not run for the
+     * budget, not applicable) counts only when it carries a measured block: its preparation may have booked something.
+     */
+    public static function fromCaseRows(AgentEvalCaseRows $agentEvalCaseRows): static
+    {
+        $agentEvalRunCosts = static::newInstance();
+        foreach ($agentEvalCaseRows->getElements() as $agentEvalCaseRow) {
+            if ($agentEvalCaseRow->isNotApplicable() && !$agentEvalCaseRow->isJudgeUnavailable() && !is_array($agentEvalCaseRow->getValue(static::ROW_KEY))) {
+                continue;
+            }
+            $caseRunCosts = static::fromCaseRow($agentEvalCaseRow);
+            $agentEvalRunCosts->addRunCosts($caseRunCosts);
+        }
+        return $agentEvalRunCosts;
+    }
+
+    /**
+     * The figures of a stored block ({@see toArray()}); a missing key counts 0.
+     *
+     * @param array<string, mixed> $storedFields
+     * @return static
+     */
+    public static function fromArray(array $storedFields): static
+    {
+        $agentEvalRunCosts = static::newInstance();
+        $agentEvalRunCosts->agentCostUsd = (float)($storedFields['agentCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->decisionModelCostUsd = (float)($storedFields['decisionModelCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->simulatedOwnerCostUsd = (float)($storedFields['simulatedOwnerCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->judgeCostUsd = (float)($storedFields['judgeCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->otherCostUsd = (float)($storedFields['otherCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->measuredCases = (int)($storedFields['measuredCases'] ?? 0);
+        $agentEvalRunCosts->judgedCases = (int)($storedFields['judgedCases'] ?? 0);
+        $agentEvalRunCosts->casesWithoutUsageLog = (int)($storedFields['casesWithoutUsageLog'] ?? 0);
+        return $agentEvalRunCosts;
+    }
+
+    /**
+     * The stored block: every part, the total, the counts; six decimals.
+     *
+     * @return array<string, float|int>
+     */
+    public function toArray(): array
+    {
+        return [
+            'totalCostUsd' => round($this->getTotalCostUsd(), 6),
+            'agentCostUsd' => round($this->agentCostUsd, 6),
+            'decisionModelCostUsd' => round($this->decisionModelCostUsd, 6),
+            'simulatedOwnerCostUsd' => round($this->simulatedOwnerCostUsd, 6),
+            'judgeCostUsd' => round($this->judgeCostUsd, 6),
+            'otherCostUsd' => round($this->otherCostUsd, 6),
+            'measuredCases' => $this->measuredCases,
+            'judgedCases' => $this->judgedCases,
+            'casesWithoutUsageLog' => $this->casesWithoutUsageLog,
+        ];
+    }
+
+    /**
+     * The printed line: the TOTAL first, then the parts; a run with cases measured without the usage log says that the
+     * total is a lower bound.
+     */
+    public function buildTotalCostLine(): string
+    {
+        return sprintf(
+            'TOTAL cost of the run: $%.4f = agent $%.4f + decision model $%.4f + simulated owner $%.4f + judge $%.4f + other $%.4f%s',
+            $this->getTotalCostUsd(),
+            $this->agentCostUsd,
+            $this->decisionModelCostUsd,
+            $this->simulatedOwnerCostUsd,
+            $this->judgeCostUsd,
+            $this->otherCostUsd,
+            $this->isComplete()
+                ? ''
+                : sprintf(' (at least: %d case(s) measured without the AI usage log, their decision-model and other costs are missing)', $this->casesWithoutUsageLog)
+        );
+    }
+}

@@ -24,6 +24,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalPerformanceBudget;
 use DDD\Domain\AI\Entities\Evals\AgentEvalPlanDynamicsSummary;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunFigures;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOutcome;
+use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunSummary;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
@@ -42,6 +43,7 @@ use DDD\Domain\AI\Exceptions\Evals\AgentEvalRecordReferenceNotResolvedException;
 use DDD\Domain\AI\Services\Eval\AgentEvalCasePackagesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalJudgedRunService;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
+use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunnerService;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuitePlanService;
@@ -152,6 +154,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             ->addOption('result-file', null, InputOption::VALUE_OPTIONAL, 'Also write the result JSON to this file (what a parent process reads instead of parsing the output).');
         $this->configureBudgetOption();
         $this->configureMaxDurationOption();
+        $this->configureCostLimitOptions();
         $this->addModelTierOptions();
         $this->addEvalArmOptions();
     }
@@ -190,6 +193,12 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $output->writeln('<comment>' . $hostWideStopFileWarning . '</comment>');
         }
         $runSettings->runName = $agentEvalResultFilesService->getToolsRunName($runSettings->startedAtTimestamp, $runSettings->modelName, $runSettings->scopeTag);
+        if ($runSettings->isJudged() && !$runSettings->jsonOutput
+            && !$this->confirmJudgedRunEstimate($input, $output, $this->countPlannedCasesOfRun($runSettings, $agentEvalFixtures), $runSettings->maxCostInUSD)
+        ) {
+            $output->writeln('<comment>Not started.</comment>');
+            return Command::SUCCESS;
+        }
 
         $agentEvalCaseRows = $runSettings->runsInChildProcesses()
             ? $this->runCasesInChildProcesses($runSettings, $agentEvalFixtures, $input, $output)
@@ -202,10 +211,38 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         $savedPath = $this->writeRunFiles($runSettings, $agentEvalRunSummary);
         if ($runSettings->jsonOutput) {
             $output->writeln($agentEvalResultFilesService->encodeJsonDocument($agentEvalRunSummary->toArray(true)));
-            return $agentEvalRunSummary->hasEveryCasePassed() ? Command::SUCCESS : Command::FAILURE;
+            return $this->resolveExitCodeOfRun($agentEvalRunSummary);
         }
         $this->printRunReport($agentEvalRunSummary, $savedPath, $output);
+        return $this->resolveExitCodeOfRun($agentEvalRunSummary);
+    }
+
+    /**
+     * The exit code of a finished run: {@see EXIT_BUDGET_REACHED} when its cost limit left cases not run, else success
+     * when every case that counts passed, else failure.
+     */
+    protected function resolveExitCodeOfRun(AgentEvalRunSummary $agentEvalRunSummary): int
+    {
+        if ($agentEvalRunSummary->notRunForBudget > 0) {
+            return static::EXIT_BUDGET_REACHED;
+        }
         return $agentEvalRunSummary->hasEveryCasePassed() ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    /** The cases the run plans: every case of the run's fixtures its skill and case filters keep, times `--repeat`. */
+    protected function countPlannedCasesOfRun(AgentEvalToolsRunSettings $runSettings, AgentEvalFixtures $agentEvalFixtures): int
+    {
+        $agentEvalSuitePlanOptions = $this->buildPlanOptionsOfRun($runSettings);
+        $plannedCaseCount = 0;
+        foreach ($agentEvalFixtures->getElements() as $agentEvalFixture) {
+            if (!$this->matchesSkillFilter($runSettings, $agentEvalFixture)) {
+                continue;
+            }
+            foreach ($agentEvalFixture->getCases()->getElements() as $agentEvalCase) {
+                $plannedCaseCount += $agentEvalSuitePlanOptions->matchesCaseFilter($agentEvalCase->getId()) ? 1 : 0;
+            }
+        }
+        return $plannedCaseCount * max(1, $runSettings->repeat);
     }
 
     // ------------------------------------------------------------------ the settings and the fixtures of the run
@@ -253,6 +290,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         // without --model the vision of the agent's default model is resolved once the fixtures show a case needs it
         $runSettings->modelCanSeeImages = ($runSettings->modelName ?? '') !== '' && $this->modelCanSeeImages($runSettings->modelName);
         $runSettings->scopeTag = $this->getResultFilesService()->getScopeTagOfToolsRun($runSettings->skillFilter, $runSettings->caseFilter);
+        $runSettings->maxCostInUSD = $this->resolveMaxCostInUSD($input);
         return $runSettings;
     }
 
@@ -437,6 +475,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             ? $this->getResultFilesService()->getToolsRunDirectory($runSettings->runName)
             : null;
         $notRunCaseCount = 0;
+        $budgetReachedReason = null;
         foreach ($agentEvalFixtures->getElements() as $agentEvalFixture) {
             if (!$this->matchesSkillFilter($runSettings, $agentEvalFixture)) {
                 continue;
@@ -453,9 +492,18 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
                     $notRunCaseCount++;
                     continue;
                 }
+                $budgetReachedReason ??= $this->findBudgetReachedReason($runSettings, $agentEvalCaseRows);
+                if ($budgetReachedReason !== null) {
+                    $notRunRow = AgentEvalCaseRow::buildNotApplicableOfCase(
+                        AgentEvalToolsCaseRun::forCaseOfFixture($agentEvalCase, $agentEvalFixture, null, $this->buildRunOptionsOfCase($runSettings, true))->buildNotApplicableRowHeader($runSettings->flavor),
+                        $budgetReachedReason
+                    );
+                    $agentEvalCaseRows->add($notRunRow);
+                    continue;
+                }
                 $agentEvalToolsCaseRun = $this->prepareCaseRun($runSettings, $agentEvalFixture, $agentEvalCase, $agentEvalSuitePlanOptions, $output);
                 if ($agentEvalToolsCaseRun !== null) {
-                    $agentEvalCaseRow = $this->runCase($runSettings, $agentEvalToolsCaseRun, $output);
+                    $agentEvalCaseRow = $this->runCaseMeasuringItsCosts($runSettings, $agentEvalToolsCaseRun, $output);
                     // an infrastructure error (a model transport timeout, a deadlock) says nothing about the agent: once more
                     $infrastructureError = $this->findRetriedInfrastructureErrorOfRow($agentEvalCaseRow);
                     if ($infrastructureError !== null) {
@@ -463,7 +511,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
                         $retryCaseRun = $this->prepareCaseRun($runSettings, $agentEvalFixture, $agentEvalCase, $agentEvalSuitePlanOptions, $output);
                         if ($retryCaseRun !== null) {
                             $firstAttemptRow = $agentEvalCaseRow;
-                            $agentEvalCaseRow = $this->runCase($runSettings, $retryCaseRun, $output);
+                            $agentEvalCaseRow = $this->runCaseMeasuringItsCosts($runSettings, $retryCaseRun, $output);
                             $agentEvalCaseRow->markAsRetriedAfter($infrastructureError, $firstAttemptRow);
                         }
                     }
@@ -474,7 +522,42 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         if ($this->isStopRequested() && !$runSettings->jsonOutput) {
             $output->writeln('<comment>' . $this->describeStopRequest($notRunCaseCount) . '</comment>');
         }
+        $this->writeBudgetReachedLine($runSettings, $output, $agentEvalCaseRows);
         return $agentEvalCaseRows;
+    }
+
+    /**
+     * The reason of the cases not run when the run's measured cost reached its limit ({@see AgentEvalRunCostsService});
+     * null below the limit or without one. The reason's detail is the budget line of the moment it was reached.
+     */
+    protected function findBudgetReachedReason(AgentEvalToolsRunSettings $runSettings, AgentEvalCaseRows $agentEvalCaseRows): ?AgentEvalNotApplicableReason
+    {
+        $agentEvalRunCostsService = $this->getRunCostsService();
+        $agentEvalRunCosts = AgentEvalRunCosts::fromCaseRows($agentEvalCaseRows);
+        if ($runSettings->maxCostInUSD === null || !$agentEvalRunCostsService->isBudgetReached($agentEvalRunCosts, $runSettings->maxCostInUSD)) {
+            return null;
+        }
+        return AgentEvalNotApplicableReason::buildBudgetReachedReason(sprintf(
+            'budget of %.2f USD reached (measured $%.4f)',
+            $runSettings->maxCostInUSD,
+            $agentEvalRunCosts->getTotalCostUsd()
+        ));
+    }
+
+    /** The line of a run stopped by its cost limit: after how many of its cases, and that the rest was not run. */
+    protected function writeBudgetReachedLine(AgentEvalToolsRunSettings $runSettings, OutputInterface $output, AgentEvalCaseRows $agentEvalCaseRows): void
+    {
+        $notRunCaseCount = $agentEvalCaseRows->countNotRunForBudget();
+        if ($notRunCaseCount === 0 || $runSettings->maxCostInUSD === null) {
+            return;
+        }
+        $budgetReachedLine = $this->getRunCostsService()->buildBudgetReachedLine(
+            $runSettings->maxCostInUSD,
+            AgentEvalRunCosts::fromCaseRows($agentEvalCaseRows),
+            $agentEvalCaseRows->count() - $notRunCaseCount,
+            $agentEvalCaseRows->count()
+        );
+        $this->getErrorOutput($output)->writeln('<comment>' . ucfirst($budgetReachedLine) . '</comment>');
     }
 
     /**
@@ -502,6 +585,29 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         }
         $everyWriteToolBlocked = $this->getSuitePlanService()->resolveAccessOfCase($agentEvalCase, $agentEvalFixture->getName()) === AgentEvalSuiteTask::ACCESS_READ;
         return AgentEvalToolsCaseRun::forCaseOfFixture($agentEvalCase, $agentEvalFixture, $scopeId, $this->buildRunOptionsOfCase($runSettings, $everyWriteToolBlocked));
+    }
+
+    /**
+     * The row of one case ({@see runCase()}) with what it cost, all of it (`runCosts`,
+     * {@see AgentEvalRunCostsService::finishMeasuringCaseCosts()}): the agent, the decision model, the simulated owner,
+     * the judge and the rest.
+     */
+    protected function runCaseMeasuringItsCosts(AgentEvalToolsRunSettings $runSettings, AgentEvalToolsCaseRun $agentEvalToolsCaseRun, OutputInterface $output): AgentEvalCaseRow
+    {
+        $agentEvalRunCostsService = $this->getRunCostsService();
+        $caseBookedCosts = $agentEvalRunCostsService->startMeasuringCaseCosts();
+        try {
+            $agentEvalCaseRow = $this->runCase($runSettings, $agentEvalToolsCaseRun, $output);
+        } catch (Throwable $throwable) {
+            $agentEvalRunCostsService->stopMeasuringCaseCosts($caseBookedCosts);
+            throw $throwable;
+        }
+        $agentEvalRunCosts = $agentEvalRunCostsService->finishMeasuringCaseCosts($caseBookedCosts, $agentEvalCaseRow);
+        // a case the agent never ran carries a block only when its preparation booked something
+        if (!$agentEvalCaseRow->isNotApplicable() || $agentEvalCaseRow->isJudgeUnavailable() || $agentEvalRunCosts->getTotalCostUsd() > 0.0) {
+            $agentEvalRunCostsService->stampRunCostsOnRow($agentEvalCaseRow, $agentEvalRunCosts);
+        }
+        return $agentEvalCaseRow;
     }
 
     /**
@@ -1052,11 +1158,34 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
                     $output->writeln($this->buildFinishedChildLine($finishedTask, $agentEvalCaseRow));
                 }
             }
+            $this->applyCostLimitToQueuedTasks($runSettings, $queuedTasks, $agentEvalCaseRows);
             if ($queuedTasks->count() > 0 || $runningCases->count() > 0) {
                 usleep(static::CHILD_POLL_MICROSECONDS);
             }
         }
+        $this->writeBudgetReachedLine($runSettings, $output, $agentEvalCaseRows);
         return $agentEvalCaseRows;
+    }
+
+    /**
+     * Between cases: once the run's measured cost reached its limit, every queued task becomes a row "not run" (no
+     * process starts for it); the running cases finish.
+     */
+    protected function applyCostLimitToQueuedTasks(AgentEvalToolsRunSettings $runSettings, AgentEvalSuiteTasks $queuedTasks, AgentEvalCaseRows $agentEvalCaseRows): void
+    {
+        if ($queuedTasks->count() === 0) {
+            return;
+        }
+        $budgetReachedReason = $this->findBudgetReachedReason($runSettings, $agentEvalCaseRows);
+        if ($budgetReachedReason === null) {
+            return;
+        }
+        foreach ($queuedTasks->getElements() as $queuedTask) {
+            $notRunRow = AgentEvalCaseRow::buildNotApplicable([], $budgetReachedReason);
+            $notRunRow->stampTask($queuedTask, 0.0);
+            $agentEvalCaseRows->add($notRunRow);
+        }
+        $queuedTasks->clear();
     }
 
     /**
@@ -1403,8 +1532,11 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $agentEvalRunSummary->passed,
             $agentEvalRunSummary->total,
             $passRate,
-            ($agentEvalRunSummary->notApplicable > $agentEvalRunSummary->judgeUnavailable
-                ? $this->buildNotApplicableNote($agentEvalRunSummary->notApplicable - $agentEvalRunSummary->judgeUnavailable)
+            ($agentEvalRunSummary->notApplicable > $agentEvalRunSummary->judgeUnavailable + $agentEvalRunSummary->notRunForBudget
+                ? $this->buildNotApplicableNote($agentEvalRunSummary->notApplicable - $agentEvalRunSummary->judgeUnavailable - $agentEvalRunSummary->notRunForBudget)
+                : '')
+            . ($agentEvalRunSummary->notRunForBudget > 0
+                ? sprintf(' · <comment>%d case(s) not run: cost limit reached</comment>', $agentEvalRunSummary->notRunForBudget)
                 : '')
             . ($agentEvalRunSummary->writeCasesNotAllowedHere > 0
                 ? sprintf(' · <comment>%d write case(s) SKIPPED: write cases not allowed here</comment>', $agentEvalRunSummary->writeCasesNotAllowedHere)
@@ -1413,8 +1545,9 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
                 ? sprintf(' · <error>%d case(s) J/NA: judge unavailable (answered without text twice), not judged — the run does not pass</error>', $agentEvalRunSummary->judgeUnavailable)
                 : '')
         ));
+        $output->writeln('<info>' . OutputFormatter::escape($agentEvalRunSummary->runCosts->buildTotalCostLine()) . '</info>');
         $output->writeln(sprintf(
-            'Model cost: <info>$%.4f</info> total · <info>$%.4f</info>/case · %s/pass · %d tok  <fg=gray>(%s — excl. judge/driver)</>',
+            'Agent model cost (part of the total): <info>$%.4f</info> · <info>$%.4f</info>/case · %s/pass · %d tok  <fg=gray>(%s — the agent only)</>',
             $agentEvalRunSummary->totalCostUsd,
             $agentEvalRunSummary->avgCostPerCaseUsd,
             $agentEvalRunSummary->costPerPassUsd !== null ? sprintf('$%.4f', $agentEvalRunSummary->costPerPassUsd) : 'n/a',
@@ -1423,7 +1556,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         ));
         if ($agentEvalRunSummary->harnessCosts !== null) {
             $output->writeln(sprintf(
-                'Judge and driver cost: <info>$%.4f</info> total · judge <info>$%.4f</info> · driver <info>$%.4f</info>',
+                'Judge and driver cost (harness count, part of the total): <info>$%.4f</info> · judge <info>$%.4f</info> · driver <info>$%.4f</info>',
                 $agentEvalRunSummary->harnessCosts->getTotalCostUsd(),
                 $agentEvalRunSummary->harnessCosts->judgeCostUsd,
                 $agentEvalRunSummary->harnessCosts->driverCostUsd

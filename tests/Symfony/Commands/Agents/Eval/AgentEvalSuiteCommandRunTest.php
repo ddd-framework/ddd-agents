@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Symfony\Commands\Agents\Eval;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunsService;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Symfony\Commands\Agents\AgentEvalConsoleCommand;
 use DDD\Tests\Agents\Domain\AI\Services\Eval\AgentEvalResultFilesTestCase;
 use DDD\Tests\Agents\Domain\AI\Services\Eval\AgentEvalSuiteRunsServiceWithoutDatabaseDouble;
 use ReflectionProperty;
@@ -135,6 +136,26 @@ class AgentEvalSuiteCommandRunTest extends AgentEvalResultFilesTestCase
         self::assertTrue($suiteRecord['stopped']);
         self::assertSame(['correctness' => 'FAILED', 'performance' => 'NOT_COMPARED'], $suiteRecord['verdict']);
         self::assertSame([], $suiteRecord['runs']);
+    }
+
+    public function testARunThatReachesItsCostLimitRecordsTheQueuedCasesAsNotRunAndExitsWithItsOwnCode(): void
+    {
+        $commandTester = $this->runSuite(['--label' => 'budget', '--case' => 'catalog.pass,catalog.fail', '--max-cost' => '0.0001']);
+        $standardOutput = $commandTester->getDisplay();
+
+        self::assertSame(AgentEvalConsoleCommand::EXIT_BUDGET_REACHED, $commandTester->getStatusCode());
+        self::assertStringContainsString('Budget of 0.0001 USD reached after 1 of 2 cases (measured $0.0021); remaining cases not run', $standardOutput);
+        self::assertStringContainsString('default · call: 1/1 passed (100.0 %) · 1 not run: cost limit reached (not counted)', $standardOutput);
+        self::assertStringContainsString('TOTAL cost of the suite run: $', $standardOutput);
+        $summary = $this->readJsonFile($this->findSuiteDirectory('budget') . '/default-call/_summary.json');
+        self::assertSame(['catalog.pass', 'catalog.fail'], array_column($summary['cases'], 'case'));
+        self::assertSame('budgetReached', $summary['cases'][1]['notApplicableReason']);
+        self::assertSame([1, 1, 1], [$summary['total'], $summary['passed'], $summary['notApplicable']], 'the case not run is no failure');
+        $storedRun = $this->suiteRunsServiceDouble->insertedAgentEvalSuiteRun;
+        self::assertNotNull($storedRun);
+        self::assertSame([2, 1, 1, 0], [$storedRun->casesTotal, $storedRun->casesPassed, $storedRun->casesNotRun, $storedRun->casesFailed]);
+        self::assertNotNull($storedRun->totalCostInUSD);
+        self::assertGreaterThan(0.0, $storedRun->totalCostInUSD);
     }
 
     public function testNoMatchingCaseIsInvalidAndADryRunPrintsThePlanAsJsonAndWritesNothing(): void

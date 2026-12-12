@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
+use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
 use DDD\Infrastructure\Services\DDDService;
 
 /**
@@ -21,7 +22,7 @@ class AgentEvalResultFilesServiceConfigurationTest extends AgentEvalResultFilesT
     {
         $evalSuiteConfiguration = require self::PACKAGE_CONFIG_FILE;
 
-        self::assertSame(['resultsDirectory' => AgentEvalResultFilesService::DEFAULT_RESULTS_DIRECTORY, 'resourceGroupByFixture' => [], 'exclusiveFixtures' => [], 'suites' => [], 'fixturePaths' => [], 'judgeModelName' => null, 'driverModelName' => null, 'allowWriteCases' => null], $evalSuiteConfiguration);
+        self::assertSame(['resultsDirectory' => AgentEvalResultFilesService::DEFAULT_RESULTS_DIRECTORY, 'resourceGroupByFixture' => [], 'exclusiveFixtures' => [], 'suites' => [], 'fixturePaths' => [], 'judgeModelName' => null, 'driverModelName' => null, 'allowWriteCases' => null, 'maxCostInUSD' => AgentEvalRunCostsService::DEFAULT_MAX_COST_IN_USD, 'confirmCostEstimate' => true], $evalSuiteConfiguration);
     }
 
     public function testARelativeFolderIsBelowTheKernelProjectDirectory(): void

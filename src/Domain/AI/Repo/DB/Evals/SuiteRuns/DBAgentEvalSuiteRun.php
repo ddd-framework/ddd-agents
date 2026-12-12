@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Repo\DB\Evals\SuiteRuns;
 
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
+use DDD\Domain\AI\Repo\DB\Connections\AgentConnectionAddedColumnsRepoTrait;
+use DDD\Domain\AI\Services\Connections\AgentConnectionAddedColumnsSchemaService;
+use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunCostSchemaService;
 use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntity;
@@ -23,8 +26,21 @@ use DDD\Infrastructure\Services\AuthService;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAgentEvalSuiteRun extends DBEntity
 {
+    /**
+     * Before the host ran the DDL of the cost columns (`casesNotRun`, `totalCostInUSD`, `runCosts`) reads select only
+     * the columns the table has and the three stay unset, writes leave them out ({@see AgentEvalSuiteRunCostSchemaService}).
+     */
+    use AgentConnectionAddedColumnsRepoTrait;
+
     public const string BASE_ENTITY_CLASS = AgentEvalSuiteRun::class;
     public const string BASE_ORM_MODEL = DBAgentEvalSuiteRunModel::class;
+
+    public static function getAddedColumnsSchemaService(): AgentConnectionAddedColumnsSchemaService
+    {
+        /** @var AgentEvalSuiteRunCostSchemaService $agentEvalSuiteRunCostSchemaService */
+        $agentEvalSuiteRunCostSchemaService = DDDService::instance()->getService(AgentEvalSuiteRunCostSchemaService::class);
+        return $agentEvalSuiteRunCostSchemaService;
+    }
 
     /**
      * Evaluation rows are visible to a reader of every evaluation row only ({@see isAuthenticatedAccountReaderOfEveryRow()}):
