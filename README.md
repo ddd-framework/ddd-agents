@@ -133,6 +133,31 @@ section 5.
 - **Renames** ship as data: `renames.json` at the package root. After an update run `vendor/bin/ddd-renames` (dry run),
   then `vendor/bin/ddd-renames --apply` (needs `mgamadeus/ddd` 3.45.0 or newer for the bin).
 
+## Anchored spaces: a shared admin space and personal spaces
+
+For a host without an entity of its own to anchor agent spaces on, the package ships one standard (opt-in per kind, off
+by default, `config/app/AI/agentSpaceAnchors.php`): ONE shared space of an audience (default key `INTERNAL_ADMINS`,
+members by the hook `AgentSpaceAnchorsService::isAccountMemberOfSharedAudience()`) and one personal space per account.
+The anchors live in the table `AgentSpaceAnchors` (`app:entity:show-sql AgentSpaceAnchor`); its record columns are
+reserved for record spaces of a later release.
+
+- Members read the conversations of the shared space; a personal space is its owner's alone; update and delete of a
+  conversation stay the owner's in every kind.
+- `AgentConversationAgentSpacesTrait`: `GET …/agentSpaces` (grouped, `search` / `top` / `skip`, the default key,
+  `isAvailable`) and `POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=` (shared → own personal; personal →
+  shared only confirmed; 409 while work of the conversation runs). A start names its space with `agentSpaceKey`
+  (`AIConversationStartInAgentSpacePostRequestDto`); the conversations list filters by `agentSpaceId` /
+  `agentSpaceKind` and counts per space (`includeCountsByAgentSpace`).
+- Every turn, tool body and schedule firing re-checks the space with its owner at execution; a revoked membership or a
+  kind switched off refuses the work, never moves it to account level. Memories and recall never carry a personal
+  conversation's content into a shared one.
+- Switched on without the table, a start without a key runs at account level; a named key answers
+  `403 feature_not_available`.
+- Commands: `app:agent:space-anchors:ensure` (`--accountId`), `app:agent:space-anchors:list`.
+
+Details: skill `ddd-module-agents-specialist` › references/agent-space-anchors.md; the web side (`useAgentSpaces`,
+`AgentSpaceChip`): web README.
+
 ## Voice: the owner talks to the agent
 
 Optional and off by default (`AI.agentVoice.enabled`, `config/app/AI/agentVoice.php`). The owner talks to the agent in

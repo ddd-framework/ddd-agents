@@ -57,6 +57,7 @@ const client = createAgentsHttpConversationClient({ baseUrl, hasSelectableModels
 | `icon`, `isCompact`, `className`, `triggerClassName` | the trigger's icon (default `model`), the icon alone for a narrow bar |
 | `renderTooltip` | the host's tooltip around the trigger (label "Model: …"); default the native `title` |
 | `listSide` | `below` (default, a window bar) or `above` (the composer's bottom row, the placement standard) |
+| `isShownWithSingleModel` | show the picker with one selectable model too; default false: one model is no choice, nothing is drawn below two models |
 | `formatPrice` | `(priceInUsd, locale) => string` for the list prices; default `formatAgentModelListPrice` (`Intl.NumberFormat`, the owner's locale, currency USD — the entries carry US dollars); a host that shows another currency converts here |
 
 Data: the list is `getSelectableModels` (`AgentSelectableModelsTrait`, `GET …/selectable-models`); a change of a shown
@@ -123,6 +124,32 @@ Roles `--agents-space-chip-fill` / `--agents-space-chip-fill-hover` (default `--
 request (e.g. a query parameter of its start route) and to its switch of a running conversation. Text keys: "Space:
 %space%", "Space of the new conversation", "Space of this conversation", "The agent works in this space for the whole
 conversation." (`usedIn` `src/chat/parts/AgentSpaceChip.tsx`).
+
+Groups and search: an `AgentSpaceChoice` with `groupLabel` stands under that heading (groups in the order of their first
+space, `groupAgentSpaceChoices()`, type `AgentSpaceChoiceGroup`); `isSearchable` puts a search field atop the list
+(absent: from `AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT` spaces on, or with `onSearchTextChange`). Without
+`onSearchTextChange` the chip filters by name and line itself (`filterAgentSpaceChoices()`); with it the server searches
+and the chip shows `spaces` as they come. Test ids `-search`, `-group`, `-empty`; texts "Search spaces", "No space
+matches.".
+
+The package's anchored spaces (backend `AgentConversationAgentSpacesTrait`, `ddd-module-agents-specialist` ›
+agent-space-anchors.md) feed the chip through `useAgentSpaces()` (`UseAgentSpacesOptions`: `client`, `top`,
+`renderIcon`; `UseAgentSpacesResult`: `page`, `spaces`, `defaultSpaceKey`, `isAvailable`, `isLoading`, `hasFailed`,
+`search`, `reload`, `moveConversation`). It reads the client's `listAgentSpaces` (contract `ListedAgentSpacesPage` of
+`ListedAgentSpace`, `AgentSpaceKind`, query `AgentSpacesQuery`) and moves with `moveConversationToAgentSpace`
+(`ConversationAgentSpaceMove`; a personal → shared move needs `confirmSharing`, ask the owner first). The HTTP binding
+offers both with `hasAgentSpacesRoutes: true` (wire `WireAgentSpacesResponse`, `WireAgentSpaceChoice`,
+`WireConversationAgentSpaceMoveResponse`, mapper `mapWireAgentSpaceChoice`). `mapListedAgentSpacesToChoices()` maps a
+page for the chip and leaves the reserved record spaces out; `renderListedAgentSpaceIcon()` draws the space's package
+icon (else `business` shared, `user` personal).
+
+```tsx
+const agentSpaces = useAgentSpaces();
+{agentSpaces.isAvailable ? (
+  <AgentSpaceChip spaces={agentSpaces.spaces} chosenSpaceKey={spaceKey ?? agentSpaces.defaultSpaceKey}
+    onChoose={choose} onSearchTextChange={agentSpaces.search} ofConversation={conversationId !== null} />
+) : null}
+```
 
 ## Context fill — `useLatestContextFill`, `AgentContextFillRing`, `AgentChatContextDialog`, `AgentContextDialog`
 

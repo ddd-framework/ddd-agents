@@ -939,7 +939,8 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 | Part | Exports | Data |
 |---|---|---|
 | Model picker | `AgentModelPicker` (`listSide`: `above` in the composer) | `getSelectableModels`, `changeConversationModel` (`hasModelChangeRoute`); full `displayName`s; list prices and the factor against the default from the application's entry fields |
-| Space chip | `AgentSpaceChip` (`AgentSpaceChipProps`, `AgentSpaceChoice`, `AgentSpaceChipListSide`, `isIconOnly`, `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`), `AgentSpaceSwitchNote` (`AgentSpaceSwitchNoteProps`) | the host's spaces (`key`, `label`, `description`, `icon`), the chosen key, `onChoose`, `ofConversation`, `hint`; the host's note after a switch |
+| Space chip | `AgentSpaceChip` (`AgentSpaceChipProps`, `AgentSpaceChoice`, `AgentSpaceChipListSide`, `isIconOnly`, `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`, `isSearchable`, `onSearchTextChange`, `AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT`, `groupAgentSpaceChoices`, `AgentSpaceChoiceGroup`, `filterAgentSpaceChoices`), `AgentSpaceSwitchNote` (`AgentSpaceSwitchNoteProps`) | the host's spaces (`key`, `label`, `description`, `icon`, `groupLabel`), the chosen key, `onChoose`, `ofConversation`, `hint`; the host's note after a switch |
+| Anchored spaces | `useAgentSpaces` (`UseAgentSpacesOptions`, `UseAgentSpacesResult`), `mapListedAgentSpacesToChoices`, `renderListedAgentSpaceIcon` | the package's shared and personal spaces through `listAgentSpaces` / `moveConversationToAgentSpace` (HTTP: `hasAgentSpacesRoutes`) |
 | Context fill | `useLatestContextFill`, `AgentContextFillRing`; `AgentChatContextDialog`, `AgentChatContextPanel` (the chat's look, no admin UI); `AgentContextDialog`, `AgentContextPanels` in `/admin` | `getMessageContextComposition` (DEBUG read; its `breakdown` feeds the chat's dialog), or any `AgentContextReads` as `api` |
 | Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneTabIdsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs` (`extraTabs`, `labels`), `AgentSidePaneBody` (`renderTab`, `canSeeAdminSettings`, `adminSettings`) | the conversation's trace loader; `renderContext` for the breakdown (`AgentChatContextPanel`) |
 | Admin settings (the side pane's `admin` tab) | `AgentAdminSettingsPane` (`models`, `hiddenSettings`, `extraSections`, `decisionLayer`, `refreshKey`); the store `useAgentAdminSettings`, `getAgentAdminSettings`, `updateAgentAdminSettings`, `resetAgentAdminSettings`, `normalizeAgentAdminSettings`, `agentAdminDriveOverridesOf`, `countAgentAdminActiveOverrides`, `DEFAULT_AGENT_ADMIN_SETTINGS`, `AGENT_ADMIN_SETTING_CHOICES`, `AGENT_ADMIN_SETTINGS_STORAGE_KEY` | localStorage of the browser; `getConversationMetadata` (decision layer), `getSelectableModels` or the host's `models` |
@@ -1022,7 +1023,18 @@ shows the icon only while the row around it is narrower than `iconOnlyBelowRowWi
 note `agent-space-switch-note` (its region `agent-space-switch-note-region`). A chip without a list (no `onChoose`, one
 space) carries the tooltip "The agent works in this space for the whole conversation." (icon only: "Space: …"). Roles: `--agents-space-chip-fill`, `--agents-space-chip-fill-hover` (default
 `--agents-bg-var`, `--agents-bg-hover-primary`). Texts: "Space: %space%", "Space of the new conversation", "Space of
-this conversation", "The agent works in this space for the whole conversation." (`i18n-keys.json`).
+this conversation", "The agent works in this space for the whole conversation.", "Search spaces", "No space matches."
+(`i18n-keys.json`).
+
+With the package's anchored spaces (the backend's shared space and personal spaces) the chip reads them through
+`useAgentSpaces()`: the client's optional `listAgentSpaces(query)` (`AgentSpacesQuery` → `ListedAgentSpacesPage` of
+`ListedAgentSpace`, kind `AgentSpaceKind` — `RECORD` is reserved and never offered) and
+`moveConversationToAgentSpace(conversationId, key, { confirmSharing })` (`ConversationAgentSpaceMove`). The HTTP
+binding offers both with `hasAgentSpacesRoutes: true` (wire `WireAgentSpacesResponse`, `WireAgentSpaceChoice`,
+`WireConversationAgentSpaceMoveResponse`, `mapWireAgentSpaceChoice`); the in-memory client with `agentSpaces`. Show the
+chip only while `isAvailable`; groups ("Shared", "Personal") come as `groupLabel`, the search goes to the server
+(`onSearchTextChange={agentSpaces.search}`); a personal → shared move asks the owner first (`confirmSharing`).
+`AgentModelPicker` draws nothing below two selectable models unless `isShownWithSingleModel`.
 
 ## The agent's admin views (`/admin`)
 

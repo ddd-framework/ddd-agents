@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+- feat: anchored agent spaces — ONE shared space of an audience (e.g. the internal admins) and one personal space per
+  account, opt-in per kind (`config/app/AI/agentSpaceAnchors.php`, both off). New table `AgentSpaceAnchors`
+  (`AgentSpaceAnchor`, shipped `DBAgentSpaceAnchorModel`; record columns `recordKind` / `recordId` reserved for record
+  spaces of a later release). `AgentSpaceAnchorsService` (host hooks: `isAccountMemberOfSharedAudience()` — default the
+  readers of every row —, `isAccountAllowedToUsePersonalSpace()`, `findDefaultAgentSpaceKeyOfAccount()`, the builders
+  and adopters of new spaces), `AgentSpaceKey` (`shared:<key>`, `personal`; `record:<kind>:<id>` reserved).
+- feat: rights — members of the shared audience read the shared space and its conversations and messages
+  (`AgentAccountRightsService::applyConversationReadRights()`); update and delete of a conversation, its messages and a
+  space stay the owner's (`applyUpdateRightsQuery()` of `DBAIConversation`, `DBAIConversationMessage`, `DBAgentSpace`).
+  `AgentSpacesService::requireAgentSpaceUsableByAccount()` decides an anchored space by its anchor first: another
+  account's personal space is refused also to a reader of every row.
+- feat: `AgentConversationAgentSpacesTrait` — `GET …/agentSpaces` (grouped, searchable, paged; `isAvailable`, the default
+  key) and `POST …/{id}/moveToAgentSpace` (`AgentSpaceMovesService`: own root conversation only; personal → shared only
+  with `confirmSharing`; 409 while a turn runs or is owed, a sub-agent runs, waking background work waits or a step
+  waits for a click — re-checked under the move's own run claim). Start in a space by key:
+  `AIConversationStartInAgentSpacePostRequestDto` + `findAnchoredAgentSpaceOfStartRequest()`. History filter on the
+  conversations list: `agentSpaceId`, `agentSpaceKind`, reserved `recordKind`, `includeCountsByAgentSpace`
+  (`countsByAgentSpace`); each row's space via `expand=agentSpace(expand=agentSpaceChoice)`.
+- feat: work-time checks with the stored space and the owner, fresh at execution — the drive of an existing
+  conversation (403), every turn start, every tool body (inline, background worker, evaluation, stored step; also
+  refused after a move: the call was admitted for the old space) and every schedule firing (skip reason
+  `AGENT_SPACE_NOT_USABLE`, occurrence refunded). Nothing changes while no kind is on and the table is missing.
+- feat: data flow — in a shared space only that space's memories enter the conversation (also the memory tools);
+  recall and connections treat a personal conversation as read by its owner alone.
+- feat: commands `app:agent:space-anchors:ensure` (`--accountId`) and `app:agent:space-anchors:list` (`--format=json`).
+- feat(web): `listAgentSpaces` / `moveConversationToAgentSpace` on the conversation client (HTTP option
+  `hasAgentSpacesRoutes`, in-memory `agentSpaces`), contract `ListedAgentSpace`, `ListedAgentSpacesPage`,
+  `AgentSpaceKind`, `AgentSpacesQuery`, `ConversationAgentSpaceMove`; hook `useAgentSpaces` and
+  `mapListedAgentSpacesToChoices` / `renderListedAgentSpaceIcon` in `./chat`. `AgentSpaceChip` groups by `groupLabel`
+  and gets a search field (`isSearchable`, `onSearchTextChange`, `AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT`); two text
+  keys ("Search spaces", "No space matches.").
+- feat(web)!: `AgentModelPicker` draws nothing with a single selectable model (one model is no choice); the new prop
+  `isShownWithSingleModel` shows it anyway. A host that wants the single-model picker passes `isShownWithSingleModel`.
+- Host steps (all optional): to use the anchored spaces, create the table `AgentSpaceAnchors` from the schema diff,
+  switch the kinds on in the application's `config/app/AI/agentSpaceAnchors.php`, override
+  `isAccountMemberOfSharedAudience()` when the audience is not "readers of every row", mount
+  `AgentConversationAgentSpacesTrait` on the chat controller, start with `agentSpaceKey`, set `hasAgentSpacesRoutes`
+  and mount `AgentSpaceChip` with `useAgentSpaces()`; run `app:agent:space-anchors:ensure` once. A host that overrides
+  `applyNonAdminAccountCondition()` with joins adds the shared spaces in `applyConversationReadRights()`. Re-run the
+  text export for the two new keys.
 ## 2.7.0
 
 - **feat: AI images for the agent** (skill `Agent.ImageGeneration`, package `agent.imageGeneration`,

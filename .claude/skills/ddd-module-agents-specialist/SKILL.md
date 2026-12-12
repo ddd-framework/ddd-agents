@@ -188,6 +188,7 @@ closes it).
 | Adapt a package command by its override points; register the cron list | [host-duties.md](references/host-duties.md), `templates/crons.sh` |
 | Let an owner change the model of an existing conversation (its next turns): `AgentConversationModelChangeTrait` (`POST …/{id}/model`, access hook `throwForbiddenUnlessConversationModelChangeAllowed()` refuses by default) and the web picker | `ddd-module-agents-widgets-specialist` › chat-window-parts.md |
 | Model "what the agent works for": spaces, account level, starting a conversation for a space, tools that name a space | [agent-space.md](references/agent-space.md) |
+| A shared admin space and personal spaces without an entity of the host (`AI.agentSpaceAnchors`): who reads which conversation, start by key, switch a conversation (`moveToAgentSpace`), the space list for the chip, the history filter by space, revocation and the data flow between kinds | [agent-space-anchors.md](references/agent-space-anchors.md) |
 | Mount the admin screens: control panel, runtime settings, inspect and drive, quality, schedules, skill catalog and its load sources, connections; the `./admin` web entry; an admin route answers 403; a runtime setting has no effect; the reconnect deep link; the Slack bot's channels, linked accounts and log screens ("Manage channels", `AgentConnectionSlackDetail`); the read-only transcripts of the inspection and of a Slack conversation, their live view and the realtime grant a host provides | [admin-views.md](references/admin-views.md) |
 | Look up one export of `@mgamadeus/ddd-agents/admin` (screen, component, hook, API factory, helper, constant, wire type) by admin area | [admin-exports.md](references/admin-exports.md) |
 | Missing agent tables, wrong table names, a table prefix, a renamed persisted class | [tables-and-persisted-names.md](references/tables-and-persisted-names.md) |
@@ -248,6 +249,8 @@ with the same name.
 | `app:agent:cache-diff` | per model call: where the request first differs from the previous one, the cache credit, the cause | no | no |
 | `app:agent:activity-lines` | replays the tool calls of a conversation through the activity narrator and prints the lines per model | no | no (makes model calls) |
 | `app:agent:tool-response-stats` | ranks tools by stored result size; the largest results of one tool; one call's payload | no | no |
+| `app:agent:space-anchors:ensure` | creates the shared space and, with `--accountId`, that account's personal space when missing | no | no |
+| `app:agent:space-anchors:list` | lists the anchored spaces (`--format=json`) | no | no |
 | `app:agent:skill-token-map` | the per-turn token size of every agent skill, by package and tool, on the wire schema | no | no (no database) |
 | `app:agent:context-eviction-sim` | simulates the per-tool eviction pass (`unloadGranularity = tool`) over scripted scenarios; not the skill-granular default | no | no (no database, no model call) |
 | `app:agent:run-report` | the per-run report of stored conversations: judge verdict and findings from the evaluation logs (`--log-dir`), wall and agent seconds, model and tool calls, the time split with the parallel gain, the slowest tools, the variants timeline, the plan size, the suite total | no | no |

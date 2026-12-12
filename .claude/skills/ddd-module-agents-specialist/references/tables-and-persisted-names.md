@@ -7,12 +7,13 @@ leave the process.
 
 ## The database entities
 
-Forty entities of the package have a database repository; every other entity is a value object, a config file or
+Forty-five entities of the package have a database repository; every other entity is a value object, a config file or
 an Argus load.
 
 | Entity (set) | What a row is | Skill that explains it |
 |---|---|---|
 | `DDD\Domain\AI\Entities\AgentSpaces\AgentSpace` (`AgentSpaces`) | what the agent works for | this skill, [agent-space.md](agent-space.md) |
+| `DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor` (`AgentSpaceAnchors`) | the anchor of a shared or personal space (opt-in; missing table = feature unavailable) | this skill, [agent-space-anchors.md](agent-space-anchors.md) |
 | `AIConversation` (`AIConversations`) | one conversation, its run state and working state; `deletedAt` (nullable, no index) = deleted by the owner | `ddd-module-agents-loop-specialist` |
 | `AIConversationMessage` (`AIConversationMessages`) | one message, tool call, tool result or signal | `ddd-module-agents-loop-specialist` |
 | `AIConversationMessageEmbedding` (`AIConversationMessageEmbeddings`) | the vector of one message (VECTOR column) | `ddd-module-agents-context-specialist` |
