@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- fix(security): the write routes of a conversation checked only the read rights. Since 2.8.0 a member of a shared
+  space reads the conversations of colleagues in that space, and with that could also write into them: post a
+  message, inject a signal, retry, stop a turn or a background job, rename, delete, change the model, answer a client
+  tool request or a step confirmation, and continue the conversation in a voice call. Every one of these paths now
+  resolves the conversation under the write rights (the owner rule) before any model call or side effect, and answers
+  404 to a caller who may only read it (`AIConversationsService::findWritableByCustomer()`,
+  `findUnderUpdateRights()`, the hook `findWritableConversation()` of the chat traits; the customer branch of
+  `findConversationToDrive()`). Exposed: only installations with the shared kind of anchored spaces switched on
+  (2.8.0), and only to members of its audience; conversations outside a shared space were never affected. Hosts need
+  no action beyond the update; a host that overrode `findConversationOfInjectedSignal()` keeps its own rule and should
+  check that it is no wider than the owner.
 - fix: `app:agent:check-installation` (`missingTables`) requires the table `AgentSpaceAnchors` only while a kind of
   `config/app/AI/agentSpaceAnchors.php` is switched on (`AgentFeatureTableConditionProviderService`): with every kind
   off a missing table is not named (it was BLOCKING), with a kind on it stays BLOCKING.

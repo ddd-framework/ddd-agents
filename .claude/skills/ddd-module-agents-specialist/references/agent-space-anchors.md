@@ -35,6 +35,13 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   space the account is a member of. Update and delete stay the owner rule in every kind. A host whose
   `applyNonAdminAccountCondition()` joins tables gets the owner rule alone (fail closed) and adds the shared spaces in
   an override of `applyConversationReadRights()`.
+- **Write routes and drives**: every path that writes into a conversation on a caller's behalf resolves it under the
+  write rights — `AIConversationsService::findWritableByCustomer()` (404 like a missing conversation),
+  `AIConversationsService::findUnderUpdateRights()` / `DBAIConversation::findUnderUpdateRights()` (null) — before any
+  model call or side effect: the chat traits' hook `findWritableConversation()` (post, inject signal, retry, stop,
+  rename, delete, model change, background job stop, client tool answer, step execute / discard, move), the voice call
+  that continues a conversation, and the customer branch of `AIConversationsService::findConversationToDrive()`. A
+  member who reads a colleague's shared conversation gets 404 on each; reads stay on `findVisibleConversation()`.
 - **Using a space** (`AgentSpacesService::requireAgentSpaceUsableByAccount()`): an anchored space is decided by its
   anchor FIRST — the shared space for a member, a personal space for its owner (and only while the owner may have one);
   a reader of every row gets no exception. Every other space: the rules as before.

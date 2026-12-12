@@ -34,4 +34,10 @@ class ModelChangeConversationsServiceDouble extends AIConversationsService
     {
         $this->persistedModelNames[] = (string)$conversation->aiModelNameOverride;
     }
+
+    /** The double answers writes like reads: the caller's conversations are the ones it sees */
+    public function findWritableByCustomer(int $aiConversationId): AIConversation
+    {
+        return $this->findVisibleToCustomer($aiConversationId);
+    }
 }

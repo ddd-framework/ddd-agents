@@ -66,7 +66,7 @@ trait AgentConversationModelChangeTrait
         AIConversationModelCallsService $aIConversationModelCallsService
     ): AIConversationModelChangePostResponseDto {
         $aiConversationsService->throwErrors = true;
-        $aiConversation = $aiConversationsService->findVisibleToCustomer((int)$requestDto->aiConversationId);
+        $aiConversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         $aiModelName = trim($requestDto->aiModelName);
         if ($aiModelName === '' || !$this->findSelectableAgentModels($aIConversationModelCallsService)->containsModelName($aiModelName)) {
             throw new BadRequestException('This model is not on the model picker list.');

@@ -143,11 +143,11 @@ trait AgentConversationStepConfirmationsTrait
         return $responseDto;
     }
 
-    /** The conversation of a step route, resolved under the customer's read rights (404 when not visible) */
+    /** The conversation of a step route, resolved under the customer's write rights (404 when not the caller's to answer) */
     protected function findConversationIdOfStepConfirmation(AIConversationStepConfirmationGetRequestDto $requestDto, AIConversationsService $aiConversationsService): int
     {
         $aiConversationsService->throwErrors = true;
-        return (int)$this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId)->id;
+        return (int)$this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId)->id;
     }
 
     /**

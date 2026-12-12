@@ -880,15 +880,16 @@ trait AgentVoiceSessionsTrait
     }
 
     /**
-     * The conversation a request asks its call to continue, under the caller's read rights and the visibility of the
-     * chat ({@see self::findVisibleConversation()}).
+     * The conversation a request asks its call to continue, under the caller's write rights and the visibility of the
+     * chat ({@see self::findWritableConversation()}): a call writes into the conversation, so a member of a shared space
+     * who only reads a colleague's conversation gets `conversation_not_found` too.
      *
-     * @throws NotFoundException `conversation_not_found` for an unknown, foreign or hidden id
+     * @throws NotFoundException `conversation_not_found` for an unknown, foreign, hidden or only readable id
      */
     protected function findConversationOfVoiceRequest(int $conversationId): AIConversation
     {
         try {
-            return $this->findVisibleConversation($this->getConversationsServiceOfVoiceRoutes(), $conversationId);
+            return $this->findWritableConversation($this->getConversationsServiceOfVoiceRoutes(), $conversationId);
         } catch (NotFoundException) {
             throw new NotFoundException('conversation_not_found');
         }

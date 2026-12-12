@@ -208,7 +208,8 @@ with `X::newInstance()` or asks the container for the class name:
 | `readOwnerDeviceFromRequest()` | the client header, else the user agent | the host's device signal |
 | `afterMessagePosted()` | queues the conversation for a base-prompt warm-up, which the host's terminate subscriber builds ([host-duties.md](host-duties.md)); the start route calls no such hook | add host work after a post |
 | `getRequestDtoClassOfRoutedMethod()` | the host's request DTO at the same path, else the module's | read a routed method's request into the host's subclass of the module's DTO (an extra request parameter) without redeclaring the route |
-| `findConversationOfInjectedSignal()` | `findVisibleConversation()`: the request's conversation under the read rights | find the conversation of an injected signal the host's own way |
+| `findConversationOfInjectedSignal()` | `findWritableConversation()`: the request's conversation under the write rights | find the conversation of an injected signal the host's own way (keep the owner rule: a signal writes into the conversation) |
+| `findWritableConversation()` | `AIConversationsService::findWritableByCustomer()`: the owner rule and customer visibility, 404 otherwise; every write route resolves its conversation here | a host write rule that differs from the update rights (keep it no wider than the owner) |
 | `isRequestSnapshotStoredForStartRequest()` | the start's `storeRequestSnapshot`, honoured in an admin session only | store request snapshots (`RunSettings::$storeRequestSnapshot`) for the conversations the host's debug sessions start |
 
 A routed trait method that needs another attribute (a quota, an envelope scope) is redeclared by the host, which

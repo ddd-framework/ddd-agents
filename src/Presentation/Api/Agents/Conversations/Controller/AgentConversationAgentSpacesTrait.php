@@ -114,7 +114,8 @@ trait AgentConversationAgentSpacesTrait
     }
 
     /**
-     * The body of the switch: reads the conversation under the caller's read rights and moves it.
+     * The body of the switch: reads the conversation under the caller's write rights (404 for a reader of a colleague's
+     * shared conversation) and moves it.
      *
      * @throws BadRequestException
      * @throws ConflictException
@@ -133,7 +134,7 @@ trait AgentConversationAgentSpacesTrait
             ?? throw new BadRequestException(AgentSpaceAnchorsService::UNKNOWN_AGENT_SPACE_KEY_MESSAGE);
         $throwErrorsBefore = $aiConversationsService->enableThrowErrors();
         try {
-            $aiConversation = $aiConversationsService->findVisibleToCustomer((int)$requestDto->aiConversationId);
+            $aiConversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         } finally {
             $aiConversationsService->restoreThrowErrors($throwErrorsBefore);
         }

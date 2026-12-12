@@ -30,4 +30,10 @@ class BackgroundJobsConversationsServiceDouble extends AIConversationsService
         }
         return $conversation;
     }
+
+    /** The double answers writes like reads: the caller's conversations are the ones it sees */
+    public function findWritableByCustomer(int $aiConversationId): AIConversation
+    {
+        return $this->findVisibleToCustomer($aiConversationId);
+    }
 }

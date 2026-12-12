@@ -59,7 +59,7 @@ class AgentVoiceSessionRingTest extends AgentVoiceSessionsTestCase
 
     public function testAConversationTheCallerMayNotSeeAnswersConversationNotFound(): void
     {
-        $this->aIConversationsService->method('findVisibleToCustomer')->willThrowException(new NotFoundException('AIConversation 99 not found.'));
+        $this->aIConversationsService->method('findWritableByCustomer')->willThrowException(new NotFoundException('AIConversation 99 not found.'));
         $this->agentVoiceCallStartsService->expects(static::never())->method(static::anything());
         $ringRequestDto = new AgentVoiceSessionRingRequestDto();
         $ringRequestDto->conversationId = 99;
@@ -74,7 +74,7 @@ class AgentVoiceSessionRingTest extends AgentVoiceSessionsTestCase
         $agentSpace = new AgentSpace();
         $agentSpace->id = 3;
         $aiConversation = static::buildConversationOfSignedInAccount();
-        $this->aIConversationsService->expects(static::once())->method('findVisibleToCustomer')->with(static::CONVERSATION_ID)->willReturn($aiConversation);
+        $this->aIConversationsService->expects(static::once())->method('findWritableByCustomer')->with(static::CONVERSATION_ID)->willReturn($aiConversation);
         $this->callTheRingStartAnswers = static::buildCallOfSignedInAccount(ringDeadlineOffsetSeconds: 90, direction: AgentVoiceCall::DIRECTION_OUTBOUND);
         $this->agentVoiceCallStartsService->expects(static::once())->method('startRing')
             ->with(static::identicalTo($this->signedInAccount), static::identicalTo($agentSpace), static::identicalTo($aiConversation), 'Go through the open points.')

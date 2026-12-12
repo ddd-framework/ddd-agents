@@ -84,6 +84,26 @@ class DBAIConversation extends DBEntity
     }
 
     /**
+     * The conversation `$aiConversationId` under the write rights (the owner rule of {@see self::applyUpdateRightsQuery()};
+     * a member of a shared space who reads a colleague's conversation gets null), read fresh past the entity registry:
+     * the lookup of every path that writes into a conversation on a caller's behalf.
+     *
+     * @param int $aiConversationId
+     * @return AIConversation|null
+     */
+    public function findUnderUpdateRights(int $aiConversationId): ?AIConversation
+    {
+        $wasApplyingWriteRights = static::$isApplyingWriteRights;
+        static::$isApplyingWriteRights = true;
+        try {
+            $aIConversation = $this->find($aiConversationId, false);
+        } finally {
+            static::$isApplyingWriteRights = $wasApplyingWriteRights;
+        }
+        return $aIConversation instanceof AIConversation ? $aIConversation : null;
+    }
+
+    /**
      * The loaded row's overhead costs come from the column's keyed form ({@see AIUsageBookedCostsStoredForm}): the
      * per-scope amounts land in {@see AIUsageBookedCosts::$scopeBookedCosts}.
      */

@@ -72,7 +72,7 @@ trait AgentConversationBackgroundJobsTrait
         AgentBackgroundJobsService $agentBackgroundJobsService
     ): AIConversationBackgroundJobStopPostResponseDto {
         $aiConversationsService->throwErrors = true;
-        $rootConversation = $this->findVisibleRootConversationOfBackgroundJobs($aiConversationsService, (int)$requestDto->aiConversationId);
+        $rootConversation = $this->findWritableRootConversationOfBackgroundJobs($aiConversationsService, (int)$requestDto->aiConversationId);
         $agentBackgroundJob = $this->findBackgroundJobOfRootConversation($agentBackgroundJobsService, $rootConversation, (int)$requestDto->agentBackgroundJobId);
 
         $responseDto = new AIConversationBackgroundJobStopPostResponseDto();
@@ -85,9 +85,9 @@ trait AgentConversationBackgroundJobsTrait
     }
 
     /**
-     * The root of the tree of a visible conversation: the background jobs belong to the root. The conversation itself
-     * must be visible to the caller (404 otherwise); a sub-agent's conversation leads to its root, which must be visible
-     * too.
+     * The root of the tree of a conversation the caller may write into: the background jobs belong to the root. The
+     * conversation and its root are resolved under the write rights (the owner rule): an unknown, foreign or hidden id
+     * and a conversation the caller only reads (a colleague's in a shared space) answer 404 alike.
      *
      * @throws BadRequestException
      * @throws InternalErrorException
@@ -95,14 +95,14 @@ trait AgentConversationBackgroundJobsTrait
      * @throws NotFoundException
      * @throws ReflectionException
      */
-    protected function findVisibleRootConversationOfBackgroundJobs(AIConversationsService $aiConversationsService, int $aiConversationId): AIConversation
+    protected function findWritableRootConversationOfBackgroundJobs(AIConversationsService $aiConversationsService, int $aiConversationId): AIConversation
     {
-        $conversation = $this->findVisibleConversation($aiConversationsService, $aiConversationId);
+        $conversation = $this->findWritableConversation($aiConversationsService, $aiConversationId);
         $rootConversationId = $conversation->getTreeRootConversationId();
         if ($rootConversationId === (int)$conversation->id) {
             return $conversation;
         }
-        return $this->findVisibleConversation($aiConversationsService, $rootConversationId);
+        return $this->findWritableConversation($aiConversationsService, $rootConversationId);
     }
 
     /**

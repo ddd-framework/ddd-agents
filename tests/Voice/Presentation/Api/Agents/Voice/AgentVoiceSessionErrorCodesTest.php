@@ -85,7 +85,7 @@ class AgentVoiceSessionErrorCodesTest extends AgentVoiceSessionsTestCase
                 break;
             case 'conversation_not_found':
                 $openRequestDto->conversationId = 99;
-                $this->aIConversationsService->method('findVisibleToCustomer')->willThrowException(new NotFoundException('AIConversation 99 not found.'));
+                $this->aIConversationsService->method('findWritableByCustomer')->willThrowException(new NotFoundException('AIConversation 99 not found.'));
                 break;
             case 'call_already_running':
                 $this->agentVoiceCallsService->method('findOpenAppCallForAccountId')->willReturn($rungCall);

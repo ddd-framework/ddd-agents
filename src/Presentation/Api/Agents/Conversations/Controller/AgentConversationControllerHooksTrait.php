@@ -310,8 +310,8 @@ trait AgentConversationControllerHooksTrait
 
     /**
      * Override point: the conversation an injected signal goes into ({@see AgentConversationWritesTrait::injectSignal()}).
-     * The default: the request's conversation under the caller's read rights and customer visibility
-     * ({@see self::findVisibleConversation()}). An application whose signals reach a conversation another way (a
+     * The default: the request's conversation under the caller's write rights and customer visibility
+     * ({@see self::findWritableConversation()}). An application whose signals reach a conversation another way (a
      * conversation it keeps per screen, a narrower visibility for signals) overrides this method alone.
      *
      * @throws NotFoundException for an unknown, foreign or hidden id when the service throws errors
@@ -320,7 +320,7 @@ trait AgentConversationControllerHooksTrait
         AIConversationInjectSignalPostRequestDto $requestDto,
         AIConversationsService $aIConversationsService
     ): AIConversation {
-        return $this->findVisibleConversation($aIConversationsService, (int)$requestDto->aiConversationId);
+        return $this->findWritableConversation($aIConversationsService, (int)$requestDto->aiConversationId);
     }
 
     /**
@@ -349,6 +349,19 @@ trait AgentConversationControllerHooksTrait
     protected function findVisibleConversation(AIConversationsService $aIConversationsService, int $aiConversationId): AIConversation
     {
         return $aIConversationsService->findVisibleToCustomer($aiConversationId);
+    }
+
+    /**
+     * The conversation `$aiConversationId` a route WRITES into, under the caller's write rights (the owner rule) and
+     * customer visibility: a member of a shared space who reads a colleague's conversation gets NotFoundException (404,
+     * no existence leak), like for an unknown, foreign or hidden id. Every write route resolves its conversation here
+     * before any model call or side effect.
+     *
+     * @throws NotFoundException
+     */
+    protected function findWritableConversation(AIConversationsService $aIConversationsService, int $aiConversationId): AIConversation
+    {
+        return $aIConversationsService->findWritableByCustomer($aiConversationId);
     }
 
     /**
@@ -650,7 +663,7 @@ trait AgentConversationControllerHooksTrait
         return $agentRealtimeChannelService->findListenerCredential($accountId, null);
     }
 
-    /** {@see stampUIClientOfConversation()} for a send that names its conversation by id, read under the caller's rights */
+    /** {@see stampUIClientOfConversation()} for a send that names its conversation by id, read under the caller's write rights */
     protected function stampUIClientOfConversationId(?int $conversationId, ?string $clientId, ?AgentUIState $agentUIState): void
     {
         if ($conversationId === null || $clientId === null || $clientId === '') {
@@ -659,7 +672,7 @@ trait AgentConversationControllerHooksTrait
         try {
             /** @var AIConversationsService $aIConversationsService */
             $aIConversationsService = DDDService::instance()->getService(AIConversationsService::class);
-            $conversation = $aIConversationsService->find($conversationId);
+            $conversation = $aIConversationsService->findUnderUpdateRights($conversationId);
         } catch (Throwable $throwable) {
             return;
         }

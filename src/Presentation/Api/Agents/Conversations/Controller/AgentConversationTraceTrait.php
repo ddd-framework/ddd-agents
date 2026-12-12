@@ -377,8 +377,9 @@ trait AgentConversationTraceTrait
         $this->authorizeConversationAccess();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         $aiConversationsService->throwErrors = true;
-        // the conversation itself must be visible: the run of a sub-agent ends with the turn of its root, never alone
-        $conversation = $this->findVisibleConversation($aiConversationsService, $requestDto->aiConversationId);
+        // the conversation itself must be the caller's (write rights): the run of a sub-agent ends with the turn of its
+        // root, never alone; a reader of a shared conversation gets 404
+        $conversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         $responseDto = new AIConversationStopPostResponseDto();
         $responseDto->isStopped = $aiConversationRunClaimsService->stopLiveTurn($conversation);
         // a stop that did nothing answers the state the row holds now, not the one the conversation was loaded with

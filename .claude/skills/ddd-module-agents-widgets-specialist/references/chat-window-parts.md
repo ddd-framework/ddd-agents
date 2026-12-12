@@ -78,7 +78,7 @@ present, and "≈ 6× <default>" beside every other model when an entry is the d
 
 The route: `AgentConversationModelChangeTrait` brings `AgentSelectableModelsTrait` along. Its access hook
 `throwForbiddenUnlessConversationModelChangeAllowed()` refuses by default (403); the host overrides it for the accounts
-that may pick. Then 404 for a conversation the caller does not see (`findVisibleToCustomer()`), 400 for a model off the
+that may pick. Then 404 for a conversation the caller may not write (`findWritableByCustomer()`: also a colleague's shared conversation the caller reads), 400 for a model off the
 picker list, and the pick is stored in `aiModelNameOverride` (`AIConversationsService::persistAiModelNameOverride()`;
 the same name writes nothing). The list is the controller's `findSelectableAgentModels()`, so a host that narrows it
 narrows the change too. A model call already running finishes on its model; the next turn, and a run that resumes

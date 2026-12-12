@@ -82,6 +82,8 @@ trait AgentConversationWritesTrait
     ): AIConversationGetResponseDto {
         $this->hideAgentForensicsUnlessImpersonating();
         AttachedFilesConversationWidget::requireAttachedFilesWithinLimit((string)($requestDto->aiConversationMessage->message ?? ''));
+        // the client statement and the drive resolve the conversation under the write rights (the owner rule): a member
+        // of a shared space who reads a colleague's conversation gets 404 from the drive, before any model call
         $this->stampUIClientOfConversationId($requestDto->aiConversationId ?? null, $requestDto->clientId ?? null, $requestDto->uiState ?? null);
         $responseDto = new AIConversationGetResponseDto();
         $responseDto->aiConversation = $aiConversationAgentService->driveConversation(
@@ -138,7 +140,7 @@ trait AgentConversationWritesTrait
         AIConversationsService $aiConversationsService
     ): AIConversationClientToolRequestAnswerPostResponseDto {
         $aiConversationsService->throwErrors = true;
-        $conversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        $conversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         $agentClientToolRequestsService->answerRequest(
             (int)($conversation->rootConversationId ?? $conversation->id),
             (int)$requestDto->requestId,
@@ -156,7 +158,7 @@ trait AgentConversationWritesTrait
 
     /**
      * Inject a frontend-widget SIGNAL (a human-readable description of a widget interaction) into an existing
-     * conversation and drive ONE agentic turn (asynchronously). The conversation is resolved under read rights
+     * conversation and drive ONE agentic turn (asynchronously). The conversation is resolved under write rights
      * ({@see self::findConversationOfInjectedSignal()}).
      *
      * @param AIConversationInjectSignalPostRequestDto $requestDto
@@ -199,8 +201,8 @@ trait AgentConversationWritesTrait
         AIConversationsService $aiConversationsService
     ): AIConversationGetResponseDto {
         $this->hideAgentForensicsUnlessImpersonating();
-        // read rights APPLIED → resolves only the caller's OWN conversation; with throwErrors a foreign / missing id
-        // throws NotFoundException → 404.
+        // write rights APPLIED → resolves only the caller's OWN conversation (a shared-space reader's too is 404); with
+        // throwErrors a foreign / missing id throws NotFoundException → 404.
         $aiConversationsService->throwErrors = true;
         $conversation = $this->findConversationOfInjectedSignal($requestDto, $aiConversationsService);
         // Closed conversation: no further customer input — widget signals included.
@@ -262,7 +264,7 @@ trait AgentConversationWritesTrait
     ): AIConversationGetResponseDto {
         $this->hideAgentForensicsUnlessImpersonating();
         $aiConversationsService->throwErrors = true;
-        $conversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        $conversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         if ($conversation instanceof AIConversation && $conversation->isClosed()) {
             throw new ConversationClosedException();
         }
@@ -311,7 +313,7 @@ trait AgentConversationWritesTrait
     ): AIConversationGetResponseDto {
         $aiConversationsService->throwErrors = true;
         $this->hideAgentForensicsUnlessImpersonating();
-        $aiConversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        $aiConversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         $responseDto = new AIConversationGetResponseDto();
         $responseDto->aiConversation = $aiConversationsService->editTitle($aiConversation, $requestDto->title);
         return $responseDto;
@@ -364,7 +366,7 @@ trait AgentConversationWritesTrait
         AIConversationsService $aiConversationsService
     ): void {
         $aiConversationsService->throwErrors = true;
-        $aiConversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        $aiConversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         $aiConversationsService->deleteByOwner($aiConversation);
     }
 }

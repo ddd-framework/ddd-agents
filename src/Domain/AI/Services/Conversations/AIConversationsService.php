@@ -698,7 +698,9 @@ class AIConversationsService extends EntitiesService
             }
         } else {
             $account = AuthService::instance()->getAccount();
-            $existingConversation = $aiConversationId !== null ? $this->find($aiConversationId) : null;
+            // a customer drive WRITES into the conversation: the write rights (the owner rule), never the read rule a
+            // member of a shared space reads a colleague's conversation under
+            $existingConversation = $aiConversationId !== null ? $this->findUnderUpdateRights($aiConversationId) : null;
             $effectiveAgentSpace = $agentSpace;
             if ($existingConversation instanceof AIConversation && $existingConversation->isHiddenFromCustomer()) {
                 $existingConversation = null;
@@ -3275,6 +3277,43 @@ class AIConversationsService extends EntitiesService
             throw new NotFoundException("AIConversation {$aiConversationId} not found.");
         }
         return $conversation;
+    }
+
+    /**
+     * The conversation a CUSTOMER path WRITES into (posts, retries, stops, renames, deletes, answers a step or a client
+     * request): found under the write rights — the owner rule, never the read rule that lets a member of a shared space
+     * read a colleague's conversation — AND visible to a customer. A conversation the caller only reads answers like
+     * one that does not exist (404, no existence leak).
+     *
+     * @throws NotFoundException when the conversation does not exist, may not be written or is hidden from customers
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findWritableByCustomer(int $aiConversationId): AIConversation
+    {
+        $conversation = $this->findUnderUpdateRights($aiConversationId);
+        if (!$conversation instanceof AIConversation || $conversation->isDeletedByOwner() || $conversation->isHiddenFromCustomer()) {
+            throw new NotFoundException("AIConversation {$aiConversationId} not found.");
+        }
+        return $conversation;
+    }
+
+    /**
+     * The conversation `$aiConversationId` under the write rights (the owner rule), read fresh; null when it does not
+     * exist or the caller may only read it. While the entity rights are lifted it is every conversation.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findUnderUpdateRights(int $aiConversationId): ?AIConversation
+    {
+        /** @var DBAIConversation $dBAIConversation */
+        $dBAIConversation = $this->getEntityRepoClassInstance();
+        return $dBAIConversation->findUnderUpdateRights($aiConversationId);
     }
 
     /**
