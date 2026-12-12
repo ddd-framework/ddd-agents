@@ -1,0 +1,281 @@
+@import "../../styles/spacings";
+
+// The agent composer bar (AgentComposerBar.tsx). Fixed over the bottom of the content area and click-through: only the
+// mascot, its bubble and the input take the pointer. Reads the bottom-bar contract of the host shell
+// (`ddd-bottom-bar-contract.ts`): `body[data-ddd-bottom-bar]`, `--ddd-content-inset-left`, `--ddd-bottom-bar-menu-width`,
+// `--ddd-keyboard-inset`, `--ddd-bottom-bar-lift`, and `body.agent-modal-open`. Colours and sizes are `--agents-composer-bar-*`
+// roles, each optional.
+
+$reveal-duration: 0.4s;
+$easing: cubic-bezier(0.16, 1, 0.3, 1);
+$face-gap: $x1_5;
+// The input's height on one line: the compact form's 8 px + 40 px send row + 8 px; the pill's 8 px + 24 px line + 8 px.
+$line-height-open: 7 * $x1;
+$line-height-pill: 5 * $x1;
+// On a phone the resting pill is the menu button's 48 px: 12 px above and below the 24 px line.
+$line-height-phone-pill: 6 * $x1;
+$input-max-width: 90 * $x1;
+$compact-pill-fallback-width: 20 * $x1;
+
+.band {
+  --agents-composer-bar-face-drawn-size: var(--agents-composer-bar-face-size, #{$x7});
+  --agents-composer-bar-line: #{$line-height-open};
+  --agents-composer-bar-face-room: calc(var(--agents-composer-bar-face-drawn-size) + #{$face-gap});
+  position: fixed;
+  left: var(--ddd-content-inset-left, 0px);
+  right: 0;
+  bottom: calc(
+    #{$x1_5} + env(safe-area-inset-bottom, 0px) + var(--ddd-bottom-bar-lift, 0px) + var(--agents-composer-bar-page-lift, 0px)
+  );
+  z-index: var(--agents-composer-bar-layer, 900);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  padding: 0 $x2;
+  pointer-events: none;
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity $reveal-duration $easing,
+    transform $reveal-duration $easing,
+    left 0.3s ease,
+    bottom 0.3s ease;
+}
+
+// Hidden: by the host (`isHidden`), while an agent window is open, while the shell's bottom bar is `other`, or while a
+// page bar asks for it. Fades and sinks 8 px; `visibility` takes it out of the tab order after the fade.
+.band[data-hidden],
+:global(body.agent-modal-open) .band,
+:global(body[data-ddd-bottom-bar="other"]) .band,
+:global(body:has([data-agents-page-bottom-bar="hidden"])) .band {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY($x1);
+  transition:
+    opacity $reveal-duration $easing,
+    transform $reveal-duration $easing,
+    visibility 0s linear $reveal-duration;
+}
+
+// The input with the mascot on its left: at most 720 px, centred in the content area while the room left of it holds
+// the mascot, else shifted right so the mascot starts at the area's edge.
+.row {
+  --agents-composer-bar-input-width: min(#{$input-max-width}, 100% - var(--agents-composer-bar-face-room));
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--agents-composer-bar-input-width);
+  margin-left: max(var(--agents-composer-bar-face-room), (100% - var(--agents-composer-bar-input-width)) / 2);
+  transition:
+    width $reveal-duration $easing,
+    margin-left $reveal-duration $easing;
+}
+
+.bandWithoutFace {
+  --agents-composer-bar-face-room: 0px;
+}
+
+// The short pill: as wide as its placeholder on one line (`--agents-composer-bar-pill-width`, measured by the input),
+// centred together with the mascot, which shrinks beside it.
+.bandCompact {
+  --agents-composer-bar-line: #{$line-height-pill};
+  --agents-composer-bar-face-drawn-size: calc(var(--agents-composer-bar-face-size, #{$x7}) * 0.8);
+
+  .row {
+    --agents-composer-bar-input-width: min(
+      var(--agents-composer-bar-pill-width, #{$compact-pill-fallback-width}),
+      100% - var(--agents-composer-bar-face-room)
+    );
+    margin-left: calc((100% - var(--agents-composer-bar-input-width) + var(--agents-composer-bar-face-room)) / 2);
+  }
+}
+
+// The mascot's place, `$face-gap` left of the input and level with its first line; it shrinks toward its bottom right
+// corner beside the pill, so the gap holds.
+.face {
+  position: absolute;
+  right: calc(100% + #{$face-gap});
+  bottom: calc((var(--agents-composer-bar-line) - var(--agents-composer-bar-face-drawn-size)) / 2);
+  z-index: 1;
+  width: var(--agents-composer-bar-face-drawn-size);
+  height: var(--agents-composer-bar-face-drawn-size);
+  pointer-events: auto;
+  transition:
+    width $reveal-duration $easing,
+    height $reveal-duration $easing,
+    bottom $reveal-duration $easing;
+}
+
+// Exactly the mascot's box: no padding, no line height, no fill or box shadow (a shadow on a round button showed as a
+// second, offset disc behind a mascot that is not a circle). A shadow follows the mascot's own outline instead
+// (`--agents-composer-bar-face-shadow`, a `filter` value such as `drop-shadow(0 2px 6px rgb(0 0 0 / 0.2))`).
+.faceButton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  filter: var(--agents-composer-bar-face-shadow, none);
+
+  &:is(button) {
+    cursor: pointer;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-composer-bar-glow, var(--agents-fg-cta));
+    outline-offset: 2px;
+  }
+}
+
+// The host's count (unread answers) on the mascot's top end corner.
+.countBadge {
+  position: absolute;
+  top: -$x0_5;
+  right: -$x0_5;
+  display: inline-flex;
+  pointer-events: none;
+}
+
+// The first-visit bubble, above the mascot.
+.hint {
+  position: absolute;
+  bottom: calc(100% + #{$x1});
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: $x1;
+  width: max-content;
+  max-width: min(32 * $x1, calc(100vw - #{$x4}));
+  padding: $x1 $x1 $x1 $x1_5;
+  border-radius: $x2;
+  background: var(--agents-composer-bar-hint-surface, var(--agents-bg-surface, #ffffff));
+  color: var(--agents-fg);
+  box-shadow: var(--agents-composer-bar-hint-shadow, 0 4px 16px rgba(0, 0, 0, 0.12));
+  pointer-events: auto;
+}
+
+.hintText {
+  align-self: center;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.input {
+  position: relative;
+  pointer-events: auto;
+}
+
+// The pill: white by default (`--agents-composer-bar-pill`).
+.inputContainer {
+  background: var(--agents-composer-bar-pill, var(--agents-bg, #ffffff));
+}
+
+// The glow around the pill: `--agents-composer-bar-glow` (e.g. a cyan), else the CTA colour of the package's frame.
+// A host's own GlowFrame component draws its own glow.
+.band :global(.agents-glow-frame) {
+  border-color: color-mix(in srgb, var(--agents-composer-bar-glow, var(--agents-fg-cta)) 35%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--agents-composer-bar-glow, var(--agents-fg-cta)) 35%, transparent),
+    0 0 $x2 color-mix(in srgb, var(--agents-composer-bar-glow, var(--agents-fg-cta)) 30%, transparent);
+}
+
+.bandCompact :global(.agents-glow-frame) {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--agents-composer-bar-glow, var(--agents-fg-cta)) 45%, transparent),
+    0 0 $x2_5 color-mix(in srgb, var(--agents-composer-bar-glow, var(--agents-fg-cta)) 45%, transparent);
+}
+
+// The face alone in the bottom end corner: the host's choice (`form="face"`), or a page bar that pins itself to the
+// bottom edge (`data-agents-page-bottom-bar` without a value or `face`).
+.band[data-form="face"],
+:global(body:has([data-agents-page-bottom-bar=""], [data-agents-page-bottom-bar="face"])) .band {
+  left: auto;
+  justify-content: flex-end;
+
+  .row {
+    width: auto;
+    margin-left: 0;
+  }
+
+  .face {
+    position: relative;
+    right: auto;
+    bottom: 0;
+  }
+
+  .input {
+    display: none;
+  }
+
+  .hint {
+    left: auto;
+    right: 0;
+  }
+}
+
+// ── Phone (`data-layout="phone"`, window ≤ phoneMaxWidthPx) ──────────────────────────────────────────────────────────
+// The band spans the window; the mascot 12 px from the left, the input after it. At rest the 48 px pill; with a shell's
+// bottom bar it ends 20 px + the menu button's width before the right edge, on the menu button's line.
+.band[data-layout="phone"] {
+  --agents-composer-bar-face-drawn-size: var(--agents-composer-bar-face-size-phone, 44px);
+  left: 0;
+  right: 0;
+  bottom: calc(
+    #{$x0_5} + env(safe-area-inset-bottom, 0px) + var(--ddd-bottom-bar-lift, 0px) + var(--agents-composer-bar-page-lift, 0px)
+  );
+  padding: 0 $x1_5;
+
+  .row,
+  &.bandCompact .row {
+    --agents-composer-bar-input-width: calc(100% - var(--agents-composer-bar-face-room));
+    margin-left: var(--agents-composer-bar-face-room);
+  }
+
+  &.bandCompact {
+    --agents-composer-bar-line: #{$line-height-phone-pill};
+
+    .inputContainer {
+      padding-block: $x1_5;
+    }
+  }
+}
+
+:global(body[data-ddd-bottom-bar]) .band[data-layout="phone"] {
+  padding-right: calc(20px + var(--ddd-bottom-bar-menu-width, 0px));
+}
+
+// With the focus: the whole row above the keyboard (the shell's `--ddd-keyboard-inset`, else the bar's own measure).
+.band[data-layout="phone"][data-focused] {
+  bottom: calc(
+    #{$x0_5} + env(safe-area-inset-bottom, 0px) + var(--ddd-bottom-bar-lift, 0px) +
+      var(--ddd-keyboard-inset, var(--agents-composer-bar-keyboard-inset, 0px))
+  );
+  padding-right: $x1_5;
+}
+
+:global(body[data-ddd-bottom-bar]) .band[data-layout="phone"][data-focused] {
+  padding-right: $x1_5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band,
+  .band[data-hidden],
+  .row,
+  .face {
+    transition: none;
+  }
+
+  :global(body.agent-modal-open) .band,
+  :global(body[data-ddd-bottom-bar="other"]) .band,
+  :global(body:has([data-agents-page-bottom-bar="hidden"])) .band {
+    transition: none;
+  }
+}

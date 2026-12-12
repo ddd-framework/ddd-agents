@@ -946,6 +946,7 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 | Resizable split | `useResizableSplit` (`UseResizableSplitOptions`, `ResizableSplit`, `ResizableSplitSeparatorProps`, `ResizableSplitLimit`), `ResizableSplitHandle` (`ResizableSplitHandleProps`), `clampResizableSplitWidth`, `RESIZABLE_SPLIT_KEY_STEP_PX` | any width the host passes in (or the hook keeps, optionally remembered per `storageKey`; the key may change with the layout state, each key keeps its own width; what is shown, reported and dragged is clamped to the limits of the moment, the stored value kept until the reader changes it); the handle's `testId` |
 | Compact trace view menu | `TraceViewModeMenu` | `traceViewModesOfPolicy(policy)` |
 | Attach button, drop, paste | `ComposerAttachButton` (`items`, `onClick`), `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`, `dropCarriesFolder` | the host's upload |
+| Agent composer bar | `AgentComposerBar` and the bottom-bar contract (section "The agent composer bar") | `onSubmit`, or the client's `startConversation` |
 | The chat on a phone | `useAgentsPhoneLayout`, `AGENTS_PHONE_MAX_WIDTH_PX`, `AgentSheet`, `AgentSheetRow`, `AgentSidePaneSheet`, `MiddleEllipsisText` (section "The chat on a phone") | `AgentsEnvironment.phoneLayout` |
 
 ```tsx
@@ -1477,6 +1478,117 @@ const transcriptClient = useMemo(
   lifts it above a floating composer of the host.
 - **Texts.** New keys in the contexts `agent-read-only-activity`, `agent-read-only-view`, `agent-inspect-live`,
   `agent-connection-origin`, `agent-inspect-turn-facts`, `agent-connection-chat-step-answer` (`i18n-keys.json`).
+
+## The agent composer bar (`AgentComposerBar`, `/chat`)
+
+The agent's input, always open at the bottom of every page: the host's mascot left of a pill, centred in the content
+area. Mount it once in the shell, outside the page content, so a half-typed draft survives a page change. It reuses
+`ConversationMessageInput` (compact form) and takes the voice start button as a slot.
+
+```tsx
+import { AgentComposerBar } from "@mgamadeus/ddd-agents/chat";
+import { AgentVoiceChatStartButton } from "@mgamadeus/ddd-agents/voice";
+
+<AgentComposerBar
+  mascot={(state) => <MyMascot state={state} />}       // idle | compact | focused | busy
+  placeholder="Ask anything"                            // a text key
+  onSubmit={(text) => openMyChatWith(text)}             // false keeps the text
+  onOpenConversation={() => openMyChat()}               // a click on the mascot
+  isHidden={isMyChatOpen || isOnMyChatRoute}
+  isBusy={isRunning}
+  countBadge={unread > 0 ? <MyBadge count={unread} /> : null}
+  voiceStartButton={<AgentVoiceChatStartButton agentSpaceId={spaceId} onStart={openMyChatForVoice} />}
+  firstVisitHint={{ text: t("Ask me anything, right here"), storageKey: "my.agentBarHint" }}
+  keyboardShortcut
+/>
+```
+
+**Behaviour.**
+
+- **Wide windows** (tablet and desktop): fixed at the bottom centre of the content area, starting after
+  `var(--ddd-content-inset-left, 0px)`; at most 720 px wide, shifted right where the area is too narrow for the mascot
+  beside it. 12 px above `env(safe-area-inset-bottom)` plus the lifts (`--ddd-bottom-bar-lift`,
+  `--agents-composer-bar-page-lift`).
+- **Scroll shrink:** while a scroller moves down by at least `AGENT_COMPOSER_BAR_SCROLL_THRESHOLD_PX` (8) the bar is the
+  short pill (as wide as its translated placeholder on one line, only the placeholder or the start of a draft, the
+  mascot at 80 %); it grows back on the way up, within `AGENT_COMPOSER_BAR_PAGE_EDGE_PX` (24) of the scroller's top or
+  end, once the scroll rested `restDelayMs` (`AGENT_COMPOSER_BAR_REST_DELAY_MS`, 700), under the pointer and with the
+  focus. By default it follows every scroll of the page — the window and inner containers, caught in the capture phase
+  on `document`, each scroller with its own last position; `scrollContainer` (`AgentComposerBarScrollContainer`) restricts it to one element. The hook is
+  `useAgentComposerBarScrollCompact`.
+- **Phone** (window ≤ `phoneMaxWidthPx`, default `AGENTS_PHONE_MAX_WIDTH_PX`, 767; independent of
+  `AgentsEnvironment.phoneLayout`): the band spans the window, the mascot 12 px from the left, bottom
+  `calc(4px + env(safe-area-inset-bottom) + var(--ddd-bottom-bar-lift, 0px))`; it rests as a 48 px input pill. With a
+  shell's bottom bar (`body[data-ddd-bottom-bar]`) it ends before the menu button
+  (`padding-right: calc(20px + var(--ddd-bottom-bar-menu-width, 0px))`), on its line. With the focus it grows, takes the
+  whole row and stands above the keyboard (`+ var(--ddd-keyboard-inset)`, else the bar's own measure). Without a shell
+  it works standalone, with no menu offset.
+- **Hidden** by `isHidden`, `body[data-ddd-bottom-bar="other"]`, `body.agent-modal-open` and a page bottom bar that asks
+  so; hidden, it is `inert` (or `visibility: hidden`), out of the tab order. Fade and an 8 px sink of 400 ms; with
+  `prefers-reduced-motion: reduce` no transitions at all.
+- **Sending:** `onSubmit(text, options)` (the host opens its chat with the text as the first message); without it the bar
+  starts a conversation in `agentSpaceKey` through the conversation client around (`startConversation`), hands it to
+  `onConversationStarted` and opens it with `onOpenConversation(conversationId)`. After an accepted send the input lets
+  the focus go, so the bar rests again.
+- **Keyboard:** `keyboardShortcut` makes ⌘J / Ctrl+J (`isAgentComposerBarShortcut`, the physical key; also inside a
+  text field) put the caret into the bar's input; while the bar shows no input (hidden, the face form, a page bar, an
+  open agent window) `onKeyboardShortcutWithoutInput` runs instead — e.g. the host opens its chat and calls
+  `focusAgentsComposerInput(chatWindowElement)`, which focuses a package composer below the scope now or as soon as one
+  mounts (at most `AGENTS_COMPOSER_FOCUS_WAIT_MS`, 4 s; answers the cancel). Every package composer marks its editable
+  text with `data-agents-composer-input` (`AGENTS_COMPOSER_INPUT_ATTRIBUTE`). The mascot button names the shortcut
+  (`aria-keyshortcuts`, a title with `agentComposerBarShortcutLabel()`), never while the first-visit bubble shows.
+
+**Host options.**
+
+| Prop | Default | |
+|---|---|---|
+| `mascot` | — | a node or `(state: AgentComposerBarState) => node`; the root also carries `data-agent-composer-bar-state` for a CSS rig. Not interactive itself: with `onOpenConversation` the bar wraps it in a button exactly the mascot's box (no padding, no line height, no box shadow; a shadow is `--agents-composer-bar-face-shadow`, a `filter`) |
+| `mascotLabel` | "Open the conversation" | the mascot button's accessible name, translated |
+| `placeholder` | "Ask anything" | a text key |
+| `form` | `bar` | `AgentComposerBarForm`; `face`: the mascot alone in the bottom end corner ("face only") |
+| `isHidden`, `isBusy` | `false` | hide it (the host's chat route, its window open); the state `busy` |
+| `countBadge` | — | a node on the mascot's top end corner (unread answers) |
+| `onSubmit`, `agentSpaceKey`, `onConversationStarted`, `onOpenConversation` | — | sending, above |
+| `scrollContainer`, `restDelayMs`, `phoneMaxWidthPx` | page, 700, 767 | scroll shrink and the phone band |
+| `voiceStartButton` | — | in place of send while the input is empty |
+| `firstVisitHint` | — | `AgentComposerBarFirstVisitHint` `{ text, storageKey? }`: a bubble above the mascot, once per browser until closed (`useAgentComposerBarFirstVisitHint`, key `AGENT_COMPOSER_BAR_FIRST_VISIT_HINT_STORAGE_KEY`) |
+| `keyboardShortcut`, `onKeyboardShortcutWithoutInput` | `false` | above |
+| `inputProps` | — | further props of `ConversationMessageInput` (`AgentComposerBarInputProps`: `actionsSlot`, `actionsSlotStart`, `topSlot`, `hostComposerWidgets`, `onFilesPasted`, …) |
+| `inputApiRef` | — | the input's handle (`focusInput`, `insertTextIntoInput`) |
+| `testId` | `agent-composer-bar` | the input's is `<testId>-input`, the mascot `-mascot`, the badge `-count`, the bubble `-hint` |
+
+**A page that pins its own bottom bar** (a save bar): put `data-agents-page-bottom-bar` on it (`AGENTS_PAGE_BOTTOM_BAR_ATTRIBUTE`;
+no value or `face`: the mascot alone in the corner, `hidden`: no bar), or call
+`useAgentComposerBarPageBottomBar(mode, { pageBarRef, isShown })` (`AgentComposerBarPageBottomBarMode`): `face` and
+`hidden` set the attribute while mounted, `lift` measures the page bar and publishes its height as
+`--agents-composer-bar-page-lift` (`AGENTS_COMPOSER_BAR_PAGE_LIFT_PROPERTY`) on `<body>`, so the bar stands on it.
+
+**Colours and sizes** (roles, all optional): `--agents-composer-bar-pill` (the pill; unset `--agents-bg`, white),
+`--agents-composer-bar-glow` (the glow around it, stronger on the short pill; unset the CTA colour; the reference look
+is a cyan), `--agents-composer-bar-face-size` (56 px) and `--agents-composer-bar-face-size-phone` (44 px),
+`--agents-composer-bar-face-shadow` (a `filter`, unset none), `--agents-composer-bar-hint-surface`,
+`--agents-composer-bar-hint-shadow`, `--agents-composer-bar-layer` (the `z-index`, 900). The glow role restyles the
+package's default `GlowFrame`; a host's own `GlowFrame` component draws its own.
+
+### The bottom-bar contract with a host shell
+
+A shell with a phone bottom bar and a menu button (e.g. `@mgamadeus/ddd-admin-ui`) and this bar agree through
+documented names on `<body>`; neither package imports the other. The names are exported as constants from `/chat` and
+pinned by a spec; renaming one is a breaking change on both sides.
+
+| Name | Constant | Who writes | Meaning |
+|---|---|---|---|
+| `body[data-ddd-bottom-bar]` = `rest` \| `composer` \| `other` | `DDD_BOTTOM_BAR_ATTRIBUTE`, `DDD_BOTTOM_BAR_STATE_REST`, `DDD_BOTTOM_BAR_STATE_COMPOSER`, `DDD_BOTTOM_BAR_STATE_OTHER` (`DddBottomBarState`) | the shell; the composer only `composer` ↔ `rest` | absent: no bottom bar (the composer works standalone). `rest`: menu button and pill share the row. `composer`: the input has the focus, the menu button steps aside. `other`: another layer owns the bottom edge, both hide |
+| `--ddd-bottom-bar-menu-width` | `DDD_BOTTOM_BAR_MENU_WIDTH_PROPERTY` | the shell | the menu button's width, px |
+| `--ddd-content-inset-left` | `DDD_CONTENT_INSET_LEFT_PROPERTY` | the shell | where the content area starts on a wide window (side menu or rail) |
+| `--ddd-keyboard-inset` | `DDD_KEYBOARD_INSET_PROPERTY` | the shell | the on-screen keyboard's height, px |
+| `--ddd-bottom-bar-lift` | `DDD_BOTTOM_BAR_LIFT_PROPERTY` | the shell | how far a bar pinned to the bottom edge lifts the row, px |
+| `body.agent-modal-open` | `AGENT_MODAL_OPEN_CLASS_NAME` | the host's agent window | both hide |
+
+On focus the composer sets the attribute to `composer` and on blur back to `rest`, only while the attribute is present
+and never over `other` (`markDddBottomBarComposerFocus`, `readDddBottomBarState`); unmounted with the focus it gives
+`rest` back. `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES` lists the four properties; the package check lets the stylesheet read
+exactly these besides `--agents-*`, every read with a fallback.
 
 ## Stylesheet and theme
 

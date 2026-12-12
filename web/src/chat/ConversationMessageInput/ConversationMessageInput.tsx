@@ -532,6 +532,7 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
             // turn, and a focused empty input without it read as a field without purpose.
             className={`${styles.editableInput} ${!inputValue ? styles.showPlaceholder : ""}`}
             data-placeholder={translatedPlaceholder}
+            data-agents-composer-input=""
             data-testid={`${testId}-textarea`}
           ></span>
 

@@ -7,8 +7,9 @@
 //   4. the stylesheet imports nothing and points no `url()` at a file outside the package
 //   5. every JavaScript file starts with the 'use client' directive
 //   6. no spec, story or test file is in `dist`
-//   7. every custom property a stylesheet reads (`var(--x…)`) is a package variable (`--agents-…`) or declared in the
-//      same stylesheet — no rule depends on an app's theme variable
+//   7. every custom property a stylesheet reads (`var(--x…)`) is a package variable (`--agents-…`), declared in the
+//      same stylesheet, or one of the documented bottom-bar contract properties a host shell publishes
+//      (`HOST_SHELL_CONTRACT_PROPERTIES`) — no rule depends on an app's theme variable
 //   8. every `exports` target lies inside what `files` publishes, and every top-level built entry (`dist/<name>.js`)
 //      is the target of a declared subpath — nothing is built as an entry that no subpath exports
 //   9. every code subpath (one with an `import` condition) has its declared names in `public-api.json`, and every
@@ -36,6 +37,14 @@ const packageDir = path.resolve(process.argv[2] ?? ".");
 const writesPublicApi = process.argv.includes("--write-public-api");
 const PUBLIC_API_FILE = "public-api.json";
 const BOUNDARY_FILE = "boundary.json";
+// The bottom-bar contract a host shell publishes on <body> (src/chat/AgentComposerBar/ddd-bottom-bar-contract.ts,
+// `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES`; the spec of that file holds both lists equal). Every read carries a fallback.
+const HOST_SHELL_CONTRACT_PROPERTIES = [
+  "--ddd-bottom-bar-menu-width",
+  "--ddd-content-inset-left",
+  "--ddd-keyboard-inset",
+  "--ddd-bottom-bar-lift",
+];
 const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf-8"));
 const distDir = path.join(packageDir, "dist");
 const problems = [];
@@ -125,7 +134,9 @@ if (!fs.existsSync(distDir)) {
       ...new Set(
         [...css.matchAll(/var\(\s*(--[A-Za-z0-9_-]+)/g)]
           .map((match) => match[1])
-          .filter((name) => !name.startsWith("--agents-") && !declaredProperties.has(name)),
+          .filter(
+            (name) => !name.startsWith("--agents-") && !declaredProperties.has(name) && !HOST_SHELL_CONTRACT_PROPERTIES.includes(name),
+          ),
       ),
     ].sort();
     report(

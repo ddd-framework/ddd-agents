@@ -34,6 +34,55 @@ export {
 } from "../chat/AgentChatActivityDots/AgentChatActivityDots";
 export { AgentChatActivityHistory } from "../chat/AgentChatActivityHistory/AgentChatActivityHistory";
 export { ConversationClosedBar, type ConversationClosedBarProps } from "../chat/ConversationClosedBar/ConversationClosedBar";
+// The agent's input always open at the bottom of every page (mascot, scroll shrink, phone band), the bottom-bar contract
+// it shares with a host shell's phone bottom bar, and the hook of a page that pins a bottom bar of its own.
+export {
+  AgentComposerBar,
+  type AgentComposerBarFirstVisitHint,
+  type AgentComposerBarForm,
+  type AgentComposerBarInputProps,
+  type AgentComposerBarProps,
+  type AgentComposerBarState,
+} from "../chat/AgentComposerBar/AgentComposerBar";
+export {
+  AGENT_COMPOSER_BAR_PAGE_EDGE_PX,
+  AGENT_COMPOSER_BAR_REST_DELAY_MS,
+  AGENT_COMPOSER_BAR_SCROLL_THRESHOLD_PX,
+  useAgentComposerBarScrollCompact,
+  type AgentComposerBarScrollContainer,
+} from "../chat/AgentComposerBar/use-agent-composer-bar-compact";
+export {
+  AGENTS_COMPOSER_FOCUS_WAIT_MS,
+  AGENTS_COMPOSER_INPUT_ATTRIBUTE,
+  agentComposerBarShortcutLabel,
+  focusAgentsComposerInput,
+  isAgentComposerBarShortcut,
+} from "../chat/AgentComposerBar/agent-composer-bar-shortcut";
+export {
+  AGENT_COMPOSER_BAR_FIRST_VISIT_HINT_STORAGE_KEY,
+  useAgentComposerBarFirstVisitHint,
+} from "../chat/AgentComposerBar/first-visit-hint";
+export {
+  AGENTS_COMPOSER_BAR_PAGE_LIFT_PROPERTY,
+  AGENTS_PAGE_BOTTOM_BAR_ATTRIBUTE,
+  useAgentComposerBarPageBottomBar,
+  type AgentComposerBarPageBottomBarMode,
+} from "../chat/AgentComposerBar/page-bottom-bar";
+export {
+  AGENT_MODAL_OPEN_CLASS_NAME,
+  DDD_BOTTOM_BAR_ATTRIBUTE,
+  DDD_BOTTOM_BAR_CONTRACT_PROPERTIES,
+  DDD_BOTTOM_BAR_LIFT_PROPERTY,
+  DDD_BOTTOM_BAR_MENU_WIDTH_PROPERTY,
+  DDD_BOTTOM_BAR_STATE_COMPOSER,
+  DDD_BOTTOM_BAR_STATE_OTHER,
+  DDD_BOTTOM_BAR_STATE_REST,
+  DDD_CONTENT_INSET_LEFT_PROPERTY,
+  DDD_KEYBOARD_INSET_PROPERTY,
+  markDddBottomBarComposerFocus,
+  readDddBottomBarState,
+  type DddBottomBarState,
+} from "../chat/AgentComposerBar/ddd-bottom-bar-contract";
 export * from "../chat/store";
 export { useAgentsConversationRunStatus } from "../chat/controller/use-conversation-live-updates";
 export {

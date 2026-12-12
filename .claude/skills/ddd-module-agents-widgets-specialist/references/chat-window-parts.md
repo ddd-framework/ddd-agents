@@ -441,3 +441,42 @@ setAgentsEnvironment({ ...environment, phoneLayout: {} });
 - Text keys: "Attach", "Close", "Details", "Back to the chat", "More", "Close %label%", "Not uploaded", "%count% file",
   "%count% uploading", "%count% not uploaded", "Remove %fileName%", "Upload %fileName% again", "Try again"
   (`i18n-keys.json`).
+
+## The agent composer bar — `AgentComposerBar`
+
+The agent's input always open at the bottom of every page (web README › "The agent composer bar"). One mount in the
+host's shell, outside the page, so a draft survives navigation. Built on `ConversationMessageInput` (`compact`,
+`collapsed`, `onCollapsedPillWidthChange`); the voice start button comes in as `voiceStartButton`, so `/chat` keeps
+importing nothing from `/voice`.
+
+- **Geometry.** Wide windows: bottom centre of the content area after `--ddd-content-inset-left`, mascot left outside
+  the pill. Phone (`phoneMaxWidthPx`, default 767, a media query of its own, not `AgentsEnvironment.phoneLayout`): a band
+  over the window that rests as the 48 px pill, ends `20px + --ddd-bottom-bar-menu-width` before the edge while a
+  shell's bottom bar is there, and with the focus takes the row above the keyboard (`--ddd-keyboard-inset`, else
+  `useAgentsKeyboardInset` as `--agents-composer-bar-keyboard-inset`).
+- **Scroll shrink** (`useAgentComposerBarScrollCompact`): compact while a scroller moves down, full on the way up, at a
+  scroller's top or end, after `restDelayMs` of rest, under the pointer and with the focus. The default listens to
+  `scroll` in the capture phase on `document`, one last position per scroller (pages that scroll an inner container
+  need no option); `scrollContainer` narrows it to one element.
+- **State for the host's mascot** (`AgentComposerBarState`): `busy` (`isBusy`) > `focused` > `compact` > `idle`, as the
+  `mascot` render function's argument and `data-agent-composer-bar-state`; the root also carries `data-layout`,
+  `data-form`, `data-focused`, `data-compact`, `data-hidden`.
+- **The bottom-bar contract** (`ddd-bottom-bar-contract.ts`): `body[data-ddd-bottom-bar]` = `rest | composer | other`,
+  `--ddd-bottom-bar-menu-width`, `--ddd-content-inset-left`, `--ddd-keyboard-inset`, `--ddd-bottom-bar-lift`,
+  `body.agent-modal-open`. The composer writes only `composer` on focus and `rest` on blur, only while the attribute
+  exists, never over `other` (`markDddBottomBarComposerFocus`). The shell package defines the same literals on its side;
+  `_ddd-bottom-bar-contract.spec.ts` pins them and holds `scripts/check-package.mjs`'s `HOST_SHELL_CONTRACT_PROPERTIES`
+  (the only non-`--agents-*` properties the stylesheet may read) equal to `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES`. A new
+  contract property goes into both lists and both packages.
+- **Page bottom bars:** `data-agents-page-bottom-bar` (`face` / no value: face only, `hidden`) found by `body:has(…)`,
+  or `useAgentComposerBarPageBottomBar(mode)`; `lift` publishes `--agents-composer-bar-page-lift`.
+- **Send:** `onSubmit` (host), else `startConversation` of the client around with `agentSpaceKey`, then
+  `onConversationStarted` and `onOpenConversation(id)`. Accepted sends blur the input.
+- **Keyboard:** `keyboardShortcut` (⌘J / Ctrl+J, `isAgentComposerBarShortcut`) focuses the bar's input, else
+  `onKeyboardShortcutWithoutInput`; `focusAgentsComposerInput(scope)` finds any package composer by
+  `data-agents-composer-input` and waits for one to mount.
+- **Face button:** exactly the mascot's box, no padding, line height or box shadow (a box shadow showed a second disc
+  behind a non-round mascot); a shadow is the `filter` role `--agents-composer-bar-face-shadow`. No title tooltip while
+  the first-visit bubble (`firstVisitHint`, `useAgentComposerBarFirstVisitHint`) shows.
+- Roles: `--agents-composer-bar-pill`, `-glow`, `-face-size`, `-face-size-phone`, `-face-shadow`, `-hint-surface`,
+  `-hint-shadow`, `-layer`. Specs: `src/chat/AgentComposerBar/_AgentComposerBar.spec.tsx`.

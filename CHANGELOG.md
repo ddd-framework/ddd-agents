@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- feat(web): the agent composer bar, always open at the bottom of every page (`AgentComposerBar`,
+  `@mgamadeus/ddd-agents/chat`). The host's mascot left outside a pill (a node or a function of the bar's state
+  `idle | compact | focused | busy`), centred in the content area after `--ddd-content-inset-left`; the short pill while
+  the page scrolls down (every scroller of the page by default, caught in the capture phase on `document`), full again
+  on the way up, at a scroller's top or end, after the scroll rested (`restDelayMs`), under the pointer and with the
+  focus; reduced motion respected. On a phone (≤ 767 px) a band over the window that rests as a 48 px pill beside a
+  shell's menu button and takes the row above the keyboard with the focus. Host options: `onSubmit` (else
+  `startConversation` in `agentSpaceKey`), `onOpenConversation`, `placeholder`, `form="face"` (the mascot alone in the
+  corner), `isHidden`, `isBusy`, `countBadge`, `voiceStartButton`, `firstVisitHint` (once per browser), `keyboardShortcut`
+  (⌘J / Ctrl+J), `inputProps`, `scrollContainer`, `phoneMaxWidthPx`; colours and sizes through the roles
+  `--agents-composer-bar-*`. A page that pins its own bottom bar marks it with `data-agents-page-bottom-bar` (`face`,
+  `hidden`) or calls `useAgentComposerBarPageBottomBar` (`lift`).
+- feat(web): the bottom-bar contract with a host shell, by documented names only: `body[data-ddd-bottom-bar]` =
+  `rest | composer | other` (absent: no bottom bar), `--ddd-bottom-bar-menu-width`, `--ddd-content-inset-left`,
+  `--ddd-keyboard-inset`, `--ddd-bottom-bar-lift`, `body.agent-modal-open`, exported as constants
+  (`DDD_BOTTOM_BAR_ATTRIBUTE`, …, `markDddBottomBarComposerFocus`, `readDddBottomBarState`). The composer sets
+  `composer` on focus and `rest` on blur, only while the attribute is present and never over `other`.
+- feat(web): every package composer marks its editable text with `data-agents-composer-input`;
+  `focusAgentsComposerInput(scope)` focuses one now or once it mounts, `isAgentComposerBarShortcut` /
+  `agentComposerBarShortcutLabel` are the ⌘J / Ctrl+J helpers.
+
 ## 2.4.0
 
 - feat(eval): the whole cost of an evaluation run. `eval-tools` and `eval-suite` print first `TOTAL cost of the run: $X

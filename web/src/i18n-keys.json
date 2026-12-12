@@ -7259,6 +7259,7 @@
         "src/admin/connections/permissions/AgentConnectionOwnerRequest.tsx",
         "src/admin/conversations/WorkspacePanel.tsx",
         "src/admin/quality/SaveAsEvalCaseDialog.tsx",
+        "src/chat/AgentComposerBar/AgentComposerBar.tsx",
         "src/chat/parts/AgentChatContextDialog.tsx",
         "src/chat/phone/AgentSheet.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx",
@@ -17639,9 +17640,11 @@
       "defaultText": "Open the conversation",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-voice-call"
       ],
       "usedIn": [
+        "src/chat/AgentComposerBar/AgentComposerBar.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx"
       ]
     },
