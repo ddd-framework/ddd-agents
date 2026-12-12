@@ -20,6 +20,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalCompactionTreeRunResult;
 use DDD\Domain\AI\Entities\Evals\AgentEvalExpectation;
 use DDD\Domain\AI\Entities\Evals\AgentEvalFollowUp;
 use DDD\Domain\AI\Entities\Evals\AgentEvalHarnessCosts;
+use DDD\Domain\AI\Entities\Evals\AgentEvalHarnessPrompt;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgeTraceMessageLines;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgeVerdict;
@@ -101,6 +102,17 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     public const string EVAL_HARNESS_SYSTEM_PROMPT = 'You are part of an automated evaluation harness. The user '
         . 'message defines your exact role and required output format for this single completion — follow it '
         . 'precisely. You are NOT the assistant under test.';
+
+    /**
+     * @var string The heading the stable part of the verdict prompt starts with (its legend, rules, scoring and output
+     * format — the same text on every judge call): from it on the prompt rides the system prompt, where the prompt cache
+     * keeps it between calls ({@see splitHarnessPrompt()})
+     */
+    public const string VERDICT_PROMPT_STABLE_PART_HEADING = 'HOW TO READ THE TRACE';
+
+    /** @var string The line between the harness system prompt and the judge's stable instructions */
+    public const string CACHED_INSTRUCTIONS_LEAD = "\n\nTHE EVALUATOR'S INSTRUCTIONS (the user message holds the case they apply to: "
+        . "the owner's goal, the opening message, the success rubric and the full execution trace):\n\n";
 
     /** @var string The label of an owner message in the driver's transcript */
     public const string TRANSCRIPT_OWNER_LABEL = 'OWNER: ';
@@ -780,7 +792,8 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
             AIUsageInitiator::CLI
         );
         try {
-            $promptConversation = $this->buildHarnessPromptConversation($agentEvalScope, $promptText);
+            $agentEvalHarnessPrompt = $this->splitHarnessPrompt($promptText, $aiUsageScope);
+            $promptConversation = $this->buildHarnessPromptConversation($agentEvalScope, $agentEvalHarnessPrompt->caseText);
             $promptMessage = $promptConversation->messages->last();
             if (!$promptMessage instanceof AIConversationMessage) {
                 throw new LogicException('The harness prompt needs its message before the model call.');
@@ -792,7 +805,10 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
             $argusAIAgentConversation->capturedToolCalls = null;
             $argusAIAgentConversation->aiModelNameOverride = $aiModelName;
             $argusAIAgentConversation->setAIUsageScope($aiUsageScope);
-            $argusAIAgentConversation->modelInput = $this->buildHarnessModelInput($promptMessage);
+            $argusAIAgentConversation->modelInput = $this->buildHarnessModelInput($promptMessage, $agentEvalHarnessPrompt->cachedInstructions);
+            // no message of a harness call is read again (each carries another case or another transcript): no cache
+            // entry is written for it — only the system prompt is marked
+            $argusAIAgentConversation->marksOnlySystemContentForPromptCache = true;
             $harnessCompletion = $this->loadHarnessCompletion($argusAIAgentConversation);
             $this->harnessCostsOfCurrentRun?->addCostOfUsageScope($aiUsageScope, $this->readCostOfHarnessCall($argusAIAgentConversation));
             return $harnessCompletion;
@@ -840,19 +856,65 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     }
 
     /**
-     * The model input of a harness model call: the harness system prompt ({@see EVAL_HARNESS_SYSTEM_PROMPT}) and the
-     * prompt as the one owner message — none of the platform's sections of an agent call (who the agent talks to, the
-     * skill catalog, the memories, the product, the clock): the driver and the judge are no agent of the platform.
+     * The model input of a harness model call: the harness system prompt ({@see EVAL_HARNESS_SYSTEM_PROMPT}), followed
+     * by the instructions every call of the harness shares when there are any ({@see splitHarnessPrompt()}: the judge's
+     * rules; the system prompt carries the prompt cache's marker), and the prompt as the one owner message — none of the
+     * platform's sections of an agent call (who the agent talks to, the skill catalog, the memories, the product, the
+     * clock): the driver and the judge are no agent of the platform.
      *
      * @param AIConversationMessage $promptMessage
+     * @param string $cachedInstructions the shared instructions; empty = none
      * @return AgentModelInput
      */
-    protected function buildHarnessModelInput(AIConversationMessage $promptMessage): AgentModelInput
+    protected function buildHarnessModelInput(AIConversationMessage $promptMessage, string $cachedInstructions = ''): AgentModelInput
     {
         $agentModelInput = AgentModelInput::newInstance();
-        $agentModelInput->systemPrompt = static::EVAL_HARNESS_SYSTEM_PROMPT;
+        $agentModelInput->systemPrompt = $cachedInstructions !== ''
+            ? static::EVAL_HARNESS_SYSTEM_PROMPT . static::CACHED_INSTRUCTIONS_LEAD . $cachedInstructions
+            : static::EVAL_HARNESS_SYSTEM_PROMPT;
         $agentModelInput->messages = [$promptMessage];
         return $agentModelInput;
+    }
+
+    /**
+     * The two parts of a harness prompt: a judge's prompt that carries the stable part
+     * ({@see VERDICT_PROMPT_STABLE_PART_HEADING} at the start of a line) is cut there — the part from the heading on
+     * (the legend, the application's rules, the scoring, the output format: the same on every judge call) becomes the
+     * shared instructions of the system prompt, the part before it (the role, the goal, the opening, the rubric, the
+     * trace, the application's sections) the message. Same words, same instructions: only where they ride changes, so
+     * the prompt cache serves the shared part to every judge call after the first. Every other prompt (the driver's, a
+     * judge prompt of an application without the heading) is the message whole.
+     *
+     * @param string $promptText the filled prompt
+     * @param string $aiUsageScope the usage scope of the call
+     * @return AgentEvalHarnessPrompt
+     */
+    public function splitHarnessPrompt(string $promptText, string $aiUsageScope): AgentEvalHarnessPrompt
+    {
+        if ($aiUsageScope !== AgentAIUsageScope::AI_AGENT_JUDGE_EVALUATION) {
+            return AgentEvalHarnessPrompt::withCaseTextOnly($promptText);
+        }
+        $stablePartOffset = $this->findStablePartOffsetOfVerdictPrompt($promptText);
+        if ($stablePartOffset === null) {
+            return AgentEvalHarnessPrompt::withCaseTextOnly($promptText);
+        }
+        $caseText = rtrim(substr($promptText, 0, $stablePartOffset));
+        $cachedInstructions = trim(substr($promptText, $stablePartOffset));
+        if ($caseText === '' || $cachedInstructions === '') {
+            return AgentEvalHarnessPrompt::withCaseTextOnly($promptText);
+        }
+        return AgentEvalHarnessPrompt::withCachedInstructions($cachedInstructions, $caseText);
+    }
+
+    /**
+     * Where the stable part of a verdict prompt starts: the LAST line that starts with
+     * {@see VERDICT_PROMPT_STABLE_PART_HEADING} (a trace that quotes the heading lies before the prompt's own); null
+     * when no line does. An application whose verdict prompt is built otherwise overrides it.
+     */
+    protected function findStablePartOffsetOfVerdictPrompt(string $verdictPromptText): ?int
+    {
+        $headingOffset = strrpos($verdictPromptText, "\n" . static::VERDICT_PROMPT_STABLE_PART_HEADING);
+        return $headingOffset === false ? null : $headingOffset + 1;
     }
 
     /**

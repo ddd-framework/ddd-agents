@@ -476,6 +476,13 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     public ?int $stableWireMessageCount = null;
 
     /**
+     * @var bool Whether only the system content carries prompt-cache markers, no wire message: a one-off request whose
+     * messages no later call sends again (a harness call of the evaluation: another case, another transcript each time)
+     * would pay a cache write for its message and never read it
+     */
+    public bool $marksOnlySystemContentForPromptCache = false;
+
+    /**
      * @var AgentContextSegment[] The system segments of the LAST build, in order — the request snapshot records a hash
      *      per segment from them ({@see \DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot::recordSystemSegmentAndToolsHashes()}).
      */
@@ -1443,6 +1450,9 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      */
     public function addPromptCacheBreakpointToLastStableWireMessage(array &$wireMessages, bool $skipsAssistantMessages = false): void
     {
+        if ($this->marksOnlySystemContentForPromptCache) {
+            return;
+        }
         $stableWireMessageCount = min($this->stableWireMessageCount ?? count($wireMessages), count($wireMessages));
         $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, $stableWireMessageCount, $skipsAssistantMessages);
     }
@@ -1464,6 +1474,9 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      */
     public function addPromptCacheBreakpointToPreviousCallsWireMessage(array &$wireMessages): void
     {
+        if ($this->marksOnlySystemContentForPromptCache) {
+            return;
+        }
         $stableWireMessageCount = min($this->stableWireMessageCount ?? count($wireMessages), count($wireMessages));
         if ($this->previousCallsStampedRowWirePosition !== null && $this->previousCallsStampedRowWirePosition > 0) {
             $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($this->previousCallsStampedRowWirePosition, $stableWireMessageCount), true);
@@ -1488,6 +1501,9 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      */
     public function addPromptCacheBreakpointToPreviousCallsMessagesWireMessage(array &$wireMessages): void
     {
+        if ($this->marksOnlySystemContentForPromptCache) {
+            return;
+        }
         $stableWireMessageCount = min($this->stableWireMessageCount ?? count($wireMessages), count($wireMessages));
         for ($position = $stableWireMessageCount - 1; $position >= 0; $position--) {
             if (($wireMessages[$position]['role'] ?? null) !== 'assistant') {
