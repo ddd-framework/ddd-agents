@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- fix(eval): the `tool` gate checks the call the case is about. With `argsContain`, the calls carrying the texts come
+  first whatever their status (the first with the expected `status`, else the first of them); before, a COMPLETED call
+  was always preferred, so a not-found case (`status: FAILED`, `argsContain` with the id, `resultContains` with the
+  refusal) failed in a judged run once a later owner turn completed the same tool on a real record. Without
+  `argsContain` a stated `status` now picks a call with that status first, then the first COMPLETED call, then the
+  first call. A case without `status` and with a carrying COMPLETED call is checked as before. Host step: none; a case
+  that passed only because a later COMPLETED call stood in for a call with another status or other arguments now
+  reports that call.
+- feat(eval): `expect.toolInFirstTurn: true` binds the `tool` gate (status, argument and result checks) to the first
+  owner turn, and `expect.firstTurnForbiddenTools` (a name or a list) fails a case whose first owner turn called one of
+  them, while a later turn may (`forbiddenTools` stays conversation-wide). Both hold in the judged run's deterministic
+  gates. New: `AgentEvalExpectation::KEY_TOOL_IN_FIRST_TURN`, `KEY_FIRST_TURN_FORBIDDEN_TOOLS`,
+  `buildFirstOwnerTurnMessages()`, `isOwnerTurnStartRow()`, `buildFirstTurnForbiddenToolFailures()`,
+  `getExpectedToolStatus()`, `isToolGateBoundToFirstOwnerTurn()`.
+
 ## 2.1.0
 
 - fix(eval): a write gate for evaluation cases. A case that writes (access `write` / `exclusive`, a run without the

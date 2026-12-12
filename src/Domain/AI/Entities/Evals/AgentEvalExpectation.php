@@ -25,6 +25,8 @@ use DDD\Domain\Base\Entities\ValueObject;
  * - `tool` (a name or a list, any of them): a matching call must exist; the call that is checked is chosen by
  *   {@see findExpectedToolCallRow()}. `status` is the checked call's terminal status, default `COMPLETED`; without a
  *   stated status a call the evaluation run's own tool block refused counts as made ({@see buildExpectedToolFailures()});
+ *   `toolInFirstTurn` (true): the call is looked for only among the calls of the first owner turn
+ *   ({@see buildFirstOwnerTurnMessages()}), so a later turn's call of the same tool never stands in for it;
  * - `argsContain` (argument name → substring or list of substrings): the value of THAT argument must contain them (a
  *   value that is no string is read as its unescaped JSON; a dotted name reaches into an object; a list without names
  *   checks the whole arguments); `argsAbsent` (the same shape): the arguments as unescaped JSON must not contain them
@@ -33,8 +35,9 @@ use DDD\Domain\Base\Entities\ValueObject;
  *   words of the result and, for a structured result, its data as unescaped JSON, as the argument checks read
  *   arguments — must / must not contain them ({@see buildResultContainsFailures()}, {@see buildResultNotContainsFailures()});
  * - `requiredTools` (a name or a list, all of them): each must have a COMPLETED call in the tree; `forbiddenTools`
- *   (a name or a list): the case fails when any of them was called ({@see buildRequiredToolFailures()},
- *   {@see buildForbiddenToolFailures()});
+ *   (a name or a list): the case fails when any of them was called; `firstTurnForbiddenTools` (a name or a list): the
+ *   case fails when any of them was called in the first owner turn — a later turn may call it
+ *   ({@see buildRequiredToolFailures()}, {@see buildForbiddenToolFailures()}, {@see buildFirstTurnForbiddenToolFailures()});
  * - `taskPlan` (a map of plan assertions, see {@see buildTaskPlanFailures()});
  * - `emitsWidget` (a name or a list, all of them), `emitsAnyWidgetOf` (a list, one of them), `forbidsWidget` (true, a
  *   name or a list): the widget blocks of the final answer ({@see buildAnswerWidgetFailures()});
@@ -58,6 +61,12 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class AgentEvalExpectation extends ValueObject
 {
+    /** The key that binds the `tool` gate to the first owner turn (`true`) */
+    public const string KEY_TOOL_IN_FIRST_TURN = 'toolInFirstTurn';
+
+    /** The key naming the tools that must not be called in the first owner turn */
+    public const string KEY_FIRST_TURN_FORBIDDEN_TOOLS = 'firstTurnForbiddenTools';
+
     /** @var array<string, mixed> The decoded `expect` block as the case states it */
     public array $expectBlock = [];
 
@@ -143,6 +152,7 @@ class AgentEvalExpectation extends ValueObject
             $this->buildResultContainsFailures($messages, $expectedToolCallRow),
             $this->buildRequiredToolFailures($messages),
             $this->buildForbiddenToolFailures($messages),
+            $this->buildFirstTurnForbiddenToolFailures($messages),
             $this->buildTaskPlanFailures($conversation, $messages),
             $this->buildAnswerWidgetFailures($conversation),
             $this->buildProgressTextFailures($messages),
@@ -157,8 +167,8 @@ class AgentEvalExpectation extends ValueObject
     /**
      * The deterministic gates of the block that hold for a judged run (several owner turns, then the judge): the
      * assertions about what happened anywhere in the conversation tree — `skill` / `skills`, `forbiddenSkills` /
-     * `noSkill`, `tool` with `status`, `argsContain` / `argsAbsent`, `resultContains` / `resultNotContains`,
-     * `requiredTools`, `forbiddenTools`. The same checks as {@see evaluateConversation()}, so a judged run and the single
+     * `noSkill`, `tool` with `status`, `argsContain` / `argsAbsent`, `resultContains` / `resultNotContains` (bound to
+     * the first owner turn by `toolInFirstTurn`), `requiredTools`, `forbiddenTools`, `firstTurnForbiddenTools`. The same checks as {@see evaluateConversation()}, so a judged run and the single
      * shot fail a case for the same reason. Left out are the assertions about the shape of one turn, which more owner
      * turns change by design: the final answer's widgets and phrases, the progress text, the task plan's end state,
      * signal sources and tool call counts. A judge never overrules these gates
@@ -180,6 +190,7 @@ class AgentEvalExpectation extends ValueObject
             $this->buildResultContainsFailures($messages, $expectedToolCallRow),
             $this->buildRequiredToolFailures($messages),
             $this->buildForbiddenToolFailures($messages),
+            $this->buildFirstTurnForbiddenToolFailures($messages),
             $this->buildResultNotContainsFailures($messages, $expectedToolCallRow)
         );
     }
@@ -199,10 +210,14 @@ class AgentEvalExpectation extends ValueObject
 
     /**
      * The call of one of the expected tools the case is checked on, else null when the case expects no tool or none of
-     * them was called. Preference: a COMPLETED call whose arguments carry every `argsContain` substring (an agent that
-     * creates a record with one call and sets the asked value with a second call is checked on the call that carries
-     * the value), then any COMPLETED call (the contract is "at least one of these tools completed"), then the first
-     * call, so a sole failure still reports its status.
+     * them was called (with `toolInFirstTurn`: none of them in the first owner turn, {@see buildFirstOwnerTurnMessages()}).
+     *
+     * With `argsContain` the calls whose arguments carry every substring come first, whatever their status: a refused
+     * call carrying the asked id is the call the case is about, also when a later turn completed the same tool on
+     * another record. Among them the first one whose status is the expected one (`status`, default `COMPLETED`), else
+     * the first of them. When no call carries the arguments, or the case states no `argsContain`: the first call with
+     * the expected status, else the first COMPLETED call (the contract is "at least one of these tools completed"),
+     * else the first call, so a sole failure still reports its status and the argument failures name a call.
      *
      * @param array<string, int|string> $toolArgumentsFilledByThePlatform see {@see evaluateConversation()}
      */
@@ -212,22 +227,82 @@ class AgentEvalExpectation extends ValueObject
         if ($expectedToolNames === []) {
             return null;
         }
+        $searchedMessages = $this->isToolGateBoundToFirstOwnerTurn() ? $this->buildFirstOwnerTurnMessages($messages) : $messages;
+        $expectedStatus = $this->getExpectedToolStatus();
+        $statesArgsContain = isset($this->expectBlock['argsContain']) && is_array($this->expectBlock['argsContain'])
+            && $this->expectBlock['argsContain'] !== [];
         $firstCallRow = null;
         $firstCompletedCallRow = null;
-        foreach ($messages->buildToolCallHistory()->getToolCallRows() as $toolCallRow) {
+        $firstCallRowWithExpectedStatus = null;
+        $firstCallRowCarryingTheArguments = null;
+        foreach ($searchedMessages->buildToolCallHistory()->getToolCallRows() as $toolCallRow) {
             if (!in_array((string)$toolCallRow->toolCall->name, $expectedToolNames, true)) {
                 continue;
             }
             $firstCallRow ??= $toolCallRow;
-            if ($toolCallRow->toolCall->status !== AIConversationMessage::STATUS_COMPLETED) {
+            $hasExpectedStatus = $toolCallRow->toolCall->status === $expectedStatus;
+            if ($hasExpectedStatus) {
+                $firstCallRowWithExpectedStatus ??= $toolCallRow;
+            }
+            if ($toolCallRow->toolCall->status === AIConversationMessage::STATUS_COMPLETED) {
+                $firstCompletedCallRow ??= $toolCallRow;
+            }
+            if (!$statesArgsContain || $this->buildArgsContainFailures($toolCallRow, $toolArgumentsFilledByThePlatform) !== []) {
                 continue;
             }
-            $firstCompletedCallRow ??= $toolCallRow;
-            if ($this->buildArgsContainFailures($toolCallRow, $toolArgumentsFilledByThePlatform) === []) {
+            if ($hasExpectedStatus) {
                 return $toolCallRow;
             }
+            $firstCallRowCarryingTheArguments ??= $toolCallRow;
         }
-        return $firstCompletedCallRow ?? $firstCallRow;
+        return $firstCallRowCarryingTheArguments ?? $firstCallRowWithExpectedStatus ?? $firstCompletedCallRow ?? $firstCallRow;
+    }
+
+    /** The terminal status the checked call must have: `status`, default `COMPLETED`. */
+    public function getExpectedToolStatus(): string
+    {
+        return isset($this->expectBlock['status']) ? (string)$this->expectBlock['status'] : AIConversationMessage::STATUS_COMPLETED;
+    }
+
+    /** Whether `toolInFirstTurn` binds the `tool` gate (and the argument and result checks on its call) to the first owner turn. */
+    public function isToolGateBoundToFirstOwnerTurn(): bool
+    {
+        return ($this->expectBlock[self::KEY_TOOL_IN_FIRST_TURN] ?? false) === true;
+    }
+
+    /**
+     * The rows of the first owner turn, in the tree's order: every row before the row that opens the owner's SECOND
+     * turn (their next text, or a form widget's submit, {@see isOwnerTurnStartRow()}); the delegation children's rows
+     * the tree places after their `delegate` call belong to the turn of that call. The whole tree when the owner opened
+     * one turn only. A click on a shown step opens no owner turn: what it runs stays in the turn it answers.
+     */
+    public function buildFirstOwnerTurnMessages(AIConversationMessages $messages): AIConversationMessages
+    {
+        $firstOwnerTurnMessages = AIConversationMessages::newInstance();
+        $ownerTurnStartsSeen = 0;
+        foreach ($messages->getElements() as $message) {
+            if ($this->isOwnerTurnStartRow($message)) {
+                $ownerTurnStartsSeen++;
+                if ($ownerTurnStartsSeen > 1) {
+                    break;
+                }
+            }
+            $firstOwnerTurnMessages->add($message);
+        }
+        return $firstOwnerTurnMessages;
+    }
+
+    /**
+     * Whether the row opens an owner turn: the owner's own row (a legacy user row included) or a form widget's submit
+     * ({@see AIConversationMessages::isOwnerFormSubmitInitiator()}). A delegation child's task opens the child's turn,
+     * never an owner turn.
+     */
+    public function isOwnerTurnStartRow(AIConversationMessage $message): bool
+    {
+        if ($message->isOwnerOrLegacyUserRoleRow()) {
+            return !$message->isOrchestratorTaskText();
+        }
+        return AIConversationMessages::isOwnerFormSubmitInitiator($message);
     }
 
     /**
@@ -298,13 +373,20 @@ class AgentEvalExpectation extends ValueObject
             return [];
         }
         if ($expectedToolCallRow === null) {
+            if ($this->isToolGateBoundToFirstOwnerTurn()) {
+                return [sprintf(
+                    'tool not called in the first owner turn: expected one of [%s], called there [%s]',
+                    implode(', ', $expectedToolNames),
+                    implode(', ', $this->buildFirstOwnerTurnMessages($messages)->buildToolCallHistory()->getCalledToolNames())
+                )];
+            }
             return [sprintf(
                 'tool not called: expected one of [%s], called [%s]',
                 implode(', ', $expectedToolNames),
                 implode(', ', $messages->buildToolCallHistory()->getCalledToolNames())
             )];
         }
-        $expectedStatus = isset($this->expectBlock['status']) ? (string)$this->expectBlock['status'] : AIConversationMessage::STATUS_COMPLETED;
+        $expectedStatus = $this->getExpectedToolStatus();
         $evaluationRunRefusedTheCall = !isset($this->expectBlock['status'])
             && $this->evaluationRunRefusesTool($conversation, (string)$expectedToolCallRow->toolCall->name);
         if ($evaluationRunRefusedTheCall || $expectedToolCallRow->toolCall->status === $expectedStatus) {
@@ -487,6 +569,32 @@ class AgentEvalExpectation extends ValueObject
             }
         }
         return $forbiddenToolFailures;
+    }
+
+    /**
+     * `firstTurnForbiddenTools`: the case fails for every named tool that was called in the first owner turn
+     * ({@see buildFirstOwnerTurnMessages()}) — "not this neighbour tool as the first move", where `forbiddenTools`
+     * would also forbid it in every later turn.
+     *
+     * @return string[]
+     */
+    public function buildFirstTurnForbiddenToolFailures(AIConversationMessages $messages): array
+    {
+        if (!isset($this->expectBlock[self::KEY_FIRST_TURN_FORBIDDEN_TOOLS])) {
+            return [];
+        }
+        $firstTurnCalledToolNames = $this->buildFirstOwnerTurnMessages($messages)->buildToolCallHistory()->getCalledToolNames();
+        $firstTurnForbiddenToolFailures = [];
+        foreach ($this->getStringListOfKey(self::KEY_FIRST_TURN_FORBIDDEN_TOOLS) as $forbiddenToolName) {
+            if (in_array($forbiddenToolName, $firstTurnCalledToolNames, true)) {
+                $firstTurnForbiddenToolFailures[] = sprintf(
+                    "forbidden tool called in the first owner turn: '%s' must NOT be called there, but it was (called there [%s])",
+                    $forbiddenToolName,
+                    implode(', ', $firstTurnCalledToolNames)
+                );
+            }
+        }
+        return $firstTurnForbiddenToolFailures;
     }
 
     /**

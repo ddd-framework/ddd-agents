@@ -117,14 +117,16 @@ does not know at all stays a failure.
 | `forbiddenSkills` | string or list | none of them loaded |
 | `noSkill` | `true` | no skill loaded at all |
 | `anyOfSkills` | list | one of them must be loaded (a pass check); the case also applies while one of them is offered |
-| `tool` | string or list | a call of one of them must exist; the checked call: a COMPLETED one carrying every `argsContain` text, else any COMPLETED one, else the first |
+| `tool` | string or list | a call of one of them must exist; the checked call (`AgentEvalExpectation::findExpectedToolCallRow()`): with `argsContain`, the calls carrying every `argsContain` text come first, whatever their status — the first of them with the expected `status` (default `COMPLETED`, `AgentEvalExpectation::getExpectedToolStatus()`), else the first of them; when none carries them or there is no `argsContain`: the first call with the expected status, else the first COMPLETED one, else the first. So a not-found case (`status: FAILED`, `argsContain` with the asked id) stays on the refused call although a later owner turn completes the same tool on another record |
+| `toolInFirstTurn` | `true` | `tool` (and `status`, `argsContain`, `argsAbsent`, `resultContains`, `resultNotContains` on its call) is checked only among the calls of the first owner turn (`AgentEvalExpectation::KEY_TOOL_IN_FIRST_TURN`): every row before the owner's second text or form submit, the delegations spawned in that turn included (`AgentEvalExpectation::buildFirstOwnerTurnMessages()`, `AgentEvalExpectation::isOwnerTurnStartRow()`, asked by `AgentEvalExpectation::isToolGateBoundToFirstOwnerTurn()`); a click on a shown step opens no owner turn. Failure `tool not called in the first owner turn: …` |
 | `status` | string | the checked call's terminal status; default `COMPLETED`. Without it a call the run's own tool block refused counts as made |
 | `argsContain` | object argument → text or list | the named argument of the checked call contains each text: a string argument as it is, any other value as unescaped JSON, a dotted key reads a nested value, a missing argument is empty; an integer key (a JSON list) reads the whole arguments as unescaped JSON. An argument the platform fills when the model leaves it out (e.g. the run's agent space) counts as passed. A text that starts with the key itself (`"dateFrom":"2026`, the form written before 0.1.3) is searched in the whole arguments |
 | `argsAbsent` | object argument → text or list | the arguments as the model sent them contain none |
 | `resultContains` | string or list | the checked call's result contains each, compared as unescaped text: the result's decoded text plus its `structuredContent` as unescaped JSON (a `delegate` call: its spawn answer plus the sub-agent's run ends) |
 | `resultNotContains` | string or list | contains none |
 | `requiredTools` | string or list | each has a COMPLETED call |
-| `forbiddenTools` | string or list | none of them was called (works without `tool`) |
+| `forbiddenTools` | string or list | none of them was called (works without `tool`); conversation-wide |
+| `firstTurnForbiddenTools` | string or list | none of them was called in the first owner turn ("not this neighbour tool as the first move"); a later turn may call it (`AgentEvalExpectation::KEY_FIRST_TURN_FORBIDDEN_TOOLS`, `AgentEvalExpectation::buildFirstTurnForbiddenToolFailures()`) |
 | `taskPlan` | object | on the newest plan: `created` (default true), `minItems`, `maxOpenItems`, `hasSubtasks`, `hasBlockedWithReason`, `hasRequiresUserAction`, `blockedRequiringUserActionItemTextContains`, `hasCompletionNotes`, `tickedViaSetTaskStatus` |
 | `emitsWidget` | string or list | the final answer carries a valid widget block of every listed type |
 | `emitsAnyWidgetOf` | list | of at least one listed type |
@@ -325,7 +327,8 @@ the keys below ride along; every other key of the case stays.
 
 The case's `expect` gates hold for the judged flavor too: after the judge, `skill(s)`, `forbiddenSkills`/`noSkill`,
 `tool` with `status`/`argsContain`/`argsAbsent`/`resultContains`/`resultNotContains`, `requiredTools` and
-`forbiddenTools` are checked on the whole tree; a missed gate turns the judge's PASS into FAIL and is listed under the
+`forbiddenTools` are checked on the whole tree (`tool` on the first owner turn with `toolInFirstTurn`), and
+`firstTurnForbiddenTools` on the first owner turn; a missed gate turns the judge's PASS into FAIL and is listed under the
 verdict's `deterministicGateFailures`. The assertions about one turn's shape (`emitsWidget`, `finalAnswerNotContains`,
 `emitsProgressText`, `taskPlan`, `signalSources`, `toolCallCountMax`/`Min`) are not gates of a judged run.
 

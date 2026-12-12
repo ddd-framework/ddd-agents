@@ -1055,4 +1055,146 @@ class AgentEvalExpectationTest extends UnitTestCase
         self::assertSame([], AgentEvalExpectation::fromExpectBlock(['emitsWidget' => 'figureTable'])->evaluateConversationForJudgedRun($conversation));
     }
 
+    protected function ownerTextRow(string $text): AIConversationMessage
+    {
+        /** @var AIConversationMessage $message */
+        $message = self::instantiateWithoutConstructor(AIConversationMessage::class);
+        $message->messageType = AIConversationMessage::MESSAGE_TEXT;
+        $message->role = AIConversationMessage::ROLE_USER;
+        $message->authorType = AIConversationMessage::AUTHOR_USER;
+        $message->message = $text;
+        return $message;
+    }
+
+    protected function toolCallRowWithResult(string $toolName, string $toolArguments, string $status, string $resultText): AIConversationMessage
+    {
+        $toolCallRow = $this->toolCallRow($toolName, $toolArguments, $status);
+        $toolCallRow->toolCall->result = (string)json_encode(['content' => [['type' => 'text', 'text' => $resultText]]]);
+        return $toolCallRow;
+    }
+
+    /**
+     * The not-found case of a judged run: the owner asks for record 999, the tool refuses it, the simulated owner follows
+     * up and the same tool completes on a real record. The gate is about the refused call.
+     */
+    protected function notFoundThenFollowUpConversation(): AIConversation
+    {
+        return $this->conversationOfRows([
+            $this->ownerTextRow('Show me record 999.'),
+            $this->toolCallRowWithResult('getRecord', '{"recordId":999}', AIConversationMessage::STATUS_FAILED, 'No record with id 999.'),
+            $this->assistantTextRow('There is no record 999.'),
+            $this->ownerTextRow('Then show me record 5.'),
+            $this->toolCallRowWithResult('getRecord', '{"recordId":5}', AIConversationMessage::STATUS_COMPLETED, 'Record 5: Spring opening'),
+            $this->assistantTextRow('Record 5 is the spring opening.'),
+        ]);
+    }
+
+    public function testArgsContainChecksTheCallCarryingTheArgumentsAlsoWhenItFailedAndALaterCallCompleted(): void
+    {
+        $conversation = $this->notFoundThenFollowUpConversation();
+        $expect = [
+            'tool' => 'getRecord',
+            'status' => AIConversationMessage::STATUS_FAILED,
+            'argsContain' => ['recordId' => '999'],
+            'resultContains' => 'No record with id 999',
+        ];
+
+        $result = $this->evaluate($conversation, $expect);
+        self::assertSame([], $result->failures);
+        self::assertSame([], AgentEvalExpectation::fromExpectBlock($expect)->evaluateConversationForJudgedRun($conversation), 'the judged gates read the refused call too');
+
+        $checkedCall = AgentEvalExpectation::fromExpectBlock($expect)->findExpectedToolCallRow($conversation->getAllMessagesIncludingDelegations());
+        self::assertSame(['recordId' => 999], $checkedCall?->toolCall->arguments);
+    }
+
+    public function testArgsContainPrefersTheCarryingCallWithTheExpectedStatusThenTheFirstCarryingCall(): void
+    {
+        $conversation = $this->conversationOfRows([
+            $this->toolCallRow('getRecord', '{"recordId":999}', AIConversationMessage::STATUS_FAILED),
+            $this->toolCallRow('getRecord', '{"recordId":5}', AIConversationMessage::STATUS_COMPLETED),
+            $this->toolCallRow('getRecord', '{"recordId":999,"retry":true}', AIConversationMessage::STATUS_COMPLETED),
+        ]);
+        $carryingAndCompleted = AgentEvalExpectation::fromExpectBlock(['tool' => 'getRecord', 'argsContain' => ['recordId' => '999']])
+            ->findExpectedToolCallRow($conversation->getAllMessagesIncludingDelegations());
+        self::assertSame(['recordId' => 999, 'retry' => true], $carryingAndCompleted?->toolCall->arguments);
+
+        $result = $this->evaluate($conversation, ['tool' => 'getRecord', 'status' => 'CANCELLED', 'argsContain' => ['recordId' => '999']]);
+        self::assertSame(["tool 'getRecord' status: expected 'CANCELLED', got 'FAILED'"], $result->failures, 'no carrying call has the status: the first carrying call is checked');
+    }
+
+    public function testAStatedStatusPicksACallWithThatStatusWithoutArgsContain(): void
+    {
+        $conversation = $this->notFoundThenFollowUpConversation();
+
+        $result = $this->evaluate($conversation, ['tool' => 'getRecord', 'status' => AIConversationMessage::STATUS_FAILED, 'resultContains' => 'No record with id 999']);
+        self::assertSame([], $result->failures);
+
+        $completed = $this->evaluate($conversation, ['tool' => 'getRecord', 'resultContains' => 'Record 5']);
+        self::assertSame([], $completed->failures, 'without a stated status the completed call is still checked');
+    }
+
+    public function testToolInFirstTurnBindsTheToolGateToTheFirstOwnerTurn(): void
+    {
+        $conversation = $this->conversationOfRows([
+            $this->ownerTextRow('Show me record 999.'),
+            $this->toolCallRow('searchRecords', '{"term":"999"}', AIConversationMessage::STATUS_COMPLETED),
+            $this->assistantTextRow('Which record do you mean?'),
+            $this->ownerTextRow('The spring opening.'),
+            $this->toolCallRow('getRecord', '{"recordId":5}', AIConversationMessage::STATUS_COMPLETED),
+            $this->assistantTextRow('Here it is.'),
+        ]);
+
+        self::assertTrue($this->evaluate($conversation, ['tool' => 'getRecord'])->passed, 'without the key a later turn counts');
+        $boundResult = $this->evaluate($conversation, ['tool' => 'getRecord', 'toolInFirstTurn' => true]);
+        self::assertSame(['tool not called in the first owner turn: expected one of [getRecord], called there [searchRecords]'], $boundResult->failures);
+        self::assertNull($boundResult->matchedTool);
+        self::assertSame(
+            ['tool not called in the first owner turn: expected one of [getRecord], called there [searchRecords]'],
+            AgentEvalExpectation::fromExpectBlock(['tool' => 'getRecord', 'toolInFirstTurn' => true])->evaluateConversationForJudgedRun($conversation)
+        );
+
+        $refusedFirst = $this->notFoundThenFollowUpConversation();
+        self::assertTrue($this->evaluate($refusedFirst, ['tool' => 'getRecord', 'resultContains' => 'Record 5'])->passed);
+        self::assertSame(
+            ["tool 'getRecord' status: expected 'COMPLETED', got 'FAILED'"],
+            $this->evaluate($refusedFirst, ['tool' => 'getRecord', 'toolInFirstTurn' => true])->failures,
+            'the first turn\'s refused call is checked, never the later completed one'
+        );
+    }
+
+    public function testFirstTurnForbiddenToolsFailOnlyForACallInTheFirstOwnerTurn(): void
+    {
+        $neighbourLater = $this->conversationOfRows([
+            $this->ownerTextRow('Show me record 5.'),
+            $this->toolCallRow('getRecord', '{"recordId":5}', AIConversationMessage::STATUS_COMPLETED),
+            $this->assistantTextRow('Here it is.'),
+            $this->ownerTextRow('Now search for spring.'),
+            $this->toolCallRow('searchRecords', '{"term":"spring"}', AIConversationMessage::STATUS_COMPLETED),
+            $this->assistantTextRow('Found one.'),
+        ]);
+        self::assertTrue($this->evaluate($neighbourLater, ['firstTurnForbiddenTools' => 'searchRecords'])->passed);
+        self::assertFalse($this->evaluate($neighbourLater, ['forbiddenTools' => 'searchRecords'])->passed, 'forbiddenTools stays conversation-wide');
+
+        $neighbourFirst = $this->conversationOfRows([
+            $this->ownerTextRow('Show me record 5.'),
+            $this->toolCallRow('searchRecords', '{"term":"5"}', AIConversationMessage::STATUS_COMPLETED),
+            $this->toolCallRow('getRecord', '{"recordId":5}', AIConversationMessage::STATUS_COMPLETED),
+            $this->assistantTextRow('Here it is.'),
+        ]);
+        $expected = ["forbidden tool called in the first owner turn: 'searchRecords' must NOT be called there, but it was (called there [searchRecords, getRecord])"];
+        self::assertSame($expected, $this->evaluate($neighbourFirst, ['firstTurnForbiddenTools' => ['searchRecords', 'deleteRecord']])->failures);
+        self::assertSame($expected, AgentEvalExpectation::fromExpectBlock(['firstTurnForbiddenTools' => ['searchRecords']])->evaluateConversationForJudgedRun($neighbourFirst));
+    }
+
+    public function testADelegationChildsTaskOpensNoOwnerTurn(): void
+    {
+        $expectation = AgentEvalExpectation::fromExpectBlock([]);
+        $childTask = $this->ownerTextRow('Read record 5.');
+        $childTask->authorType = AIConversationMessage::AUTHOR_AGENT;
+        $childTask->indexInConversation = 0;
+
+        self::assertFalse($expectation->isOwnerTurnStartRow($childTask));
+        self::assertTrue($expectation->isOwnerTurnStartRow($this->ownerTextRow('Show me record 5.')));
+        self::assertFalse($expectation->isOwnerTurnStartRow($this->assistantTextRow('Here it is.')));
+    }
 }
