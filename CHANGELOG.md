@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.2
 
 - docs(runtime): several different pictures go through ONE `delegate` call with one tool-run item per picture
   (`Agent.ImageGeneration`, the image tools' summaries: about 30 s per call, runs alone); `listImageModels` names the
