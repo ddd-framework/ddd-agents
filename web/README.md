@@ -1037,16 +1037,23 @@ chip only while `isAvailable`; groups ("Shared", "Personal") come as `groupLabel
 
 The history list with kind chips ("All spaces", the shared space, "Personal space", each with its count) reads through
 `useConversationHistory({ agentSpaceKind })` (`UseConversationHistoryOptions`, `UseConversationHistoryResult`:
-`conversations`, `totalCount`, `countsByAgentSpaceKind`, `countsByAgentSpace`, `reload`): one
-`listConversationsPage(agentSpaceKey, options)` per read (`ConversationListQueryOptions` with `agentSpaceKind` —
+`conversations`, `totalCount`, `countsByAgentSpaceKind`, `countsByAgentSpace`, `hasOlder`, `isLoadingOlder`,
+`loadOlder`, `reload`): one `listConversationsPage(agentSpaceKey, options)` per read (`ConversationListQueryOptions` with `agentSpaceKind` —
 `ConversationHistoryKind` `ALL` / `SHARED` / `PERSONAL` —, `includeDelegatedConversations`, `includeCountsByAgentSpace`,
 `includeCountsByAgentSpaceKind`; answer `ConversationsListPage` with `ConversationHistoryKindCounts` and
 `ConversationAgentSpaceCount`; wire `WireAgentSpaceConversationCount`, `WireAgentSpaceKindConversationCounts`, mapped by
 `mapWireAgentSpaceConversationCount` / `mapWireAgentSpaceKindConversationCounts`). The chips' counts are root
 conversations under the same filter as the list, so a chip's count is the `totalCount` of its list. "All spaces"
 includes the old conversations without a space; without anchored spaces on the server a kind finds nothing (filter by
-the space key instead). The search over all conversations takes the same filter (`searchConversations(text, {
-agentSpaceKind })`). The filter button sits beside the panel's search field: `AgentWindowSidePanel`'s `searchAccessory`.
+the space key instead). A host without anchored spaces passes `agentSpaceKey` (the space id; 0 = every space) and
+`includeCountsByAgentSpaceKind: false`. "Show older" is `loadOlder()`: the next page of `top` (default 50) appended,
+`hasOlder` while the filter's `totalCount` has more rows. `includeCountsByAgentSpace` answers the counts per space of
+the whole history: the server counts them under the request's filters, so with a space filter the hook reads them in a
+second request without it. The search over all conversations takes the same filter (`searchConversations(text, {
+agentSpaceKind })`; the hook `useConversationsSearch(enabled, { agentSpaceKey, agentSpaceKind })`,
+`UseConversationsSearchOptions`, searches again when the filter changes). Eval-run conversations are left out of the
+list, its counts and the filtered search; `includeEvalRunConversations` (hook option, `ConversationListQueryOptions`,
+`ConversationSearchOptions`) brings them back. The filter button sits beside the panel's search field: `AgentWindowSidePanel`'s `searchAccessory`.
 `AgentModelPicker` draws nothing below two selectable models unless `isShownWithSingleModel`.
 
 ## The agent's admin views (`/admin`)

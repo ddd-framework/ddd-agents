@@ -57,15 +57,33 @@ export const useConversationMessageSearch = (
   };
 };
 
+/** The history filter of the search over all conversations: the filter of the conversations list it searches. */
+export interface UseConversationsSearchOptions {
+  /** One space by its id (the route's `agentSpaceId`); undefined or 0 = every space. */
+  agentSpaceKey?: ConversationSearchOptions["agentSpaceKey"];
+  /** One history kind (SHARED, PERSONAL, ALL), as the list; undefined = no kind filter. */
+  agentSpaceKind?: ConversationSearchOptions["agentSpaceKind"];
+  /** Also search the eval-run conversations (as the list with the same flag); default false. */
+  includeEvalRunConversations?: boolean;
+}
+
 /**
  * Cross-conversation "search all my chats" state: the conversation client's `searchConversations` returns the
- * matches grouped by conversation.
+ * matches grouped by conversation. `options` keeps the search to the list's filter (a space, a history kind); a change
+ * of the filter searches the query again.
  */
-export const useConversationsSearch = (enabled: boolean): ConversationsSearchState => {
+export const useConversationsSearch = (enabled: boolean, options: UseConversationsSearchOptions = {}): ConversationsSearchState => {
   const conversationClient = useAgentsConversationClient();
+  const { agentSpaceKey, agentSpaceKind, includeEvalRunConversations = false } = options;
   const fetchConversationSearchGroups = useCallback(
-    (trimmedQuery: string) => conversationClient.searchConversations(trimmedQuery, CHAT_SEARCH_OPTIONS),
-    [conversationClient],
+    (trimmedQuery: string) =>
+      conversationClient.searchConversations(trimmedQuery, {
+        ...CHAT_SEARCH_OPTIONS,
+        ...(agentSpaceKey !== undefined && agentSpaceKey > 0 ? { agentSpaceKey } : {}),
+        ...(agentSpaceKind !== undefined ? { agentSpaceKind } : {}),
+        ...(includeEvalRunConversations ? { includeEvalRunConversations } : {}),
+      }),
+    [conversationClient, agentSpaceKey, agentSpaceKind, includeEvalRunConversations],
   );
   const { results: searchGroups, ...searchState } = useDebouncedSemanticSearch<ConversationSearchGroup>(
     fetchConversationSearchGroups,

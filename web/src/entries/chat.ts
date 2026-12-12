@@ -94,6 +94,7 @@ export {
   useConversationsSearch,
   type ConversationMessageSearchState,
   type ConversationsSearchState,
+  type UseConversationsSearchOptions,
 } from "../chat/controller/use-conversation-search";
 export { deriveAgentActivity, type AgentActivity } from "../chat/controller/derive-agent-activity";
 export type { ActivityTicker, ActivityTickerTurn } from "../chat/controller/use-activity-ticker";

@@ -188,8 +188,8 @@ describe("createAgentsHttpConversationClient", () => {
       includeCountsByAgentSpace: true,
       includeCountsByAgentSpaceKind: true,
     });
-    const olderServerPage = await client.listConversationsPage(0, { includeDelegatedConversations: true });
-    await client.searchConversations("visits", { agentSpaceKind: "PERSONAL", agentSpaceKey: 0 });
+    const olderServerPage = await client.listConversationsPage(0, { includeDelegatedConversations: true, includeEvalRunConversations: true });
+    await client.searchConversations("visits", { agentSpaceKind: "PERSONAL", agentSpaceKey: 0, includeEvalRunConversations: true });
 
     expect(requests[0].url.searchParams.get("agentSpaceKind")).toBe("SHARED");
     expect(requests[0].url.searchParams.get("includeCountsByAgentSpace")).toBe("true");
@@ -203,10 +203,13 @@ describe("createAgentsHttpConversationClient", () => {
     ]);
     expect(requests[1].url.searchParams.get("filters")).toBeNull();
     expect(requests[1].url.searchParams.get("includeDelegatedConversations")).toBe("true");
+    expect(requests[1].url.searchParams.get("includeEvalRunConversations")).toBe("true");
+    expect(requests[0].url.searchParams.get("includeEvalRunConversations")).toBeNull();
     expect(olderServerPage).toEqual({ conversations: [], totalCount: null, countsByAgentSpace: null, countsByAgentSpaceKind: null });
     expect(requests[2].url.pathname).toBe("/api/agents/conversations/search");
     expect(requests[2].url.searchParams.get("agentSpaceKind")).toBe("PERSONAL");
     expect(requests[2].url.searchParams.get("agentSpaceId")).toBeNull();
+    expect(requests[2].url.searchParams.get("includeEvalRunConversations")).toBe("true");
   });
 
   test("starts at /start without an agent space and at /start/{key} with one; a reopened start has no messages", async () => {

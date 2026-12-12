@@ -498,6 +498,8 @@ export interface ConversationListQueryOptions {
   agentSpaceKind?: ConversationHistoryKind;
   /** generic — also the sub-agents' (delegated) conversations; default root conversations only */
   includeDelegatedConversations?: boolean;
+  /** generic — also the eval-run conversations (list, `totalCount` and counts); default left out */
+  includeEvalRunConversations?: boolean;
   /** generic — the page also answers the counts per space (`countsByAgentSpace`) */
   includeCountsByAgentSpace?: boolean;
   /** generic — the page also answers the counts of the history chips (`countsByAgentSpaceKind`) */
@@ -529,6 +531,8 @@ export interface ConversationSearchOptions {
   agentSpaceKey?: number;
   /** generic — the search over all conversations only: the conversations of this history kind, as the list */
   agentSpaceKind?: ConversationHistoryKind;
+  /** generic — the search over all conversations only: also the eval-run conversations, as the list; default left out */
+  includeEvalRunConversations?: boolean;
 }
 
 /** app extension — the reconstructed request a model call was sent with (the admin details panel); opaque data. */

@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- fix(search): **the search over all conversations answers the same conversations on every call, up to its limit.**
+  Two causes: the rerank model's verdict differs call by call (and it prunes), and its window of 40 candidates was
+  filled by one long chat repeating the word, so 3 conversations came back for a limit of 10. Now equal distances,
+  keyword scores, fusion scores and times are ordered by the higher message id; the rerank window holds at most 4
+  candidates of one conversation (`MAX_RERANK_CANDIDATES_PER_CONVERSATION`); a candidate holding every word of the
+  query follows the verdict instead of being dropped; a parseable verdict is cached for 10 minutes under a hash of the
+  query and the candidate texts (`RERANK_VERDICT_CACHE_TTL_SECONDS`). The node expansion of another account's
+  conversation no longer loses its dialogue to tool rows of the same range. Host steps: none.
+- feat(web): **`useConversationsSearch(enabled, { agentSpaceKey, agentSpaceKind })`** keeps the search to the list's
+  filter and searches again when it changes (`UseConversationsSearchOptions`); without options as before.
+- feat(web): **`useConversationHistory()` serves a host without anchored spaces:** `agentSpaceKey` (the space id) as
+  filter, "show older" (`loadOlder()`, `hasOlder`, `isLoadingOlder`: the next page appended),
+  `includeCountsByAgentSpaceKind` (default true). With a space filter, `countsByAgentSpace` / `countsByAgentSpaceKind`
+  come from a second read without it (the counts of the whole history). The in-memory client lists every space for
+  key 0 without a kind, as the HTTP binding. Host steps: none; a host's own history hook can go.
+- feat(history): **eval-run conversations are left out of the history by default.** Conversations with
+  `runSettings.evalRun` (the runs of `app:agent:eval-suite`, a seeded eval history included) no longer appear in the
+  conversations list, its `totalCount`, `countsByAgentSpace`, `countsByAgentSpaceKind` or the search of a history
+  filter, like the delegated ones; `includeEvalRunConversations=true` (list and search routes,
+  `AgentSpaceConversationsFilter::$includeEvalRunConversations`, web `ConversationListQueryOptions`,
+  `ConversationSearchOptions` and both hooks) brings them back. Behaviour change: a host that shows eval runs in its
+  history passes the flag; no schema step.
+- docs: **correction to 2.9.0:** `countsByAgentSpace` now follows the request's `filters` (since 2.9.0) — a host asking
+  for counts on a filtered read gets counts of that filter only; request counts on the unfiltered history read.
+
 ## 2.10.0
 
 - feat(context): **finished picture calls shrink to one line after their turn.** A call of a tool declaring the new

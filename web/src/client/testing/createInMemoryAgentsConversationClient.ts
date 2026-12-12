@@ -205,11 +205,8 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     const { includeUnsummarized = false, paging = {}, agentSpaceKind } = options;
     const { top, skip = 0 } = paging;
     const allConversations = [...this.recordsByConversationId.values()].map((recorded) => recorded.conversation);
-    // Without a kind one space, as before; with a kind the space key narrows it only when one is given (as the server).
-    const conversationsOfSpaceFilter =
-      agentSpaceKind === undefined
-        ? allConversations.filter((conversation) => conversation.agentSpaceKey === agentSpaceKey)
-        : allConversations.filter((conversation) => agentSpaceKey <= 0 || conversation.agentSpaceKey === agentSpaceKey);
+    // The space key narrows the list only when one is given (> 0), with or without a kind (as the HTTP binding).
+    const conversationsOfSpaceFilter = allConversations.filter((conversation) => agentSpaceKey <= 0 || conversation.agentSpaceKey === agentSpaceKey);
     const matchingConversations = conversationsOfSpaceFilter
       .filter((conversation) => agentSpaceKind === undefined || this.isConversationOfHistoryKind(conversation, agentSpaceKind))
       .sort((first, second) => second.id - first.id);

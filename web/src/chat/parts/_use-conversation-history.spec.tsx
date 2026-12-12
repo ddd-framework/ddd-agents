@@ -68,4 +68,47 @@ describe("useConversationHistory", () => {
     expect(result.current.isAvailable).toBe(false);
     expect(result.current.totalCount).toBeNull();
   });
+  it("pages older conversations of one space by id and counts every space of the whole history", async () => {
+    const client = createInMemoryAgentsConversationClient({
+      conversations: [1, 2, 3, 4, 5].map((id) => ({ conversation: conversation(id, 7), messages: [] })).concat([
+        { conversation: conversation(6, 8), messages: [] },
+        { conversation: conversation(9, null), messages: [] },
+      ]),
+    });
+    const { result } = renderHook(() => useConversationHistory({ client, agentSpaceKey: 7, top: 2, includeCountsByAgentSpace: true }));
+    await waitFor(() => expect(result.current.totalCount).toBe(5));
+    expect(result.current.conversations.map((listed) => listed.id)).toEqual([5, 4]);
+    expect(result.current.hasOlder).toBe(true);
+    expect(
+      (result.current.countsByAgentSpace ?? []).map((count) => [count.agentSpaceId, count.count]).sort((left, right) => (left[0] ?? 0) - (right[0] ?? 0)),
+    ).toEqual([
+      [null, 1],
+      [7, 5],
+      [8, 1],
+    ]);
+
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.conversations.map((listed) => listed.id)).toEqual([5, 4, 3, 2]));
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.conversations.map((listed) => listed.id)).toEqual([5, 4, 3, 2, 1]));
+    expect(result.current.hasOlder).toBe(false);
+    expect(result.current.isLoadingOlder).toBe(false);
+
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.conversations.map((listed) => listed.id)).toEqual([5, 4]));
+  });
+
+  it("lists every space without a space filter or kind (a host without anchored spaces)", async () => {
+    const client = createInMemoryAgentsConversationClient({
+      conversations: [
+        { conversation: conversation(1, 7), messages: [] },
+        { conversation: conversation(2, null), messages: [] },
+      ],
+    });
+    const { result } = renderHook(() => useConversationHistory({ client, includeCountsByAgentSpaceKind: false }));
+    await waitFor(() => expect(result.current.totalCount).toBe(2));
+    expect(result.current.conversations.map((listed) => listed.id)).toEqual([2, 1]);
+    expect(result.current.countsByAgentSpaceKind).toBeNull();
+    expect(result.current.hasOlder).toBe(false);
+  });
 });

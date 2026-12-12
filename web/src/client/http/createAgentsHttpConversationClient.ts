@@ -374,6 +374,7 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       skip: options.paging?.skip,
       agentSpaceKind: options.agentSpaceKind,
       includeDelegatedConversations: options.includeDelegatedConversations ? true : undefined,
+      includeEvalRunConversations: options.includeEvalRunConversations ? true : undefined,
     };
   }
 
@@ -454,6 +455,7 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
         excerptChars: options.excerptLength,
         agentSpaceId: options.agentSpaceKey !== undefined && options.agentSpaceKey > 0 ? options.agentSpaceKey : undefined,
         agentSpaceKind: options.agentSpaceKind,
+        includeEvalRunConversations: options.includeEvalRunConversations ? true : undefined,
       },
     });
     return readWireSetElements(response.conversations).map(mapWireSearchGroup);
