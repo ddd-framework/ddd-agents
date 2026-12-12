@@ -32,6 +32,27 @@ class TurnEndDeliverablesAndStepsLeftTest extends UnitTestCase
         self::assertSame('Animal flashcards', $card->title);
     }
 
+    public function testAPictureShownInAGalleryOfTheTurnGetsNoCardAgain(): void
+    {
+        $galleryRow = new AIConversationMessage();
+        $galleryRow->indexInConversation = 7;
+        $galleryRow->message = "```widget\n" . json_encode(['type' => 'ImageGallery', 'files' => [['reference' => 'drive/811'], 'drive/812']]) . "\n```";
+        $shownReferences = (new AgentTurnDeliverablesService())->findReferencesShownInCardsSince($this->rows($galleryRow), 5);
+        self::assertSame(['drive/811', 'drive/812'], $shownReferences);
+        self::assertNull((new AgentTurnDeliverablesService())->buildCardOfFilesNotShown('drive', ['drive/811', 'drive/812'], $shownReferences, null));
+    }
+
+    public function testManyFilesLeftAreCappedAndTheTitleNamesTheRest(): void
+    {
+        $fileReferences = array_map(static fn (int $nodeId): string => 'drive/' . $nodeId, range(1, 39));
+        // the document was shown by showFiles in the turn; 38 working copies remain
+        $card = (new AgentTurnDeliverablesService())->buildCardOfFilesNotShown('drive', $fileReferences, ['drive/1'], 'Results', 'en');
+        self::assertNotNull($card);
+        self::assertCount(AgentTurnDeliverablesService::MAX_FILES_IN_TURN_END_CARD, $card->references);
+        self::assertSame('drive/2', $card->references[0]);
+        self::assertSame('Results · 8 of 38 files of this reply — the others are in the drive', $card->title);
+    }
+
     public function testEveryFileShownMeansNoCard(): void
     {
         self::assertNull((new AgentTurnDeliverablesService())->buildCardOfFilesNotShown('drive', ['drive/801'], ['drive/801'], null));

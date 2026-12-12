@@ -209,4 +209,11 @@ A package that commits files at the turn's end (a sandbox's `out/` folder saved 
 gets ONE card written by the platform (`AgentTurnDeliverablesService::DELIVERABLES_CARD_REASON`;
 `AgentTurnDeliverablesService::buildCardOfFilesNotShown()`, `AgentTurnDeliverablesService::findReferencesShownInCardsSince()`),
 after a normal end and a budget close alike — a reply that ended at its step limit could no longer call `showFiles`.
+A file counts as shown when a `DriveFiles` card or an `ImageGallery` block of the turn names its reference. The card
+lists at most `AgentTurnDeliverablesService::MAX_FILES_IN_TURN_END_CARD` (8; a host overrides
+`AgentTurnDeliverablesService::getMaxFilesInTurnEndCard()` in a same-path subclass) files; with more left its title
+says how many (`AgentTurnDeliverablesService::buildCappedCardTitle()`, key
+`AgentRunReportTexts::TURN_END_FILES_CAPPED_TITLE_MESSAGE`, in the reply language). The dedup is by reference: a card
+that showed a workspace file under another reference than the committed `drive/<id>` does not count — the package
+that commits keeps its deliverables in `out/` and its working copies elsewhere, so the card lists what the owner wants.
 

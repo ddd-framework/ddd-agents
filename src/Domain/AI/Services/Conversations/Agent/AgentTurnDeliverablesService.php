@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Agent\RunReportTexts\AgentRunReportTexts;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
 use DDD\Domain\AI\Entities\Conversations\Widgets\DriveFilesConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
+use DDD\Domain\AI\Services\Conversations\AgentOwnerFacingTextTranslationService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
+use DDD\Domain\Base\Entities\Translatable\Translatable;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use Throwable;
@@ -30,6 +34,13 @@ class AgentTurnDeliverablesService extends Service
     public const string DELIVERABLES_CARD_REASON = 'turnEndDeliverables';
 
     /**
+     * @var int The most files the turn-end card lists; with more left it lists these and its title names how many
+     *      more lie in the drive ({@see AgentRunReportTexts::TURN_END_FILES_CAPPED_TITLE_MESSAGE}). Measured: a picture
+     *      job's card listed 39 files (38 working copies) under a document already shown.
+     */
+    public const int MAX_FILES_IN_TURN_END_CARD = 8;
+
+    /**
      * Write ONE `DriveFiles` card of the files of `$fileReferences` no card of the current turn shows; null when every
      * file was shown, no file is named, or the conversation is a sub-agent (its parent shows what it delivers).
      *
@@ -46,7 +57,8 @@ class AgentTurnDeliverablesService extends Service
                 $storeName,
                 $fileReferences,
                 $this->findReferencesShownInCardsSince($this->messagesService()->findWidgetAndReactionRows($conversation), $currentTurnInitiatorIndex),
-                $title
+                $title,
+                $conversation->resolveReplyLanguageCode()
             );
             if ($driveFilesWidget === null) {
                 return null;
@@ -60,12 +72,13 @@ class AgentTurnDeliverablesService extends Service
     }
 
     /**
-     * The card of the files not shown yet; null when none is left
+     * The card of the files not shown yet; null when none is left. With more than {@see getMaxFilesInTurnEndCard()}
+     * left it lists the first ones and its title says how many there are ({@see buildCappedCardTitle()}).
      *
      * @param string[] $fileReferences
      * @param string[] $shownReferences
      */
-    public function buildCardOfFilesNotShown(string $storeName, array $fileReferences, array $shownReferences, ?string $title): ?DriveFilesConversationWidget
+    public function buildCardOfFilesNotShown(string $storeName, array $fileReferences, array $shownReferences, ?string $title, ?string $languageCode = null): ?DriveFilesConversationWidget
     {
         $shownReferenceLookup = array_fill_keys($shownReferences, true);
         $referencesNotShown = [];
@@ -77,31 +90,65 @@ class AgentTurnDeliverablesService extends Service
         if ($referencesNotShown === []) {
             return null;
         }
+        $maxFilesInCard = min(static::getMaxFilesInTurnEndCard(), DriveFilesConversationWidget::getMaxFilesPerCard());
+        $trimmedTitle = $title !== null && trim($title) !== '' ? trim($title) : null;
         $driveFilesWidget = new DriveFilesConversationWidget();
         $driveFilesWidget->store = $storeName;
-        $driveFilesWidget->references = array_slice($referencesNotShown, 0, DriveFilesConversationWidget::getMaxFilesPerCard());
-        $driveFilesWidget->title = $title !== null && trim($title) !== '' ? mb_substr(trim($title), 0, 160) : null;
+        $driveFilesWidget->references = array_slice($referencesNotShown, 0, $maxFilesInCard);
+        if (count($referencesNotShown) > $maxFilesInCard) {
+            $trimmedTitle = $this->buildCappedCardTitle($trimmedTitle, count($driveFilesWidget->references), count($referencesNotShown), $languageCode);
+        }
+        $driveFilesWidget->title = $trimmedTitle !== null ? mb_substr($trimmedTitle, 0, 160) : null;
         return $driveFilesWidget;
     }
 
+    /** The most files of the turn-end card ({@see MAX_FILES_IN_TURN_END_CARD}); a host overrides it in a same-path subclass */
+    public static function getMaxFilesInTurnEndCard(): int
+    {
+        return max(1, static::MAX_FILES_IN_TURN_END_CARD);
+    }
+
     /**
-     * @return string[] the references the `DriveFiles` cards of the rows at or after `$fromMessageIndex` show
+     * The title of a capped card: "%shown% of %total% files of this reply — the others are in the drive" in the
+     * owner's language, after the caller's title when there is one.
+     */
+    public function buildCappedCardTitle(?string $title, int $shownFileCount, int $totalFileCount, ?string $languageCode): string
+    {
+        $placeholders = ['shown' => (string)$shownFileCount, 'total' => (string)$totalFileCount];
+        try {
+            /** @var AgentOwnerFacingTextTranslationService $agentOwnerFacingTextTranslationService */
+            $agentOwnerFacingTextTranslationService = DDDService::instance()->getService(AgentOwnerFacingTextTranslationService::class);
+            $cappedLine = $agentOwnerFacingTextTranslationService->translateOwnerFacingText(AgentRunReportTexts::TURN_END_FILES_CAPPED_TITLE_MESSAGE, $languageCode, $placeholders);
+        } catch (Throwable) {
+            $cappedLine = Translatable::replacePlaceholders(AgentRunReportTexts::TURN_END_FILES_CAPPED_TITLE_MESSAGE, $placeholders);
+        }
+        return $title !== null ? $title . ' · ' . $cappedLine : $cappedLine;
+    }
+
+    /**
+     * @return string[] the references the `DriveFiles` cards and the `ImageGallery` blocks of the rows at or after
+     *      `$fromMessageIndex` show (a picture the turn showed in a gallery is shown)
      */
     public function findReferencesShownInCardsSince(?AIConversationMessages $widgetRows, int $fromMessageIndex): array
     {
         $shownReferences = [];
         foreach ($widgetRows?->getElements() ?? [] as $widgetRow) {
+            $widgetRowText = (string)($widgetRow->message ?? '');
             if ((int)($widgetRow->indexInConversation ?? -1) < $fromMessageIndex
-                || !str_contains((string)($widgetRow->message ?? ''), DriveFilesConversationWidget::WIDGET_TYPE)
+                || (!str_contains($widgetRowText, DriveFilesConversationWidget::WIDGET_TYPE) && !str_contains($widgetRowText, ImageGalleryConversationWidget::WIDGET_TYPE))
             ) {
                 continue;
             }
-            foreach (WidgetBlocks::fromMarkdown((string)$widgetRow->message)->getWidgetJsons() as $widgetJson) {
-                $widgetFields = WidgetBlocks::decodeJsonKeepingEmptyObjects($widgetJson);
-                if (!is_array($widgetFields) || ($widgetFields['type'] ?? null) !== DriveFilesConversationWidget::WIDGET_TYPE) {
-                    continue;
-                }
-                foreach (is_array($widgetFields['references'] ?? null) ? $widgetFields['references'] : [] as $reference) {
+            foreach (WidgetBlocks::fromMarkdown($widgetRowText)->getWidgetJsons() as $widgetJson) {
+                $widgetFields = is_string($widgetJson) ? WidgetBlocks::decodeJsonKeepingEmptyObjects($widgetJson) : $widgetJson;
+                $widgetType = is_array($widgetFields) ? ($widgetFields['type'] ?? null) : null;
+                $shownEntries = match ($widgetType) {
+                    DriveFilesConversationWidget::WIDGET_TYPE => $widgetFields['references'] ?? null,
+                    ImageGalleryConversationWidget::WIDGET_TYPE => $widgetFields['files'] ?? null,
+                    default => null,
+                };
+                foreach (is_array($shownEntries) ? $shownEntries : [] as $shownEntry) {
+                    $reference = is_array($shownEntry) ? ($shownEntry['reference'] ?? null) : $shownEntry;
                     if (is_string($reference) && $reference !== '') {
                         $shownReferences[] = $reference;
                     }

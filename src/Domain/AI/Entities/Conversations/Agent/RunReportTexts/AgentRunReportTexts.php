@@ -90,4 +90,10 @@ class AgentRunReportTexts
 
     /** The reply of a turn whose resumes stalled (`AIConversationAgentService::STALL_GIVE_UP_REPLY`) */
     public const string STALL_GIVE_UP_REPLY_MESSAGE = "I wasn't able to produce a response to that just now. Could you rephrase it or add a little more detail?";
+
+    /**
+     * The title of the turn-end card of committed files when more are left than it lists
+     * (`AgentTurnDeliverablesService::buildCappedCardTitle()`)
+     */
+    public const string TURN_END_FILES_CAPPED_TITLE_MESSAGE = '%shown% of %total% files of this reply — the others are in the drive';
 }

@@ -25,6 +25,14 @@
             ]
         },
         {
+            "key": "%shown% of %total% files of this reply — the others are in the drive",
+            "text": "%shown% of %total% files of this reply — the others are in the drive",
+            "hint": "AI agent chat, headline of the file card the platform adds at the end of a reply for the files the agent saved: it lists %shown% of %total% files, the others are in the drive. %placeholders% stay.",
+            "origins": [
+                "AgentRunReportTexts"
+            ]
+        },
+        {
             "key": "%title% — %note%",
             "text": "%title% — %note%",
             "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: one blocked or not-applicable task item: its title, a dash, its reason. Translate only the punctuation and order; %placeholders% stay.",
