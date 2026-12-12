@@ -271,10 +271,10 @@ their records (the chat's sub-agent view, `check_delegations`).
 (`AgentDelegationRequestFromToolResult::$reportsRunEndsInOneLine`, `AgentSubAgentRequest::$reportsRunEndInOneLine`)
 marks its tool-run records `DelegationSubAgentRecord::$reportsRunEndInOneLine`. Their notification is ONE line
 (`DelegationRunEndNotification::buildSetItemLine()`: `#7 «lion» done (31 s): drive/812 · $0.042`, or `#7 «lion» FAILED:
-<reason, at most SET_ITEM_FAILURE_MAX_LENGTH>. Nothing was saved by it.`), never the tool's whole result and no "Still
+<reason>. Nothing was saved by it.`, the reason cut to `DelegationRunEndNotification::SET_ITEM_FAILURE_MAX_LENGTH`), never the tool's whole result and no "Still
 running" list; the set's last end (`DelegationRunEndNotification::isLastEndOfSet()`) adds the summary
-(`DelegationRunEndNotification::buildSetSummary()`: made and failed counts, at most `SET_SUMMARY_FAILED_NAMED_MAX`
-failed items named, the total cost, the results' folder read from the verdicts). Their synthetic `delegate` rows carry
+(`DelegationRunEndNotification::buildSetSummary()`: made and failed counts, at most
+`DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, the results' folder read from the verdicts). Their synthetic `delegate` rows carry
 only `{label, toolName, itemOf}` (`AgentSubAgentRequest::buildDelegateCallArguments()`: the producing call holds the
 arguments once, the record keeps the task) and answer `#7 «lion» started (running).` / `queued.` The verdicts stay
 whole on the records (`check_delegations` shows them). `generateImageSet` asks for it: a 38-picture set grew the history by about 1,400 tokens per
@@ -335,6 +335,21 @@ run of the parent is QUEUED or RUNNING it writes ONE `ImageGallery` (platform re
 the runs named that no gallery of the parent shows yet (`findReferencesShownInGalleries()`,
 `buildGalleryOfEndedPictureRuns()`), the failed picture runs named in its title. The row holds references only and
 never reaches the model's wire (tool-message rows are no wire messages).
+
+**A set's own gallery.** The records of a set (`DelegationSubAgentRecord::$reportsRunEndInOneLine`, the items of
+`generateImageSet`) are left out of that wave gallery. The notifier of the set's last told end
+(`DelegationRunEndNotification::isLastEndOfSet()`: every other item ended and was told, so of two ends close together
+only the later one) writes the set's gallery FIRST
+(`AIConversationSubAgentPicturesGalleryService::writeGalleryOfEndedSet()`, named
+`AIConversationSubAgentPicturesGalleryService::buildSetGalleryName()` =
+`AIConversationSubAgentPicturesGalleryService::SET_GALLERY_NAME_PREFIX` + the producing call's id, cut to
+`AIConversationSubAgentPicturesGalleryService::GALLERY_NAME_MAX_LENGTH`; in the async notifier as an inbound writer, `AIConversationMessagesService::appendPlatformWidgetAsInboundWriter()`)
+and only then the summary, which says "The gallery with N pictures is ALREADY shown to the owner: do not promise it"
+(`DelegationRunEndNotification::buildFor()` with the count of the set's pictures a gallery shows). A picture of a late
+run is added to that same gallery in place (`AIConversationSubAgentPicturesGalleryService::buildGalleryOfEndedSet()`,
+`AIConversationSubAgentPicturesGalleryService::findGalleryRowNamed()`, `AIConversationMessagesService::rewriteWidgetRowText()`),
+never a second one. The per-picture note `GALLERY_OF_WAVE_NOTE` ("… once every picture run ended") stays in the
+verdicts on the records and never reaches the model through a set's one-line ends.
 
 Symbols: `AgentImageGenerationMCPPackage::GALLERY_OF_WAVE_NOTE`, `DelegationSubAgentRecord::PICTURES_LINE_PREFIX`,
 `DelegationSubAgentRecord::findPictureReferencesOfCurrentRun()`, `MCPToolResponse::getGalleryFileReferences()`,

@@ -181,7 +181,8 @@ class AIConversationDelegationNotificationsService extends Service
                 $loadedRecords->getUnfinished()->getAllExceptNumber($delegationSubAgentRecord->number),
                 $loadedRecords,
                 $this->findUnreportedBackgroundJobsOfParent($parentConversation),
-                $reportedAt
+                $reportedAt,
+                $this->writeGalleryBeforeTheSummaryOfASet($parentConversation, $loadedRecords, $delegationSubAgentRecord, false)
             );
             $notificationMessage = $this->messagesService()->appendNewMessage(
                 $parentConversation,
@@ -266,6 +267,33 @@ class AIConversationDelegationNotificationsService extends Service
         return $this->wakingWorkService()->findWakingWork($parentConversation)->unreportedBackgroundJobs;
     }
 
+    /**
+     * On the last end of a set of tool runs ({@see DelegationSubAgentRecord::$reportsRunEndInOneLine}): the set's gallery
+     * is written (or grown in place) BEFORE the summary that wakes the model, so the summary can say it is shown
+     * already; returns the set's pictures a gallery shows, null when the end is no set's last.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function writeGalleryBeforeTheSummaryOfASet(
+        AIConversation $parentConversation,
+        DelegationSubAgentRecords $recordsOfParent,
+        DelegationSubAgentRecord $endedRecord,
+        bool $writesAsInboundWriter
+    ): ?int {
+        if (!$endedRecord->reportsRunEndInOneLine || !DelegationRunEndNotification::isLastEndOfSet($endedRecord, $recordsOfParent)) {
+            return null;
+        }
+        return $this->picturesGalleryService()->writeGalleryOfEndedSet($parentConversation, $recordsOfParent, $endedRecord, $writesAsInboundWriter);
+    }
+
+    /** The pictures gallery of sub-agent runs — resolved inline (DI rule); a test double replaces it. */
+    protected function picturesGalleryService(): AIConversationSubAgentPicturesGalleryService
+    {
+        /** @var AIConversationSubAgentPicturesGalleryService $aIConversationSubAgentPicturesGalleryService */
+        $aIConversationSubAgentPicturesGalleryService = DDDService::instance()->getService(AIConversationSubAgentPicturesGalleryService::class);
+        return $aIConversationSubAgentPicturesGalleryService;
+    }
+
     /** The clock of the short wait — monotonic milliseconds; a test double moves it. */
     protected function readMonotonicMilliseconds(): int
     {
@@ -302,7 +330,8 @@ class AIConversationDelegationNotificationsService extends Service
             $recordsOfParent->getUnfinished()->getAllExceptNumber($endedRecord->number),
             $recordsOfParent,
             $this->findUnreportedBackgroundJobsOfParent($parentConversation),
-            $reportedAt
+            $reportedAt,
+            $this->writeGalleryBeforeTheSummaryOfASet($parentConversation, $recordsOfParent, $endedRecord, true)
         );
         $notificationMessage = AIConversationMessage::newInstance();
         $parentConversation->appendMessage(

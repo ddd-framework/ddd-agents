@@ -100,12 +100,25 @@ class DelegationRunEndNotification extends ValueObject
     }
 
     /**
-     * Whether the end of `$delegationSubAgentRecord` is the last of its set: no other item of the request
-     * ({@see DelegationSubAgentRecord::$requestedByToolCallId}) has an unfinished run.
+     * Whether the end of `$delegationSubAgentRecord` is the last of its set told to the parent: every other item of the
+     * request ({@see DelegationSubAgentRecord::$requestedByToolCallId}) ended AND was told — the notifiers write one
+     * after the other under the parent's lock, so of two ends close together only the later one carries the summary
+     * (as with the request's next step).
      */
     public static function isLastEndOfSet(DelegationSubAgentRecord $delegationSubAgentRecord, DelegationSubAgentRecords $requesterSiblingRecords): bool
     {
-        return !$delegationSubAgentRecord->hasUnfinishedRun() && !$delegationSubAgentRecord->hasUnfinishedSiblingOfRequest($requesterSiblingRecords);
+        if ($delegationSubAgentRecord->hasUnfinishedRun() || $delegationSubAgentRecord->requestedByToolCallId === null) {
+            return false;
+        }
+        foreach ($requesterSiblingRecords->getOfRequesterToolCallId($delegationSubAgentRecord->requestedByToolCallId)->getElements() as $siblingRecord) {
+            if ($siblingRecord->number !== null && $siblingRecord->number === $delegationSubAgentRecord->number) {
+                continue;
+            }
+            if (!$siblingRecord->hasCurrentRunEndedAndBeenReported()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

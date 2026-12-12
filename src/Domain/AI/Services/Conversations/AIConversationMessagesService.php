@@ -3025,6 +3025,32 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * {@see appendPlatformWidget()} for a writer that does not drive the conversation (an INBOUND writer: the notifier
+     * of a sub-agent's run end, inside its fenced write on the parent): the row is written under the conversation's
+     * index lock without comparing a run claim ({@see persistInboundRowIndexSafe()}), the realtime tick after the commit.
+     *
+     * @throws MessageIndexLockUnavailableException
+     */
+    public function appendPlatformWidgetAsInboundWriter(AIConversation $conversation, ConversationWidget $conversationWidget, string $platformReason): ConversationWidgetDelivery
+    {
+        return $this->appendWidgetOfOrigin($conversation, $conversationWidget, ConversationWidgetOrigin::platform($platformReason), true);
+    }
+
+    /**
+     * Rewrites the text of a widget row already in the chat (a gallery that grows as late pictures arrive): the row keeps
+     * its index and its id, the chat is told by the realtime tick after the commit. The row is written by the caller's
+     * process without comparing a run claim, as an inbound writer does.
+     */
+    public function rewriteWidgetRowText(AIConversation $conversation, AIConversationMessage $widgetRow, string $widgetRowText): void
+    {
+        $widgetRow->message = $widgetRowText;
+        if (isset($widgetRow->id)) {
+            $this->writeExistingMessageRow($widgetRow);
+        }
+        $this->publishAfterCommit(ConversationWidgetRowChangeSignal::forConversation($conversation, $this->realtimeSignalService()));
+    }
+
+    /**
      * Write the widget of a META tool's recorded call that the platform renders at the turn's end — the `askOwner`
      * question under the final text: the meta tool has no tool-call provenance at that moment,
      * so the platform writes for it. The block names `emittedBy: tool:<metaToolName>`, the row keeps the tool name as
@@ -3048,8 +3074,12 @@ class AIConversationMessagesService extends EntitiesService
      * @throws AgentRunClaimLostException
      * @throws MessageIndexLockUnavailableException
      */
-    protected function appendWidgetOfOrigin(AIConversation $conversation, ConversationWidget $conversationWidget, ConversationWidgetOrigin $conversationWidgetOrigin): ConversationWidgetDelivery
-    {
+    protected function appendWidgetOfOrigin(
+        AIConversation $conversation,
+        ConversationWidget $conversationWidget,
+        ConversationWidgetOrigin $conversationWidgetOrigin,
+        bool $writesAsInboundWriter = false
+    ): ConversationWidgetDelivery {
         if ($conversation->isDelegationChild()) {
             return ConversationWidgetDelivery::delegationChild();
         }
@@ -3060,7 +3090,7 @@ class AIConversationMessagesService extends EntitiesService
         if ($widgetRowText === '') {
             return ConversationWidgetDelivery::noChat();
         }
-        return ConversationWidgetDelivery::written($this->writeWidgetRow($conversation, (string)$conversationWidgetOrigin->toRowLabel(), $widgetRowText));
+        return ConversationWidgetDelivery::written($this->writeWidgetRow($conversation, (string)$conversationWidgetOrigin->toRowLabel(), $widgetRowText, $writesAsInboundWriter));
     }
 
     /**
@@ -3072,7 +3102,7 @@ class AIConversationMessagesService extends EntitiesService
      * @throws AgentRunClaimLostException
      * @throws MessageIndexLockUnavailableException
      */
-    protected function writeWidgetRow(AIConversation $conversation, string $rowLabel, string $widgetRowText): AIConversationMessage
+    protected function writeWidgetRow(AIConversation $conversation, string $rowLabel, string $widgetRowText, bool $writesAsInboundWriter = false): AIConversationMessage
     {
         $widgetRow = AIConversationMessage::newInstance();
         $conversation->appendMessage(
@@ -3085,7 +3115,11 @@ class AIConversationMessagesService extends EntitiesService
         );
         // the `$from` bindings of a ComposedView block are resolved right before the row is written
         $this->composedViewBindingResolutionService()->resolveBindingsOfRowBeforePersist($widgetRow);
-        $this->persistNewRowUnderRunClaim($conversation, $widgetRow);
+        if ($writesAsInboundWriter) {
+            $this->persistInboundRowIndexSafe($conversation, $widgetRow);
+        } else {
+            $this->persistNewRowUnderRunClaim($conversation, $widgetRow);
+        }
         $this->publishAfterCommit(ConversationWidgetRowChangeSignal::forConversation($conversation, $this->realtimeSignalService()));
         return $widgetRow;
     }

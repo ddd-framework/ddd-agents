@@ -81,6 +81,7 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
         $firstEnd = DelegationRunEndNotification::buildFor($firstPicture, 1, $setRecords->getUnfinished(), $setRecords, new AgentBackgroundJobs(), $now);
 
         self::assertSame('#1 «lion» done (31 s): drive/812 · $0.042', $firstEnd->text, 'one line: no model, size, folder or gallery sentence, no "Still running" list');
+        $firstPicture->getCurrentRun()->reportedToParentAt = $now; // its notifier stamped it
 
         $secondPicture = $setRecords->getByNumber(2)->withRunEnded(DelegationSubAgentRun::STATUS_FAILED, "The provider refused the prompt.\nNothing else.", DelegationSubAgentRun::FAILURE_REASON_CHILD_FAILED, null, 0.0, $now);
         $setRecords = self::replaceRecord($setRecords, $secondPicture);
