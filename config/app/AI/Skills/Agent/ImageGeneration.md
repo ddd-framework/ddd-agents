@@ -42,11 +42,11 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
 
 - **One call takes about 30 seconds; the calls of one response run side by side**: two or more DIFFERENT pictures (a
   few icons, three logo ideas) are one call each in ONE response — they run together and the owner sees them in ONE
-  gallery once all ended. A long list of pictures for a document (a set of flashcards, one picture per slide) is ONE
-  `delegate` call whose `parallelTasks` holds one tool-run item per picture: `{"toolName": "generateImages",
-  "toolArguments": {...}, "label": "card: lion"}`; each end arrives as a notification while you build the document,
-  and once the last one ended the owner sees all of them in ONE gallery. After the `delegate` call end the step:
-  never poll with `check_delegations` or set a `wake_me` for it. Write the shared look (style, colours, light) into
+  gallery once all ended. A longer list of pictures that share a look (a set of flashcards, one picture per slide) is
+  ONE `generateImageSet` call: the shared look ONCE in `sharedDescription`, then one short item per picture
+  (`{"label": "lion", "prompt": "a lion cub sitting"}`, 2–36 items); they run side by side, a failed one is tried once
+  more, each end arrives as a notification while you build the document, and once the last one ended the owner sees
+  all of them in ONE gallery. After the call end the step: never poll with `check_delegations` or set a `wake_me`. Write the shared look (style, colours, light) into
   every prompt in the same words, so the pictures match. Variants of ONE picture stay one call with `count`. Each
   call side by side reserves its price from the reply's budget before it runs: a call the rest of the budget does not
   cover is refused and spends nothing.

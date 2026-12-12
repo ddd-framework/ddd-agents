@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- feat(images): **`generateImageSet`: a set of 2–36 pictures in one call.** The shared description once, one short
+  item (`label`, `prompt`) per picture; each item becomes a `generateImages` tool run of one wave (the sub-agent cap,
+  one notification per end, one gallery). A failed picture run is tried once more after a pause
+  (`#[MCPToolRetriedOnceInToolRun]`) while the run's time limit has room. The skill `Agent.ImageGeneration` sends
+  picture lists through it. Host steps: none.
+
 - feat(loop): **the end of a reply is no surprise any more.** Two steps with tools before the closing step the model
   reads `[SIGNAL:steps-left]` (deliver and show first, polish after); the turn after a reply that ended at its step
   limit reads `[SIGNAL:previous-reply-end]` with the real reason, for the model only. A package that commits files at

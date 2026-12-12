@@ -57,10 +57,10 @@ class AgentImageGenerationGuidanceTest extends UnitTestCase
         self::assertStringContainsString('ONE delegate call with one tool-run item each', $text);
     }
 
-    public function testTheSkillSendsSeveralPicturesThroughOneDelegateCall(): void
+    public function testTheSkillSendsAPictureSetThroughOneCall(): void
     {
         $skillText = (string)file_get_contents(dirname(__DIR__, 4) . '/config/app/AI/Skills/Agent/ImageGeneration.md');
-        self::assertStringContainsString('`parallelTasks` holds one tool-run item per picture', $skillText);
+        self::assertStringContainsString('ONE `generateImageSet` call: the shared look ONCE', $skillText);
         self::assertStringContainsString('the calls of one response run side by side', $skillText);
         self::assertStringContainsString('gallery once all ended', $skillText);
         self::assertStringContainsString('`medium` unless the owner asks for print quality', $skillText);

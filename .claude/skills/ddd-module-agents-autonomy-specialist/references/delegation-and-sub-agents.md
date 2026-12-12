@@ -314,6 +314,23 @@ Symbols: `AgentImageGenerationMCPPackage::GALLERY_OF_WAVE_NOTE`, `DelegationSubA
 `ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION` and `ImageGalleryConversationWidget::findMaxFiles()` (36
 pictures without a pick, 12 with one), `WakeMeTool::REFUSAL_BESIDE_RUNNING_SUB_AGENTS_START`.
 
+**A picture set in one call.** `AgentImageGenerationMCPPackage::generateImageSet()` (`AgentImageSetGenerateRequestDto`: `sharedDescription` once, `items`
+of `AgentImageSetItem` with `label` and `prompt`, `AgentImageSetItem::LABEL_MAX_LENGTH`) answers with `delegationTasks`
+of one `generateImages` tool run per item (`AgentImageGenerationMCPPackage::buildToolRunTasksOfImageSet()`: prompt =
+shared description + the item's text; `AgentImageGenerationMCPPackage::IMAGE_SET_MIN_ITEMS` to
+`AgentImageGenerationMCPPackage::IMAGE_SET_MAX_ITEMS`, `AgentImageGenerationMCPPackage::IMAGE_SET_SHARED_DESCRIPTION_MAX_LENGTH`,
+`AgentImageGenerationMCPPackage::IMAGE_SET_ITEM_PROMPT_MAX_LENGTH`). The wave above does the rest: the
+sub-agent cap (`maxConcurrentSubAgents`), one notification per end, the one gallery. The model's row holds the shared
+text once and short items. A sub-agent is refused (one level of delegation).
+
+**One more try of a failed run.** A tool with `#[MCPToolRetriedOnceInToolRun(pauseSeconds, reason)]` (`generateImages`,
+`AgentImageGenerationMCPPackage::RETRY_ONCE_REASON`) that fails in a tool run is called once more after the pause, when
+most of the wave has ended (lower concurrency):
+`AIConversationDelegationToolRunService::findRetryPauseSecondsOfFailedToolRun()` /
+`AIConversationDelegationToolRunService::findRetryPauseSecondsWithinTheTimeLimit()` allow it only while the run's limit
+(`TOOL_RUN_TIMEOUT_SECONDS`) still has the pause plus `AIConversationDelegationToolRunService::RETRY_MINIMUM_SECONDS_LEFT`
+— a first try that ran into a timeout is not repeated.
+
 ## Results, messages and continuations
 
 - **Reading.** `check_delegations` renders `DelegationStatusReport::buildFor()` over the stored records plus the live

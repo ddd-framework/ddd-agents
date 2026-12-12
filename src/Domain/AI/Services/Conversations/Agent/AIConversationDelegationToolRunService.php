@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolRetriedOnceInToolRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentBackgroundOperationOutcome;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
@@ -57,6 +59,39 @@ class AIConversationDelegationToolRunService extends Service
      *
      * @throws AgentRunClaimLostException the run claim was lost while a claim-fenced write ran
      */
+    /** @var int The time a whole second try needs at least, in seconds (the tool's own limit counts when it is lower) */
+    public const int RETRY_MINIMUM_SECONDS_LEFT = 120;
+
+    /**
+     * The pause before the one more try of a failed tool run, in seconds: null when the tool does not declare
+     * {@see MCPToolRetriedOnceInToolRun} or the tool run's time limit ({@see TOOL_RUN_TIMEOUT_SECONDS}) has no room left
+     * for the pause and {@see RETRY_MINIMUM_SECONDS_LEFT} (a first try that ran into a timeout is not repeated).
+     */
+    public function findRetryPauseSecondsOfFailedToolRun(string $toolName, float $secondsSpent): ?int
+    {
+        try {
+            $retryAttribute = MCPToolAttributeCatalog::getAttributeOfToolName($toolName, MCPToolRetriedOnceInToolRun::class);
+        } catch (Throwable) {
+            return null;
+        }
+        return $retryAttribute instanceof MCPToolRetriedOnceInToolRun ? $this->findRetryPauseSecondsWithinTheTimeLimit($retryAttribute, $secondsSpent) : null;
+    }
+
+    /** The declared pause when the time limit still has room for it and a whole second try; null otherwise */
+    public function findRetryPauseSecondsWithinTheTimeLimit(MCPToolRetriedOnceInToolRun $retryAttribute, float $secondsSpent): ?int
+    {
+        $pauseSeconds = max(0, $retryAttribute->pauseSeconds);
+        return $secondsSpent + $pauseSeconds + self::RETRY_MINIMUM_SECONDS_LEFT <= self::TOOL_RUN_TIMEOUT_SECONDS ? $pauseSeconds : null;
+    }
+
+    /** Waits before the one more try (a test double skips the wait) */
+    protected function pauseBeforeRetryOfToolRun(int $pauseSeconds): void
+    {
+        if ($pauseSeconds > 0) {
+            sleep($pauseSeconds);
+        }
+    }
+
     public function runToolRunChildTurn(AgentRun $agentRun, AIConversation $conversation): string
     {
         $backgroundMechanicalOperation = BackgroundMechanicalOperationPurpose::parseOperationSeedText($conversation->getDelegationTaskText());
@@ -105,7 +140,16 @@ class AIConversationDelegationToolRunService extends Service
                 $backgroundToolCall->name = $backgroundMechanicalOperation->toolName ?? '';
                 $backgroundToolCall->arguments = $backgroundMechanicalOperation->toolArguments;
                 $backgroundToolCall->stampEffect(MCPToolEffectCatalog::getEffectForToolName($backgroundToolCall->name));
+                $toolRunStartedAt = microtime(true);
                 $backgroundToolResult = $this->executeToolRunToolCall($backgroundToolCall, $conversation);
+                $retryPauseSeconds = $backgroundToolResult->isError ? $this->findRetryPauseSecondsOfFailedToolRun($backgroundToolCall->name, microtime(true) - $toolRunStartedAt) : null;
+                if ($retryPauseSeconds !== null) {
+                    // most other runs of the wave ended meanwhile: the second try runs at a lower concurrency
+                    $this->pauseBeforeRetryOfToolRun($retryPauseSeconds);
+                    $backgroundToolCall->toolCallId = 'call_bg_' . RecordedRunClockAndIdSources::mintHexToken(8);
+                    $backgroundToolResult = $this->executeToolRunToolCall($backgroundToolCall, $conversation);
+                    $this->aiTrace('turn.mechanical.retried', ['conversationId' => $conversation->id ?? null, 'toolName' => $backgroundToolCall->name, 'failedAgain' => $backgroundToolResult->isError]);
+                }
                 $verdictText = $backgroundToolResult->content;
                 $operationFailed = $backgroundToolResult->isError;
                 // the pictures this run made: the parent shows those of the whole wave in ONE gallery

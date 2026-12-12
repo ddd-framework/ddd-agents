@@ -25,7 +25,7 @@ use ReflectionMethod;
  */
 class AgentImageGenerationMCPPackageSchemaTest extends UnitTestCase
 {
-    public const array TOOL_NAMES = ['editImage', 'enhanceImage', 'generateImages', 'listImageModels', 'removeBackground'];
+    public const array TOOL_NAMES = ['editImage', 'enhanceImage', 'generateImageSet', 'generateImages', 'listImageModels', 'removeBackground'];
 
     public const array WRITE_TOOL_NAMES = ['generateImages', 'editImage', 'enhanceImage', 'removeBackground'];
 
@@ -37,7 +37,7 @@ class AgentImageGenerationMCPPackageSchemaTest extends UnitTestCase
         }
     }
 
-    public function testTheSchemaBuildsAndExposesTheFiveTools(): void
+    public function testTheSchemaBuildsAndExposesTheSixTools(): void
     {
         $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentImageGenerationMCPPackage::class);
         $toolNames = [];

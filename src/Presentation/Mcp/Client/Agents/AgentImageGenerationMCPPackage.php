@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Entities\Files\AgentStoredFile;
 use DDD\Domain\AI\Entities\Files\Images\AgentGeneratedImageFiles;
+use DDD\Domain\AI\Entities\Files\Images\AgentImageSetItem;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationRequest;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageModelOffer;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
@@ -21,6 +22,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOwnerFacingSubject;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolRetriedOnceInToolRun;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
@@ -32,6 +34,7 @@ use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageBackgroundRemovalRequestDt
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageEditRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageEnhanceRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageModelsListRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageSetGenerateRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImagesGenerateRequestDto;
 use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
 use Throwable;
@@ -71,6 +74,21 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
 
     /** @var string The quality of an enhancement and a cut-out without a named one */
     public const string DEFAULT_QUALITY_OF_FAITHFUL_OPERATIONS = 'high';
+
+    /** @var int The fewest pictures of one `generateImageSet` call (one picture is a `generateImages` call) */
+    public const int IMAGE_SET_MIN_ITEMS = 2;
+
+    /** @var int The most pictures of one `generateImageSet` call: what one gallery shows without a pick */
+    public const int IMAGE_SET_MAX_ITEMS = ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION;
+
+    /** @var int The longest shared description of a set, in characters */
+    public const int IMAGE_SET_SHARED_DESCRIPTION_MAX_LENGTH = 4000;
+
+    /** @var int The longest prompt of one item, in characters */
+    public const int IMAGE_SET_ITEM_PROMPT_MAX_LENGTH = 1500;
+
+    /** @var string Why a failed picture call of a tool run is tried once more */
+    public const string RETRY_ONCE_REASON = 'a failed image call made and charged nothing; a rate limit of the provider passes once the wave thins out';
 
     /** The note of a call in a tool run: its pictures are in the wave's one gallery */
     public const string GALLERY_OF_WAVE_NOTE = 'These pictures are shown to the owner in ONE gallery together with those of the other picture runs, once every picture run ended.';
@@ -126,6 +144,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
     #[MCPToolParallelSafe(self::PARALLEL_SAFE_REASON)]
     #[MCPToolCallsWriteOwnRows(self::OWN_ROWS_REASON)]
+    #[MCPToolRetriedOnceInToolRun(20, self::RETRY_ONCE_REASON)]
     #[MCPToolOwnerFacingSubject('AI image')]
     #[MCPToolSummary('Generate new images from a prompt (1–4 variants of ONE picture, optionally guided by reference pictures); each is saved as a new drive file and shown to the owner. About 30 s; several different pictures: one call each in ONE response, they run side by side and show in one gallery.')]
     public function generateImages(
@@ -152,6 +171,86 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $callProvenance
         );
         return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
+    }
+
+    /**
+     * Generates a SET of different pictures that belong together (flashcards, one picture per slide or page, icons of a
+     * menu) in ONE call: the shared description (style, colours, light, background) ONCE, then one short item per
+     * picture (`label` and only what THAT picture shows). The pictures are made side by side (a few at a time), a
+     * failed one is tried once more, and the owner sees all of them in ONE gallery once the last one ended; each end
+     * arrives as a one-line notification with the picture's reference. After this call end the step (never poll, never
+     * wake_me); build the document while they run. Costs one image per item.
+     *
+     * @example {"sharedDescription": "Children's flashcard, flat watercolour, soft pastel background, the animal centred, no text", "items": [{"label": "lion", "prompt": "a lion cub sitting"}, {"label": "zebra", "prompt": "a zebra foal grazing"}], "size": "portrait"}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
+    #[MCPToolOwnerFacingSubject('AI images')]
+    #[MCPToolSummary('Generate a set of 2–36 different pictures that share one look (flashcards, slides, icons) in ONE call: the shared description once, one short item per picture; they run side by side and show in one gallery.')]
+    public function generateImageSet(AgentImageSetGenerateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): MCPToolResponse
+    {
+        if ($callProvenance->isInDelegationChild()) {
+            throw new BadRequestException('generateImageSet starts tool runs of its own and is not available to a sub-agent: call generateImages once per picture. Nothing was generated.');
+        }
+        $delegationTasks = static::buildToolRunTasksOfImageSet($requestDto);
+        $pictureCount = count($delegationTasks);
+        $mcpToolResponse = MCPToolResponse::success(
+            sprintf('%d pictures started side by side; the owner sees them in one gallery once the last one ended. End this step now: each end arrives as a notification.', $pictureCount),
+            ['delegationTasks' => $delegationTasks]
+        );
+        return $mcpToolResponse;
+    }
+
+    /**
+     * The tool-run tasks of a picture set: one `generateImages` run per item, its prompt the shared description and the
+     * item's own text. Refuses a set outside {@see IMAGE_SET_MIN_ITEMS}–{@see IMAGE_SET_MAX_ITEMS} or an item without
+     * a prompt.
+     *
+     * @return array<int, array<string, mixed>> the `delegationTasks` items (`{toolName, toolArguments, label}`)
+     * @throws BadRequestException
+     */
+    public static function buildToolRunTasksOfImageSet(AgentImageSetGenerateRequestDto $requestDto): array
+    {
+        $sharedDescription = trim($requestDto->sharedDescription);
+        if ($sharedDescription === '') {
+            throw new BadRequestException('generateImageSet needs `sharedDescription`: the look every picture shares. Nothing was generated.');
+        }
+        if (mb_strlen($sharedDescription) > self::IMAGE_SET_SHARED_DESCRIPTION_MAX_LENGTH) {
+            throw new BadRequestException(sprintf('`sharedDescription` is longer than %d characters. Nothing was generated.', self::IMAGE_SET_SHARED_DESCRIPTION_MAX_LENGTH));
+        }
+        $items = array_values($requestDto->items);
+        if (count($items) < self::IMAGE_SET_MIN_ITEMS || count($items) > self::IMAGE_SET_MAX_ITEMS) {
+            throw new BadRequestException(sprintf(
+                'generateImageSet takes %d to %d items (got %d): one picture is a generateImages call, more pictures are several sets. Nothing was generated.',
+                self::IMAGE_SET_MIN_ITEMS,
+                self::IMAGE_SET_MAX_ITEMS,
+                count($items)
+            ));
+        }
+        $delegationTasks = [];
+        foreach ($items as $itemPosition => $item) {
+            $itemLabel = $item instanceof AgentImageSetItem ? $item->label : (is_array($item) ? ($item['label'] ?? null) : null);
+            $itemPrompt = $item instanceof AgentImageSetItem ? $item->prompt : (is_array($item) ? ($item['prompt'] ?? null) : null);
+            $itemPrompt = is_string($itemPrompt) ? trim($itemPrompt) : '';
+            if ($itemPrompt === '' || mb_strlen($itemPrompt) > self::IMAGE_SET_ITEM_PROMPT_MAX_LENGTH) {
+                throw new BadRequestException(sprintf(
+                    'Item %d of generateImageSet needs a `prompt` of 1 to %d characters. Nothing was generated.',
+                    $itemPosition + 1,
+                    self::IMAGE_SET_ITEM_PROMPT_MAX_LENGTH
+                ));
+            }
+            $itemLabel = is_string($itemLabel) && trim($itemLabel) !== '' ? mb_substr(trim($itemLabel), 0, AgentImageSetItem::LABEL_MAX_LENGTH) : 'picture ' . ($itemPosition + 1);
+            $toolArguments = array_filter([
+                'prompt' => $sharedDescription . "\n\n" . $itemPrompt,
+                'size' => $requestDto->size,
+                'quality' => $requestDto->quality,
+                'transparentBackground' => $requestDto->transparentBackground,
+                'model' => $requestDto->model,
+                'fileName' => $itemLabel,
+            ], static fn(mixed $argumentValue): bool => $argumentValue !== null);
+            $delegationTasks[] = ['toolName' => 'generateImages', 'toolArguments' => $toolArguments, 'label' => $itemLabel];
+        }
+        return $delegationTasks;
     }
 
     /**
