@@ -265,7 +265,7 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   list of things to make, several sheets, or ONE document built from many generated parts (a PDF of 30 flashcards with
   a picture each) is a job; one document written in one go is not. Regression fixture:
   `tests/Fixtures/Decisions/PlanDynamics.Deliverables.json` (`app:agent:decision-fixtures`, bounds `minProbability` /
-  `maxProbability`, scored by `AgentDecisionFixturesCommand::scorePlanDynamicsAnswer()`).
+  `maxProbability`, scored by `AgentDecisionFixturesCommand::scorePlanDynamicsAnswer()`). The chat model reads the same rule twice: the plan trigger text (`ArgusAIAgentConversation::buildTaskPlanTriggerText()`: a document BUILT from many separately made parts is a job) and the base prompt `Agentic.md` ("Many separate outputs": plan first, start the slow parts as ONE wave — a picture set is ONE `generateImageSet` call —, end the step, build the document as the parts arrive). A host with its own `Agentic.md` copies that rule.
 - **Consequence:** `AgentPlanDynamicsDecision::resolveBand()` — `required` at or above `REQUIRED_THRESHOLD` (the chat
   model is told to create the plan first), `direct` at or below `DIRECT_THRESHOLD`, `middle` between. The directive
   reaches the chat model only under `on` (switch 2). Before asking, a plan the previous owner turn finished is reopened
