@@ -27,10 +27,28 @@ export const DDD_KEYBOARD_INSET_PROPERTY = "--ddd-keyboard-inset";
 /** How far a bar the shell pins to the bottom edge (an action bar) lifts the bottom row, in px. */
 export const DDD_BOTTOM_BAR_LIFT_PROPERTY = "--ddd-bottom-bar-lift";
 
+/**
+ * The event the composer dispatches on `document` whenever its focus changes (`detail.focused`). A shell that keeps
+ * the attribute from its own state (e.g. the bottom bar of `@mgamadeus/ddd-admin-ui`) listens to it, so its next write
+ * says `composer` too instead of `other` once the keyboard is up.
+ */
+export const DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT = "ddd-bottom-bar-composer-focus";
+
+/** The `detail` of `DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT`. */
+export interface DddBottomBarComposerFocusDetail {
+  focused: boolean;
+}
+
+/**
+ * The shell's layer for its fixed chrome (top bar, side menu, bottom bar), a `z-index`. The composer band sits one above
+ * it, `calc(var(--layer-chrome, 30) + 1)`, so overlays of the shell (sheets, dialogs, popovers) stay above the band.
+ */
+export const DDD_SHELL_CHROME_LAYER_PROPERTY = "--layer-chrome";
+
 /** The class on `<body>` while an agent window or modal is open: the composer bar and the bottom bar hide. */
 export const AGENT_MODAL_OPEN_CLASS_NAME = "agent-modal-open";
 
-/** The custom properties of the contract, in the order the documentation lists them. */
+/** The custom properties of the contract, in the order the documentation lists them (the layer is apart). */
 export const DDD_BOTTOM_BAR_CONTRACT_PROPERTIES = [
   DDD_BOTTOM_BAR_MENU_WIDTH_PROPERTY,
   DDD_CONTENT_INSET_LEFT_PROPERTY,
@@ -49,14 +67,19 @@ export const readDddBottomBarState = (): DddBottomBarState | null => {
 };
 
 /**
- * The composer's half of the contract: with the focus it sets the attribute to `composer`, without it back to `rest`.
+ * The composer's half of the contract: it dispatches `DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT` (always, also without a bottom
+ * bar), and with the focus it sets the attribute to `composer`, without it back to `rest`.
  * Only while the attribute is present (a shell shows a bottom bar): without it nothing is written. Leaving the focus
  * restores `rest` only from `composer`, so a shell that moved on to `other` meanwhile keeps its state. Answers whether it
  * wrote.
  */
 export const markDddBottomBarComposerFocus = (hasFocus: boolean): boolean => {
   const body = bodyOrNull();
-  if (body === null || !body.hasAttribute(DDD_BOTTOM_BAR_ATTRIBUTE)) return false;
+  if (body === null) return false;
+  // first the event: a shell that keeps the attribute from its own state learns of the focus before anything is written
+  const detail: DddBottomBarComposerFocusDetail = { focused: hasFocus };
+  document.dispatchEvent(new CustomEvent(DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT, { detail }));
+  if (!body.hasAttribute(DDD_BOTTOM_BAR_ATTRIBUTE)) return false;
   const current = body.getAttribute(DDD_BOTTOM_BAR_ATTRIBUTE);
   if (hasFocus) {
     if (current === DDD_BOTTOM_BAR_STATE_OTHER || current === DDD_BOTTOM_BAR_STATE_COMPOSER) return false;

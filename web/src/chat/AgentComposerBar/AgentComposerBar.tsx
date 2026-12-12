@@ -195,19 +195,21 @@ export const AgentComposerBar = (props: AgentComposerBarProps) => {
   const isCompact = isBar && (isPhone ? !hasFocusWithin : isScrollCompact);
   const state: AgentComposerBarState = isBusy ? "busy" : hasFocusWithin ? "focused" : isCompact ? "compact" : "idle";
 
-  // The contract with a host's bottom bar: `composer` while the input has the focus (only while the attribute is there).
-  const wroteComposerStateRef = useRef(false);
+  // The contract with a host's bottom bar: the focus event on every change, and `composer` while the input has the
+  // focus (the attribute only while it is there). A blur reports only a focus that was reported.
+  const reportedFocusRef = useRef(false);
   useEffect(() => {
     if (hasFocusWithin) {
-      wroteComposerStateRef.current = markDddBottomBarComposerFocus(true) || wroteComposerStateRef.current;
-    } else if (wroteComposerStateRef.current) {
+      markDddBottomBarComposerFocus(true);
+      reportedFocusRef.current = true;
+    } else if (reportedFocusRef.current) {
       markDddBottomBarComposerFocus(false);
-      wroteComposerStateRef.current = false;
+      reportedFocusRef.current = false;
     }
   }, [hasFocusWithin]);
   useEffect(
     () => () => {
-      if (wroteComposerStateRef.current) markDddBottomBarComposerFocus(false);
+      if (reportedFocusRef.current) markDddBottomBarComposerFocus(false);
     },
     [],
   );

@@ -8,11 +8,13 @@ import {
   DDD_BOTTOM_BAR_CONTRACT_PROPERTIES,
   DDD_BOTTOM_BAR_LIFT_PROPERTY,
   DDD_BOTTOM_BAR_MENU_WIDTH_PROPERTY,
+  DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT,
   DDD_BOTTOM_BAR_STATE_COMPOSER,
   DDD_BOTTOM_BAR_STATE_OTHER,
   DDD_BOTTOM_BAR_STATE_REST,
   DDD_CONTENT_INSET_LEFT_PROPERTY,
   DDD_KEYBOARD_INSET_PROPERTY,
+  DDD_SHELL_CHROME_LAYER_PROPERTY,
   markDddBottomBarComposerFocus,
   readDddBottomBarState,
 } from "./ddd-bottom-bar-contract";
@@ -37,12 +39,17 @@ describe("the bottom-bar contract", () => {
     expect(DDD_KEYBOARD_INSET_PROPERTY).toBe("--ddd-keyboard-inset");
     expect(DDD_BOTTOM_BAR_LIFT_PROPERTY).toBe("--ddd-bottom-bar-lift");
     expect(AGENT_MODAL_OPEN_CLASS_NAME).toBe("agent-modal-open");
+    expect(DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT).toBe("ddd-bottom-bar-composer-focus");
+    expect(DDD_SHELL_CHROME_LAYER_PROPERTY).toBe("--layer-chrome");
   });
 
   test("its properties are the ones the package check lets the stylesheet read", () => {
     const checkScript = fs.readFileSync(path.resolve(__dirname, "../../../scripts/check-package.mjs"), "utf-8");
     const allowlist = /const HOST_SHELL_CONTRACT_PROPERTIES = \[([^\]]*)\]/.exec(checkScript)?.[1] ?? "";
-    expect([...allowlist.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual([...DDD_BOTTOM_BAR_CONTRACT_PROPERTIES]);
+    expect([...allowlist.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual([
+      ...DDD_BOTTOM_BAR_CONTRACT_PROPERTIES,
+      DDD_SHELL_CHROME_LAYER_PROPERTY,
+    ]);
   });
 
   test("the stylesheet reads exactly these names", () => {
@@ -51,6 +58,8 @@ describe("the bottom-bar contract", () => {
     expect([...contractReads].sort()).toEqual([...DDD_BOTTOM_BAR_CONTRACT_PROPERTIES].sort());
     expect(stylesheet).toContain('body[data-ddd-bottom-bar="other"]');
     expect(stylesheet).toContain("body.agent-modal-open");
+    // one above the shell's chrome, under its overlays
+    expect(stylesheet).toContain("calc(var(--layer-chrome, 30) + 1)");
   });
 
   test("the composer writes `composer` on focus and `rest` on blur, only while the attribute is present", () => {
@@ -63,6 +72,18 @@ describe("the bottom-bar contract", () => {
     expect(readDddBottomBarState()).toBe("composer");
     expect(markDddBottomBarComposerFocus(false)).toBe(true);
     expect(readDddBottomBarState()).toBe("rest");
+  });
+
+  test("dispatches the focus event on every report, also without a bottom bar", () => {
+    const reported: boolean[] = [];
+    const listener = (event: Event) => reported.push((event as CustomEvent<{ focused: boolean }>).detail.focused);
+    document.addEventListener("ddd-bottom-bar-composer-focus", listener);
+    markDddBottomBarComposerFocus(true);
+    document.body.setAttribute(DDD_BOTTOM_BAR_ATTRIBUTE, "rest");
+    markDddBottomBarComposerFocus(true);
+    markDddBottomBarComposerFocus(false);
+    document.removeEventListener("ddd-bottom-bar-composer-focus", listener);
+    expect(reported).toEqual([true, true, false]);
   });
 
   test("never overwrites `other`, neither on focus nor on blur", () => {

@@ -71,6 +71,7 @@ export {
 export {
   AGENT_MODAL_OPEN_CLASS_NAME,
   DDD_BOTTOM_BAR_ATTRIBUTE,
+  DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT,
   DDD_BOTTOM_BAR_CONTRACT_PROPERTIES,
   DDD_BOTTOM_BAR_LIFT_PROPERTY,
   DDD_BOTTOM_BAR_MENU_WIDTH_PROPERTY,
@@ -79,8 +80,10 @@ export {
   DDD_BOTTOM_BAR_STATE_REST,
   DDD_CONTENT_INSET_LEFT_PROPERTY,
   DDD_KEYBOARD_INSET_PROPERTY,
+  DDD_SHELL_CHROME_LAYER_PROPERTY,
   markDddBottomBarComposerFocus,
   readDddBottomBarState,
+  type DddBottomBarComposerFocusDetail,
   type DddBottomBarState,
 } from "../chat/AgentComposerBar/ddd-bottom-bar-contract";
 export * from "../chat/store";

@@ -310,6 +310,17 @@ describe("AgentComposerBar on a phone", () => {
     expect(document.body.hasAttribute(DDD_BOTTOM_BAR_ATTRIBUTE)).toBe(false);
   });
 
+  test("reports focus and blur to a listening shell, once each", () => {
+    const reported: boolean[] = [];
+    const listener = (event: Event) => reported.push((event as CustomEvent<{ focused: boolean }>).detail.focused);
+    document.addEventListener("ddd-bottom-bar-composer-focus", listener);
+    render(<AgentComposerBar />);
+    act(() => textareaOf().focus());
+    act(() => textareaOf().blur());
+    document.removeEventListener("ddd-bottom-bar-composer-focus", listener);
+    expect(reported).toEqual([true, false]);
+  });
+
   test("unmounted with the focus, it gives `rest` back", () => {
     document.body.setAttribute(DDD_BOTTOM_BAR_ATTRIBUTE, "rest");
     const { unmount } = render(<AgentComposerBar />);

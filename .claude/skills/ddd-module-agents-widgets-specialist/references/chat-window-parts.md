@@ -463,8 +463,11 @@ importing nothing from `/voice`.
   `data-form`, `data-focused`, `data-compact`, `data-hidden`.
 - **The bottom-bar contract** (`ddd-bottom-bar-contract.ts`): `body[data-ddd-bottom-bar]` = `rest | composer | other`,
   `--ddd-bottom-bar-menu-width`, `--ddd-content-inset-left`, `--ddd-keyboard-inset`, `--ddd-bottom-bar-lift`,
-  `body.agent-modal-open`. The composer writes only `composer` on focus and `rest` on blur, only while the attribute
-  exists, never over `other` (`markDddBottomBarComposerFocus`). The shell package defines the same literals on its side;
+  `body.agent-modal-open`, the event `ddd-bottom-bar-composer-focus` (`DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT`) and the
+  shell's layer `--layer-chrome` (the band at `calc(var(--layer-chrome, 30) + 1)`). The composer dispatches the event on
+  every focus change (a shell that derives the attribute from its own state would otherwise write `other` once the
+  keyboard is up), then writes only `composer` on focus and `rest` on blur, only while the attribute exists, never over
+  `other` (`markDddBottomBarComposerFocus`). The shell package defines the same literals on its side;
   `_ddd-bottom-bar-contract.spec.ts` pins them and holds `scripts/check-package.mjs`'s `HOST_SHELL_CONTRACT_PROPERTIES`
   (the only non-`--agents-*` properties the stylesheet may read) equal to `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES`. A new
   contract property goes into both lists and both packages.
@@ -479,4 +482,4 @@ importing nothing from `/voice`.
   behind a non-round mascot); a shadow is the `filter` role `--agents-composer-bar-face-shadow`. No title tooltip while
   the first-visit bubble (`firstVisitHint`, `useAgentComposerBarFirstVisitHint`) shows.
 - Roles: `--agents-composer-bar-pill`, `-glow`, `-face-size`, `-face-size-phone`, `-face-shadow`, `-hint-surface`,
-  `-hint-shadow`, `-layer`. Specs: `src/chat/AgentComposerBar/_AgentComposerBar.spec.tsx`.
+  `-hint-shadow`, `-layer` (unset: one above `--layer-chrome`). Specs: `src/chat/AgentComposerBar/_AgentComposerBar.spec.tsx`.

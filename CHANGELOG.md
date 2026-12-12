@@ -16,9 +16,11 @@
   `hidden`) or calls `useAgentComposerBarPageBottomBar` (`lift`).
 - feat(web): the bottom-bar contract with a host shell, by documented names only: `body[data-ddd-bottom-bar]` =
   `rest | composer | other` (absent: no bottom bar), `--ddd-bottom-bar-menu-width`, `--ddd-content-inset-left`,
-  `--ddd-keyboard-inset`, `--ddd-bottom-bar-lift`, `body.agent-modal-open`, exported as constants
-  (`DDD_BOTTOM_BAR_ATTRIBUTE`, …, `markDddBottomBarComposerFocus`, `readDddBottomBarState`). The composer sets
-  `composer` on focus and `rest` on blur, only while the attribute is present and never over `other`.
+  `--ddd-keyboard-inset`, `--ddd-bottom-bar-lift`, `body.agent-modal-open`, the event `ddd-bottom-bar-composer-focus`
+  on `document` and the shell's layer `--layer-chrome` (the band one above it), exported as constants
+  (`DDD_BOTTOM_BAR_ATTRIBUTE`, …, `DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT`, `DDD_SHELL_CHROME_LAYER_PROPERTY`,
+  `markDddBottomBarComposerFocus`, `readDddBottomBarState`). The composer dispatches the event on every focus change and
+  sets `composer` on focus and `rest` on blur, only while the attribute is present and never over `other`.
 - feat(web): every package composer marks its editable text with `data-agents-composer-input`;
   `focusAgentsComposerInput(scope)` focuses one now or once it mounts, `isAgentComposerBarShortcut` /
   `agentComposerBarShortcutLabel` are the ⌘J / Ctrl+J helpers.

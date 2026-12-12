@@ -1518,7 +1518,8 @@ import { AgentVoiceChatStartButton } from "@mgamadeus/ddd-agents/voice";
   `useAgentComposerBarScrollCompact`.
 - **Phone** (window ≤ `phoneMaxWidthPx`, default `AGENTS_PHONE_MAX_WIDTH_PX`, 767; independent of
   `AgentsEnvironment.phoneLayout`): the band spans the window, the mascot 12 px from the left, bottom
-  `calc(4px + env(safe-area-inset-bottom) + var(--ddd-bottom-bar-lift, 0px))`; it rests as a 48 px input pill. With a
+  `calc(4px + env(safe-area-inset-bottom) + var(--ddd-bottom-bar-lift, 0px))` with 8 px padding below, so it rests as a
+48 px input pill exactly on the line of a shell's 48 px menu button (12 px from the bottom). With a
   shell's bottom bar (`body[data-ddd-bottom-bar]`) it ends before the menu button
   (`padding-right: calc(20px + var(--ddd-bottom-bar-menu-width, 0px))`), on its line. With the focus it grows, takes the
   whole row and stands above the keyboard (`+ var(--ddd-keyboard-inset)`, else the bar's own measure). Without a shell
@@ -1567,7 +1568,8 @@ no value or `face`: the mascot alone in the corner, `hidden`: no bar), or call
 `--agents-composer-bar-glow` (the glow around it, stronger on the short pill; unset the CTA colour; the reference look
 is a cyan), `--agents-composer-bar-face-size` (56 px) and `--agents-composer-bar-face-size-phone` (44 px),
 `--agents-composer-bar-face-shadow` (a `filter`, unset none), `--agents-composer-bar-hint-surface`,
-`--agents-composer-bar-hint-shadow`, `--agents-composer-bar-layer` (the `z-index`, 900). The glow role restyles the
+`--agents-composer-bar-hint-shadow`, `--agents-composer-bar-layer` (the `z-index`; unset one above the shell's
+chrome, `calc(var(--layer-chrome, 30) + 1)`). The glow role restyles the
 package's default `GlowFrame`; a host's own `GlowFrame` component draws its own.
 
 ### The bottom-bar contract with a host shell
@@ -1584,11 +1586,14 @@ pinned by a spec; renaming one is a breaking change on both sides.
 | `--ddd-keyboard-inset` | `DDD_KEYBOARD_INSET_PROPERTY` | the shell | the on-screen keyboard's height, px |
 | `--ddd-bottom-bar-lift` | `DDD_BOTTOM_BAR_LIFT_PROPERTY` | the shell | how far a bar pinned to the bottom edge lifts the row, px |
 | `body.agent-modal-open` | `AGENT_MODAL_OPEN_CLASS_NAME` | the host's agent window | both hide |
+| `ddd-bottom-bar-composer-focus` on `document`, `detail.focused` | `DDD_BOTTOM_BAR_COMPOSER_FOCUS_EVENT` (`DddBottomBarComposerFocusDetail`) | the composer, on every focus change | a shell that keeps the attribute from its own state follows it (so an open keyboard reads `composer`, not `other`) |
+| `--layer-chrome` | `DDD_SHELL_CHROME_LAYER_PROPERTY` | the shell's theme | its fixed chrome's `z-index`; the band sits at `calc(var(--layer-chrome, 30) + 1)`, under the shell's overlays |
 
-On focus the composer sets the attribute to `composer` and on blur back to `rest`, only while the attribute is present
-and never over `other` (`markDddBottomBarComposerFocus`, `readDddBottomBarState`); unmounted with the focus it gives
-`rest` back. `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES` lists the four properties; the package check lets the stylesheet read
-exactly these besides `--agents-*`, every read with a fallback.
+On every focus change the composer first dispatches the event, then sets the attribute to `composer` (focus) or back to
+`rest` (blur), only while the attribute is present and never over `other` (`markDddBottomBarComposerFocus`,
+`readDddBottomBarState`); unmounted with the focus it reports the blur. `DDD_BOTTOM_BAR_CONTRACT_PROPERTIES` lists the
+four properties; the package check lets the stylesheet read exactly these and `--layer-chrome` besides `--agents-*`,
+every read with a fallback.
 
 ## Stylesheet and theme
 
