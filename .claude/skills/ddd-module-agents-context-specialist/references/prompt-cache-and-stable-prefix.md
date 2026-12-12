@@ -37,13 +37,18 @@ provider's cap of four (`buildSystemContentPartsWithPromptCacheBreakpoints()` is
 **Anthropic `cache_control`.** A model whose catalog mode is `AIModel::PROMPT_CACHE_MODE_ANTHROPIC_CACHE_CONTROL` (the
 Claude models) over the direct OpenRouter egress (`ArgusAIAgentConversation::usesAnthropicCacheControl()`) gets its
 markers as `cache_control: {type: "ephemeral"}` on those text parts
-(`convertPromptCacheBreakpointsToAnthropicCacheControl()`, at most four, Anthropic's limit). A call of a turn that
-started sub-agents writes them with `ttl: "1h"` (`ArgusAIAgentConversation::buildAnthropicCacheControl()`,
+(`convertPromptCacheBreakpointsToAnthropicCacheControl()`, at most four, Anthropic's limit). A turn whose first
+Anthropic call offers `delegate` writes them with `ttl: "1h"` (`ArgusAIAgentConversation::buildAnthropicCacheControl()`,
 `ArgusAIAgentConversation::$anthropicPromptCacheWriteTtl`, set by
 `AIConversationModelCallsService::findAnthropicPromptCacheWriteTtlOfCall()`, switch
-`AIConversationModelCallsService::ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING`, default on): the wait for their ends
-outlasts the 5-minute default, and an expired prefix is written again in full; the write is priced at the one-hour
-multiple. On Chat Completions (so
+`AIConversationModelCallsService::ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING`, default on): the wait for the runs
+it starts outlasts the 5-minute default, and an expired prefix is written again in full; the write is priced at the
+one-hour multiple. **One lifetime per turn:** the first call records its lifetime on its request snapshot
+(`RequestSnapshot::$promptCacheWriteTtl`), every later call of the turn — chunks included — reads it there
+(`AIConversationModelCallsService::findPromptCacheWriteTtlRecordedInCurrentTurn()`) and never switches. Measured with
+a mid-turn switch (the earlier rule: one hour from the first call after a delegation wave started): that call read 0
+tokens and wrote 80k, although the system and the tools were the same and the calls before had written 44.5k 49 s
+earlier. On Chat Completions (so
 `systemPromptSwap`) they sit as in the Chat Completions row above: three in the system content, one on the newest
 stable message. On the Messages API under `conversationAppend` the loaded-skills segment is fixed, so the marker
 before it is not needed: two in the system content (after the base prompt, at the end) and two in the history — the

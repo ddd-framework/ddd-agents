@@ -36,6 +36,7 @@ use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Domain\AI\Entities\Models\AIModel;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\Service;
@@ -318,16 +319,45 @@ class AIConversationModelCallsService extends Service
     }
 
     /**
-     * The cache lifetime of an Anthropic call: one hour while the current turn started sub-agents (the parent waits for
-     * their ends, often longer than the 5-minute default, and an expired prefix is written again in full) and the setting
+     * The cache lifetime of an Anthropic call. A turn writes ONE lifetime from its first call to its last (chunks
+     * included): the first Anthropic call of the turn decides and records it on its request snapshot
+     * ({@see RequestSnapshot::$promptCacheWriteTtl}), every later call of the turn reads it there
+     * ({@see findPromptCacheWriteTtlRecordedInCurrentTurn()}). A lifetime switched mid-turn wrote the whole prefix again
+     * (measured: the first call after a delegation wave started read 0 of the 80k the calls before it had written).
+     * The first call decides one hour when the turn may wait for runs it starts — the call offers `delegate`, whose
+     * runs (and a picture set's tool runs) outlast the 5-minute default — and the setting
      * {@see ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING} is on (default); null = the default lifetime.
+     *
+     * @param string[] $offeredToolNames the tool names the call sends
      */
-    public static function findAnthropicPromptCacheWriteTtlOfCall(AIConversation $conversation): ?string
+    public static function findAnthropicPromptCacheWriteTtlOfCall(AIConversation $conversation, array $offeredToolNames = []): ?string
     {
-        if (!AgentLimitSettings::readBool(self::ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING, true) || !isset($conversation->messages)) {
+        if (!AgentLimitSettings::readBool(self::ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING, true)) {
             return null;
         }
-        return $conversation->messages->buildCurrentTurn()->countSubAgentsStarted() > 0 ? AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR : null;
+        $recordedPromptCacheWriteTtl = static::findPromptCacheWriteTtlRecordedInCurrentTurn($conversation);
+        if ($recordedPromptCacheWriteTtl !== null) {
+            return $recordedPromptCacheWriteTtl === AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR ? AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR : null;
+        }
+        return in_array(DelegateTool::NAME, $offeredToolNames, true) ? AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR : null;
+    }
+
+    /**
+     * The cache lifetime the first Anthropic call of the current turn recorded ({@see RequestSnapshot::$promptCacheWriteTtl});
+     * null when no call of the turn recorded one (the turn's first call, or a turn without an Anthropic call yet).
+     */
+    public static function findPromptCacheWriteTtlRecordedInCurrentTurn(AIConversation $conversation): ?string
+    {
+        if (!isset($conversation->messages)) {
+            return null;
+        }
+        foreach ($conversation->messages->buildCurrentTurn()->getRows() as $turnMessage) {
+            $recordedPromptCacheWriteTtl = isset($turnMessage->requestSnapshot) ? $turnMessage->requestSnapshot->promptCacheWriteTtl : null;
+            if ($recordedPromptCacheWriteTtl !== null && $recordedPromptCacheWriteTtl !== '') {
+                return $recordedPromptCacheWriteTtl;
+            }
+        }
+        return null;
     }
 
     /** Persists the run settings column of `$conversation` ({@see AIConversationsService::persistRunSettings()}). */
@@ -372,7 +402,7 @@ class AIConversationModelCallsService extends Service
         $argusAIAgentConversation->aiModelNameOverride = $modelNameOverride;
         $argusAIAgentConversation->reasoningEffortOverride = $modelCallSettings->reasoningEffortOverride;
         $argusAIAgentConversation->fastModeRequested = $modelCallSettings->fastModeRequested;
-        $argusAIAgentConversation->anthropicPromptCacheWriteTtl = static::findAnthropicPromptCacheWriteTtlOfCall($conversation);
+        $argusAIAgentConversation->anthropicPromptCacheWriteTtl = static::findAnthropicPromptCacheWriteTtlOfCall($conversation, $this->readToolNamesOfSchemas($toolSchemas));
         // Build the per-call context on the loop side and hand it to the egress: the loop passes the
         // ONCE-PER-RUN resolved base prompt, buildModelInputUpToAndIncludingMessage() walks THIS conversation's messages backward (anchor = the
         // newest message; null = fresh conversation → base prompt + empty history) and carries the anchor's loaded
@@ -472,6 +502,10 @@ class AIConversationModelCallsService extends Service
                 ?? $argusAIAgentConversation->getAIModel()?->agenticUseCase?->reasoningEffort;
             $requestSnapshot->sentAt = new DateTime();
             $requestSnapshot->modelCallRetriesJson = $modelCallRetriesJson;
+            // the turn's one cache lifetime: the later calls of the turn read it here
+            $requestSnapshot->promptCacheWriteTtl = $argusAIAgentConversation->usesAnthropicCacheControl()
+                ? ($argusAIAgentConversation->anthropicPromptCacheWriteTtl ?? AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT)
+                : null;
             $requestSnapshot->clockAt = $argusAIAgentConversation->modelInput->clockInstant;
             // the zone this call was rendered in — a reconstruction renders THIS, not the current one.
             $requestSnapshot->timezoneIdentifier = $argusAIAgentConversation->modelInput->timezone?->getName();

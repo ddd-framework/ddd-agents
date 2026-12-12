@@ -27,6 +27,12 @@
 - docs: **correction to 2.9.0:** `countsByAgentSpace` now follows the request's `filters` (since 2.9.0) — a host asking
   for counts on a filtered read gets counts of that filter only; request counts on the unfiltered history read.
 
+- fix(cache): **a turn keeps one Anthropic cache lifetime from its first call to its last.** The first Anthropic call
+  of a turn decides — one hour when it offers `delegate`, else the 5-minute default — and records it on its request
+  snapshot (`RequestSnapshot::$promptCacheWriteTtl`); every later call of the turn, chunks included, writes the same.
+  Before, the first call after a delegation wave switched to one hour and read nothing of the prefix the calls before
+  had written (measured: 0 cached, 80k written, 49 s after a 44.5k write). Host steps: none.
+
 ## 2.10.0
 
 - feat(context): **finished picture calls shrink to one line after their turn.** A call of a tool declaring the new

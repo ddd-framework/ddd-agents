@@ -370,6 +370,15 @@ class RequestSnapshot extends ValueObject
     public ?string $serverStateFallbackError = null;
 
     /**
+     * @var string|null The lifetime of the Anthropic cache entries this call wrote
+     *      ({@see AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT} or {@see AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR}): the first
+     *      Anthropic call of a turn decides it, every later call of the turn writes the same
+     *      ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService::findAnthropicPromptCacheWriteTtlOfCall()}).
+     *      Null for a call without Anthropic cache markers and for a call recorded before the field existed.
+     */
+    public ?string $promptCacheWriteTtl = null;
+
+    /**
      * @var string|null The failed attempts of this model call before the one recorded here, as JSON
      *      `[{attempt, reason, statusCode, waitedSeconds, providerOrder}]` — a transport failure or a 5xx/429 of the router
      *      that the call retried ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService::sendModelCallWithRetries()}).

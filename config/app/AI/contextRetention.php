@@ -37,9 +37,11 @@ declare(strict_types=1);
  * turn or sub-agents it started — gets at least these steps (under the ceiling and a purpose's own ceiling) and, without
  * a cap of its own, this cost brake, its sub-agents' spend included: cheap cached steps of a long job are no reason to
  * stop it, its cost is (`AIConversationTurnBudget::buildForConversation()`).
- * `oneHourPromptCacheForWaitingTurns` (default true): the Anthropic calls of a turn that started sub-agents write their
- * cache entries for one hour instead of five minutes — the wait for the sub-agents' ends would otherwise expire the
- * prefix and the next step writes it again in full (`AIConversationModelCallsService::findAnthropicPromptCacheWriteTtlOfCall()`).
+ * `oneHourPromptCacheForWaitingTurns` (default true): a turn whose first Anthropic call offers `delegate` writes its
+ * cache entries for one hour instead of five minutes — the wait for the runs it starts would otherwise expire the prefix
+ * and the next step writes it again in full. A turn keeps the lifetime its first call chose to its end, chunks included
+ * (recorded on the call's request snapshot): a lifetime switched mid-turn reads nothing the calls before it wrote
+ * (`AIConversationModelCallsService::findAnthropicPromptCacheWriteTtlOfCall()`).
  */
 return [
     'unloadGranularity' => 'skill',
