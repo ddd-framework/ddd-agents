@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.1
 
 - fix(security): a security fix of this patch release, no code API removed and no host change required (the commit is
   marked `!` for the changed behaviour of a reader). The write routes of a conversation checked only the read rights. Since 2.8.0 a member of a shared
