@@ -15,13 +15,19 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class WebPageMarkdown extends ValueObject
 {
-    /** The endpoint's failure reason: the URL resolved to a private or internal address. Never retryable. */
     /** The source of the marked passage of a page reading: its title, its address and its text ({@see buildLlmMarkdown()}). */
     public const string PAGE_SOURCE = 'web page';
+
+    /**
+     * The source of a page address marked on its own in a line of the platform ({@see buildMarkedAddress()}): an address
+     * may come from a search result or a page's links.
+     */
+    public const string ADDRESS_SOURCE = 'web page address';
 
     /** The application's own first line of a page reading, above the marks: nothing in it comes from the page. */
     public const string READING_HEADER_LINE = '# Web page';
 
+    /** The endpoint's failure reason: the URL resolved to a private or internal address. Never retryable. */
     public const string REASON_BLOCKED = 'BLOCKED';
 
     /** The endpoint's failure reason: the crawl timed out. One retry may succeed. */
@@ -206,6 +212,16 @@ class WebPageMarkdown extends ValueObject
     }
 
     /**
+     * `$url` marked on one line under {@see ADDRESS_SOURCE}: how a line of the platform names a page's address (a
+     * failure explanation, the list of pages to cite, a correction note), so the screening reads it and a crafted
+     * address cannot pass itself off as the platform's words.
+     */
+    public static function buildMarkedAddress(string $url): string
+    {
+        return ToolResultUntrustedSegments::wrapSingleLine(static::ADDRESS_SOURCE, $url);
+    }
+
+    /**
      * The address the page was really read from when its redirects led to another page than {@see $url} (compared as
      * {@see canonicalUrlKey()}); null without a redirect or without a `finalUrl`.
      */
@@ -289,7 +305,7 @@ class WebPageMarkdown extends ValueObject
      */
     public function buildFailureExplanationForAgent(): string
     {
-        $urlLabel = (string)($this->url ?? 'the URL');
+        $urlLabel = trim((string)($this->url ?? '')) !== '' ? static::buildMarkedAddress((string)$this->url) : 'the URL';
         $continueWithoutThePage = $this->buildContinueWithoutThePageSentence(in_array($this->reason, static::REASONS_NO_TOOL_CAN_REACH, true));
         $sharedFailureSentence = WebFetchFailureReasons::findSharedFailureSentence($this->reason, $urlLabel, WebFetchFailureReasons::CAPABILITY_PAGE_READ);
         if ($sharedFailureSentence !== null) {

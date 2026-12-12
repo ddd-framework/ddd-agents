@@ -104,7 +104,9 @@ class WebPageMarkdownMcpResponseDto extends RestResponseDto implements LlmMarkdo
         $readPageUrls = [];
         foreach ($this->pages?->getElements() ?? [] as $page) {
             if (($page->ok ?? false) && ($page->url ?? '') !== '') {
-                $readPageUrls[] = (string)$page->url;
+                $redirectTargetUrl = $page->findRedirectTargetUrl();
+                $readPageUrls[] = WebPageMarkdown::buildMarkedAddress((string)$page->url)
+                    . ($redirectTargetUrl !== null ? ' (read from ' . WebPageMarkdown::buildMarkedAddress($redirectTargetUrl) . ')' : '');
             }
         }
         if (count($readPageUrls) > 1) {
@@ -123,7 +125,7 @@ class WebPageMarkdownMcpResponseDto extends RestResponseDto implements LlmMarkdo
             $renderedPages = [];
             foreach ($pages as $position => $page) {
                 $renderedPages[] = '## Page ' . ($position + 1) . ' of ' . $pageCount . "\n"
-                    . (($page->ok ?? false) ? $page->buildLlmMarkdown($charsPerPage) : ('Page ' . ($page->url ?? '?') . ' — NOT read (' . strtolower(str_replace('_', ' ', (string)($page->reason ?? 'unreadable'))) . ').'));
+                    . (($page->ok ?? false) ? $page->buildLlmMarkdown($charsPerPage) : ('Page ' . WebPageMarkdown::buildMarkedAddress((string)($page->url ?? '?')) . ' — NOT read (' . strtolower(str_replace('_', ' ', (string)($page->reason ?? 'unreadable'))) . ').'));
             }
             return implode("\n\n", $renderedPages);
         }

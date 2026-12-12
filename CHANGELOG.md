@@ -28,6 +28,12 @@
   `WebPageExtract::READING_SOURCE`), and the addresses in the lines below the readings are marked one by one
   (`WebPageExtracts::PAGE_ADDRESS_SOURCE`); the screening now reads all of them. Host step: none; a host test that pins
   the old first line of a page reading (`# <title> — <url>`) or a mark's source updates it.
+- fix(web-search): every line of the platform that names a page's address marks it
+  (`WebPageMarkdown::buildMarkedAddress()`, `WebPageMarkdown::ADDRESS_SOURCE`): the failure explanations, the list of
+  pages to cite and the NOT-read lines of a batch read, and the correction notes of `WebPageUrlCorrection` — such an
+  address may come from a search result or a page's links. The paging rule of the system prompt and the tool template
+  name the window as the admin lists do (`689 rows in all. Rows 26–50 shown`). Host step: none; a host test that pins
+  a failure sentence with a bare address updates it.
 - fix(admin-tools): the window line of the admin agent's lists no longer reads as an instruction to page on. It leads
   with the total and offers further rows as an option: `689 rows in all. Rows 1–25 shown, newest first. More rows:
   skip 25 (only if the admin wants them).` (before: `Rows 1–25 of 689, newest first. Next page: skip 25.`, which made

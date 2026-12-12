@@ -64,13 +64,13 @@ class WebPageUrlCorrection extends ValueObject
         return $urlCorrection;
     }
 
-    /** The note for the model when a URL was corrected; null otherwise. */
+    /** The note for the model when a URL was corrected, each address marked ({@see WebPageMarkdown::buildMarkedAddress()}); null otherwise. */
     public function buildNoteForModel(): ?string
     {
         if ($this->correctedUrls === []) {
             return null;
         }
-        return 'NOTE: read the URL as the search listed it (' . implode(', ', $this->correctedUrls)
+        return 'NOTE: read the URL as the search listed it (' . implode(', ', array_map(WebPageMarkdown::buildMarkedAddress(...), $this->correctedUrls))
             . ') — copy URLs character for character, never decode, transliterate or shorten them.';
     }
 
@@ -105,8 +105,8 @@ class WebPageUrlCorrection extends ValueObject
         if ($listedPagesOfTheSite === []) {
             return null;
         }
-        return 'NOTE: ' . $failedUrl . ' was not in the search results — never build a URL yourself. Listed pages of this site: '
-            . implode(', ', array_slice($listedPagesOfTheSite, 0, static::MAX_LISTED_PAGES_OF_THE_SITE_NAMED)) . '.';
+        return 'NOTE: ' . WebPageMarkdown::buildMarkedAddress($failedUrl) . ' was not in the search results — never build a URL yourself. Listed pages of this site: '
+            . implode(', ', array_map(WebPageMarkdown::buildMarkedAddress(...), array_slice($listedPagesOfTheSite, 0, static::MAX_LISTED_PAGES_OF_THE_SITE_NAMED))) . '.';
     }
 
     /** The host part of a {@see WebPageMarkdown::canonicalUrlKey()}. */

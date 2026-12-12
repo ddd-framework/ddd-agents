@@ -67,8 +67,8 @@ class AgentModelInput extends ValueObject
     public const string OPTIONAL_PARAMETERS_RULE = "\n\n## Optional tool parameters\n"
         . 'Pass ONLY the parameters the task needs and leave every other parameter out. A parameter you pass is applied '
         . 'as a value — `false` and `0` included: a flag you send as `false` is switched off, a number you send as `0` is '
-        . 'stored. Never fill a parameter to complete the schema. A list result that was paged names the rows it holds '
-        . '("Rows 26–50 of the list"): that line is the truth about the page — never call again to check it.';
+        . 'stored. Never fill a parameter to complete the schema. A list result that was paged names its total and the rows it '
+        . 'holds ("689 rows in all. Rows 26–50 shown"): that line is the truth about the page — never call again to check it.';
 
     /**
      * Single-sourced segment markers: {@see self::composeSystemContent()} emits them, so the segment

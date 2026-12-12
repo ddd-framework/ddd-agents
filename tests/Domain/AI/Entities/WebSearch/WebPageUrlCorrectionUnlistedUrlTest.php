@@ -24,7 +24,7 @@ class WebPageUrlCorrectionUnlistedUrlTest extends UnitTestCase
 
         $note = (string)$webPageUrlCorrection->buildUnlistedFailedUrlNote($failedPage);
         self::assertStringContainsString('was not in the search results', $note);
-        self::assertStringContainsString('https://example.org/grants/2026, https://example.org/grants/faq', $note);
+        self::assertStringContainsString(WebPageMarkdown::buildMarkedAddress('https://example.org/grants/2026') . ', ' . WebPageMarkdown::buildMarkedAddress('https://example.org/grants/faq'), $note);
         self::assertStringNotContainsString('other.example', $note);
     }
 

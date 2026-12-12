@@ -37,11 +37,11 @@ class {{FEATURE}}McpResponseDto extends RestResponseDto implements LlmMarkdownRe
     public ?bool $applied = null;
 
     /**
-     * The model's reading: the window first (which rows of how many), then one line per item; an empty list reads as
-     * an answer, never as an error.
+     * The model's reading: the window first (the total, then which rows are shown), then one line per item; an empty
+     * list reads as an answer, never as an error.
      *
      * Example output:
-     *   Rows 1–2 of 2.
+     *   2 rows in all. Rows 1–2 shown.
      *   1. Order coffee beans on Friday
      *   2. Call the supplier
      */
@@ -50,7 +50,7 @@ class {{FEATURE}}McpResponseDto extends RestResponseDto implements LlmMarkdownRe
         if ($this->items === []) {
             return 'No items yet.';
         }
-        $itemLines = ['Rows 1–' . count($this->items) . ' of ' . $this->totalCount . '.'];
+        $itemLines = [$this->totalCount . ' rows in all. Rows 1–' . count($this->items) . ' shown.'];
         foreach (array_values($this->items) as $position => $itemText) {
             $itemLines[] = ($position + 1) . '. ' . $itemText;
         }

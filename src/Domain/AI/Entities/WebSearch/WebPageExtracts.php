@@ -17,13 +17,13 @@ use DDD\Domain\Base\Entities\ObjectSet;
  */
 class WebPageExtracts extends ObjectSet
 {
-    /** The order in which pages with facts are shown. */
     /**
      * The source of a marked page address in the lines below the readings ({@see buildLlmMarkdown()}): an address comes
      * from the engine or a page's links, so each is marked; the reason a page was not readable is the platform's own.
      */
-    public const string PAGE_ADDRESS_SOURCE = 'web page address';
+    public const string PAGE_ADDRESS_SOURCE = WebPageMarkdown::ADDRESS_SOURCE;
 
+    /** The order in which pages with facts are shown. */
     public const array STATUS_ORDER_OF_PAGES_WITH_FACTS = [
         WebPageExtract::STATUS_FOUND,
         WebPageExtract::STATUS_PARTIAL,

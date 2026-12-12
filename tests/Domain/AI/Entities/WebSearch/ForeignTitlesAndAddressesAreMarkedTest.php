@@ -8,7 +8,10 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\AI\Entities\WebSearch\WebPageExtract;
 use DDD\Domain\AI\Entities\WebSearch\WebPageExtracts;
 use DDD\Domain\AI\Entities\WebSearch\WebPageMarkdown;
+use DDD\Domain\AI\Entities\WebSearch\WebPageMarkdowns;
+use DDD\Domain\AI\Entities\WebSearch\WebPageUrlCorrection;
 use DDD\Domain\AI\Entities\WebSearch\WebSearchMergedHit;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\WebPageMarkdownMcpResponseDto;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -67,6 +70,50 @@ class ForeignTitlesAndAddressesAreMarkedTest extends UnitTestCase
         self::assertStringStartsWith('<untrusted-content source="' . WebPageExtract::READING_SOURCE . '">', $readingBlock);
         $this->assertForeignTextIsOnlyInsideTheMarks($rendered);
         $this->assertForeignTextIsOnlyInsideTheMarks($readingBlock);
+    }
+
+    public function testAFailedReadNamesItsAddressOnlyInsideTheMarks(): void
+    {
+        $failedPage = WebPageMarkdown::fromRefusedUrl(self::FOREIGN_URL, WebPageMarkdown::REASON_TIMEOUT);
+
+        $failureExplanation = $failedPage->buildFailureExplanationForAgent();
+
+        self::assertStringContainsString('<untrusted-content source="' . WebPageMarkdown::ADDRESS_SOURCE . '">', $failureExplanation);
+        $this->assertForeignTextIsOnlyInsideTheMarks($failureExplanation);
+    }
+
+    public function testThePagesOfABatchReadNameTheirAddressesOnlyInsideTheMarks(): void
+    {
+        $readPage = new WebPageMarkdown();
+        $readPage->url = self::FOREIGN_URL;
+        $readPage->finalUrl = 'https://other.example/landing';
+        $readPage->ok = true;
+        $readPage->title = self::FOREIGN_TITLE;
+        $readPage->markdown = 'Text.';
+        $secondReadPage = new WebPageMarkdown();
+        $secondReadPage->url = self::FOREIGN_URL . '/second';
+        $secondReadPage->ok = true;
+        $secondReadPage->markdown = 'More text.';
+        $failedPage = WebPageMarkdown::fromRefusedUrl(self::FOREIGN_URL . '/failed', WebPageMarkdown::REASON_FETCH_FAILED);
+        $webPageMarkdowns = WebPageMarkdowns::newInstance();
+        $webPageMarkdowns->add($readPage, $secondReadPage, $failedPage);
+
+        $webPageMarkdownMcpResponseDto = WebPageMarkdownMcpResponseDto::ofPages($webPageMarkdowns);
+        $platformNote = (string)$webPageMarkdownMcpResponseDto->buildPlatformNoteForModel();
+
+        self::assertStringContainsString('(read from <untrusted-content source="' . WebPageMarkdown::ADDRESS_SOURCE . '">https://other.example/landing</untrusted-content>)', $platformNote);
+        $this->assertForeignTextIsOnlyInsideTheMarks($platformNote);
+        $this->assertForeignTextIsOnlyInsideTheMarks($webPageMarkdownMcpResponseDto->toLlmMarkdown());
+    }
+
+    public function testTheCorrectionNotesNameTheirAddressesOnlyInsideTheMarks(): void
+    {
+        $webPageUrlCorrection = WebPageUrlCorrection::fromRequestedUrls([self::FOREIGN_URL . '/missing'], [self::FOREIGN_URL . '/listed']);
+        $webPageUrlCorrection->correctedUrls = [self::FOREIGN_URL . '/corrected'];
+        $failedPage = WebPageMarkdown::fromRefusedUrl(self::FOREIGN_URL . '/missing', WebPageMarkdown::REASON_FETCH_FAILED);
+
+        $this->assertForeignTextIsOnlyInsideTheMarks((string)$webPageUrlCorrection->buildNoteForModel());
+        $this->assertForeignTextIsOnlyInsideTheMarks((string)$webPageUrlCorrection->buildUnlistedFailedUrlNote($failedPage));
     }
 
     protected function assertForeignTextIsOnlyInsideTheMarks(string $rendered): void

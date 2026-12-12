@@ -16,10 +16,10 @@ use DDD\Infrastructure\Base\DateTime\Date;
  */
 class WebPageExtract extends ValueObject
 {
-    /** The page states every part of the task. */
     /** The source of a reading's marked passage: the page's title and address and what was read off the page. */
     public const string READING_SOURCE = 'web page reading';
 
+    /** The page states every part of the task. */
     public const string STATUS_FOUND = 'FOUND';
 
     /** The page states some parts of the task. */

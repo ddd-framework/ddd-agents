@@ -153,7 +153,10 @@ A page's title and address are foreign text, whatever their length: every web re
 where the injection screening reads them, under a fixed source — a page reading under `WebPageMarkdown::PAGE_SOURCE`
 (its `# title — url` line opens the marked passage), a search hit under `WebSearchMergedHit::HIT_SOURCE`, a model
 reading under `WebPageExtract::READING_SOURCE`, each address in the lines below the readings under
-`WebPageExtracts::PAGE_ADDRESS_SOURCE`. A mark's source never carries an address (the screening does not read it). Only
+`WebPageExtracts::PAGE_ADDRESS_SOURCE`. Every line of the platform that names a page's address — a failure explanation
+(`WebPageMarkdown::buildFailureExplanationForAgent()`), the list of pages to cite and the NOT-read lines of a batch read,
+the correction notes of `WebPageUrlCorrection` — marks it with `WebPageMarkdown::buildMarkedAddress()` (source
+`WebPageMarkdown::ADDRESS_SOURCE`). A mark's source never carries an address (the screening does not read it). Only
 the platform's own structure stays outside: the header, the platform lines, the truncation notice, the reason a page
 was not readable. A subclass that renders its own lines keeps to the same rule.
 
