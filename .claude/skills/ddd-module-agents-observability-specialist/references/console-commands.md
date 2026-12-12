@@ -571,7 +571,8 @@ and a judge model). Reports per case and overall, writes the run into the result
   not run for the cost limit does not count); `1` otherwise or when no fixture is found; `2` for a
   `--judge-model` / `--driver-model` the model catalog does not know ([the harness models](#the-harness-models));
   `3` (`AgentEvalConsoleCommand::EXIT_BUDGET_REACHED`) when the cost limit left cases not run and the cases that ran
-  passed (a failure or a J/NA among them keeps `1`).
+  passed (a failure or a J/NA among them keeps `1`); `4` (`AgentEvalConsoleCommand::EXIT_DECLINED`) when the operator
+  declined after the estimate; `2` too for a `--max-cost` or cost setting that is no number.
 - **Budget:** `--ignore-budget`, handed to every child.
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
   ([stop signals](#stop-signals-and-the-stop-file)); a run in this process starts no further case.
@@ -632,7 +633,8 @@ against a baseline. LIVE.
   read back with `AgentEvalSuiteRecord::findJudgeUnavailableOfStoredRecord()`, 0 for an older file; a case not run
   for the cost limit does not count); `1` otherwise; `2` when no case matched or for an unknown
   `--judge-model` / `--driver-model` (refused before the plan); `3` (`EXIT_BUDGET_REACHED`) when the cost limit left
-  cases not run and both verdicts of what ran pass (a failure or a J/NA keeps `1`); a stop signal before the first
+  cases not run and both verdicts of what ran pass (a failure or a J/NA keeps `1`); `4` (`EXIT_DECLINED`) after a
+  declined estimate; `2` for a cost value that is no number; a stop signal before the first
   case started ends the process with `128 + signal`.
 - **Budget:** inverted: lifted unless `--enforce-budget`.
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
@@ -723,19 +725,27 @@ harness calls.
 limit (`AgentEvalRunCostsService`):
 
 - **The limit:** `--max-cost`, else the application's `AI.evalSuite.maxCostInUSD`, else 20.0 USD
-  (`DEFAULT_MAX_COST_IN_USD`; `resolveMaxCostInUSD()`). Not unlimited by default: only `--max-cost=0` or an
-  application value of null, 0 or less switches it off.
-- **The check:** between cases, against the whole measured cost of the cases finished so far (agent, decision model,
-  simulated owner, judge, other — `isBudgetReached()`); a case already running finishes.
+  (`DEFAULT_MAX_COST_IN_USD`; `resolveMaxCostInUSD()`). Not unlimited by default: only `--max-cost` of 0 or less or an
+  application value of null, 0 or less switches it off. A value that is no number (`none`, `true`, `2,5`, `10$`) —
+  in the option, `maxCostInUSD` or `unmeasuredCaseCostInUSD` — is refused before anything runs, exit code `2`
+  (`refuseInvalidCostSettings()`, `AgentEvalInvalidCostSettingException`; the command's `findCostSettingRefusal()`).
+- **The check:** between cases, against the whole cost of the cases finished so far (agent, decision model,
+  simulated owner, judge, other — `isBudgetReached()`), the charge of a case whose child left no result included
+  (`chargeCaseWithoutMeasuredCost()`, [the whole cost](metrics-and-cost.md#the-whole-cost-of-an-evaluation-run)) and
+  the paid first attempt of a retry still queued or running (`AgentEvalSuiteRetriedCases::buildFirstAttemptRowsOfPendingTasks()`);
+  a case already running finishes.
 - **Once reached:** the line `Budget of X USD reached after N of M cases (measured $…); remaining cases not run`
   (`buildBudgetReachedLine()`, on stderr); every remaining case becomes a row "not run" (`notApplicableReason`
   `budgetReached`, a SKIP — never a failure; `metrics.notRunForBudget`; stored verdict `NOT_RUN`, counted in
-  `AgentEvalSuiteRun::$casesNotRun`); the command exits with `3`.
+  `AgentEvalSuiteRun::$casesNotRun`; before the DDL of that column they are stored as not applicable); a queued retry
+  keeps its first attempt as the case's row instead — the case ran; the command exits with `3`.
 - **The estimate:** before a judged run the command prints judged cases × the mean judge cost per judged case of the
   newest stored runs (`ESTIMATE_HISTORY_RUN_COUNT` = 20, their `runCosts`), else × `FALLBACK_JUDGE_COST_PER_CASE_IN_USD`
   (0.12 USD, measured on a judge call of about 21,500 input tokens) — `estimateJudgedRunCost()`,
-  `AgentEvalJudgedRunCostEstimate`. On a terminal it asks `Start the judged run? [Y/n]` unless `--yes` or
-  `AI.evalSuite.confirmCostEstimate` is false; a run without a terminal (CI, a child) only prints it.
+  `AgentEvalJudgedRunCostEstimate`. It asks `Start the judged run? [Y/n]` only when the input is interactive, standard
+  input is a terminal (`isStandardInputTerminal()`), `--yes` was not passed and `AI.evalSuite.confirmCostEstimate` is
+  true; a run without a terminal (a pipe, CI, a child) only prints it and never reads its input. A decline prints
+  `Not started: declined after the cost estimate.` and exits with `4` (`EXIT_DECLINED`).
 - **Names in code:** the options `AgentEvalConsoleCommand::OPTION_MAX_COST` / `AgentEvalConsoleCommand::OPTION_YES`; the limit of a run
   `AgentEvalToolsRunSettings::$maxCostInUSD` and `AgentEvalSuiteRunState::$maxCostInUSD`, the line once reached
   `AgentEvalSuiteRunState::$budgetReachedLine`; a row not run is built by
@@ -744,8 +754,9 @@ limit (`AgentEvalRunCostsService`):
   `AgentEvalCaseRow::isNotRunForBudget()`, counted by `AgentEvalCaseRows::countNotRunForBudget()` and
   `AgentEvalRunSummary::$notRunForBudget`; stored as `AgentEvalSuiteCase::VERDICT_NOT_RUN`. The estimate of
   `eval-suite` counts the judged tasks of the plan with `AgentEvalSuiteTasks::countTasksOfFlavor()`.
-- **Override points:** `AgentEvalRunCostsService::resolveMaxCostInUSD()`, `estimateJudgedRunCost()`,
-  `findJudgeCostsOfNewestStoredRuns()`; the commands' `confirmJudgedRunEstimate()`.
+- **Override points:** `AgentEvalRunCostsService::resolveMaxCostInUSD()`, `chargeCaseWithoutMeasuredCost()`,
+  `estimateJudgedRunCost()`, `findJudgeCostsOfNewestStoredRuns()`; the commands' `confirmJudgedRunEstimate()` and
+  `isStandardInputTerminal()`.
 
 ### `app:agent:eval-selection` — `AgentEvalSelectionCommand`
 

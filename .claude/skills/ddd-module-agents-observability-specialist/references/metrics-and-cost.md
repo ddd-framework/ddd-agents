@@ -74,6 +74,8 @@ alone can cost many times the agent. `AgentEvalRunCostsService` measures each ca
   booking that is not nested deeper — the judge, the driver, a decision call outside a turn — by usage scope;
 - the overhead the conversation tree stored per scope (`AIConversation::$overheadBookedCosts`: the reply's and turn's
   decision and summary calls, nested recordings the outer one never sees);
+- the supervisor's checkpoint calls: the messages of the conversation that supervises the case's root
+  (`AIConversation::$supervisedConversationId`), counted as "other" — with and without the usage log;
 - the agent's part is the row's `costUsd` (messages and tool execution), never the `AI.CONVERSATION.SEND.MESSAGE`
   bookings a second time.
 
@@ -86,8 +88,15 @@ keeps its own block (`AgentEvalFirstAttempt::$runCosts`), and the sum counts it.
 
 The decision and other parts need the AI usage log on (`AI.usageLog.enabled`): without it a case counts the row's own
 figures (`costUsd`, `judgeCostUsd`, `driverCostUsd`), is counted in `casesWithoutUsageLog`, and the line says `at
-least`. Rows written before 2.4.0, a selection or recall case and a child that timed out carry no block and are
-counted the same way. The cost limit and the estimate read these figures ([console-commands](console-commands.md#the-cost-limit-of-an-evaluation-run)).
+least`. Rows written before 2.4.0 and a selection or recall case carry no block and are counted the same way.
+
+A case whose child left no result — killed at its ceiling, stopped, crashed, no parseable document — has an unknown
+cost, never $0: the command charges it (`AgentEvalRunCostsService::chargeCaseWithoutMeasuredCost()`) the higher of
+`AI.evalSuite.unmeasuredCaseCostInUSD` (default 1.0, `DEFAULT_UNMEASURED_CASE_COST_IN_USD`) and the mean cost of the
+run's measured cases (`AgentEvalRunCosts::findMeanCostPerMeasuredCaseUsd()`), as the row's `runCosts` with
+`chargedCostUsd` and `chargedCases` = 1. The charge counts toward the cost limit, so runaway cases trip it; the line
+reads `+ charged $X (estimated: N case(s) ended without a result …)` and `AgentEvalRunCosts::isComplete()` is false.
+While a retried case's second attempt is queued or running, its paid first attempt counts toward the limit too. The cost limit and the estimate read these figures ([console-commands](console-commands.md#the-cost-limit-of-an-evaluation-run)).
 
 ## The scorecard worker
 

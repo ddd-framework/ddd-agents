@@ -1,35 +1,50 @@
 # Changelog
 
-## 2.3.0
+## Unreleased
 
 - feat(eval): the whole cost of an evaluation run. `eval-tools` and `eval-suite` print first `TOTAL cost of the run: $X
   = agent … + decision model … + simulated owner … + judge … + other …`; before, the run's cost line counted the agent
   alone (a judged run's judge can cost many times more). Each case is measured in the process that runs it
   (`AgentEvalRunCostsService`: an outer booked-cost recording by usage scope, the conversation tree's stored overhead,
-  the row's `costUsd` as the agent), stamped as the row's `runCosts`, summed into `metrics.runCosts` and stored on the
-  suite run (`AgentEvalSuiteRun::$runCosts`, `$totalCostInUSD`; `AgentEvalRunCosts`). The decision-model and other
-  parts need `AI.usageLog.enabled`; without it the line says `at least`. Host step: apply the three new nullable /
-  defaulted columns of `AgentEvalSuiteRuns` (`casesNotRun`, `totalCostInUSD`, `runCosts`) through the schema diff; the
-  code runs before that DDL (`AgentEvalSuiteRunCostSchemaService` probes them) and stores runs without their cost until
-  then.
-- feat(eval): a cost limit per run. Setting `AI.evalSuite.maxCostInUSD` (default 20.0; null or 0 set by the
-  application = none) and `--max-cost` on `eval-tools` / `eval-suite`. Checked between cases against the run's whole
-  measured cost; once reached the command prints `Budget of X USD reached after N of M cases …; remaining cases not
-  run`, records the remaining cases as not run (`notApplicableReason` `budgetReached`, stored verdict `NOT_RUN`,
-  counted in `casesNotRun`, never failed) and exits with `3` (`AgentEvalConsoleCommand::EXIT_BUDGET_REACHED`) when
-  the cases that ran passed; a failure or a J/NA case among them keeps `1`. Not run and J/NA stay apart: a case not
-  run never makes a run red, a J/NA case always does.
+  the supervisor's checkpoint calls as "other", the row's `costUsd` as the agent), stamped as the row's `runCosts`,
+  summed into `metrics.runCosts` and stored on the suite run (`AgentEvalSuiteRun::$runCosts`, `$totalCostInUSD`;
+  `AgentEvalRunCosts`). The decision-model and other parts need `AI.usageLog.enabled`; without it the line says
+  `at least`. A case whose child left no result (killed at its ceiling, stopped, crashed) is never counted as $0: it is
+  charged the higher of `AI.evalSuite.unmeasuredCaseCostInUSD` (default 1.0) and the mean of the measured cases
+  (`chargeCaseWithoutMeasuredCost()`, `AgentEvalRunCosts::$chargedCostUsd` / `$chargedCases`), and the line says
+  `+ charged $X (estimated: …)`. The first attempt of a retried case counts in the total. Host step: apply the three
+  new nullable / defaulted columns of `AgentEvalSuiteRuns` (`casesNotRun`, `totalCostInUSD`, `runCosts`) through the
+  schema diff; the code runs before that DDL (`AgentEvalSuiteRunCostSchemaService` probes them), stores runs without
+  their cost until then and stores their cases not run as not applicable.
+- feat(eval): a cost limit per run. Setting `AI.evalSuite.maxCostInUSD` (default 20.0; null, 0 or less set by the
+  application = none) and `--max-cost` on `eval-tools` / `eval-suite` (0 or less = none). A value that is no number
+  (`none`, `true`, `2,5`, `10$`, in the option or the configuration) is refused before the run with exit code `2`
+  (`Command::INVALID`, `AgentEvalInvalidCostSettingException`), never read as "no limit". Checked between cases against
+  the run's whole cost, charged cases and the paid first attempts of pending retries included; once reached the
+  command prints `Budget of X USD reached after N of M cases …; remaining cases not run`, records the remaining cases
+  as not run (`notApplicableReason` `budgetReached`, stored verdict `NOT_RUN`, counted in `casesNotRun`, never
+  failed) — a queued retry keeps its first attempt as the case's row (it ran) — and exits with `3`
+  (`AgentEvalConsoleCommand::EXIT_BUDGET_REACHED`) when the cases that ran passed; a failure or a J/NA case among them
+  keeps `1`. Not run and J/NA stay apart: a case not run never makes a run red, a J/NA case always does.
   Behaviour change: a run that used to cost more than 20 USD now stops there unless the host raises the setting or
   passes `--max-cost=0`.
 - feat(eval): a judged run prints its estimated judge cost before it starts (cases × the mean judge cost per judged
-  case of the newest stored runs, else 0.12 USD per case; `AgentEvalJudgedRunCostEstimate`). On a terminal it asks to
-  go on unless `--yes` or `AI.evalSuite.confirmCostEstimate` is false; a run without a terminal only prints it.
-- feat(eval): the judge's prompt caches its stable part. From `HOW TO READ THE TRACE` to its end, `Verdict.md` now rides
-  the system prompt (cached between judge calls), the case is the one message (`splitHarnessPrompt()`,
-  `AgentEvalHarnessPrompt`); harness calls mark no message for the cache
-  (`ArgusAIAgentConversation::$marksOnlySystemContentForPromptCache`), so the whole prompt is no longer written to the
-  cache at 1.25× on every call and never read. Same words, same verdict. A host that replaces `Verdict.md` keeps that
-  heading line before its stable part, or its prompt is sent whole as before.
+  case of the newest stored runs, else 0.12 USD per case; `AgentEvalJudgedRunCostEstimate`). It asks to go on only
+  when a person can answer: interactive input, standard input a terminal (`isStandardInputTerminal()`), no `--yes`,
+  `AI.evalSuite.confirmCostEstimate` true; a run without a terminal (a pipe, CI, a child) only prints it and never
+  reads its input. A decline ends the command with `4` (`AgentEvalConsoleCommand::EXIT_DECLINED`), no longer `0`.
+- feat(eval): the judge's prompt caches its stable part. `Verdict.md`'s template is cut at its line
+  `HOW TO READ THE TRACE` before any parameter is filled in (`splitVerdictPrompt()`, `AgentEvalHarnessPrompt`): the
+  part from there on rides the system prompt (cached between judge calls), the part before it — with the trace — is
+  the message, closed by `VERDICT_CASE_CLOSING_LINE`; a trace never reaches the system prompt, whatever it quotes.
+  `EVAL_HARNESS_SYSTEM_PROMPT` now says that the evaluator's instructions may follow it. Harness calls mark no message
+  for the cache (`ArgusAIAgentConversation::$marksOnlySystemContentForPromptCache`), so the whole prompt is no longer
+  written to the cache at 1.25× on every call and never read. A judge retry sends the same parts. A host that replaces
+  `Verdict.md` keeps that heading line before its stable part, or its prompt is sent whole as before.
+  Signature change for a host that overrides it: `AgentEvalJudgedRunService::buildHarnessModelInput()` is now
+  `buildHarnessModelInput(AIConversationMessage $promptMessage, string $cachedInstructions = '')`.
+
+## 2.3.0
 
 - feat(web-search): the two endpoints of the web research as a controller trait for a host's batch API,
   `WebResearchRoutesTrait` (`POST …/web/urlToMarkdown`, `POST …/web/perplexity/search`) with the access hook

@@ -358,9 +358,14 @@ run](metrics-and-cost.md#the-whole-cost-of-an-evaluation-run)).
 The judge's prompt (`Evaluation/Verdict.md`) is sent in two parts: from the line `HOW TO READ THE TRACE` to its end —
 legend, rules, scoring, output format, the same on every judge call — inside the system prompt, which the prompt cache
 keeps between calls; the part before it (role, goal, opening, rubric, trace, the application's sections) as the one
-message (`AgentEvalJudgedRunService::splitHarnessPrompt()`, `AgentEvalHarnessPrompt`; the cut is the last line
-starting with `AgentEvalJudgedRunService::VERDICT_PROMPT_STABLE_PART_HEADING`, the system prompt leads the stable part
-with `AgentEvalJudgedRunService::CACHED_INSTRUCTIONS_LEAD`). No message of a harness call is
+message, closed by `AgentEvalJudgedRunService::VERDICT_CASE_CLOSING_LINE` (what to do with the trace, which now ends
+the message). The cut is made in the prompt's TEMPLATE before any parameter is filled in
+(`AgentEvalJudgedRunService::splitVerdictPrompt()`, `AgentEvalHarnessPrompt`; the line starting with
+`AgentEvalJudgedRunService::VERDICT_PROMPT_STABLE_PART_HEADING`; the system prompt
+`AgentEvalJudgedRunService::EVAL_HARNESS_SYSTEM_PROMPT` leads the stable part with
+`AgentEvalJudgedRunService::CACHED_INSTRUCTIONS_LEAD`), so a trace that quotes the heading never moves text into the
+system prompt; `judgeVerdict()` hands the parts to every judge call of the verdict, a retry included
+(`AgentEvalJudgedRunService::splitHarnessPrompt()` sends any other prompt whole). No message of a harness call is
 marked for the cache (`ArgusAIAgentConversation::$marksOnlySystemContentForPromptCache`): none is sent twice. The words
 and the verdict are unchanged. An application that replaces `Verdict.md` keeps the line `HOW TO READ THE TRACE` before
 its stable part, or its prompt is sent whole.
@@ -477,8 +482,9 @@ stage's config file instead raises the limits of every connection of that stage,
 | `fixturePaths` | object name → path | `[]` | `tools`, `recall`, `guard`: a file or a folder; `selection`, `eviction`: one file |
 | `judgeModelName` | string or null | `null` | the judge of a judged case when the run names none; null or empty = the package's default (`AgentEvalJudgedRunService::CONFIG_KEY_JUDGE_MODEL_NAME`) |
 | `driverModelName` | string or null | `null` | the driver of a judged case when the run names none; null or empty = the package's default |
-| `maxCostInUSD` | number or null | `20.0` | the cost limit of one run in USD, checked between cases against its whole measured cost; a key left out = 20.0; null, 0 or less = none; `--max-cost` replaces it ([the cost limit](console-commands.md#the-cost-limit-of-an-evaluation-run)) |
-| `confirmCostEstimate` | bool | `true` | a judged run started on a terminal without `--yes` asks after printing its estimate; false never asks |
+| `maxCostInUSD` | number or null | `20.0` | the cost limit of one run in USD, checked between cases against its whole measured cost; a key left out = 20.0; null, 0 or less = none; any other value that is no number is refused (`Command::INVALID`); `--max-cost` replaces it ([the cost limit](console-commands.md#the-cost-limit-of-an-evaluation-run)) |
+| `unmeasuredCaseCostInUSD` | number | `1.0` | the least a case whose child left no result is charged; the charge is the higher of it and the mean of the measured cases ([the whole cost](metrics-and-cost.md#the-whole-cost-of-an-evaluation-run)) |
+| `confirmCostEstimate` | bool | `true` | a judged run started on a terminal (standard input a terminal) without `--yes` asks after printing its estimate; false never asks; a decline exits with `4` |
 
 ## Result files
 
@@ -492,8 +498,9 @@ stage's config file instead raises the limits of every connection of that stage,
 | eval-suite | folder `<Y-m-d_His>-suite[-<label>]/` with `<model>-<flavor>/<suite>-<caseId>.json`, `<model>-<flavor>/.result-<suite>-<caseId>.json` (the child's file while it runs), `<model>-<flavor>/_summary.json`, `_progress.json` while running, `_suite.json` at the end, and the operator's `STOP` |
 
 Every case row of a measured run carries `runCosts` (`agentCostUsd`, `decisionModelCostUsd`, `simulatedOwnerCostUsd`,
-`judgeCostUsd`, `otherCostUsd`, `totalCostUsd`, `measuredCases`, `judgedCases`, `casesWithoutUsageLog`), a retried
-case's first attempt its own; a summary carries their sum as `metrics.runCosts` and, when the cost limit was reached,
+`judgeCostUsd`, `otherCostUsd`, `chargedCostUsd`, `chargedCases`, `totalCostUsd`, `measuredCases`, `judgedCases`,
+`casesWithoutUsageLog`; a case whose child left no result carries only its charge), a retried case's first attempt its
+own; a summary carries their sum as `metrics.runCosts` and, when the cost limit was reached,
 `metrics.notRunForBudget`. A case the limit left not run is a row with `notApplicableReason` `budgetReached`.
 
 The retention sweep deletes entries whose name starts with a date older than 28 days
