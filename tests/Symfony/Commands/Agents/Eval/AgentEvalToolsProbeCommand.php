@@ -59,6 +59,14 @@ class AgentEvalToolsProbeCommand extends AgentEvalToolsCommand
     }
 
     /** @var bool Whether a run without `--model` takes the scripted default model below instead of resolving the agent's */
+    /** @var bool|null Whether standard input counts as a terminal; null = the real answer */
+    public ?bool $standardInputIsTerminal = false;
+
+    protected function isStandardInputTerminal(): bool
+    {
+        return $this->standardInputIsTerminal ?? parent::isStandardInputTerminal();
+    }
+
     public bool $usesScriptedDefaultAgentModel = true;
 
     /** @var string|null The scripted default model: none, so a run without `--model` sees no images */

@@ -10,8 +10,10 @@ use DDD\Domain\Base\Entities\ValueObject;
 /**
  * What an evaluation run (or one of its cases) cost in USD, all of it, split by who made the calls: the agent under
  * evaluation (its own model steps), the decision model (`AI.AGENT.DECIDE.TURN`), the simulated owner
- * (`AI.AGENT.SIMULATE.OWNER`), the judge (`AI.AGENT.JUDGE.EVALUATION`) and everything else (summaries, compaction,
- * activity lines, tool fees, …). {@see getTotalCostUsd()} is the run's whole cost.
+ * (`AI.AGENT.SIMULATE.OWNER`), the judge (`AI.AGENT.JUDGE.EVALUATION`) and everything else (the supervisor's
+ * checkpoints, summaries, compaction, activity lines, …), plus what is charged for cases that ended without a measured
+ * cost (a child killed at its ceiling, stopped or crashed: {@see $chargedCostUsd}). {@see getTotalCostUsd()} is the
+ * run's whole cost.
  *
  * Measured per case by {@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService} from the bookings that write the
  * AI usage log (ddd-ai's `AIUsageLog` rows) and stamped on the case row as `runCosts` ({@see toArray()}); a run sums its
@@ -38,8 +40,21 @@ class AgentEvalRunCosts extends ValueObject
     /** @var float The judge's calls (`AI.AGENT.JUDGE.EVALUATION`) in USD */
     public float $judgeCostUsd = 0.0;
 
-    /** @var float Every other booked cost of the run (summaries, compaction, activity lines, tool fees, …) in USD */
+    /**
+     * @var float Every other cost of the run in USD: the supervisor's checkpoints (its own conversation's model steps),
+     * summaries, compaction, activity lines and every other booked scope
+     */
     public float $otherCostUsd = 0.0;
+
+    /**
+     * @var float What is charged, in USD, for the cases that ended without a measured cost (a child killed at its
+     * ceiling, stopped or crashed: its spend is unknown), so that the cost limit still trips on runaway cases; an
+     * estimate, not a measurement ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService::chargeCaseWithoutMeasuredCost()})
+     */
+    public float $chargedCostUsd = 0.0;
+
+    /** @var int The cases charged instead of measured ({@see $chargedCostUsd}) */
+    public int $chargedCases = 0;
 
     /** @var int The cases whose costs are in these figures */
     public int $measuredCases = 0;
@@ -56,13 +71,20 @@ class AgentEvalRunCosts extends ValueObject
     /** The run's whole cost: every part together. */
     public function getTotalCostUsd(): float
     {
-        return $this->agentCostUsd + $this->decisionModelCostUsd + $this->simulatedOwnerCostUsd + $this->judgeCostUsd + $this->otherCostUsd;
+        return $this->agentCostUsd + $this->decisionModelCostUsd + $this->simulatedOwnerCostUsd + $this->judgeCostUsd + $this->otherCostUsd
+            + $this->chargedCostUsd;
     }
 
-    /** Whether every measured case was measured from the usage log (the total is complete). */
+    /** Whether every case was measured, and from the usage log (the total is complete). */
     public function isComplete(): bool
     {
-        return $this->casesWithoutUsageLog === 0;
+        return $this->casesWithoutUsageLog === 0 && $this->chargedCases === 0;
+    }
+
+    /** The mean measured cost of a measured case (charged cases left out); null when no case was measured. */
+    public function findMeanCostPerMeasuredCaseUsd(): ?float
+    {
+        return $this->measuredCases > 0 ? ($this->getTotalCostUsd() - $this->chargedCostUsd) / $this->measuredCases : null;
     }
 
     /**
@@ -88,6 +110,8 @@ class AgentEvalRunCosts extends ValueObject
         $this->simulatedOwnerCostUsd += $otherRunCosts->simulatedOwnerCostUsd;
         $this->judgeCostUsd += $otherRunCosts->judgeCostUsd;
         $this->otherCostUsd += $otherRunCosts->otherCostUsd;
+        $this->chargedCostUsd += $otherRunCosts->chargedCostUsd;
+        $this->chargedCases += $otherRunCosts->chargedCases;
         $this->measuredCases += $otherRunCosts->measuredCases;
         $this->judgedCases += $otherRunCosts->judgedCases;
         $this->casesWithoutUsageLog += $otherRunCosts->casesWithoutUsageLog;
@@ -106,6 +130,7 @@ class AgentEvalRunCosts extends ValueObject
             $firstAttemptRunCosts = static::fromArray($firstAttempt[static::ROW_KEY]);
             $firstAttemptRunCosts->measuredCases = 0;
             $firstAttemptRunCosts->judgedCases = 0;
+            $firstAttemptRunCosts->chargedCases = 0;
             $agentEvalRunCosts->addRunCosts($firstAttemptRunCosts);
         }
         return $agentEvalRunCosts;
@@ -163,6 +188,8 @@ class AgentEvalRunCosts extends ValueObject
         $agentEvalRunCosts->simulatedOwnerCostUsd = (float)($storedFields['simulatedOwnerCostUsd'] ?? 0.0);
         $agentEvalRunCosts->judgeCostUsd = (float)($storedFields['judgeCostUsd'] ?? 0.0);
         $agentEvalRunCosts->otherCostUsd = (float)($storedFields['otherCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->chargedCostUsd = (float)($storedFields['chargedCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->chargedCases = (int)($storedFields['chargedCases'] ?? 0);
         $agentEvalRunCosts->measuredCases = (int)($storedFields['measuredCases'] ?? 0);
         $agentEvalRunCosts->judgedCases = (int)($storedFields['judgedCases'] ?? 0);
         $agentEvalRunCosts->casesWithoutUsageLog = (int)($storedFields['casesWithoutUsageLog'] ?? 0);
@@ -183,6 +210,8 @@ class AgentEvalRunCosts extends ValueObject
             'simulatedOwnerCostUsd' => round($this->simulatedOwnerCostUsd, 6),
             'judgeCostUsd' => round($this->judgeCostUsd, 6),
             'otherCostUsd' => round($this->otherCostUsd, 6),
+            'chargedCostUsd' => round($this->chargedCostUsd, 6),
+            'chargedCases' => $this->chargedCases,
             'measuredCases' => $this->measuredCases,
             'judgedCases' => $this->judgedCases,
             'casesWithoutUsageLog' => $this->casesWithoutUsageLog,
@@ -190,22 +219,28 @@ class AgentEvalRunCosts extends ValueObject
     }
 
     /**
-     * The printed line: the TOTAL first, then the parts; a run with cases measured without the usage log says that the
-     * total is a lower bound.
+     * The printed line: the TOTAL first, then the parts, the charged part only when a case was charged; a note for each
+     * reason the total is not exact (cases measured without the usage log: a lower bound; charged cases: estimated).
      */
     public function buildTotalCostLine(): string
     {
+        $notes = [];
+        if ($this->casesWithoutUsageLog > 0) {
+            $notes[] = sprintf('at least: %d case(s) measured without the AI usage log, their decision-model and other costs are missing', $this->casesWithoutUsageLog);
+        }
+        if ($this->chargedCases > 0) {
+            $notes[] = sprintf('estimated: %d case(s) ended without a result (killed at the ceiling, stopped or crashed), their unknown cost charged as $%.4f', $this->chargedCases, $this->chargedCostUsd);
+        }
         return sprintf(
-            'TOTAL cost of the run: $%.4f = agent $%.4f + decision model $%.4f + simulated owner $%.4f + judge $%.4f + other $%.4f%s',
+            'TOTAL cost of the run: $%.4f = agent $%.4f + decision model $%.4f + simulated owner $%.4f + judge $%.4f + other $%.4f%s%s',
             $this->getTotalCostUsd(),
             $this->agentCostUsd,
             $this->decisionModelCostUsd,
             $this->simulatedOwnerCostUsd,
             $this->judgeCostUsd,
             $this->otherCostUsd,
-            $this->isComplete()
-                ? ''
-                : sprintf(' (at least: %d case(s) measured without the AI usage log, their decision-model and other costs are missing)', $this->casesWithoutUsageLog)
+            $this->chargedCases > 0 ? sprintf(' + charged $%.4f', $this->chargedCostUsd) : '',
+            $notes === [] ? '' : ' (' . implode('; ', $notes) . ')'
         );
     }
 }

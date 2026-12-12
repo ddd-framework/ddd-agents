@@ -61,6 +61,8 @@
             "simulatedOwnerCostUsd": 0,
             "judgeCostUsd": 0,
             "otherCostUsd": 0,
+            "chargedCostUsd": 0,
+            "chargedCases": 0,
             "measuredCases": 2,
             "judgedCases": 0,
             "casesWithoutUsageLog": 2

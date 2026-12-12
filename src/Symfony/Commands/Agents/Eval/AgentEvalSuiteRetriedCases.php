@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents\Eval;
 
+use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
+use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTasks;
 use DDD\Domain\Base\Entities\ObjectSet;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
@@ -26,5 +28,21 @@ class AgentEvalSuiteRetriedCases extends ObjectSet
     public function getByTaskId(string $taskId): ?AgentEvalSuiteRetriedCase
     {
         return $this->getByUniqueKey(AgentEvalSuiteRetriedCase::uniqueKeyOfTaskId($taskId));
+    }
+
+    /**
+     * The first attempts whose second attempt has not finished yet (its task is still queued or running): paid, but in
+     * no row of the run yet, so the cost limit adds them.
+     */
+    public function buildFirstAttemptRowsOfPendingTasks(AgentEvalSuiteTasks $pendingTasks): AgentEvalCaseRows
+    {
+        $firstAttemptRows = AgentEvalCaseRows::newInstance();
+        foreach ($this->getElements() as $agentEvalSuiteRetriedCase) {
+            if ($pendingTasks->hasTaskId($agentEvalSuiteRetriedCase->taskId)) {
+                $firstAttemptRow = $agentEvalSuiteRetriedCase->firstAttemptRow;
+                $firstAttemptRows->add($firstAttemptRow);
+            }
+        }
+        return $firstAttemptRows;
     }
 }

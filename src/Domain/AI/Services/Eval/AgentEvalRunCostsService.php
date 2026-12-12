@@ -9,11 +9,14 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedRunCostEstimate;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalInvalidCostSettingException;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
+use DDD\Domain\AI\Services\AIModelCallUsageRecorderService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
-use DDD\Domain\AI\Services\UsageLogs\AIUsageLogsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
@@ -34,7 +37,9 @@ use Throwable;
  * measured without the usage log (its total is a lower bound).
  *
  * Budget ({@see resolveMaxCostInUSD()}): `AI.evalSuite.maxCostInUSD` (package default {@see DEFAULT_MAX_COST_IN_USD}),
- * replaced by `--max-cost`; 0, a negative value or an explicit null = no limit.
+ * replaced by `--max-cost`; 0, a negative value or an explicit null in the config = no limit; anything that is no
+ * number is refused ({@see AgentEvalInvalidCostSettingException}). A case that ended without a measured cost (its child
+ * killed, stopped or crashed) is charged ({@see chargeCaseWithoutMeasuredCost()}), so the limit trips on runaway cases.
  *
  * Estimate ({@see estimateJudgedRunCost()}): judged cases × the mean judge cost per judged case of the newest stored
  * runs, or {@see FALLBACK_JUDGE_COST_PER_CASE_IN_USD} without such a run.
@@ -49,6 +54,15 @@ class AgentEvalRunCostsService extends Service
 
     /** @var float The cost limit of one run when neither the application nor the run names one */
     public const float DEFAULT_MAX_COST_IN_USD = 20.0;
+
+    /** @var string The setting of what a case without a measured cost is charged at least, in USD */
+    public const string UNMEASURED_CASE_COST_SETTING = 'AI.evalSuite.unmeasuredCaseCostInUSD';
+
+    /** @var float The least charge of a case without a measured cost when the application names none */
+    public const float DEFAULT_UNMEASURED_CASE_COST_IN_USD = 1.0;
+
+    /** @var string A cost the settings and `--max-cost` accept: digits with an optional `.` fraction and sign */
+    public const string COST_VALUE_PATTERN = '/^-?\d+(\.\d+)?$/';
 
     /** @var string The setting that asks for a confirmation of the estimate before an interactive judged run */
     public const string CONFIRM_ESTIMATE_SETTING = 'AI.evalSuite.confirmCostEstimate';
@@ -88,7 +102,13 @@ class AgentEvalRunCostsService extends Service
         if (!$this->isUsageLogEnabled()) {
             $rowFieldsWithoutRunCosts = $agentEvalCaseRow->toArray();
             unset($rowFieldsWithoutRunCosts[AgentEvalRunCosts::ROW_KEY]);
-            return AgentEvalRunCosts::fromRowFields($rowFieldsWithoutRunCosts);
+            $agentEvalRunCosts = AgentEvalRunCosts::fromRowFields($rowFieldsWithoutRunCosts);
+            $conversationId = $agentEvalCaseRow->getValue('conversationId');
+            if (is_numeric($conversationId) && (int)$conversationId > 0) {
+                // the supervisor's model steps are message rows: known without the usage log too
+                $this->addSupervisorCostsOfConversation($agentEvalRunCosts, (int)$conversationId);
+            }
+            return $agentEvalRunCosts;
         }
         $agentEvalRunCosts = AgentEvalRunCosts::newInstance();
         $agentEvalRunCosts->agentCostUsd = (float)($agentEvalCaseRow->getValue('costUsd') ?? 0.0);
@@ -96,6 +116,7 @@ class AgentEvalRunCostsService extends Service
         $conversationId = $agentEvalCaseRow->getValue('conversationId');
         if (is_numeric($conversationId) && (int)$conversationId > 0) {
             $this->addOverheadCostsOfConversationTree($agentEvalRunCosts, (int)$conversationId);
+            $this->addSupervisorCostsOfConversation($agentEvalRunCosts, (int)$conversationId);
         }
         $agentEvalRunCosts->measuredCases = 1;
         $agentEvalRunCosts->judgedCases = $agentEvalRunCosts->judgeCostUsd > 0.0 ? 1 : 0;
@@ -146,6 +167,27 @@ class AgentEvalRunCostsService extends Service
         }
     }
 
+    /**
+     * Adds the model steps of the supervisor's conversation (`supervisedConversationId` = the case's conversation: its
+     * checkpoints run there under the chat scope, which no recording takes, and the row's `costUsd` covers the root and
+     * its delegation children only) as "other"; a failing read adds nothing.
+     */
+    protected function addSupervisorCostsOfConversation(AgentEvalRunCosts $agentEvalRunCosts, int $rootConversationId): void
+    {
+        try {
+            $supervisorCostInUSD = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+                'SELECT COALESCE(SUM(' . DBAIConversationMessage::buildCostInUSDIncludingToolCallExecutionSql('m') . '), 0)'
+                . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
+                . ' INNER JOIN `' . DBAIConversationModel::getTableName() . '` `c` ON `c`.`id` = `m`.`aiConversationId`'
+                . ' WHERE `c`.`supervisedConversationId` = :rootConversationId',
+                ['rootConversationId' => $rootConversationId]
+            );
+        } catch (Throwable) {
+            return;
+        }
+        $agentEvalRunCosts->otherCostUsd += (float)$supervisorCostInUSD;
+    }
+
     /** Adds the tree's overhead total (`overheadCostsInUSD`) as "other"; a failing read adds nothing. */
     protected function addOverheadTotalOfConversationTree(AgentEvalRunCosts $agentEvalRunCosts, int $rootConversationId): void
     {
@@ -158,31 +200,108 @@ class AgentEvalRunCostsService extends Service
         }
     }
 
-    /** Whether model calls book their costs (`AI.usageLog.enabled`): only then are the bookings of a case measured. */
+    /**
+     * Whether model calls book their costs (`AI.usageLog.enabled`): only then are the bookings of a case measured. Read
+     * by the recorder that books them ({@see AIModelCallUsageRecorderService::isUsageLogEnabled()}), so both agree.
+     */
     public function isUsageLogEnabled(): bool
     {
-        return (bool)Config::getSetting(AIUsageLogsService::CONFIG_ENABLED);
+        /** @var AIModelCallUsageRecorderService $aIModelCallUsageRecorderService */
+        $aIModelCallUsageRecorderService = DDDService::instance()->getService(AIModelCallUsageRecorderService::class);
+        return $aIModelCallUsageRecorderService->isUsageLogEnabled();
+    }
+
+    /**
+     * The costs of a case that ended without a measured cost (its child killed at its ceiling, stopped or crashed: no
+     * result, so no `runCosts` and no `costUsd`): charged the larger of `AI.evalSuite.unmeasuredCaseCostInUSD` (default
+     * {@see DEFAULT_UNMEASURED_CASE_COST_IN_USD}; null or 0 = none) and the mean measured cost per case of the run so
+     * far. An estimate, not a measurement: a runaway case is never $0, so the cost limit still trips; the total line
+     * names the charged cases.
+     *
+     * @throws AgentEvalInvalidCostSettingException when the setting is no number
+     */
+    public function chargeCaseWithoutMeasuredCost(AgentEvalRunCosts $measuredRunCostsSoFar): AgentEvalRunCosts
+    {
+        $leastChargeInUSD = $this->readCostSetting(static::UNMEASURED_CASE_COST_SETTING, static::DEFAULT_UNMEASURED_CASE_COST_IN_USD) ?? 0.0;
+        $agentEvalRunCosts = AgentEvalRunCosts::newInstance();
+        $agentEvalRunCosts->chargedCostUsd = max(max(0.0, $leastChargeInUSD), $measuredRunCostsSoFar->findMeanCostPerMeasuredCaseUsd() ?? 0.0);
+        $agentEvalRunCosts->chargedCases = 1;
+        return $agentEvalRunCosts;
     }
 
     // ------------------------------------------------------------------ the budget
 
     /**
-     * The cost limit of the run in USD; null = no limit. A passed `--max-cost` wins (0 or less = no limit); else the
-     * application's `maxCostInUSD` when it names the key (null, 0 or less = no limit); else the package default.
+     * The cost limit of the run in USD; null = no limit. A passed `--max-cost` wins: a number, 0 or a negative value =
+     * no limit. Else the application's `maxCostInUSD` when its config names the key: a number (0 or less = no limit) or
+     * null (no limit). Else the package default. Anything that is no number — a word (`none`, `off`), a flag, a decimal
+     * comma (`2,5`), a unit (`10$`), an empty `--max-cost=` — is refused, never read as "no limit".
      *
      * @param string|null $maxCostOptionValue the value of `--max-cost`; null when not passed
      * @return float|null
+     * @throws AgentEvalInvalidCostSettingException when the option or the setting is no number
      */
     public function resolveMaxCostInUSD(?string $maxCostOptionValue): ?float
     {
-        if ($maxCostOptionValue !== null && trim($maxCostOptionValue) !== '') {
-            return is_numeric($maxCostOptionValue) && (float)$maxCostOptionValue > 0.0 ? (float)$maxCostOptionValue : null;
+        if ($maxCostOptionValue !== null) {
+            $maxCostInUSD = $this->parseCostValue($maxCostOptionValue);
+            if ($maxCostInUSD === null) {
+                throw new AgentEvalInvalidCostSettingException(sprintf(
+                    "--max-cost must be a number of USD (e.g. 20 or 2.5; 0 = no limit), got '%s'",
+                    $maxCostOptionValue
+                ));
+            }
+            return $maxCostInUSD > 0.0 ? $maxCostInUSD : null;
         }
-        $applicationEvalSuiteSettings = Config::getApplicationValue('AI.evalSuite');
-        $maxCostSetting = is_array($applicationEvalSuiteSettings) && array_key_exists(static::MAX_COST_SETTING_KEY, $applicationEvalSuiteSettings)
-            ? $applicationEvalSuiteSettings[static::MAX_COST_SETTING_KEY]
-            : (Config::getSetting(static::MAX_COST_SETTING) ?? static::DEFAULT_MAX_COST_IN_USD);
-        return is_numeric($maxCostSetting) && (float)$maxCostSetting > 0.0 ? (float)$maxCostSetting : null;
+        $maxCostInUSD = $this->readCostSetting(static::MAX_COST_SETTING, static::DEFAULT_MAX_COST_IN_USD);
+        return $maxCostInUSD !== null && $maxCostInUSD > 0.0 ? $maxCostInUSD : null;
+    }
+
+    /**
+     * Refuses a cost setting of a run that is no number before the run starts: `--max-cost`, `maxCostInUSD`,
+     * `unmeasuredCaseCostInUSD`.
+     *
+     * @param string|null $maxCostOptionValue the value of `--max-cost`; null when not passed
+     * @throws AgentEvalInvalidCostSettingException naming the first value that is no number
+     */
+    public function refuseInvalidCostSettings(?string $maxCostOptionValue): void
+    {
+        $this->resolveMaxCostInUSD($maxCostOptionValue);
+        $this->readCostSetting(static::UNMEASURED_CASE_COST_SETTING, static::DEFAULT_UNMEASURED_CASE_COST_IN_USD);
+    }
+
+    /**
+     * A cost setting of `AI.evalSuite` in USD, read with `Config::getSetting()`: the application's value when its
+     * config names the key (null = none), else the package's, else `$defaultInUSD`.
+     *
+     * @throws AgentEvalInvalidCostSettingException when the value is neither a number nor null
+     */
+    protected function readCostSetting(string $settingPath, float $defaultInUSD): ?float
+    {
+        $settingKey = substr($settingPath, (int)strrpos($settingPath, '.') + 1);
+        $applicationEvalSuiteSettings = Config::getApplicationValue(substr($settingPath, 0, (int)strrpos($settingPath, '.')));
+        $namedByApplication = is_array($applicationEvalSuiteSettings) && array_key_exists($settingKey, $applicationEvalSuiteSettings);
+        $settingValue = $namedByApplication ? $applicationEvalSuiteSettings[$settingKey] : Config::getSetting($settingPath);
+        if ($settingValue === null) {
+            return $namedByApplication ? null : $defaultInUSD;
+        }
+        $costInUSD = is_int($settingValue) || is_float($settingValue) ? (float)$settingValue
+            : (is_string($settingValue) ? $this->parseCostValue($settingValue) : null);
+        if ($costInUSD === null) {
+            throw new AgentEvalInvalidCostSettingException(sprintf(
+                "%s must be a number of USD or null, got %s",
+                $settingPath,
+                var_export($settingValue, true)
+            ));
+        }
+        return $costInUSD;
+    }
+
+    /** A cost written as digits with an optional `.` fraction and sign ({@see COST_VALUE_PATTERN}); null otherwise. */
+    protected function parseCostValue(string $costValue): ?float
+    {
+        $trimmedCostValue = trim($costValue);
+        return preg_match(static::COST_VALUE_PATTERN, $trimmedCostValue) === 1 ? (float)$trimmedCostValue : null;
     }
 
     /** Whether the measured costs reached the limit (never without a limit). */

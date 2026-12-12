@@ -24,6 +24,14 @@ class AgentEvalSuiteRunsServiceWithoutDatabaseDouble extends AgentEvalSuiteRunsS
     /** @var string|null "<command>|<label>|<case count>|<message>" of the reported failure */
     public ?string $loggedFailure = null;
 
+    /** @var bool Whether the cost columns exist (false: a database before their DDL) */
+    public bool $costColumnsAvailable = true;
+
+    protected function areCostColumnsAvailable(): bool
+    {
+        return $this->costColumnsAvailable;
+    }
+
     protected function insertSuiteRunWithItsCases(AgentEvalSuiteRun $agentEvalSuiteRun): AgentEvalSuiteRun
     {
         if ($this->insertFails) {

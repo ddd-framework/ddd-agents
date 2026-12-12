@@ -280,8 +280,8 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         if (!$asJson && !$isDryRun
             && !$this->confirmJudgedRunEstimate($input, $output, $agentEvalSuiteTasks->countTasksOfFlavor(AgentEvalSuiteTask::FLAVOR_JUDGE), $maxCostInUSD)
         ) {
-            $output->writeln('<comment>Not started.</comment>');
-            return Command::SUCCESS;
+            $output->writeln('<comment>Not started: declined after the cost estimate.</comment>');
+            return static::EXIT_DECLINED;
         }
         if ($isDryRun) {
             if ($asJson) {
@@ -670,7 +670,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             return;
         }
         $agentEvalRunCostsService = $this->getRunCostsService();
-        $agentEvalRunCosts = AgentEvalRunCosts::fromCaseRows($agentEvalSuiteRunState->rowsByRun->buildAllRows());
+        $agentEvalRunCosts = $this->measureCostsOfRunSoFar($agentEvalSuiteRunState);
         if (!$agentEvalRunCostsService->isBudgetReached($agentEvalRunCosts, $agentEvalSuiteRunState->maxCostInUSD)) {
             return;
         }
@@ -685,12 +685,59 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         }
         $budgetReachedReason = AgentEvalNotApplicableReason::buildBudgetReachedReason($agentEvalSuiteRunState->budgetReachedLine);
         foreach ($agentEvalSuiteRunState->queue->getElements() as $queuedTask) {
+            $agentEvalSuiteRetriedCase = $agentEvalSuiteRunState->retriedCases->getByTaskId($queuedTask->taskId);
+            if ($agentEvalSuiteRetriedCase !== null) {
+                // the case ran and ended on an infrastructure error: its first attempt is its result, never "not run"
+                $firstAttemptRow = $agentEvalSuiteRetriedCase->firstAttemptRow;
+                $agentEvalSuiteRunState->rowsByRun->addRowOfTask($queuedTask, $firstAttemptRow);
+                $agentEvalSuiteRunState->countFinishedRow($firstAttemptRow);
+                if (!(bool)$input->getOption('json')) {
+                    $this->writeFinishedCaseLines($output, $agentEvalSuiteRunState, $queuedTask, $firstAttemptRow);
+                }
+                continue;
+            }
             $notRunRow = AgentEvalCaseRow::buildNotApplicable([], $budgetReachedReason);
             $notRunRow->stampTask($queuedTask, 0.0);
             $agentEvalSuiteRunState->rowsByRun->addRowOfTask($queuedTask, $notRunRow);
             $agentEvalSuiteRunState->countFinishedRow($notRunRow);
         }
         $agentEvalSuiteRunState->queue->clear();
+    }
+
+    /**
+     * What the run cost so far: its rows, and the first attempts whose second attempt is still queued or running
+     * (paid, in no row yet).
+     */
+    protected function measureCostsOfRunSoFar(AgentEvalSuiteRunState $agentEvalSuiteRunState): AgentEvalRunCosts
+    {
+        $agentEvalRunCosts = AgentEvalRunCosts::fromCaseRows($agentEvalSuiteRunState->rowsByRun->buildAllRows());
+        $pendingTasks = $agentEvalSuiteRunState->queue->buildCopy();
+        $pendingTasks->addTasksOf($agentEvalSuiteRunState->runningCases->buildTasks());
+        $firstAttemptCosts = AgentEvalRunCosts::fromCaseRows($agentEvalSuiteRunState->retriedCases->buildFirstAttemptRowsOfPendingTasks($pendingTasks));
+        $agentEvalRunCosts->addRunCosts($firstAttemptCosts);
+        return $agentEvalRunCosts;
+    }
+
+    /**
+     * Charges a case whose child left no result (killed at its ceiling, stopped, crashed): its cost is unknown, so it
+     * gets {@see AgentEvalRunCostsService::chargeCaseWithoutMeasuredCost()} as its `runCosts` (the case file too), and
+     * the cost limit trips on runaway cases.
+     */
+    protected function chargeRowWithoutResult(AgentEvalSuiteRunState $agentEvalSuiteRunState, AgentEvalSuiteTask $agentEvalSuiteTask, AgentEvalCaseRow $agentEvalCaseRow): void
+    {
+        $chargedRunCosts = $this->getRunCostsService()->chargeCaseWithoutMeasuredCost($this->measureCostsOfRunSoFar($agentEvalSuiteRunState));
+        $agentEvalCaseRow->setValue(AgentEvalRunCosts::ROW_KEY, $chargedRunCosts->toArray());
+        $this->getResultFilesService()->writeCaseFileOfSuiteTask($agentEvalSuiteRunState->suiteDirectory, $agentEvalSuiteTask, $agentEvalCaseRow);
+    }
+
+    /** Whether a finished child left a readable result file with its case row (read without consuming it). */
+    protected function hasChildLeftResult(AgentEvalSuiteRunningCase $agentEvalSuiteRunningCase): bool
+    {
+        if (!is_file($agentEvalSuiteRunningCase->resultFile)) {
+            return false;
+        }
+        $resultDocument = json_decode((string)file_get_contents($agentEvalSuiteRunningCase->resultFile), true);
+        return is_array($resultDocument) && is_array($resultDocument['cases'][0] ?? null);
     }
 
     /** Collects every case whose child process ended or ran out of time: a retry, or a row of its run. */
@@ -706,9 +753,13 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             } catch (ProcessTimedOutException) {
                 $timedOut = true;
             }
+            $childLeftResult = $this->hasChildLeftResult($agentEvalSuiteRunningCase);
             $agentEvalCaseRow = $this->collectRow($agentEvalSuiteRunningCase, $timedOut, $agentEvalSuiteRunningCase->getRunSeconds(microtime(true)), $agentEvalSuiteRunState->suiteDirectory);
             $finishedTask = $agentEvalSuiteRunningCase->task;
             $agentEvalSuiteRunState->runningCases->remove($agentEvalSuiteRunningCase);
+            if (!$childLeftResult && !is_array($agentEvalCaseRow->getValue(AgentEvalRunCosts::ROW_KEY))) {
+                $this->chargeRowWithoutResult($agentEvalSuiteRunState, $finishedTask, $agentEvalCaseRow);
+            }
             if ($this->queueRetryOfCase($input, $output, $agentEvalSuiteRunState, $finishedTask, $agentEvalCaseRow)) {
                 continue;
             }

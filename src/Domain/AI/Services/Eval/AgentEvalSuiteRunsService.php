@@ -65,10 +65,43 @@ class AgentEvalSuiteRunsService extends EntitiesService
                 $logDirectoryName,
                 $caseRows
             );
+            $this->foldCasesNotRunIntoNotApplicableWithoutTheirColumn($agentEvalSuiteRun);
             return $this->insertSuiteRunWithItsCases($agentEvalSuiteRun);
         } catch (Throwable $throwable) {
             $this->logFailedRecordWrite($throwable, $command, $suiteLabel, $caseRows->count());
             return null;
+        }
+    }
+
+    /**
+     * Before the DDL of the cost columns ({@see AgentEvalSuiteRunCostSchemaService}) `casesNotRun` is not written: its
+     * cases are stored as not applicable instead, so a run read back never counts a case the cost limit left out as a
+     * case that ran (the stored cases keep their verdict `NOT_RUN`).
+     */
+    protected function foldCasesNotRunIntoNotApplicableWithoutTheirColumn(AgentEvalSuiteRun $agentEvalSuiteRun): void
+    {
+        if ($agentEvalSuiteRun->casesNotRun === 0) {
+            return;
+        }
+        if ($this->areCostColumnsAvailable()) {
+            return;
+        }
+        $agentEvalSuiteRun->casesNotApplicable += $agentEvalSuiteRun->casesNotRun;
+        $agentEvalSuiteRun->casesNotRun = 0;
+    }
+
+    /**
+     * Whether the cost columns of the stored runs exist ({@see AgentEvalSuiteRunCostSchemaService}); a failing check
+     * answers true: the write then fails or succeeds on its own, as before the columns were known.
+     */
+    protected function areCostColumnsAvailable(): bool
+    {
+        try {
+            /** @var AgentEvalSuiteRunCostSchemaService $agentEvalSuiteRunCostSchemaService */
+            $agentEvalSuiteRunCostSchemaService = DDDService::instance()->getService(AgentEvalSuiteRunCostSchemaService::class);
+            return $agentEvalSuiteRunCostSchemaService->areCostColumnsAvailable();
+        } catch (Throwable) {
+            return true;
         }
     }
 

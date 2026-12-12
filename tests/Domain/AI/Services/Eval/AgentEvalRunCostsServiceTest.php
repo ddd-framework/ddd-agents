@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalInvalidCostSettingException;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
 use DDD\Domain\AI\Services\UsageLogs\AIUsageLogsService;
@@ -90,6 +91,72 @@ class AgentEvalRunCostsServiceTest extends IntegrationTestCase
         self::assertSame(1.0, $agentEvalRunCostsService->resolveMaxCostInUSD('1'), 'the option wins');
         Config::overrideSettingForTest(AgentEvalRunCostsService::MAX_COST_SETTING, 0);
         self::assertNull($agentEvalRunCostsService->resolveMaxCostInUSD(null), 'an explicit 0: no limit');
+    }
+
+    /**
+     * @return array<string, array{0: mixed}>
+     */
+    public static function provideCostValuesThatAreNoNumber(): array
+    {
+        return ['a word' => ['none'], 'a boolean' => [true], 'a decimal comma' => ['2,5'], 'a unit' => ['10$'], 'a list' => [[5]]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('provideCostValuesThatAreNoNumber')]
+    public function testACostSettingThatIsNoNumberIsRefusedNeverReadAsNoLimit(mixed $settingValue): void
+    {
+        $agentEvalRunCostsService = $this->getRunCostsService();
+        Config::overrideSettingForTest(AgentEvalRunCostsService::MAX_COST_SETTING, $settingValue);
+
+        try {
+            $agentEvalRunCostsService->refuseInvalidCostSettings(null);
+            self::fail('a value that is no number is refused');
+        } catch (AgentEvalInvalidCostSettingException $invalidCostSetting) {
+            self::assertStringStartsWith('AI.evalSuite.maxCostInUSD must be a number of USD or null, got ', $invalidCostSetting->getMessage());
+        }
+    }
+
+    public function testOnlyANumberZeroOrBelowOrNullMeansNoLimit(): void
+    {
+        $agentEvalRunCostsService = $this->getRunCostsService();
+
+        self::assertNull($agentEvalRunCostsService->resolveMaxCostInUSD('-1'), 'a negative option: no limit');
+        self::assertSame(2.5, $agentEvalRunCostsService->resolveMaxCostInUSD('2.5'));
+        foreach (['none', 'true', '2,5', '10$', ''] as $optionValue) {
+            try {
+                $agentEvalRunCostsService->resolveMaxCostInUSD($optionValue);
+                self::fail("'{$optionValue}' is refused");
+            } catch (AgentEvalInvalidCostSettingException $invalidCostSetting) {
+                self::assertSame("--max-cost must be a number of USD (e.g. 20 or 2.5; 0 = no limit), got '{$optionValue}'", $invalidCostSetting->getMessage());
+            }
+        }
+        Config::overrideSettingForTest(AgentEvalRunCostsService::MAX_COST_SETTING, null);
+        self::assertNull($agentEvalRunCostsService->resolveMaxCostInUSD(null), 'null in the configuration: no limit');
+        Config::overrideSettingForTest(AgentEvalRunCostsService::MAX_COST_SETTING, '7.5');
+        self::assertSame(7.5, $agentEvalRunCostsService->resolveMaxCostInUSD(null), 'a numeric string in the configuration');
+        Config::overrideSettingForTest(AgentEvalRunCostsService::UNMEASURED_CASE_COST_SETTING, 'a lot');
+        $this->expectException(AgentEvalInvalidCostSettingException::class);
+        $agentEvalRunCostsService->refuseInvalidCostSettings('5');
+    }
+
+    public function testACaseWithoutAMeasuredCostIsChargedTheSettingOrTheMeanOfTheMeasuredCases(): void
+    {
+        $agentEvalRunCostsService = $this->getRunCostsService();
+
+        $firstCharge = $agentEvalRunCostsService->chargeCaseWithoutMeasuredCost(AgentEvalRunCosts::newInstance());
+        self::assertSame([1.0, 1, 0], [$firstCharge->chargedCostUsd, $firstCharge->chargedCases, $firstCharge->measuredCases], 'no measured case yet: the setting\'s default');
+
+        $measuredSoFar = AgentEvalRunCosts::fromArray(['agentCostUsd' => 6.0, 'measuredCases' => 2]);
+        $measuredSoFar->addRunCosts($firstCharge);
+        self::assertEqualsWithDelta(3.0, $measuredSoFar->findMeanCostPerMeasuredCaseUsd(), 1e-9, 'the mean leaves the charged cases out');
+        self::assertEqualsWithDelta(3.0, $agentEvalRunCostsService->chargeCaseWithoutMeasuredCost($measuredSoFar)->chargedCostUsd, 1e-9, 'the mean when it is higher');
+
+        Config::overrideSettingForTest(AgentEvalRunCostsService::UNMEASURED_CASE_COST_SETTING, 5);
+        self::assertEqualsWithDelta(5.0, $agentEvalRunCostsService->chargeCaseWithoutMeasuredCost($measuredSoFar)->chargedCostUsd, 1e-9, 'the setting when it is higher');
+
+        $measuredSoFar->addRunCosts($agentEvalRunCostsService->chargeCaseWithoutMeasuredCost($measuredSoFar));
+        self::assertFalse($measuredSoFar->isComplete());
+        self::assertSame(2, $measuredSoFar->chargedCases);
+        self::assertStringContainsString('estimated: 2 case(s) ended without a result (killed at the ceiling, stopped or crashed), their unknown cost charged as $6.0000', $measuredSoFar->buildTotalCostLine());
     }
 
     public function testTheBudgetIsReachedAtTheLimitAndNeverWithoutOne(): void

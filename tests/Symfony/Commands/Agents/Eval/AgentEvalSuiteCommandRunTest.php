@@ -176,6 +176,33 @@ class AgentEvalSuiteCommandRunTest extends AgentEvalResultFilesTestCase
         self::assertSame([], glob($this->resultsDirectory . '/*') ?: [], 'a dry run writes nothing');
     }
 
+    public function testACrashedChildIsChargedAndReachesTheCostLimit(): void
+    {
+        $commandTester = $this->runSuite(['--label' => 'crash', '--case' => 'catalog.no-result,catalog.restore-refused', '--max-cost' => '0.5']);
+        $standardOutput = $commandTester->getDisplay();
+
+        self::assertSame(Command::FAILURE, $commandTester->getStatusCode(), 'the crashed case failed');
+        $summary = $this->readJsonFile($this->findSuiteDirectory('crash') . '/default-call/_summary.json');
+        self::assertSame(['catalog.no-result', 'catalog.restore-refused'], array_column($summary['cases'], 'case'));
+        self::assertSame(1, $summary['cases'][0]['runCosts']['chargedCases'], 'a child without a result is charged, never $0');
+        self::assertEqualsWithDelta(1.0, $summary['cases'][0]['runCosts']['totalCostUsd'], 1e-9);
+        self::assertSame('budgetReached', $summary['cases'][1]['notApplicableReason'], 'the charge reaches the $0.50 limit: the next case never starts');
+        self::assertStringContainsString('estimated: 1 case(s) ended without a result', $standardOutput);
+    }
+
+    public function testAPendingRetryCountsTowardTheLimitAndKeepsItsFirstAttemptWhenTheLimitIsReached(): void
+    {
+        $commandTester = $this->runSuite(['--label' => 'retry', '--case' => 'catalog.retry,catalog.no-result', '--max-cost' => '0.005']);
+
+        self::assertSame(Command::FAILURE, $commandTester->getStatusCode(), 'the case that ran and errored keeps the run red');
+        $summary = $this->readJsonFile($this->findSuiteDirectory('retry') . '/default-call/_summary.json');
+        self::assertSame(['catalog.retry', 'catalog.no-result'], array_column($summary['cases'], 'case'));
+        self::assertStringContainsString('Deadlock found', (string)($summary['cases'][0]['error'] ?? ''), 'the paid first attempt is the case\'s row, never "not run"');
+        self::assertArrayNotHasKey('notApplicableReason', $summary['cases'][0]);
+        self::assertSame('budgetReached', $summary['cases'][1]['notApplicableReason'], 'the first attempt\'s $0.01 reaches the $0.005 limit');
+        self::assertSame(1, substr_count($commandTester->getDisplay(), 'RETRY'), 'the retry was queued, then not started');
+    }
+
     /**
      * @param array<string, mixed> $options
      */

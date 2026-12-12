@@ -25,7 +25,7 @@
             "prompt": "Count the items.",
             "expect": {"tool": "getItems"},
             "childScript": {
-                "firstAttemptRow": {"skill": "Catalog", "case": "catalog.retry", "tool": "getItems", "passed": false, "error": "SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction"},
+                "firstAttemptRow": {"skill": "Catalog", "case": "catalog.retry", "tool": "getItems", "passed": false, "error": "SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction", "costUsd": 0.01},
                 "row": {"skill": "Catalog", "case": "catalog.retry", "tool": "getItems", "passed": true, "matchedTool": "getItems", "performance": {"ownerTurns": 1, "modelCalls": 2, "modelCallsPerOwnerTurn": 2, "toolCalls": 1, "agentSeconds": 3.0, "secondsPerOwnerTurn": [3.0], "inputTokens": 900, "cachedInputTokens": 100, "outputTokens": 80, "costUsd": 0.0015}, "failures": [], "totalTokens": 980, "costUsd": 0.0015, "durationMs": 4000, "messages": []},
                 "stderr": "restore capture getItems done\n"
             }

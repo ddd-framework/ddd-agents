@@ -22,7 +22,7 @@ class AgentEvalResultFilesServiceConfigurationTest extends AgentEvalResultFilesT
     {
         $evalSuiteConfiguration = require self::PACKAGE_CONFIG_FILE;
 
-        self::assertSame(['resultsDirectory' => AgentEvalResultFilesService::DEFAULT_RESULTS_DIRECTORY, 'resourceGroupByFixture' => [], 'exclusiveFixtures' => [], 'suites' => [], 'fixturePaths' => [], 'judgeModelName' => null, 'driverModelName' => null, 'allowWriteCases' => null, 'maxCostInUSD' => AgentEvalRunCostsService::DEFAULT_MAX_COST_IN_USD, 'confirmCostEstimate' => true], $evalSuiteConfiguration);
+        self::assertSame(['resultsDirectory' => AgentEvalResultFilesService::DEFAULT_RESULTS_DIRECTORY, 'resourceGroupByFixture' => [], 'exclusiveFixtures' => [], 'suites' => [], 'fixturePaths' => [], 'judgeModelName' => null, 'driverModelName' => null, 'allowWriteCases' => null, 'maxCostInUSD' => AgentEvalRunCostsService::DEFAULT_MAX_COST_IN_USD, 'unmeasuredCaseCostInUSD' => AgentEvalRunCostsService::DEFAULT_UNMEASURED_CASE_COST_IN_USD, 'confirmCostEstimate' => true], $evalSuiteConfiguration);
     }
 
     public function testARelativeFolderIsBelowTheKernelProjectDirectory(): void

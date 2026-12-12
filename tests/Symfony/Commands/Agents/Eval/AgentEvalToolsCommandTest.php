@@ -9,6 +9,8 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTasks;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRunningCases;
 use DDD\Symfony\Commands\Agents\AgentEvalToolsCommand;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
+use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
+use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
 use DDD\Symfony\Commands\Agents\AgentEvalConsoleCommand;
 use DDD\Domain\AI\Entities\Skills\AISkill;
@@ -257,9 +259,70 @@ class AgentEvalToolsCommandTest extends AgentEvalResultFilesTestCase
         $output = new BufferedOutput();
         self::assertTrue($confirmEstimate->invoke($probeCommand, $this->buildEstimateInput($probeCommand, [], false), $output, 10, 20.0), 'no terminal: printed, never asked');
         self::assertStringContainsString('Estimated judge cost: ~$', $output->fetch());
+        self::assertTrue(
+            $confirmEstimate->invoke($probeCommand, $this->buildEstimateInput($probeCommand, [], true), $output, 10, 20.0),
+            'interactive input whose standard input is no terminal (a pipe feeding "n"): never asked, the "n" is not read'
+        );
+        $probeCommand->standardInputIsTerminal = true;
         self::assertFalse($confirmEstimate->invoke($probeCommand, $this->buildEstimateInput($probeCommand, [], true), $output, 10, 20.0), 'a terminal: the operator declines');
         self::assertTrue($confirmEstimate->invoke($probeCommand, $this->buildEstimateInput($probeCommand, ['--yes' => true], true), $output, 10, 20.0), '--yes: never asked');
         self::assertTrue($confirmEstimate->invoke($probeCommand, $this->buildEstimateInput($probeCommand, [], true), $output, 0, 20.0), 'no judged case: nothing to estimate');
+    }
+
+    public function testADeclinedJudgedRunEndsWithItsOwnCodeAndRunsNothing(): void
+    {
+        $probeCommand = $this->buildProbeCommandWithCostlyCases();
+        $probeCommand->standardInputIsTerminal = true;
+        $fixturePath = $this->writeFixture([['id' => 'own.first', 'prompt' => 'first', 'agentSpaceId' => 7, 'goal' => 'g', 'successRubric' => 'r']]);
+        $commandTester = new CommandTester($probeCommand);
+        $commandTester->setInputs(['n']);
+
+        $exitCode = $commandTester->execute(['--fixture' => $fixturePath, '--parallel' => '1', '--no-save' => true, '--judge' => true], ['interactive' => true]);
+
+        self::assertSame(AgentEvalConsoleCommand::EXIT_DECLINED, $exitCode, 'a decline is no success');
+        self::assertStringContainsString('Not started: declined after the cost estimate.', $commandTester->getDisplay());
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provideCostValuesThatAreNoNumber(): array
+    {
+        return ['a word' => ['none'], 'a decimal comma' => ['2,5'], 'a unit' => ['10$'], 'a currency' => ['20USD'], 'a sign first' => ['$5'], 'empty' => ['']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('provideCostValuesThatAreNoNumber')]
+    public function testAMaxCostThatIsNoNumberIsRefusedBeforeAnythingRuns(string $maxCostValue): void
+    {
+        $fixturePath = $this->writeFixture([['id' => 'own.first', 'prompt' => 'first', 'agentSpaceId' => 7, 'expect' => ['tool' => 'searchCatalog']]]);
+
+        $commandTester = $this->runProbeCommand($this->buildProbeCommandWithCostlyCases(), ['--fixture' => $fixturePath, '--parallel' => '1', '--no-save' => true, '--max-cost' => $maxCostValue]);
+
+        self::assertSame(Command::INVALID, $commandTester->getStatusCode(), 'never read as "no limit"');
+        self::assertStringContainsString("--max-cost must be a number of USD (e.g. 20 or 2.5; 0 = no limit), got '{$maxCostValue}'", $commandTester->getDisplay());
+    }
+
+    public function testAQueuedSecondAttemptKeepsItsPaidFirstAttemptWhenTheCostLimitIsReached(): void
+    {
+        $probeCommand = new AgentEvalToolsProbeCommand();
+        $runSettings = AgentEvalToolsRunSettings::newInstance();
+        $runSettings->maxCostInUSD = 0.01;
+        $retriedTask = $this->buildTaskWithAccess('catalog.retried', AgentEvalSuiteTask::ACCESS_READ);
+        $queuedTasks = AgentEvalSuiteTasks::newInstance();
+        $queuedTasks->add($retriedTask);
+        $firstAttemptRow = AgentEvalCaseRow::fromArray(['case' => 'catalog.retried', 'passed' => false, 'error' => 'Deadlock found', AgentEvalRunCosts::ROW_KEY => ['agentCostUsd' => 0.02, 'measuredCases' => 1]]);
+        $retriedCases = \DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRetriedCases::newInstance();
+        $retriedCase = \DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRetriedCase::forFirstAttempt($retriedTask->taskId, 'Deadlock found', $firstAttemptRow);
+        $retriedCases->add($retriedCase);
+        $agentEvalCaseRows = AgentEvalCaseRows::newInstance();
+
+        (new ReflectionMethod($probeCommand, 'applyCostLimitToQueuedTasks'))->invoke($probeCommand, $runSettings, $queuedTasks, $agentEvalCaseRows, $retriedCases, AgentEvalSuiteTasks::newInstance(), null);
+
+        self::assertSame(0, $queuedTasks->count(), 'the pending first attempt\'s $0.02 counts toward the $0.01 limit');
+        self::assertSame(1, $agentEvalCaseRows->count());
+        self::assertSame(0, $agentEvalCaseRows->countNotRunForBudget(), 'a case that ran and errored is never "not run"');
+        self::assertSame('Deadlock found', $agentEvalCaseRows->first()?->getError());
+        self::assertEqualsWithDelta(0.02, AgentEvalRunCosts::fromCaseRows($agentEvalCaseRows)->getTotalCostUsd(), 1e-9, 'its cost stays in the total');
     }
 
     /**
@@ -311,11 +374,14 @@ class AgentEvalToolsCommandTest extends AgentEvalResultFilesTestCase
 
         self::assertSame(Command::FAILURE, $commandTester->getStatusCode());
         $runDirectory = (glob($this->resultsDirectory . '/*-default-all', GLOB_ONLYDIR) ?: [''])[0];
-        self::assertSame(
-            ['case' => 'slow.case', 'passed' => false, 'failures' => ["the case's child process exceeded its 600s ceiling and was killed (raise the case's timeoutSeconds when the flow is legitimately that long)"], 'error' => 'child process timed out'],
-            json_decode((string)file_get_contents($runDirectory . '/slow.case.json'), true)
+        $chargedRunCosts = AgentEvalRunCosts::fromArray(['chargedCostUsd' => AgentEvalRunCostsService::DEFAULT_UNMEASURED_CASE_COST_IN_USD, 'chargedCases' => 1])->toArray();
+        self::assertEquals(
+            ['case' => 'slow.case', 'passed' => false, 'failures' => ["the case's child process exceeded its 600s ceiling and was killed (raise the case's timeoutSeconds when the flow is legitimately that long)"], 'error' => 'child process timed out', AgentEvalRunCosts::ROW_KEY => $chargedRunCosts],
+            json_decode((string)file_get_contents($runDirectory . '/slow.case.json'), true),
+            'a child without a result is charged, never $0'
         );
-        self::assertSame(['case' => 'silent.case', 'passed' => false, 'error' => 'no parseable JSON from child process'], json_decode((string)file_get_contents($runDirectory . '/silent.case.json'), true));
+        self::assertEquals(['case' => 'silent.case', 'passed' => false, 'error' => 'no parseable JSON from child process', AgentEvalRunCosts::ROW_KEY => $chargedRunCosts], json_decode((string)file_get_contents($runDirectory . '/silent.case.json'), true));
+        self::assertStringContainsString('+ charged $2.0000 (estimated: 2 case(s) ended without a result', $commandTester->getDisplay());
 
         $displayLines = explode("\n", $commandTester->getDisplay());
         self::assertContains(sprintf('  SKIP %-32s no agent space (case or --agentSpaceId) — %s', 'spaceless.case', 'which space?'), $displayLines, 'a case without a scope is named, not dropped');
@@ -325,6 +391,34 @@ class AgentEvalToolsCommandTest extends AgentEvalResultFilesTestCase
         self::assertContains('  done silent.case', $displayLines);
         self::assertContains('Overall: 0/2 (0%)', $displayLines);
         self::assertContains('Saved: ' . $runDirectory . '/', $displayLines);
+    }
+
+    public function testChildrenKilledAtTheirCeilingAreChargedAndReachTheCostLimit(): void
+    {
+        $probeCommand = new AgentEvalToolsProbeCommand();
+        $probeCommand->childBehaviourByCaseId = [
+            'runaway.first' => AgentEvalToolsProbeCommand::CHILD_OUTLIVES_ITS_CEILING,
+            'runaway.second' => AgentEvalToolsProbeCommand::CHILD_OUTLIVES_ITS_CEILING,
+            'runaway.third' => AgentEvalToolsProbeCommand::CHILD_OUTLIVES_ITS_CEILING,
+        ];
+        $fixturePath = $this->writeFixture([
+            ['id' => 'runaway.first', 'prompt' => 'loop', 'agentSpaceId' => 7, 'access' => 'read'],
+            ['id' => 'runaway.second', 'prompt' => 'loop', 'agentSpaceId' => 7, 'access' => 'read'],
+            ['id' => 'runaway.third', 'prompt' => 'loop', 'agentSpaceId' => 7, 'access' => 'read'],
+        ]);
+        $resultFile = $this->temporaryDirectory . '/runaway/result.json';
+
+        $commandTester = $this->runProbeCommand($probeCommand, ['--fixture' => $fixturePath, '--parallel' => '2', '--no-prune' => true, '--result-file' => $resultFile, '--max-cost' => '0.5']);
+
+        self::assertSame(Command::FAILURE, $commandTester->getStatusCode(), 'the killed cases failed');
+        $resultDocument = json_decode((string)file_get_contents($resultFile), true);
+        self::assertSame(
+            [null, null, 'budgetReached'],
+            array_map(static fn (array $caseRow): ?string => $caseRow['notApplicableReason'] ?? null, $resultDocument['cases']),
+            'the first killed child is charged $1 and reaches the $0.50 limit: the queued third never starts'
+        );
+        self::assertSame(2, $resultDocument['metrics'][AgentEvalRunCosts::ROW_KEY]['chargedCases']);
+        self::assertStringContainsString('Budget of 0.5 USD reached after 2 of 3 cases (measured $2.0000)', $commandTester->getErrorOutput());
     }
 
     public function testARunThatNamesAnAccountRunsTheCasesWithoutASpaceAtAccountLevel(): void

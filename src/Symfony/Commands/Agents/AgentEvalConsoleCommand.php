@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalInvalidCostSettingException;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalUnknownModelNameException;
 use DDD\Domain\AI\Repo\Argus\Attributes\ArgusLanguageModel;
 use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
@@ -54,8 +55,11 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * - the cost limit and the estimate ({@see configureCostLimitOptions()}): `--max-cost` (else
  *   `AI.evalSuite.maxCostInUSD`, default 20 USD) is checked between cases against the run's whole measured cost; once
  *   reached the remaining cases are not run (rows "not run", never failed) and the command exits with
- *   {@see EXIT_BUDGET_REACHED}. A judged run prints the estimate of its judge's cost before it starts and, interactive
- *   and without `--yes`, asks to go on ({@see confirmJudgedRunEstimate()}); a run without a terminal only prints it.
+ *   {@see EXIT_BUDGET_REACHED}; a value that is no number is refused with `Command::INVALID`. A case whose child left
+ *   no result is charged ({@see AgentEvalRunCostsService::chargeCaseWithoutMeasuredCost()}). A judged run prints the
+ *   estimate of its judge's cost before it starts and, interactive, on a terminal and without `--yes`, asks to go on
+ *   ({@see confirmJudgedRunEstimate()}; a decline exits with {@see EXIT_DECLINED}); a run without a terminal only
+ *   prints it.
  */
 abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements SignalableCommandInterface
 {
@@ -89,11 +93,18 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
     /** @var int The exit code of a run that stopped at its cost limit with cases not run (neither success nor failure) */
     public const int EXIT_BUDGET_REACHED = 3;
 
+    /**
+     * @var int The exit code of a judged run the operator declined after its cost estimate: nothing ran, and it is no
+     * success (a script that answered the question by accident does not pass)
+     */
+    public const int EXIT_DECLINED = 4;
+
     /** @var int The stop signals this run received (0 = none) */
     protected int $stopSignalCount = 0;
 
     /**
-     * Refuses a judge or driver model the catalog does not know before anything of the run happens: the refusal is
+     * Refuses a judge or driver model the catalog does not know, and a cost setting that is no number
+     * ({@see findCostSettingRefusal()}), before anything of the run happens: the refusal is
      * printed and the command exits with `Command::INVALID`; no case, child process or plan runs. Otherwise the run of
      * {@see AgentConsoleCommand::execute()}.
      *
@@ -107,7 +118,7 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $unknownHarnessModelNameRefusal = $this->findUnknownHarnessModelNameRefusal($input);
+        $unknownHarnessModelNameRefusal = $this->findUnknownHarnessModelNameRefusal($input) ?? $this->findCostSettingRefusal($input);
         if ($unknownHarnessModelNameRefusal !== null) {
             $output->writeln('<error>' . OutputFormatter::escape($unknownHarnessModelNameRefusal) . '</error>');
             return Command::INVALID;
@@ -500,6 +511,24 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
         $this->addOption(static::OPTION_YES, null, InputOption::VALUE_NONE, 'Start a judged run without asking to confirm its cost estimate (a run without a terminal never asks).');
     }
 
+    /**
+     * The refusal of a cost setting that is no number (`--max-cost`, `AI.evalSuite.maxCostInUSD`,
+     * `AI.evalSuite.unmeasuredCaseCostInUSD`) of a command that declares `--max-cost`; null when every value is valid.
+     */
+    protected function findCostSettingRefusal(InputInterface $input): ?string
+    {
+        if (!$input->hasOption(static::OPTION_MAX_COST)) {
+            return null;
+        }
+        $maxCostOptionValue = $input->getOption(static::OPTION_MAX_COST);
+        try {
+            $this->getRunCostsService()->refuseInvalidCostSettings(is_scalar($maxCostOptionValue) ? (string)$maxCostOptionValue : null);
+        } catch (AgentEvalInvalidCostSettingException $invalidCostSetting) {
+            return $invalidCostSetting->getMessage();
+        }
+        return null;
+    }
+
     /** The run's cost limit in USD; null = none ({@see AgentEvalRunCostsService::resolveMaxCostInUSD()}). */
     protected function resolveMaxCostInUSD(InputInterface $input): ?float
     {
@@ -508,8 +537,11 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
     }
 
     /**
-     * Prints the estimate of a judged run's judge cost and, on an interactive run without `--yes` whose setting asks for
-     * it (`AI.evalSuite.confirmCostEstimate`), asks whether to go on (Enter = yes). A run without a terminal only prints.
+     * Prints the estimate of a judged run's judge cost and asks whether to go on (Enter = yes) only when a person can
+     * answer: the input is interactive, standard input is a terminal ({@see isStandardInputTerminal()}), `--yes` was
+     * not passed and `AI.evalSuite.confirmCostEstimate` asks for it. A run without a terminal (a pipe, `/dev/null`, a
+     * loop that feeds other commands) only prints and never reads its input. A decline ends the command with
+     * {@see EXIT_DECLINED}.
      *
      * @return bool false when the operator declined
      */
@@ -522,11 +554,20 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
         $agentEvalJudgedRunCostEstimate = $agentEvalRunCostsService->estimateJudgedRunCost($judgedCaseCount, $maxCostInUSD);
         $output->writeln('<comment>' . OutputFormatter::escape($agentEvalJudgedRunCostEstimate->buildEstimateLine()) . '</comment>');
         $skipsConfirmation = $input->hasOption(static::OPTION_YES) && (bool)$input->getOption(static::OPTION_YES);
-        if ($skipsConfirmation || !$input->isInteractive() || !$agentEvalRunCostsService->isEstimateConfirmationRequested()) {
+        if ($skipsConfirmation || !$input->isInteractive() || !$this->isStandardInputTerminal() || !$agentEvalRunCostsService->isEstimateConfirmationRequested()) {
             return true;
         }
         $questionHelper = new QuestionHelper();
         return (bool)$questionHelper->ask($input, $output, new ConfirmationQuestion('Start the judged run? [Y/n] ', true));
+    }
+
+    /**
+     * Whether standard input is a terminal: only then can a person answer the estimate's question (Symfony's interactive
+     * flag only says that `-n` was not passed). Override point for a host that asks elsewhere.
+     */
+    protected function isStandardInputTerminal(): bool
+    {
+        return defined('STDIN') && function_exists('stream_isatty') && @stream_isatty(STDIN);
     }
 
     /** The service that measures, limits and estimates the costs of a run. */

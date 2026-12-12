@@ -45,10 +45,16 @@ declare(strict_types=1);
  *   for a run. Checked between cases against the run's whole measured cost (agent, decision model, simulated owner,
  *   judge, other); once reached the remaining cases are not run (rows "not run", never failed) and the command exits
  *   with 3. Not unlimited by default: 20.0 when the application's file leaves the key out. null, 0 or a negative value
- *   set by the application (or `--max-cost=0`) = no limit.
+ *   set by the application (or `--max-cost=0`) = no limit. Any other value that is no number (`'none'`, `true`,
+ *   `'2,5'`) is refused before the run (`Command::INVALID`).
+ * `unmeasuredCaseCostInUSD`: what a case whose child left no result (killed at its ceiling, stopped, crashed) is charged
+ *   at least, in USD: its cost is unknown, never $0. The charge is the higher of this value and the mean cost of the
+ *   run's measured cases ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService::chargeCaseWithoutMeasuredCost()});
+ *   it counts toward the cost limit and the total is marked "estimated". Default 1.0; 0 charges the mean only.
  * `confirmCostEstimate`: whether a judged run started on a terminal without `--yes` asks to go on after printing the
  *   estimate of its judge's cost ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService::isEstimateConfirmationRequested()});
- *   a run without a terminal only prints it. Default true; false never asks.
+ *   a run without a terminal (standard input no terminal) only prints it. Default true; false never asks. A decline
+ *   exits with 4.
  */
 return [
     'resultsDirectory' => 'var/agent-evals',
@@ -60,5 +66,6 @@ return [
     'driverModelName' => null,
     'allowWriteCases' => null,
     'maxCostInUSD' => 20.0,
+    'unmeasuredCaseCostInUSD' => 1.0,
     'confirmCostEstimate' => true,
 ];

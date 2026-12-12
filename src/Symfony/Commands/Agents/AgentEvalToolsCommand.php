@@ -196,8 +196,8 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         if ($runSettings->isJudged() && !$runSettings->jsonOutput
             && !$this->confirmJudgedRunEstimate($input, $output, $this->countPlannedCasesOfRun($runSettings, $agentEvalFixtures), $runSettings->maxCostInUSD)
         ) {
-            $output->writeln('<comment>Not started.</comment>');
-            return Command::SUCCESS;
+            $output->writeln('<comment>Not started: declined after the cost estimate.</comment>');
+            return static::EXIT_DECLINED;
         }
 
         $agentEvalCaseRows = $runSettings->runsInChildProcesses()
@@ -1138,6 +1138,15 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
                 }
                 $finishedTask = $runningCase->task;
                 $runningCases->remove($runningCase);
+                if ($this->isRowOfChildWithoutResult($agentEvalCaseRow)) {
+                    // killed at its ceiling, stopped or crashed: its cost is unknown — charged, never $0
+                    $measuredRows = AgentEvalCaseRows::fromRows(
+                        ...array_values($agentEvalCaseRows->getElements()),
+                        ...array_values($retriedCases->buildFirstAttemptRowsOfPendingTasks($queuedTasks)->getElements())
+                    );
+                    $chargedRunCosts = $this->getRunCostsService()->chargeCaseWithoutMeasuredCost(AgentEvalRunCosts::fromCaseRows($measuredRows));
+                    $agentEvalCaseRow->setValue(AgentEvalRunCosts::ROW_KEY, $chargedRunCosts->toArray());
+                }
                 // an infrastructure error says nothing about the agent: the task runs once more, at the head of the queue
                 $infrastructureError = $this->findRetriedInfrastructureErrorOfRow($agentEvalCaseRow);
                 if ($infrastructureError !== null && $retriedCases->getByTaskId($finishedTask->taskId) === null) {
@@ -1158,7 +1167,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
                     $output->writeln($this->buildFinishedChildLine($finishedTask, $agentEvalCaseRow));
                 }
             }
-            $this->applyCostLimitToQueuedTasks($runSettings, $queuedTasks, $agentEvalCaseRows);
+            $this->applyCostLimitToQueuedTasks($runSettings, $queuedTasks, $agentEvalCaseRows, $retriedCases, $runningCases->buildTasks(), $runDirectory);
             if ($queuedTasks->count() > 0 || $runningCases->count() > 0) {
                 usleep(static::CHILD_POLL_MICROSECONDS);
             }
@@ -1168,19 +1177,43 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
     }
 
     /**
-     * Between cases: once the run's measured cost reached its limit, every queued task becomes a row "not run" (no
-     * process starts for it); the running cases finish.
+     * Between cases: once the run's cost reached its limit — its rows and the first attempts whose second attempt is
+     * still queued or running (paid, in no row yet) — every queued task becomes a row "not run" (no process starts for
+     * it); a queued second attempt keeps its first attempt as the case's row instead (the case ran). The running cases
+     * finish.
      */
-    protected function applyCostLimitToQueuedTasks(AgentEvalToolsRunSettings $runSettings, AgentEvalSuiteTasks $queuedTasks, AgentEvalCaseRows $agentEvalCaseRows): void
-    {
+    protected function applyCostLimitToQueuedTasks(
+        AgentEvalToolsRunSettings $runSettings,
+        AgentEvalSuiteTasks $queuedTasks,
+        AgentEvalCaseRows $agentEvalCaseRows,
+        ?AgentEvalSuiteRetriedCases $retriedCases = null,
+        ?AgentEvalSuiteTasks $runningTasks = null,
+        ?string $runDirectory = null
+    ): void {
         if ($queuedTasks->count() === 0) {
             return;
         }
-        $budgetReachedReason = $this->findBudgetReachedReason($runSettings, $agentEvalCaseRows);
+        $retriedCases ??= AgentEvalSuiteRetriedCases::newInstance();
+        $pendingTasks = $queuedTasks->buildCopy();
+        $pendingTasks->addTasksOf($runningTasks ?? AgentEvalSuiteTasks::newInstance());
+        $paidRows = AgentEvalCaseRows::fromRows(
+            ...array_values($agentEvalCaseRows->getElements()),
+            ...array_values($retriedCases->buildFirstAttemptRowsOfPendingTasks($pendingTasks)->getElements())
+        );
+        $budgetReachedReason = $this->findBudgetReachedReason($runSettings, $paidRows);
         if ($budgetReachedReason === null) {
             return;
         }
         foreach ($queuedTasks->getElements() as $queuedTask) {
+            $retriedCase = $retriedCases->getByTaskId($queuedTask->taskId);
+            if ($retriedCase !== null) {
+                $firstAttemptRow = $retriedCase->firstAttemptRow;
+                $agentEvalCaseRows->add($firstAttemptRow);
+                if ($runDirectory !== null) {
+                    $this->getResultFilesService()->writeCaseFileOfToolsRun($runDirectory, $queuedTask->caseId, $queuedTask->repetition, $firstAttemptRow);
+                }
+                continue;
+            }
             $notRunRow = AgentEvalCaseRow::buildNotApplicable([], $budgetReachedReason);
             $notRunRow->stampTask($queuedTask, 0.0);
             $agentEvalCaseRows->add($notRunRow);
@@ -1386,6 +1419,17 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             return;
         }
         $this->getRunnerService()->cleanUpWorkspaceOfEndedChild($agentEvalSuiteRunningCase->workspaceKey, $this->getProgressReporter());
+    }
+
+    /**
+     * Whether a child's row stands for a child that left no result (killed at its ceiling, stopped, crashed, printed no
+     * document): no measured costs, no `costUsd`, not a case that did not apply.
+     */
+    protected function isRowOfChildWithoutResult(AgentEvalCaseRow $agentEvalCaseRow): bool
+    {
+        return !is_array($agentEvalCaseRow->getValue(AgentEvalRunCosts::ROW_KEY))
+            && $agentEvalCaseRow->getValue('costUsd') === null
+            && !$agentEvalCaseRow->isNotApplicable();
     }
 
     /** The first case row of a child's printed result document (anything before its first `{` is skipped); a failed row without one. */

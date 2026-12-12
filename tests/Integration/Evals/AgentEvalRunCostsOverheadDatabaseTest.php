@@ -7,7 +7,9 @@ namespace DDD\Tests\Agents\Integration\Evals;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
 use DDD\Domain\AI\Services\UsageLogs\AIUsageLogsService;
 use DDD\Domain\Common\Repo\DB\Accounts\DBAccountModel;
@@ -18,7 +20,8 @@ use DDD\Tests\Agents\Support\DatabaseTestCase;
 /**
  * The overhead a case's conversation tree stored per usage scope (the decision and summary calls of its replies and
  * turns, booked into nested recordings the case's own recording never sees) is part of the case's cost, on both engines:
- * the root, a delegation child and the supervisor conversation count, another tree does not.
+ * the root, a delegation child and the supervisor conversation count, another tree does not. The supervisor's checkpoint
+ * calls (messages of the conversation that supervises the root) count as "other".
  */
 class AgentEvalRunCostsOverheadDatabaseTest extends DatabaseTestCase
 {
@@ -54,6 +57,44 @@ class AgentEvalRunCostsOverheadDatabaseTest extends DatabaseTestCase
         self::assertEqualsWithDelta(0.009, $agentEvalRunCosts->decisionModelCostUsd, 1e-9, 'root, delegation child and supervisor; not the other tree');
         self::assertEqualsWithDelta(0.001, $agentEvalRunCosts->otherCostUsd, 1e-9);
         self::assertEqualsWithDelta(0.02, $agentEvalRunCosts->getTotalCostUsd(), 1e-9);
+    }
+
+    public function testTheSupervisorsCheckpointsCountAsOtherWithAndWithoutTheUsageLog(): void
+    {
+        // the supervisor's own checkpoint calls are messages of its conversation, outside the case's tree and row
+        $this->insertMessage(9001, 402, 0, 0.05);
+        $this->insertMessage(9002, 402, 1, 0.03);
+        $this->insertMessage(9003, 500, 0, 7.0);
+        /** @var AgentEvalRunCostsService $agentEvalRunCostsService */
+        $agentEvalRunCostsService = DDDService::instance()->getService(AgentEvalRunCostsService::class);
+
+        $caseBookedCosts = $agentEvalRunCostsService->startMeasuringCaseCosts();
+        $agentEvalRunCosts = $agentEvalRunCostsService->finishMeasuringCaseCosts(
+            $caseBookedCosts,
+            AgentEvalCaseRow::fromArray(['case' => 'c', 'passed' => true, 'costUsd' => 0.01, 'conversationId' => 400])
+        );
+        self::assertEqualsWithDelta(0.081, $agentEvalRunCosts->otherCostUsd, 1e-9, 'the supervisor\'s $0.08 beside the summary; not another conversation\'s');
+
+        Config::overrideSettingForTest(AIUsageLogsService::CONFIG_ENABLED, false);
+        $caseBookedCosts = $agentEvalRunCostsService->startMeasuringCaseCosts();
+        $agentEvalRunCostsWithoutUsageLog = $agentEvalRunCostsService->finishMeasuringCaseCosts(
+            $caseBookedCosts,
+            AgentEvalCaseRow::fromArray(['case' => 'c', 'passed' => true, 'costUsd' => 0.01, 'conversationId' => 400])
+        );
+        self::assertGreaterThanOrEqual(0.08, $agentEvalRunCostsWithoutUsageLog->otherCostUsd, 'its messages carry their cost without the usage log too');
+    }
+
+    protected function insertMessage(int $messageId, int $conversationId, int $indexInConversation, float $costInUSD): void
+    {
+        $this->insertRow(DBAIConversationMessageModel::getTableName(), [
+            'id' => $messageId,
+            'aiConversationId' => $conversationId,
+            'indexInConversation' => $indexInConversation,
+            'messageType' => AIConversationMessage::MESSAGE_TEXT,
+            'role' => AIConversationMessage::ROLE_ASSISTANT,
+            'message' => 'a checkpoint',
+            'costInUSD' => $costInUSD,
+        ]);
     }
 
     /** @param array<string, float> $costInUSDByUsageScope */

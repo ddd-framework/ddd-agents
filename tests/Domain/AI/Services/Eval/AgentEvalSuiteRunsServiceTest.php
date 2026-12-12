@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 
+use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
+use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
+use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuiteCasesService;
@@ -56,6 +59,28 @@ class AgentEvalSuiteRunsServiceTest extends UnitTestCase
         self::assertGreaterThanOrEqual($secondsBefore, $recordedRun->finishedAt->getTimestamp());
         self::assertSame(6, $recordedRun->casesTotal);
         self::assertCount(6, $recordedRun->agentEvalSuiteCases);
+    }
+
+    public function testBeforeTheCostColumnsExistCasesNotRunAreStoredAsNotApplicable(): void
+    {
+        $caseRows = AgentEvalCaseRows::fromRows(
+            AgentEvalCaseRow::fromArray(['case' => 'catalog.pass', 'passed' => true]),
+            AgentEvalCaseRow::buildNotApplicable(['case' => 'catalog.later'], AgentEvalNotApplicableReason::buildBudgetReachedReason('budget of 1.00 USD reached'))
+        );
+        $runOptions = AgentEvalStoredRunOptions::forSingleModelRun('VENDOR.MODEL_A', 'call', []);
+
+        $withColumns = new AgentEvalSuiteRunsServiceWithoutDatabaseDouble();
+        $storedWithColumns = $withColumns->recordSuiteRun('app:agent:eval-tools', 'all', 1_761_658_758, $runOptions, null, $caseRows);
+        $withoutColumns = new AgentEvalSuiteRunsServiceWithoutDatabaseDouble();
+        $withoutColumns->costColumnsAvailable = false;
+        $storedWithoutColumns = $withoutColumns->recordSuiteRun('app:agent:eval-tools', 'all', 1_761_658_758, $runOptions, null, $caseRows);
+
+        self::assertNotNull($storedWithColumns);
+        self::assertNotNull($storedWithoutColumns);
+        self::assertSame([1, 0], [$storedWithColumns->casesNotRun, $storedWithColumns->casesNotApplicable]);
+        self::assertSame([0, 1], [$storedWithoutColumns->casesNotRun, $storedWithoutColumns->casesNotApplicable], 'no column for casesNotRun: the case is stored as not applicable');
+        self::assertSame(1, $storedWithoutColumns->getCountedCases(), 'read back, the case not run is never counted as run');
+        self::assertSame($storedWithColumns->getCountedCases(), $storedWithoutColumns->getCountedCases());
     }
 
     public function testBothServicesAreContainerServicesOfTheirEntities(): void
