@@ -96,6 +96,10 @@ With the table present, a space whose kind is switched off is refused (its conve
 level). Without the table and with a kind switched on, an explicit key is refused and a shared space falls under the
 space rules (it has no owner). Nothing is checked when no kind is on and the table is missing.
 
+`app:agent:check-installation` (`missingTables`) requires the table `AgentSpaceAnchors` only while a kind is switched
+on (`AgentFeatureTableConditionProviderService::AGENT_SPACE_ANCHORS_FEATURE_DESCRIPTION`): with every kind off a missing table is not named, with a kind on it is
+BLOCKING. Create the table before switching a kind on.
+
 ## Data flow between kinds
 
 A conversation others read receives nothing only its owner may read:

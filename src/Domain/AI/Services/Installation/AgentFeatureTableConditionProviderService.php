@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Installation;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchorsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Goals\AgentGoal;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
 use DDD\Domain\AI\Entities\Installation\AgentFeatureTableCondition;
@@ -20,10 +22,14 @@ use DDD\Infrastructure\Services\Service;
  * the package's own store answers it (a host store keeps memories elsewhere); the goal table likewise while goals are on
  * (`AI.agentGoals.enabled`) and the package's own goal store answers them. The goal table may still be missing then
  * (the tools answer "not available"): the installation check reports it as a warning
- * ({@see AgentInstallationCheckService::getEntityClassesWhoseMissingTableTheCodeTolerates()}).
+ * ({@see AgentInstallationCheckService::getEntityClassesWhoseMissingTableTheCodeTolerates()}). The anchor table of
+ * the anchored agent spaces is required only while a kind is switched on (config/app/AI/agentSpaceAnchors.php): with
+ * every kind off nothing reads or writes it, and a missing table is not named; with a kind on it is BLOCKING.
  */
 class AgentFeatureTableConditionProviderService extends Service implements AgentFeatureTableConditionProvider
 {
+    public const string AGENT_SPACE_ANCHORS_FEATURE_DESCRIPTION = 'the anchored agent spaces (a kind switched on in AI.agentSpaceAnchors)';
+
     public function getFeatureTableConditions(): AgentFeatureTableConditions
     {
         $agentFeatureTableConditions = new AgentFeatureTableConditions();
@@ -39,6 +45,12 @@ class AgentFeatureTableConditionProviderService extends Service implements Agent
             $this->isPackageGoalStoreInUse()
         );
         $agentFeatureTableConditions->add($goalTableCondition);
+        $agentSpaceAnchorTableCondition = AgentFeatureTableCondition::create(
+            AgentSpaceAnchor::class,
+            static::AGENT_SPACE_ANCHORS_FEATURE_DESCRIPTION,
+            AgentSpaceAnchorsConfiguration::current()->isAnyKindEnabled()
+        );
+        $agentFeatureTableConditions->add($agentSpaceAnchorTableCondition);
         return $agentFeatureTableConditions;
     }
 
