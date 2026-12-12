@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0
 
 - fix(eval): the `tool` gate checks the call the case is about. With `argsContain`, the calls carrying the texts come
   first whatever their status (the first with the expected `status`, else the first of them); before, a COMPLETED call
