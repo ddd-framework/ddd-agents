@@ -20,6 +20,21 @@ class AgentEvalJudgeVerdictDeterministicGatesTest extends UnitTestCase
         self::assertSame(90, $agentEvalJudgeVerdict->getScorePercent(), 'the judge\'s other fields stay');
     }
 
+    public function testAJudgeUnavailableVerdictWithAMissedGateBecomesAFail(): void
+    {
+        $agentEvalJudgeVerdict = AgentEvalJudgeVerdict::forEmptyJudgeAnswer('judge call failed: judge-model: an answer without text');
+
+        $agentEvalJudgeVerdict->applyDeterministicGateFailures(['tool listItems was not called']);
+
+        self::assertSame(AgentEvalJudgeVerdict::VERDICT_FAIL, $agentEvalJudgeVerdict->getVerdict());
+        self::assertStringStartsWith('Deterministic gate failed (the judge was unavailable): tool listItems was not called', $agentEvalJudgeVerdict->getReasons());
+        self::assertSame(['tool listItems was not called'], $agentEvalJudgeVerdict->getDeterministicGateFailures());
+
+        $unchangedVerdict = AgentEvalJudgeVerdict::forEmptyJudgeAnswer('judge call failed: judge-model: an answer without text');
+        $unchangedVerdict->applyDeterministicGateFailures([]);
+        self::assertTrue($unchangedVerdict->isJudgeUnavailable(), 'met gates leave the run without a verdict');
+    }
+
     public function testAFailKeepsItsReasonsAndListsTheGatesAnErrorAndAMetGateChangeNothing(): void
     {
         $failVerdict = AgentEvalJudgeVerdict::fromArray(['verdict' => 'FAIL', 'reasons' => 'wrong answer']);

@@ -28,6 +28,12 @@ class AgentEvalHarnessModelCallFailedException extends RuntimeException
     /** @var string The start of the message of a failed harness call of another usage scope */
     public const string HARNESS_CALL_FAILED_PREFIX = 'harness model call failed: ';
 
+    /**
+     * @var string The start of the failure reason of a call the provider answered without text (the language model
+     *     load's own words in mgamadeus/ddd-ai): the model answered, but there is nothing to read
+     */
+    public const string EMPTY_ANSWER_REASON_PREFIX = 'an answer without text';
+
     /** @var string The model of the failed call */
     protected string $aiModelName;
 
@@ -71,6 +77,12 @@ class AgentEvalHarnessModelCallFailedException extends RuntimeException
     public function getAiUsageScope(): string
     {
         return $this->aiUsageScope;
+    }
+
+    /** Whether the provider answered the call without text ({@see EMPTY_ANSWER_REASON_PREFIX}), not refused it. */
+    public function isEmptyAnswer(): bool
+    {
+        return str_starts_with($this->failureReason, static::EMPTY_ANSWER_REASON_PREFIX);
     }
 
     /** Why the call failed, as the load reported it (e.g. `http 404 from the upstream call: <provider message>`). */

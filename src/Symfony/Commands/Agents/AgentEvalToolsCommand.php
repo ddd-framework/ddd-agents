@@ -776,7 +776,11 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         $messagesOfTree = $agentEvalCaseRunMeasurement->messagesOfTree;
         $output->writeln(sprintf(
             '  %s %-32s <fg=gray>judge·%st</> — %s',
-            $agentEvalCaseRow->isPassed() ? '<info>PASS</info>' : '<error>FAIL</error>',
+            match (true) {
+                $agentEvalCaseRow->isPassed() => '<info>PASS</info>',
+                $agentEvalCaseRow->isJudgeUnavailable() => '<comment>J/NA</comment>',
+                default => '<error>FAIL</error>',
+            },
             $agentEvalToolsCaseRun->getCaseId(),
             (string)$agentEvalSimRunResult->getTurns(),
             $agentEvalToolsCaseRun->agentEvalCase->getPrompt()
@@ -1402,6 +1406,9 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             ($agentEvalRunSummary->notApplicable > 0 ? $this->buildNotApplicableNote($agentEvalRunSummary->notApplicable) : '')
             . ($agentEvalRunSummary->writeCasesNotAllowedHere > 0
                 ? sprintf(' · <comment>%d write case(s) SKIPPED: write cases not allowed here</comment>', $agentEvalRunSummary->writeCasesNotAllowedHere)
+                : '')
+            . ($agentEvalRunSummary->judgeUnavailable > 0
+                ? sprintf(' · <comment>%d case(s) J/NA: judge unavailable (answered without text twice), not judged</comment>', $agentEvalRunSummary->judgeUnavailable)
                 : '')
         ));
         $output->writeln(sprintf(

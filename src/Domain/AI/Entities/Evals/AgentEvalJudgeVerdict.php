@@ -25,7 +25,9 @@ use DDD\Domain\Base\Entities\ValueObject;
  * 4. otherwise the answer is unparseable: a FAIL marked as such ({@see isUnparseable()}).
  *
  * A judge call the provider refused or that failed gives no answer to read: that is an evaluation error
- * ({@see forFailedJudgeCall()}, verdict ERROR with the provider's message), never a FAIL of the run.
+ * ({@see forFailedJudgeCall()}, verdict ERROR with the provider's message), never a FAIL of the run. A judge that
+ * answered without text has no verdict either: {@see forEmptyJudgeAnswer()} (verdict JUDGE_UNAVAILABLE), which the
+ * case row reports as a case without a judge, neither failed nor an error.
  *
  * No I/O; the model call and its retries belong to the judged-run service.
  *
@@ -41,6 +43,9 @@ class AgentEvalJudgeVerdict extends ValueObject
 
     /** @var string No verdict: the evaluation itself failed (e.g. the answer was cut off twice, the judge call failed) */
     public const string VERDICT_ERROR = 'ERROR';
+
+    /** @var string No verdict: the judge model answered without text (twice, after the retry); the case is not judged */
+    public const string VERDICT_JUDGE_UNAVAILABLE = 'JUDGE_UNAVAILABLE';
 
     /** @var string The key of the verdict */
     public const string KEY_VERDICT = 'verdict';
@@ -59,6 +64,9 @@ class AgentEvalJudgeVerdict extends ValueObject
 
     /** @var string The key that marks a verdict whose judge call the provider refused or that failed */
     public const string KEY_JUDGE_CALL_FAILED = 'judgeCallFailed';
+
+    /** @var string The key that marks a verdict whose judge answered without text */
+    public const string KEY_JUDGE_ANSWER_EMPTY = 'judgeAnswerEmpty';
 
     /** @var string The key of the head of the raw answer kept beside a salvaged or unparseable verdict */
     public const string KEY_RAW = 'raw';
@@ -133,6 +141,25 @@ class AgentEvalJudgeVerdict extends ValueObject
             'grounded' => false,
             static::KEY_REASONS => $judgeCallFailureMessage,
             static::KEY_JUDGE_CALL_FAILED => true,
+        ]);
+    }
+
+    /**
+     * No verdict: the judge model answered without text — the judge was unavailable, the run is not judged
+     * (JUDGE_UNAVAILABLE), neither a FAIL nor an ERROR. The keys of the unparseable verdict keep the row's shape;
+     * `reasons` says what the judge answered.
+     *
+     * @param string $reasons e.g. `judge call failed: <model>: an answer without text`
+     * @return static
+     */
+    public static function forEmptyJudgeAnswer(string $reasons): static
+    {
+        return static::fromArray([
+            static::KEY_VERDICT => static::VERDICT_JUDGE_UNAVAILABLE,
+            'goalMet' => false,
+            'grounded' => false,
+            static::KEY_REASONS => $reasons,
+            static::KEY_JUDGE_ANSWER_EMPTY => true,
         ]);
     }
 
@@ -286,6 +313,18 @@ class AgentEvalJudgeVerdict extends ValueObject
         return ($this->verdictFields[static::KEY_JUDGE_OUTPUT_UNPARSEABLE] ?? false) === true;
     }
 
+    /** Whether the judge answered without text ({@see forEmptyJudgeAnswer()}). */
+    public function isJudgeAnswerEmpty(): bool
+    {
+        return ($this->verdictFields[static::KEY_JUDGE_ANSWER_EMPTY] ?? false) === true;
+    }
+
+    /** Whether the run has no verdict because the judge was unavailable ({@see VERDICT_JUDGE_UNAVAILABLE}). */
+    public function isJudgeUnavailable(): bool
+    {
+        return $this->getVerdict() === static::VERDICT_JUDGE_UNAVAILABLE;
+    }
+
     /** Whether the judge call failed and no answer was read ({@see forFailedJudgeCall()}). */
     public function isJudgeCallFailed(): bool
     {
@@ -320,8 +359,8 @@ class AgentEvalJudgeVerdict extends ValueObject
     /**
      * Applies the deterministic gates of the case the run missed: they are listed under
      * {@see KEY_DETERMINISTIC_GATE_FAILURES}; a PASS becomes FAIL with the failures before the judge's reasons — the
-     * judge never overrules a gate. A FAIL stays a FAIL and lists them too; an ERROR (no verdict) stays as it is. No
-     * failures: nothing changes.
+     * judge never overrules a gate. A FAIL stays a FAIL and lists them too; an ERROR (no verdict) stays as it is; a
+     * JUDGE_UNAVAILABLE becomes FAIL (the gates decide without a judge). No failures: nothing changes.
      *
      * @param string[] $deterministicGateFailures one sentence per missed gate
      * @return void
@@ -332,6 +371,12 @@ class AgentEvalJudgeVerdict extends ValueObject
             return;
         }
         $this->verdictFields[static::KEY_DETERMINISTIC_GATE_FAILURES] = array_values($deterministicGateFailures);
+        if ($this->isJudgeUnavailable()) {
+            $this->verdictFields[static::KEY_VERDICT] = static::VERDICT_FAIL;
+            $this->verdictFields[static::KEY_REASONS] = 'Deterministic gate failed (the judge was unavailable): '
+                . implode(' | ', $deterministicGateFailures) . '. Judge: ' . $this->getReasons();
+            return;
+        }
         if (!$this->isPass()) {
             return;
         }

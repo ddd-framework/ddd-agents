@@ -51,6 +51,15 @@ class AgentEvalNotApplicableReason extends ValueObject
     /** @var string The start of the detail of a write case that was refused here, as the operator reads it */
     public const string WRITE_CASES_NOT_ALLOWED_PREFIX = 'skipped: write cases not allowed here — ';
 
+    /**
+     * @var string The judged run ran, but its judge answered without text twice: the run has no verdict and counts
+     *     neither as a pass nor as a fail ({@see \DDD\Domain\AI\Entities\Evals\AgentEvalJudgeVerdict::VERDICT_JUDGE_UNAVAILABLE})
+     */
+    public const string REASON_JUDGE_UNAVAILABLE = 'judgeUnavailable';
+
+    /** @var string The start of the detail of a case whose judge was unavailable, as the operator reads it */
+    public const string JUDGE_UNAVAILABLE_PREFIX = 'judge unavailable — not judged: ';
+
     /** @var string The reason key */
     protected string $reason = '';
 
@@ -126,6 +135,26 @@ class AgentEvalNotApplicableReason extends ValueObject
             static::REASON_WRITE_CASES_NOT_ALLOWED,
             str_starts_with($detail, static::WRITE_CASES_NOT_ALLOWED_PREFIX) ? $detail : static::WRITE_CASES_NOT_ALLOWED_PREFIX . $detail
         );
+    }
+
+    /**
+     * The reason of a judged run whose judge answered without text twice: the agent ran, its run has no verdict.
+     *
+     * @param string $detail what the judge answered (starts with {@see JUDGE_UNAVAILABLE_PREFIX}; added when missing)
+     * @return static
+     */
+    public static function buildJudgeUnavailableReason(string $detail): static
+    {
+        return static::withReasonAndDetail(
+            static::REASON_JUDGE_UNAVAILABLE,
+            str_starts_with($detail, static::JUDGE_UNAVAILABLE_PREFIX) ? $detail : static::JUDGE_UNAVAILABLE_PREFIX . $detail
+        );
+    }
+
+    /** Whether the case ran but was not judged because its judge was unavailable (its own status, not a SKIP). */
+    public function isJudgeUnavailable(): bool
+    {
+        return $this->reason === static::REASON_JUDGE_UNAVAILABLE;
     }
 
     /** Whether the case was skipped because its source drifted. */

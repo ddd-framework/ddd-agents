@@ -20,6 +20,14 @@
   the model page through every row to answer a count question). New: `AdminToolResultLines::TOTAL_ROWS`,
   `TOTAL_ONE_ROW`; `WINDOW` and `NEXT_PAGE` changed. Host step: none; a host test or evaluation case that pins the old
   line text updates it.
+- fix(eval): a judge that answers without text no longer ends the case as an ERROR row. The judge call is retried
+  once; a second answer without text (empty, or the load's `an answer without text`) is the verdict
+  `JUDGE_UNAVAILABLE` (`AgentEvalJudgeVerdict::forEmptyJudgeAnswer()`, `isJudgeUnavailable()`), and the case row is not
+  applicable with reason `judgeUnavailable` (`AgentEvalNotApplicableReason::REASON_JUDGE_UNAVAILABLE`): its own status
+  `J/NA` on the run line, counted apart on the overall line of eval-tools and in the run report of eval-suite
+  (`AgentEvalRunSummary::$judgeUnavailable`), neither a failed case nor an error. A missed deterministic gate or budget
+  still fails the case. Host step: none; a host that reads stored rows treats `judgeUnavailable` like any not-applicable
+  reason.
 
 ## 2.2.0
 

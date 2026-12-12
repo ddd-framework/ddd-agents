@@ -770,6 +770,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             '  %s %-7s %-10s %-44s %5.0f s%s  <fg=gray>[%d/%d · %d running · %d queued]</>',
             match (true) {
                 $agentEvalCaseRow->isSkipped() => '<comment>SKIP</comment>',
+                $agentEvalCaseRow->isJudgeUnavailable() => '<comment>J/NA</comment>',
                 $agentEvalCaseRow->isNotApplicable() => '<comment>N/A </comment>',
                 $agentEvalCaseRow->isPassed() => '<info>PASS</info>',
                 $agentEvalCaseRow->getValue('error') !== null => '<error>ERR </error>',
@@ -1012,14 +1013,15 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     {
         $agentEvalRunSummary = $agentEvalSuiteRecordRun->runSummary;
         $output->writeln(sprintf(
-            '<info>%s · %s</info>: %d/%d passed (%.1f %%)%s%s',
+            '<info>%s · %s</info>: %d/%d passed (%.1f %%)%s%s%s',
             $agentEvalSuiteRecordRun->modelName,
             $agentEvalSuiteRecordRun->flavor,
             $agentEvalRunSummary->passed,
             $agentEvalRunSummary->total,
             $agentEvalRunSummary->total > 0 ? 100 * $agentEvalRunSummary->passed / $agentEvalRunSummary->total : 0,
             $agentEvalRunSummary->errors > 0 ? sprintf(' · <error>%d error(s)</error>', $agentEvalRunSummary->errors) : '',
-            $agentEvalRunSummary->notApplicable > 0 ? sprintf(' · %d not applicable on their %s (not counted)', $agentEvalRunSummary->notApplicable, $this->getAgentSpaceWord()) : ''
+            $agentEvalRunSummary->notApplicable > 0 ? sprintf(' · %d not applicable on their %s (not counted)', $agentEvalRunSummary->notApplicable, $this->getAgentSpaceWord()) : '',
+            $agentEvalRunSummary->judgeUnavailable > 0 ? sprintf(' · <comment>%d judge unavailable (J/NA, not judged, not counted)</comment>', $agentEvalRunSummary->judgeUnavailable) : ''
         ));
         foreach ($agentEvalSuiteRecordRun->buildFiguresBySuite()->getElements() as $agentEvalFiguresOfSuite) {
             $output->writeln(sprintf(

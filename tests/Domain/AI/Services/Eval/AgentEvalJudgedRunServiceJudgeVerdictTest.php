@@ -138,6 +138,40 @@ class AgentEvalJudgedRunServiceJudgeVerdictTest extends IntegrationTestCase
         self::assertCount(2, $agentEvalJudgedRunService->modelCalls);
     }
 
+    public function testAJudgeThatAnswersWithoutTextTwiceIsUnavailableNeverAFailOrAnError(): void
+    {
+        $emptyJudge = $this->buildJudgeWith(['', '  ', 'never asked']);
+
+        $agentEvalJudgeVerdict = $this->judge($emptyJudge);
+
+        self::assertSame(AgentEvalJudgeVerdict::VERDICT_JUDGE_UNAVAILABLE, $agentEvalJudgeVerdict->getVerdict());
+        self::assertTrue($agentEvalJudgeVerdict->isJudgeUnavailable());
+        self::assertTrue($agentEvalJudgeVerdict->isJudgeAnswerEmpty());
+        self::assertFalse($agentEvalJudgeVerdict->isPass());
+        self::assertFalse($agentEvalJudgeVerdict->isUnparseable());
+        self::assertNull($agentEvalJudgeVerdict->findEvaluationError(), 'no ERROR row');
+        self::assertCount(2, $emptyJudge->modelCalls, 'retried exactly once');
+    }
+
+    public function testAJudgeCallAnsweredWithoutTextIsRetriedOnceAndThenUnavailable(): void
+    {
+        $emptyAnswerJudge = $this->buildJudgeWith(['never read']);
+        $emptyAnswerJudge->judgeCallFailureReason = 'an answer without text';
+
+        $agentEvalJudgeVerdict = $this->judge($emptyAnswerJudge);
+
+        self::assertSame(AgentEvalJudgeVerdict::VERDICT_JUDGE_UNAVAILABLE, $agentEvalJudgeVerdict->getVerdict());
+        self::assertFalse($agentEvalJudgeVerdict->isJudgeCallFailed());
+        self::assertNull($agentEvalJudgeVerdict->findEvaluationError());
+        self::assertSame('judge call failed: judge-model: an answer without text', $agentEvalJudgeVerdict->getReasons());
+        self::assertCount(2, $emptyAnswerJudge->modelCalls);
+
+        $recoveringJudge = $this->buildJudgeWith(['{"verdict":"PASS","scorePercent":90,"reasons":"ok"}']);
+        $recoveringJudge->judgeCallFailureReason = 'an answer without text';
+        $recoveringJudge->remainingJudgeCallFailures = 1;
+        self::assertSame('PASS', $this->judge($recoveringJudge)->getVerdict(), 'the retry\'s verdict counts');
+    }
+
     public function testEveryJudgeCallIsBookedUnderTheJudgesUsageScopeWithTheFilledPrompt(): void
     {
         $agentEvalJudgedRunService = $this->buildJudgeWith(['', '{"verdict":"PASS"}']);

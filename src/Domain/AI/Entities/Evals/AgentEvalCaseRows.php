@@ -140,6 +140,16 @@ class AgentEvalCaseRows extends ObjectSet
         return $writeCasesNotAllowedHere;
     }
 
+    /** The rows whose case ran but was not judged because the judge answered without text twice */
+    public function countJudgeUnavailable(): int
+    {
+        $judgeUnavailableRows = 0;
+        foreach ($this->getElements() as $agentEvalCaseRow) {
+            $judgeUnavailableRows += $agentEvalCaseRow->isJudgeUnavailable() ? 1 : 0;
+        }
+        return $judgeUnavailableRows;
+    }
+
     /** The rows that carry an error. */
     public function countErrors(): int
     {

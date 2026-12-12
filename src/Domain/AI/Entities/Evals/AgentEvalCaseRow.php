@@ -233,6 +233,14 @@ class AgentEvalCaseRow extends ValueObject
         if ($evaluationError !== null) {
             $agentEvalCaseRow->setValue('error', $evaluationError);
         }
+        if ($agentEvalJudgeVerdict->isJudgeUnavailable() && $rowFailures === []) {
+            // the agent ran, the judge gave nothing to read: no verdict, neither a failed case nor an error
+            $agentEvalNotApplicableReason = AgentEvalNotApplicableReason::buildJudgeUnavailableReason($agentEvalJudgeVerdict->getReasons());
+            $agentEvalCaseRow->setValue('passed', null);
+            $agentEvalCaseRow->setValue('outcome', static::OUTCOME_NOT_APPLICABLE);
+            $agentEvalCaseRow->setValue('notApplicableReason', $agentEvalNotApplicableReason->getReason());
+            $agentEvalCaseRow->setValue('notApplicableDetail', $agentEvalNotApplicableReason->getDetail());
+        }
         return $agentEvalCaseRow;
     }
 
@@ -475,6 +483,12 @@ class AgentEvalCaseRow extends ValueObject
     public function isSkipped(): bool
     {
         return $this->isNotApplicable() && AgentEvalNotApplicableReason::withReasonAndDetail((string)($this->rowFields['notApplicableReason'] ?? ''), '')->isSkipped();
+    }
+
+    /** Whether the row's case ran but was not judged: its judge answered without text twice (not a failed case, not a SKIP) */
+    public function isJudgeUnavailable(): bool
+    {
+        return $this->isNotApplicable() && ($this->rowFields['notApplicableReason'] ?? null) === AgentEvalNotApplicableReason::REASON_JUDGE_UNAVAILABLE;
     }
 
     /** Whether the row's case writes and was skipped because write cases are not allowed here */

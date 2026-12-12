@@ -12,11 +12,13 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRowHeader;
+use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRunMeasurement;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgeVerdict;
 use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunFigures;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOutcome;
+use DDD\Domain\AI\Entities\Evals\AgentEvalRunSummary;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimRunResult;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -127,6 +129,42 @@ class AgentEvalCaseRowFactoriesTest extends UnitTestCase
         );
         self::assertSame('error', array_key_last($errorRow->toArray()));
         self::assertSame('judge evaluation error: cut off twice', $errorRow->getError());
+    }
+
+    public function testAJudgedRunWithoutAJudgeIsNeitherAFailedCaseNorAnErrorAndIsCountedApart(): void
+    {
+        $conversation = $this->conversationWithOneToolCall();
+        $measurement = AgentEvalCaseRunMeasurement::forConversation($conversation, 50);
+        $header = AgentEvalCaseRowHeader::forCase('Catalog.Items', 'catalog.list', 'listItems');
+        $judgeUnavailableVerdict = AgentEvalJudgeVerdict::forEmptyJudgeAnswer('judge call failed: judge-model: an answer without text');
+
+        $judgeUnavailableRow = AgentEvalCaseRow::buildForJudgedRun($header, AgentEvalSimRunResult::forRun($judgeUnavailableVerdict, AgentEvalSimRunResult::STOP_REASON_DONE, 2, $conversation), $measurement, []);
+
+        self::assertTrue($judgeUnavailableRow->isJudgeUnavailable());
+        self::assertTrue($judgeUnavailableRow->isNotApplicable());
+        self::assertFalse($judgeUnavailableRow->isFailed(), 'not a failed case');
+        self::assertFalse($judgeUnavailableRow->hasError(), 'not an error row');
+        self::assertFalse($judgeUnavailableRow->isSkipped(), 'its own status, not a SKIP');
+        self::assertNull($judgeUnavailableRow->getValue('passed'));
+        self::assertSame(AgentEvalNotApplicableReason::REASON_JUDGE_UNAVAILABLE, $judgeUnavailableRow->getValue('notApplicableReason'));
+        self::assertStringStartsWith(AgentEvalNotApplicableReason::JUDGE_UNAVAILABLE_PREFIX, $judgeUnavailableRow->getNotApplicableDetail());
+        self::assertSame($conversation->id ?? null, $judgeUnavailableRow->getValue('conversationId'), 'the run itself is kept');
+
+        $overBudgetRow = AgentEvalCaseRow::buildForJudgedRun($header, AgentEvalSimRunResult::forRun($judgeUnavailableVerdict, AgentEvalSimRunResult::STOP_REASON_DONE, 2, $conversation), $measurement, ['model calls 9 > 5']);
+        self::assertTrue($overBudgetRow->isFailed(), 'a missed budget fails the case without a judge');
+        self::assertFalse($overBudgetRow->isJudgeUnavailable());
+
+        $passVerdict = AgentEvalJudgeVerdict::fromArray(['verdict' => 'PASS', 'goalMet' => true, 'reasons' => 'ok']);
+        $passedRow = AgentEvalCaseRow::buildForJudgedRun($header, AgentEvalSimRunResult::forRun($passVerdict, AgentEvalSimRunResult::STOP_REASON_DONE, 2, $conversation), $measurement, []);
+        $agentEvalCaseRows = new AgentEvalCaseRows();
+        $agentEvalCaseRows->add($judgeUnavailableRow);
+        $agentEvalCaseRows->add($passedRow);
+        $agentEvalRunSummary = AgentEvalRunSummary::buildForSuite($agentEvalCaseRows, 'model', 'judge');
+        self::assertSame(1, $agentEvalRunSummary->judgeUnavailable);
+        self::assertSame(1, $agentEvalRunSummary->total, 'the case without a judge does not count for the pass rate');
+        self::assertSame(1, $agentEvalRunSummary->passed);
+        self::assertSame(0, $agentEvalRunSummary->errors);
+        self::assertTrue($agentEvalRunSummary->hasEveryCasePassed());
     }
 
     public function testTheErrorRowsOfBothFlavorsKeepTheirKeyOrder(): void
