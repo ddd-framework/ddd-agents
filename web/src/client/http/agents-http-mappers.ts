@@ -31,6 +31,8 @@ import {
   type ConversationSearchGroup,
   type ConversationSubAgent,
   type SelectableModel,
+  type AgentSpaceKind,
+  type ListedAgentSpace,
 } from "../../contract/conversation";
 import type {
   WireActivityLine,
@@ -55,6 +57,7 @@ import type {
   WireErrorBody,
   WireReaderLivePhase,
   WireSelectableModel,
+  WireAgentSpaceChoice,
   WireSemanticSearchHit,
   WireSet,
 } from "./agents-http-wire";
@@ -464,6 +467,24 @@ export const mapWireSearchGroup = (wireGroup: WireConversationSearchGroup): Conv
   relevance: readNumberOrNull(wireGroup.relevance) ?? 0,
   hits: readWireSetElements(wireGroup.hits).map(mapWireSearchHit),
 });
+
+/** An `AgentSpaceChoice`; an unknown kind reads as `RECORD` (reserved), never as a kind the chip offers. */
+export const mapWireAgentSpaceChoice = (wireChoice: WireAgentSpaceChoice): ListedAgentSpace => {
+  const kind: AgentSpaceKind = wireChoice.kind === "SHARED" || wireChoice.kind === "PERSONAL" ? wireChoice.kind : "RECORD";
+  return {
+    agentSpaceKey: wireChoice.agentSpaceKey ?? "",
+    kind,
+    label: wireChoice.label ?? "",
+    icon: wireChoice.icon ?? null,
+    groupKey: wireChoice.groupKey ?? kind.toLowerCase(),
+    groupLabel: wireChoice.groupLabel ?? "",
+    agentSpaceId: wireChoice.agentSpaceId ?? null,
+    isReadByOthers: wireChoice.isReadByOthers === true,
+    isDefault: wireChoice.isDefault === true,
+    recordKind: wireChoice.recordKind ?? null,
+    recordId: wireChoice.recordId ?? null,
+  };
+};
 
 /** An `AgentCustomerSelectableModel`. */
 export const mapWireSelectableModel = (wireModel: WireSelectableModel): SelectableModel => ({

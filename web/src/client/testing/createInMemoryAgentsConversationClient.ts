@@ -25,6 +25,9 @@ import {
   readConversationRunStatusOfRunState,
   type SelectableModel,
   type ConversationModelChange,
+  type AgentSpacesQuery,
+  type ConversationAgentSpaceMove,
+  type ListedAgentSpacesPage,
   type StartedConversation,
 } from "../../contract/conversation";
 import { composeAttachmentMessageText } from "../compose-attachment-message-text";
@@ -55,6 +58,12 @@ export interface InMemoryAgentsConversationClientData {
    * stored as the conversation's `modelName`. Default false.
    */
   changesConversationModel?: boolean;
+  /**
+   * The spaces `listAgentSpaces` answers (searched by label, paged by top/skip); the client offers `listAgentSpaces`
+   * and `moveConversationToAgentSpace` only when given. A move to a key off the list, or into a shared space without
+   * `confirmSharing` from a personal one, is refused like the server does.
+   */
+  agentSpaces?: ListedAgentSpacesPage;
   /** The page size of `getChangedMessages` when the request names none. Default 50. */
   defaultPageSize?: number;
   /** What `getMessageSentPayload` answers, by message id; the client has no `getMessageSentPayload` when omitted. */
@@ -125,6 +134,16 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
   readonly getSelectableModels?: () => Promise<SelectableModel[]>;
   /** Present only when the data asks for it (`changesConversationModel`). */
   readonly changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
+  /** Present only when the data names spaces (`agentSpaces`). */
+  readonly listAgentSpaces?: (query?: AgentSpacesQuery) => Promise<ListedAgentSpacesPage>;
+  /** Present only when the data names spaces (`agentSpaces`). */
+  readonly moveConversationToAgentSpace?: (
+    conversationId: number,
+    agentSpaceKey: string,
+    options?: { confirmSharing?: boolean },
+  ) => Promise<ConversationAgentSpaceMove>;
+  protected readonly agentSpacesPage: ListedAgentSpacesPage | undefined;
+  protected readonly agentSpaceKeysByConversationId = new Map<number, string>();
   /** Present only when the data names sent payloads (the port function is optional). */
   readonly getMessageSentPayload?: (conversationId: number, messageId: number) => Promise<ConversationMessageSentPayload>;
   /** Present unless the data asks for a client without push (`withoutChangeSubscription`). */
@@ -146,6 +165,11 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     if (this.selectableModels) {
       this.getSelectableModels = this.readSelectableModels;
       if (data.changesConversationModel) this.changeConversationModel = this.writeConversationModel;
+    }
+    this.agentSpacesPage = data.agentSpaces ? copyOf(data.agentSpaces) : undefined;
+    if (this.agentSpacesPage) {
+      this.listAgentSpaces = this.readAgentSpaces;
+      this.moveConversationToAgentSpace = this.writeConversationAgentSpace;
     }
     this.sentPayloadsByMessageId = data.sentPayloadsByMessageId ? copyOf(data.sentPayloadsByMessageId) : undefined;
     if (this.sentPayloadsByMessageId) {
@@ -581,6 +605,35 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     }
     recorded.conversation.modelName = modelName;
     return { conversationId, modelName };
+  };
+
+  protected readAgentSpaces = async (query?: AgentSpacesQuery): Promise<ListedAgentSpacesPage> => {
+    this.countRequest("listAgentSpaces");
+    const page = this.agentSpacesPage ?? { agentSpaces: [], totalCount: 0, defaultAgentSpaceKey: null, isAvailable: false };
+    const searchText = (query?.search ?? "").trim().toLowerCase();
+    const matching = page.agentSpaces.filter((agentSpace) => searchText === "" || agentSpace.label.toLowerCase().includes(searchText));
+    const skip = query?.skip ?? 0;
+    return copyOf({ ...page, agentSpaces: matching.slice(skip, skip + (query?.top ?? 50)), totalCount: matching.length });
+  };
+
+  protected writeConversationAgentSpace = async (
+    conversationId: number,
+    agentSpaceKey: string,
+    options?: { confirmSharing?: boolean },
+  ): Promise<ConversationAgentSpaceMove> => {
+    this.countRequest("moveConversationToAgentSpace");
+    this.readRecord(conversationId);
+    const spaces = this.agentSpacesPage?.agentSpaces ?? [];
+    const target = spaces.find((agentSpace) => agentSpace.agentSpaceKey === agentSpaceKey);
+    if (!target) throw new AgentsClientError("other", { httpStatus: 400, message: "unknown_agent_space_key" });
+    const currentKey = this.agentSpaceKeysByConversationId.get(conversationId) ?? this.agentSpacesPage?.defaultAgentSpaceKey ?? null;
+    if (currentKey === agentSpaceKey) throw new AgentsClientError("other", { httpStatus: 400, message: "already_in_target_space" });
+    const current = spaces.find((agentSpace) => agentSpace.agentSpaceKey === currentKey);
+    if (target.kind === "SHARED" && current?.kind === "PERSONAL" && options?.confirmSharing !== true) {
+      throw new AgentsClientError("other", { httpStatus: 400, message: "sharing_not_confirmed" });
+    }
+    this.agentSpaceKeysByConversationId.set(conversationId, agentSpaceKey);
+    return copyOf({ conversationId, agentSpaceId: target.agentSpaceId ?? 0, agentSpaceKey, agentSpace: target });
   };
 
   protected readMessageSentPayload = async (

@@ -29,6 +29,9 @@ import {
   type ConversationSubject,
   type PurposeStartRequest,
   type SelectableModel,
+  type AgentSpacesQuery,
+  type ConversationAgentSpaceMove,
+  type ListedAgentSpacesPage,
   type ConversationModelChange,
   type StartedConversation,
   type StartedPurposeConversation,
@@ -66,6 +69,7 @@ import {
   mapWireSearchGroup,
   mapWireSearchHit,
   mapWireSelectableModel,
+  mapWireAgentSpaceChoice,
   readWireSetElements,
 } from "./agents-http-mappers";
 import {
@@ -101,6 +105,8 @@ import type {
   WireErrorBody,
   WirePurposeStartResponse,
   WireSelectableModelsResponse,
+  WireAgentSpacesResponse,
+  WireConversationAgentSpaceMoveResponse,
   WireConversationModelChangeResponse,
 } from "./agents-http-wire";
 
@@ -136,6 +142,11 @@ export interface AgentsHttpConversationClientOptions extends AgentsConversationC
    * `changeConversationModel` and the model picker changes the model of an existing conversation. Default false.
    */
   hasModelChangeRoute?: boolean;
+  /**
+   * The controller uses `AgentConversationAgentSpacesTrait` (`GET …/agentSpaces`, `POST …/{id}/moveToAgentSpace`): the
+   * client offers `listAgentSpaces` and `moveConversationToAgentSpace`. Default false.
+   */
+  hasAgentSpacesRoutes?: boolean;
   /**
    * The live updates: the polling default over the run-state read (`withPollingChangeSubscription`), which also reads
    * at once after a post, a signal or a retry the server accepted. The intervals of
@@ -206,6 +217,12 @@ const quoteFilterValue = (value: number | string): string => `'${String(value).r
 class AgentsHttpConversationClient implements AgentsConversationClient {
   readonly getSelectableModels?: () => Promise<SelectableModel[]>;
   readonly changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
+  readonly listAgentSpaces?: (query?: AgentSpacesQuery) => Promise<ListedAgentSpacesPage>;
+  readonly moveConversationToAgentSpace?: (
+    conversationId: number,
+    agentSpaceKey: string,
+    options?: { confirmSharing?: boolean },
+  ) => Promise<ConversationAgentSpaceMove>;
 
   /** The client id this client created for its account read (no `uiClient` bound): once, kept while it lives. */
   protected ownAccountReadClientId: string | undefined;
@@ -213,6 +230,10 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
   constructor(protected readonly options: AgentsHttpConversationClientOptions) {
     if (options.hasSelectableModelsRoute) this.getSelectableModels = this.readSelectableModels;
     if (options.hasModelChangeRoute) this.changeConversationModel = this.writeConversationModel;
+    if (options.hasAgentSpacesRoutes) {
+      this.listAgentSpaces = this.readAgentSpaces;
+      this.moveConversationToAgentSpace = this.writeConversationAgentSpace;
+    }
   }
 
   // ── Reads ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -673,6 +694,41 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       body: { aiModelName: modelName },
     });
     return { conversationId: response.aiConversationId ?? conversationId, modelName: response.aiModelName ?? modelName };
+  };
+
+  protected readAgentSpaces = async (query?: AgentSpacesQuery): Promise<ListedAgentSpacesPage> => {
+    const response = await this.request<WireAgentSpacesResponse>({
+      operation: "listAgentSpaces",
+      method: "GET",
+      path: "/agentSpaces",
+      query: { search: query?.search || undefined, top: query?.top, skip: query?.skip },
+    });
+    const agentSpaces = readWireSetElements(response.agentSpaceChoices).map(mapWireAgentSpaceChoice);
+    return {
+      agentSpaces,
+      totalCount: response.totalCount ?? agentSpaces.length,
+      defaultAgentSpaceKey: response.defaultAgentSpaceKey ?? null,
+      isAvailable: response.isAvailable === true,
+    };
+  };
+
+  protected writeConversationAgentSpace = async (
+    conversationId: number,
+    agentSpaceKey: string,
+    options?: { confirmSharing?: boolean },
+  ): Promise<ConversationAgentSpaceMove> => {
+    const response = await this.request<WireConversationAgentSpaceMoveResponse>({
+      operation: "moveConversationToAgentSpace",
+      method: "POST",
+      path: `/${conversationId}/moveToAgentSpace`,
+      query: { agentSpaceKey, confirmSharing: options?.confirmSharing === true ? true : undefined },
+    });
+    return {
+      conversationId: response.aiConversationId ?? conversationId,
+      agentSpaceId: response.agentSpaceId ?? 0,
+      agentSpaceKey: response.agentSpaceKey ?? agentSpaceKey,
+      agentSpace: mapWireAgentSpaceChoice(response.agentSpaceChoice ?? { agentSpaceKey }),
+    };
   };
 
   protected async readMessagesPage(

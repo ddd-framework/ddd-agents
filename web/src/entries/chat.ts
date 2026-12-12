@@ -189,13 +189,24 @@ export { formatElapsedClock, isStepStillRunning, type ActivityTickerLine } from 
 export { AgentModelPicker, formatAgentModelListPrice, type AgentModelPickerProps } from "../chat/parts/AgentModelPicker";
 export {
   AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
+  AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT,
   AgentSpaceChip,
   AgentSpaceSwitchNote,
+  filterAgentSpaceChoices,
+  groupAgentSpaceChoices,
   type AgentSpaceChipListSide,
   type AgentSpaceChipProps,
   type AgentSpaceChoice,
+  type AgentSpaceChoiceGroup,
   type AgentSpaceSwitchNoteProps,
 } from "../chat/parts/AgentSpaceChip";
+export {
+  mapListedAgentSpacesToChoices,
+  renderListedAgentSpaceIcon,
+  useAgentSpaces,
+  type UseAgentSpacesOptions,
+  type UseAgentSpacesResult,
+} from "../chat/parts/use-agent-spaces";
 export type { AgentChatPartTooltipRenderer } from "../chat/parts/chat-part-tooltip";
 export { canSeeAgentDebugPartsOfPolicy, resolveCanSeeAgentDebugParts } from "../chat/parts/agent-debug-parts";
 export { contextFillOfComposition, useLatestContextFill, type LatestContextFill } from "../chat/parts/use-latest-context-fill";

@@ -27,6 +27,9 @@ import type {
   PurposeStartRequest,
   SelectableModel,
   ConversationModelChange,
+  AgentSpacesQuery,
+  ConversationAgentSpaceMove,
+  ListedAgentSpacesPage,
   StartedConversation,
   StartedPurposeConversation,
 } from "../contract/conversation";
@@ -181,6 +184,23 @@ export interface AgentsConversationClient {
    * model picker changes only the model of a new conversation.
    */
   changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
+
+  /**
+   * The anchored spaces the caller may choose (`GET …/agentSpaces` of `AgentConversationAgentSpacesTrait`), grouped,
+   * with the default key and whether the feature is available. Optional: without it the chat shows no space list.
+   */
+  listAgentSpaces?: (query?: AgentSpacesQuery) => Promise<ListedAgentSpacesPage>;
+
+  /**
+   * Switches the caller's own conversation into another of its spaces (`POST …/{id}/moveToAgentSpace`); the server
+   * drives one turn with the switch's note. A move from a personal into a shared space needs `confirmSharing`.
+   * Rejects with the server's reason (400), 409 while work of the conversation runs. Optional.
+   */
+  moveConversationToAgentSpace?: (
+    conversationId: number,
+    agentSpaceKey: string,
+    options?: { confirmSharing?: boolean },
+  ) => Promise<ConversationAgentSpaceMove>;
 
   /**
    * The text the server stores for a message with attachments — the package shows the optimistic owner message with

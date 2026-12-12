@@ -46,6 +46,11 @@ export interface AgentModelPickerProps {
    * the chat-controls standard places the picker).
    */
   listSide?: "above" | "below";
+  /**
+   * Shows the picker with a single selectable model too (it names the model; the list holds that one model). Default
+   * false: one model is no choice, the picker draws nothing below two models.
+   */
+  isShownWithSingleModel?: boolean;
 }
 
 /** A list price in the owner's locale (`Intl.NumberFormat`, currency USD): whole dollars without decimals, else two or three. */
@@ -99,7 +104,7 @@ const ModelListPrices = ({ model, locale, formatPrice }: { model: SelectableMode
  * `AgentConversationModelChangeTrait` route) and the next answer runs on it.
  *
  * Visibility is the server's: without `getSelectableModels`, or with an empty list (an account that may not pick),
- * nothing is drawn. Without `changeConversationModel` the model of a shown conversation is shown, not changed.
+ * nothing is drawn; with one model nothing either (one model is no choice) unless `isShownWithSingleModel`. Without `changeConversationModel` the model of a shown conversation is shown, not changed.
  */
 export const AgentModelPicker = (props: AgentModelPickerProps) => {
   const {
@@ -116,6 +121,7 @@ export const AgentModelPicker = (props: AgentModelPickerProps) => {
     renderTooltip,
     formatPrice = formatAgentModelListPrice,
     listSide = "below",
+    isShownWithSingleModel = false,
   } = props;
   const contextClient = useOptionalAgentsConversationClient();
   const client = props.client ?? contextClient;
@@ -165,7 +171,7 @@ export const AgentModelPicker = (props: AgentModelPickerProps) => {
   }, [client, conversationId, conversationModelName]);
 
   const defaultModel = useMemo(() => models.find((model) => model.isAgentDefault === true) ?? null, [models]);
-  if (models.length === 0) return null;
+  if (models.length === 0 || (models.length < 2 && !isShownWithSingleModel)) return null;
 
   const storedModelName =
     conversationId === null

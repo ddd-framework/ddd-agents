@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentSpaceChip, type AgentSpaceChoice, AgentSpaceSwitchNote } from "./AgentSpaceChip";
+import { AgentSpaceChip, type AgentSpaceChoice, AgentSpaceSwitchNote, groupAgentSpaceChoices } from "./AgentSpaceChip";
 import { installMarkingTexts } from "./chat-parts.spec-helper";
 
 const SPACES: AgentSpaceChoice[] = [
@@ -156,5 +156,42 @@ describe("AgentSpaceChip", () => {
     expect(screen.getByTestId("agent-space-chip-list").className).toMatch(/layerAbove/);
     rerender(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} listSide="below" />);
     expect(screen.getByTestId("agent-space-chip-list").className).not.toMatch(/layerAbove/);
+  });
+
+  it("groups the spaces under their headings and filters them through the search field", () => {
+    const groupedSpaces: AgentSpaceChoice[] = [
+      { key: "shared:ADMINS", label: "Admin team", groupLabel: "Shared" },
+      { key: "personal", label: "Personal space", groupLabel: "Personal" },
+    ];
+    render(<AgentSpaceChip spaces={groupedSpaces} chosenSpaceKey="personal" onChoose={() => undefined} isSearchable />);
+    fireEvent.click(screen.getByTestId("agent-space-chip-trigger"));
+    const groups = screen.getAllByTestId("agent-space-chip-group");
+    expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual(["Shared", "Personal"]);
+    fireEvent.change(screen.getByTestId("agent-space-chip-search"), { target: { value: "admin" } });
+    expect(screen.queryByTestId("agent-space-chip-option-personal")).toBeNull();
+    expect(screen.getByTestId("agent-space-chip-option-shared:ADMINS")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("agent-space-chip-search"), { target: { value: "nothing" } });
+    expect(screen.getByTestId("agent-space-chip-empty").textContent).toBe("[t] No space matches.");
+  });
+
+  it("hands the search to the server when asked and shows the spaces as they come", () => {
+    const onSearchTextChange = vi.fn();
+    render(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} onSearchTextChange={onSearchTextChange} />);
+    fireEvent.click(screen.getByTestId("agent-space-chip-trigger"));
+    fireEvent.change(screen.getByTestId("agent-space-chip-search"), { target: { value: "zzz" } });
+    expect(onSearchTextChange).toHaveBeenLastCalledWith("zzz");
+    expect(screen.getByTestId("agent-space-chip-option-personal")).toBeTruthy();
+  });
+
+  it("keeps the order of first appearance when it groups", () => {
+    const groups = groupAgentSpaceChoices([
+      { key: "a", label: "A", groupLabel: "Shared" },
+      { key: "b", label: "B", groupLabel: "Personal" },
+      { key: "c", label: "C", groupLabel: "Shared" },
+    ]);
+    expect(groups.map((group) => [group.groupLabel, group.spaces.map((space) => space.key)])).toEqual([
+      ["Shared", ["a", "c"]],
+      ["Personal", ["b"]],
+    ]);
   });
 });

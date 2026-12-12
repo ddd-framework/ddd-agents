@@ -16,7 +16,15 @@ export interface AgentSpaceChoice {
   description?: string;
   /** The space's icon on the chip and in the list; none draws no icon (and the chip always shows its name). */
   icon?: ReactNode;
+  /**
+   * The heading of the group the list shows the space under ("Shared", "Personal"); spaces of one group stand together
+   * in the order of their first appearance. Without any group the list has no headings.
+   */
+  groupLabel?: string;
 }
+
+/** From this many spaces on the list has a search field (`isSearchable` absent). */
+export const AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT = 7;
 
 /** Where the list opens: above the chip (the default, the composer's bottom row) or below it. */
 export type AgentSpaceChipListSide = "above" | "below";
@@ -51,6 +59,16 @@ export interface AgentSpaceChipProps {
   iconOnlyBelowRowWidth?: number;
   /** Where the list opens; default `above`. */
   listSide?: AgentSpaceChipListSide;
+  /**
+   * The list has a search field. `true` always, `false` never; absent: from `AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT`
+   * spaces on, or when `onSearchTextChange` is given.
+   */
+  isSearchable?: boolean;
+  /**
+   * The search runs on the server (`useAgentSpaces().search`): the chip hands the typed text over and shows `spaces`
+   * as they come. Absent: the chip filters `spaces` by name and line itself.
+   */
+  onSearchTextChange?: (searchText: string) => void;
   /** The host's tooltip around the trigger (label "Space: …"); default the native `title`. */
   renderTooltip?: AgentChatPartTooltipRenderer;
   className?: string;
@@ -107,12 +125,15 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
     isIconOnly,
     iconOnlyBelowRowWidth = AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
     listSide = "above",
+    isSearchable,
+    onSearchTextChange,
     renderTooltip,
     className,
     triggerClassName,
     testId = "agent-space-chip",
   } = props;
   const [isOpen, setOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
   const [boxElement, setBoxElement] = useState<HTMLDivElement | null>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -120,18 +141,37 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
   const listId = useId();
   const headingId = useId();
   const close = useCallback(() => setOpen(false), []);
+  const changeSearchText = useCallback(
+    (nextSearchText: string) => {
+      setSearchText(nextSearchText);
+      onSearchTextChange?.(nextSearchText);
+    },
+    [onSearchTextChange],
+  );
   useDismissableLayer(anchorRef, isOpen, close);
   const isRowNarrow = useIsRowNarrow(boxElement, iconOnlyBelowRowWidth, isIconOnly === undefined);
 
-  // keyboard: the opened list takes the focus at the chosen space
+  const showsSearch = isSearchable ?? (onSearchTextChange !== undefined || spaces.length >= AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT);
+
+  // keyboard: the opened list takes the focus at its search field, else at the chosen space
   useEffect(() => {
     if (!isOpen) return;
-    listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
+    const searchField = listRef.current?.querySelector<HTMLInputElement>("input[type=search]");
+    if (searchField) searchField.focus();
+    else listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
   }, [isOpen]);
+
+  // a closed list forgets its search
+  useEffect(() => {
+    if (!isOpen && searchText !== "") changeSearchText("");
+  }, [isOpen, searchText, changeSearchText]);
 
   const chosenSpace = chosenSpaceKey === null ? null : (spaces.find((space) => space.key === chosenSpaceKey) ?? null);
   if (chosenSpace === null) return null;
-  const isPicker = onChoose !== undefined && spaces.length > 1;
+  const isPicker = onChoose !== undefined && (spaces.length > 1 || searchText !== "");
+  const listedSpaces = groupAgentSpaceChoices(
+    onSearchTextChange !== undefined ? spaces : filterAgentSpaceChoices(spaces, searchText),
+  );
   const showsIconOnly = Boolean(chosenSpace.icon) && (isIconOnly ?? isRowNarrow);
   const triggerLabel = translateText("Space: %space%", { space: chosenSpace.label });
   const plainChipTooltip = showsIconOnly ? triggerLabel : translateText("The agent works in this space for the whole conversation.");
@@ -199,46 +239,93 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
               {ofConversation ? translateText("Space of this conversation") : translateText("Space of the new conversation")}
             </p>
             {hint ? <p className={classNames(styles.quiet, styles.spaceChipHint)}>{hint}</p> : null}
-            <ul className={styles.paneBody} style={{ gap: 2, margin: 0, padding: 0, listStyle: "none" }}>
-              {spaces.map((space) => {
-                const isChosen = space.key === chosenSpace.key;
-                return (
-                  <li key={space.key}>
-                    <button
-                      type="button"
-                      className={classNames(styles.option, isChosen && styles.optionCurrent)}
-                      aria-pressed={isChosen}
-                      data-space-key={space.key}
-                      data-testid={`${testId}-option-${space.key}`}
-                      onClick={() => {
-                        closeAndFocusTrigger();
-                        if (!isChosen) onChoose(space.key);
-                      }}
-                    >
-                      {space.icon ? (
-                        <span className={styles.spaceChipOptionIcon} aria-hidden="true">
-                          {space.icon}
-                        </span>
-                      ) : null}
-                      <span className={styles.optionBody}>
-                        <span className={styles.optionHead}>
-                          <span className={styles.optionName}>{space.label}</span>
-                        </span>
-                        {space.description ? <span className={styles.quiet}>{space.description}</span> : null}
-                      </span>
-                      <span className={classNames(styles.optionMark, !isChosen && styles.optionMarkHidden)}>
-                        <Icon name="check" pixelSize={14} />
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {showsSearch ? (
+              <input
+                type="search"
+                className={styles.spaceChipSearch}
+                value={searchText}
+                placeholder={translateText("Search spaces")}
+                aria-label={translateText("Search spaces")}
+                data-testid={`${testId}-search`}
+                onChange={(event) => changeSearchText(event.target.value)}
+              />
+            ) : null}
+            {listedSpaces.length === 0 ? (
+              <p className={styles.quiet} data-testid={`${testId}-empty`}>
+                {translateText("No space matches.")}
+              </p>
+            ) : null}
+            {listedSpaces.map((group) => (
+              <div key={group.groupLabel ?? ""} role="group" aria-label={group.groupLabel} data-testid={`${testId}-group`}>
+                {group.groupLabel ? <p className={classNames(styles.quiet, styles.spaceChipGroupHeading)}>{group.groupLabel}</p> : null}
+                <ul className={styles.paneBody} style={{ gap: 2, margin: 0, padding: 0, listStyle: "none" }}>
+                  {group.spaces.map((space) => {
+                    const isChosen = space.key === chosenSpace.key;
+                    return (
+                      <li key={space.key}>
+                        <button
+                          type="button"
+                          className={classNames(styles.option, isChosen && styles.optionCurrent)}
+                          aria-pressed={isChosen}
+                          data-space-key={space.key}
+                          data-testid={`${testId}-option-${space.key}`}
+                          onClick={() => {
+                            closeAndFocusTrigger();
+                            if (!isChosen) onChoose(space.key);
+                          }}
+                        >
+                          {space.icon ? (
+                            <span className={styles.spaceChipOptionIcon} aria-hidden="true">
+                              {space.icon}
+                            </span>
+                          ) : null}
+                          <span className={styles.optionBody}>
+                            <span className={styles.optionHead}>
+                              <span className={styles.optionName}>{space.label}</span>
+                            </span>
+                            {space.description ? <span className={styles.quiet}>{space.description}</span> : null}
+                          </span>
+                          <span className={classNames(styles.optionMark, !isChosen && styles.optionMarkHidden)}>
+                            <Icon name="check" pixelSize={14} />
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
           </div>
         ) : null}
       </div>
     </div>
   );
+};
+
+/** The spaces whose name or line contains `searchText` (case-insensitive); all for an empty text. */
+export const filterAgentSpaceChoices = (spaces: readonly AgentSpaceChoice[], searchText: string): AgentSpaceChoice[] => {
+  const needle = searchText.trim().toLocaleLowerCase();
+  if (needle === "") return [...spaces];
+  return spaces.filter(
+    (space) => space.label.toLocaleLowerCase().includes(needle) || (space.description ?? "").toLocaleLowerCase().includes(needle),
+  );
+};
+
+/** One heading of the space list and its spaces. */
+export interface AgentSpaceChoiceGroup {
+  groupLabel: string | undefined;
+  spaces: AgentSpaceChoice[];
+}
+
+/** The spaces by `groupLabel`, the groups in the order of their first space; one group without a heading when none has one. */
+export const groupAgentSpaceChoices = (spaces: readonly AgentSpaceChoice[]): AgentSpaceChoiceGroup[] => {
+  const groups: AgentSpaceChoiceGroup[] = [];
+  for (const space of spaces) {
+    const group = groups.find((candidate) => candidate.groupLabel === space.groupLabel);
+    if (group) group.spaces.push(space);
+    else groups.push({ groupLabel: space.groupLabel, spaces: [space] });
+  }
+  return groups;
 };
 
 export interface AgentSpaceSwitchNoteProps {

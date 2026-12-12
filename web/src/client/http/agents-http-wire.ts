@@ -160,6 +160,37 @@ export interface WireConversationModelChangeResponse {
   aiModelName?: string | null;
 }
 
+/** `AgentSpaceChoice` (an anchored space the caller may choose). */
+export interface WireAgentSpaceChoice {
+  agentSpaceKey?: string | null;
+  kind?: string | null;
+  label?: string | null;
+  icon?: string | null;
+  groupKey?: string | null;
+  groupLabel?: string | null;
+  agentSpaceId?: number | null;
+  isReadByOthers?: boolean | null;
+  isDefault?: boolean | null;
+  recordKind?: string | null;
+  recordId?: number | null;
+}
+
+/** `AgentSpacesGetResponseDto`. */
+export interface WireAgentSpacesResponse {
+  agentSpaceChoices?: WireSet<WireAgentSpaceChoice> | null;
+  totalCount?: number | null;
+  defaultAgentSpaceKey?: string | null;
+  isAvailable?: boolean | null;
+}
+
+/** `AIConversationAgentSpaceMovePostResponseDto`. */
+export interface WireConversationAgentSpaceMoveResponse {
+  aiConversationId?: number | null;
+  agentSpaceId?: number | null;
+  agentSpaceKey?: string | null;
+  agentSpaceChoice?: WireAgentSpaceChoice | null;
+}
+
 /** `AIConversationGetResponseDto` (get, postMessage, injectSignal, retry, title). */
 export interface WireConversationResponse {
   aiConversation?: WireConversation | null;

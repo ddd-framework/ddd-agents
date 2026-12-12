@@ -16011,6 +16011,15 @@
       ]
     },
     {
+      "key": "No space matches.",
+      "defaultText": "No space matches.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSpaceChip.tsx"
+      ]
+    },
+    {
       "key": "No spending cap is set.",
       "defaultText": "No spending cap is set.",
       "placeholders": [],
@@ -21904,6 +21913,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "Search spaces",
+      "defaultText": "Search spaces",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSpaceChip.tsx"
       ]
     },
     {

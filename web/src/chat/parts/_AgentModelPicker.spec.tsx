@@ -211,4 +211,24 @@ describe("AgentModelPicker", () => {
     );
     expect(screen.getByTestId("agent-model-picker-list").className).toMatch(/layerAboveEnd/);
   });
+
+  it("draws nothing with a single model unless it is asked to show it", async () => {
+    const singleModel = createInMemoryAgentsConversationClient({ conversations: [], selectableModels: [MODELS[0] as SelectableModel] });
+    const { container, rerender } = render(
+      <AgentModelPicker client={singleModel} conversationId={null} newConversationModelName={null} onNewConversationModelChange={() => undefined} />,
+    );
+    await act(async () => undefined);
+    expect(container.innerHTML).toBe("");
+    rerender(
+      <AgentModelPicker
+        client={singleModel}
+        conversationId={null}
+        newConversationModelName={null}
+        onNewConversationModelChange={() => undefined}
+        isShownWithSingleModel
+      />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByTestId("agent-model-picker-trigger").textContent).toContain("GPT-6.2 Sol");
+  });
 });

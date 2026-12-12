@@ -271,6 +271,27 @@ span.spaceChipIconOnly {
   padding: 0 px(8) px(6);
 }
 
+.spaceChipSearch {
+  box-sizing: border-box;
+  width: calc(100% - #{px(16)});
+  margin: 0 px(8) px(6);
+  padding: px(4) px(8);
+  border: 1px solid var(--agents-brd-gl);
+  border-radius: px(8);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: px(13);
+}
+
+.spaceChipGroupHeading {
+  margin: px(4) 0 px(2);
+  padding: 0 px(8);
+  font-size: px(11);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .spaceSwitchNote {
   margin: 0;
   padding: px(4) px(8) 0;

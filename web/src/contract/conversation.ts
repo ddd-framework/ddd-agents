@@ -817,6 +817,71 @@ export interface ConversationModelChange {
   modelName: string;
 }
 
+// ── Agent spaces (anchored) ───────────────────────────────────────────────────────────────────────────────────────
+
+/** generic — the kind of an anchored space; `RECORD` is reserved (record spaces arrive in a later release, as rows). */
+export type AgentSpaceKind = "SHARED" | "PERSONAL" | "RECORD";
+
+/** generic — one space the caller may choose (`GET …/agentSpaces`, an `AgentSpaceChoice` of `AgentConversationAgentSpacesTrait`). */
+export interface ListedAgentSpace {
+  /** generic — the stable key (`shared:<audience>`, `personal`; `record:<kind>:<id>` reserved): start and move take it */
+  agentSpaceKey: string;
+  /** generic */
+  kind: AgentSpaceKind;
+  /** generic — the name as the host configured it ("Admin team") */
+  label: string;
+  /** generic — the host's icon name (`users`, `user`); null draws none */
+  icon: string | null;
+  /** generic — the group the list shows it under (`shared`, `personal`) */
+  groupKey: string;
+  /** generic — the group's heading */
+  groupLabel: string;
+  /** generic — the agent space; null while it is not created yet (a personal space before its first use) */
+  agentSpaceId: number | null;
+  /** generic — others than the owner read its conversations (a shared space) */
+  isReadByOthers: boolean;
+  /** generic — the space a start without a key works in */
+  isDefault: boolean;
+  /** generic — RESERVED for record spaces */
+  recordKind: string | null;
+  /** generic — RESERVED for record spaces */
+  recordId: number | null;
+}
+
+/** generic — one page of the caller's spaces. */
+export interface ListedAgentSpacesPage {
+  /** generic */
+  agentSpaces: ListedAgentSpace[];
+  /** generic — all matching spaces, before top/skip */
+  totalCount: number;
+  /** generic — the key a start without a key works in; null = account level */
+  defaultAgentSpaceKey: string | null;
+  /** generic — false: the feature is off (or its table missing) — show no chip */
+  isAvailable: boolean;
+}
+
+/** generic — the query of `listAgentSpaces`. */
+export interface AgentSpacesQuery {
+  /** generic — a text the name must contain */
+  search?: string;
+  /** generic — page size, 1–200 (default 50) */
+  top?: number;
+  /** generic */
+  skip?: number;
+}
+
+/** generic — a conversation switched into another space (`POST …/{id}/moveToAgentSpace`). */
+export interface ConversationAgentSpaceMove {
+  /** generic */
+  conversationId: number;
+  /** generic */
+  agentSpaceId: number;
+  /** generic */
+  agentSpaceKey: string;
+  /** generic — the space it works in now */
+  agentSpace: ListedAgentSpace;
+}
+
 // ── Live updates ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
