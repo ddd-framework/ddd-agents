@@ -1410,7 +1410,11 @@ class MCPToolExecutorService extends Service
         $this->recordAdminAudienceToolCallWithCallContext($toolName, $mCPToolGatePass->gatedArguments, $packageClasses, 0, MCPToolResponse::error($outcomeText), null, null);
     }
 
-    /** The usage envelope of a call outside an active one ({@see callToolWithoutAudit()}); null when one is active. */
+    /**
+     * The usage envelope of a call outside an active one ({@see callToolWithoutAudit()}); null when one is active. A
+     * call without a signed-in account (refused by the gates that need one, e.g. the admin gate) opens it without an
+     * account.
+     */
     protected function openToolCallEnvelopeUnlessOneIsActive(): ?AIUsageEnvelopeContext
     {
         /** @var AIUsageEnvelopesService $aIUsageEnvelopesService */
@@ -1419,7 +1423,7 @@ class MCPToolExecutorService extends Service
             return null;
         }
         return $aIUsageEnvelopesService->openEnvelope(
-            AuthService::instance()->getAccount()->id,
+            isset(AuthService::instance()->getAccount()?->id) ? (int)AuthService::instance()->getAccount()->id : null,
             AgentAIUsageScope::ENVELOPE_MCP_TOOL_CALL
         );
     }

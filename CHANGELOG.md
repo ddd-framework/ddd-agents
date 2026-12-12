@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- fix(tools): a tool call without a signed-in account (an admin-audience tool refused by the admin gate, any call
+  over a mount without a session) opens its usage envelope without an account; it read the id of the missing account
+  and logged "Attempt to read property id on null" on every such call. The refusal itself is unchanged
+  (`ADMIN_ACCESS_REQUIRED`). Host step: none.
 - fix(untrusted): stored values of a tool result that marks a passage are marked too, so the injection screening
   (which reads only the marked text of such a result) covers them. `AdminRecordListResponseDto`: the stored name of
   `setSubject()`, a `subjectLine` set directly and the `legendLines` are marked whenever the rows are marked
