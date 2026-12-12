@@ -60,8 +60,14 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
     /** @var int How many pictures the `large` layout shows before its "more" tile */
     public const int LARGE_VISIBLE_FILES = 4;
 
-    /** @var int The most pictures of one gallery (the letters A to L) */
+    /** @var int The most pictures of a gallery the owner picks from (the letters A to L of the pick sentences) */
     public const int MAX_FILES = 12;
+
+    /**
+     * @var int The most pictures of a gallery to look at (`selection` none): the pictures of a batch, one gallery for
+     *     all; the tiles after the twelfth are numbered (13, 14, …), the references stay what the model names
+     */
+    public const int MAX_FILES_WITHOUT_SELECTION = 36;
 
     /** @var int The longest label and caption of a tile */
     public const int MAX_TEXT_LENGTH = 140;
@@ -99,7 +105,7 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
      */
     public ?string $layout = null;
 
-    /** @var array[] The pictures, each `{reference, label?, caption?}`, at most 12, in letter order */
+    /** @var array[] The pictures, each `{reference, label?, caption?}`, in letter order: at most 12 with a pick, 36 without */
     public array $files = [];
 
     /** Waits for the owner only when a pick is asked for. */
@@ -109,13 +115,14 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
     }
 
     /**
-     * Adds one picture; a text that names no file reference, or a thirteenth picture, is left out.
+     * Adds one picture; a text that names no file reference, or one beyond {@see findMaxFiles()}, is left out (set the
+     * `selection` first).
      *
      * @return bool Whether the picture was added
      */
     public function addFile(string $reference, ?string $label = null, ?string $caption = null): bool
     {
-        if (count($this->files) >= self::MAX_FILES || FileReference::tryFromString($reference) === null) {
+        if (count($this->files) >= $this->findMaxFiles() || FileReference::tryFromString($reference) === null) {
             return false;
         }
         $file = ['reference' => $reference];
@@ -129,10 +136,22 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
         return true;
     }
 
-    /** @return string|null The letter of the picture at a zero-based position; null beyond the twelfth */
+    /** The most pictures: {@see MAX_FILES} when the owner picks, {@see MAX_FILES_WITHOUT_SELECTION} otherwise */
+    public function findMaxFiles(): int
+    {
+        return $this->awaitsOwnerInput() ? self::MAX_FILES : self::MAX_FILES_WITHOUT_SELECTION;
+    }
+
+    /**
+     * @return string|null The tile's label at a zero-based position: a letter A–L for the first twelve, then the number
+     *     (13, 14, …) up to {@see MAX_FILES_WITHOUT_SELECTION}; null beyond. Only a letter can be picked.
+     */
     public static function letterOfPosition(int $position): ?string
     {
-        return $position >= 0 && $position < self::MAX_FILES ? self::LETTERS[$position] : null;
+        if ($position < 0 || $position >= self::MAX_FILES_WITHOUT_SELECTION) {
+            return null;
+        }
+        return $position < self::MAX_FILES ? self::LETTERS[$position] : (string)($position + 1);
     }
 
     /** The sentence start that names THIS gallery: the wire name and its name when it has one. */
@@ -207,7 +226,7 @@ class ImageGalleryConversationWidget extends ConversationWidget implements Answe
             'selection' => $this->selection,
             'display' => $this->display,
             'layout' => $this->layout,
-            'files' => array_values(array_slice($this->files, 0, self::MAX_FILES)),
+            'files' => array_values(array_slice($this->files, 0, $this->findMaxFiles())),
         ]);
     }
 

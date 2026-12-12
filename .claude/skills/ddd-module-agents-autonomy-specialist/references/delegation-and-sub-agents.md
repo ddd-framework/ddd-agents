@@ -294,6 +294,26 @@ the sub-agent run ends and the four `BACKGROUND_JOB_ENDED*` sources. The predica
 - When a tool started sub-agents that resume the parent, the platform writes a completed `wait_for_sub_agents` row
   itself (`appendPlatformWaitForSubAgentsRow()`), and each later run end opens a notification turn of its own.
 
+## Pictures of a wave of tool runs: one gallery
+
+A tool run writes no chat row. A picture tool there (`AgentImageGenerationMCPPackage`, note
+`GALLERY_OF_WAVE_NOTE`) hands its pictures over (`MCPToolResponse::setGalleryContribution()` →
+`ToolResult::$galleryFileReferences`); `AIConversationDelegationToolRunService` appends them to the verdict on its own
+line (`DelegationSubAgentRecord::buildPicturesLine()`, prefix `PICTURES_LINE_PREFIX`;
+`findPictureReferencesOfCurrentRun()` reads it back). At every step head and after the inline runs of a step the
+parent's loop asks `AIConversationSubAgentPicturesGalleryService::appendGalleryWhenThePictureRunsEnded()`: once no tool
+run of the parent is QUEUED or RUNNING it writes ONE `ImageGallery` (platform reason `GALLERY_REASON`) of every picture
+the runs named that no gallery of the parent shows yet (`findReferencesShownInGalleries()`,
+`buildGalleryOfEndedPictureRuns()`), the failed picture runs named in its title. The row holds references only and
+never reaches the model's wire (tool-message rows are no wire messages).
+
+Symbols: `AgentImageGenerationMCPPackage::GALLERY_OF_WAVE_NOTE`, `DelegationSubAgentRecord::PICTURES_LINE_PREFIX`,
+`DelegationSubAgentRecord::findPictureReferencesOfCurrentRun()`, `MCPToolResponse::getGalleryFileReferences()`,
+`MCPToolResponse::getGalleryTitle()`, `ToolResult::$galleryTitle`, `ToolCall::$galleryFileReferences`,
+`ToolCall::$galleryTitle` (a platform fact for a later call path, hidden from the model),
+`ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION` and `ImageGalleryConversationWidget::findMaxFiles()` (36
+pictures without a pick, 12 with one), `WakeMeTool::REFUSAL_BESIDE_RUNNING_SUB_AGENTS_START`.
+
 ## Results, messages and continuations
 
 - **Reading.** `check_delegations` renders `DelegationStatusReport::buildFor()` over the stored records plus the live

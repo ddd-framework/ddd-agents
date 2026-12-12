@@ -52,6 +52,12 @@ class ToolResult extends ValueObject
     /** The widget type the tool's note dictates without a condition — it goes onto {@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$dictatedWidgetType}. */
     public ?string $dictatedWidgetType = null;
 
+    /** @var string[] The pictures the turn shows for this call in the response's one gallery — onto {@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$galleryFileReferences}. */
+    public array $galleryFileReferences = [];
+
+    /** The title of that gallery — onto {@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$galleryTitle}. */
+    public ?string $galleryTitle = null;
+
     /**
      * Whether this call's result holds untrusted content: the result's own declaration
      * ({@see MCPToolResultDeclaresContentTrust}), else the tool's rule ({@see MCPToolContentTrust}); null for an error

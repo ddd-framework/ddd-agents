@@ -97,6 +97,19 @@ class ToolCall extends ValueObject
     public ?string $dictatedWidgetType = null;
 
     /**
+     * @var string[] The pictures this call made that it could not show itself (a call that runs where it writes no
+     *      chat row, e.g. a tool run of a delegate wave): the platform shows them with those of the other calls in ONE
+     *      picture gallery ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationSubAgentPicturesGalleryService}).
+     *      A platform fact, never shown to the model.
+     */
+    #[HideProperty]
+    public array $galleryFileReferences = [];
+
+    /** The title of that gallery as the call would have written it; null = the platform's. Never shown. */
+    #[HideProperty]
+    public ?string $galleryTitle = null;
+
+    /**
      * Whether this call's result held untrusted content ({@see \DDD\Domain\AI\Entities\MCPPackages\ToolResult::$returnedUntrustedContent}):
      * read by the write gate after an untrusted read and by the tool-result screen. Null for a failed call and for a
      * call stored before the verdict existed — the tool's static rule decides then. A platform fact, never shown.
@@ -1352,6 +1365,8 @@ class ToolCall extends ValueObject
         $this->platformNoteForModel = $outcomeToolCall->platformNoteForModel;
         $this->bindableResult = $outcomeToolCall->bindableResult;
         $this->dictatedWidgetType = $outcomeToolCall->dictatedWidgetType;
+        $this->galleryFileReferences = $outcomeToolCall->galleryFileReferences;
+        $this->galleryTitle = $outcomeToolCall->galleryTitle;
         $this->returnedUntrustedContent = $outcomeToolCall->returnedUntrustedContent;
         $this->status = $outcomeToolCall->status;
         $this->durationSeconds = $outcomeToolCall->durationSeconds;
@@ -1400,6 +1415,8 @@ class ToolCall extends ValueObject
         $this->wasRefusedTemporarily = $toolResult->isError && $toolResult->refusalIsTemporary ? true : null;
         $this->bindableResult = $toolResult->isError ? null : $toolResult->bindableResult;
         $this->dictatedWidgetType = $toolResult->isError ? null : $toolResult->dictatedWidgetType;
+        $this->galleryFileReferences = $toolResult->isError ? [] : $toolResult->galleryFileReferences;
+        $this->galleryTitle = $toolResult->isError ? null : $toolResult->galleryTitle;
         $this->returnedUntrustedContent = $toolResult->isError ? null : $toolResult->returnedUntrustedContent;
         $this->applyResultImages($toolResult);
     }

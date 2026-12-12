@@ -94,7 +94,7 @@ class AgentRunTerminalReport extends ValueObject
         if ($this->stopReasonIsTranslatedForTheOwner) {
             return AgentRunReport::composeFromConversation(
                 $conversation,
-                $this->translateForOwner($this->stopReason, $conversation->resolveUserLanguageCode())
+                $this->translateForOwner($this->stopReason, $conversation->resolveReplyLanguageCode())
             );
         }
         $cutTurnRecord = $this->listsWritesSavedInTheCutTurn
@@ -106,7 +106,7 @@ class AgentRunTerminalReport extends ValueObject
     /** The plain reply of a terminal without a run report ({@see composeRunReport()} null), in the owner's language. */
     public function composeReplyWithoutTaskPlan(AIConversation $conversation): string
     {
-        return $this->translateForOwner((string)$this->replyKeyWithoutTaskPlan, $conversation->resolveUserLanguageCode());
+        return $this->translateForOwner((string)$this->replyKeyWithoutTaskPlan, $conversation->resolveReplyLanguageCode());
     }
 
     /** One owner-facing text in the owner's language ({@see AgentOwnerFacingTextTranslationService}); never throws. */

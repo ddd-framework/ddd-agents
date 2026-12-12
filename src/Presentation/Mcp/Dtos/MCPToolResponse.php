@@ -134,6 +134,39 @@ class MCPToolResponse extends ValueObject
     }
 
     /**
+     * @var string[] The file references of pictures this call made for the owner that it could not show itself (a tool
+     * run of a delegate wave writes no chat row): the platform shows them, with those of the other calls, in ONE
+     * picture gallery ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$galleryFileReferences}).
+     * PROTECTED like the platform note.
+     */
+    protected array $galleryFileReferences = [];
+
+    /** The title of that gallery as the call would have written it; null = the platform's */
+    protected ?string $galleryTitle = null;
+
+    /**
+     * The pictures the turn shows for this call in the response's ONE gallery
+     *
+     * @param string[] $galleryFileReferences
+     */
+    public function setGalleryContribution(array $galleryFileReferences, ?string $galleryTitle = null): void
+    {
+        $this->galleryFileReferences = array_values(array_filter($galleryFileReferences, static fn (mixed $fileReference): bool => is_string($fileReference) && $fileReference !== ''));
+        $this->galleryTitle = $galleryTitle !== null && trim($galleryTitle) !== '' ? trim($galleryTitle) : null;
+    }
+
+    /** @return string[] */
+    public function getGalleryFileReferences(): array
+    {
+        return $this->galleryFileReferences;
+    }
+
+    public function getGalleryTitle(): ?string
+    {
+        return $this->galleryTitle;
+    }
+
+    /**
      * The trust the result declared for this call ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolResultDeclaresContentTrust});
      * null when it declared none (the tool's static rule applies). PROTECTED like the platform note.
      */

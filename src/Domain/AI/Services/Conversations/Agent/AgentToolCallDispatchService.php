@@ -274,6 +274,10 @@ class AgentToolCallDispatchService extends Service
                 // arrives as its own notification and the model decides what to do meanwhile. Sync: the sub-agent ran
                 // inline already; its notification follows the step.
                 $resultContent = $this->delegationSpawnService()->spawnSubAgentOfModelCall($agentRun, $agentChildTurnRunner, $conversation, $toolCall, $callMessage, $transientMessageIds, $modelNameOverride, $consoleStream, $asyncDelegations);
+                // the wave's ends wake the conversation: the wake-ups set to wait for it are stopped
+                if ($asyncDelegations && ($toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED) {
+                    $this->stopWakeUpsSupersededByStartedSubAgents($conversation);
+                }
             } elseif ($toolName === CheckDelegationsTool::NAME) {
                 $checkedSubAgentNumber = CheckDelegationsTool::readSubAgentNumberFromArguments($arguments);
                 $delegationStatusReport = $this->buildDelegationStatusReport($conversation, $checkedSubAgentNumber);
@@ -1301,6 +1305,65 @@ class AgentToolCallDispatchService extends Service
      *
      * @throws AgentRunClaimLostException the turn was stopped while the job was started
      */
+    /**
+     * The names of this conversation's sub-agents whose current run is QUEUED or RUNNING and whose end resumes it
+     * (read fresh from the stored `delegate` rows); empty for an unstored conversation.
+     *
+     * @return string[]
+     */
+    protected function findNamesOfRunningSubAgentsThatWake(AIConversation $conversation): array
+    {
+        if (!isset($conversation->id)) {
+            return [];
+        }
+        $runningSubAgentNames = [];
+        try {
+            foreach ($this->messagesService()->findSubAgentRecordsOfConversation($conversation)->getUnfinished()->getElements() as $delegationSubAgentRecord) {
+                if (!$delegationSubAgentRecord->notifiesParentWithoutResuming) {
+                    $runningSubAgentNames[] = $delegationSubAgentRecord->buildName();
+                }
+            }
+        } catch (Throwable $readError) {
+            // the refusal is a guard: an unreadable record set sets the wake-up as before
+            $this->aiTrace('turn.wakeMe.subAgentsUnreadable', ['conversationId' => $conversation->id ?? null, 'error' => mb_substr($readError->getMessage(), 0, 300)]);
+            return [];
+        }
+        return $runningSubAgentNames;
+    }
+
+    /**
+     * After a `delegate` call started work that wakes the conversation by its end: the wake-ups the model set since the
+     * owner's newest message only poll for that work and would fire after it ended, opening turns nobody needs — they
+     * are stopped (no notification; the stop is traced). Returns how many were stopped.
+     */
+    public function stopWakeUpsSupersededByStartedSubAgents(AIConversation $conversation): int
+    {
+        if (!isset($conversation->id) || $conversation->isDelegation()) {
+            return 0;
+        }
+        $stoppedCount = 0;
+        try {
+            $newestOwnerTextMessageId = $this->findNewestOwnerTextMessageId($conversation);
+            foreach ($this->backgroundJobsService()->findUnreportedJobsOfRootConversation($conversation)->getElements() as $unreportedBackgroundJob) {
+                $toolCallMessageId = $unreportedBackgroundJob->toolCallMessageId ?? null;
+                if (($unreportedBackgroundJob->kind ?? null) !== AgentTimerBackgroundJobProviderService::KIND || !$unreportedBackgroundJob->isRunning()
+                    || ($newestOwnerTextMessageId !== null && ($toolCallMessageId === null || $toolCallMessageId < $newestOwnerTextMessageId))
+                ) {
+                    continue;
+                }
+                if ($this->backgroundJobsService()->stopJobByAgent($conversation, (int)$unreportedBackgroundJob->id) !== null) {
+                    $stoppedCount++;
+                }
+            }
+        } catch (Throwable $stopError) {
+            $this->aiTrace('turn.wakeMe.supersededStopFailed', ['conversationId' => $conversation->id ?? null, 'error' => mb_substr($stopError->getMessage(), 0, 300)]);
+        }
+        if ($stoppedCount > 0) {
+            $this->aiTrace('turn.wakeMe.supersededBySubAgents', ['conversationId' => $conversation->id ?? null, 'stopped' => $stoppedCount]);
+        }
+        return $stoppedCount;
+    }
+
     protected function answerWakeMeCall(AIConversation $conversation, ToolCall $toolCall, AIConversationMessage $callMessage): AgentMetaToolCallAnswer
     {
         $conversationRefusal = WakeMeTool::findRefusalOfConversation(
@@ -1338,6 +1401,14 @@ class AgentToolCallDispatchService extends Service
         if ($callRefusal !== null) {
             return $callRefusal;
         }
+        // sub-agents that still run wake the conversation by their ends: a wake-up beside them only polls
+        $subAgentsRefusal = WakeMeTool::findRefusalBesideRunningSubAgents(
+            $this->findNamesOfRunningSubAgentsThatWake($conversation),
+            isset($conversation->id) && $this->hasRefusedTheSameWakeUpBesideARunningJob($conversation, $wakeMeArguments, $this->findNewestOwnerTextMessageId($conversation))
+        );
+        if ($subAgentsRefusal !== null) {
+            return $subAgentsRefusal;
+        }
         $toolCallId = isset($toolCall->toolCallId) && $toolCall->toolCallId !== '' ? $toolCall->toolCallId : 'message-' . ($callMessage->id ?? '?');
         try {
             $agentBackgroundJob = $this->backgroundJobsService()->startJob(
@@ -1368,7 +1439,8 @@ class AgentToolCallDispatchService extends Service
             if (!$earlierToolCall instanceof ToolCall || ($earlierToolCall->name ?? null) !== WakeMeTool::NAME) {
                 continue;
             }
-            if (!str_starts_with((string)($earlierToolCall->result ?? ''), WakeMeTool::REFUSAL_BESIDE_A_RUNNING_JOB_START)) {
+            $earlierResult = (string)($earlierToolCall->result ?? '');
+            if (!str_starts_with($earlierResult, WakeMeTool::REFUSAL_BESIDE_A_RUNNING_JOB_START) && !str_starts_with($earlierResult, WakeMeTool::REFUSAL_BESIDE_RUNNING_SUB_AGENTS_START)) {
                 continue;
             }
             if (WakeMeArguments::fromToolCallArguments($earlierToolCall->arguments)->note === $wakeMeArguments->note) {
@@ -1511,6 +1583,14 @@ class AgentToolCallDispatchService extends Service
             'kind' => $agentBackgroundJob->kind ?? null,
             'exception' => $throwable->getMessage(),
         ]);
+    }
+
+    /** The messages service — resolved inline (DI rule); a test double replaces it. */
+    protected function messagesService(): AIConversationMessagesService
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        return $aIConversationMessagesService;
     }
 
     /** The background jobs of the core — resolved inline (DI rule); a test double replaces it. */

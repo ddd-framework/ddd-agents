@@ -111,7 +111,19 @@ class ImageGalleryConversationWidgetTest extends UnitTestCase
         $lookOnly->addFile('drive/812');
         self::assertFalse($lookOnly->awaitsOwnerInput());
         self::assertSame('L', ImageGalleryConversationWidget::letterOfPosition(11));
-        self::assertNull(ImageGalleryConversationWidget::letterOfPosition(12));
+        self::assertSame('13', ImageGalleryConversationWidget::letterOfPosition(12), 'after L the tiles are numbered');
+        self::assertNull(ImageGalleryConversationWidget::letterOfPosition(ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION));
+    }
+
+    public function testAGalleryToLookAtHoldsTheWholeBatch(): void
+    {
+        $lookOnly = new ImageGalleryConversationWidget();
+        for ($fileNumber = 1; $fileNumber <= 40; $fileNumber++) {
+            $lookOnly->addFile('drive/' . (800 + $fileNumber));
+        }
+        self::assertCount(ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION, $lookOnly->files);
+        self::assertStringContainsString('drive/836', $lookOnly->buildWidgetBlock());
+        self::assertStringNotContainsString('drive/837', $lookOnly->buildWidgetBlock());
     }
 
     public function testAttachedFilesNamesTheReferencesOfTheOwnersFiles(): void

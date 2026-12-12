@@ -312,6 +312,8 @@ class MCPToolExecutorService extends Service
             $toolResult->returnedUntrustedContent === true || $this->isOwnerConfirmationRefusalOfUntrustedTool($toolName, $response, $packageClasses)
         );
         $toolResult->dictatedWidgetType = $response->isError ? null : $response->getDictatedWidgetType();
+        $toolResult->galleryFileReferences = $response->isError ? [] : $response->getGalleryFileReferences();
+        $toolResult->galleryTitle = $response->isError ? null : $response->getGalleryTitle();
         // what the call did as facts for a reader rides beside the result (also on a failed call: its issues)
         $toolResult->outcome = $response->getToolCallOutcome();
         if ($toolResult->isError) {

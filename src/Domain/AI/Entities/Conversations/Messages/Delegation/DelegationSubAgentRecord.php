@@ -28,6 +28,41 @@ class DelegationSubAgentRecord extends ValueObject
     /** The longest verdict a status line shows (the drill-down shows it whole). */
     public const int STATUS_LINE_VERDICT_MAX_LENGTH = 300;
 
+    /**
+     * The verdict line of a tool run that made pictures for the owner ({@see buildPicturesLine()}): the parent shows
+     * the pictures of every picture run of a wave in ONE gallery once the last one ended
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationSubAgentPicturesGalleryService}).
+     */
+    public const string PICTURES_LINE_PREFIX = 'Pictures (shown to the owner in one gallery once every picture run ended): ';
+
+    /**
+     * The verdict line naming the pictures of a tool run
+     *
+     * @param string[] $fileReferences
+     */
+    public static function buildPicturesLine(array $fileReferences): string
+    {
+        return self::PICTURES_LINE_PREFIX . implode(', ', $fileReferences);
+    }
+
+    /** @return string[] The pictures the verdict of the current run names on its pictures line, in order */
+    public function findPictureReferencesOfCurrentRun(): array
+    {
+        $verdict = (string)($this->getCurrentRun()?->verdict ?? '');
+        $pictureReferences = [];
+        foreach (preg_split('/\R/', $verdict) ?: [] as $verdictLine) {
+            if (!str_starts_with($verdictLine, self::PICTURES_LINE_PREFIX)) {
+                continue;
+            }
+            foreach (explode(',', substr($verdictLine, strlen(self::PICTURES_LINE_PREFIX))) as $pictureReference) {
+                if (trim($pictureReference) !== '') {
+                    $pictureReferences[] = trim($pictureReference);
+                }
+            }
+        }
+        return $pictureReferences;
+    }
+
     /** The conversation-unique number (`#3`); null on a legacy record. */
     public ?int $number = null;
 

@@ -55,6 +55,7 @@ use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationNotificat
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationSpawnService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationPurposeBackgroundWorkService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationToolRunService;
+use DDD\Domain\AI\Services\Conversations\Agent\AIConversationSubAgentPicturesGalleryService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentModelCallRunnerInterface;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRunTerminalReport;
 use DDD\Domain\AI\Entities\Conversations\A2A\AIConversationTaskPushNotificationConfigMemo;
@@ -2292,6 +2293,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // A work signal that arrived while this turn ran is handed to
             // the model NOW, before its next call — its injection dispatched no resume.
             $aIConversationTurnSignalsService->appendSignalsThatArrivedDuringTheTurn($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal);
+            // the pictures of a delegate wave of tool runs: ONE gallery once its last run ended
+            $this->appendGalleryOfEndedPictureRuns($conversation);
             // The full result of a tool call the turn detached from follows its notification, once the notification is
             // a row the model reads: in a running turn after the hand-over above, in a woken turn at its first step.
             // A conversation without jobs reads nothing more than its job history.
@@ -2930,6 +2933,14 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
     public const int MAX_REJECTED_PLAN_TICKS_PER_TURN = 6;
 
     /** The current owner turn's budget (the calculation is {@see AIConversationTurnBudget}). */
+    /** The ONE gallery of a delegate wave of picture tool runs, once its last run ended ({@see AIConversationSubAgentPicturesGalleryService}). */
+    protected function appendGalleryOfEndedPictureRuns(AIConversation $conversation): void
+    {
+        /** @var AIConversationSubAgentPicturesGalleryService $aIConversationSubAgentPicturesGalleryService */
+        $aIConversationSubAgentPicturesGalleryService = DDDService::instance()->getService(AIConversationSubAgentPicturesGalleryService::class);
+        $aIConversationSubAgentPicturesGalleryService->appendGalleryWhenThePictureRunsEnded($conversation);
+    }
+
     protected function buildTurnBudget(AIConversation $conversation): AIConversationTurnBudget
     {
         /** @var AIConversationPurposeRunsService $aIConversationPurposeRunsService */
@@ -3291,6 +3302,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         // The sub-agents this step ran inline (sync) ended already — their notifications follow the
         // step's call rows (never between a call and its result), and the next model call of this turn reads them.
         $aIConversationDelegationNotificationsService->appendNotificationsOfRunsEndedInThisStep($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal);
+        $this->appendGalleryOfEndedPictureRuns($conversation);
         // The synchronous drive (console, eval) has no worker that observes a background job: a root that started one
         // waits here, at the end of the step, until each unreported job ended, and its notification is a row of this
         // turn that the next model call reads. An inline sub-agent never waits: its job belongs to the root and is

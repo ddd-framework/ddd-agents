@@ -50,6 +50,20 @@
   `… in AI images/ (folder drive/<id>) …`, platform note `AgentImageGenerationMCPPackage::FOLDER_NOTE`), so no search is
   needed. An evaluation template with two phrasings: `templates/files/Agent.Files.json` of the skill
   `ddd-module-agents-tools-specialist`. No host change.
+- fix(delegation): **a delegate wave of picture tool runs shows ONE gallery.** A picture tool in a tool run wrote no
+  gallery (nobody reads a child's chat); it now names its pictures on its verdict's pictures line, and once the
+  parent's last tool run ended its loop writes one `ImageGallery` of every picture not shown yet, naming failed runs
+  (`AIConversationSubAgentPicturesGalleryService`). A gallery without a pick holds up to 36 pictures
+  (`ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION`, web `IMAGE_GALLERY_MAX_FILES_WITHOUT_SELECTION`;
+  tiles after L numbered). No host change.
+- fix(loop): **no wake-up beside running sub-agents.** `wake_me` while sub-agents still run and wake the conversation
+  is refused once ("After delegate, end the step; their ends wake you by themselves"); a `delegate` call that starts
+  work stops the wake-ups set since the owner's newest message, which fired after the wave and opened further turns.
+- fix(reports): **the pause report speaks the reply language.** `AgentRunReport` / `AgentRunTerminalReport` translate
+  in the turn's reply language (`resolveReplyLanguageCode()`), not the configured one: a German-writing owner in an
+  English-configured space got "I paused here: …" in English. Host step: the host's translations must carry the
+  report keys for its languages (they are no entries of `i18n/server-messages.json` yet).
+
 - fix(loop): **polling running work no longer eats the owner turn.** A `check_delegations` overview without news since
   the previous one (no run end, signal or owner row in between, work still running) is answered "Nothing new since your
   last check_delegations … end the turn now with wait_for_sub_agents" (`CheckDelegationsTool::isRepeatWithoutNews()`);

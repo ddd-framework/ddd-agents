@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Purposes\BackgroundMechanicalOperationPurpose;
+use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Entities\UsageLogs\AIBudgetBypassGrant;
@@ -107,6 +108,10 @@ class AIConversationDelegationToolRunService extends Service
                 $backgroundToolResult = $this->executeToolRunToolCall($backgroundToolCall, $conversation);
                 $verdictText = $backgroundToolResult->content;
                 $operationFailed = $backgroundToolResult->isError;
+                // the pictures this run made: the parent shows those of the whole wave in ONE gallery
+                if (!$operationFailed && $backgroundToolResult->galleryFileReferences !== []) {
+                    $verdictText .= "\n" . DelegationSubAgentRecord::buildPicturesLine($backgroundToolResult->galleryFileReferences);
+                }
             } else {
                 $operationFailed = true;
                 $verdictText = "Background job failed: unknown operation '{$backgroundMechanicalOperation->operation}'.";

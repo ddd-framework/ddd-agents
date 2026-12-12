@@ -127,6 +127,7 @@ export { ImageGalleryConversationWidget } from "../widgets/ImageGalleryConversat
 export { IMAGE_GALLERY_TILE_SLOT } from "../widgets/ImageGalleryConversationWidget/ImageGallery";
 export {
   IMAGE_GALLERY_MAX_FILES,
+  IMAGE_GALLERY_MAX_FILES_WITHOUT_SELECTION,
   IMAGE_GALLERY_WIDGET_TYPE,
   buildImageGalleryDeclineSentence,
   buildImageGalleryPickSentence,

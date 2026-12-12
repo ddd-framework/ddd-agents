@@ -185,3 +185,10 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Services\C
 - Treating `reportDeliveredAt` as proof of a mail: it is the claim of the platform, not the acceptance of a provider.
 - The tool's description carries example situations; a host whose runs report on other things should keep that in mind
   when it reads the model's choice of outcome.
+
+## The language of a pause report
+
+`AgentRunReport::composeFromConversation()` and `AgentRunTerminalReport` translate in the turn's reply language
+(`AIConversation::resolveReplyLanguageCode()`: the applied reply-language decision of the owner's newest message, else
+the configured chain) — never the configured language alone: an owner writing German in an English-configured space got
+the English "I paused here: …".

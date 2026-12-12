@@ -147,7 +147,7 @@ class AgentRunReport extends ValueObject
                 $agentRunReport->savedTitles[] = $savedTitle;
             }
         }
-        $agentRunReport->languageCode = $conversation->resolveUserLanguageCode();
+        $agentRunReport->languageCode = $conversation->resolveReplyLanguageCode();
         // isset, never `->summary` — the summary lazy-load is an Argus read-through GENERATION.
         $summary = isset($conversation->summary) ? $conversation->summary : null;
         $agentRunReport->summaryOutcome = ($summary !== null && isset($summary->outcome)) ? $summary->outcome : null;

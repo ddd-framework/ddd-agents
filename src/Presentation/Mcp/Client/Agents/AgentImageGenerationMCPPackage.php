@@ -70,6 +70,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage
     /** @var string The quality of an enhancement and a cut-out without a named one */
     public const string DEFAULT_QUALITY_OF_FAITHFUL_OPERATIONS = 'high';
 
+    /** The note of a call in a tool run: its pictures are in the wave's one gallery */
+    public const string GALLERY_OF_WAVE_NOTE = 'These pictures are shown to the owner in ONE gallery together with those of the other picture runs, once every picture run ended.';
+
     /** @var string The platform note after written results */
     public const string RESULT_NOTE = 'The released pictures are already shown to the owner as a gallery: say in one short line what was made, never paste references or file paths. '
         . 'To look at a result yourself use viewImages; to use one elsewhere (a presentation, a record, a post) pass its drive reference to that tool.';
@@ -394,6 +397,17 @@ class AgentImageGenerationMCPPackage extends MCPPackage
             $imageGalleryWidget->title = mb_substr($operationText . ' · ' . $agentGeneratedImageFiles->modelExternalId, 0, 160);
             $imageGalleryWidget->layout = ImageGalleryConversationWidget::LAYOUT_LARGE;
             $imageGalleryWidget->widgetSelfHydrationKey = $callProvenance->agentSpace?->getWidgetSelfHydrationKey();
+            if ($callProvenance->conversation?->isToolRunDelegationChild() === true) {
+                // a tool run of a delegate wave: the parent shows the pictures of every run of the wave in ONE gallery
+                $lines[] = static::GALLERY_OF_WAVE_NOTE;
+                if ($agentGeneratedImageFiles->isRerender) {
+                    $platformNotes[] = static::RERENDER_NOTE;
+                }
+                $mcpToolResponse = MCPToolResponse::success(implode("\n", $lines));
+                $mcpToolResponse->setPlatformNoteForModel($platformNotes !== [] ? implode("\n", $platformNotes) : null);
+                $mcpToolResponse->setGalleryContribution(array_column($imageGalleryWidget->files, 'reference'), $imageGalleryWidget->title);
+                return $mcpToolResponse;
+            }
             $conversationWidgetDelivery = $aIConversationMessagesService->appendWidget($callProvenance, $imageGalleryWidget);
             $dictationNote = $imageGalleryWidget->buildDictationNote($conversationWidgetDelivery, 'Describe the new pictures in one short sentence each.');
             if ($dictationNote !== null) {

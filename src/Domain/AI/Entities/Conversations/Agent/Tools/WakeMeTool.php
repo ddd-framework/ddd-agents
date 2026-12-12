@@ -53,6 +53,30 @@ class WakeMeTool extends ValueObject implements AgentMetaTool
     /** The start of the refusal beside a running job of this turn: a second call with the same note is set ({@see findRefusalOfCall()}). */
     public const string REFUSAL_BESIDE_A_RUNNING_JOB_START = self::REFUSAL_PREFIX . 'background job ';
 
+    /** The start of the refusal beside running sub-agents ({@see findRefusalBesideRunningSubAgents()}) */
+    public const string REFUSAL_BESIDE_RUNNING_SUB_AGENTS_START = self::REFUSAL_PREFIX . 'sub-agent ';
+
+    /**
+     * The refusal of a wake-up while sub-agents of this conversation still run and their ends wake it by themselves:
+     * after `delegate`, end the step — the results arrive on their own; a wake-up beside them only polls and fires
+     * after the wave ended, opening turns nobody needs. Null when none runs, or when the same note was refused beside
+     * them before (a wake-up the owner asked for, for something else, is set on the second call).
+     *
+     * @param string[] $runningSubAgentNames
+     */
+    public static function findRefusalBesideRunningSubAgents(array $runningSubAgentNames, bool $repeatsAWakeUpRefusedBesideRunningWork): ?AgentMetaToolCallAnswer
+    {
+        if ($runningSubAgentNames === [] || $repeatsAWakeUpRefusedBesideRunningWork) {
+            return null;
+        }
+        return AgentMetaToolCallAnswer::failed(
+            self::REFUSAL_BESIDE_RUNNING_SUB_AGENTS_START . implode(', ', $runningSubAgentNames) . ' still run; their ends wake you by themselves, with the results. '
+            . 'After delegate, end the step: answer the owner in one sentence that the work runs, or end a turn a notification started with '
+            . WaitForSubAgentsTool::NAME . '. Never poll. A wake-up the owner asked for, for something else: call ' . self::NAME
+            . ' again with the same note, then it is set.'
+        );
+    }
+
     public function __construct()
     {
         parent::__construct();

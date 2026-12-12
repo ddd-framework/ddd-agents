@@ -35,10 +35,20 @@ export interface ImageGalleryPayload {
 
 export const IMAGE_GALLERY_WIDGET_TYPE = "ImageGallery";
 
-/** The most pictures of one gallery: the letters A to L. */
+/** The most pictures of a gallery the owner picks from: the letters A to L. */
 export const IMAGE_GALLERY_MAX_FILES = 12;
 
+/**
+ * The most pictures of a gallery to look at (`selection` none; `ImageGalleryConversationWidget::MAX_FILES_WITHOUT_SELECTION`):
+ * the tiles after the twelfth are numbered.
+ */
+export const IMAGE_GALLERY_MAX_FILES_WITHOUT_SELECTION = 36;
+
 export const IMAGE_GALLERY_LETTERS = "ABCDEFGHIJKL";
+
+/** The tile's label by position: A–L for the first twelve, then the number (13, 14, …). Only a letter can be picked. */
+export const imageGalleryTileLabelOfPosition = (position: number): string =>
+  position < IMAGE_GALLERY_LETTERS.length ? IMAGE_GALLERY_LETTERS[position] : String(position + 1);
 
 /** `<source>/<id>` as Core's `FileReference` accepts it. */
 const FILE_REFERENCE_PATTERN = /^[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9_-]{1,128}$/;
@@ -50,8 +60,8 @@ const readText = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 
 /**
- * Reads the payload; a file without a valid reference is left out, a thirteenth one too. Null when no picture is
- * left (the widget then renders nothing and reports the drop).
+ * Reads the payload; a file without a valid reference is left out, one beyond the maximum too (12 with a pick, 36
+ * without). Null when no picture is left (the widget then renders nothing and reports the drop).
  */
 export const parseImageGalleryPayload = (raw: string): ImageGalleryPayload | null => {
   let parsed: unknown;
@@ -63,24 +73,25 @@ export const parseImageGalleryPayload = (raw: string): ImageGalleryPayload | nul
   if (!parsed || typeof parsed !== "object") return null;
   const fields = parsed as Record<string, unknown>;
   const rawFiles = Array.isArray(fields.files) ? fields.files : [];
+  const selection: ImageGallerySelection =
+    fields.selection === "one" || fields.selection === "many" ? fields.selection : "none";
+  const maxFiles = selection === "none" ? IMAGE_GALLERY_MAX_FILES_WITHOUT_SELECTION : IMAGE_GALLERY_MAX_FILES;
   const files: ImageGalleryFile[] = [];
   const seenReferences = new Set<string>();
   for (const rawFile of rawFiles) {
-    if (files.length >= IMAGE_GALLERY_MAX_FILES) break;
+    if (files.length >= maxFiles) break;
     const fileFields = rawFile && typeof rawFile === "object" ? (rawFile as Record<string, unknown>) : null;
     const reference = typeof rawFile === "string" ? rawFile.trim() : readText(fileFields?.reference);
     if (reference === undefined || !FILE_REFERENCE_PATTERN.test(reference) || seenReferences.has(reference)) continue;
     seenReferences.add(reference);
     files.push({
       reference,
-      letter: IMAGE_GALLERY_LETTERS[files.length],
+      letter: imageGalleryTileLabelOfPosition(files.length),
       label: readText(fileFields?.label),
       caption: readText(fileFields?.caption),
     });
   }
   if (files.length === 0) return null;
-  const selection: ImageGallerySelection =
-    fields.selection === "one" || fields.selection === "many" ? fields.selection : "none";
   const display: ImageGalleryDisplay | undefined =
     fields.display === "inline" || fields.display === "canvas" ? fields.display : undefined;
   const name = readText(fields.name);

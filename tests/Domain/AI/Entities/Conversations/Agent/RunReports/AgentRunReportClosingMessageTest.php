@@ -40,6 +40,21 @@ class AgentRunReportClosingMessageTest extends UnitTestCase
         self::assertSame(AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT_WITH_QUESTION, $agentRunReport->getChatMessageSignalSource());
     }
 
+    public function testThePauseReportIsWrittenInTheReplyLanguageOfTheTurn(): void
+    {
+        $conversation = $this->conversationWithPlan(null);
+        $replyLanguageDecision = new \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision();
+        $replyLanguageDecision->languageCode = 'de';
+        $replyLanguageDecision->decidedBy = \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision::DECIDED_BY_ANCHOR;
+        $replyLanguageDecision->ownerMessageIndex = self::CURRENT_TURN_INITIATOR_INDEX;
+        $conversation->agentWorkingState->replyLanguageDecision = $replyLanguageDecision;
+
+        $agentRunReport = AgentRunReport::composeFromConversation($conversation, AgentRunReport::STOP_REASON_STEP_BUDGET_USED_UP);
+
+        // the owner wrote German: the pause text goes through the translation in German, not the configured language
+        self::assertSame('de', $agentRunReport->languageCode);
+    }
+
     public function testTheCostBudgetIsASafetyBrakeToo(): void
     {
         $agentRunReport = AgentRunReport::composeFromConversation($this->conversationWithPlan([
