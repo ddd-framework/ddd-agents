@@ -726,7 +726,8 @@ limit (`AgentEvalRunCostsService`):
 
 - **The limit:** `--max-cost`, else the application's `AI.evalSuite.maxCostInUSD`, else 20.0 USD
   (`DEFAULT_MAX_COST_IN_USD`; `resolveMaxCostInUSD()`). Not unlimited by default: only `--max-cost` of 0 or less or an
-  application value of null, 0 or less switches it off. A value that is no number (`none`, `true`, `2,5`, `10$`) —
+  application value of null, 0 or less switches it off. `5`, `2.5`, `.5`, `5.`, `+5` are numbers; a value that is
+  none (`none`, `true`, `2,5`, `10$`, `1e1`, `INF` / `NAN` in the configuration) —
   in the option, `maxCostInUSD` or `unmeasuredCaseCostInUSD` — is refused before anything runs, exit code `2`
   (`refuseInvalidCostSettings()`, `AgentEvalInvalidCostSettingException`; the command's `findCostSettingRefusal()`).
 - **The check:** between cases, against the whole cost of the cases finished so far (agent, decision model,
@@ -735,7 +736,8 @@ limit (`AgentEvalRunCostsService`):
   the paid first attempt of a retry still queued or running (`AgentEvalSuiteRetriedCases::buildFirstAttemptRowsOfPendingTasks()`);
   a case already running finishes.
 - **Once reached:** the line `Budget of X USD reached after N of M cases (measured $…); remaining cases not run`
-  (`buildBudgetReachedLine()`, on stderr); every remaining case becomes a row "not run" (`notApplicableReason`
+  (`buildBudgetReachedLine()`, on stderr; with charged cases `(measured $X + charged $Y)`,
+  `AgentEvalRunCostsService::describeReachedCost()`); every remaining case becomes a row "not run" (`notApplicableReason`
   `budgetReached`, a SKIP — never a failure; `metrics.notRunForBudget`; stored verdict `NOT_RUN`, counted in
   `AgentEvalSuiteRun::$casesNotRun`; before the DDL of that column they are stored as not applicable); a queued retry
   keeps its first attempt as the case's row instead — the case ran; the command exits with `3`.
@@ -744,7 +746,8 @@ limit (`AgentEvalRunCostsService`):
   (0.12 USD, measured on a judge call of about 21,500 input tokens) — `estimateJudgedRunCost()`,
   `AgentEvalJudgedRunCostEstimate`. It asks `Start the judged run? [Y/n]` only when the input is interactive, standard
   input is a terminal (`isStandardInputTerminal()`), `--yes` was not passed and `AI.evalSuite.confirmCostEstimate` is
-  true; a run without a terminal (a pipe, CI, a child) only prints it and never reads its input. A decline prints
+  true; a run without a terminal (a pipe, CI, a child) only prints it and never reads its input. Enter, `y` or `yes`
+  start the run; any other answer and the end of the input (Ctrl-D) decline it. A decline prints
   `Not started: declined after the cost estimate.` and exits with `4` (`EXIT_DECLINED`).
 - **Names in code:** the options `AgentEvalConsoleCommand::OPTION_MAX_COST` / `AgentEvalConsoleCommand::OPTION_YES`; the limit of a run
   `AgentEvalToolsRunSettings::$maxCostInUSD` and `AgentEvalSuiteRunState::$maxCostInUSD`, the line once reached
@@ -756,7 +759,7 @@ limit (`AgentEvalRunCostsService`):
   `eval-suite` counts the judged tasks of the plan with `AgentEvalSuiteTasks::countTasksOfFlavor()`.
 - **Override points:** `AgentEvalRunCostsService::resolveMaxCostInUSD()`, `chargeCaseWithoutMeasuredCost()`,
   `estimateJudgedRunCost()`, `findJudgeCostsOfNewestStoredRuns()`; the commands' `confirmJudgedRunEstimate()` and
-  `isStandardInputTerminal()`.
+  `isStandardInputTerminal()` and `askToStartJudgedRun()`.
 
 ### `app:agent:eval-selection` — `AgentEvalSelectionCommand`
 

@@ -22,13 +22,12 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
-use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 /**
  * The base of the evaluation commands, on top of {@see AgentConsoleCommand}. What every evaluation command shares:
@@ -557,8 +556,23 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
         if ($skipsConfirmation || !$input->isInteractive() || !$this->isStandardInputTerminal() || !$agentEvalRunCostsService->isEstimateConfirmationRequested()) {
             return true;
         }
-        $questionHelper = new QuestionHelper();
-        return (bool)$questionHelper->ask($input, $output, new ConfirmationQuestion('Start the judged run? [Y/n] ', true));
+        return $this->askToStartJudgedRun($input, $output);
+    }
+
+    /**
+     * The question of {@see confirmJudgedRunEstimate()}, read as one line of the input: Enter, `y` or `yes` start the
+     * run; any other answer and the end of the input (Ctrl-D, a closed stream) decline it — no answer is no yes.
+     */
+    protected function askToStartJudgedRun(InputInterface $input, OutputInterface $output): bool
+    {
+        $output->write('Start the judged run? [Y/n] ');
+        $inputStream = $input instanceof StreamableInputInterface && $input->getStream() !== null ? $input->getStream() : STDIN;
+        $answerLine = fgets($inputStream);
+        if ($answerLine === false) {
+            $output->writeln('');
+            return false;
+        }
+        return in_array(strtolower(trim($answerLine)), ['', 'y', 'yes'], true);
     }
 
     /**

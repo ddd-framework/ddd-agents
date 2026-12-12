@@ -269,6 +269,19 @@ class AgentEvalToolsCommandTest extends AgentEvalResultFilesTestCase
         self::assertTrue($confirmEstimate->invoke($probeCommand, $this->buildEstimateInput($probeCommand, [], true), $output, 0, 20.0), 'no judged case: nothing to estimate');
     }
 
+    public function testTheEndOfTheInputAtTheQuestionDeclinesTheJudgedRun(): void
+    {
+        $probeCommand = $this->buildProbeCommandWithCostlyCases();
+        $probeCommand->standardInputIsTerminal = true;
+        $fixturePath = $this->writeFixture([['id' => 'own.first', 'prompt' => 'first', 'agentSpaceId' => 7, 'goal' => 'g', 'successRubric' => 'r']]);
+        $commandTester = new CommandTester($probeCommand);
+        $commandTester->setInputs([]);
+
+        $exitCode = $commandTester->execute(['--fixture' => $fixturePath, '--parallel' => '1', '--no-save' => true, '--judge' => true], ['interactive' => true]);
+
+        self::assertSame(AgentEvalConsoleCommand::EXIT_DECLINED, $exitCode, 'Ctrl-D is no yes');
+    }
+
     public function testADeclinedJudgedRunEndsWithItsOwnCodeAndRunsNothing(): void
     {
         $probeCommand = $this->buildProbeCommandWithCostlyCases();
@@ -418,7 +431,7 @@ class AgentEvalToolsCommandTest extends AgentEvalResultFilesTestCase
             'the first killed child is charged $1 and reaches the $0.50 limit: the queued third never starts'
         );
         self::assertSame(2, $resultDocument['metrics'][AgentEvalRunCosts::ROW_KEY]['chargedCases']);
-        self::assertStringContainsString('Budget of 0.5 USD reached after 2 of 3 cases (measured $2.0000)', $commandTester->getErrorOutput());
+        self::assertStringContainsString('Budget of 0.5 USD reached after 2 of 3 cases (measured $0.0000 + charged $2.0000)', $commandTester->getErrorOutput(), 'a charge is never called measured');
     }
 
     public function testARunThatNamesAnAccountRunsTheCasesWithoutASpaceAtAccountLevel(): void

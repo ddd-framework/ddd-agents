@@ -78,7 +78,7 @@ class AgentEvalRunCosts extends ValueObject
     /** Whether every case was measured, and from the usage log (the total is complete). */
     public function isComplete(): bool
     {
-        return $this->casesWithoutUsageLog === 0 && $this->chargedCases === 0;
+        return $this->casesWithoutUsageLog === 0 && !$this->hasChargedCost();
     }
 
     /** The mean measured cost of a measured case (charged cases left out); null when no case was measured. */
@@ -222,14 +222,31 @@ class AgentEvalRunCosts extends ValueObject
      * The printed line: the TOTAL first, then the parts, the charged part only when a case was charged; a note for each
      * reason the total is not exact (cases measured without the usage log: a lower bound; charged cases: estimated).
      */
+    /**
+     * Whether part of the total is charged, not measured ({@see $chargedCostUsd}): a retried case's charged first
+     * attempt counts no case, but its charge.
+     */
+    public function hasChargedCost(): bool
+    {
+        return $this->chargedCostUsd > 0.0;
+    }
+
+    /** The measured part of the total: {@see getTotalCostUsd()} without the charge. */
+    public function getMeasuredCostUsd(): float
+    {
+        return $this->getTotalCostUsd() - $this->chargedCostUsd;
+    }
+
     public function buildTotalCostLine(): string
     {
         $notes = [];
         if ($this->casesWithoutUsageLog > 0) {
             $notes[] = sprintf('at least: %d case(s) measured without the AI usage log, their decision-model and other costs are missing', $this->casesWithoutUsageLog);
         }
-        if ($this->chargedCases > 0) {
-            $notes[] = sprintf('estimated: %d case(s) ended without a result (killed at the ceiling, stopped or crashed), their unknown cost charged as $%.4f', $this->chargedCases, $this->chargedCostUsd);
+        if ($this->hasChargedCost()) {
+            $notes[] = $this->chargedCases > 0
+                ? sprintf('estimated: %d case(s) ended without a result (killed at the ceiling, stopped or crashed), their unknown cost charged as $%.4f', $this->chargedCases, $this->chargedCostUsd)
+                : sprintf('estimated: a first attempt ended without a result (killed at the ceiling, stopped or crashed), its unknown cost charged as $%.4f', $this->chargedCostUsd);
         }
         return sprintf(
             'TOTAL cost of the run: $%.4f = agent $%.4f + decision model $%.4f + simulated owner $%.4f + judge $%.4f + other $%.4f%s%s',
@@ -239,7 +256,7 @@ class AgentEvalRunCosts extends ValueObject
             $this->simulatedOwnerCostUsd,
             $this->judgeCostUsd,
             $this->otherCostUsd,
-            $this->chargedCases > 0 ? sprintf(' + charged $%.4f', $this->chargedCostUsd) : '',
+            $this->hasChargedCost() ? sprintf(' + charged $%.4f', $this->chargedCostUsd) : '',
             $notes === [] ? '' : ' (' . implode('; ', $notes) . ')'
         );
     }

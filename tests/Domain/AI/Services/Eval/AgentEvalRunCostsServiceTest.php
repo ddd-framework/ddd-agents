@@ -98,7 +98,7 @@ class AgentEvalRunCostsServiceTest extends IntegrationTestCase
      */
     public static function provideCostValuesThatAreNoNumber(): array
     {
-        return ['a word' => ['none'], 'a boolean' => [true], 'a decimal comma' => ['2,5'], 'a unit' => ['10$'], 'a list' => [[5]]];
+        return ['a word' => ['none'], 'a boolean' => [true], 'a decimal comma' => ['2,5'], 'a unit' => ['10$'], 'a list' => [[5]], 'infinity' => [INF], 'not a number' => [NAN], 'an exponent' => ['1e1']];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('provideCostValuesThatAreNoNumber')]
@@ -121,6 +121,7 @@ class AgentEvalRunCostsServiceTest extends IntegrationTestCase
 
         self::assertNull($agentEvalRunCostsService->resolveMaxCostInUSD('-1'), 'a negative option: no limit');
         self::assertSame(2.5, $agentEvalRunCostsService->resolveMaxCostInUSD('2.5'));
+        self::assertSame([0.5, 5.0, 5.0], [$agentEvalRunCostsService->resolveMaxCostInUSD('.5'), $agentEvalRunCostsService->resolveMaxCostInUSD('5.'), $agentEvalRunCostsService->resolveMaxCostInUSD('+5')], 'decimal numbers in every common spelling');
         foreach (['none', 'true', '2,5', '10$', ''] as $optionValue) {
             try {
                 $agentEvalRunCostsService->resolveMaxCostInUSD($optionValue);
@@ -157,6 +158,29 @@ class AgentEvalRunCostsServiceTest extends IntegrationTestCase
         self::assertFalse($measuredSoFar->isComplete());
         self::assertSame(2, $measuredSoFar->chargedCases);
         self::assertStringContainsString('estimated: 2 case(s) ended without a result (killed at the ceiling, stopped or crashed), their unknown cost charged as $6.0000', $measuredSoFar->buildTotalCostLine());
+    }
+
+    public function testAChargedFirstAttemptShowsAsChargedAndEstimatedAndTheBudgetLineKeepsChargeAndMeasureApart(): void
+    {
+        $agentEvalRunCostsService = $this->getRunCostsService();
+        $firstAttemptCharge = $agentEvalRunCostsService->chargeCaseWithoutMeasuredCost(AgentEvalRunCosts::newInstance());
+        $retriedRow = AgentEvalCaseRow::fromArray([
+            'case' => 'c',
+            'passed' => true,
+            AgentEvalRunCosts::ROW_KEY => ['agentCostUsd' => 0.02, 'measuredCases' => 1],
+            'firstAttempt' => ['error' => 'MySQL server has gone away', AgentEvalRunCosts::ROW_KEY => $firstAttemptCharge->toArray()],
+        ]);
+
+        $agentEvalRunCosts = AgentEvalRunCosts::fromCaseRows(\DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows::fromRows($retriedRow));
+
+        self::assertEqualsWithDelta(1.02, $agentEvalRunCosts->getTotalCostUsd(), 1e-9);
+        self::assertSame(0, $agentEvalRunCosts->chargedCases, 'the case is counted once');
+        self::assertFalse($agentEvalRunCosts->isComplete(), 'part of the total is charged');
+        self::assertStringContainsString('+ charged $1.0000 (estimated: a first attempt ended without a result', $agentEvalRunCosts->buildTotalCostLine());
+        self::assertSame(
+            'budget of 1 USD reached after 1 of 2 cases (measured $0.0200 + charged $1.0000); remaining cases not run',
+            $agentEvalRunCostsService->buildBudgetReachedLine(1.0, $agentEvalRunCosts, 1, 2)
+        );
     }
 
     public function testTheBudgetIsReachedAtTheLimitAndNeverWithoutOne(): void

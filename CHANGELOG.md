@@ -12,13 +12,16 @@
   `at least`. A case whose child left no result (killed at its ceiling, stopped, crashed) is never counted as $0: it is
   charged the higher of `AI.evalSuite.unmeasuredCaseCostInUSD` (default 1.0) and the mean of the measured cases
   (`chargeCaseWithoutMeasuredCost()`, `AgentEvalRunCosts::$chargedCostUsd` / `$chargedCases`), and the line says
-  `+ charged $X (estimated: …)`. The first attempt of a retried case counts in the total. Host step: apply the three
+  `+ charged $X (estimated: …)` — a retried case's charged first attempt too (`AgentEvalRunCosts::hasChargedCost()`).
+  The budget line keeps both apart: `measured $X + charged $Y` (`describeReachedCost()`). A boot crash or a stop
+  that never called a model is charged the same. The first attempt of a retried case counts in the total. Host step: apply the three
   new nullable / defaulted columns of `AgentEvalSuiteRuns` (`casesNotRun`, `totalCostInUSD`, `runCosts`) through the
   schema diff; the code runs before that DDL (`AgentEvalSuiteRunCostSchemaService` probes them), stores runs without
   their cost until then and stores their cases not run as not applicable.
 - feat(eval): a cost limit per run. Setting `AI.evalSuite.maxCostInUSD` (default 20.0; null, 0 or less set by the
   application = none) and `--max-cost` on `eval-tools` / `eval-suite` (0 or less = none). A value that is no number
-  (`none`, `true`, `2,5`, `10$`, in the option or the configuration) is refused before the run with exit code `2`
+  (`none`, `true`, `2,5`, `10$`, `1e1`, in the option or the configuration; `INF` / `NAN` in the configuration) is
+  refused; `5`, `2.5`, `.5`, `5.`, `+5` are numbers. It is refused before the run with exit code `2`
   (`Command::INVALID`, `AgentEvalInvalidCostSettingException`), never read as "no limit". Checked between cases against
   the run's whole cost, charged cases and the paid first attempts of pending retries included; once reached the
   command prints `Budget of X USD reached after N of M cases …; remaining cases not run`, records the remaining cases
@@ -32,17 +35,27 @@
   case of the newest stored runs, else 0.12 USD per case; `AgentEvalJudgedRunCostEstimate`). It asks to go on only
   when a person can answer: interactive input, standard input a terminal (`isStandardInputTerminal()`), no `--yes`,
   `AI.evalSuite.confirmCostEstimate` true; a run without a terminal (a pipe, CI, a child) only prints it and never
-  reads its input. A decline ends the command with `4` (`AgentEvalConsoleCommand::EXIT_DECLINED`), no longer `0`.
+  reads its input. A decline — any answer but Enter, `y` or `yes`, and the end of the input (Ctrl-D) — ends the
+  command with `4` (`AgentEvalConsoleCommand::EXIT_DECLINED`), no longer `0`.
 - feat(eval): the judge's prompt caches its stable part. `Verdict.md`'s template is cut at its line
   `HOW TO READ THE TRACE` before any parameter is filled in (`splitVerdictPrompt()`, `AgentEvalHarnessPrompt`): the
   part from there on rides the system prompt (cached between judge calls), the part before it — with the trace — is
-  the message, closed by `VERDICT_CASE_CLOSING_LINE`; a trace never reaches the system prompt, whatever it quotes.
+  the message, closed by `VERDICT_CASE_CLOSING_LINE`; a trace that quotes the heading cannot move the cut. The
+  prompt is sent whole when a case placeholder (`VERDICT_CASE_PLACEHOLDERS`) stands in the stable part or the trace's
+  placeholder (`VERDICT_TRACE_PLACEHOLDER`) does not stand before the heading — a host template that renders the
+  trace after the heading, or a prompt that arrives filled without parameters.
   `EVAL_HARNESS_SYSTEM_PROMPT` now says that the evaluator's instructions may follow it. Harness calls mark no message
   for the cache (`ArgusAIAgentConversation::$marksOnlySystemContentForPromptCache`), so the whole prompt is no longer
   written to the cache at 1.25× on every call and never read. A judge retry sends the same parts. A host that replaces
   `Verdict.md` keeps that heading line before its stable part, or its prompt is sent whole as before.
   Signature change for a host that overrides it: `AgentEvalJudgedRunService::buildHarnessModelInput()` is now
   `buildHarnessModelInput(AIConversationMessage $promptMessage, string $cachedInstructions = '')`.
+- Override breaks for hosts that subclass the evaluation classes:
+  `AgentEvalToolsCommand::applyCostLimitToQueuedTasks()` gained three optional parameters
+  (`?AgentEvalSuiteRetriedCases $retriedCases`, `?AgentEvalSuiteTasks $runningTasks`, `?string $runDirectory`) — an
+  override with the old signature is a fatal error; `AgentEvalJudgedRunService::splitHarnessPrompt()` no longer
+  splits on its own (it returns the parts `judgeVerdict()` registered via `splitVerdictPrompt()`, else the prompt
+  whole); `findStablePartOffsetOfVerdictPrompt()` now receives the template, not the filled text.
 
 ## 2.3.0
 

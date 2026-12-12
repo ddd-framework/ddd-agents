@@ -95,7 +95,10 @@ cost, never $0: the command charges it (`AgentEvalRunCostsService::chargeCaseWit
 `AI.evalSuite.unmeasuredCaseCostInUSD` (default 1.0, `DEFAULT_UNMEASURED_CASE_COST_IN_USD`) and the mean cost of the
 run's measured cases (`AgentEvalRunCosts::findMeanCostPerMeasuredCaseUsd()`), as the row's `runCosts` with
 `chargedCostUsd` and `chargedCases` = 1. The charge counts toward the cost limit, so runaway cases trip it; the line
-reads `+ charged $X (estimated: N case(s) ended without a result …)` and `AgentEvalRunCosts::isComplete()` is false.
+reads `+ charged $X (estimated: N case(s) ended without a result …)` and `AgentEvalRunCosts::isComplete()` is false —
+also for a retried case whose charged first attempt counts no case (`AgentEvalRunCosts::hasChargedCost()`; the
+measured part alone: `AgentEvalRunCosts::getMeasuredCostUsd()`). A child that crashed at boot or was stopped before
+any model call is charged the same; the budget line names the charge apart (`measured $X + charged $Y`).
 While a retried case's second attempt is queued or running, its paid first attempt counts toward the limit too. The cost limit and the estimate read these figures ([console-commands](console-commands.md#the-cost-limit-of-an-evaluation-run)).
 
 ## The scorecard worker

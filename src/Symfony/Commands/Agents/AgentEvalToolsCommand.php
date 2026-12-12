@@ -538,9 +538,9 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             return null;
         }
         return AgentEvalNotApplicableReason::buildBudgetReachedReason(sprintf(
-            'budget of %.2f USD reached (measured $%.4f)',
+            'budget of %.2f USD reached (%s)',
             $runSettings->maxCostInUSD,
-            $agentEvalRunCosts->getTotalCostUsd()
+            $agentEvalRunCostsService->describeReachedCost($agentEvalRunCosts)
         ));
     }
 

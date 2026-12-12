@@ -364,7 +364,10 @@ the message). The cut is made in the prompt's TEMPLATE before any parameter is f
 `AgentEvalJudgedRunService::VERDICT_PROMPT_STABLE_PART_HEADING`; the system prompt
 `AgentEvalJudgedRunService::EVAL_HARNESS_SYSTEM_PROMPT` leads the stable part with
 `AgentEvalJudgedRunService::CACHED_INSTRUCTIONS_LEAD`), so a trace that quotes the heading never moves text into the
-system prompt; `judgeVerdict()` hands the parts to every judge call of the verdict, a retry included
+system prompt. The prompt is sent whole when a case placeholder
+(`AgentEvalJudgedRunService::VERDICT_CASE_PLACEHOLDERS`) stands in the stable part or the trace's placeholder
+(`AgentEvalJudgedRunService::VERDICT_TRACE_PLACEHOLDER`) not before the heading — a template that renders the trace
+after it, a prompt that arrives filled without parameters. `judgeVerdict()` hands the parts to every judge call of the verdict, a retry included
 (`AgentEvalJudgedRunService::splitHarnessPrompt()` sends any other prompt whole). No message of a harness call is
 marked for the cache (`ArgusAIAgentConversation::$marksOnlySystemContentForPromptCache`): none is sent twice. The words
 and the verdict are unchanged. An application that replaces `Verdict.md` keeps the line `HOW TO READ THE TRACE` before

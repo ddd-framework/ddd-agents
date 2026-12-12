@@ -118,8 +118,20 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     public const string VERDICT_CASE_CLOSING_LINE = "Rate this run as THE EVALUATOR'S INSTRUCTIONS in the system prompt say, "
         . 'and answer with exactly one JSON object in the format they define — nothing before or after it.';
 
-    /** @var string A parameter no verdict prompt names: set on a copy of the prompt to drop the copy's filled text */
-    protected const string PROMPT_TEXT_RESET_PARAMETER = '__DDD_AGENTS_SPLIT_RESET__';
+    /**
+     * @var string The start of a parameter no verdict prompt names (a random suffix per use, so no trace can name it):
+     * set on a copy of the prompt to drop the copy's filled text
+     */
+    protected const string PROMPT_TEXT_RESET_PARAMETER_PREFIX = '__DDD_AGENTS_SPLIT_RESET_';
+
+    /**
+     * @var string[] The placeholders of the verdict prompt whose value differs per case: the template is split only when
+     * none of them stands in its stable part and the trace's stands before it
+     */
+    public const array VERDICT_CASE_PLACEHOLDERS = ['GOAL', 'OPENING', 'RUBRIC', 'TRACE', 'HOST_SECTIONS'];
+
+    /** @var string The placeholder of the trace in the verdict prompt's template */
+    public const string VERDICT_TRACE_PLACEHOLDER = 'TRACE';
 
     /** @var string The line between the harness system prompt and the judge's stable instructions */
     public const string CACHED_INSTRUCTIONS_LEAD = "\n\nTHE EVALUATOR'S INSTRUCTIONS (the user message holds the case they apply to: "
@@ -916,7 +928,10 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      * output format: the same on every judge call) becomes the shared instructions of the system prompt, its part
      * before (the role, the goal, the opening, the rubric, the trace, the application's sections) the message, closed by
      * {@see VERDICT_CASE_CLOSING_LINE}. Each part is filled with the prompt's parameters, so a trace, which is foreign
-     * text, can never move into the system prompt. A template without the heading line is the message whole.
+     * text, can never move into the system prompt. The prompt is sent whole (the message, nothing cached) when the
+     * template has no heading line, when a case placeholder ({@see VERDICT_CASE_PLACEHOLDERS}) stands in its stable
+     * part, or when the trace's placeholder does not stand before the heading (a prompt that arrives filled, without
+     * parameters, included).
      */
     public function splitVerdictPrompt(AIPrompt $verdictPrompt): AgentEvalHarnessPrompt
     {
@@ -926,12 +941,34 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         if ($stablePartOffset === null) {
             return AgentEvalHarnessPrompt::withCaseTextOnly($filledPromptText);
         }
-        $caseText = rtrim($this->fillPartOfPromptTemplate($verdictPrompt, substr($templateText, 0, $stablePartOffset)));
-        $cachedInstructions = trim($this->fillPartOfPromptTemplate($verdictPrompt, substr($templateText, $stablePartOffset)));
+        $caseTemplateText = substr($templateText, 0, $stablePartOffset);
+        $stableTemplateText = substr($templateText, $stablePartOffset);
+        if (!$this->isVerdictTemplateSplittable($caseTemplateText, $stableTemplateText)) {
+            return AgentEvalHarnessPrompt::withCaseTextOnly($filledPromptText);
+        }
+        $caseText = rtrim($this->fillPartOfPromptTemplate($verdictPrompt, $caseTemplateText));
+        $cachedInstructions = trim($this->fillPartOfPromptTemplate($verdictPrompt, $stableTemplateText));
         if ($caseText === '' || $cachedInstructions === '') {
             return AgentEvalHarnessPrompt::withCaseTextOnly($filledPromptText);
         }
         return AgentEvalHarnessPrompt::withCachedInstructions($cachedInstructions, $caseText . "\n\n" . static::VERDICT_CASE_CLOSING_LINE);
+    }
+
+    /**
+     * Whether the two parts of a verdict template may be split: the trace's placeholder stands in the case part and no
+     * case placeholder in the stable part ({@see VERDICT_CASE_PLACEHOLDERS}).
+     */
+    protected function isVerdictTemplateSplittable(string $caseTemplateText, string $stableTemplateText): bool
+    {
+        if (!str_contains($caseTemplateText, '{%' . static::VERDICT_TRACE_PLACEHOLDER . '%}')) {
+            return false;
+        }
+        foreach (static::VERDICT_CASE_PLACEHOLDERS as $casePlaceholder) {
+            if (str_contains($stableTemplateText, '{%' . $casePlaceholder . '%}')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** A part of a prompt's template filled with the prompt's parameters (on a copy: the prompt stays as it is). */
@@ -940,7 +977,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         $promptPart = clone $aIPrompt;
         $promptPart->promptText = $templatePart;
         // the copy carries the prompt's filled text: setting a parameter no template names drops it
-        $promptPart->setParameter(static::PROMPT_TEXT_RESET_PARAMETER, '');
+        $promptPart->setParameter(static::PROMPT_TEXT_RESET_PARAMETER_PREFIX . bin2hex(random_bytes(8)), '');
         return $promptPart->getPromptTextWithParametersApplied();
     }
 

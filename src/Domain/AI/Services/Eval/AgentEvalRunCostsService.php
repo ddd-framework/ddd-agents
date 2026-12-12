@@ -62,7 +62,7 @@ class AgentEvalRunCostsService extends Service
     public const float DEFAULT_UNMEASURED_CASE_COST_IN_USD = 1.0;
 
     /** @var string A cost the settings and `--max-cost` accept: digits with an optional `.` fraction and sign */
-    public const string COST_VALUE_PATTERN = '/^-?\d+(\.\d+)?$/';
+    public const string COST_VALUE_PATTERN = '/^[+-]?(\d+(\.\d*)?|\.\d+)$/';
 
     /** @var string The setting that asks for a confirmation of the estimate before an interactive judged run */
     public const string CONFIRM_ESTIMATE_SETTING = 'AI.evalSuite.confirmCostEstimate';
@@ -285,7 +285,7 @@ class AgentEvalRunCostsService extends Service
         if ($settingValue === null) {
             return $namedByApplication ? null : $defaultInUSD;
         }
-        $costInUSD = is_int($settingValue) || is_float($settingValue) ? (float)$settingValue
+        $costInUSD = is_int($settingValue) || (is_float($settingValue) && is_finite($settingValue)) ? (float)$settingValue
             : (is_string($settingValue) ? $this->parseCostValue($settingValue) : null);
         if ($costInUSD === null) {
             throw new AgentEvalInvalidCostSettingException(sprintf(
@@ -297,7 +297,10 @@ class AgentEvalRunCostsService extends Service
         return $costInUSD;
     }
 
-    /** A cost written as digits with an optional `.` fraction and sign ({@see COST_VALUE_PATTERN}); null otherwise. */
+    /**
+     * A cost written as a decimal number with an optional sign (`5`, `2.5`, `.5`, `5.`, `+5`; {@see COST_VALUE_PATTERN}:
+     * no exponent, comma, unit or word); null otherwise.
+     */
     protected function parseCostValue(string $costValue): ?float
     {
         $trimmedCostValue = trim($costValue);
@@ -314,12 +317,19 @@ class AgentEvalRunCostsService extends Service
     public function buildBudgetReachedLine(float $maxCostInUSD, AgentEvalRunCosts $agentEvalRunCosts, int $finishedCaseCount, int $plannedCaseCount): string
     {
         return sprintf(
-            'budget of %s USD reached after %d of %d cases (measured $%.4f); remaining cases not run',
+            'budget of %s USD reached after %d of %d cases (%s); remaining cases not run',
             rtrim(rtrim(sprintf('%.4f', $maxCostInUSD), '0'), '.'),
             $finishedCaseCount,
             $plannedCaseCount,
-            $agentEvalRunCosts->getTotalCostUsd()
+            $this->describeReachedCost($agentEvalRunCosts)
         );
+    }
+
+    /** What reached the limit: `measured $X`, and `+ charged $Y` apart when cases were charged instead of measured. */
+    public function describeReachedCost(AgentEvalRunCosts $agentEvalRunCosts): string
+    {
+        $measuredCostText = sprintf('measured $%.4f', $agentEvalRunCosts->getMeasuredCostUsd());
+        return $agentEvalRunCosts->hasChargedCost() ? sprintf('%s + charged $%.4f', $measuredCostText, $agentEvalRunCosts->chargedCostUsd) : $measuredCostText;
     }
 
     /** Whether an interactive judged run asks to confirm its estimate (`AI.evalSuite.confirmCostEstimate`, default true). */
