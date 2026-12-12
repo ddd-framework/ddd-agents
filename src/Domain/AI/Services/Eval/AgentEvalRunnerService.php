@@ -56,6 +56,7 @@ use DDD\Domain\AI\Entities\Skills\AISkills;
 use DDD\Domain\AI\Entities\UsageLogs\AIBudgetBypassGrant;
 use DDD\Domain\AI\Entities\UsageLogs\Enums\AIUsageInitiator;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalRecordReferenceNotResolvedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
@@ -198,10 +199,14 @@ class AgentEvalRunnerService extends Service
      * string that is only the token takes the value as resolved, a longer text takes it as text. The case itself when it
      * has no reference. Idempotent: a resolved case has no token left.
      *
+     * The references are resolved in the name of the scope's owner — the account the case runs as — so a resolver that
+     * reads with rights finds the records that account sees; the account that was authenticated before is
+     * authenticated again afterwards, also when a resolution threw.
+     *
      * @param AgentEvalScope $agentEvalScope the scope the case runs in
      * @param AgentEvalCase $agentEvalCase
      * @return AgentEvalCase
-     * @throws AgentEvalPreconditionNotEstablishedException when a reference does not resolve in the scope (the case is not applicable)
+     * @throws AgentEvalRecordReferenceNotResolvedException when a reference does not resolve in the scope (the case fails)
      */
     public function resolveRecordReferencesOfCase(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase): AgentEvalCase
     {
@@ -210,8 +215,15 @@ class AgentEvalRunnerService extends Service
         if (!is_string($encodedCaseFields) || !str_contains($encodedCaseFields, '{{ref:')) {
             return $agentEvalCase;
         }
-        $resolvedRecordReferences = AgentEvalRecordReferences::newInstance();
-        return $agentEvalCase::fromArray((array)$this->substituteRecordReferencesInValue($caseFields, $agentEvalScope, $resolvedRecordReferences));
+        $authService = AuthService::instance();
+        $previouslyAuthenticatedAccount = $authService->getAccount();
+        $this->authenticateOwnerOfScope($agentEvalScope);
+        try {
+            $resolvedRecordReferences = AgentEvalRecordReferences::newInstance();
+            return $agentEvalCase::fromArray((array)$this->substituteRecordReferencesInValue($caseFields, $agentEvalScope, $resolvedRecordReferences));
+        } finally {
+            $authService->setAccount($previouslyAuthenticatedAccount);
+        }
     }
 
     /**
@@ -221,7 +233,7 @@ class AgentEvalRunnerService extends Service
      * @param AgentEvalScope $agentEvalScope
      * @param AgentEvalRecordReferences $resolvedRecordReferences the references resolved so far for this case
      * @return mixed
-     * @throws AgentEvalPreconditionNotEstablishedException
+     * @throws AgentEvalRecordReferenceNotResolvedException
      */
     protected function substituteRecordReferencesInValue(mixed $value, AgentEvalScope $agentEvalScope, AgentEvalRecordReferences $resolvedRecordReferences): mixed
     {
@@ -247,7 +259,7 @@ class AgentEvalRunnerService extends Service
     /**
      * The reference resolved: from the references resolved so far for the case, else through the hook (and kept).
      *
-     * @throws AgentEvalPreconditionNotEstablishedException when the application resolves no value
+     * @throws AgentEvalRecordReferenceNotResolvedException when the application resolves no value
      */
     protected function resolveRecordReference(
         AgentEvalRecordReference $agentEvalRecordReference,
@@ -264,11 +276,12 @@ class AgentEvalRunnerService extends Service
             ? $this->getAgentEvalRunHooksService()->resolveAgentSpaceReference($agentEvalRecordReference->recordName)
             : $this->getAgentEvalRunHooksService()->resolveRecordReference($agentEvalScope, $agentEvalRecordReference->recordKind, $agentEvalRecordReference->recordName);
         if ($resolvedValue === null) {
-            throw new AgentEvalPreconditionNotEstablishedException(sprintf(
-                "record reference %s: no %s named '%s' in this scope",
+            throw new AgentEvalRecordReferenceNotResolvedException(sprintf(
+                "record reference %s does not resolve: no %s named '%s' in this scope (read as account %s)",
                 $agentEvalRecordReference->token,
                 $agentEvalRecordReference->recordKind,
-                $agentEvalRecordReference->recordName
+                $agentEvalRecordReference->recordName,
+                (string)(AuthService::instance()->getAccount()->id ?? 'none')
             ));
         }
         $agentEvalRecordReference->resolvedValue = $resolvedValue;

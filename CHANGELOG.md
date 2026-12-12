@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Evaluation fix: record references of a case. Host step: none; a fixture whose reference never resolved now shows as a
+failed case.
+
+- fix(eval): `{{ref:<kind>:<name>}}` references are resolved signed in as the case's account (the scope's owner) —
+  `AgentEvalRunnerService::resolveRecordReferencesOfCase()` authenticates it through `AuthService` and signs the
+  account of before in again in `finally`. A host resolver that reads with rights (`resolveRecordReference()`) now finds
+  the rights-scoped records of that account; before, it ran in the process's own context and found none.
+- fix(eval): a reference that does not resolve fails the case (eval-tools both flavors, eval-suite, eval-selection,
+  `runCase()`) with an error naming it — "record reference {{ref:entry:Gone}} does not resolve: no entry named 'Gone'
+  in this scope (read as account 5)" — instead of ending it as not applicable (`preconditionNotEstablished`). New
+  `AgentEvalRecordReferenceNotResolvedException` (no subclass of `AgentEvalPreconditionNotEstablishedException`). What a
+  host sees differently: such cases count as FAIL / ERROR rows in results and summaries, no longer as N/A.
+
 ## 2.0.1
 
 Fixes of the connections admin, web only (no PHP change, no public API change). Host step: translate the 11 new text

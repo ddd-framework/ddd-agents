@@ -47,12 +47,15 @@ A fixture names a record of the run's scope by kind and name instead of hard-cod
 in any string of a case — the prompt, follow-ups, `expect`, `restore`, `stateAfterRun` (`AgentEvalRecordReference`,
 `AgentEvalRecordReferences`). Kind: letters, digits, `_`, `-`, `.`; name: any text without `}`, trimmed. Before the
 case runs, after its scope is resolved, the runner asks the application once per kind and name
-(`AgentEvalRunHooksService::resolveRecordReference($scope, $recordKind, $recordName)`, default null) and replaces the
-token (`AgentEvalRunnerService::resolveRecordReferencesOfCase()`, called by `runCase()`, eval-tools in both flavors and
+(`AgentEvalRunHooksService::resolveRecordReference($scope, $recordKind, $recordName)`, default null), signed in as the
+scope's owner — the account the case runs as, so a resolver that reads with rights sees that account's records; the
+account signed in before is signed in again afterwards — and replaces the token (`AgentEvalRunnerService::resolveRecordReferencesOfCase()`, called by `runCase()`, eval-tools in both flavors and
 eval-selection): a string that is only the token takes the value as resolved (an int stays an int, so
 `"entryId": "{{ref:entry:Spring opening}}"` becomes `"entryId": 41`), a token inside a longer text takes its text. A
-reference that resolves to null ends the case before the agent runs as not applicable ("record reference … no entry
-named … in this scope"). The kinds are the application's; the module resolves none.
+reference that resolves to null FAILS the case before the agent runs (`AgentEvalRecordReferenceNotResolvedException`;
+error "record reference {{ref:entry:Gone}} does not resolve: no entry named 'Gone' in this scope (read as account 5)"):
+a fixture that names a record the scope lacks is broken, never "not applicable". The kinds are the application's; the
+module resolves none.
 
 ## The case (top-level keys)
 

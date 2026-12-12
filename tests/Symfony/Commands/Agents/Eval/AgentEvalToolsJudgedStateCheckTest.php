@@ -15,7 +15,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 /**
  * `expect.stateAfterRun` in the judged flavor: the whole check runs (the read and the field checks, not the cleanup
- * alone), and a missed field fails the row although the judge passed the run.
+ * alone), and a missed field fails the row although the judge passed the run. A record reference that does not resolve
+ * fails the case before the agent runs, never a not-applicable row.
  */
 class AgentEvalToolsJudgedStateCheckTest extends IntegrationTestCase
 {
@@ -76,5 +77,27 @@ class AgentEvalToolsJudgedStateCheckTest extends IntegrationTestCase
         self::assertCount(1, $runnerServiceDouble->evaluatedStateAfterRunChecks);
         self::assertTrue($agentEvalCaseRow->isPassed());
         self::assertSame([], $agentEvalCaseRow->getValue('failures'));
+    }
+
+    public function testARecordReferenceThatDoesNotResolveFailsTheCaseInsteadOfMakingItNotApplicable(): void
+    {
+        $runnerServiceDouble = new AgentEvalRunnerServiceWithScriptedStateCheckDouble();
+        $runnerServiceDouble->resolvesRecordReferencesThroughTheRunner = true;
+        $judgedRunServiceDouble = new AgentEvalJudgedRunServiceWithPassingVerdictDouble();
+        $probeCommand = new AgentEvalToolsJudgedStateCheckProbeCommand($runnerServiceDouble, $judgedRunServiceDouble);
+        $agentEvalCase = AgentEvalCase::fromArray(['id' => 'entries.gone', 'prompt' => 'Archive entry {{ref:entry:Gone}}.', 'tool' => 'archiveEntry']);
+        $agentEvalFixture = AgentEvalFixture::fromDecodedFile('entries.json', ['skill' => 'Catalog.Entries', 'cases' => [$agentEvalCase->toArray()]]);
+        $agentEvalToolsCaseRun = AgentEvalToolsCaseRun::forCaseOfFixture($agentEvalCase, $agentEvalFixture, null, AgentEvalJudgedRunOptions::forArms());
+        $agentEvalToolsCaseRun->markRunStarted();
+        $bufferedOutput = new BufferedOutput();
+
+        // the module's hooks resolve no record kind: the reference does not resolve
+        $agentEvalCaseRow = $probeCommand->runJudgedCaseOfTest($this->buildRunSettings(), $agentEvalToolsCaseRun, $bufferedOutput);
+
+        self::assertSame(0, $judgedRunServiceDouble->simRuns, 'the agent is not run');
+        self::assertFalse($agentEvalCaseRow->isNotApplicable());
+        self::assertTrue($agentEvalCaseRow->isFailed());
+        self::assertStringContainsString('record reference {{ref:entry:Gone}} does not resolve', (string)$agentEvalCaseRow->getError());
+        self::assertStringContainsString('{{ref:entry:Gone}}', $bufferedOutput->fetch());
     }
 }

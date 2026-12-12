@@ -298,10 +298,12 @@ class AgentEvalRunHooksService extends Service
      * The value of a record a fixture names by `{{ref:<kind>:<name>}}` ({@see \DDD\Domain\AI\Entities\Evals\AgentEvalRecordReference}),
      * in the scope of the run: typically the id of the record of that kind with that name in the scope's agent space
      * (or account). An int stays an int where the token is a whole string of the case; inside a longer text it is
-     * written as text. Called once per kind and name per case, before the case runs.
+     * written as text. Called once per kind and name per case, before the case runs, with the scope's owner
+     * authenticated ({@see \DDD\Infrastructure\Services\AuthService}): a read with rights sees what the case's account
+     * sees.
      *
-     * The default: null — the module knows no record kinds, so a case with a reference is not applicable until the
-     * application resolves it.
+     * The default: null — the module knows no record kinds, so a case with a reference fails until the application
+     * resolves it (null fails the case with a message naming the reference).
      *
      * @param AgentEvalScope $agentEvalScope the scope the case runs in
      * @param string $recordKind the kind the token names (the application's word)

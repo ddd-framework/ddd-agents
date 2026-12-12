@@ -44,6 +44,12 @@ class AgentEvalRunHooksServiceRecordingDouble extends AgentEvalRunHooksService
     /** @var int[] The authenticated account id while {@see findIneligibleScopeReason()} ran (0 = none) */
     public array $authenticatedAccountIdsDuringEligibilityRead = [];
 
+    /** @var int[] The authenticated account id while {@see resolveRecordReference()} ran (0 = none) */
+    public array $authenticatedAccountIdsDuringRecordReferenceResolution = [];
+
+    /** @var array<string, string|int> What {@see resolveRecordReference()} answers only while the account of that id is authenticated, by `<accountId>:<kind>:<name>` (a record behind read rights) */
+    public array $rightsScopedRecordReferenceValues = [];
+
     /** @var int[][] The tree ids each host teardown received */
     public array $conversationIdsOfTreePerHostTeardown = [];
 
@@ -59,7 +65,11 @@ class AgentEvalRunHooksServiceRecordingDouble extends AgentEvalRunHooksService
     public function resolveRecordReference(AgentEvalScope $agentEvalScope, string $recordKind, string $recordName): string|int|null
     {
         $this->hookCalls[] = 'resolveRecordReference';
-        return $this->recordReferenceValues[$recordKind . ':' . $recordName] ?? null;
+        $authenticatedAccountId = (int)(AuthService::instance()->getAccount()->id ?? 0);
+        $this->authenticatedAccountIdsDuringRecordReferenceResolution[] = $authenticatedAccountId;
+        return $this->recordReferenceValues[$recordKind . ':' . $recordName]
+            ?? $this->rightsScopedRecordReferenceValues[$authenticatedAccountId . ':' . $recordKind . ':' . $recordName]
+            ?? null;
     }
 
     public function getHarnessToolCallArguments(AgentEvalScope $agentEvalScope): array

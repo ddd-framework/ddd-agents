@@ -9,11 +9,11 @@ use DDD\Domain\Base\Entities\ValueObject;
 /**
  * A record a fixture names instead of hard-coding its id: `{{ref:<kind>:<name>}}` in any string of a case (prompt,
  * follow-ups, `expect`, `restore`, `stateAfterRun`), e.g. `{{ref:entry:Spring opening}}`. Before the case runs, the
- * runner asks the application for the record's value in the run's scope
+ * runner asks the application for the record's value in the run's scope, signed in as the scope's owner
  * ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService::resolveRecordReference()}) and puts it in place: a
  * string that is nothing but the token takes the value as resolved (an id stays a number), a token inside a longer
- * text takes its text. A reference the application cannot resolve ends the case before the agent runs
- * (not applicable, like a failed preparation step).
+ * text takes its text. A reference the application cannot resolve fails the case before the agent runs
+ * ({@see \DDD\Domain\AI\Exceptions\Evals\AgentEvalRecordReferenceNotResolvedException}).
  *
  * The kind and the name are the application's: the module only finds the tokens. A kind is letters, digits, `_`, `-`
  * and `.`; a name is any text without `}` (trimmed).

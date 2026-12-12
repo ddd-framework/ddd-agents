@@ -38,6 +38,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteSchedule;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTasks;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalRecordReferenceNotResolvedException;
 use DDD\Domain\AI\Services\Eval\AgentEvalCasePackagesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalJudgedRunService;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
@@ -591,7 +592,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
      * resolves in the scope ({@see AgentEvalRunnerService::resolveRecordReferencesOfCase()}), on the case run itself: the
      * agent's prompt, the expectation and the harness calls all read the resolved case.
      *
-     * @throws AgentEvalPreconditionNotEstablishedException when a reference does not resolve (the case is not applicable)
+     * @throws AgentEvalRecordReferenceNotResolvedException when a reference does not resolve (the case fails)
      */
     protected function resolveRecordReferencesOfCaseRun(AgentEvalToolsCaseRun $agentEvalToolsCaseRun, AgentEvalScope $agentEvalScope): AgentEvalCase
     {

@@ -194,7 +194,7 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
             // the prompt only: no follow-ups, purpose or channel
             $promptOnlyCase = AgentEvalCase::fromArray($this->buildScopeFieldsOfCase($agentEvalCase) + ['prompt' => $prompt]);
             $agentEvalScope = $agentEvalRunnerService->resolveEvalScopeWithFallbackAccount($promptOnlyCase, $this->fallbackAgentSpaceId, $this->fallbackAccountIdOfRun);
-            // a record the prompt names by reference is resolved in the scope; an unknown record makes the case not applicable
+            // a record the prompt names by reference is resolved in the scope as its account; an unknown record fails the case
             $promptOnlyCase = $agentEvalRunnerService->resolveRecordReferencesOfCase($agentEvalScope, $promptOnlyCase);
             $conversation = $agentEvalRunnerService->run($agentEvalScope, $promptOnlyCase, $agentEvalRunOptions)->getConversation();
         } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {

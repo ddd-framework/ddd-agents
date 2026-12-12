@@ -13,8 +13,8 @@ use DDD\Domain\AI\Services\Eval\AgentEvalRunnerService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 
 /**
- * The runner of a case without a database: the scope is an account of the test, record references stay as written,
- * no residue is torn down, and the state check after the run records the check it was given and answers the failures
+ * The runner of a case without a database: the scope is an account of the test, record references stay as written
+ * (or go through the runner's own resolution when {@see $resolvesRecordReferencesThroughTheRunner} is set), no residue is torn down, and the state check after the run records the check it was given and answers the failures
  * the test scripted.
  */
 class AgentEvalRunnerServiceWithScriptedStateCheckDouble extends AgentEvalRunnerService
@@ -25,6 +25,9 @@ class AgentEvalRunnerServiceWithScriptedStateCheckDouble extends AgentEvalRunner
     /** @var AgentEvalStateAfterRunCheck[] The checks the runner was asked to run, in order */
     public array $evaluatedStateAfterRunChecks = [];
 
+    /** @var bool Whether record references are resolved by the runner itself (through the hooks), else left as written */
+    public bool $resolvesRecordReferencesThroughTheRunner = false;
+
     public function resolveEvalScopeWithFallbackAccount(AgentEvalCase $agentEvalCase, ?int $fallbackAgentSpaceId, ?int $fallbackAccountId): AgentEvalScope
     {
         $ownerAccount = new Account();
@@ -34,6 +37,9 @@ class AgentEvalRunnerServiceWithScriptedStateCheckDouble extends AgentEvalRunner
 
     public function resolveRecordReferencesOfCase(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase): AgentEvalCase
     {
+        if ($this->resolvesRecordReferencesThroughTheRunner) {
+            return parent::resolveRecordReferencesOfCase($agentEvalScope, $agentEvalCase);
+        }
         return $agentEvalCase;
     }
 

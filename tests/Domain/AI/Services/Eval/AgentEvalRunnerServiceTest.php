@@ -22,6 +22,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStateAfterRunCheck;
 use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalRecordReferenceNotResolvedException;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -590,12 +591,42 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
         self::assertSame($caseWithoutReference, (new AgentEvalRunnerService())->resolveRecordReferencesOfCase($this->buildScope(), $caseWithoutReference));
     }
 
-    public function testARecordReferenceTheHostCannotResolveMakesTheCaseNotApplicable(): void
+    public function testARecordReferenceTheHostCannotResolveFailsTheCaseNamingTheReference(): void
     {
-        $this->expectException(AgentEvalPreconditionNotEstablishedException::class);
-        $this->expectExceptionMessage("record reference {{ref:entry:Gone}}: no entry named 'Gone' in this scope");
+        $previousAccount = new Account();
+        $previousAccount->id = 77;
+        AuthService::instance()->setAccount($previousAccount);
 
-        (new AgentEvalRunnerService())->resolveRecordReferencesOfCase($this->buildScope(), AgentEvalCase::fromArray(['prompt' => 'Open {{ref:entry:Gone}}.']));
+        try {
+            (new AgentEvalRunnerService())->resolveRecordReferencesOfCase($this->buildScope(), AgentEvalCase::fromArray(['prompt' => 'Open {{ref:entry:Gone}}.']));
+            self::fail('an unresolved reference must throw');
+        } catch (AgentEvalRecordReferenceNotResolvedException $recordReferenceNotResolved) {
+            self::assertNotInstanceOf(AgentEvalPreconditionNotEstablishedException::class, $recordReferenceNotResolved, 'never a not-applicable case');
+            self::assertSame(
+                "record reference {{ref:entry:Gone}} does not resolve: no entry named 'Gone' in this scope (read as account 5)",
+                $recordReferenceNotResolved->getMessage()
+            );
+        }
+        self::assertSame(77, AuthService::instance()->getAccount()?->id, 'the account authenticated before is authenticated again after the failure');
+    }
+
+    public function testARecordReferenceIsResolvedInTheNameOfTheCasesAccountAndTheAccountBeforeIsBack(): void
+    {
+        $previousAccount = new Account();
+        $previousAccount->id = 77;
+        AuthService::instance()->setAccount($previousAccount);
+        // the record is behind read rights: only the scope's owner (account 5) sees it
+        $this->hooksDouble->rightsScopedRecordReferenceValues = ['5:entry:Private draft' => 93];
+
+        $resolvedCase = (new AgentEvalRunnerService())->resolveRecordReferencesOfCase(
+            $this->buildScope(),
+            AgentEvalCase::fromArray(['prompt' => 'Open {{ref:entry:Private draft}}.', 'expect' => ['argsContain' => ['entryId' => '{{ref:entry:Private draft}}']]])
+        );
+
+        self::assertSame('Open 93.', $resolvedCase->getPrompt());
+        self::assertSame(['entryId' => 93], $resolvedCase->getExpect()['argsContain']);
+        self::assertSame([5], $this->hooksDouble->authenticatedAccountIdsDuringRecordReferenceResolution, 'resolved as the case\'s account');
+        self::assertSame(77, AuthService::instance()->getAccount()?->id, 'the account authenticated before is authenticated again');
     }
 
     public function testTheStateCheckInsideARestoreBracketReadsBeforeTheRevertWriteWithTheHarnessPackages(): void
