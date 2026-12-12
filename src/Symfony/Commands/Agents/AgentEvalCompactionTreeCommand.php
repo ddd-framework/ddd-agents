@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Evals\AgentEvalCompactionTreeRunResult;
+use DDD\Domain\AI\Entities\Evals\AgentEvalJudgeVerdict;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
@@ -38,6 +39,7 @@ use Throwable;
  *   php bin/console app:agent:eval-compaction-tree --case-file=<case.json> --agentSpaceId=<id> --ignore-budget
  *   php bin/console app:agent:eval-compaction-tree --case-file=<case.json> --max-turns=16 --fan-in=2 --json
  *
+ * The verdict line names PASS, FAIL or J/NA (the judge was unavailable: the case is not judged, never a FAIL).
  * Exit code: success only when the verdict is PASS and — with `--persist` — the stored build validates.
  */
 #[AsCommand(
@@ -314,8 +316,8 @@ class AgentEvalCompactionTreeCommand extends AgentEvalConsoleCommand
     }
 
     /**
-     * The text output: the tree after every turn, the final tree, the verdict line and the verdict (green when it is
-     * a PASS).
+     * The text output: the tree after every turn, the final tree, the verdict line with its label
+     * ({@see buildVerdictLabel()}) and the verdict (green when it is a PASS, yellow when the judge was unavailable).
      *
      * @param OutputInterface $output
      * @param AgentEvalCompactionTreeRunResult $agentEvalCompactionTreeRunResult
@@ -324,14 +326,41 @@ class AgentEvalCompactionTreeCommand extends AgentEvalConsoleCommand
     protected function printTreeText(OutputInterface $output, AgentEvalCompactionTreeRunResult $agentEvalCompactionTreeRunResult): void
     {
         $agentEvalJudgeVerdict = $agentEvalCompactionTreeRunResult->getAgentEvalJudgeVerdict();
-        $passed = $agentEvalJudgeVerdict->isPass();
+        $verdictStyle = match (true) {
+            $agentEvalJudgeVerdict->isPass() => 'info',
+            $agentEvalJudgeVerdict->isJudgeUnavailable() => 'comment',
+            default => 'error',
+        };
         foreach ($agentEvalCompactionTreeRunResult->getTreeSnapshots() as $turn => $treeSnapshot) {
             $output->writeln("\n<fg=gray>{$this->buildTurnSnapshotHeading((int)$turn)}</>");
             $output->writeln($treeSnapshot);
         }
         $output->writeln("\n<comment>{$this->getFinalTreeHeading()}</comment>\n" . $agentEvalCompactionTreeRunResult->getFinalTree());
-        $output->writeln(sprintf("\n<comment>VERDICT</comment> (%d turns, stop=%s)", $agentEvalCompactionTreeRunResult->getTurns(), $agentEvalCompactionTreeRunResult->getStopReason()));
-        $output->writeln(($passed ? '<info>' : '<error>') . (string)json_encode($agentEvalJudgeVerdict->toArray(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ($passed ? '</info>' : '</error>'));
+        $output->writeln(sprintf(
+            "\n<comment>VERDICT</comment> <%s>%s</%s> (%d turns, stop=%s)",
+            $verdictStyle,
+            $this->buildVerdictLabel($agentEvalJudgeVerdict),
+            $verdictStyle,
+            $agentEvalCompactionTreeRunResult->getTurns(),
+            $agentEvalCompactionTreeRunResult->getStopReason()
+        ));
+        $output->writeln("<{$verdictStyle}>" . (string)json_encode($agentEvalJudgeVerdict->toArray(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "</{$verdictStyle}>");
+    }
+
+    /**
+     * The label of the verdict line: `PASS`, `J/NA` when the judge was unavailable (the case is not judged — the
+     * label of the suite and the tools evaluation), else `FAIL`.
+     *
+     * @param AgentEvalJudgeVerdict $agentEvalJudgeVerdict
+     * @return string
+     */
+    protected function buildVerdictLabel(AgentEvalJudgeVerdict $agentEvalJudgeVerdict): string
+    {
+        return match (true) {
+            $agentEvalJudgeVerdict->isPass() => 'PASS',
+            $agentEvalJudgeVerdict->isJudgeUnavailable() => 'J/NA',
+            default => 'FAIL',
+        };
     }
 
     /**

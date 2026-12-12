@@ -864,13 +864,15 @@ rates the tree from the per-turn snapshots.
 
 - **Writes:** the conversation with `--persist`; nothing stored otherwise.
 - **Envelope:** agent turns `ENVELOPE.AI.CONVERSATION.TURN`; driver and judge `ENVELOPE.AI.AGENT.EVALUATION`.
-- **Exit codes:** `0` only when the verdict is PASS and, with `--persist`, the stored build validates; `1` otherwise
-  (a failed driver call: `eval failed: driver call failed: <model>: <reason>`); `2` without a readable case file or a
-  space, or for an unknown `--judge-model` / `--driver-model`.
+- **Verdict line:** `VERDICT PASS|FAIL|J/NA (<turns> turns, stop=<reason>)`, then the verdict as JSON; J/NA is the
+  verdict `JUDGE_UNAVAILABLE` (the judge answered without text twice: the tree is not judged, never a FAIL).
+- **Exit codes:** `0` only when the verdict is PASS and, with `--persist`, the stored build validates; `1` otherwise,
+  J/NA included (a failed driver call: `eval failed: driver call failed: <model>: <reason>`); `2` without a readable
+  case file or a space, or for an unknown `--judge-model` / `--driver-model`.
 - **Budget:** `--ignore-budget`.
 - **Override points:** `getDefaultCaseFile()`, `getDefaultCompactionParamsTemplate()`,
   `buildCompactionTreeParameters()`, `resolveTreeEvalScope()`, `buildJudgedRunOptions()`, `buildTurnSnapshotHeading()`,
-  `getFinalTreeHeading()`. An application's own case-file keys are read through
+  `getFinalTreeHeading()`, `buildVerdictLabel()`. An application's own case-file keys are read through
   `AgentEvalCompactionTreeCaseFile::getInteger()` / `getScalarText()` (the raw `getValue()` is protected).
 
 ### `app:agent:eval-analyze` — `AgentEvalAnalyzeCommand`

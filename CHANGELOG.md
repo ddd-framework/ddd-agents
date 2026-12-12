@@ -35,6 +35,10 @@
   (`AgentEvalRunSummary::$judgeUnavailable`), neither a failed case nor an error. A missed deterministic gate or budget
   still fails the case. Host step: none; a host that reads stored rows treats `judgeUnavailable` like any not-applicable
   reason.
+- fix(eval): `app:agent:eval-compaction-tree` names its verdict on the verdict line, `VERDICT PASS|FAIL|J/NA (…)`,
+  and shows the verdict `JUDGE_UNAVAILABLE` as J/NA in yellow, no longer in the red of a FAIL
+  (`AgentEvalCompactionTreeCommand::buildVerdictLabel()`). The exit code is unchanged (`1`: not judged is no PASS).
+  Host step: none; a script that reads the old line `VERDICT (n turns, …)` reads the label after `VERDICT`.
 
 ## 2.2.0
 

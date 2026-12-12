@@ -146,7 +146,7 @@ class AgentEvalCompactionTreeCommandTest extends UnitTestCase
         self::assertNull($this->judgedRunServiceDouble->receivedRunOptions?->aiModelName, 'the agent runs on the conversation default');
         self::assertNotNull($this->judgedRunServiceDouble->receivedRunOptions?->progressReporter);
         self::assertStringContainsString('Compaction-tree judge eval — leaf=3 keep=3 K=4 retain=1 trigger=200 turns=5 depth=log_4', $display);
-        self::assertStringContainsString("\n── after turn 1 ──\ntree after one\n\n── after turn 2 ──\ntree after two\n\nFINAL TREE\nthe final tree\n\nVERDICT (2 turns, stop=DONE)\n{\"verdict\":\"PASS\",\"reasons\":\"grew\"}\n", $display);
+        self::assertStringContainsString("\n── after turn 1 ──\ntree after one\n\n── after turn 2 ──\ntree after two\n\nFINAL TREE\nthe final tree\n\nVERDICT PASS (2 turns, stop=DONE)\n{\"verdict\":\"PASS\",\"reasons\":\"grew\"}\n", $display);
     }
 
     public function testTheJsonDocumentCarriesTheVerdictAndTheTreesAndAFailedVerdictFails(): void
@@ -168,6 +168,28 @@ class AgentEvalCompactionTreeCommandTest extends UnitTestCase
         self::assertSame(['verdict' => 'FAIL', 'reasons' => 'grew'], $jsonDocument['verdict']);
         self::assertSame(['1' => 'tree after one', '2' => 'tree after two'], $jsonDocument['treeSnapshots']);
         self::assertStringContainsString('segmentMessages=3 (one level-0 leaf per 3 messages)', $this->judgedRunServiceDouble->receivedSimCase?->getCompactionParamsText(), 'the default template');
+    }
+
+    public function testAVerdictWithoutAJudgeIsShownAsNotJudgedNeverAsAFail(): void
+    {
+        $this->judgedRunServiceDouble->scriptedRunResult = AgentEvalCompactionTreeRunResult::forTreeRun(
+            AgentEvalJudgeVerdict::forEmptyJudgeAnswer('the judge answered without text twice'),
+            'DONE',
+            2,
+            [1 => 'tree after one', 2 => 'tree after two'],
+            'the final tree',
+            AIConversation::newInstance()
+        );
+        $commandTester = new CommandTester($this->buildProbeCommand());
+
+        $exitCode = $commandTester->execute([
+            '--case-file' => $this->writeCaseFile(['goal' => 'Explore.', 'openingPrompt' => 'Hello.', 'agentSpaceId' => 3]),
+        ]);
+        $display = $commandTester->getDisplay();
+
+        self::assertStringContainsString("\nVERDICT J/NA (2 turns, stop=DONE)\n", $display);
+        self::assertStringNotContainsString('FAIL', $display, 'a case the judge could not rate is no failed case');
+        self::assertSame(1, $exitCode, 'not judged is no PASS: the command does not succeed');
     }
 
     public function testTheCaseFilesSpaceWinsOverTheSpaceOfTheScopeOptions(): void
