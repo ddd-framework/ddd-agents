@@ -1,0 +1,417 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Presentation\Mcp\Client\Agents;
+
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
+use DDD\Domain\AI\Entities\Files\AgentStoredFile;
+use DDD\Domain\AI\Entities\Files\Images\AgentGeneratedImageFiles;
+use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationRequest;
+use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
+use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
+use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
+use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolOwnerFacingSubject;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
+use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationService;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageBackgroundRemovalRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageEditRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageEnhanceRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageModelsListRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImagesGenerateRequestDto;
+use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
+use Throwable;
+
+/**
+ * The agent's image tools (skill `Agent.ImageGeneration`): new images from a prompt, optionally with reference
+ * pictures (`generateImages`), changes of existing pictures with an optional mask (`editImage`), an improved and
+ * enlarged copy (`enhanceImage`), the subject cut out on a transparent background (`removeBackground`), and the models
+ * offered with what each can do (`listImageModels`). The providers and models are ddd-ai's
+ * (`AIImageGenerationService`): only configured providers are offered.
+ *
+ * Every result is a NEW file in the visible folder `AI.agentImageGeneration.folderName` of the conversation's own
+ * drive (permanent, malware-scanned, AI-marked, the prompt, model and sources in its description); an original is
+ * never overwritten. The result names each file by its reference (`drive/<id>`), so `viewImages`, `showImages`,
+ * `copyFiles` and the host's tools that take a drive file work with it at once, and the tool shows the released
+ * pictures to the owner as a gallery.
+ *
+ * Why four writing tools and not one with a mode: each is one intent the model meets in the owner's words ("make",
+ * "change", "make it sharper / bigger", "cut it out"), and each has its own honest promise (an enhancement and a
+ * background removal by a model without an upscaler or a segmentation model REDRAW the picture; the tool says so).
+ *
+ * Time: a call runs in the turn (up to 200 s): it writes the gallery into the chat, which a background job may not
+ * (OpenAI's guide: complex prompts up to two minutes; measured 7–25 s for one image). Not parallel-safe (a widget).
+ */
+#[MCPRequiresAccountRights(AgentAccountRights::USE_IMAGE_GENERATION)]
+class AgentImageGenerationMCPPackage extends MCPPackage
+{
+    public static ?string $name = 'agent.imageGeneration';
+
+    public static ?string $description = 'Generate images with AI (also from reference pictures), edit, enhance or cut out existing pictures; every result is a new file in the drive.';
+
+    /** @var int The time limit of an image call in the turn */
+    public const int TOOL_TIMEOUT_SECONDS = 200;
+
+    /** @var string The reason of the time limit */
+    public const string TOOL_TIMEOUT_REASON = 'one image provider call (up to 180 s for a complex prompt) plus the drive write and its scan wait';
+
+    /** @var string The quality of an enhancement and a cut-out without a named one */
+    public const string DEFAULT_QUALITY_OF_FAITHFUL_OPERATIONS = 'high';
+
+    /** @var string The platform note after written results */
+    public const string RESULT_NOTE = 'The released pictures are already shown to the owner as a gallery: say in one short line what was made, never paste references or file paths. '
+        . 'To look at a result yourself use viewImages; to use one elsewhere (a presentation, a record, a post) pass its drive reference to that tool.';
+
+    /** @var string The platform note of a redrawn result */
+    public const string RERENDER_NOTE = 'The model REDREW the picture (no pixel-faithful upscaler or cut-out model here): faces, text, logos and small details may have changed. '
+        . 'Look at the result with viewImages before you call it faithful, and tell the owner when something changed.';
+
+    /** Offered only while a provider is configured, a file store keeps the results and the feature is on */
+    public static function isAvailable(): bool
+    {
+        try {
+            /** @var AgentImageGenerationService $agentImageGenerationService */
+            $agentImageGenerationService = DDDService::instance()->getService(AgentImageGenerationService::class);
+            return $agentImageGenerationService->isAvailable();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Generates NEW images from a prompt (1–4 variants per call) and saves each as a new file in the drive's AI images
+     * folder; the released ones are shown to the owner as a gallery. With `references` (pictures of the drive, the
+     * media library or the chat) the image follows their look, product, person or logo. Write the prompt in full:
+     * subject, setting, style, light, composition, text in quotes. Costs money per image: make variants only when the
+     * owner wants a choice.
+     *
+     * @example {"prompt": "A cyclist in a yellow rain jacket riding along a wet city street at dusk, reflections of shop lights, cinematic photo, low angle", "size": "landscape"}
+     * @example {"prompt": "A flat, friendly bicycle icon in turquoise (#06D6E3), thick rounded lines, no text", "transparentBackground": true, "count": 3}
+     * @example {"prompt": "The product from the reference on a wooden table in morning light, same colours and logo", "references": ["drive/812"]}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
+    #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolOwnerFacingSubject('AI image')]
+    #[MCPToolSummary('Generate new images from a prompt (1–4, optionally guided by reference pictures); each is saved as a new drive file and shown to the owner.')]
+    public function generateImages(
+        AgentImagesGenerateRequestDto $requestDto,
+        AgentImageGenerationService $agentImageGenerationService,
+        AIConversationMessagesService $aIConversationMessagesService,
+        AgentToolCallProvenance $callProvenance
+    ): MCPToolResponse {
+        $aiImageGenerationRequest = $this->buildRequest(
+            AIImageOperation::GENERATE,
+            $requestDto->prompt,
+            $requestDto->count,
+            $requestDto->size,
+            $requestDto->quality,
+            (bool)($requestDto->transparentBackground ?? false),
+            $requestDto->outputFormat,
+            $requestDto->model
+        );
+        $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall(
+            $aiImageGenerationRequest,
+            $this->findNonEmptyArguments($requestDto->references),
+            null,
+            $requestDto->fileName,
+            $callProvenance
+        );
+        return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
+    }
+
+    /**
+     * Changes existing pictures by instructions and saves the result as a NEW file (the original stays unchanged):
+     * replace the background, remove or add objects, change colours or text, combine several pictures (the FIRST
+     * picture is the one changed, the others are put into it or guide it). A `mask` (a PNG of the first picture's size,
+     * transparent where it may change) limits the change to a region. Say what stays and what changes.
+     *
+     * @example {"images": ["drive/812"], "instructions": "Replace the grey sky with a clear blue evening sky; keep the cyclist, the bike and the street exactly as they are"}
+     * @example {"images": ["drive/812", "media/901"], "instructions": "Put the logo from the second picture on the jersey of the cyclist, small, on the chest"}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
+    #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolOwnerFacingSubject('AI image')]
+    #[MCPToolSummary('Change existing pictures by instructions (background, objects, colours, text, combine; optional mask); the result is a new drive file, the original stays.')]
+    public function editImage(
+        AgentImageEditRequestDto $requestDto,
+        AgentImageGenerationService $agentImageGenerationService,
+        AIConversationMessagesService $aIConversationMessagesService,
+        AgentToolCallProvenance $callProvenance
+    ): MCPToolResponse {
+        $imageArguments = $this->findNonEmptyArguments($requestDto->images);
+        if ($imageArguments === []) {
+            throw new BadRequestException('editImage needs `images`: the picture to change first (drive/<id>, media/<id> or a drive path). Nothing was generated.');
+        }
+        $aiImageGenerationRequest = $this->buildRequest(
+            AIImageOperation::EDIT,
+            $requestDto->instructions,
+            $requestDto->count,
+            $requestDto->size,
+            $requestDto->quality,
+            (bool)($requestDto->transparentBackground ?? false),
+            $requestDto->outputFormat,
+            $requestDto->model
+        );
+        $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall($aiImageGenerationRequest, $imageArguments, $requestDto->mask, $requestDto->fileName, $callProvenance);
+        return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
+    }
+
+    /**
+     * Improves ONE picture and saves a larger, cleaner copy as a new file (the original stays): sharper, better light,
+     * less noise, more detail, larger (default 2048 pixels on the long edge). Where the model has no real upscaler it
+     * REDRAWS the picture at the larger size, keeping the content: faces, text and logos may change slightly, so look at
+     * the result before calling it faithful.
+     *
+     * @example {"image": "drive/812"}
+     * @example {"image": "media/901", "instructions": "brighter and warmer light", "longEdgePixels": 3072}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
+    #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolOwnerFacingSubject('AI image')]
+    #[MCPToolSummary('Improve one picture (sharper, better light, cleaner, larger); a redraw where no upscaler exists; the result is a new drive file, the original stays.')]
+    public function enhanceImage(
+        AgentImageEnhanceRequestDto $requestDto,
+        AgentImageGenerationService $agentImageGenerationService,
+        AIConversationMessagesService $aIConversationMessagesService,
+        AgentToolCallProvenance $callProvenance
+    ): MCPToolResponse {
+        $aiImageGenerationRequest = $this->buildRequest(
+            AIImageOperation::ENHANCE,
+            (string)($requestDto->instructions ?? ''),
+            1,
+            null,
+            $requestDto->quality ?? self::DEFAULT_QUALITY_OF_FAITHFUL_OPERATIONS,
+            false,
+            $requestDto->outputFormat,
+            $requestDto->model
+        );
+        $aiImageGenerationRequest->targetLongEdgePixels = $requestDto->longEdgePixels !== null && $requestDto->longEdgePixels > 0 ? $requestDto->longEdgePixels : null;
+        $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall($aiImageGenerationRequest, [trim($requestDto->image)], null, $requestDto->fileName, $callProvenance);
+        return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
+    }
+
+    /**
+     * Cuts out the subject of ONE picture onto a transparent background and saves it as a new PNG (the original
+     * stays), e.g. a product, a person or a logo for a slide or a sticker. With an exact cut-out model the subject's
+     * pixels stay unchanged; with a generative model (OpenAI today) the subject is REDRAWN and details, text or logos
+     * may change slightly: look at the result before calling it faithful. `listImageModels` says which kind each model is.
+     *
+     * @example {"image": "drive/812"}
+     * @example {"image": "media/901", "subject": "the red bike in front, without the rider"}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
+    #[MCPToolExecutionTimeout(self::TOOL_TIMEOUT_SECONDS, self::TOOL_TIMEOUT_REASON)]
+    #[MCPToolOwnerFacingSubject('AI image')]
+    #[MCPToolSummary('Cut out the subject of one picture onto a transparent background (new PNG in the drive; redrawn by a generative model, exact with a cut-out model).')]
+    public function removeBackground(
+        AgentImageBackgroundRemovalRequestDto $requestDto,
+        AgentImageGenerationService $agentImageGenerationService,
+        AIConversationMessagesService $aIConversationMessagesService,
+        AgentToolCallProvenance $callProvenance
+    ): MCPToolResponse {
+        $aiImageGenerationRequest = $this->buildRequest(
+            AIImageOperation::REMOVE_BACKGROUND,
+            (string)($requestDto->subject ?? ''),
+            1,
+            null,
+            $requestDto->quality ?? self::DEFAULT_QUALITY_OF_FAITHFUL_OPERATIONS,
+            true,
+            $requestDto->outputFormat,
+            $requestDto->model
+        );
+        $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall($aiImageGenerationRequest, [trim($requestDto->image)], null, $requestDto->fileName, $callProvenance);
+        return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
+    }
+
+    /**
+     * The image models offered here, the default first: what each is best at, what it can do (text-to-image, edit,
+     * references, mask, transparent background, background removal exact or redrawn, enhancement by upscale or redraw),
+     * its sizes, qualities and an estimated price per image. The only source of model names.
+     *
+     * @example {}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::READ)]
+    #[MCPToolParallelSafe('reads the configuration and the model catalog only')]
+    #[MCPToolReturnsTrustedContent('the platform\'s model catalog and configuration; no foreign text')]
+    #[MCPToolSummary('The image models offered here with what each can do and costs; the only source of model names.')]
+    public function listImageModels(AgentImageModelsListRequestDto $requestDto, AIImageGenerationService $aiImageGenerationService): MCPToolResponse
+    {
+        $aiImageModelOffers = $aiImageGenerationService->findModelOffers();
+        if ($aiImageModelOffers->count() === 0) {
+            return MCPToolResponse::success('No image model is offered here (no image provider is configured).');
+        }
+        $lines = ['Image models offered here (the first is the default; leave `model` out to use it):'];
+        foreach ($aiImageModelOffers->getElements() as $aiImageModelOffer) {
+            $capabilities = $aiImageModelOffer->getCapabilities();
+            $mediumPrice = $aiImageModelOffer->getImageModelSetting()?->findEstimatedCostsPerImageInUSD($capabilities->defaultQuality);
+            $lines[] = sprintf(
+                '- %s (%s, provider %s)%s: %s. Can: %s. Sizes: %s%s. Qualities: %s (default %s). Up to %d images per call.%s',
+                $aiImageModelOffer->aiModel->name,
+                $aiImageModelOffer->aiModel->externalId,
+                $aiImageModelOffer->providerName,
+                $aiImageModelOffer->isDefault ? ' [default]' : '',
+                $capabilities->advice ?? ($aiImageModelOffer->aiModel->description ?? 'no advice'),
+                implode(', ', $capabilities->describeCapabilities()),
+                implode(', ', $capabilities->presetSizes->describe()),
+                $capabilities->takesFreeSizes() ? sprintf(', or WIDTHxHEIGHT (multiples of %d, up to %d px per edge, aspect up to %s:1)', $capabilities->sizeMultipleOf, $capabilities->maxEdgePixels, rtrim(rtrim(number_format($capabilities->maxAspectRatio, 1, '.', ''), '0'), '.')) : '',
+                $capabilities->qualities !== [] ? implode(', ', $capabilities->qualities) : 'one',
+                $capabilities->defaultQuality ?? 'the provider\'s',
+                $capabilities->maxImagesPerCall,
+                $mediumPrice !== null ? sprintf(' About $%s per image at 1024×1024 (default quality).', number_format($mediumPrice, 3, '.', '')) : ''
+            );
+        }
+        return MCPToolResponse::success(implode("\n", $lines));
+    }
+
+    /**
+     * The request of a tool call
+     *
+     * @throws BadRequestException a count below 1
+     */
+    protected function buildRequest(
+        string $operation,
+        string $prompt,
+        ?int $count,
+        ?string $size,
+        ?string $quality,
+        bool $transparentBackground,
+        ?string $outputFormat,
+        ?string $modelName
+    ): AIImageGenerationRequest {
+        if ($count !== null && $count < 1) {
+            throw new BadRequestException('`count` is at least 1. Nothing was generated.');
+        }
+        $aiImageGenerationRequest = new AIImageGenerationRequest();
+        $aiImageGenerationRequest->operation = $operation;
+        $aiImageGenerationRequest->prompt = $prompt;
+        $aiImageGenerationRequest->numberOfImages = $count ?? 1;
+        $aiImageGenerationRequest->size = $size !== null && trim($size) !== '' ? trim($size) : null;
+        $aiImageGenerationRequest->quality = $quality !== null && trim($quality) !== '' ? strtolower(trim($quality)) : null;
+        $aiImageGenerationRequest->transparentBackground = $transparentBackground;
+        $aiImageGenerationRequest->outputFormat = $outputFormat !== null && trim($outputFormat) !== '' ? strtolower(trim($outputFormat)) : null;
+        $aiImageGenerationRequest->modelName = $modelName !== null && trim($modelName) !== '' ? trim($modelName) : null;
+        return $aiImageGenerationRequest;
+    }
+
+    /**
+     * The tool's answer: one line per file (reference, path, size, state), the model, size, quality and cost, the
+     * sources; the released files shown to the owner as a gallery
+     *
+     * @throws BadRequestException no file was written
+     */
+    protected function buildResponse(AgentGeneratedImageFiles $agentGeneratedImageFiles, AIConversationMessagesService $aIConversationMessagesService, AgentToolCallProvenance $callProvenance): MCPToolResponse
+    {
+        $operationText = match ($agentGeneratedImageFiles->operation) {
+            AIImageOperation::EDIT => 'Edited',
+            AIImageOperation::ENHANCE => $agentGeneratedImageFiles->isRerender ? 'Enhanced (redrawn at the larger size)' : 'Enhanced (upscaled)',
+            AIImageOperation::REMOVE_BACKGROUND => $agentGeneratedImageFiles->isRerender ? 'Cut out (subject redrawn on a transparent background)' : 'Cut out (exact, subject unchanged)',
+            default => 'Generated',
+        };
+        $lines = [sprintf(
+            '%s %d image%s with %s (%s) · %s · quality %s · cost %s.',
+            $operationText,
+            $agentGeneratedImageFiles->storedFiles->count(),
+            $agentGeneratedImageFiles->storedFiles->count() === 1 ? '' : 's',
+            $agentGeneratedImageFiles->modelExternalId,
+            $agentGeneratedImageFiles->providerName,
+            $agentGeneratedImageFiles->size,
+            $agentGeneratedImageFiles->quality ?? 'default',
+            $agentGeneratedImageFiles->costInUSD !== null
+                ? '$' . number_format($agentGeneratedImageFiles->costInUSD, 3, '.', '') . ($agentGeneratedImageFiles->isCostEstimated ? ' (estimate)' : '')
+                : 'unknown'
+        )];
+        if ($agentGeneratedImageFiles->sourceReferences !== []) {
+            $lines[] = 'From: ' . implode(', ', $agentGeneratedImageFiles->sourceReferences)
+                . ($agentGeneratedImageFiles->maskReference !== null ? ' (mask ' . $agentGeneratedImageFiles->maskReference . ')' : '')
+                . '. The originals are unchanged.';
+        }
+        $lines[] = 'Saved as new files in ' . $agentGeneratedImageFiles->folderName . '/ of the drive (kept until someone deletes them):';
+        $imageGalleryWidget = new ImageGalleryConversationWidget();
+        $notWrittenCount = 0;
+        foreach ($agentGeneratedImageFiles->storedFiles->getElements() as $agentStoredFile) {
+            $lines[] = '- ' . $this->describeStoredFile($agentStoredFile);
+            if (!$agentStoredFile->isWritten()) {
+                $notWrittenCount++;
+                continue;
+            }
+            if ($agentStoredFile->state === AgentStoredFile::STATE_STORED && $agentStoredFile->reference !== null) {
+                $imageGalleryWidget->addFile($agentStoredFile->reference, basename((string)$agentStoredFile->path));
+            }
+        }
+        if ($notWrittenCount === $agentGeneratedImageFiles->storedFiles->count()) {
+            // a failure: its text is not screened, the reasons stay in it
+            throw new BadRequestException('The images were generated but none could be saved: ' . implode(' ', array_slice($lines, 1)));
+        }
+        $platformNotes = [];
+        if (count($imageGalleryWidget->files) > 0) {
+            $imageGalleryWidget->title = mb_substr($operationText . ' · ' . $agentGeneratedImageFiles->modelExternalId, 0, 160);
+            $imageGalleryWidget->layout = ImageGalleryConversationWidget::LAYOUT_LARGE;
+            $imageGalleryWidget->widgetSelfHydrationKey = $callProvenance->agentSpace?->getWidgetSelfHydrationKey();
+            $conversationWidgetDelivery = $aIConversationMessagesService->appendWidget($callProvenance, $imageGalleryWidget);
+            $dictationNote = $imageGalleryWidget->buildDictationNote($conversationWidgetDelivery, 'Describe the new pictures in one short sentence each.');
+            if ($dictationNote !== null) {
+                $platformNotes[] = $dictationNote;
+            } else {
+                $lines[] = 'Shown to the owner as a picture gallery in the chat.';
+                $platformNotes[] = static::RESULT_NOTE;
+            }
+        } else {
+            $platformNotes[] = 'No picture is released yet (malware scan): show them later with showImages and their references.';
+        }
+        if ($agentGeneratedImageFiles->isRerender) {
+            $platformNotes[] = static::RERENDER_NOTE;
+        }
+        $mcpToolResponse = MCPToolResponse::success(implode("\n", $lines));
+        $mcpToolResponse->setPlatformNoteForModel(implode("\n", $platformNotes));
+        return $mcpToolResponse;
+    }
+
+    /** One line of a file: reference, path, state */
+    protected function describeStoredFile(AgentStoredFile $agentStoredFile): string
+    {
+        return match ($agentStoredFile->state) {
+            AgentStoredFile::STATE_STORED => sprintf('%s "%s" · %s', (string)$agentStoredFile->reference, (string)$agentStoredFile->path, $this->formatSize($agentStoredFile->sizeBytes)),
+            AgentStoredFile::STATE_SCAN_PENDING => sprintf('%s "%s" · in the malware scan, readable in a moment', (string)$agentStoredFile->reference, (string)$agentStoredFile->path),
+            AgentStoredFile::STATE_QUARANTINED => sprintf('NOT readable ("%s"): %s', (string)$agentStoredFile->path, (string)$agentStoredFile->reason),
+            default => 'NOT saved: ' . (string)$agentStoredFile->reason,
+        };
+    }
+
+    protected function formatSize(?int $sizeBytes): string
+    {
+        return $sizeBytes !== null ? number_format($sizeBytes / 1024, 0, '.', '') . ' KB' : 'size unknown';
+    }
+
+    /**
+     * The non-empty strings of a list argument
+     *
+     * @param mixed[] $arguments
+     * @return string[]
+     */
+    protected function findNonEmptyArguments(array $arguments): array
+    {
+        $nonEmptyArguments = [];
+        foreach ($arguments as $argument) {
+            if (is_string($argument) && trim($argument) !== '') {
+                $nonEmptyArguments[] = trim($argument);
+            }
+        }
+        return $nonEmptyArguments;
+    }
+}

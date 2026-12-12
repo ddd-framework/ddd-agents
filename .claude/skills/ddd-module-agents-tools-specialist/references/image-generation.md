@@ -1,0 +1,119 @@
+# AI images: the image tools and the file sink
+
+**Reader:** host developer and package maintainer
+
+Contents
+- The tools
+- The call
+- Settings
+- The file sink port
+- Storage facts and the installation check
+- Host steps
+- Not yet supported
+
+The skill `Agent.ImageGeneration` (`AISkill::AGENT_IMAGE_GENERATION`) binds `AgentImageGenerationMCPPackage`
+(package id `agent.imageGeneration`, right `AgentAccountRights::USE_IMAGE_GENERATION` = `useImageGeneration`, one of
+the `EVERYDAY_RIGHTS`). The providers, models, capability checks, gates and costs are ddd-ai's `AIImageGenerationService`
+(`AI.imageGeneration`; skill `ddd-module-ai-specialist` › image generation). Every result is a NEW file in the own drive
+of the conversation's agent space, kept through the `AgentFileSink` port; an original is never overwritten.
+
+## The tools
+
+| Tool | Does | Defaults |
+|---|---|---|
+| `generateImages` | new images from a prompt, 1–4 (`count`), optional `references` (pictures that guide look, product, person, logo) | the model's default size and quality |
+| `editImage` | changes `images` by `instructions`; the FIRST picture is changed, further ones are put in or guide; optional `mask` (a PNG of the first picture's size, transparent = may change) | size: the first picture's aspect ratio |
+| `enhanceImage` | a larger, cleaner copy of one `image` (`longEdgePixels`, default 2048) | quality `high`; a REDRAW where the model has no upscaler |
+| `removeBackground` | the subject of one `image` on a transparent background (new PNG; `subject` picks one of several) | quality `high`; a REDRAW on a generative model, exact with a segmentation adapter |
+| `listImageModels` | the offered models with what each can do, sizes, qualities, an estimated price; the only source of model names | READ, parallel-safe |
+
+The four writing tools: `MCPToolEffect::WRITE` with `identicalRepeatDoesNewWork` (each call costs and makes new
+files), `MCPToolExecutionTimeout` of `AgentImageGenerationMCPPackage::TOOL_TIMEOUT_SECONDS` (200 s: one provider call
+plus the drive write and its scan wait), in the turn (they write an `ImageGallery` widget, which a background job may
+not), not parallel-safe. Why four tools and not one with a mode: each matches one intent in the owner's words and keeps
+its own honest promise (the redraw note `RERENDER_NOTE` after an enhancement or cut-out by redraw).
+
+`AgentImageGenerationMCPPackage::isAvailable()`: offered only while `AgentImageGenerationService::isAvailable()` — the
+setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`), and a configured provider in ddd-ai.
+
+## The call
+
+`AgentImageGenerationService::runImageCall()`, in this order:
+
+1. `buildSinkContext()`: the agent space of the call (`AgentToolCallProvenance::$agentSpaceId`), or an eval case's
+   workspace (`workspaceKey`, its scratch drive). Without either, `NO_AGENT_SPACE_REFUSAL` is thrown BEFORE anything is
+   read or paid; without a sink likewise. There is no fallback store.
+2. Inputs (`readInputPicture()`): a file source reference (`drive/<id>`, `media/<id>`, a chat attachment) as given, or
+   a path of a mounted drive resolved to its `drive/<id>` (`findFileReferenceOfArgument()`); a file of a connected
+   drive (`external/<id>`) is refused with the hint to `copyFiles` it into the own drive first. Each picture is read
+   through `AgentFilePicturesService::renderPictureForImageModel()`: the caller's rights on the source, the flow rule
+   with the target MODEL, raster only (SVG refused), the byte and pixel caps, rendered by Core's pinned decoder (first
+   frame, upright, no metadata) with its long edge at most `inputMaxEdgePixels` (≤ 2048). A mask must be a PNG of the
+   first picture's size.
+3. ddd-ai's `AIImageGenerationService::runImageCall()`: capability check, gates and image budget, the provider call,
+   the cost booked under `AI.ImageGeneration` and billed to the signed-in account. A provider refusal becomes a
+   `BadRequestException` with the provider's short reason. The safety identifier sent to the provider is the
+   operator's account id hashed with the platform's secret salt (`Encrypt::hashWithSalt()`); none without the salt.
+4. Each image becomes an `AgentFileToStore` in the folder `AgentImageGenerationSettings::$folderName`: name
+   `<date> <hint or prompt start> <operation word> <n>.<ext>` (`buildFileName()`), tags `ai-image` plus
+   `ai-generated` / `ai-edited` (`TAG_AI_IMAGE`, `TAG_AI_GENERATED`, `TAG_AI_EDITED`), a description naming operation,
+   model, size, prompt, sources and conversation, the AI mark: Core's IPTC digital source type XMP only when the bytes
+   carry neither C2PA nor XMP (OpenAI's PNGs carry C2PA, kept intact), `isContentUntrusted` false (the platform's own
+   model call made it). The sink answers per file; the tool's result lists `drive/<id>` per file
+   (`AgentGeneratedImageFiles`, its `storedFiles` an `AgentStoredFiles` of `AgentStoredFile`) and shows the released
+   ones as a gallery. A call whose files were all refused fails with the reasons.
+
+## Settings
+
+`AI.agentImageGeneration`, read per key. `AgentImageGenerationSettings::fromConfig()`: `enabled` (true), `folderName` (default `AI images`, the
+`DEFAULT_FOLDER_NAME`; one name for every language — a host sets its own in its `config/app/AI/agentImageGeneration.php`),
+`scanWaitSeconds` (30, at most 60: how long a write waits for the drive's malware scan), `inputMaxEdgePixels` (2048,
+256–2048).
+
+## The file sink port
+
+`AgentFileSink` (tag `AgentFileSink::TAG` = `ai.agent_file_sink`): `storeFile(AgentFileToStore, AgentFileSinkContext):
+AgentStoredFile`. `AgentFileSinksService` hands out the first tagged sink (`findFileSink()`, `hasFileSink()`,
+`storeFile()`: a refused answer when none is installed). ddd-clouddrive ships `CloudDriveAgentFileSinkService`; a host
+with its own store implements the interface (autoconfigured by the tag).
+
+- `AgentFileToStore` (raw bytes, never serialized): `bytes`, `contentType` (read from the bytes), `folderPath`,
+  `fileName` (the sink makes it free and safe), `comment`, `description`, `tags`, `aiImageKind`, `isContentUntrusted`,
+  `scanWaitSeconds`.
+- `AgentFileSinkContext`: `agentSpaceId` or `workspaceKey`, `accountId` (the operator written as), `conversationId`,
+  `toolName`.
+- `AgentStoredFile`: `state` (`STATE_STORED`, `STATE_SCAN_PENDING`, `STATE_QUARANTINED`, `STATE_REFUSED`), `path`,
+  `reference`, `reason`, `contentType`, `sizeBytes`; `refused()`, `isWritten()`. A file the store did not take is a
+  refused answer, never an exception; a store that fails throws.
+
+The sink's contract: write as the context's operator (never as nobody), with origin AGENT, into a VISIBLE folder
+(created when missing; no hidden segment, no `..`), under a free name, through the store's normal ingest (type policy,
+quota, malware scan), wait up to `scanWaitSeconds`, record description and tags.
+
+## Storage facts and the installation check
+
+- `AgentImageGenerationStorageFactsProviderService` states the images folder for `describeStorage` (its lifetime from
+  the drive's place of that path). It is an `AgentConditionalStorageFactsProvider`: while the tools cannot run
+  (`isStatingStorage()` false) it does not make `Agent.Storage` offered on its own
+  (`AgentStorageFactsService::hasProviders()`).
+- `AgentImageGenerationInstallationCheckService` (check `imageGeneration`): a WARNING when the tools are bound and
+  switched on but ddd-ai's generation is off, no provider is configured (each unconfigured provider named), or no
+  sink is installed.
+
+## Host steps
+
+- Bind the skill in `config/app/AI/skillPackages.php` (`AISkill::AGENT_IMAGE_GENERATION =>
+  [AgentImageGenerationMCPPackage::class]`) when the host lists its skills itself.
+- Grant `useImageGeneration`: the package's role mapping gives it to every account; a host with its own
+  `config/app/AI/accountRights.php` (which replaces the package's file whole) or its own rights object adds it there.
+- Install a file sink (ddd-clouddrive) and give the conversations an agent space; set the folder name if `AI images`
+  does not fit; put `AI_OPENAI_API_KEY` into the environment of the app and the workers.
+
+## Not yet supported
+
+- No AI mark in the drive for files that carry a provider's C2PA manifest: the drive does not read C2PA at ingest yet
+  (`aiImageKind` stays null for OpenAI's PNGs); the tags and the description mark them.
+- The writes are not recorded in the conversation's file changes (the port carries no provenance or mount), so the
+  workspace view does not list the new files as changes.
+- No exact cut-out and no upscaler ship with ddd-ai (a fal.ai adapter is not built): `enhanceImage` and
+  `removeBackground` redraw the picture on OpenAI.

@@ -19,6 +19,7 @@ use DDD\Domain\Common\Entities\Files\Sources\FileFacts;
 use DDD\Domain\Common\Entities\Files\Sources\FileFamily;
 use DDD\Domain\Common\Entities\Files\Sources\FileFlowDecision;
 use DDD\Domain\Common\Entities\Files\Sources\FileFlowTarget;
+use DDD\Domain\Common\Entities\Files\Sources\FileImagePreview;
 use DDD\Domain\Common\Entities\Files\Sources\FileReference;
 use DDD\Domain\Common\Services\Files\FileFlowPolicyService;
 use DDD\Domain\Common\Services\Files\FileSourcesService;
@@ -139,6 +140,39 @@ class AgentFilePicturesService extends Service
         // a source whose facts named another type: the bytes decide (measured by libmagic only, never parsed)
         $this->requireSvgPictureRasterisable($fileReference->toString(), RasterImageDecoder::describeContentType($fileContent->getContent()), $fileFacts->name);
         return $this->renderAndKeepPicture($fileContent, $maxEdgePixels, $fileFlowDecision, $settings);
+    }
+
+    /**
+     * The picture of a file for an image MODEL's input (a reference of a new image, the image an edit changes, a mask):
+     * the same checks as for the model's eyes ({@see renderPictureForModel()}: the caller's rights on the source, the
+     * flow rule with the target MODEL, a raster picture, the byte and pixel caps), rendered by Core's pinned decoder
+     * (first frame, upright, without metadata) with its longest edge at most `$maxEdgePixels` (never enlarged; Core
+     * caps it at 2048), as PNG when it has transparency, else JPEG. Not kept in the picture tiers. An SVG is refused
+     * (an image model takes raster pictures).
+     *
+     * @throws NotFoundException When there is no such file for the caller
+     * @throws ForbiddenException When the flow rule keeps the file from the model
+     * @throws BadRequestException When the file is no raster picture, or over the limits
+     */
+    public function renderPictureForImageModel(FileReference $fileReference, int $maxEdgePixels): FileImagePreview
+    {
+        $fileFacts = $this->getFileSourcesService()->requireFileFacts($fileReference);
+        $this->requireFlowToModel($fileFacts);
+        $isSvgByFacts = strtolower((string)$fileFacts->contentType) === self::SVG_CONTENT_TYPE
+            || in_array(strtolower((string)pathinfo($fileFacts->name, PATHINFO_EXTENSION)), self::SVG_FILE_EXTENSIONS, true);
+        if ($isSvgByFacts) {
+            throw new BadRequestException(sprintf('%s is an SVG drawing; image models take raster pictures (PNG, JPEG, WebP).', $fileReference->toString()));
+        }
+        if (!$fileFacts->isImage()) {
+            throw new BadRequestException(static::buildNoPictureText($fileReference->toString(), $fileFacts->contentType ?? strtolower($fileFacts->family), $fileFacts->name));
+        }
+        $settings = $this->getSettings();
+        $this->requireSourcePixelsWithinCap($fileFacts, $settings);
+        $fileContent = $this->getFileSourcesService()->readFileContent($fileReference, $settings->maxViewedImageSourceBytes);
+        if (static::isSvgContent($fileContent)) {
+            throw new BadRequestException(sprintf('%s is an SVG drawing; image models take raster pictures (PNG, JPEG, WebP).', $fileReference->toString()));
+        }
+        return $this->getFileSourcesService()->renderImagePreviewOfContent($fileContent, $maxEdgePixels, $settings->maxViewedImageSourcePixels);
     }
 
     /**

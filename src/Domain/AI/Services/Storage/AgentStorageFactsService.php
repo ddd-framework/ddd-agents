@@ -43,11 +43,16 @@ class AgentStorageFactsService extends Service
         $this->agentStorageFactsProviders = $agentStorageFactsProviders;
     }
 
-    /** Whether any package states its storage */
+    /**
+     * Whether any package states its storage; an {@see AgentConditionalStorageFactsProvider} counts only while it
+     * states places
+     */
     public function hasProviders(): bool
     {
         foreach ($this->agentStorageFactsProviders as $agentStorageFactsProvider) {
-            return true;
+            if (!$agentStorageFactsProvider instanceof AgentConditionalStorageFactsProvider || $agentStorageFactsProvider->isStatingStorage()) {
+                return true;
+            }
         }
         return false;
     }

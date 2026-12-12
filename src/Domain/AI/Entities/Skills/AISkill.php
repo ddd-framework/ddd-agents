@@ -81,6 +81,10 @@ class AISkill extends Entity
     // (AI.toolCallImageStore retention): `viewEarlierToolImage` attaches one again from the picture store.
     public const string AGENT_IMAGES = 'Agent.Images';
 
+    // Generating, editing, enhancing and cutting out images with an AI model of a configured provider; every result is
+    // a new file in the drive (AgentImageGenerationMCPPackage). Offered only while a provider is configured.
+    public const string AGENT_IMAGE_GENERATION = 'Agent.ImageGeneration';
+
     // The language model of the conversation, switched in words when the owner asks ("nimm Opus"):
     // `switchConversationModel`. Offered only to accounts that may pick the model.
     public const string AGENT_MODEL = 'Agent.Model';

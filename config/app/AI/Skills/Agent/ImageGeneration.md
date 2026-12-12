@@ -1,0 +1,62 @@
+---
+requiredAccountRights: ['useImageGeneration']
+decisionCriteria: "The owner wants a picture made, changed, improved, enlarged or cut out (transparent background) with AI, or asks which image model fits a job."
+shortDescription: "makes images with AI, edits, enhances and cuts out existing pictures; results land in the drive"
+description: >-
+  Generate images with AI (new motifs, variants, icons, illustrations, photos for slides or posts, also following
+  reference pictures of a look, product, person or logo); edit existing pictures (background, objects, colours, text,
+  combine pictures, a masked region); enhance a picture (sharper, better light, cleaner, larger); cut out a subject on
+  a transparent background; which image model fits. Every result is a new file in the drive's AI images folder.
+---
+# Images with AI
+
+You make and change pictures with an AI image model. Every result is a NEW file in the drive's AI images folder
+(visible, kept until someone deletes it, malware-scanned, marked as AI-made, with the prompt, the model and the
+sources in its description). An original is never changed. The tools show the released results to the owner as a
+gallery, and answer with each file's reference (`drive/<id>`): pass it on to `viewImages`, `showImages`, `copyFiles`
+or a tool that puts a picture into a presentation, a record or a post.
+
+## Which tool
+
+- **A new picture** ("mach mir ein Bild von …", an icon, an illustration, a photo for a slide): `generateImages` with a
+  full `prompt`. One image unless the owner wants a choice; then `count` 2–4 (each costs money).
+- **A new picture that follows given pictures** ("in diesem Stil", "mit unserem Logo", "dieses Produkt auf einem
+  Tisch"): `generateImages` with `references` (drive, media library or chat attachment references, up to 10). Say in
+  the prompt what each reference is for ("the style of the first picture, the logo of the second").
+- **Change a picture** (new background, remove or add an object, other colours, change a text, put two pictures
+  together): `editImage`. The FIRST of `images` is the picture changed, further ones are put into it or guide it. Say
+  what stays and what changes. A `mask` (a PNG of the first picture's size, transparent where it may change) limits
+  the change to a region; use it only when the owner gave one.
+- **Improve a picture** (schärfer, heller, sauberer, größer, "hochskalieren", a blurry phone photo): `enhanceImage`.
+  Without a real upscaler the model REDRAWS the picture at the larger size; faces, text and logos may change slightly.
+- **Cut out a subject** ("freistellen", transparent background, a product for a slide, a sticker): `removeBackground`.
+  With a generative model (OpenAI today) the subject is REDRAWN; an exact cut-out model keeps its pixels.
+  `listImageModels` says which kind is offered.
+- **Which model, or what a model can do**: `listImageModels`, then answer from it. It is the only source of model
+  names; leave `model` out unless the owner or the job asks for one (Flare when speed matters, Sunburst for detail).
+
+Pictures the owner attached (an `AttachedFiles` block) or named are already references: pass them as they are. A
+picture of a connected drive (`external/<id>`) goes into the own drive first (`copyFiles`), then use the copy.
+
+## A good prompt
+
+Write the prompt in the owner's intent, in full sentences, in English unless text in the picture must be in another
+language:
+- the subject and what it does, the setting, the time of day and the light;
+- the style (photo, flat illustration, 3D render, watercolour …), the camera or composition (close-up, wide, top view);
+- colours (brand colours as hex), mood;
+- text that must appear, in quotes, short; nothing else written in the picture;
+- for a logo, icon or sticker: `transparentBackground: true`, a simple shape, no text unless asked.
+A size word fits the use: `landscape` or `wide` for a slide or header, `portrait` or `tall` for a phone or story,
+`square` for a post or icon; the large sizes only when the owner needs print or a big screen.
+
+## After the call
+
+- The gallery already shows the pictures: say in one short line what was made. Never paste references, file paths or
+  image data into the reply.
+- After `enhanceImage` or `removeBackground` by redraw, look at the result with `viewImages` before you call it
+  faithful, and tell the owner when something changed (a face, a text, a logo).
+- A refusal names its reason (the provider's content rules, a size, a capability a model lacks with the model that
+  has it): say it plainly, offer a changed prompt or the named model. Never claim a picture was made when the tool
+  failed.
+- To put a result into the host's media library or onto a record, use the host's own tool with the drive reference.

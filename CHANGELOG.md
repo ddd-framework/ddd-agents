@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+- **feat: AI images for the agent** (skill `Agent.ImageGeneration`, package `agent.imageGeneration`,
+  `AgentImageGenerationMCPPackage`, right `useImageGeneration` — `AgentAccountRights::USE_IMAGE_GENERATION`, an
+  everyday right). Tools `generateImages` (1–4, optional `references`), `editImage` (the first picture is changed,
+  further ones are put in or guide; optional `mask`), `enhanceImage` (a larger, cleaner copy; a redraw without an
+  upscaler), `removeBackground` (a new PNG with alpha; a redraw on a generative model) and `listImageModels`. WRITE
+  tools with new work on every repeat, 200 s in the turn (they write an `ImageGallery` widget), not parallel-safe.
+  Providers, models, capability checks, the budget gate and the cost record are ddd-ai's `AIImageGenerationService`
+  (requires `mgamadeus/ddd-ai` ^4.1). Inputs are file source references (`drive/`, `media/`, chat attachments) or
+  own-drive paths, read through `AgentFilePicturesService::renderPictureForImageModel()` (flow rule with target MODEL,
+  pixel cap, SVG refused, long edge ≤ 2048); a connected-drive picture is refused with the `copyFiles` hint. Without an
+  agent space (or an eval workspace) the tools refuse before anything is read or paid; there is no fallback store.
+  Every result is a NEW file in the own drive's folder `AI.agentImageGeneration.folderName` (default `AI images`) with
+  tags `ai-image` + `ai-generated`/`ai-edited`, a description (operation, model, size, prompt, sources, conversation)
+  and the IPTC AI mark where the bytes carry neither C2PA nor XMP. Settings `AI.agentImageGeneration` (read per key):
+  `enabled`, `folderName`, `scanWaitSeconds`, `inputMaxEdgePixels`. The provider's safety identifier is the operator's
+  account id hashed with the platform's secret salt.
+- **feat: `AgentFileSink` port** (tag `ai.agent_file_sink`, `AgentFileSinksService`, `AgentFileToStore`,
+  `AgentFileSinkContext`, `AgentStoredFile`, `AgentStoredFiles`): where files the agent's tools MAKE are kept (first
+  user: the image tools; ddd-clouddrive ships the drive's sink). A host without a sink does not offer the image tools.
+- **feat: `AgentConditionalStorageFactsProvider`**: a storage facts provider that counts for `Agent.Storage` only
+  while it states places; the images folder (`AgentImageGenerationStorageFactsProviderService`) is one, so a host
+  without a working image setup does not get `describeStorage` offered on its account.
+- **feat:** installation check `imageGeneration` (`AgentImageGenerationInstallationCheckService`: tools bound but
+  generation off, no provider configured, or no sink).
+- Host steps: bind `AISkill::AGENT_IMAGE_GENERATION => [AgentImageGenerationMCPPackage::class]` in a host's own
+  `config/app/AI/skillPackages.php`; grant `useImageGeneration` in a host's own `config/app/AI/accountRights.php` or
+  rights object (the package's mapping gives it to every account); install a file sink (ddd-clouddrive ≥ the release
+  with `CloudDriveAgentFileSinkService`) and give conversations an agent space; set `folderName` in
+  `config/app/AI/agentImageGeneration.php` when `AI images` does not fit; `AI_OPENAI_API_KEY` in the environment of the
+  app and the workers. Evals that must not call the tools list them in `forbiddenTools`.
+- Not yet supported: the drive's AI mark for files with a provider's C2PA manifest (the drive does not read C2PA at
+  ingest; tags and description mark them), the conversation's file-change feed for these writes (the workspace view does
+  not list them), an exact cut-out or upscaler (a fal.ai adapter of ddd-ai is not built).
+
 ## 2.6.0
 
 - feat(web): `AgentSpaceChip` (`@mgamadeus/ddd-agents/chat`): where the agent works, as the chip in the composer's

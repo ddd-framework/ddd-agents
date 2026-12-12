@@ -35,6 +35,9 @@ class AgentAccountRights
     /** @var string Read the user's UI, navigate and point at elements (`Agent.UI`) */
     public const string USE_UI = 'useUI';
 
+    /** @var string Generate, edit and enhance images with an AI model; the results land in the drive (`Agent.ImageGeneration`) */
+    public const string USE_IMAGE_GENERATION = 'useImageGeneration';
+
     /** @var string Edit texts of records and the application in every language (ddd-common-translations) */
     public const string MANAGE_TEXTS = 'manageTexts';
 
@@ -48,7 +51,7 @@ class AgentAccountRights
     public const array OPERATOR_RIGHTS = [self::OPERATE_PLATFORM];
 
     /** @var string[] The rights of this package's everyday tools: every account that may talk to the agent */
-    public const array EVERYDAY_RIGHTS = [self::SCHEDULE_AGENT_TASKS, self::USE_AGENT_MEMORY, self::USE_AGENT_GOALS, self::USE_WEB, self::USE_UI];
+    public const array EVERYDAY_RIGHTS = [self::SCHEDULE_AGENT_TASKS, self::USE_AGENT_MEMORY, self::USE_AGENT_GOALS, self::USE_WEB, self::USE_UI, self::USE_IMAGE_GENERATION];
 
     /** @var string[] Rights other packages declare that the default mapping gives to the platform operators */
     public const array PLATFORM_RIGHTS_OF_OTHER_PACKAGES = [self::MANAGE_TEXTS, self::USE_SANDBOX, self::USE_BROWSER];

@@ -6,6 +6,7 @@ use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Presentation\Mcp\Client\Agents\AgentConversationsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalBlueprintMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalsMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentImagesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentModelInfoMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentModelMCPPackage;
@@ -52,6 +53,9 @@ return [
     AISkill::AGENT_GOALS => [AgentGoalsMCPPackage::class, AgentGoalBlueprintMCPPackage::class],
     // offered only while the picture store keeps pictures and their retention is on (AgentImagesMCPPackage::isAvailable())
     AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class],
+    // AI image generation, editing, enhancement and cut-outs (ddd-ai's configured providers); offered only while a
+    // provider is configured and a file store keeps the results (AgentImageGenerationMCPPackage::isAvailable())
+    AISkill::AGENT_IMAGE_GENERATION => [AgentImageGenerationMCPPackage::class],
     // the model of the conversation: told to everyone (AgentModelInfoMCPPackage); switched in words only on the owner's
     // explicit request, offered only to accounts that may pick the model
     // (AgentConversationModelSwitchesService::mayAccountSwitchConversationModel())
