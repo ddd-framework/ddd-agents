@@ -31,6 +31,23 @@ declare(strict_types=1);
  * - `extraction`: the fast-model readings of `extractInformationFromWebPagesWithFastLLM` and of a search with
  *   `extractInformationFromResultPagesWithFastLLM`.
  * - `reading.modelName`: the reading model; null = the package default (a fast model without reasoning).
+ * - `routes`: the settings of the two routes a host mounts on its own batch API with
+ *   `DDD\Presentation\Api\Agents\WebSearch\Controller\WebResearchRoutesTrait` (the endpoints above then point at
+ *   them: `POST:/web/urlToMarkdown`, `POST:/web/perplexity/search`). Read per key with `Config::getSetting()`, so a
+ *   host file that replaces this one sets only the keys it changes below `routes` (and may leave `routes` out).
+ *     pages:  the page route (`WebPageMarkdownService`): every fetch through Core's `GuardedHttpFetchService`, the page
+ *             as markdown through Core's `HtmlMarkdownConverter`; `maxUrlsPerCall`, `fetchTimeoutSeconds` (per hop),
+ *             `totalTimeoutSeconds` (the whole call, every hop and every URL; below the client's 15 s),
+ *             `maxRedirects` (HTTP redirects and meta-refresh forwards together), `maxConcurrency` (URLs fetched at
+ *             once), `maxBodyBytes`, `pageCharCap` (characters of markdown, then a truncation line),
+ *             `cacheTtlSeconds` (stable outcomes, APCu), `userAgent` (browser-like: many sites refuse a bare bot
+ *             agent), `acceptLanguage` (null = no header).
+ *     search: the search route (`PerplexityWebSearchService`): `providerApiUrl`, `defaultCountryCode` (null = no
+ *             country filter), `defaultMaxHitsPerQuery`, `defaultMaxTokensPerPage`, `maxQueriesPerCall`,
+ *             `timeoutSeconds`, `connectTimeoutSeconds`, `cacheTtlSeconds`. The mode default and the fee per request
+ *             are `hits.defaultMode` and `hits.feeUsdPerRequestByMode`. The provider key is the secret
+ *             AI_WEB_SEARCH_PERPLEXITY_API_KEY (environment only, never in a config file); without it the route
+ *             answers 503.
  */
 return [
     'enabled' => false,
@@ -69,5 +86,29 @@ return [
     ],
     'reading' => [
         'modelName' => null,
+    ],
+    'routes' => [
+        'pages' => [
+            'maxUrlsPerCall' => 5,
+            'fetchTimeoutSeconds' => 10,
+            'totalTimeoutSeconds' => 12,
+            'maxRedirects' => 5,
+            'maxConcurrency' => 5,
+            'maxBodyBytes' => 3000000,
+            'pageCharCap' => 60000,
+            'cacheTtlSeconds' => 3600,
+            'userAgent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 WebPageReader/1.0',
+            'acceptLanguage' => 'en;q=0.9, *;q=0.5',
+        ],
+        'search' => [
+            'providerApiUrl' => 'https://api.perplexity.ai/search',
+            'defaultCountryCode' => null,
+            'defaultMaxHitsPerQuery' => 6,
+            'defaultMaxTokensPerPage' => 1024,
+            'maxQueriesPerCall' => 5,
+            'timeoutSeconds' => 15,
+            'connectTimeoutSeconds' => 5,
+            'cacheTtlSeconds' => 3600,
+        ],
     ],
 ];

@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what ships · switching it on · the host hooks · degrading · testing in a host.
+Contents: what ships · switching it on · serving the two endpoints yourself · the host hooks · degrading · testing in a host.
 
 The package ships the agent's live web research: three tools in one package, the skill `Agent.Web.Search`, the reading
 prompt and the configuration. Page screenshots are the sibling skill `Agent.Web.Pages` of the package mgamadeus/ddd-agent-browser
@@ -23,6 +23,7 @@ no request is made until the host's `config/app/AI/webSearch.php` switches it on
 | The reading prompt `AI.WebSearch.PageExtract` | `config/app/AI/Prompts/AI/WebSearch/PageExtract.md` |
 | The configuration `AI.webSearch` | `config/app/AI/webSearch.php` |
 | An evaluation template | `templates/web-search/Agent.Web.Search.json` of this skill |
+| The two routes a host mounts on its batch API (page to markdown, search provider) | `src/Presentation/Api/Agents/WebSearch/` (trait `WebResearchRoutesTrait`, DTOs), `src/Domain/AI/Services/WebSearch/Routes/` (`WebPageMarkdownService`, `PerplexityWebSearchService`), `src/Domain/AI/Entities/WebSearch/Routes/`, `src/Domain/AI/Exceptions/WebSearch/` |
 
 Tool attributes: every tool reads untrusted content (`MCPToolReturnsUntrustedContent`), the three research results are
 never stubbed by the budget, every tool has 45 s; the package requires the right `AgentAccountRights::USE_WEB`. The
@@ -54,6 +55,70 @@ What the tools fix themselves instead of trusting the wording:
    whose capabilities are unavailable is left out of the binding (`MCPPackage::isAvailable()`).
 3. Gate the skill as any other (`AI.skillRequirements`: rights, flags), e.g. only for administrators.
 4. Restart the workers (the binding and the configuration are read once per process).
+
+## Serving the two endpoints yourself (`WebResearchRoutesTrait`)
+
+The client calls the host's own batch API through the Argus gateway. The package ships both routes; the host mounts
+them (no library to install: the routes use Core's untrusted-input helpers only):
+
+1. One batch controller of the host:
+
+   ```php
+   #[Route('/web')]
+   #[Tag(group: 'AI', name: 'WebResearch', description: 'Web search and page reading for the agent')]
+   class BatchWebController extends HttpController
+   {
+       use WebResearchRoutesTrait;
+
+       protected function throwForbiddenUnlessWebResearchAccessAllowed(): void
+       {
+           $account = AuthService::instance()->getAccount();
+           if ($account === null || !$account->isAdminWithAccessToAllResources()) {
+               throw new ForbiddenException('The web research routes are reserved to the batch API.');
+           }
+       }
+   }
+   ```
+
+   The hook is called first by both actions, before any service. The package default refuses (403): the page route
+   makes the server fetch URLs a model chose, the search route spends the host's key. The host decides who may call
+   them; the example admits a signed-in administrator with access to all resources. A host whose administrators include
+   partner accounts narrows it (e.g. a platform administrator AND the role its batch firewall requires). The hook
+   complements `access_control`, it does not replace it.
+2. `config/app/AI/webSearch.php` of the host points the endpoints at the routes, capabilities on:
+   ```php
+   'endpoints' => [
+       'search' => 'POST:/web/perplexity/search',
+       'urlToMarkdown' => 'POST:/web/urlToMarkdown',
+   ],
+   ```
+   The settings of the routes are `routes.pages.*` / `routes.search.*`, read per key with
+   `Config::getSetting()`: the host's file sets only what it changes and may leave `routes` out.
+3. The search needs the secret `AI_WEB_SEARCH_PERPLEXITY_API_KEY` (env only, `PerplexityWebSearchService::ENV_API_KEY`;
+   an unresolved `op://` reference counts as none). Without it the route answers 503
+   (`WebSearchProviderUnavailableException`) and the client reads the query as unanswered (never cached); the page
+   route needs no key.
+
+Page route (`WebPageMarkdownService`): every fetch through Core's `GuardedHttpFetchService` (public-URL guard per hop
+and address, pinned connect, no proxy, redirects and meta-refresh forwards re-checked and counted together against
+`routes.pages.maxRedirects`, body cap, content-type allow-list, the server's charset, `totalTimeoutSeconds` for the
+whole call); several URLs of one call are fetched at once (`fetchMultiple()`, `maxConcurrency`). The page becomes
+markdown through Core's `HtmlMarkdownConverter` (main region, escaped text, http(s) links only), cut at `pageCharCap`
+with `FetchedWebPage::TRUNCATION_LINE`. Only markdown leaves the service; the client marks it as untrusted when it hands
+it to the model. Answers `{data: {page: {url, ok, title, markdown, reason, finalUrl, statusCode, truncated, cached}}}`
+(`FetchedWebPage`), reasons BLOCKED, UNRESOLVABLE, NO_CONTENT, TIMEOUT, FETCH_FAILED, UNSUPPORTED_TYPE; `urls` (a list)
+answers `pages` (`FetchedWebPages`). Stable outcomes are cached in APCu for `cacheTtlSeconds`.
+
+Search route (`PerplexityWebSearchService`): the client's body (`query`, `max_results`, `max_tokens_per_page`,
+`search_type`, `country`, `search_recency_filter`, `search_domain_filter`, `search_language_filter`) or `queries` (a
+list, at most `routes.search.maxQueriesPerCall`) is read as a `WebSearchRouteRequest` and becomes one
+`WebSearchProviderRequest` per distinct query (`WebSearchProviderRequests`), clamped to what the provider accepts, all
+sent at once; the answers are `WebSearchQueryAnswers`, the ranked pages of one query `WebSearchResultRows` of
+`WebSearchResultRow` (title, url, snippet, date and last update as the provider names them; other fields dropped).
+Answers `{data: {results, id, query, cached, billing: {requests, mode, feeUsd}}}`, the fee from
+`hits.feeUsdPerRequestByMode` for answered, uncached requests only; `queries` answers `queries[]`
+(`WebSearchQueryAnswer`: `query`, `id`, `results`, `failureReason`, `cached`). The single-query form answers 503 when
+the provider did not answer.
 
 ## The host hooks (`WebSearchHostService`)
 

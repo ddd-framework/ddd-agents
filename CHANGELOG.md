@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- feat(web-search): the two endpoints of the web research as a controller trait for a host's batch API,
+  `WebResearchRoutesTrait` (`POST …/web/urlToMarkdown`, `POST …/web/perplexity/search`) with the access hook
+  `throwForbiddenUnlessWebResearchAccessAllowed()`, which refuses by default (403): the host decides who may call them.
+  Pages are fetched only through Core's `GuardedHttpFetchService` (several URLs at once, meta refresh, the server's
+  charset, a total time per call) and converted by Core's `HtmlMarkdownConverter` (`WebPageMarkdownService`,
+  `FetchedWebPage`, `FetchedWebPages`); the search asks the Perplexity Search API (`PerplexityWebSearchService`,
+  `WebSearchRouteRequest`, `WebSearchProviderRequest`, `WebSearchProviderRequests`, `WebSearchQueryAnswer`,
+  `WebSearchQueryAnswers`, `WebSearchResultRow`, `WebSearchResultRows`) with the secret
+  `AI_WEB_SEARCH_PERPLEXITY_API_KEY` and answers 503 without it (`WebSearchProviderUnavailableException`). Settings:
+  `AI.webSearch.routes` (`pages`, `search`), read per key. Requires `mgamadeus/ddd` ^4.2.0. Host step: none for a host
+  that does not mount the trait; a host that serves the endpoints itself mounts the trait on a batch controller,
+  overrides the hook, points `AI.webSearch.endpoints` at the routes and sets the key for the search.
+
 ## 2.2.0
 
 - fix(eval): the `tool` gate checks the call the case is about. With `argsContain`, the calls carrying the texts come

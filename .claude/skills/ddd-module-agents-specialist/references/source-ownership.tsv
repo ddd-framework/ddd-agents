@@ -123,6 +123,7 @@ config/app/AI/accountRights.php	entry
 # web research (ddd-module-agents-tools-specialist): pierces the autonomy folders config/app/AI/Skills/** and src/Presentation/Mcp/Client/Agents/**
 src/Domain/AI/**/WebSearch/**	tools
 src/Presentation/Mcp/Client/Agents/AgentWebSearchMCPPackage.php	tools
+src/Presentation/Api/Agents/WebSearch/**	tools
 src/Domain/AI/**/Drives/**	tools
 src/Domain/AI/**/Storage/**	tools
 src/Domain/AI/**/Documents/**	tools

@@ -22,7 +22,8 @@ use Ratchet\Client\Connector;
  *   `…\Entities\Evals\`, `…\Entities\Files\`, `…\Entities\Installation\`, `…\Entities\MCPPackages\`, `…\Entities\Mandates\`, `…\Entities\Models\CustomerSelection\`,
  *   `…\Entities\RecordedRuns\`, `…\Entities\Skills\`, `…\Entities\Storage\`, `…\Entities\SystemHealth\`, `…\Entities\Texts\Embeddings\`, `…\Entities\Voice\`,
  *   `…\Entities\WebSearch\`;
- * - `DDD\Domain\AI\Exceptions\Connections\`, `…\Exceptions\Conversations\`, `…\Exceptions\Evals\`, `…\Exceptions\Texts\Embeddings\`, `…\Exceptions\Voice\`;
+ * - `DDD\Domain\AI\Exceptions\Connections\`, `…\Exceptions\Conversations\`, `…\Exceptions\Evals\`, `…\Exceptions\Texts\Embeddings\`, `…\Exceptions\Voice\`,
+ *   `…\Exceptions\WebSearch\`;
  * - `DDD\Domain\AI\Interfaces\`, `DDD\Domain\AI\MessageHandlers\`;
  * - `DDD\Domain\AI\Libs\Caches\`, `DDD\Domain\AI\Libs\RecordedRuns\`, `DDD\Domain\AI\Libs\Connections\`, `DDD\Domain\AI\Libs\Settings\`, `DDD\Domain\AI\Listeners\Conversations\`,
  *   `DDD\Domain\AI\Listeners\Connections\`, `DDD\Domain\AI\Traits\Connections\`,
@@ -94,6 +95,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Exceptions\\Evals\\',
         'DDD\\Domain\\AI\\Exceptions\\Texts\\Embeddings\\',
         'DDD\\Domain\\AI\\Exceptions\\Voice\\',
+        'DDD\\Domain\\AI\\Exceptions\\WebSearch\\',
         'DDD\\Domain\\AI\\Interfaces\\',
         'DDD\\Domain\\AI\\Libs\\Caches\\',
         'DDD\\Domain\\AI\\Libs\\Connections\\',

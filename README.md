@@ -241,6 +241,17 @@ event types received; the trace carries `provider.*` events. A host that reads `
 Details: the developer skill `ddd-module-agents-voice-specialist` (adopting voice with the configuration table;
 routes, ring, tools and admin; call life and the session worker; override points).
 
+## Web research: the two endpoints on the host's batch API
+
+The web research tools (`Agent.Web.Search`) call two endpoints of the host's own batch API. A host serves them with
+`WebResearchRoutesTrait` on one batch controller (`POST …/web/urlToMarkdown`, `POST …/web/perplexity/search`) and
+overrides its access hook `throwForbiddenUnlessWebResearchAccessAllowed()`, which refuses every caller by default (the
+host decides, e.g. a platform administrator who holds the batch role). Pages are fetched only through Core's
+`GuardedHttpFetchService` and turned into markdown by Core's `HtmlMarkdownConverter`; the search asks the Perplexity
+Search API with the secret `AI_WEB_SEARCH_PERPLEXITY_API_KEY` (env only) and answers 503 without it. Settings:
+`AI.webSearch.routes` (read per key, a host file may leave the node out). Details: the developer skill
+`ddd-module-agents-tools-specialist` (references/web-research.md).
+
 ## Memory: the store is the host port
 
 `AI.agentMemory.enabled` (`config/app/AI/agentMemory.php`, off by default) switches the agent's memory on. Every read
