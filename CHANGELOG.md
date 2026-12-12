@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.2
 
 Evaluation fix: record references of a case. Host step: none; a fixture whose reference never resolved now shows as a
 failed case.
