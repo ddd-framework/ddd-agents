@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- fix: `app:agent:check-installation` (`missingTables`) requires the table `AgentSpaceAnchors` only while a kind of
+  `config/app/AI/agentSpaceAnchors.php` is switched on (`AgentFeatureTableConditionProviderService`): with every kind
+  off a missing table is not named (it was BLOCKING), with a kind on it stays BLOCKING.
+- fix(web): the automatic icon-only mode of `AgentSpaceChip` measures the composer's whole row — the closest ancestor
+  with `AGENTS_COMPOSER_ROW_ATTRIBUTE` (`data-agents-composer-row`, set by `ConversationMessageInput` on its bottom
+  action row and its root), else the chip's parent — not the group of chips it sits in; a chip in a start group beside
+  other chips no longer turns icon-only on a desktop. An explicit `isIconOnly` still wins. A host with a composer of
+  its own sets the attribute on its toolbar.
+
 ## 2.8.0
 
 - feat: anchored agent spaces — ONE shared space of an audience (e.g. the internal admins) and one personal space per

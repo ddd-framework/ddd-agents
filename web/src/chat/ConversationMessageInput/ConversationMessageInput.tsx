@@ -460,6 +460,7 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
         isPhoneLayout && !!actionsSlotStart && styles.phoneComposerWithStart,
       )}
       data-agents-composer={phoneComposerState}
+      data-agents-composer-row="composer"
       onPointerDownCapture={
         isPhoneLayout
           ? () => {
@@ -552,7 +553,7 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
             </div>
           )}
 
-          <div className={styles.actions}>
+          <div className={styles.actions} data-agents-composer-row="actions">
             {!isCompactStacked && !isPhoneLayout && !!actionsSlotStart && (
               <div className={styles.actionsStart}>{actionsSlotStart}</div>
             )}

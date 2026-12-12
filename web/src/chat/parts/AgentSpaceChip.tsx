@@ -29,8 +29,26 @@ export const AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT = 7;
 /** Where the list opens: above the chip (the default, the composer's bottom row) or below it. */
 export type AgentSpaceChipListSide = "above" | "below";
 
-/** Below this width of the row the chip sits in, the chip shows its icon only (a phone, a floating window). */
+/**
+ * Below this width of the composer row the chip sits in, the chip shows its icon only (a phone, a floating window).
+ * The row is the closest ancestor carrying `AGENTS_COMPOSER_ROW_ATTRIBUTE` (the composer's bottom row), else the
+ * chip's parent.
+ */
 export const AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH = 480;
+
+/**
+ * The attribute that marks the composer's whole row (`ConversationMessageInput` sets it on its bottom action row and
+ * on its root): the automatic icon-only mode of `AgentSpaceChip` measures the closest ancestor carrying it, never the
+ * group of chips it sits in. A host with a composer of its own sets it on its toolbar.
+ */
+export const AGENTS_COMPOSER_ROW_ATTRIBUTE = "data-agents-composer-row";
+
+/** The element whose width decides the automatic icon-only mode: the closest marked composer row, else the parent. */
+const findAgentSpaceChipRowElement = (boxElement: HTMLElement | null): HTMLElement | null => {
+  if (boxElement === null) return null;
+  const parentElement = boxElement.parentElement;
+  return parentElement?.closest<HTMLElement>(`[${AGENTS_COMPOSER_ROW_ATTRIBUTE}]`) ?? parentElement;
+};
 
 export interface AgentSpaceChipProps {
   /** The spaces on offer, in the list's order. */
@@ -51,8 +69,9 @@ export interface AgentSpaceChipProps {
   hint?: string;
   /**
    * The chip shows the space's icon without its name (the name stays its accessible name, the tooltip and the list).
-   * `true` always, `false` never; absent: automatic, while the row the chip sits in is narrower than
-   * `iconOnlyBelowRowWidth`. A space without an icon always shows its name.
+   * `true` always, `false` never; absent: automatic, while the composer row the chip sits in (the closest ancestor
+   * with `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else its parent) is narrower than `iconOnlyBelowRowWidth`. A space without an
+   * icon always shows its name.
    */
   isIconOnly?: boolean;
   /** The row width (px) below which the automatic mode shows the icon only; default `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` (480). */
@@ -78,13 +97,13 @@ export interface AgentSpaceChipProps {
 }
 
 /**
- * Whether the row around `boxElement` (its parent) is narrower than `belowWidth`; false while unmeasured, without
- * `ResizeObserver` or while `isActive` is false.
+ * Whether the row around `boxElement` (the closest marked composer row, else its parent) is narrower than
+ * `belowWidth`; false while unmeasured, without `ResizeObserver` or while `isActive` is false.
  */
 const useIsRowNarrow = (boxElement: HTMLElement | null, belowWidth: number, isActive: boolean): boolean => {
   const [isRowNarrow, setRowNarrow] = useState(false);
   useEffect(() => {
-    const rowElement = boxElement?.parentElement ?? null;
+    const rowElement = findAgentSpaceChipRowElement(boxElement);
     if (!isActive || rowElement === null || typeof ResizeObserver === "undefined") {
       setRowNarrow(false);
       return undefined;

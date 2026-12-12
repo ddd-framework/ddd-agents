@@ -190,6 +190,7 @@ export { AgentModelPicker, formatAgentModelListPrice, type AgentModelPickerProps
 export {
   AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT,
+  AGENTS_COMPOSER_ROW_ATTRIBUTE,
   AgentSpaceChip,
   AgentSpaceSwitchNote,
   filterAgentSpaceChoices,

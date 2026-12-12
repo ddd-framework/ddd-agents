@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentSpaceChip, type AgentSpaceChoice, AgentSpaceSwitchNote, groupAgentSpaceChoices } from "./AgentSpaceChip";
+import { AGENTS_COMPOSER_ROW_ATTRIBUTE, AgentSpaceChip, type AgentSpaceChoice, AgentSpaceSwitchNote, groupAgentSpaceChoices } from "./AgentSpaceChip";
 import { installMarkingTexts } from "./chat-parts.spec-helper";
 
 const SPACES: AgentSpaceChoice[] = [
@@ -124,6 +124,54 @@ describe("AgentSpaceChip", () => {
       resizeRowTo(360);
       expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBe("true");
       resizeRowTo(720);
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("measures the composer's whole row, not the group of chips it sits in, and an explicit isIconOnly wins", () => {
+    const observedElements: Element[] = [];
+    const observers: { callback: ResizeObserverCallback }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+          observers.push(this);
+        }
+        observe(element: Element) {
+          observedElements.push(element);
+        }
+        disconnect() {}
+      },
+    );
+    const resizeRowTo = (width: number) =>
+      act(() => {
+        for (const observer of observers) observer.callback([{ contentRect: { width } } as ResizeObserverEntry], observer as unknown as ResizeObserver);
+      });
+    try {
+      const { rerender } = render(
+        <div {...{ [AGENTS_COMPOSER_ROW_ATTRIBUTE]: "actions" }} data-testid="composer-row">
+          <div data-testid="start-group">
+            <span>attach</span>
+            <AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} />
+          </div>
+        </div>,
+      );
+      expect(observedElements.at(-1)).toBe(screen.getByTestId("composer-row"));
+      resizeRowTo(900);
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
+      resizeRowTo(360);
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBe("true");
+      rerender(
+        <div {...{ [AGENTS_COMPOSER_ROW_ATTRIBUTE]: "actions" }} data-testid="composer-row">
+          <div data-testid="start-group">
+            <AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} isIconOnly={false} />
+          </div>
+        </div>,
+      );
       expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
     } finally {
       vi.unstubAllGlobals();
