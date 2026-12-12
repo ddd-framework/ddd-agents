@@ -60,6 +60,32 @@ class PromptCacheDiffReport extends ValueObject
     public int $inputTokens = 0;
     public int $cachedInputTokens = 0;
     public int $zeroCreditCalls = 0;
+
+    /** @var int The prompt-cache tokens the calls wrote, summed */
+    public int $cacheWriteTokens = 0;
+
+    /**
+     * @var int The tokens calls wrote AGAIN that the call before them had in the cache already (an expired or evicted
+     *      prefix: {@see countRewrittenCacheTokens()}), summed
+     */
+    public int $cacheRewrittenTokens = 0;
+
+    /** @var int The calls that re-wrote cached tokens */
+    public int $cacheRewriteCalls = 0;
+
+    /**
+     * The tokens a call wrote again that the call before it had in the cache: what the previous call read plus what it
+     * wrote is the prefix that should still be cached; what this call reads short of it and writes instead is re-written
+     * (at most what it wrote). 0 for the first call. A re-write after a long gap is an expired cache entry.
+     */
+    public static function countRewrittenCacheTokens(?int $previousCachedInputTokens, ?int $previousCacheWriteTokens, int $cachedInputTokens, int $cacheWriteTokens): int
+    {
+        if ($previousCachedInputTokens === null || $cacheWriteTokens <= 0) {
+            return 0;
+        }
+        $previouslyCachedPrefixTokens = $previousCachedInputTokens + (int)$previousCacheWriteTokens;
+        return max(0, min($cacheWriteTokens, $previouslyCachedPrefixTokens - $cachedInputTokens));
+    }
     /** @var array<string, int> cause → number of calls whose first diff has that cause */
     public array $callsByCause = [];
     /** @var array<string, int> cause → cached tokens credited on those calls */
@@ -121,6 +147,8 @@ class PromptCacheDiffReport extends ValueObject
         $report = new static();
         $previousSnapshot = null;
         $previousRegions = null;
+        $previousCachedInputTokens = null;
+        $previousCacheWriteTokens = null;
         foreach ($messages->getElements() as $message) {
             $snapshot = isset($message->requestSnapshot) ? $message->requestSnapshot : null;
             if ($snapshot === null) {
@@ -158,6 +186,14 @@ class PromptCacheDiffReport extends ValueObject
                 'droppedThinkingBlocks' => $snapshot->wireApi === RunSettings::AGENT_WIRE_API_MESSAGES ? $snapshot->countDroppedThinkingBlocks() : null,
             ];
             $report->droppedThinkingBlocks += (int)$row['droppedThinkingBlocks'];
+            $row['rewrittenTokens'] = self::countRewrittenCacheTokens($previousCachedInputTokens, $previousCacheWriteTokens, $row['cachedInputTokens'], $row['cacheWriteTokens']);
+            $previousCachedInputTokens = $row['cachedInputTokens'];
+            $previousCacheWriteTokens = $row['cacheWriteTokens'];
+            $report->cacheWriteTokens += $row['cacheWriteTokens'];
+            if ($row['rewrittenTokens'] > 0) {
+                $report->cacheRewrittenTokens += $row['rewrittenTokens'];
+                $report->cacheRewriteCalls++;
+            }
             if ($previousSnapshot !== null) {
                 $row['firstChangedSystemSegment'] = self::firstChangedSystemSegment($previousSnapshot->systemSegmentHashes, $snapshot->systemSegmentHashes);
                 $row['toolsChanged'] = $previousSnapshot->toolsHash !== null && $snapshot->toolsHash !== null

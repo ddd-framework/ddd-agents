@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Evals;
 
+use DDD\Domain\AI\Entities\Conversations\Diagnostics\PromptCacheDiffReport;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -103,6 +104,15 @@ class AgentEvalRunFigures extends ValueObject
     /** @var int The cached input tokens of the TREE's rows. */
     public int $cachedInputTokens = 0;
 
+    /** @var int The prompt-cache tokens the TREE's model calls wrote. */
+    public int $cacheWriteTokens = 0;
+
+    /**
+     * @var int The cache tokens the TREE's calls wrote AGAIN although the call before them in the same conversation had
+     *      them cached ({@see \DDD\Domain\AI\Entities\Conversations\Diagnostics\PromptCacheDiffReport::countRewrittenCacheTokens()}).
+     */
+    public int $cacheRewrittenTokens = 0;
+
     /** @var int The output tokens of the TREE's rows. */
     public int $outputTokens = 0;
 
@@ -111,6 +121,9 @@ class AgentEvalRunFigures extends ValueObject
 
     /** @var float The TREE's model cost plus what its tool calls booked outside the model call, in USD, six decimals. */
     public float $costUsd = 0.0;
+
+    /** @var float The TREE's MODEL cost alone (what its model calls cost, no tool booking such as a picture), in USD, six decimals. */
+    public float $modelCostUsd = 0.0;
 
     /** @var int The decision records on the root's working state. */
     public int $decisionRecords = 0;
@@ -171,7 +184,7 @@ class AgentEvalRunFigures extends ValueObject
     /**
      * The figures with the keys a case row stores under `performance`, in this order.
      *
-     * @return array{ownerTurns: int, modelCalls: int, modelCallsPerOwnerTurn: float, toolCalls: int, workToolCalls: int, agentSeconds: float, secondsPerOwnerTurn: float[], secondsByInitiatorIndex: array<int, float>, avgSecondsPerOwnerTurn: float, maxSecondsPerOwnerTurn: float, inputTokens: int, cachedInputTokens: int, outputTokens: int, totalTokens: int, costUsd: float, decisionRecords: int, decisionModelMs: int, reasoningEffortsByOwnerTurn: string[], firstModelOutputSecondsPerOwnerTurn: array<int, float|null>, firstAnswerSecondsPerOwnerTurn: array<int, float|null>, uncachedInputTokensPerOwnerTurn: int[], uncachedInputTokens: int, conversationWallSeconds: float|null}
+     * @return array{ownerTurns: int, modelCalls: int, modelCallsPerOwnerTurn: float, toolCalls: int, workToolCalls: int, agentSeconds: float, secondsPerOwnerTurn: float[], secondsByInitiatorIndex: array<int, float>, avgSecondsPerOwnerTurn: float, maxSecondsPerOwnerTurn: float, inputTokens: int, cachedInputTokens: int, cacheWriteTokens: int, cacheRewrittenTokens: int, outputTokens: int, totalTokens: int, costUsd: float, modelCostUsd: float, decisionRecords: int, decisionModelMs: int, reasoningEffortsByOwnerTurn: string[], firstModelOutputSecondsPerOwnerTurn: array<int, float|null>, firstAnswerSecondsPerOwnerTurn: array<int, float|null>, uncachedInputTokensPerOwnerTurn: int[], uncachedInputTokens: int, conversationWallSeconds: float|null}
      */
     public function toArray(): array
     {
@@ -188,9 +201,12 @@ class AgentEvalRunFigures extends ValueObject
             'maxSecondsPerOwnerTurn' => $this->maxSecondsPerOwnerTurn,
             'inputTokens' => $this->inputTokens,
             'cachedInputTokens' => $this->cachedInputTokens,
+            'cacheWriteTokens' => $this->cacheWriteTokens,
+            'cacheRewrittenTokens' => $this->cacheRewrittenTokens,
             'outputTokens' => $this->outputTokens,
             'totalTokens' => $this->totalTokens,
             'costUsd' => $this->costUsd,
+            'modelCostUsd' => $this->modelCostUsd,
             'decisionRecords' => $this->decisionRecords,
             'decisionModelMs' => $this->decisionModelMs,
             'reasoningEffortsByOwnerTurn' => $this->reasoningEffortsByOwnerTurn,
@@ -211,12 +227,36 @@ class AgentEvalRunFigures extends ValueObject
             }
             $this->cachedInputTokens += (int)($message->cachedInputTokens ?? 0);
         }
+        $this->countCacheWrites($treeMessages);
         $this->toolCalls = $treeMessages->buildToolCallHistory()->countToolCalls();
         $this->workToolCalls = $treeMessages->buildToolCallHistory()->countWorkToolCalls();
         $this->inputTokens = $treeMessages->getTotalInputTokens();
         $this->outputTokens = $treeMessages->getTotalOutputTokens();
         $this->totalTokens = $treeMessages->getTotalTokens();
         $this->costUsd = round($treeMessages->getTotalCostUsd(), 6);
+        $modelCostUsd = 0.0;
+        foreach ($treeMessages->getElements() as $message) {
+            $modelCostUsd += (float)($message->costInUSD ?? 0.0);
+        }
+        $this->modelCostUsd = round($modelCostUsd, 6);
+    }
+
+    /** The cache tokens written and re-written, each conversation of the tree on its own (its calls in order) */
+    protected function countCacheWrites(AIConversationMessages $treeMessages): void
+    {
+        $previousCallByConversation = [];
+        foreach ($treeMessages->getElements() as $message) {
+            if (($message->inputTokens ?? 0) <= 0) {
+                continue;
+            }
+            $cachedInputTokens = (int)($message->cachedInputTokens ?? 0);
+            $cacheWriteTokens = (int)($message->cacheWriteTokens ?? 0);
+            $conversationKey = (string)($message->aiConversationId ?? 'root');
+            $previousCall = $previousCallByConversation[$conversationKey] ?? null;
+            $this->cacheWriteTokens += $cacheWriteTokens;
+            $this->cacheRewrittenTokens += PromptCacheDiffReport::countRewrittenCacheTokens($previousCall[0] ?? null, $previousCall[1] ?? null, $cachedInputTokens, $cacheWriteTokens);
+            $previousCallByConversation[$conversationKey] = [$cachedInputTokens, $cacheWriteTokens];
+        }
     }
 
     /**

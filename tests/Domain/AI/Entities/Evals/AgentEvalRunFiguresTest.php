@@ -86,7 +86,7 @@ class AgentEvalRunFiguresTest extends UnitTestCase
         self::assertSame([
             'ownerTurns', 'modelCalls', 'modelCallsPerOwnerTurn', 'toolCalls', 'workToolCalls', 'agentSeconds',
             'secondsPerOwnerTurn', 'secondsByInitiatorIndex', 'avgSecondsPerOwnerTurn', 'maxSecondsPerOwnerTurn',
-            'inputTokens', 'cachedInputTokens', 'outputTokens', 'totalTokens', 'costUsd', 'decisionRecords',
+            'inputTokens', 'cachedInputTokens', 'cacheWriteTokens', 'cacheRewrittenTokens', 'outputTokens', 'totalTokens', 'costUsd', 'modelCostUsd', 'decisionRecords',
             'decisionModelMs', 'reasoningEffortsByOwnerTurn', 'firstModelOutputSecondsPerOwnerTurn',
             'firstAnswerSecondsPerOwnerTurn', 'uncachedInputTokensPerOwnerTurn', 'uncachedInputTokens',
             'conversationWallSeconds',

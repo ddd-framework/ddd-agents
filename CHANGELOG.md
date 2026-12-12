@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- feat(eval): **cache re-writes are visible and an evaluation fails on its numbers.** `app:agent:cache-diff` shows per
+  call the cache tokens written again although the call before had them cached (`re-write`, a summary line); the run
+  figures carry `cacheWriteTokens`, `cacheRewrittenTokens` and `modelCostUsd` (the model calls alone). The case budget
+  `expect.performance` gains `maxConversationWallSeconds`, `maxOutputTokens`, `maxCacheWriteTokens`,
+  `maxCacheRewrittenTokens`, `maxModelCostUsd`. A template of the flashcards-PDF job (one turn, one `generateImageSet`
+  call, the PDF shown, measured limits) ships in the tools skill. Host steps: none; copy the template to measure it.
+
 ## 2.9.0
 
 - feat(images): **a picture set the reply cannot pay is refused before it starts.** `generateImageSet` prices the

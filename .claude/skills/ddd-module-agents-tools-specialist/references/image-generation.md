@@ -8,6 +8,7 @@ Contents
 - Settings
 - The file sink port
 - Storage facts and the installation check
+- An evaluation template
 - Host steps
 - Not yet supported
 
@@ -117,6 +118,14 @@ quota, malware scan), wait up to `scanWaitSeconds`, record description and tags.
 - `AgentImageGenerationInstallationCheckService` (check `imageGeneration`): a WARNING when the tools are bound and
   switched on but ddd-ai's generation is off, no provider is configured (each unconfigured provider named), or no
   sink is installed.
+
+## An evaluation template
+
+`templates/image-generation/Agent.ImageGeneration.json` of this skill: the flashcards PDF in ONE owner turn (a
+plan, ~30 pictures through one `generateImageSet` call, the PDF shown as a file card) with a plan that ends with no open item (`expect.taskPlan`) and its measured limits in
+`expect.performance` — `maxOwnerTurns` 1, `maxConversationWallSeconds` 360, `maxCacheWriteTokens` 100000,
+`maxCacheRewrittenTokens` 0, `maxOutputTokens` 25000, `maxModelCostUsd` 1.30 (`AgentEvalPerformanceBudget`). The
+host adds its document tool and its space key.
 
 ## Host steps
 

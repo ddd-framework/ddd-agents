@@ -25,6 +25,11 @@ class AgentEvalPerformanceBudget extends ValueObject
         'maxSecondsPerOwnerTurn' => 'maxSecondsPerOwnerTurn',
         'maxTotalTokens' => 'totalTokens',
         'maxCostUsd' => 'costUsd',
+        'maxConversationWallSeconds' => 'conversationWallSeconds',
+        'maxOutputTokens' => 'outputTokens',
+        'maxCacheWriteTokens' => 'cacheWriteTokens',
+        'maxCacheRewrittenTokens' => 'cacheRewrittenTokens',
+        'maxModelCostUsd' => 'modelCostUsd',
     ];
 
     /** @var array<string, mixed> The case's `expect.performance` block as written; a key that is no budget key or carries no number bounds nothing */

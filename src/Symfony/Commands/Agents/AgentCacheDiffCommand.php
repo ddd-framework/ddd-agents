@@ -91,7 +91,7 @@ class AgentCacheDiffCommand extends AgentConsoleCommand
         $callTable = new Table($output);
         // `thinking`: the thinking tokens of the answer and, after a slash, the thinking blocks the provider dropped
         // from the request — a call on the Messages API only
-        $callTable->setHeaders(['idx', 'input', 'cached', 'write', 'gap s', 'provider', 'tools', 'system', 'segment', 'first diff', 'cause', 'state', 'thinking']);
+        $callTable->setHeaders(['idx', 'input', 'cached', 'write', 're-write', 'gap s', 'provider', 'tools', 'system', 'segment', 'first diff', 'cause', 'state', 'thinking']);
         foreach ($promptCacheDiffReport->rows as $callRow) {
             $firstDifference = $callRow['firstDiff'];
             $callTable->addRow([
@@ -99,6 +99,7 @@ class AgentCacheDiffCommand extends AgentConsoleCommand
                 (string)$callRow['inputTokens'],
                 $callRow['cachedInputTokens'] === 0 ? '<fg=red>0</>' : (string)$callRow['cachedInputTokens'],
                 (string)$callRow['cacheWriteTokens'],
+                ($callRow['rewrittenTokens'] ?? 0) > 0 ? '<fg=red>' . $callRow['rewrittenTokens'] . '</>' : '0',
                 $callRow['gapSeconds'] === null ? '-' : (string)$callRow['gapSeconds'],
                 (string)($callRow['provider'] ?? '?'),
                 $callRow['toolsChanged'] ? '<fg=yellow>changed</>' : 'same',
@@ -134,6 +135,12 @@ class AgentCacheDiffCommand extends AgentConsoleCommand
             $promptCacheDiffReport->cachedInputTokens,
             $promptCacheDiffReport->hitPercent(),
             $promptCacheDiffReport->zeroCreditCalls
+        ));
+        $output->writeln(sprintf(
+            'cache written %d · re-written %s in %d calls (a prefix the call before had cached; after a long gap: the entry expired)',
+            $promptCacheDiffReport->cacheWriteTokens,
+            $promptCacheDiffReport->cacheRewrittenTokens > 0 ? '<fg=red>' . $promptCacheDiffReport->cacheRewrittenTokens . '</>' : '0',
+            $promptCacheDiffReport->cacheRewriteCalls
         ));
         if ($promptCacheDiffReport->droppedThinkingBlocks > 0) {
             $output->writeln(sprintf(
