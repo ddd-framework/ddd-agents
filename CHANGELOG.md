@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.11.0
 
 Behaviour changes for hosts (no code change needed, but what the owner sees and what runs at once differ):
 (1) eval-run conversations (`runSettings.evalRun`) are left out of the conversations list, its counts and the history
