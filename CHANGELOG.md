@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.21.0
 
 - **feat: every picture result names the turn's picture count and cost.** Under COST a model wrote a picture total of
   its own and invented calls to explain it: eight results named single costs, none the sum. Now the last line of every
