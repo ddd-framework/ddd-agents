@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.17.0
 
 - **feat (web): gallery tiles read the 960 px `TILE` picture, small tiles the thumbnail.** `FilePreviewVariant` gains
   `TILE` (Core's file route from ddd 4.6.0, which serves a source's ready pictures such as the drive's WebP
