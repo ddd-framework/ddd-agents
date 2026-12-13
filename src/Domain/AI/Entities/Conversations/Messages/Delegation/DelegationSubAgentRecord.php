@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAgentTa
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAwaitedRunTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationToolRunTask;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentSubAgentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateToolArguments;
 use DDD\Domain\AI\Entities\Conversations\Messages\DelegationResults;
@@ -49,7 +50,34 @@ class DelegationSubAgentRecord extends ValueObject
     /** @return string[] The pictures the verdict of the current run names on its pictures line, in order */
     public function findPictureReferencesOfCurrentRun(): array
     {
-        $verdict = (string)($this->getCurrentRun()?->verdict ?? '');
+        return static::findPictureReferencesOfVerdict((string)($this->getCurrentRun()?->verdict ?? ''));
+    }
+
+    /**
+     * How many pictures the runs of this record saved, every run (a continued sub-agent's earlier runs too, as its cost
+     * counts each): per run the saved files its verdict lists ({@see ToolCall::countSavedFileLinesOfText()}), or the
+     * pictures its pictures line names and those still in the scan when that is more. A paid picture that could not be
+     * saved does not count ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnPictureTotals::$pictureCount}).
+     */
+    public function countPicturesOfRuns(): int
+    {
+        $pictureCount = 0;
+        foreach ($this->runs->getElements() as $delegationSubAgentRun) {
+            $verdict = (string)($delegationSubAgentRun->verdict ?? '');
+            if ($verdict === '') {
+                continue;
+            }
+            $pictureCount += max(
+                ToolCall::countSavedFileLinesOfText($verdict),
+                count(static::findPictureReferencesOfVerdict($verdict)) + count(static::findFilesInTheScanOfVerdict($verdict))
+            );
+        }
+        return $pictureCount;
+    }
+
+    /** @return string[] The pictures a run's verdict names on its pictures line, in order */
+    public static function findPictureReferencesOfVerdict(string $verdict): array
+    {
         $pictureReferences = [];
         foreach (preg_split('/\R/', $verdict) ?: [] as $verdictLine) {
             if (!str_starts_with($verdictLine, self::PICTURES_LINE_PREFIX)) {
@@ -73,7 +101,12 @@ class DelegationSubAgentRecord extends ValueObject
      */
     public function findFilesInTheScanOfCurrentRun(): array
     {
-        $verdict = (string)($this->getCurrentRun()?->verdict ?? '');
+        return static::findFilesInTheScanOfVerdict((string)($this->getCurrentRun()?->verdict ?? ''));
+    }
+
+    /** @return string[] The files a run's verdict names as still in the malware scan ({@see findFilesInTheScanOfCurrentRun()}) */
+    public static function findFilesInTheScanOfVerdict(string $verdict): array
+    {
         $scanningReferences = [];
         foreach (preg_split('/\R/', $verdict) ?: [] as $verdictLine) {
             if (str_ends_with(rtrim($verdictLine), AgentStoredFile::SCAN_PENDING_LINE_SUFFIX)

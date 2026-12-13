@@ -406,7 +406,11 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         if ($agentGeneratedImageFiles === null) {
             return $earlierTurnPictureTotals;
         }
-        return $earlierTurnPictureTotals->withCall($agentGeneratedImageFiles->storedFiles->count(), (float)($agentGeneratedImageFiles->costInUSD ?? 0.0));
+        $savedPictureCount = 0;
+        foreach ($agentGeneratedImageFiles->storedFiles->getElements() as $agentStoredFile) {
+            $savedPictureCount += $agentStoredFile->isWritten() ? 1 : 0;
+        }
+        return $earlierTurnPictureTotals->withCall($savedPictureCount, (float)($agentGeneratedImageFiles->costInUSD ?? 0.0));
     }
 
     /** The response with the turn's picture totals as its last line ({@see findTurnPictureTotalsWithCall()}); unchanged without them. */

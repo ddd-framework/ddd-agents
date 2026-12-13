@@ -934,6 +934,34 @@ class ToolCall extends ValueObject
         return $fileLineCount;
     }
 
+    /** @var string The start of a file line of a result for a file that was made but is not readable (not saved, quarantined) */
+    public const string RESULT_UNREADABLE_FILE_LINE_PREFIX = '- NOT ';
+
+    /**
+     * How many saved files the result lists ({@see countSavedFileLinesOfText()}); 0 for a failed call (a picture call
+     * whose saves all failed: paid, nothing saved).
+     */
+    public function countResultSavedFileLines(): int
+    {
+        return $this->isError() ? 0 : self::countSavedFileLinesOfText((string)($this->result ?? ''));
+    }
+
+    /**
+     * How many saved files a file-making tool's text lists: the lines starting with {@see RESULT_FILE_LINE_PREFIX},
+     * except those of a file not saved or not readable ({@see RESULT_UNREADABLE_FILE_LINE_PREFIX}); a file still in the
+     * malware scan is saved and counts.
+     */
+    public static function countSavedFileLinesOfText(string $text): int
+    {
+        $savedFileLineCount = 0;
+        foreach (preg_split('/\R/', $text) ?: [] as $textLine) {
+            if (str_starts_with($textLine, self::RESULT_FILE_LINE_PREFIX) && !str_starts_with($textLine, self::RESULT_UNREADABLE_FILE_LINE_PREFIX)) {
+                $savedFileLineCount++;
+            }
+        }
+        return $savedFileLineCount;
+    }
+
     /** Below this many characters a stored result is kept verbatim instead of stubbed — the stub is longer. */
     public const int MIN_RESULT_CHARS_TO_STUB = 256;
 

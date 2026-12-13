@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **fix: the turn's picture count counts saved pictures on every path and every run.** The count of
+  "Pictures of this turn so far" (`AIConversationTurnPictureTotals::$pictureCount`) is now the pictures that were
+  saved (stored or still in the malware scan), on every path: a direct call counts its saved file lines
+  (`ToolCall::countResultSavedFileLines()`, `ToolCall::countSavedFileLinesOfText()`) and its written files, a picture
+  run its verdict's saved file lines or its pictures line plus the files in the scan. A paid picture that could not
+  be saved is in the cost only, also when every save of a call failed. Before, a direct call counted unsaved pictures
+  and a run did not. A continued sub-agent counts the pictures of every run, as its cost already did
+  (`DelegationSubAgentRecord::countPicturesOfRuns()`, `findPictureReferencesOfVerdict()`, `findFilesInTheScanOfVerdict()`).
+  Pictures made by a `delegate` agent task (not a tool run) stay outside the totals: the run's cost holds model and
+  pictures as one sum and the picture rows live in the child's conversation (documented limit).
+  `ToolCall::countResultFileLines()` is unchanged and no longer read by the totals.
+
 ## 2.21.0
 
 - **feat: every picture result names the turn's picture count and cost.** Under COST a model wrote a picture total of

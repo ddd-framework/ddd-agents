@@ -14,7 +14,11 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class AIConversationTurnPictureTotals extends ValueObject
 {
-    /** The pictures the turn's picture calls and runs made (a picture that could not be saved counts: it was paid). */
+    /**
+     * The pictures the turn's picture calls and runs saved (stored or still in the malware scan), every run of a
+     * continued sub-agent included. A picture that was paid but could not be saved or is quarantined counts in
+     * {@see $costInUSD}, not here — also when every save of a call failed (the call failed, its cost stands).
+     */
     public int $pictureCount = 0;
 
     /** What they cost, in USD. */

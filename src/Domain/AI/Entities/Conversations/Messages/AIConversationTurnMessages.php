@@ -416,11 +416,12 @@ class AIConversationTurnMessages extends ValueObject
     }
 
     /**
-     * How many pictures the turn's calls of the named tools made and what they cost, from the rows' bookkeeping: per
-     * completed call its booked cost and the files its result lists ({@see ToolCall::countResultFileLines()}, the
-     * pictures of a call beside others: {@see ToolCall::$galleryFileReferences}); per ended run of a sub-agent that ran
-     * one of the tools its cost and the pictures its verdict names
-     * ({@see DelegationSubAgentRecord::findPictureReferencesOfCurrentRun()}, with the files still in the scan).
+     * How many pictures the turn's calls of the named tools saved and what they cost, from the rows' bookkeeping: per
+     * call its booked cost and, when it completed, the saved files its result lists
+     * ({@see ToolCall::countResultSavedFileLines()}, the pictures of a call beside others:
+     * {@see ToolCall::$galleryFileReferences}); per sub-agent that ran one of the tools as a tool run, every run's cost
+     * and saved pictures ({@see DelegationSubAgentRecord::countPicturesOfRuns()}). A sub-agent with an agent task that
+     * made pictures is not in it: its runs' cost holds its model and its pictures as one sum.
      *
      * @param string[] $toolNames
      */
@@ -432,7 +433,7 @@ class AIConversationTurnMessages extends ValueObject
             if (isset($message->toolCall) && in_array($message->toolCall->name ?? null, $toolNames, true)) {
                 $costInUSD += $message->toolCall->getExecutionCostInUSD();
                 if ($message->toolCall->status === AIConversationMessage::STATUS_COMPLETED) {
-                    $pictureCount += max(count($message->toolCall->galleryFileReferences), $message->toolCall->countResultFileLines());
+                    $pictureCount += max(count($message->toolCall->galleryFileReferences), $message->toolCall->countResultSavedFileLines());
                 }
             }
             if (isset($message->delegationResults) && !$message->delegationResults->isLegacyMap()
@@ -440,8 +441,7 @@ class AIConversationTurnMessages extends ValueObject
                     || in_array($message->delegationResults->subAgent->requestedByToolName, $toolNames, true))
             ) {
                 $costInUSD += $message->delegationResults->getSubAgentRunsCostInUsd();
-                $pictureCount += count($message->delegationResults->subAgent->findPictureReferencesOfCurrentRun())
-                    + count($message->delegationResults->subAgent->findFilesInTheScanOfCurrentRun());
+                $pictureCount += $message->delegationResults->subAgent->countPicturesOfRuns();
             }
         }
         return AIConversationTurnPictureTotals::of($pictureCount, $costInUSD);

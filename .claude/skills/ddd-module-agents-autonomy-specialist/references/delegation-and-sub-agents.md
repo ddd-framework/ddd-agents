@@ -626,12 +626,20 @@ Every picture result ends with the turn's picture count and cost so far, "Pictur
 so the model names a figure the platform counted and never adds single costs up. The figures come from the turn's own
 rows, the bookkeeping the cost brake reads, never from a counter of their own:
 `AIConversationTurnMessages::buildPictureTotalsOfToolNames()` over `AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES`
-returns an `AIConversationTurnPictureTotals` (`$pictureCount`, `$costInUSD`). Per completed picture call: its
-`ToolCall::$executionCosts` and the files its result lists (`ToolCall::countResultFileLines()`, lines starting with
-`ToolCall::RESULT_FILE_LINE_PREFIX`; a call beside others counts its `ToolCall::$galleryFileReferences`). Per ended run
-of a sub-agent that ran a picture tool (a set's item, or a `delegate` tool run of `generateImages`,
-`DelegationSubAgentRecord::isToolRunOfToolNames()`): the run's cost and the pictures its verdict names, those still in
-the scan included. `AIConversationTurnMessages::getCostInUSDOfToolNames()` is the same fold's cost.
+returns an `AIConversationTurnPictureTotals` (`$pictureCount`, `$costInUSD`). The count is of SAVED pictures (stored
+or still in the malware scan); a picture that was paid but not saved or quarantined is in the cost only, on every path.
+Per picture call: its `ToolCall::$executionCosts` and, when it completed, the saved files its result lists
+(`ToolCall::countResultSavedFileLines()`, `ToolCall::countSavedFileLinesOfText()`: lines starting with
+`ToolCall::RESULT_FILE_LINE_PREFIX` except `ToolCall::RESULT_UNREADABLE_FILE_LINE_PREFIX`; a call beside others counts
+its `ToolCall::$galleryFileReferences`); a call whose saves all failed throws, so its row is FAILED: cost, no picture.
+Per sub-agent that ran a picture tool as a tool run (a set's item, or a `delegate` tool run of `generateImages`,
+`DelegationSubAgentRecord::isToolRunOfToolNames()`): the cost and the saved pictures of EVERY run, a continued
+sub-agent's earlier runs too (`DelegationSubAgentRecord::countPicturesOfRuns()`: per run the saved file lines of its
+verdict, or its pictures line plus the files in the scan, `DelegationSubAgentRecord::findPictureReferencesOfVerdict()`,
+`DelegationSubAgentRecord::findFilesInTheScanOfVerdict()`). A sub-agent with an agent task that made pictures is in
+neither figure: its runs' cost holds its model and its pictures as one sum, and its picture rows live in its own
+conversation (reading them would cost a query per child on every result). `AIConversationTurnMessages::getCostInUSDOfToolNames()`
+is the same fold's cost.
 
 Where the line stands:
 

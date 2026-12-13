@@ -37,9 +37,10 @@ class TurnPictureTotalsTest extends UnitTestCase
     {
         $turnPictureTotals = $this->buildMessages()->buildCurrentTurn()->buildPictureTotalsOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
 
-        // generateImages 2 files $0.050 + forked call 1 gallery picture $0.025 + failed editImage $0.000 billed 0.01
-        // + set item 1 picture (and 1 in the scan) $0.051 + delegate tool run of generateImages 1 picture $0.025
-        self::assertSame(2 + 1 + 0 + 2 + 1, $turnPictureTotals->pictureCount, 'not the earlier turn, not the other sub-agent, not the search');
+        // generateImages 1 saved file (1 not saved: paid, not counted) $0.050 + forked call 1 gallery picture $0.025
+        // + failed editImage 0 billed 0.01 + set item 1 picture (and 1 in the scan) $0.051 + delegate tool run of
+        // generateImages 1 picture $0.025
+        self::assertSame(1 + 1 + 0 + 2 + 1, $turnPictureTotals->pictureCount, 'not the earlier turn, not the other sub-agent, not the search');
         self::assertEqualsWithDelta(0.05 + 0.025 + 0.01 + 0.051 + 0.025, $turnPictureTotals->costInUSD, 1e-9);
         self::assertEqualsWithDelta($turnPictureTotals->costInUSD, $this->buildMessages()->buildCurrentTurn()->getCostInUSDOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES), 1e-9, 'one bookkeeping');
     }
@@ -51,16 +52,21 @@ class TurnPictureTotalsTest extends UnitTestCase
         $agentGeneratedImageFiles = new AgentGeneratedImageFiles();
         $agentGeneratedImageFiles->costInUSD = 0.05;
         $firstStoredFile = new AgentStoredFile();
+        $firstStoredFile->state = AgentStoredFile::STATE_STORED;
         $agentGeneratedImageFiles->addStoredFile($firstStoredFile);
         $secondStoredFile = new AgentStoredFile();
+        $secondStoredFile->state = AgentStoredFile::STATE_SCAN_PENDING;
         $agentGeneratedImageFiles->addStoredFile($secondStoredFile);
+        $refusedStoredFile = new AgentStoredFile();
+        $refusedStoredFile->state = AgentStoredFile::STATE_REFUSED;
+        $agentGeneratedImageFiles->addStoredFile($refusedStoredFile);
         /** @var AgentImageGenerationMCPPackage $agentImageGenerationMCPPackage */
         $agentImageGenerationMCPPackage = self::instantiateWithoutConstructor(AgentImageGenerationMCPPackage::class);
 
         /** @var MCPToolResponse $mcpToolResponse */
         $mcpToolResponse = self::invokeMethod($agentImageGenerationMCPPackage, 'addTurnPictureTotalsLine', [MCPToolResponse::success('Generated 2 pictures.'), $agentGeneratedImageFiles, new AgentToolCallProvenance(conversation: $conversation)]);
 
-        self::assertSame('Pictures of this turn so far: 8, $0.211 (every picture call, set and picture run of this turn, counted by the platform). '
+        self::assertSame('Pictures of this turn so far: 7, $0.211 (every picture call, set and picture run of this turn, counted by the platform). '
             . 'When you name how many pictures were made or what they cost, name these figures; never add single costs up yourself.', end($mcpToolResponse->content)['text']);
 
         $forkedProvenance = new AgentToolCallProvenance(conversation: $conversation);
@@ -68,7 +74,64 @@ class TurnPictureTotalsTest extends UnitTestCase
         self::assertNull(self::invokeMethod($agentImageGenerationMCPPackage, 'findTurnPictureTotalsWithCall', [$agentGeneratedImageFiles, $forkedProvenance]), 'a forked call gets its totals at the join');
         self::assertNull(self::invokeMethod($agentImageGenerationMCPPackage, 'findTurnPictureTotalsWithCall', [$agentGeneratedImageFiles, new AgentToolCallProvenance()]), 'no conversation, no totals');
         $setStartTotals = self::invokeMethod($agentImageGenerationMCPPackage, 'findTurnPictureTotalsWithCall', [null, new AgentToolCallProvenance(conversation: $conversation)]);
-        self::assertSame(6, $setStartTotals->pictureCount, 'a set start names the totals before its pictures');
+        self::assertSame(5, $setStartTotals->pictureCount, 'a set start names the totals before its pictures');
+    }
+
+    public function testAPaidPictureThatWasNotSavedCountsInTheCostOnlyOnEveryPath(): void
+    {
+        $messages = new AIConversationMessages();
+        $ownerRow = $this->buildOwnerMessage(1, 0);
+        $messages->add($ownerRow);
+        // a direct call whose saves all failed throws: a FAILED row, its booked cost stands
+        $allSavesFailedRow = $this->buildToolCallRow(2, 1, 'generateImages', 0.05, 'The images were generated but none could be saved: NOT saved: disk full');
+        $allSavesFailedRow->toolCall->markFailed();
+        $messages->add($allSavesFailedRow);
+        // a tool run whose verdict (the tool's result) lists one saved and one unsaved picture
+        $toolRunRow = $this->buildSubAgentRow(3, 2, 1, null, AgentDelegationToolRunTask::forToolCall('generateImages', []), 0.05,
+            "Generated 2 pictures\n- drive/5 \"a.png\" · 1 KB\n- NOT saved: disk full\n" . DelegationSubAgentRecord::buildPicturesLine(['drive/5']));
+        $messages->add($toolRunRow);
+
+        $turnPictureTotals = $messages->buildCurrentTurn()->buildPictureTotalsOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
+
+        self::assertSame(1, $turnPictureTotals->pictureCount, 'only the saved picture; the direct call and the run count alike');
+        self::assertEqualsWithDelta(0.1, $turnPictureTotals->costInUSD, 1e-9);
+        self::assertSame(1, ToolCall::countSavedFileLinesOfText("- drive/5 \"a.png\"\n- NOT saved: x\n- NOT readable (\"b.png\"): y"));
+    }
+
+    public function testEveryRunOfAContinuedSubAgentCountsItsPictures(): void
+    {
+        $messages = new AIConversationMessages();
+        $ownerRow = $this->buildOwnerMessage(1, 0);
+        $messages->add($ownerRow);
+        $toolRunRow = $this->buildSubAgentRow(2, 1, 1, 'generateImageSet', AgentDelegationToolRunTask::forToolCall('generateImages', []), 0.025, DelegationSubAgentRecord::buildPicturesLine(['drive/1']));
+        $secondRun = new DelegationSubAgentRun();
+        $secondRun->runNumber = 2;
+        $secondRun->status = DelegationSubAgentRun::STATUS_COMPLETED;
+        $secondRun->costInUsd = 0.026;
+        $secondRun->verdict = DelegationSubAgentRecord::buildPicturesLine(['drive/2']) . "\ndrive/3 \"c.png\"" . AgentStoredFile::SCAN_PENDING_LINE_SUFFIX;
+        $toolRunRow->delegationResults->subAgent->runs->add($secondRun);
+        $toolRunRow->delegationResults->subAgent->currentRunNumber = 2;
+        $messages->add($toolRunRow);
+
+        $turnPictureTotals = $messages->buildCurrentTurn()->buildPictureTotalsOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
+
+        self::assertSame(1 + 2, $turnPictureTotals->pictureCount, 'the first run\'s picture and the second run\'s two');
+        self::assertEqualsWithDelta(0.051, $turnPictureTotals->costInUSD, 1e-9, 'as the cost counts both runs');
+    }
+
+    public function testASubAgentWithAnAgentTaskIsNotInThePictureTotals(): void
+    {
+        $messages = new AIConversationMessages();
+        $ownerRow = $this->buildOwnerMessage(1, 0);
+        $messages->add($ownerRow);
+        // its runs' cost holds its model and its pictures as one sum: the documented limit
+        $agentTaskRow = $this->buildSubAgentRow(2, 1, 1, null, null, 0.4, DelegationSubAgentRecord::buildPicturesLine(['drive/9']));
+        $messages->add($agentTaskRow);
+
+        $turnPictureTotals = $messages->buildCurrentTurn()->buildPictureTotalsOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
+
+        self::assertSame(0, $turnPictureTotals->pictureCount);
+        self::assertSame(0.0, $turnPictureTotals->costInUSD);
     }
 
     public function testALaterTotalReplacesTheLineAndStaysLast(): void

@@ -70,9 +70,11 @@ tool-result sub-agent), `AIConversationDelegationToolRunService` and `AgentOptim
     whose pictures all failed to save throws, so it counts its cost but no picture, while a call with some unsaved
     pictures counts them (listed with `- `) — and a run's verdict counts only the pictures line and the files in the
     scan, so an unsaved picture of a set item or tool run is not counted. Minor understatement against the docblock of
-    `AIConversationTurnPictureTotals::$pictureCount` ("a picture that could not be saved counts").
+    `AIConversationTurnPictureTotals::$pictureCount` ("a picture that could not be saved counts"). FIXED after 2.21.0:
+    the count is of saved pictures on every path (docblock changed; the direct call counts its saved file lines and
+    written files, a run its saved file lines or pictures line plus scan); a paid unsaved picture is in the cost only.
   - A sub-agent with several runs: cost sums every run (`getSubAgentRunsCostInUsd()`), pictures only the current run's.
-    Minor.
+    Minor. FIXED after 2.21.0: `DelegationSubAgentRecord::countPicturesOfRuns()` counts every run.
   - Fork join order: right. Calls are adopted in the processing order (inline first, then forked in emitted order);
     outcomes are read fresh per call while the parent's copy of later siblings stays PENDING, so each join names the
     calls adopted so far and the last the whole.
