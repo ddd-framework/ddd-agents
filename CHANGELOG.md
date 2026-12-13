@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **fix: a document with drawn pictures preloads Agent.ImageGeneration beside the document skill.** Each preload pass
+  picks one skill, so an order for illustrations, a picture per card or a cover got the document skill only, and every
+  such run drew its pictures in SVG and failed (every run that had the picture skill made pictures). A root names the
+  skills it is a companion of (frontmatter `companionOf`, `AISkill::$companionOf`); at the end of a turn's preload
+  chain the deepest pick with an offered companion that is not loaded gets one companion pass
+  (`AgentSkillPreloadDecisionsService::decideCompanionSkillPreload()`, subject `companion:<pick>`), and a pick loads it
+  beside. Agent.ImageGeneration is the companion of `Agent.Sandbox.Documents`, `Agent.Sandbox.Pptx` and
+  `Agent.Sandbox.Pdf`. The question builder and the follow-up request are separate override points now
+  (`buildSkillPreloadQuestionOverSkillNames()`, `askAndApplySkillPreloadFollowUpQuestion()`).
+- **fix: `app:agent:eval-suite` checks `expect.performance.lowerThanCase`.** Each case runs in a child process of its
+  own, so the comparison between two cases never ran in the suite. The suite now applies the comparisons once all rows
+  of a run (one model in one flavor) are in, on the means over the repetitions of `--repeat`
+  (`AgentEvalPerformanceComparison::applyComparisonsOfFixturesToRows()`), prints one line per figure under
+  "comparisons between cases" (`AgentEvalSuiteRecordRun::$performanceComparisonLines`, `performanceComparisons` in
+  `_suite.json`) and fails the case, and with it the suite, when a figure is not lower.
 - **fix: the advisor is offered only to a model below it.** On the advisor's own model (or a tier at or above the
   advisor's) Agent.Advisor is left out of the offer (offer step `modelWithheld`,
   `AISkillOfferRestrictions::$modelWithheldSkillNames`, `AgentAdvisorConsultationsService::isAdvisorOfferedToModel()`),

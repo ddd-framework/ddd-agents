@@ -1,5 +1,6 @@
 ---
 requiredAccountRights: ['useImageGeneration']
+companionOf: [Agent.Sandbox.Documents, Agent.Sandbox.Pptx, Agent.Sandbox.Pdf]
 decisionCriteria: "The owner wants a picture made, changed, enlarged or cut out with AI, or a document, cards or slides with pictures or illustrations (generateImageSet), or asks which image model fits."
 shortDescription: "makes images with AI, edits, enhances and cuts out existing pictures; results land in the drive"
 description: >-

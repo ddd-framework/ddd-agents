@@ -73,7 +73,7 @@ class AISkillsService extends Service
         'anyOfRequiredFeatureFlags', 'requiresVisionCapabilities', 'requiredAccountRights', 'requiresAccountBillingAccess',
         'isSubSkill', 'subSkillNames', 'onlyUnderPurposeNames', 'notUnderPurposeNames', 'preloadOnWidgetTypes',
         'providesWidgetTypes', 'onlyOnInitiatorTypes', 'turnMinimumSteps', 'minReasoningEffort', 'subSkillOf', 'baseSubSkillCandidateNames',
-        AISkillToolsNotOfferedVariants::FRONTMATTER_KEY,
+        'companionOf', AISkillToolsNotOfferedVariants::FRONTMATTER_KEY,
     ];
 
     /**
@@ -81,6 +81,12 @@ class AISkillsService extends Service
      *      name => the registered skills that name it in `subSkillOf`; built once per binding and process
      */
     protected static array $subSkillNamesOfRootByBindingSignature = [];
+
+    /**
+     * @var array<string, array<string, string[]>> per binding (a hash over the registered skill names): host skill
+     *      name => the registered skills that name it in `companionOf`; built once per binding and process
+     */
+    protected static array $companionSkillNamesOfHostByBindingSignature = [];
 
     /** @var array<string, array<string, mixed>>|null the skill requirement overlay, read once per process */
     protected static ?array $skillRequirementsBySkillName = null;
@@ -259,6 +265,8 @@ class AISkillsService extends Service
         if (!$skill->isSubSkill) {
             // the sub-skills the root's own candidate pass asks over once it is loaded (no hierarchy edge, see AISkill)
             $skill->baseSubSkillCandidateNames = array_values(array_unique(array_map('strval', (array)($frontmatter['baseSubSkillCandidateNames'] ?? []))));
+            // the skills whose pick in a turn asks whether the request also needs this one (no hierarchy edge, see AISkill)
+            $skill->companionOf = AISkill::readCompanionOfFrontmatter($frontmatter['companionOf'] ?? null);
         }
         // A placeholder skill (frontmatter): no catalog line, loaded when an earlier tool picture's placeholder is in view
         $skill->isPreloadedOnImagePlaceholder = !$skill->isSubSkill && (bool)($frontmatter['preloadedOnImagePlaceholder'] ?? false);
@@ -425,6 +433,44 @@ class AISkillsService extends Service
         }
         self::$subSkillNamesOfRootByBindingSignature[$bindingSignature] = $subSkillNamesByRootName;
         return $subSkillNamesByRootName;
+    }
+
+    /**
+     * Host skill name => the registered roots that name it in `companionOf` ({@see AISkill::$companionOf}). Read from the
+     * raw frontmatter of the registered skill files (with the requirement overlay); memoized per binding. A cheap check
+     * before a companion pass builds its inputs.
+     *
+     * @return array<string, string[]>
+     */
+    public function getCompanionSkillNamesByHostName(): array
+    {
+        try {
+            $registeredSkillNames = AISkill::getAllSkillNames();
+        } catch (\LogicException) {
+            return [];
+        }
+        $bindingSignature = md5(implode('|', $registeredSkillNames));
+        if (isset(self::$companionSkillNamesOfHostByBindingSignature[$bindingSignature])) {
+            return self::$companionSkillNamesOfHostByBindingSignature[$bindingSignature];
+        }
+        $companionSkillNamesByHostName = [];
+        foreach ($registeredSkillNames as $registeredSkillName) {
+            $raw = $this->findRawSkillFile($registeredSkillName);
+            if (!is_string($raw) || $raw === '') {
+                continue;
+            }
+            $frontmatter = $this->applySkillRequirementOverlay($registeredSkillName, self::splitFrontmatter($this->substitutePersonaPlaceholders($raw))->frontmatter);
+            if (array_key_exists('subSkillOf', $frontmatter) || ($frontmatter['isSubSkill'] ?? false) === true) {
+                continue; // only a root is a companion
+            }
+            foreach (AISkill::readCompanionOfFrontmatter($frontmatter['companionOf'] ?? null) as $hostSkillName) {
+                if ($hostSkillName !== $registeredSkillName && in_array($hostSkillName, $registeredSkillNames, true)) {
+                    $companionSkillNamesByHostName[$hostSkillName][] = $registeredSkillName;
+                }
+            }
+        }
+        self::$companionSkillNamesOfHostByBindingSignature[$bindingSignature] = $companionSkillNamesByHostName;
+        return $companionSkillNamesByHostName;
     }
 
     /**

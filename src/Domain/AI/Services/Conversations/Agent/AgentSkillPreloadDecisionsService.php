@@ -60,6 +60,12 @@ class AgentSkillPreloadDecisionsService extends Service
     /** At most this many loaded skills are asked about their sub-skills at one turn start — the newest loads. */
     public const int SKILL_PRELOAD_MAX_LOADED_SKILLS_ASKED = 3;
 
+    /**
+     * The subject prefix of a companion decision (`companion:<host>`): a skill the preload admitted in this turn is
+     * named in another skill's `companionOf` ({@see \DDD\Domain\AI\Entities\Skills\AISkill::$companionOf}).
+     */
+    public const string SKILL_PRELOAD_SUBJECT_COMPANION = 'companion';
+
     /** The subject prefix of a sub-skill decision about a skill the CHAT MODEL loaded in this step (`modelLoad:<name>`). */
     public const string SKILL_PRELOAD_SUBJECT_MODEL_LOAD = 'modelLoad';
 
@@ -112,82 +118,100 @@ class AgentSkillPreloadDecisionsService extends Service
             if ($preloadableRootNames === []) {
                 return null;
             }
-            /** @var AISkillsService $aiSkillsService */
-            $aiSkillsService = DDDService::instance()->getService(AISkillsService::class);
-            // The decision model reads what the chat model reads — the answer set is the CANONICAL
-            // names (the wire lowercases a choice, so the map is lowercased name → name), each with the skill's full
-            // catalog entry; a loaded skill is shown with its description AND its tools.
-            // The feature-flag and account-rights gating of the chat model applies to the decision model
-            // unchanged — the offered catalog is already the gated one; the tool lists and the sub-skill lines below are
-            // filtered with the same flags / rights the wire schemas use (`buildToolSchemas()`).
-            $entitlement = $skillPreloadTurnInputs->entitlement;
-            $catalogTokens = [];
-            $catalogCriteria = [];
-            $offeredSnapshot = [];
-            foreach (array_values($preloadableRootNames) as $skillName) {
-                $token = strtolower($skillName);
-                $aiSkill = $aiSkillsService->getAISkillByName($skillName);
-                $catalogTokens[$token] = $skillName;
-                $catalogCriteria[$skillName] = $aiSkill?->getDecisionCatalogEntry($offeredSkillCatalog->skills) ?? $skillName;
-                $offeredSnapshot[$token] = ['name' => $skillName, 'toolNames' => $aiSkill !== null ? $aiSkill->getToolNames($entitlement) : []];
-            }
-            $rootSkillDescription = '';
-            $loadedSubSkills = [];
-            $actsAhead = [];
-            if ($unlockedByRootSkillName !== null) {
-                $rootSkill = $aiSkillsService->getAISkillByName($unlockedByRootSkillName);
-                $rootSkillDescription = $rootSkill instanceof AISkill ? (string)preg_replace('/\s+/', ' ', trim($rootSkill->description)) : '';
-                $residentSkillNames = array_values(array_unique(array_merge($offeredSkillCatalog->alreadyLoadedSkillNames, $assumeLoadedSkillNames, [$unlockedByRootSkillName])));
-                try {
-                    $actsAhead = $conversation->getTaskPlan()?->toActsAheadLines($residentSkillNames) ?? [];
-                } catch (Throwable) {
-                    $actsAhead = [];
-                }
-                foreach ($rootSkill instanceof AISkill ? $rootSkill->subSkillNames : [] as $subSkillName) {
-                    if (in_array($subSkillName, $residentSkillNames, true)) {
-                        $residentSubSkill = $aiSkillsService->getAISkillByName($subSkillName);
-                        $loadedSubSkills[$subSkillName] = $residentSubSkill instanceof AISkill && $residentSubSkill->shortDescription !== '' ? $residentSubSkill->shortDescription : $subSkillName;
-                    }
-                }
-            }
-            $unlockedByRootSkill = $unlockedByRootSkillName !== null ? $aiSkillsService->getAISkillByName($unlockedByRootSkillName) : null;
-            $skillPreloadQuestion = new AgentSkillPreloadDecisionQuestion();
-            $skillPreloadQuestion->mode = $skillPreloadTurnInputs->siteMode;
-            $skillPreloadQuestion->arm = $skillPreloadTurnInputs->arm;
-            $skillPreloadQuestion->overrideSource = $skillPreloadTurnInputs->overrideSource;
-            $skillPreloadQuestion->pass = $pass;
-            $skillPreloadQuestion->unlockedByRootSkillName = $unlockedByRootSkillName;
-            $skillPreloadQuestion->subject = $unlockedByRootSkillName !== null
-                ? ($subSkillPassSubject ?? 'pass' . $pass) . ':' . $unlockedByRootSkillName
-                : null;
-            $skillPreloadQuestion->subSkillPassSubject = $subSkillPassSubject;
-            // what the skill whose sub-skills are judged does by itself — the sub-skill question reads it
-            $skillPreloadQuestion->unlockedByRootToolSummaries = $unlockedByRootSkill !== null
-                ? $unlockedByRootSkill->getToolSummaries($entitlement, AISkill::MAX_DECISION_OWN_TOOL_SUMMARY_CHARS)
-                : [];
-            $skillPreloadQuestion->assumeLoadedSkillNames = $assumeLoadedSkillNames;
-            $skillPreloadQuestion->initiatorMessageIndex = $initiatorMessageIndex;
-            $skillPreloadQuestion->catalogTokens = $catalogTokens;
-            $skillPreloadQuestion->catalogCriteria = $catalogCriteria;
-            $skillPreloadQuestion->loadedSkills = $skillPreloadTurnInputs->loadedSkills;
-            $skillPreloadQuestion->recentTurns = $skillPreloadTurnInputs->recentTurns;
-            $skillPreloadQuestion->agentSpaceFacts = $skillPreloadTurnInputs->agentSpaceFacts;
-            $skillPreloadQuestion->planRender = $skillPreloadTurnInputs->planRender;
-            $skillPreloadQuestion->actsAhead = $actsAhead;
-            $skillPreloadQuestion->rootSkillDescription = $rootSkillDescription;
-            $skillPreloadQuestion->loadedSubSkills = $loadedSubSkills;
-            $skillPreloadQuestion->metaTools = $skillPreloadTurnInputs->metaTools;
-            $skillPreloadQuestion->ownerMessage = (string)$skillPreloadTurnInputs->initiatorMessage->message;
-            $skillPreloadQuestion->assistantTextBefore = $skillPreloadTurnInputs->assistantTextBefore;
-            $skillPreloadQuestion->openWorkItem = $skillPreloadTurnInputs->openWorkItem;
-            $skillPreloadQuestion->facts = $skillPreloadTurnInputs->facts;
-            $skillPreloadQuestion->criteriaVersion = $skillPreloadTurnInputs->criteriaVersion;
-            $skillPreloadQuestion->snapshot = ['offered' => $offeredSnapshot, 'loaded' => $skillPreloadTurnInputs->loadedSkills->toCatalogSnapshot(), 'criteriaVersion' => $skillPreloadTurnInputs->criteriaVersion];
-            return $skillPreloadQuestion;
+            return $this->buildSkillPreloadQuestionOverSkillNames($conversation, $skillPreloadTurnInputs, $preloadableRootNames, $assumeLoadedSkillNames, $unlockedByRootSkillName, $pass, $subSkillPassSubject);
         } catch (Throwable $inputError) {
             $this->aiTrace('turn.skillPreload.inputFailed', ['conversationId' => $conversation->id ?? null, 'message' => $inputError->getMessage()]);
             return null;
         }
+    }
+
+    /**
+     * The preload question over exactly `$skillNames` (the answer set, canonical names), with the turn start's inputs:
+     * the roots of the roots pass, the sub-skills of a pass under `$unlockedByRootSkillName`, or the companion skills of
+     * a companion pass ({@see decideCompanionSkillPreload()}). With a root, the question shows it by name, with what it
+     * does by itself, its loaded sub-skills and the acts ahead of the plan.
+     *
+     * @param string[] $skillNames
+     * @param string[] $assumeLoadedSkillNames
+     * @throws Throwable a failed read — the callers fail open
+     */
+    protected function buildSkillPreloadQuestionOverSkillNames(AIConversation $conversation, AgentSkillPreloadTurnInputs $skillPreloadTurnInputs, array $skillNames, array $assumeLoadedSkillNames, ?string $unlockedByRootSkillName, int $pass, ?string $subSkillPassSubject): AgentSkillPreloadDecisionQuestion
+    {
+        $offeredSkillCatalog = $skillPreloadTurnInputs->offeredSkillCatalog;
+        $initiatorMessageIndex = $skillPreloadTurnInputs->initiatorMessageIndex;
+        $preloadableRootNames = $skillNames;
+        /** @var AISkillsService $aiSkillsService */
+        $aiSkillsService = DDDService::instance()->getService(AISkillsService::class);
+        // The decision model reads what the chat model reads — the answer set is the CANONICAL
+        // names (the wire lowercases a choice, so the map is lowercased name → name), each with the skill's full
+        // catalog entry; a loaded skill is shown with its description AND its tools.
+        // The feature-flag and account-rights gating of the chat model applies to the decision model
+        // unchanged — the offered catalog is already the gated one; the tool lists and the sub-skill lines below are
+        // filtered with the same flags / rights the wire schemas use (`buildToolSchemas()`).
+        $entitlement = $skillPreloadTurnInputs->entitlement;
+        $catalogTokens = [];
+        $catalogCriteria = [];
+        $offeredSnapshot = [];
+        foreach (array_values($preloadableRootNames) as $skillName) {
+            $token = strtolower($skillName);
+            $aiSkill = $aiSkillsService->getAISkillByName($skillName);
+            $catalogTokens[$token] = $skillName;
+            $catalogCriteria[$skillName] = $aiSkill?->getDecisionCatalogEntry($offeredSkillCatalog->skills) ?? $skillName;
+            $offeredSnapshot[$token] = ['name' => $skillName, 'toolNames' => $aiSkill !== null ? $aiSkill->getToolNames($entitlement) : []];
+        }
+        $rootSkillDescription = '';
+        $loadedSubSkills = [];
+        $actsAhead = [];
+        if ($unlockedByRootSkillName !== null) {
+            $rootSkill = $aiSkillsService->getAISkillByName($unlockedByRootSkillName);
+            $rootSkillDescription = $rootSkill instanceof AISkill ? (string)preg_replace('/\s+/', ' ', trim($rootSkill->description)) : '';
+            $residentSkillNames = array_values(array_unique(array_merge($offeredSkillCatalog->alreadyLoadedSkillNames, $assumeLoadedSkillNames, [$unlockedByRootSkillName])));
+            try {
+                $actsAhead = $conversation->getTaskPlan()?->toActsAheadLines($residentSkillNames) ?? [];
+            } catch (Throwable) {
+                $actsAhead = [];
+            }
+            foreach ($rootSkill instanceof AISkill ? $rootSkill->subSkillNames : [] as $subSkillName) {
+                if (in_array($subSkillName, $residentSkillNames, true)) {
+                    $residentSubSkill = $aiSkillsService->getAISkillByName($subSkillName);
+                    $loadedSubSkills[$subSkillName] = $residentSubSkill instanceof AISkill && $residentSubSkill->shortDescription !== '' ? $residentSubSkill->shortDescription : $subSkillName;
+                }
+            }
+        }
+        $unlockedByRootSkill = $unlockedByRootSkillName !== null ? $aiSkillsService->getAISkillByName($unlockedByRootSkillName) : null;
+        $skillPreloadQuestion = new AgentSkillPreloadDecisionQuestion();
+        $skillPreloadQuestion->mode = $skillPreloadTurnInputs->siteMode;
+        $skillPreloadQuestion->arm = $skillPreloadTurnInputs->arm;
+        $skillPreloadQuestion->overrideSource = $skillPreloadTurnInputs->overrideSource;
+        $skillPreloadQuestion->pass = $pass;
+        $skillPreloadQuestion->unlockedByRootSkillName = $unlockedByRootSkillName;
+        $skillPreloadQuestion->subject = $unlockedByRootSkillName !== null
+            ? ($subSkillPassSubject ?? 'pass' . $pass) . ':' . $unlockedByRootSkillName
+            : null;
+        $skillPreloadQuestion->subSkillPassSubject = $subSkillPassSubject;
+        // what the skill whose sub-skills are judged does by itself — the sub-skill question reads it
+        $skillPreloadQuestion->unlockedByRootToolSummaries = $unlockedByRootSkill !== null
+            ? $unlockedByRootSkill->getToolSummaries($entitlement, AISkill::MAX_DECISION_OWN_TOOL_SUMMARY_CHARS)
+            : [];
+        $skillPreloadQuestion->assumeLoadedSkillNames = $assumeLoadedSkillNames;
+        $skillPreloadQuestion->initiatorMessageIndex = $initiatorMessageIndex;
+        $skillPreloadQuestion->catalogTokens = $catalogTokens;
+        $skillPreloadQuestion->catalogCriteria = $catalogCriteria;
+        $skillPreloadQuestion->loadedSkills = $skillPreloadTurnInputs->loadedSkills;
+        $skillPreloadQuestion->recentTurns = $skillPreloadTurnInputs->recentTurns;
+        $skillPreloadQuestion->agentSpaceFacts = $skillPreloadTurnInputs->agentSpaceFacts;
+        $skillPreloadQuestion->planRender = $skillPreloadTurnInputs->planRender;
+        $skillPreloadQuestion->actsAhead = $actsAhead;
+        $skillPreloadQuestion->rootSkillDescription = $rootSkillDescription;
+        $skillPreloadQuestion->loadedSubSkills = $loadedSubSkills;
+        $skillPreloadQuestion->metaTools = $skillPreloadTurnInputs->metaTools;
+        $skillPreloadQuestion->ownerMessage = (string)$skillPreloadTurnInputs->initiatorMessage->message;
+        $skillPreloadQuestion->assistantTextBefore = $skillPreloadTurnInputs->assistantTextBefore;
+        $skillPreloadQuestion->openWorkItem = $skillPreloadTurnInputs->openWorkItem;
+        $skillPreloadQuestion->facts = $skillPreloadTurnInputs->facts;
+        $skillPreloadQuestion->criteriaVersion = $skillPreloadTurnInputs->criteriaVersion;
+        $skillPreloadQuestion->snapshot = ['offered' => $offeredSnapshot, 'loaded' => $skillPreloadTurnInputs->loadedSkills->toCatalogSnapshot(), 'criteriaVersion' => $skillPreloadTurnInputs->criteriaVersion];
+        return $skillPreloadQuestion;
     }
 
     /**
@@ -491,6 +515,10 @@ class AgentSkillPreloadDecisionsService extends Service
             'elapsedMs' => $elapsedMs,
         ]);
         $this->decideSkillPreloadFollowUp($conversation, $skillPreloadQuestion, $decision, $decisionModelSettings, $runToken, $agentRun);
+        if ($conversation->getOrCreateAgentWorkingState()->skillPreloadDecision === $decision) {
+            // no deeper pass was decided: the chain of this turn's preload ends here, its picks are known
+            $this->decideCompanionSkillPreload($conversation, $skillPreloadQuestion, $decision, $decisionModelSettings, $runToken, $agentRun);
+        }
     }
 
     /**
@@ -682,53 +710,140 @@ class AgentSkillPreloadDecisionsService extends Service
             if ($followUpQuestion === null) {
                 return; // the root unlocked nothing offerable (all loaded / vision-locked / filtered)
             }
-            $decidedBy = null;
-            $transportFailureReason = null;
-            $argusDecision = $this->buildSubSkillPreloadDecisionRequest($conversation, $followUpQuestion, $decisionModelSettings);
-            $decisionBatch = ArgusAgentDecisions::forChild($argusDecision, 'turnStart:pass' . ($previousPass + 1));
-            $decisionCallOutcome = $this->decisionCallsService()->runDecisionBatch(
-                $decisionBatch,
-                $argusDecision,
-                $decisionModelSettings->timeoutSeconds,
-                $decisionModelSettings->breakerSeconds,
-                'skill-preload follow-up pass'
-            );
-            $transportFailureReason = $decisionCallOutcome->failureReason;
-            if ($decisionCallOutcome->outcome === AgentDecisionCallOutcome::OUTCOME_REFUSED) {
-                // our own gate — stamped `fallback:refused` like every site
-                $this->aiTrace('turn.skillPreload.followUpSkipped', ['conversationId' => $conversation->id ?? null, 'pass' => $previousPass + 1, 'reason' => $transportFailureReason]);
-            }
-            $decidedBy = $decisionCallOutcome->resolveFallbackStamp();
-            if ($decisionCallOutcome->outcome === AgentDecisionCallOutcome::OUTCOME_BREAKER_OPEN) {
-                $argusDecision = null;
-                $decisionBatch = null;
-            }
-            $this->decisionCallsService()->closeCircuitBreakerAfter($decisionCallOutcome, $argusDecision?->decided === true);
-            $elapsedMs = $decisionCallOutcome->elapsedMs;
-            $requestId = bin2hex(random_bytes(8));
-            try {
-                $this->applySkillPreloadDecision($conversation, $followUpQuestion, $argusDecision, $decidedBy, $decisionModelSettings, $runToken, $requestId, $elapsedMs, $transportFailureReason, $agentRun);
-            } catch (AgentRunClaimLostException $claimLost) {
-                throw $claimLost;
-            } catch (Throwable $applicationError) {
-                // the request was sent: its own event below is recorded whether or not its answer could be applied
-                DDDService::instance()->getLogger()->warning('[AgentDecisionModel] skill-preload application failed', ['conversationId' => $conversation->id ?? null, 'reason' => $applicationError::class . ': ' . mb_substr($applicationError->getMessage(), 0, 200)]);
-                $this->aiTrace('turn.skillPreload.followUpFailed', ['conversationId' => $conversation->id ?? null, 'message' => $applicationError->getMessage()]);
-            }
-            $this->turnEventsService()->recordEventOfConversation($conversation, AIConversationTurnEvent::KIND_REQUEST, 'turnStart', $followUpQuestion->initiatorMessageIndex, null, $requestId, [
-                'sites' => ['skillPreload'],
-                'batchId' => $decisionBatch?->batchId,
-                'pass' => $followUpQuestion->pass,
-                'unlockedByRootSkillName' => $followUpQuestion->unlockedByRootSkillName,
-                'decidedBy' => $decidedBy ?? 'answered',
-                'transportFailureReason' => $transportFailureReason,
-                'modelVersion' => $argusDecision?->modelVersion,
-            ], $runToken, $elapsedMs, $followUpQuestion->arm, $requestId);
+            $this->askAndApplySkillPreloadFollowUpQuestion($conversation, $followUpQuestion, $decisionModelSettings, $runToken, $agentRun);
         } catch (AgentRunClaimLostException $claimLost) {
             throw $claimLost;
         } catch (Throwable $followUpError) {
             $this->aiTrace('turn.skillPreload.followUpFailed', ['conversationId' => $conversation->id ?? null, 'message' => $followUpError->getMessage()]);
         }
+    }
+
+    /**
+     * The companion pass at the end of a turn's preload chain: one pass picks ONE skill, so an order that needs two
+     * domains (a document with drawn pictures: the document skill and Agent.ImageGeneration) got only the first. When a
+     * skill this chain picked (the picks of the passes before, assumed loaded, and this pass's admitted or, in shadow,
+     * picked skill) is named in the `companionOf` of an offered skill that is not loaded, the decision model is asked
+     * whether the request ALSO needs that skill — a question shaped like a sub-skill pass under the picked skill
+     * (subject `companion:<picked skill>`); a pick is loaded beside it. At most one companion pass per chain (the
+     * deepest pick that has companions), never after a companion pass. Never throws (except a lost run claim): every
+     * failure leaves the preload as it was.
+     *
+     * @throws AgentRunClaimLostException the run claim was lost while a claim-fenced write ran
+     */
+    protected function decideCompanionSkillPreload(AIConversation $conversation, AgentSkillPreloadDecisionQuestion $skillPreloadQuestion, AgentSkillPreloadDecision $decision, AgentDecisionModelSettings $decisionModelSettings, ?string $runToken, ?AgentRun $agentRun): void
+    {
+        try {
+            if ($skillPreloadQuestion->subSkillPassSubject === self::SKILL_PRELOAD_SUBJECT_COMPANION) {
+                return;
+            }
+            $pickedSkillNames = $skillPreloadQuestion->assumeLoadedSkillNames;
+            if ($skillPreloadQuestion->mode === AgentDecisionModelSettings::MODE_ON) {
+                array_push($pickedSkillNames, ...$decision->admittedSkillNames);
+            } elseif ($decision->wouldPreload && $decision->pickedSkillName !== null) {
+                $pickedSkillNames[] = $decision->pickedSkillName;
+            }
+            $pickedSkillNames = array_values(array_unique($pickedSkillNames));
+            /** @var AISkillsService $aiSkillsService */
+            $aiSkillsService = DDDService::instance()->getService(AISkillsService::class);
+            if (array_intersect($pickedSkillNames, array_keys($aiSkillsService->getCompanionSkillNamesByHostName())) === []) {
+                return; // no registered skill is a companion of a pick: nothing to ask, no inputs read
+            }
+            $skillPreloadTurnInputs = $this->buildSkillPreloadTurnInputs($conversation, $decisionModelSettings, $pickedSkillNames, $agentRun);
+            if ($skillPreloadTurnInputs === null) {
+                return;
+            }
+            foreach (array_reverse($pickedSkillNames) as $hostSkillName) {
+                $companionSkillNames = $this->findCompanionSkillNamesOfHost($skillPreloadTurnInputs->offeredSkillCatalog, $hostSkillName, $pickedSkillNames);
+                if ($companionSkillNames === []) {
+                    continue;
+                }
+                $companionQuestion = $this->buildSkillPreloadQuestionOverSkillNames($conversation, $skillPreloadTurnInputs, $companionSkillNames, $pickedSkillNames, $hostSkillName, $skillPreloadQuestion->pass + 1, self::SKILL_PRELOAD_SUBJECT_COMPANION);
+                $this->askAndApplySkillPreloadFollowUpQuestion($conversation, $companionQuestion, $decisionModelSettings, $runToken, $agentRun);
+                return;
+            }
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $companionError) {
+            $this->aiTrace('turn.skillPreload.companionFailed', ['conversationId' => $conversation->id ?? null, 'message' => $companionError->getMessage()]);
+        }
+    }
+
+    /**
+     * The offered skills that name `$hostSkillName` in their `companionOf` and are neither loaded, picked in this chain
+     * nor vision-locked, in catalog order: the answer set of a companion pass.
+     *
+     * @param string[] $pickedSkillNames the skills the chain picked
+     * @return string[]
+     */
+    protected function findCompanionSkillNamesOfHost(OfferedSkillCatalog $offeredSkillCatalog, string $hostSkillName, array $pickedSkillNames): array
+    {
+        $companionSkillNames = [];
+        foreach ($offeredSkillCatalog->skills->getElements() as $offeredSkill) {
+            $offeredSkillName = (string)$offeredSkill->name;
+            if (!in_array($hostSkillName, $offeredSkill->companionOf, true)
+                || in_array($offeredSkillName, $offeredSkillCatalog->alreadyLoadedSkillNames, true)
+                || in_array($offeredSkillName, $pickedSkillNames, true)
+                || in_array($offeredSkillName, $offeredSkillCatalog->visionLockedSkillNames, true)
+            ) {
+                continue;
+            }
+            $companionSkillNames[] = $offeredSkillName;
+        }
+        return $companionSkillNames;
+    }
+
+    /**
+     * Asks the decision model a follow-up question of the preload (a sub-skill pass, a candidate pass, a companion pass)
+     * and applies its answer ({@see applySkillPreloadDecision()}, which admits the pick and runs the next follow-up);
+     * the request is recorded as a turn event whether or not its answer could be applied.
+     *
+     * @throws AgentRunClaimLostException the run claim was lost while a claim-fenced write ran
+     * @throws Throwable a failed request or record — the callers fail open
+     */
+    protected function askAndApplySkillPreloadFollowUpQuestion(AIConversation $conversation, AgentSkillPreloadDecisionQuestion $followUpQuestion, AgentDecisionModelSettings $decisionModelSettings, ?string $runToken, ?AgentRun $agentRun): void
+    {
+        $decidedBy = null;
+        $transportFailureReason = null;
+        $argusDecision = $this->buildSubSkillPreloadDecisionRequest($conversation, $followUpQuestion, $decisionModelSettings);
+        $decisionBatch = ArgusAgentDecisions::forChild($argusDecision, 'turnStart:pass' . $followUpQuestion->pass);
+        $decisionCallOutcome = $this->decisionCallsService()->runDecisionBatch(
+            $decisionBatch,
+            $argusDecision,
+            $decisionModelSettings->timeoutSeconds,
+            $decisionModelSettings->breakerSeconds,
+            'skill-preload follow-up pass'
+        );
+        $transportFailureReason = $decisionCallOutcome->failureReason;
+        if ($decisionCallOutcome->outcome === AgentDecisionCallOutcome::OUTCOME_REFUSED) {
+            // our own gate — stamped `fallback:refused` like every site
+            $this->aiTrace('turn.skillPreload.followUpSkipped', ['conversationId' => $conversation->id ?? null, 'pass' => $followUpQuestion->pass, 'reason' => $transportFailureReason]);
+        }
+        $decidedBy = $decisionCallOutcome->resolveFallbackStamp();
+        if ($decisionCallOutcome->outcome === AgentDecisionCallOutcome::OUTCOME_BREAKER_OPEN) {
+            $argusDecision = null;
+            $decisionBatch = null;
+        }
+        $this->decisionCallsService()->closeCircuitBreakerAfter($decisionCallOutcome, $argusDecision?->decided === true);
+        $elapsedMs = $decisionCallOutcome->elapsedMs;
+        $requestId = bin2hex(random_bytes(8));
+        try {
+            $this->applySkillPreloadDecision($conversation, $followUpQuestion, $argusDecision, $decidedBy, $decisionModelSettings, $runToken, $requestId, $elapsedMs, $transportFailureReason, $agentRun);
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $applicationError) {
+            // the request was sent: its own event below is recorded whether or not its answer could be applied
+            DDDService::instance()->getLogger()->warning('[AgentDecisionModel] skill-preload application failed', ['conversationId' => $conversation->id ?? null, 'reason' => $applicationError::class . ': ' . mb_substr($applicationError->getMessage(), 0, 200)]);
+            $this->aiTrace('turn.skillPreload.followUpFailed', ['conversationId' => $conversation->id ?? null, 'message' => $applicationError->getMessage()]);
+        }
+        $this->turnEventsService()->recordEventOfConversation($conversation, AIConversationTurnEvent::KIND_REQUEST, 'turnStart', $followUpQuestion->initiatorMessageIndex, null, $requestId, [
+            'sites' => ['skillPreload'],
+            'batchId' => $decisionBatch?->batchId,
+            'pass' => $followUpQuestion->pass,
+            'unlockedByRootSkillName' => $followUpQuestion->unlockedByRootSkillName,
+            'decidedBy' => $decidedBy ?? 'answered',
+            'transportFailureReason' => $transportFailureReason,
+            'modelVersion' => $argusDecision?->modelVersion,
+        ], $runToken, $elapsedMs, $followUpQuestion->arm, $requestId);
     }
 
     /**

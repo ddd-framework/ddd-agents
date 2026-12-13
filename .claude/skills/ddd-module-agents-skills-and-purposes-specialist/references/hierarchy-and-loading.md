@@ -138,6 +138,17 @@ whose root is loaded already is left to that root's pass. The hierarchy does not
 own answers over those first. The lint reports a bound candidate of any bound root that is no sub-skill. The preload decisions are made in
 `AgentSkillPreloadDecisionsService`.
 
+**Companions.** A root may name the skills it is a companion of (`companionOf`, any level, any package). Each pass picks
+ONE skill, so an order in two domains got only the first: an order for a document with drawn pictures (illustrations, a
+picture per card, a cover) loaded the document skill and never `Agent.ImageGeneration`, and every such run drew its
+pictures as shapes. When the chain of a turn's preload ends (no deeper pass was decided), the deepest pick of the
+chain (the picks before are assumed loaded) that has an offered companion that is not loaded gets ONE companion pass
+(`decideCompanionSkillPreload()`, override point): a question shaped like a sub-skill pass under that pick, over its
+companions, subject `companion:<pick>` (`AgentSkillPreloadDecisionsService::SKILL_PRELOAD_SUBJECT_COMPANION`); a pick
+loads the companion beside it. Never after a companion pass; a pick without a registered companion reads no inputs
+(`AISkillsService::getCompanionSkillNamesByHostName()`). `Agent.ImageGeneration` is the companion of
+`Agent.Sandbox.Documents`, `Agent.Sandbox.Pptx` and `Agent.Sandbox.Pdf`.
+
 ## Delegation children
 
 A child conversation carries no purpose of its own. Its offer keeps the inclusion rule on its own (empty) purpose, so

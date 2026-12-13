@@ -328,6 +328,16 @@ class AISkill extends Entity
     public bool $isPreloadedOnImagePlaceholder = false;
 
     /**
+     * @var string[] The skills this ROOT is a companion of (frontmatter `companionOf`, a list of skill names): when the
+     * skill preload picks one of them in a turn and this skill is offered and not loaded, a companion pass asks the
+     * decision model whether the request ALSO needs this skill, and a pick loads it beside the other
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService::decideCompanionSkillPreload()}):
+     * one pass picks one skill, so an order in two domains (a document with drawn pictures) otherwise got only the
+     * first. A named skill that is not registered (its package is not installed) is ignored. No hierarchy edge.
+     */
+    public array $companionOf = [];
+
+    /**
      * @var string[] The ROOT's sub-skill edges (frontmatter `subSkillNames`): while THIS skill is loaded, the
      * listed sub-skills enter the load_skills catalog. Listing a general (non-sub) skill is harmless — it is in
      * the catalog anyway. See {@see $isSubSkill} for the visibility half.
@@ -1026,6 +1036,23 @@ class AISkill extends Entity
             }
         }
         return $skillNames;
+    }
+
+    /**
+     * The skill names of a `companionOf` frontmatter value: a name or a list of names, trimmed, empty and repeated
+     * ones dropped; [] for anything else.
+     *
+     * @return string[]
+     */
+    public static function readCompanionOfFrontmatter(mixed $frontmatterValue): array
+    {
+        $companionOfNames = [];
+        foreach (is_string($frontmatterValue) ? [$frontmatterValue] : (is_array($frontmatterValue) ? $frontmatterValue : []) as $hostSkillName) {
+            if (is_string($hostSkillName) && trim($hostSkillName) !== '') {
+                $companionOfNames[] = trim($hostSkillName);
+            }
+        }
+        return array_values(array_unique($companionOfNames));
     }
 
     /**

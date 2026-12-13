@@ -57,7 +57,7 @@ class AISkillFilesLintService extends Service
     public const array SKILL_FRONTMATTER_LIST_KEYS = [
         'requiredFeatureFlags', 'anyOfRequiredFeatureFlags', 'requiredAccountRights', 'subSkillNames',
         'onlyUnderPurposeNames', 'notUnderPurposeNames', 'preloadOnWidgetTypes', 'providesWidgetTypes', 'onlyOnInitiatorTypes',
-        'baseSubSkillCandidateNames',
+        'baseSubSkillCandidateNames', 'companionOf',
     ];
 
     /** @var string The config of the application's provider word of its package ids (`rb`, `rc`, `df`) */
@@ -344,6 +344,9 @@ class AISkillFilesLintService extends Service
                 if (array_key_exists('baseSubSkillCandidateNames', $frontmatter)) {
                     array_push($problems, ...$this->findBaseSubSkillCandidateProblems($skillFile, $frontmatter, $aISkillsService));
                 }
+                if (array_key_exists('companionOf', $frontmatter)) {
+                    array_push($problems, ...$this->findCompanionOfProblems($skillFile, $skillName, $frontmatter));
+                }
                 if (array_key_exists(AISkillToolsNotOfferedVariants::FRONTMATTER_KEY, $frontmatter)) {
                     foreach (AISkillToolsNotOfferedVariants::findShapeProblems($frontmatter[AISkillToolsNotOfferedVariants::FRONTMATTER_KEY]) as $variantProblem) {
                         $problems[] = "$skillFile: $variantProblem";
@@ -388,6 +391,30 @@ class AISkillFilesLintService extends Service
         }
         if (array_key_exists('isSubSkill', $frontmatter) && $frontmatter['isSubSkill'] === false) {
             $problems[] = "$skillFile: 'subSkillOf' beside 'isSubSkill: false' (subSkillOf makes it a sub-skill; drop isSubSkill)";
+        }
+        return $problems;
+    }
+
+    /**
+     * The problems of a skill file's `companionOf` ({@see AISkill::$companionOf}): set on a sub-skill (only a root is a
+     * companion), naming no skill, or naming the skill itself. A named skill without a file is no problem: it may belong
+     * to a package the application does not install.
+     *
+     * @param array<string, mixed> $frontmatter
+     * @return string[]
+     */
+    public function findCompanionOfProblems(string $skillFile, string $skillName, array $frontmatter): array
+    {
+        $problems = [];
+        if (array_key_exists('subSkillOf', $frontmatter) || ($frontmatter['isSubSkill'] ?? false) === true) {
+            $problems[] = "$skillFile: 'companionOf' on a sub-skill (only a root is a companion)";
+        }
+        $hostSkillNames = AISkill::readCompanionOfFrontmatter($frontmatter['companionOf']);
+        if ($hostSkillNames === []) {
+            $problems[] = "$skillFile: 'companionOf' names no skill";
+        }
+        if (in_array($skillName, $hostSkillNames, true)) {
+            $problems[] = "$skillFile: 'companionOf' names the skill itself";
         }
         return $problems;
     }
