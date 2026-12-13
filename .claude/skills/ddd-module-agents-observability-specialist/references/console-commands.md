@@ -60,6 +60,7 @@ prints every message of the turn as it is produced.
 | `--capabilities` | flag | print the eviction snapshot of the loaded capabilities after each turn |
 | `--max-steps` | none | `runSettings.maxStepsPerTurn`, stored |
 | `--max-turn-cost` | none | `runSettings.maxTurnCostUsd`, stored |
+| `--reasoning-effort` | none | `runSettings.fixedReasoningEffort`: `low` / `medium` / `high` for every model call of the run (the effort site is not asked; delegated conversations inherit it), `inherit` clears it; as the eval arm `--reasoning-effort`; stored (`AgentChatCommand::readFixedReasoningEffortOption()`) |
 | `--store-snapshot` | flag | `contextRetentionSettings.storeRequestSnapshot`, stored |
 | `--hint-recent-tool-calls` | flag | `contextRetentionSettings.hintRecentToolCallsToDiscourageRepeats`, stored |
 | `--agent-wire-api` | none | `chatCompletions`, `responses` or `messages` (`inherit` clears it), stored as a run-settings row |

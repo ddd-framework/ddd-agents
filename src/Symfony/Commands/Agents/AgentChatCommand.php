@@ -191,6 +191,7 @@ class AgentChatCommand extends AgentConsoleCommand
         $this
             ->addOption('max-steps', null, InputOption::VALUE_OPTIONAL, 'runSettings.maxStepsPerTurn: the model-call steps one owner turn may take across all its worker invocations. Stored.')
             ->addOption('max-turn-cost', null, InputOption::VALUE_OPTIONAL, 'runSettings.maxTurnCostUsd: the USD cost ceiling of one owner turn (own steps and delegation children). A breach ends the turn with a stop message. Stored.')
+            ->addOption('reasoning-effort', null, InputOption::VALUE_REQUIRED, 'runSettings.fixedReasoningEffort: a fixed reasoning effort for every model call of the run, `low` | `medium` | `high` (the effort site is not asked, delegated conversations inherit it; `inherit` clears it), as the eval arm --reasoning-effort. Stored as a run-settings row.')
             ->addOption('store-snapshot', null, InputOption::VALUE_NONE, 'Debug: contextRetentionSettings.storeRequestSnapshot: store the full sent payload and the raw model response on every message. Stored.')
             ->addOption('hint-recent-tool-calls', null, InputOption::VALUE_NONE, 'Test: contextRetentionSettings.hintRecentToolCallsToDiscourageRepeats: append an owner message at the wire tail listing the recent read tool calls with a reuse instruction. Stored.')
             ->addOption('agent-wire-api', null, InputOption::VALUE_REQUIRED, 'The wire API of the agent calls: `chatCompletions` | `responses` | `messages` (the Anthropic Messages API, Anthropic models over the direct OpenRouter egress) (`inherit` clears it). Stored as a run-settings row.')
@@ -483,7 +484,7 @@ class AgentChatCommand extends AgentConsoleCommand
     }
 
     /**
-     * `--max-steps` and `--max-turn-cost` onto the conversation's run settings.
+     * `--max-steps`, `--max-turn-cost` and `--reasoning-effort` onto the conversation's run settings.
      *
      * @param AIConversation $conversation
      * @param InputInterface $input
@@ -497,7 +498,8 @@ class AgentChatCommand extends AgentConsoleCommand
         $maxTurnCostUsd = $this->readOptionValue($input, 'max-turn-cost');
         $maxStepsPassed = $maxStepsPerTurn !== null && $maxStepsPerTurn !== '';
         $maxTurnCostPassed = $maxTurnCostUsd !== null && $maxTurnCostUsd !== '';
-        if (!$maxStepsPassed && !$maxTurnCostPassed) {
+        $fixedReasoningEffort = static::readFixedReasoningEffortOption($this->readOptionValue($input, 'reasoning-effort'));
+        if (!$maxStepsPassed && !$maxTurnCostPassed && $fixedReasoningEffort === null) {
             return;
         }
         $runSettings = $conversation->runSettings ?? RunSettings::newInstance();
@@ -507,8 +509,28 @@ class AgentChatCommand extends AgentConsoleCommand
         if ($maxTurnCostPassed) {
             $runSettings->maxTurnCostUsd = (float)$maxTurnCostUsd;
         }
+        if ($fixedReasoningEffort !== null) {
+            $runSettings->fixedReasoningEffort = $fixedReasoningEffort !== RunSettings::PREVIOUS_REASONING_CARRY_OVER_INHERIT ? $fixedReasoningEffort : null;
+        }
         $conversation->runSettings = $runSettings;
         $this->storeConversationColumnUnlessEphemeral($conversation, 'runSettings', $ephemeral);
+    }
+
+    /**
+     * The value of `--reasoning-effort`: `low` | `medium` | `high`, or `inherit` (clears the row); null when not passed
+     *
+     * @throws InvalidOptionException any other value
+     */
+    public static function readFixedReasoningEffortOption(?string $optionValue): ?string
+    {
+        $normalized = strtolower(trim((string)$optionValue));
+        if ($normalized === '') {
+            return null;
+        }
+        if (!in_array($normalized, [RunSettings::DECISION_MODEL_REASONING_EFFORT_LOW, RunSettings::DECISION_MODEL_REASONING_EFFORT_MEDIUM, RunSettings::DECISION_MODEL_REASONING_EFFORT_HIGH, RunSettings::PREVIOUS_REASONING_CARRY_OVER_INHERIT], true)) {
+            throw new InvalidOptionException('--reasoning-effort must be `low`, `medium`, `high` or `inherit`');
+        }
+        return $normalized;
     }
 
     /**
