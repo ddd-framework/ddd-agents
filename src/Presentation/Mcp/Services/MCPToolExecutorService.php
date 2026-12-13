@@ -56,6 +56,8 @@ use DDD\Domain\AI\Entities\Mandates\AgentMandateFirstUseBinding;
 use DDD\Infrastructure\Exceptions\Exception as FrameworkException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ServiceUnavailableException;
+use Psr\Log\LogLevel;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateGrantArguments;
 use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
@@ -171,6 +173,15 @@ class MCPToolExecutorService extends Service
 
     /** @var int The longest message of one listed violation, in characters */
     public const int MAX_VALIDATION_VIOLATION_MESSAGE_CHARS = 200;
+
+    /** @var int Characters of a busy service's own message in the failure text of a transient refusal */
+    public const int MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS = 400;
+
+    /** @var int The previous exceptions searched for a transient refusal below the thrown one */
+    public const int MAX_TRANSIENT_REFUSAL_CHAIN_DEPTH = 8;
+
+    /** @var int The longest wait a transient refusal's text names, in seconds (a longer `Retry-After` is cut to it) */
+    public const int MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS = 300;
 
     /**
      * @deprecated read the tool's own budget via {@see imageBudgetForTool()}; kept as the default's alias for callers
@@ -1470,9 +1481,11 @@ class MCPToolExecutorService extends Service
      * Override point: the text a failed tool call answers with, for every caller (a call over HTTP and the in-process
      * agent loop, which passes its provenance as `$serverProvidedInput`).
      *
-     * A failure whose message is written for the caller ({@see isToolFailureMessageWrittenForTheCaller()}) keeps it. Any other
-     * throwable is an internal error: its message may name tables, hosts or paths, so it is written to the issues log
-     * and the answer carries the issue id only.
+     * A failure whose message is written for the caller ({@see isToolFailureMessageWrittenForTheCaller()}) keeps it. A
+     * transient refusal of a service the tool needs ({@see findTransientServiceRefusal()}: a busy or restarting service
+     * that asks to be called again later) says so and when to retry ({@see buildTransientServiceRefusalText()}); it is
+     * logged as a warning, never as an issue. Any other throwable is an internal error: its message may name tables,
+     * hosts or paths, so it is written to the issues log and the answer carries the issue id only.
      *
      * @param string $toolName
      * @param Throwable $throwable What the tool call threw
@@ -1484,10 +1497,67 @@ class MCPToolExecutorService extends Service
         if ($this->isToolFailureMessageWrittenForTheCaller($throwable)) {
             return "Execution failed for Tool '$toolName': {$throwable->getMessage()}" . $this->buildValidationViolationsText($throwable);
         }
+        $transientServiceRefusal = $this->findTransientServiceRefusal($throwable);
+        if ($transientServiceRefusal !== null) {
+            $this->logTransientToolFailure($toolName, $throwable);
+            return $this->buildTransientServiceRefusalText($toolName, $transientServiceRefusal);
+        }
         $issueId = $this->logInternalToolFailure($toolName, $throwable);
         return "Execution failed for Tool '$toolName': an internal error occurred"
             . ($issueId !== null ? " (issue id $issueId)" : '')
             . '. The error was logged; retrying with the same arguments will most likely fail again.';
+    }
+
+    /**
+     * The transient refusal behind a failed tool call: the throwable or one of its previous exceptions (at most
+     * {@see MAX_TRANSIENT_REFUSAL_CHAIN_DEPTH} deep) that is a {@see ServiceUnavailableException} with a retry hint
+     * (`Retry-After`): a service the tool needs is busy or restarting, the same call may succeed in a moment. A
+     * service-unavailable answer without the hint needs a fix, not time (a missing configuration), and stays an
+     * internal error. Null = no transient refusal.
+     */
+    protected function findTransientServiceRefusal(Throwable $throwable): ?ServiceUnavailableException
+    {
+        $candidate = $throwable;
+        for ($depth = 0; $candidate !== null && $depth <= static::MAX_TRANSIENT_REFUSAL_CHAIN_DEPTH; $depth++) {
+            if ($candidate instanceof ServiceUnavailableException && $candidate->getRetryAfterSeconds() !== null) {
+                return $candidate;
+            }
+            $candidate = $candidate->getPrevious();
+        }
+        return null;
+    }
+
+    /**
+     * The failure text of a transient refusal: what refused the call (the service's own message, which a 503 answers to
+     * every HTTP caller as well, URLs removed, at most {@see MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS} characters), that it is
+     * no error of the arguments, and when to send the same call again (its `Retry-After`, 1 to
+     * {@see MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS} seconds). Never "will most likely fail again": the model retries
+     * instead of marking its work blocked.
+     */
+    protected function buildTransientServiceRefusalText(string $toolName, ServiceUnavailableException $serviceUnavailableException): string
+    {
+        $retryAfterSeconds = max(1, min(static::MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS, (int)$serviceUnavailableException->getRetryAfterSeconds()));
+        $serviceMessage = trim((string)preg_replace(['#\bhttps?://\S+#i', '/\s+/u'], ['[url]', ' '], $serviceUnavailableException->getMessage()));
+        if (mb_strlen($serviceMessage) > static::MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS) {
+            $serviceMessage = mb_substr($serviceMessage, 0, static::MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS - 1) . '…';
+        }
+        return "Execution failed for Tool '$toolName': a service it needs is busy right now — a temporary refusal, not an error of"
+            . " the arguments. Retry the same call in about {$retryAfterSeconds} s; do not mark the work blocked for it."
+            . ($serviceMessage !== '' ? " The service said: {$serviceMessage}" : '');
+    }
+
+    /**
+     * Writes a transient refusal of a tool call to the log as a WARNING (an expected degradation the caller retries;
+     * never an issue of the registry). Never throws.
+     */
+    protected function logTransientToolFailure(string $toolName, Throwable $throwable): void
+    {
+        try {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $issuesLogService->logThrowable($throwable, LogLevel::WARNING, ['mcpToolName' => $toolName, 'transientRefusal' => true]);
+        } catch (Throwable) {
+        }
     }
 
     /**

@@ -9,6 +9,7 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Infrastructure\Exceptions\ServiceUnavailableException;
 use DDD\Infrastructure\Validation\ValidationError;
 use DDD\Infrastructure\Validation\ValidationErrors;
 use DDD\Infrastructure\Validation\ValidationResult;
@@ -107,6 +108,50 @@ class MCPToolFailureTextTest extends UnitTestCase
                 self::assertSame([$internalFailure->getMessage()], $executor->loggedMessages);
             }
         }
+    }
+
+    public function testABusyServiceIsATransientRefusalWithItsRetryHintAndNoIssue(): void
+    {
+        $exceptionDetails = null;
+        $busyRefusal = new ServiceUnavailableException('The drive is busy right now (no free slot for this call); nothing was changed. Retry this call in about 5 s.', $exceptionDetails, null, 5);
+        $executor = new IssueIdStubbedToolExecutor();
+
+        $text = $executor->callBuildToolFailureText('shell', $busyRefusal, new AgentToolCallProvenance());
+
+        self::assertSame(
+            "Execution failed for Tool 'shell': a service it needs is busy right now — a temporary refusal, not an error of the arguments."
+            . ' Retry the same call in about 5 s; do not mark the work blocked for it.'
+            . ' The service said: The drive is busy right now (no free slot for this call); nothing was changed. Retry this call in about 5 s.',
+            $text
+        );
+        self::assertStringNotContainsString('will most likely fail again', $text);
+        self::assertSame([], $executor->loggedMessages, 'no issue for a busy service');
+        self::assertSame([$busyRefusal->getMessage()], $executor->warnedMessages, 'a warning only');
+    }
+
+    public function testATransientRefusalIsFoundBelowAWrapperAndItsHintIsBounded(): void
+    {
+        $exceptionDetails = null;
+        $busyRefusal = new ServiceUnavailableException('Busy at https://drive.internal/api?token=SECRET ' . str_repeat('x', 600), $exceptionDetails, null, 86400);
+        $executor = new IssueIdStubbedToolExecutor();
+
+        $text = $executor->callBuildToolFailureText('generateImageSet', new RuntimeException('the store failed', 0, $busyRefusal));
+
+        self::assertStringContainsString('Retry the same call in about ' . MCPToolExecutorService::MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS . ' s', $text);
+        self::assertStringNotContainsString('SECRET', $text);
+        self::assertStringEndsWith('…', $text);
+        self::assertSame([], $executor->loggedMessages);
+    }
+
+    public function testAServiceUnavailableWithoutRetryHintStaysAnInternalError(): void
+    {
+        $exceptionDetails = null;
+        $notConfigured = new ServiceUnavailableException('The drive service API key is not configured.', $exceptionDetails);
+        $executor = new IssueIdStubbedToolExecutor();
+
+        self::assertStringContainsString('an internal error occurred (issue id a1b2c3)', $executor->callBuildToolFailureText('shell', $notConfigured));
+        self::assertSame([$notConfigured->getMessage()], $executor->loggedMessages, 'a fix, not time: an issue');
+        self::assertSame([], $executor->warnedMessages);
     }
 
     public function testTheAnswerNamesNoIssueIdWhenTheLogHasNone(): void

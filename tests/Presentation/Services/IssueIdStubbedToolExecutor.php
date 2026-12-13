@@ -16,9 +16,17 @@ class IssueIdStubbedToolExecutor extends MCPToolExecutorService
 
     public ?string $stubbedIssueId = 'a1b2c3';
 
+    /** @var string[] The messages of the throwables logged as a transient refusal (a warning), in order */
+    public array $warnedMessages = [];
+
     public function callBuildToolFailureText(string $toolName, Throwable $throwable, ?MCPServerProvidedInput $serverProvidedInput = null): string
     {
         return $this->buildToolFailureText($toolName, $throwable, $serverProvidedInput);
+    }
+
+    protected function logTransientToolFailure(string $toolName, Throwable $throwable): void
+    {
+        $this->warnedMessages[] = $throwable->getMessage();
     }
 
     protected function logInternalToolFailure(string $toolName, Throwable $throwable): ?string

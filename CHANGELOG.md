@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- fix(tools): **a busy service no longer reads as "an internal error … will most likely fail again".** A tool call
+  that ends in a Core `ServiceUnavailableException` carrying a retry hint (`Retry-After`) — thrown or in its previous
+  chain, e.g. ddd-clouddrive's "The drive is busy right now (no free slot …)" while a picture wave and the person's
+  tile reads used the drive's slots — answers "a service it needs is busy right now — a temporary refusal, not an
+  error of the arguments. Retry the same call in about N s; do not mark the work blocked for it. The service said: …"
+  and is logged as a WARNING, not as an issue (`MCPToolExecutorService::findTransientServiceRefusal()`,
+  `buildTransientServiceRefusalText()`, `logTransientToolFailure()`, `MAX_TRANSIENT_REFUSAL_CHAIN_DEPTH`,
+  `MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS`, `MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS`). Before, the agent's `shell` failed
+  three times with the internal-error text, the model marked its plan blocked and ended the turn. A
+  `ServiceUnavailableException` without the hint (a missing configuration) stays an internal error. A host that
+  overrides `buildToolFailureText()` keeps its own text.
+- feat(web): **a drive file card's thumbnail that failed to load is tried again** after 2, 5 and 10 s, the type tile
+  shown meanwhile (`DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS`); before, a 503 of a busy drive left the type tile for good.
+- Host steps: none.
+
 ## 2.11.0
 
 Behaviour changes for hosts (no code change needed, but what the owner sees and what runs at once differ):

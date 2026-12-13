@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FileViewer } from "../FileViewer/FileViewer";
 import type { FileViewerPicture } from "../FileViewer/file-viewer-picture";
 import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
@@ -70,11 +70,29 @@ const FolderGlyph = () => (
   </svg>
 );
 
-/** The thumbnail of a file (short-lived URL), or a tile with its type; a failed thumbnail falls back to the tile. */
+/**
+ * The waits before a failed thumbnail is loaded again (a busy drive answers 503 for a while); after the last try the
+ * tile with its type stays. An `<img>` cannot read the status, so every failure waits the same schedule.
+ */
+export const DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS: readonly number[] = [2000, 5000, 10000];
+
+/** The thumbnail of a file (short-lived URL), or a tile with its type; a failed thumbnail shows the tile and is tried again. */
 const DriveFileTile = ({ card }: { card: DriveFileCard }) => {
-  const [failedSource, setFailedSource] = useState<string | null>(null);
   const thumbnailUrl = card.thumbnailUrl ?? null;
-  const source = thumbnailUrl && failedSource !== thumbnailUrl ? thumbnailUrl : null;
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [isWaiting, setIsWaiting] = useState(false);
+  useEffect(() => {
+    setFailedAttempts(0);
+    setIsWaiting(false);
+  }, [thumbnailUrl]);
+  useEffect(() => {
+    if (!isWaiting) return undefined;
+    const delayMs = DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS[failedAttempts - 1];
+    if (delayMs === undefined) return undefined;
+    const timer = setTimeout(() => setIsWaiting(false), delayMs);
+    return () => clearTimeout(timer);
+  }, [isWaiting, failedAttempts]);
+  const source = thumbnailUrl && !isWaiting ? thumbnailUrl : null;
   if (card.isFolder) {
     return (
       <span className={`${styles.tile} ${styles.tileFolder}`} data-testid={`${TEST_ID}-folder-tile`}>
@@ -85,7 +103,18 @@ const DriveFileTile = ({ card }: { card: DriveFileCard }) => {
   if (source) {
     return (
       <span className={`${styles.tile} ${styles.tileThumbnail}`}>
-        <img src={source} alt="" loading="lazy" draggable={false} onError={() => setFailedSource(source)} />
+        <img
+          key={failedAttempts}
+          src={source}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          data-testid={`${TEST_ID}-thumbnail`}
+          onError={() => {
+            setFailedAttempts((attempts) => attempts + 1);
+            setIsWaiting(true);
+          }}
+        />
       </span>
     );
   }

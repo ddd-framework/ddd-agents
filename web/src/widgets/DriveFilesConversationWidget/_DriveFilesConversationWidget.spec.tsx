@@ -6,7 +6,7 @@ import { registerCanvasKind, unregisterCanvasKind } from "../../renderer/canvas/
 import { canvasInstanceIdForReference } from "../../renderer/canvas/canvas-state";
 import { ConversationWidgetContext, defaultConversationWidgetCallbacks } from "../../renderer/ConversationWidgetCallbacksContext";
 import { createAgentsWidgetHydrationStateStore } from "../../renderer/widget-hydration/widget-hydration-state-store";
-import { DriveFilesConversationWidget } from "./DriveFilesConversationWidget";
+import { DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS, DriveFilesConversationWidget } from "./DriveFilesConversationWidget";
 import { driveFileCanvasTargetOf, registerDriveFileCanvasOpener, unregisterDriveFileCanvasOpener } from "./shared/drive-file-canvas-openers";
 import {
   type DriveFileCardsSource,
@@ -50,6 +50,31 @@ describe("DriveFilesConversationWidget", () => {
   it("says the drive is not connected while no source is registered", async () => {
     render(<DriveFilesConversationWidget payload={PAYLOAD} />);
     await waitFor(() => expect(screen.getByText("The drive is not connected yet")).toBeTruthy());
+  });
+
+  it("shows the type tile while a failed thumbnail waits, tries it again and keeps the tile after the last try", async () => {
+    const picture: DriveFileCard = { reference: "drive/900", name: "a.png", path: "AI images/a.png", contentType: "image/png", thumbnailUrl: "https://store.example/thumb/900", urlsExpireAt: "2099-01-01 00:00:00" };
+    registerDriveFileCardsSource(buildSource([picture]));
+    render(<DriveFilesConversationWidget payload={JSON.stringify({ store: "drive", references: ["drive/900"] })} />);
+    await waitFor(() => expect(screen.getByTestId("drive-files-widget-thumbnail")).toBeTruthy());
+    vi.useFakeTimers();
+    try {
+      for (const delayMs of DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS) {
+        fireEvent.error(screen.getByTestId("drive-files-widget-thumbnail"));
+        expect(screen.queryByTestId("drive-files-widget-thumbnail")).toBeNull();
+        act(() => {
+          vi.advanceTimersByTime(delayMs);
+        });
+        expect(screen.getByTestId("drive-files-widget-thumbnail")).toBeTruthy();
+      }
+      fireEvent.error(screen.getByTestId("drive-files-widget-thumbnail"));
+      act(() => {
+        vi.advanceTimersByTime(60000);
+      });
+      expect(screen.queryByTestId("drive-files-widget-thumbnail")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders nothing for a block without references", () => {
