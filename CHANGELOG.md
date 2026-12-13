@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.16.0
 
 - **fix: `consultAdvisor` no longer fails with an internal error while the workspace is busy.** A check render named
   in `files` right after a `shell` or `viewWorkspaceImages` of the same step met the sandbox's busy shell
