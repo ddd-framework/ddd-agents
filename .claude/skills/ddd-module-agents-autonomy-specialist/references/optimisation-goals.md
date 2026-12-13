@@ -100,7 +100,7 @@ Maps in `AI.optimisationGoals` (goal => value; the most important goal a map cov
 
 | Key | Used by | Default map |
 |---|---|---|
-| `pictureQuality` | `generateImages`, `editImage` (and every picture of `generateImageSet`) when the call names no quality | COST low, SPEED medium, QUALITY high |
+| `pictureQuality` | `generateImages`, `editImage` (and every picture of `generateImageSet`) when the call names no quality; with `COST` the most important goal, a named quality above it is lowered to it unless the owner's turn-opening text asks for a quality (the cost fence, `AgentImageGenerationMCPPackage::findPictureQualityLoweredByCostGoal()`; `ddd-module-agents-tools-specialist` › image-generation.md) | COST low, SPEED medium, QUALITY high |
 | `contactSheetAbove` | `viewImages`: more pictures than this go on one contact sheet | COST 2, SPEED 2, QUALITY 6 |
 | `delegationDefaultTier` | a sub-agent whose request names no `tier` (only a tier mapped in `AI.delegation.modelTiers`) | COST FAST, SPEED FAST |
 | `fastMode` | every model call: the provider's fast tier (billed above list price, e.g. 2×) instead of "a person is present or the purpose asks" (`AIConversationModelCallsService::findFastModeOfGoals()`) | COST false, SPEED true |

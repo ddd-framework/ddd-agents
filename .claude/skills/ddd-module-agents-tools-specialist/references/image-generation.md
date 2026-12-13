@@ -58,7 +58,10 @@ accent-insensitive (`AgentImageGenerationMCPPackage::foldTextForPictureQualityTe
 ł → l, ı → i, ß → ss). A term matches as a whole word; a trailing `*` takes any ending. A host adds its languages in a
 subclass (`[...parent::OWNER_PICTURE_QUALITY_TERMS, 'sv' => ['kvalitet*', …]]`) or overrides the method. The result carries one line
 (`AgentImageGenerationMCPPackage::QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set lowers once for every picture and prices
-the lowered quality against the budget.
+the lowered quality against the budget. Limits: a `delegate` tool-run item (a child without a model) reads its seed
+as the turn's text, and the seed holds the item's tool arguments as JSON — a named `quality` there always reads as
+asked for, so the fence does not lower those items; a sub-agent reads its task, never the owner's message; the loop's
+reservation of calls side by side prices the named quality, not the lowered one.
 
 **The turn goes on while a set runs.** A root's step that starts a set of model-less tool runs does not park
 (`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`,

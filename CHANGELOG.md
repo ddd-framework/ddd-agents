@@ -30,6 +30,12 @@
 - A host whose owners write in a language the default terms do not cover (other than EN, DE, FR, ES, IT, NL, PT, PL,
   RO, TR) extends `OWNER_PICTURE_QUALITY_TERMS` in a subclass of `AgentImageGenerationMCPPackage` (or overrides
   `doesOwnerTextAskForPictureQuality()`), else an owner's own quality request in that language is lowered under COST.
+- No public or protected signature changed (`git diff v2.19.0 -- src`: additions only). `AIConversationTurnEvent::KINDS`
+  and `ALWAYS_ON_KINDS` gain `outboundCalls`: a host reader that walks every kind or every event of a turn now meets
+  it (the package's own statistics read `decision`, `preloadOutcome` or `turnEnd` by kind and are unchanged). No
+  setting, no schema change.
+- The cost fence does not lower the items of a `delegate` call with tool-run items (their seed carries the tool
+  arguments, so a named `quality` reads as asked for); `generateImageSet` and direct calls are fenced.
 
 ## 2.19.0
 
