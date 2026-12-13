@@ -213,7 +213,12 @@ A file counts as shown when a `DriveFiles` card or an `ImageGallery` block of th
 lists at most `AgentTurnDeliverablesService::MAX_FILES_IN_TURN_END_CARD` (8; a host overrides
 `AgentTurnDeliverablesService::getMaxFilesInTurnEndCard()` in a same-path subclass) files; with more left its title
 says how many (`AgentTurnDeliverablesService::buildCappedCardTitle()`, key
-`AgentRunReportTexts::TURN_END_FILES_CAPPED_TITLE_MESSAGE`, in the reply language). The dedup is by reference: a card
+`AgentRunReportTexts::TURN_END_FILES_CAPPED_TITLE_MESSAGE`, in the reply language). When a card or a gallery of the
+turn showed a file inside `out/<folder>/`, every other file of that `out/<folder>/` subtree is a working file of the
+same result (resized pictures, the source beside the document) and gets no card
+(`AgentTurnDeliverablesService::findReferencesInOutFoldersOfShownFiles()`; paths from the store's file cards,
+`AgentTurnDeliverablesService::findReferencesInOutFoldersOfShownPaths()`, `AgentTurnDeliverablesService::findOutFolderOfPath()`).
+The dedup is by reference: a card
 that showed a workspace file under another reference than the committed `drive/<id>` does not count — the package
 that commits keeps its deliverables in `out/` and its working copies elsewhere, so the card lists what the owner wants.
 

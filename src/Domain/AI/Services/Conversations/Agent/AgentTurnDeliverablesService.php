@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ImageGalleryConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Services\Conversations\AgentOwnerFacingTextTranslationService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\Base\Entities\Translatable\Translatable;
 use DDD\Infrastructure\Services\DDDService;
@@ -23,8 +24,9 @@ use Throwable;
  * The deliverables a turn produced that the owner never got a card for: a package that commits files at the turn's
  * end (a sandbox's `out/` folder saved into the drive) hands their references here, and every file no `DriveFiles`
  * card of the current turn shows gets one card written by the platform — after a normal end and after a budget close
- * alike (a reply that ended at its step limit could no longer call `showFiles`). Best effort: a failed write is
- * traced, never thrown.
+ * alike (a reply that ended at its step limit could no longer call `showFiles`). A file in the `out/<folder>/` subtree
+ * of a file the turn showed is a working file of that result and gets none
+ * ({@see findReferencesInOutFoldersOfShownFiles()}). Best effort: a failed write is traced, never thrown.
  */
 class AgentTurnDeliverablesService extends Service
 {
@@ -53,17 +55,19 @@ class AgentTurnDeliverablesService extends Service
         }
         try {
             $currentTurnInitiatorIndex = isset($conversation->messages) ? ($conversation->messages->getNewestInitiatorMessageIndex() ?? -1) : -1;
+            $widgetSelfHydrationKey = isset($conversation->agentSpace) ? $conversation->agentSpace->getWidgetSelfHydrationKey() : null;
+            $shownReferences = $this->findReferencesShownInCardsSince($this->messagesService()->findWidgetAndReactionRows($conversation), $currentTurnInitiatorIndex);
             $driveFilesWidget = $this->buildCardOfFilesNotShown(
                 $storeName,
                 $fileReferences,
-                $this->findReferencesShownInCardsSince($this->messagesService()->findWidgetAndReactionRows($conversation), $currentTurnInitiatorIndex),
+                [...$shownReferences, ...$this->findReferencesInOutFoldersOfShownFiles($storeName, $fileReferences, $shownReferences, $widgetSelfHydrationKey)],
                 $title,
                 $conversation->resolveReplyLanguageCode()
             );
             if ($driveFilesWidget === null) {
                 return null;
             }
-            $driveFilesWidget->widgetSelfHydrationKey = isset($conversation->agentSpace) ? $conversation->agentSpace->getWidgetSelfHydrationKey() : null;
+            $driveFilesWidget->widgetSelfHydrationKey = $widgetSelfHydrationKey;
             return $this->messagesService()->appendPlatformWidget($conversation, $driveFilesWidget, self::DELIVERABLES_CARD_REASON);
         } catch (Throwable $cardError) {
             $this->aiTrace('turn.deliverablesCard.failed', ['conversationId' => $conversation->id ?? null, 'error' => mb_substr($cardError->getMessage(), 0, 300)]);
@@ -100,6 +104,78 @@ class AgentTurnDeliverablesService extends Service
         }
         $driveFilesWidget->title = $trimmedTitle !== null ? mb_substr($trimmedTitle, 0, 160) : null;
         return $driveFilesWidget;
+    }
+
+    /**
+     * The committed files that lie in the work folder of a file the turn already showed: when a card or a gallery of the
+     * turn showed a file inside `out/<folder>/`, every other file of that `out/<folder>/` subtree is a working file of
+     * the same result (resized pictures, the source of a document) and gets no card. Paths come from the store's file
+     * cards, read under the viewer's rights; a failed read leaves nothing out.
+     *
+     * @param string[] $fileReferences
+     * @param string[] $shownReferences
+     * @return string[]
+     */
+    public function findReferencesInOutFoldersOfShownFiles(string $storeName, array $fileReferences, array $shownReferences, ?int $widgetSelfHydrationKey): array
+    {
+        if ($fileReferences === [] || $shownReferences === []) {
+            return [];
+        }
+        try {
+            /** @var AgentDriveStoresService $agentDriveStoresService */
+            $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
+            $agentDriveFiles = $agentDriveStoresService->findFileCards($storeName, array_values(array_unique([...$fileReferences, ...$shownReferences])), $widgetSelfHydrationKey);
+        } catch (Throwable) {
+            return [];
+        }
+        $pathsByReference = [];
+        foreach ($agentDriveFiles->getElements() as $agentDriveFile) {
+            $pathsByReference[$agentDriveFile->reference] = $agentDriveFile->path;
+        }
+        return static::findReferencesInOutFoldersOfShownPaths($pathsByReference, $fileReferences, $shownReferences);
+    }
+
+    /**
+     * Of `$fileReferences`, those whose path lies in an `out/<folder>/` subtree a shown file lies in
+     * ({@see findOutFolderOfPath()}).
+     *
+     * @param array<string, string> $pathsByReference the path of each known reference
+     * @param string[] $fileReferences
+     * @param string[] $shownReferences
+     * @return string[]
+     */
+    public static function findReferencesInOutFoldersOfShownPaths(array $pathsByReference, array $fileReferences, array $shownReferences): array
+    {
+        $shownOutFolders = [];
+        foreach ($shownReferences as $shownReference) {
+            $outFolder = static::findOutFolderOfPath($pathsByReference[$shownReference] ?? '');
+            if ($outFolder !== null) {
+                $shownOutFolders[$outFolder] = true;
+            }
+        }
+        if ($shownOutFolders === []) {
+            return [];
+        }
+        $referencesInShownOutFolders = [];
+        foreach ($fileReferences as $fileReference) {
+            $outFolder = static::findOutFolderOfPath($pathsByReference[$fileReference] ?? '');
+            if ($outFolder !== null && isset($shownOutFolders[$outFolder])) {
+                $referencesInShownOutFolders[] = $fileReference;
+            }
+        }
+        return $referencesInShownOutFolders;
+    }
+
+    /**
+     * The `out/<folder>/` subtree a path lies in, with everything before it (`/ws/out/cards/img/a.png` →
+     * `/ws/out/cards/`); null for a path outside an `out/` folder or a file right in `out/`.
+     */
+    public static function findOutFolderOfPath(string $path): ?string
+    {
+        if (preg_match('#^(.*?(?:^|/)out/[^/]+/)[^/]#', str_replace('\\', '/', $path), $outFolderMatch) !== 1) {
+            return null;
+        }
+        return $outFolderMatch[1];
     }
 
     /** The most files of the turn-end card ({@see MAX_FILES_IN_TURN_END_CARD}); a host overrides it in a same-path subclass */
