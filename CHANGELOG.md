@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Host / operator
+
+- **Floors unchanged:** `mgamadeus/ddd` `^4.4`, `mgamadeus/ddd-ai` `^4.4`. Core's document text extraction is used
+  once the installed Core has it (mgamadeus/ddd 4.5 on); no floor raise for it in this release.
+- **No schema step, no new setting, right, route, cron or command.** The match fields of `AgentDriveFile` are no
+  columns; the goals keep riding the `runSettings` JSON column.
+- **No breaking change.** No public or protected signature changed; the additions are new methods, properties and
+  constants, and one new basic question on `ConversationSignalSource` with its default in
+  `ConversationSignalSourceDefaultAnswers` (every signal source enum uses that trait; the registry refuses one
+  without it). Behaviour a host may notice:
+  - a host that overrides the own readers of `AgentDocumentTextExtractionService` (`extractWordText()`,
+    `readSheetText()`, `extractPdfText()`, …) returns false from `isCoreDocumentTextExtractionUsed()` before it
+    installs mgamadeus/ddd 4.5, or its overrides stop being called for every document but a mail;
+  - `generateImageSet` with a `folder` that already holds a file of one of its names (case ignored) is refused before
+    anything is painted; `generateImages` / `generateImageSet` into a named folder without an output format store png;
+  - every write of an `AIConversation` that includes `runSettings` reads the stored column once first (keeps newer
+    goals); `optimisationGoalsSetAt` now carries microseconds (older values compare correctly);
+  - a store with a content index (mgamadeus/ddd-clouddrive with the drive service's content search) shows the matched
+    passage on `findFiles` hits; nothing to configure here.
+- **Web:** no API change; `useConversationOptimisationGoals` and `useConversationHistory` drop late answers of a view
+  no longer shown, and `isLoading` of the goals hook no longer stays true after a switch away during a change.
+
+- **feat: a signal source may keep each text while it waits.** New basic question
+  `ConversationSignalSource::keepsEachTextWhileWaiting()` (default false in `ConversationSignalSourceDefaultAnswers`):
+  while a turn runs, a waiting row of such a source takes a new signal only when its text is the same
+  (`AIConversationMessagesService::mergesOnlyIdenticalTextOfSignal()`); each different text stays its own row. Before,
+  every source a running turn picks up kept only the newest text, so a second fact of the same source replaced the
+  first before the model read it (two locked file versions of mgamadeus/ddd-clouddrive: the first note was lost and
+  noted again on the next feed page). An enum that uses the trait gets the default; nothing changes for existing
+  sources.
 - **feat: findFiles shows how a content search found a file.** A hit carries `AgentDriveFile::$matchedBy`,
   `$matchedPassage` and `$matchedPage` (set by a store with a content index, ddd-clouddrive with the drive service's
   content search); its line ends `matched by meaning, p. 3: "…"` / `words found: "…"`
@@ -31,7 +61,8 @@
   (`RunSettings::takeNewerOptimisationGoalsFrom()`, `DBAIConversation::keepNewerStoredOptimisationGoals()`; the newer
   `optimisationGoalsSetAt` wins, now with microseconds).
 - **fix(web): `useConversationOptimisationGoals` drops a change's answer that arrives after another conversation is
-  shown** (it stored the old conversation's goals as the shown one's).
+  shown** (it stored the old conversation's goals as the shown one's); its `isLoading` no longer stays true when the view switches
+  to no conversation while a change runs.
 - **fix(web): `useConversationHistory` no longer flashes an empty history on a filter switch A → B → A before B
   answered**: the rows of the filter that answered last stay (shown only while it is the current filter), B's late
   answer is dropped.

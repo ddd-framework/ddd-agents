@@ -36,6 +36,7 @@ Basic questions — the enum overrides the ones that differ from the default of 
 | `getSpeaker()` | `PLATFORM` | who speaks: `ConversationSignalSpeaker` OWNER, AGENT, SUPERVISOR, LOOP, PLATFORM |
 | `startsATurn()` | false | the signal starts a turn of its own (a work order, a form submit) |
 | `isPickedUpByRunningTurn()` | false | a running turn reads it at its next model call instead of a second resume |
+| `keepsEachTextWhileWaiting()` | false | with `isPickedUpByRunningTurn()`: while a turn runs, a waiting row of the source takes a new signal only when its text is the same (`AIConversationMessagesService::mergesOnlyIdenticalTextOfSignal()`), so each fact keeps its own row (one note per locked file version); false = the waiting row takes the newest text. Owner-authored sources always keep each different text |
 | `owesWork()` | true | false = a pure marker the owed-turn walks see through; injecting it never resumes |
 | `invalidatesEarlierReads()` | false | earlier reads may no longer hold (the read dedup treats it like a write) |
 | `isPostedByTheClient()` | false | the client may post it through the inject-signal endpoint — the security gate, always explicit |
@@ -44,6 +45,11 @@ Basic questions — the enum overrides the ones that differ from the default of 
 | `marksOwnerPresence()` | false | the owner is there (metrics) |
 | `getMetricsEntryPoint()`, `getAnalysisTranscriptLabel()` | null | stored and model-facing presentation |
 | `getBackgroundWorkEndRole()` | null | the role the source plays as the END of background work (`ConversationSignalBackgroundWorkEndRole`): `RESUMES` (wakes the conversation), `WITHOUT_RESUME` (waits for its next turn), `RESUMES_REPLAY` and `WITHOUT_RESUME_REPLAY` (the loop's replays of both); null for every other source |
+
+A source whose signals are separate facts (ddd-clouddrive's `DRIVE_VERSION_LOCKED`, one note per locked version)
+answers `ConversationSignalSource::keepsEachTextWhileWaiting()` true (default false in
+`ConversationSignalSourceDefaultAnswers::keepsEachTextWhileWaiting()`): without it, a second signal written while a
+turn runs replaces the first one's text in the waiting row before the model reads it.
 
 The loop reads the role instead of a list of names: which rows open a "notification turn"
 (`AIConversationTurnMessages::isOpenedByBackgroundWorkEndsOnly()`), which waiting rows wake an idle conversation, which

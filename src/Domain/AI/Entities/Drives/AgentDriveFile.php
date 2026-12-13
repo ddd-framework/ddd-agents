@@ -59,7 +59,6 @@ class AgentDriveFile extends ValueObject
      */
     public const string STATE_ABOVE_SCAN_LIMIT = 'above the scan limit';
 
-    /** @var string The text the model reads for {@see STATE_ABOVE_SCAN_LIMIT} when the store wrote no {@see $stateNote} */
     /** @var string {@see $matchedBy}: the meaning of the file's text matched the words (a content search) */
     public const string MATCHED_BY_MEANING = 'MEANING';
 
@@ -72,6 +71,7 @@ class AgentDriveFile extends ValueObject
     /** @var int The characters of {@see $matchedPassage} the model line shows at most */
     public const int MAX_MATCHED_PASSAGE_LINE_CHARACTERS = 240;
 
+    /** @var string The text the model reads for {@see STATE_ABOVE_SCAN_LIMIT} when the store wrote no {@see $stateNote} */
     public const string ABOVE_SCAN_LIMIT_STATE_TEXT = 'above the scan limit: this version stays locked, the owner does not see it; make the file smaller and save again';
 
     /** @var string The store that holds it */

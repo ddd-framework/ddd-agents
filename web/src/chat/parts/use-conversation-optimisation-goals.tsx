@@ -44,6 +44,8 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
   useEffect(() => {
     setOptimisationGoals(null);
     setFailed(false);
+    // a change still running for the conversation shown before no longer counts as loading
+    setLoading(false);
     if (conversationId === null || !getConversationOptimisationGoals) return;
     let isCurrent = true;
     setLoading(true);

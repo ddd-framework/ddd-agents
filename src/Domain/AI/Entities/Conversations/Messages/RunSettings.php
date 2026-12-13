@@ -221,7 +221,7 @@ class RunSettings extends ValueObject
     /** The account that set {@see $optimisationGoals} last; null = never set by an account. */
     public ?int $optimisationGoalsSetByAccountId = null;
 
-    /** When {@see $optimisationGoals} were set last (server-local `Y-m-d H:i:s`, microseconds since 2.12.1); null = never. */
+    /** When {@see $optimisationGoals} were set last (server-local `Y-m-d H:i:s`, microseconds since 2.13.0); null = never. */
     public ?string $optimisationGoalsSetAt = null;
 
     /**

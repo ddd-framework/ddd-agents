@@ -30,6 +30,11 @@ trait ConversationSignalSourceDefaultAnswers
         return false;
     }
 
+    public function keepsEachTextWhileWaiting(): bool
+    {
+        return false;
+    }
+
     public function owesWork(): bool
     {
         return true;

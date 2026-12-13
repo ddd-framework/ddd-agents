@@ -3828,6 +3828,17 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * Whether a waiting row of the signal's source takes the signal only when its text is the same
+     * ({@see persistSignalWaitingForRunningTurn()} `$mergeOnlyIdenticalText`): an owner-authored signal (two clicks are
+     * two answers) and a source that keeps each text ({@see \DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSource::keepsEachTextWhileWaiting()},
+     * e.g. one note per locked file version). Otherwise the waiting row takes the newest text.
+     */
+    public static function mergesOnlyIdenticalTextOfSignal(AIConversationMessage $signalMessage, string $signalSource): bool
+    {
+        return $signalMessage->isOwnerAuthoredInbound() || ConversationSignalSources::tryFrom($signalSource)?->keepsEachTextWhileWaiting() === true;
+    }
+
+    /**
      * Persist a signal of a source a running turn takes
      * over ({@see \DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSource::isPickedUpByRunningTurn()}) as WAITING
      * ({@see AIConversationMessage::STATUS_PENDING} — no model call has read it yet). With
@@ -3853,8 +3864,9 @@ class AIConversationMessagesService extends EntitiesService
         try {
             if ($mergeIntoWaitingSignalOfSameSource) {
                 $waitingSignal = $this->findNewestSignalWaitingForRunningTurnOfSource($conversation, (string)($signalMessage->signalSource ?? ''));
-                // `$mergeOnlyIdenticalText` (an owner-authored signal): a doubled click folds into its waiting row,
-                // a different click is a new row — two answers are never collapsed into "the newest text".
+                // `$mergeOnlyIdenticalText` (an owner-authored signal, a source that keeps each text): a doubled click
+                // folds into its waiting row, a different click is a new row — two answers are never collapsed into
+                // "the newest text".
                 // A waiting row that already holds this very text needs no write and is the merged row: under the index
                 // lock no loop has read it since the read above. (An UPDATE that changes nothing reports no affected
                 // row on MariaDB and one on PostgreSQL, so its count cannot answer for that case.)
@@ -3939,7 +3951,7 @@ class AIConversationMessagesService extends EntitiesService
                 $conversation,
                 $signalMessage,
                 mergeIntoWaitingSignalOfSameSource: $this->runClaimsService()->hasLiveRunClaim($conversation),
-                mergeOnlyIdenticalText: $signalMessage->isOwnerAuthoredInbound()
+                mergeOnlyIdenticalText: static::mergesOnlyIdenticalTextOfSignal($signalMessage, $signalSource)
             );
             $this->aiTrace('signal.waitingForRunningTurn.persisted', ['conversationId' => $conversation->id, 'signalSource' => $signalSource, 'merged' => $mergedIntoWaitingSignal]);
         } else {

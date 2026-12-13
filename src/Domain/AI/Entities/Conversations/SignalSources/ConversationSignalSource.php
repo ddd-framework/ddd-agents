@@ -35,6 +35,13 @@ interface ConversationSignalSource extends BackedEnum
     /** A running turn takes the signal over at its next model call instead of resuming the conversation. */
     public function isPickedUpByRunningTurn(): bool;
 
+    /**
+     * While a turn runs, a waiting row of the source takes a new signal's text only when it is the same text: each
+     * different text stays its own row (each signal a fact of its own, e.g. one per locked file version). False (the
+     * default): the waiting row takes the newest text.
+     */
+    public function keepsEachTextWhileWaiting(): bool;
+
     /** The signal demands an answer of the agent; false = a pure marker (a call chip, a report marker, a notice) the owed-turn walks see through. */
     public function owesWork(): bool;
 
