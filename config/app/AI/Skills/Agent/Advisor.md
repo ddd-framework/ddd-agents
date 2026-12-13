@@ -25,6 +25,7 @@ every item is complete, and whether pictures the order asked for are generated p
 or cut item) and build again; never explain a finding away. A missing input ends a build with an error, never with a
 placeholder.
 
-**Limits.** At most 8 pictures per call and 3 answered calls per turn (a refused one does not count); each call costs
-one call of a stronger model. You decide:
+**Limits.** At most 8 pictures per call and 3 answered calls per turn, ONE when your goals put cost or speed first (a
+second is refused: check later fixes yourself); a refused one does not count. Each call costs one call of a stronger
+model. You decide:
 the advisor advises.

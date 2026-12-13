@@ -7,7 +7,10 @@ namespace DDD\Domain\AI\Services\Conversations\Agent;
 use DDD\Domain\AI\Entities\Conversations\Agent\Advisor\AgentAdvisorConsultation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTier;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTierSettings;
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoal;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Repo\Argus\Conversations\Agent\ArgusAgentAdvisorConsultation;
@@ -50,6 +53,20 @@ class AgentAdvisorConsultationsService extends Service
     public const string ANSWERED_CONSULTATION_MARK = 'answers — weigh it, you decide:';
 
     /** The refusal of a call by the advisor's model or a stronger one: nothing is called, nothing counts. */
+    /**
+     * The answered consultations a turn allows when its most important goal is the key (COST, SPEED); a goal not named
+     * here (QUALITY) and no goal keep {@see findMaxConsultationsPerTurn()}.
+     *
+     * @var int[]
+     */
+    public const array MAX_CONSULTATIONS_PER_TURN_BY_GOAL = [
+        AgentOptimisationGoal::COST => 1,
+        AgentOptimisationGoal::SPEED => 1,
+    ];
+
+    /** The refusal of a consultation beyond the limit of the turn's most important goal (`%s`: the goal in words). */
+    public const string GOAL_LIMIT_REFUSAL = 'The %s goal allows one consultation per turn and it is used: check the fix yourself (viewImages on the rendered pages) and go on. Nothing was asked.';
+
     public const string STRONGEST_MODEL_REFUSAL = 'You are the strongest model here: you run on the advisor\'s model or a stronger one, so the advisor would add nothing. Decide yourself (for a final check, viewImages on the rendered pages) and go on. Nothing was asked.';
 
     /** The advisor's model: `AI.advisor.modelName`, else the model of the STRONG delegation tier; null = none configured. */
@@ -201,16 +218,44 @@ class AgentAdvisorConsultationsService extends Service
             throw new BadRequestException(sprintf('%d pictures were named; at most %d per consultation (a contact sheet of pages counts as one). Nothing was asked.', $pictureCount, $this->findMaxPictures()));
         }
         $consultationsOfTurn = $this->countConsultationsOfCurrentTurn($conversation);
+        $limitingGoal = $this->findGoalLimitingConsultations($conversation);
+        if ($limitingGoal !== null && $consultationsOfTurn >= static::MAX_CONSULTATIONS_PER_TURN_BY_GOAL[$limitingGoal]) {
+            throw new BadRequestException(sprintf(static::GOAL_LIMIT_REFUSAL, strtolower($limitingGoal)));
+        }
         if ($consultationsOfTurn >= $this->findMaxConsultationsPerTurn()) {
             throw new BadRequestException(sprintf('The advisor was asked %d times in this turn, the most allowed. Decide yourself and go on. Nothing was asked.', $consultationsOfTurn));
         }
     }
 
     /**
-     * The earlier ANSWERED consultations of the current owner turn: its tool-call rows of `consultAdvisor` whose result
-     * carries the answer's head line ({@see ANSWERED_CONSULTATION_MARK}); a refused or failed one ("Nothing was
-     * asked", pictures that could not be read, no answer) does not count. The running call has no row yet. 0 without
-     * a conversation or messages.
+     * The goal that limits the turn's consultations ({@see MAX_CONSULTATIONS_PER_TURN_BY_GOAL}): the conversation's
+     * MOST IMPORTANT goal when the map names it; null under QUALITY, without goals or on a failed read.
+     */
+    public function findGoalLimitingConsultations(?AIConversation $conversation): ?string
+    {
+        try {
+            $firstGoal = $this->findOptimisationGoalsService()->findGoalsOfConversation($conversation)->goals[0] ?? null;
+        } catch (Throwable) {
+            return null;
+        }
+        return is_string($firstGoal) && array_key_exists($firstGoal, static::MAX_CONSULTATIONS_PER_TURN_BY_GOAL) ? $firstGoal : null;
+    }
+
+    /** The goals service — resolved inline (DI rule); a test double replaces it. */
+    protected function findOptimisationGoalsService(): AgentOptimisationGoalsService
+    {
+        /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
+        $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
+        return $agentOptimisationGoalsService;
+    }
+
+    /**
+     * The earlier ANSWERED consultations of the current OWNER turn — from the owner's newest message (or form submit)
+     * on, so a supervisor's correction or another machine signal that opens a turn of the loop does not reset the
+     * count: its tool-call rows of `consultAdvisor` that completed (only an answer completes the call) or whose result
+     * carries the answer's head line ({@see ANSWERED_CONSULTATION_MARK}; kept for rows whose status a screening
+     * rewrote). A refused or failed one ("Nothing was asked", pictures that could not be read, a busy workspace, no
+     * answer) does not count. The running call has no completed row yet. 0 without a conversation or messages.
      */
     public function countConsultationsOfCurrentTurn(?AIConversation $conversation): int
     {
@@ -218,13 +263,33 @@ class AgentAdvisorConsultationsService extends Service
             return 0;
         }
         $consultations = 0;
-        foreach ($conversation->messages->buildCurrentTurn()->getRows() as $turnMessage) {
+        foreach (static::findRowsOfCurrentOwnerTurn($conversation->messages) as $turnMessage) {
             if (isset($turnMessage->toolCall) && ($turnMessage->toolCall->name ?? null) === self::TOOL_NAME
-                && str_contains((string)($turnMessage->toolCall->result ?? ''), self::ANSWERED_CONSULTATION_MARK)) {
+                && (($turnMessage->toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED
+                    || str_contains((string)($turnMessage->toolCall->result ?? ''), self::ANSWERED_CONSULTATION_MARK))
+            ) {
                 $consultations++;
             }
         }
         return $consultations;
+    }
+
+    /**
+     * The loaded rows from the owner's newest message or form submit on (the whole loaded set without one: a
+     * delegation child, a purpose run); in set order.
+     *
+     * @return AIConversationMessage[]
+     */
+    public static function findRowsOfCurrentOwnerTurn(AIConversationMessages $aIConversationMessages): array
+    {
+        $rows = array_values($aIConversationMessages->getElements());
+        $ownerTurnStart = 0;
+        foreach ($rows as $position => $message) {
+            if ($message->isOwnerOrLegacyUserRoleRow() || AIConversationMessages::isOwnerFormSubmitInitiator($message)) {
+                $ownerTurnStart = $position;
+            }
+        }
+        return array_slice($rows, $ownerTurnStart);
     }
 
     /**

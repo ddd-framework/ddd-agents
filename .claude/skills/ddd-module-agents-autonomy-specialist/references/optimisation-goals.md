@@ -132,12 +132,15 @@ at produced work goes to a stronger model:
 - `consultAdvisor` (skill Agent.Advisor; delegation-and-sub-agents.md, "The advisor") looks at the rendered pages or
   pictures and names every finding; synchronous, its answer whole. A sub-agent stays capped at its parent's tier.
 - A model below the highest mapped tier reads `AgentDelegationModelTiersService::FINAL_CHECK_FACT` in `delegate`'s
-  facts while the advisor has a model. How often the advisor is asked follows the most important goal that names it:
-  the advisor line under the goals rule (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`,
+  facts while the advisor has a model. How often the advisor is asked follows the MOST IMPORTANT goal: the advisor line
+  under the goals rule (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`,
   `AgentOptimisationGoalsService::buildAdvisorUseFactLine()`; only while an advisor model is configured): under SPEED
-  the final check is the model's own look at the rendered pages, `consultAdvisor` only when it is unsure; under COST at
-  most one consultation in the turn, the final check; under QUALITY every produced document or picture set is checked
-  by the advisor. Without an advisor the model looks at every page itself.
+  the final check is the model's own look at the rendered pages, `consultAdvisor` once only when it is unsure; under
+  COST one consultation in the turn, the final check; under QUALITY every produced document or picture set is checked
+  by the advisor. Under COST and SPEED the tool enforces it: the second consultation of the owner turn is refused
+  (`AgentAdvisorConsultationsService::MAX_CONSULTATIONS_PER_TURN_BY_GOAL`, delegation-and-sub-agents.md, "The
+  advisor"), because the sentence alone did not stop a cheap model from asking after every fix. Without an advisor the
+  model looks at every page itself.
 - The prompt rule (`Agentic.md`, completion contract; `Agent.ImageGeneration`): a missing input (a picture, a font, a
   file) ends a build with an error, never a placeholder; the result is checked before "done".
 - Pictures the order asks for are generated pictures: `GOALS_RULE` and `FINAL_CHECK_FACT` say that illustrations,

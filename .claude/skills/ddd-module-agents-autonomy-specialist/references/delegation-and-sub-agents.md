@@ -262,10 +262,17 @@ its own root model; the advisor is how it reaches a stronger one.
 - **The model.** `AI.advisor.modelName`, else the STRONG tier of `AI.delegation.modelTiers`
   (`AgentAdvisorConsultationsService::findAdvisorModelName()`); neither: the package is not offered
   (`AgentAdvisorMCPPackage::isAvailable()`) and a direct call is refused.
-- **Limits** (`config/app/AI/advisor.php`): `maxPictures` 8, `maxConsultationsPerTurn` 3 (counted from the turn's
-  ANSWERED `consultAdvisor` rows, those whose result carries
-  `AgentAdvisorConsultationsService::ANSWERED_CONSULTATION_MARK`; a refused or failed call does not count),
-  `maxBriefCharacters` 12000. A refusal names the limit and asks nothing.
+- **Limits** (`config/app/AI/advisor.php`): `maxPictures` 8, `maxConsultationsPerTurn` 3, `maxBriefCharacters` 12000.
+  The count runs over the OWNER turn (`AgentAdvisorConsultationsService::findRowsOfCurrentOwnerTurn()`: from the
+  owner's newest message or form submit; a supervisor's correction, which opens a turn of the loop, does not reset it)
+  and takes its ANSWERED `consultAdvisor` rows: completed (only an answer completes the call) or carrying
+  `AgentAdvisorConsultationsService::ANSWERED_CONSULTATION_MARK`; a refused, failed or busy-workspace call does not
+  count. A delegation child counts its own consultations. When the conversation's MOST IMPORTANT goal is COST or SPEED
+  the turn allows one (`AgentAdvisorConsultationsService::MAX_CONSULTATIONS_PER_TURN_BY_GOAL`,
+  `AgentAdvisorConsultationsService::findGoalLimitingConsultations()`): the second call is refused with
+  `AgentAdvisorConsultationsService::GOAL_LIMIT_REFUSAL` ("The cost goal allows one consultation per turn … check the
+  fix yourself"), no model call, not counted; QUALITY and no goal keep the cap. A refusal names the limit and asks
+  nothing.
 - **Cost.** Booked under `AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR`, billed to the conversation's space payer.
   Inside the tool call the booking lands on `ToolCall::$executionCosts`, so it counts in the turn's cost and its cost
   brake; an evaluation run shows it as its own part (`AgentEvalRunCosts::$advisorCostUsd`, "+ advisor" in the total
@@ -273,8 +280,9 @@ its own root model; the advisor is how it reaches a stronger one.
   stored forms of `ToolCall::$executionCosts`) and moves it out of the agent's part
   (`AgentEvalRunCosts::moveToolCallCostsOfOwnPartsOutOfAgentCost()`), counted once.
 - **How often follows the goals.** The goals' advisor line (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`,
-  optimisation-goals.md) says it: under SPEED the final check is the model's own look, a consultation only when unsure;
-  under COST at most one consultation; under QUALITY every produced document or picture set is checked.
+  optimisation-goals.md; the most important goal, as for the limit) says it: under SPEED the final check is the model's
+  own look, one consultation only when unsure; under COST one consultation; both name that a second is refused. Under
+  QUALITY every produced document or picture set is checked.
 - **Not built:** a platform-forced consultation on objective trouble (a second stall, repeated failed calls, a final
   text with owed plan items); today the model decides when to ask.
 

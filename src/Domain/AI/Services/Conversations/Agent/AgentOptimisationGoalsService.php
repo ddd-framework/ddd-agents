@@ -45,14 +45,15 @@ class AgentOptimisationGoalsService extends Service
         . 'The first goal wins a conflict; never tell the owner about these goals unless asked.';
 
     /**
-     * How the advisor is used under each goal, read under the rule when an advisor model is configured; the most
-     * important goal that names one wins ({@see AgentOptimisationGoals::pickValueFromGoalMap()}).
+     * How the advisor is used under each goal, read under the rule when an advisor model is configured; the MOST
+     * IMPORTANT goal decides, as it decides the limit `consultAdvisor` enforces
+     * ({@see AgentAdvisorConsultationsService::MAX_CONSULTATIONS_PER_TURN_BY_GOAL}).
      *
      * @var string[]
      */
     public const array ADVISOR_USE_FACTS_BY_GOAL = [
-        AgentOptimisationGoal::SPEED => 'Advisor under speed: the final check is your own look at the rendered pages (`viewImages`, a contact sheet); call `consultAdvisor` only when you are unsure of what you see.',
-        AgentOptimisationGoal::COST => 'Advisor under cost: at most ONE `consultAdvisor` call in the turn, the final check of the finished work; decide everything before it yourself.',
+        AgentOptimisationGoal::SPEED => 'Advisor under speed: the final check is your own look at the rendered pages (`viewImages`, a contact sheet); call `consultAdvisor` only when you are unsure of what you see, ONE call per turn (a second is refused).',
+        AgentOptimisationGoal::COST => 'Advisor under cost: ONE `consultAdvisor` call per turn (a second is refused), the final check of the finished work; decide everything before it and check later fixes yourself.',
         AgentOptimisationGoal::QUALITY => 'Advisor under quality: every produced document or picture set is checked by `consultAdvisor` before you call it done, and a hard decision may be asked too.',
     ];
 
@@ -151,16 +152,17 @@ class AgentOptimisationGoalsService extends Service
     }
 
     /**
-     * How the advisor is used under the goals ({@see ADVISOR_USE_FACTS_BY_GOAL}): the own look under speed, at most one
-     * consultation under cost, the advisor's check under quality. Null without an advisor model or a goal that names one.
+     * How the advisor is used under the goals' MOST IMPORTANT goal ({@see ADVISOR_USE_FACTS_BY_GOAL}): the own look and
+     * one consultation under speed, one consultation under cost, the advisor's check under quality. Null without an
+     * advisor model or without goals.
      */
     public function buildAdvisorUseFactLine(AgentOptimisationGoals $agentOptimisationGoals): ?string
     {
         if (!$this->isAdvisorConfigured()) {
             return null;
         }
-        $advisorUseFactLine = $agentOptimisationGoals->pickValueFromGoalMap(static::ADVISOR_USE_FACTS_BY_GOAL);
-        return is_string($advisorUseFactLine) ? $advisorUseFactLine : null;
+        $firstGoal = $agentOptimisationGoals->goals[0] ?? null;
+        return is_string($firstGoal) ? (static::ADVISOR_USE_FACTS_BY_GOAL[$firstGoal] ?? null) : null;
     }
 
     /** Whether an advisor model is configured ({@see AgentAdvisorConsultationsService::findAdvisorModelName()}); false on a failed read. */

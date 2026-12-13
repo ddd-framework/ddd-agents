@@ -158,7 +158,7 @@ class AgentOptimisationGoalsServiceTest extends UnitTestCase
         self::assertStringContainsString(AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL['SPEED'], $speedThenCostTail);
         self::assertStringNotContainsString(AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL['COST'], $speedThenCostTail, 'the first goal wins');
         self::assertStringContainsString('your own look', $speedThenCostTail);
-        self::assertStringContainsString('at most ONE `consultAdvisor`', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['COST', 'QUALITY'])));
+        self::assertStringContainsString('ONE `consultAdvisor` call per turn', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['COST', 'QUALITY'])));
         self::assertStringContainsString('checked by `consultAdvisor` before you call it done', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['QUALITY'])));
         self::assertNull($agentOptimisationGoalsService->buildGoalsTailText(new AgentOptimisationGoals()), 'no goals, no tail');
     }

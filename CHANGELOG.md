@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+- **feat: under the cost or the speed goal the advisor answers once per turn.** The goals' advisor line alone did not
+  steer a cheap model (one run under COST consulted four times, after each fix again). When the conversation's MOST
+  IMPORTANT goal is COST or SPEED, the second `consultAdvisor` of the owner turn is now refused with
+  `AgentAdvisorConsultationsService::GOAL_LIMIT_REFUSAL` ("The cost goal allows one consultation per turn and it is
+  used: check the fix yourself …"): no model call, not counted (`MAX_CONSULTATIONS_PER_TURN_BY_GOAL`,
+  `findGoalLimitingConsultations()`). QUALITY and no goal keep `AI.advisor.maxConsultationsPerTurn` (3). The advisor
+  line (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`) now follows the most important goal, as the limit
+  does, and names that a second call is refused; the Advisor skill and the tool description name the limit.
+- **fix: the advisor cap counts over the owner turn and by the call's status.** The count ran over the turn of the
+  loop, which a supervisor's correction (`SUPERVISOR_CORRECTION`, a turn initiator) starts anew: after a correction
+  the model could consult three more times inside one owner turn. It now runs from the owner's newest message or form
+  submit (`AgentAdvisorConsultationsService::findRowsOfCurrentOwnerTurn()`) and counts a completed `consultAdvisor`
+  row as answered even when its result text was rewritten (only an answer completes the call); refused, failed and
+  busy-workspace calls still do not count. A delegation child keeps its own count.
+- **fix (web): a refused goals change is told apart from a failed read.** `ConversationOptimisationGoalsState` gains
+  `hasRefusedChange`, set only when `changeGoals` was refused or failed (cleared by the next change and by another
+  conversation); `hasFailed` keeps its meaning (a failed read or change). After a failed read the started goals stay
+  shown with `hasRefusedChange` false, so a "could not be saved" message no longer appears without a save. A change
+  refused after a failed read now shows the started goals again instead of the refused ones.
+- **test (web): the web suite runs with a 60 s test and hook timeout,** so a generator-heavy spec (`_i18n-keys.spec.ts`
+  "is fresh", `_drive-files.spec.ts`) no longer fails a release on a loaded runner (the v2.16.0 publish failed that
+  way and was never on npm).
+
+### Host / operator
+
+- A host that shows "could not be saved" for the goals reads `hasRefusedChange` instead of `hasFailed`.
+- Under COST or SPEED the advisor is asked once per owner turn; a host that wants more consultations puts QUALITY first.
+
 ## 2.17.0
 
 - **feat (web): gallery tiles read the 960 px `TILE` picture, small tiles the thumbnail.** `FilePreviewVariant` gains
