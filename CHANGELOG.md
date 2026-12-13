@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.15.0
 
 - **feat: a start answers the whole goals state.** Beside `optimisationGoals` the start's answer carries
   `conversationOptimisationGoals`, `defaultOptimisationGoals` and `mayChangeOptimisationGoals`
