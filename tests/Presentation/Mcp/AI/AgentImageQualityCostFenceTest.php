@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Presentation\Mcp\AI;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentToolCallFork;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageSetGenerateRequestDto;
 use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
@@ -70,6 +73,57 @@ class AgentImageQualityCostFenceTest extends UnitTestCase
     public function testTheFoldingIgnoresCaseAndAccents(): void
     {
         self::assertSame('qualite jakosc calitate kalite qualitat', AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms('QUALITÉ jakość calitate KALİTE Qualität'));
+    }
+
+    public function testABareContentWordKeepsNoQuality(): void
+    {
+        $package = $this->buildPackage(['COST'], 'low');
+        foreach (['A sharp knife on a very detailed map', 'The highest mountain of the Alps', 'Our best bike, maximum speed', 'Le meilleur vélo de la ville', 'La bici più alta', 'Die beste Torte, hoch gestapelt', 'J\'ai l\'impression que ça manque'] as $ownerText) {
+            self::assertSame('low', $this->findLoweredQuality($package, 'medium', $ownerText), $ownerText);
+        }
+    }
+
+    public function testAToolRunChildUnderCostWithANamedMediumGetsLow(): void
+    {
+        $package = $this->buildPackage(['COST'], 'low');
+        $package->rootOwnerText = 'Make ten flashcards of farm animals';
+        $toolRunChild = $this->buildToolRunChildWithSeed('Background job: run tool generateImages {"prompt":"a cow","quality":"medium"}');
+
+        self::assertSame('low', self::invokeMethod($package, 'findPictureQualityLoweredByCostGoal', ['medium', $this->buildProvenance($toolRunChild)]));
+        self::assertSame([500], $package->rootOwnerTextReads, 'the root owner turn, never the seed');
+    }
+
+    public function testARootOwnerTurnAskingForPrintKeepsTheQualityInTheChild(): void
+    {
+        $package = $this->buildPackage(['COST'], 'low');
+        $package->rootOwnerText = 'Ten flashcards, I will print them';
+        $toolRunChild = $this->buildToolRunChildWithSeed('Background job: run tool generateImages {"prompt":"a cow","quality":"high"}');
+
+        self::assertNull(self::invokeMethod($package, 'findPictureQualityLoweredByCostGoal', ['high', $this->buildProvenance($toolRunChild)]));
+    }
+
+    public function testTheReservationOfACallRunSideBySideEqualsTheExecutedPrice(): void
+    {
+        $package = $this->buildPackage(['COST'], 'low');
+        $agentToolCallForkJoinService = new AgentToolCallForkJoinServiceWithFixedPricesDouble();
+        $agentToolCallForkJoinService->package = $package;
+        $conversation = $this->buildConversation('Make three icons of bicycles');
+        $agentToolCallFork = new AgentToolCallFork();
+        $agentToolCallFork->turnCostLeftInUSD = 1.0;
+        $agentToolCallFork->conversation = $conversation;
+        $toolCall = new ToolCall();
+        $toolCall->toolCallId = 'call_1';
+        $toolCall->name = 'generateImages';
+        $toolCall->arguments = ['prompt' => 'a bicycle icon', 'quality' => 'medium'];
+
+        self::assertNull($agentToolCallForkJoinService->reserveTurnCostOfToolCall($agentToolCallFork, $toolCall));
+
+        $executedQuality = $package->resolvePictureQualityOfCall('medium', $this->buildProvenance($conversation));
+        self::assertSame('low', $executedQuality);
+        $executedPrice = AgentToolCallForkJoinServiceWithFixedPricesDouble::PRICES_BY_QUALITY[$executedQuality];
+        self::assertEqualsWithDelta(1.0 - $executedPrice, $agentToolCallFork->turnCostLeftInUSD, 1e-9, 'reserved at the executed quality, not the named medium');
+        self::assertSame('low', AgentImageGenerationMCPPackage::findLoweredQualityOfCall('medium', $executedQuality));
+        self::assertNull(AgentImageGenerationMCPPackage::findLoweredQualityOfCall('LOW', 'low'));
     }
 
     public function testNothingIsLoweredOutsideTheFence(): void
@@ -152,6 +206,19 @@ class AgentImageQualityCostFenceTest extends UnitTestCase
         $message->authorType = $authorType;
         $message->message = $text;
         return $message;
+    }
+
+    protected function buildToolRunChildWithSeed(string $seedText): AIConversation
+    {
+        $toolRunChild = AIConversation::newInstance();
+        $toolRunChild->id = 501;
+        $toolRunChild->rootConversationId = 500;
+        $toolRunChild->delegatedFromMessageId = 77;
+        $toolRunChild->purposeName = AIConversationPurpose::BACKGROUND_MECHANICAL_OPERATION;
+        $toolRunChild->messages = new AIConversationMessages();
+        $seedRow = $this->buildRow(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_AGENT, $seedText);
+        $toolRunChild->messages->add($seedRow);
+        return $toolRunChild;
     }
 
     protected function buildProvenance(AIConversation $conversation): AgentToolCallProvenance

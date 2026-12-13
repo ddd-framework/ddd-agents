@@ -13,10 +13,20 @@
   `AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()`, by default a word check
   over the protected constant `OWNER_PICTURE_QUALITY_TERMS` (by language: EN, DE, FR, ES, IT, NL, PT, PL, RO, TR —
   the quality words such as qualité, calidad, qualità, kwaliteit, qualidade, jakość, calitate, kalite; high-resolution,
-  print, poster and big-screen terms; 4k / hd / hq; the high / best / maximum forms), case- and accent-insensitive
+  print, poster and big-screen terms; 4k / hd / hq; "high / best / maximum quality" phrases), case- and accent-insensitive
   (`AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms()`); a host adds languages by extending the constant.
   The result says so in one line (`QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set prices and runs every picture at the
   lowered quality.
+  - A sub-agent of any kind — a `delegate` tool-run item, the path the skill sends picture lists through, as much as a
+    model sub-agent — reads the owner turn of its ROOT conversation
+    (`AIConversationMessagesService::findTextOfNewestOwnerTurnStart()`), never its own seed or task: a tool-run item's
+    seed holds its arguments as JSON, so a named `quality` read as asked for and those items were never lowered.
+  - Calls run side by side reserve the quality they run with: execution and reservation share
+    `AgentImageGenerationMCPPackage::resolvePictureQualityOfCall()`, the loop reaches it through the new interface
+    `MCPToolCallCostArgumentsResolver` (`AgentToolCallFork::$conversation`).
+  - The default terms name a quality only: a bare "high", "best", "sharp", "detailed", "maximum" (and their forms in the
+    other languages) no longer keep a named quality; "high / best / maximum quality", "high resolution" and the
+    explicit terms do.
 - **fix: the outside calls of a turn driven inline are recorded.** `app:agent:chat`, evaluations and the HTTP sync
   drive write no `turnEnd` (that terminal is the worker release's; its readers — decision statistics by outcome and
   arm, quality failure groups, the A2A failed-turn read, the voice trace — count worker turns only, so these turns
@@ -34,8 +44,8 @@
   and `ALWAYS_ON_KINDS` gain `outboundCalls`: a host reader that walks every kind or every event of a turn now meets
   it (the package's own statistics read `decision`, `preloadOutcome` or `turnEnd` by kind and are unchanged). No
   setting, no schema change.
-- The cost fence does not lower the items of a `delegate` call with tool-run items (their seed carries the tool
-  arguments, so a named `quality` reads as asked for); `generateImageSet` and direct calls are fenced.
+- A package of the host whose tool runs with other arguments than the model named may implement the new
+  `MCPToolCallCostArgumentsResolver`, so calls run side by side reserve what they spend.
 
 ## 2.19.0
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostArgumentsResolver;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationToolCallBatch;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentToolCallFork;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -199,6 +200,8 @@ class AgentToolCallForkJoinService extends Service
             throw new LogicException('No console script for tool call child processes resolves (config/app/AI/agentToolCallChildProcess.php, default bin/console of the project directory).');
         }
         $maxConcurrentChildProcesses = $this->getMaxConcurrentChildProcesses();
+        // the reservations price the arguments each call runs with in this conversation
+        $agentToolCallFork->conversation ??= $conversation;
         $agentToolCallFork->toolCallIdsWaitingForAChildSlot = [];
         foreach ($agentToolCallFork->toolCalls as $toolCall) {
             $toolCallId = (string)$toolCall->toolCallId;
@@ -228,7 +231,7 @@ class AgentToolCallForkJoinService extends Service
         if ($agentToolCallFork->turnCostLeftInUSD === null) {
             return null;
         }
-        $estimatedCostInUSD = $this->estimateToolCallCostInUSD($toolCall);
+        $estimatedCostInUSD = $this->estimateToolCallCostInUSDInConversation($toolCall, $agentToolCallFork->conversation);
         if ($estimatedCostInUSD === null || $estimatedCostInUSD <= 0.0) {
             return null;
         }
@@ -244,7 +247,56 @@ class AgentToolCallForkJoinService extends Service
         return null;
     }
 
-    /** The cost estimate of one call by its tool's package ({@see MCPToolCallCostEstimator}); null = none */
+    /**
+     * The cost estimate of one call as it RUNS in `$conversation`: the arguments the tool's package resolves for it
+     * ({@see MCPToolCallCostArgumentsResolver}: a picture quality the cost goal lowers), priced by the package
+     * ({@see MCPToolCallCostEstimator}); without a conversation or a resolver the named arguments
+     * ({@see estimateToolCallCostInUSD()}). Null = none.
+     */
+    protected function estimateToolCallCostInUSDInConversation(ToolCall $toolCall, ?AIConversation $conversation): ?float
+    {
+        $toolName = (string)($toolCall->name ?? '');
+        $packageClass = $conversation !== null ? $this->findPackageClassOfTool($toolName) : null;
+        if ($conversation === null || $packageClass === null || !is_subclass_of($packageClass, MCPToolCallCostEstimator::class)
+            || !is_subclass_of($packageClass, MCPToolCallCostArgumentsResolver::class)) {
+            return $this->estimateToolCallCostInUSD($toolCall);
+        }
+        try {
+            $resolvedArguments = $this->buildCostArgumentsResolverOfPackage($packageClass)
+                ->resolveArgumentsOfCostEstimate($toolName, is_array($toolCall->arguments) ? $toolCall->arguments : [], $conversation);
+            return $this->estimateToolCallCostInUSDWithArguments($packageClass, $toolName, $resolvedArguments);
+        } catch (Throwable) {
+            return $this->estimateToolCallCostInUSD($toolCall);
+        }
+    }
+
+    /** The package class declaring the tool `$toolName` ({@see MCPToolAttributeCatalog}); null when no package offers it. */
+    protected function findPackageClassOfTool(string $toolName): ?string
+    {
+        $toolMethod = MCPToolAttributeCatalog::getToolMethodsByToolName()[$toolName] ?? null;
+        return $toolMethod?->getDeclaringClass()->getName();
+    }
+
+    /** The package that resolves the arguments a call runs with (a new instance of the tool's package class). */
+    protected function buildCostArgumentsResolverOfPackage(string $packageClass): MCPToolCallCostArgumentsResolver
+    {
+        /** @var MCPToolCallCostArgumentsResolver $costArgumentsResolver */
+        $costArgumentsResolver = new $packageClass();
+        return $costArgumentsResolver;
+    }
+
+    /**
+     * The package's estimate of one call with `$arguments` ({@see MCPToolCallCostEstimator::estimateToolCallCostInUSD()}).
+     *
+     * @param array<string, mixed> $arguments
+     */
+    protected function estimateToolCallCostInUSDWithArguments(string $packageClass, string $toolName, array $arguments): ?float
+    {
+        /** @var class-string<MCPToolCallCostEstimator> $packageClass */
+        return $packageClass::estimateToolCallCostInUSD($toolName, $arguments);
+    }
+
+    /** The cost estimate of one call by its tool's package with the arguments it names ({@see MCPToolCallCostEstimator}); null = none */
     protected function estimateToolCallCostInUSD(ToolCall $toolCall): ?float
     {
         $toolName = (string)($toolCall->name ?? '');

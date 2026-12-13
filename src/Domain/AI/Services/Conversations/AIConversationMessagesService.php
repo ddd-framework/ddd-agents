@@ -2120,6 +2120,37 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * The text of the row that opened the conversation's current OWNER turn — the owner's newest text or form submit
+     * ({@see AIConversationMessages::getNewestOwnerTurnStartIndex()}) — read from its newest owner texts and signals
+     * (`$newestRowsLimit`), never the whole history; null when the owner has written nothing there. For a sub-agent
+     * that needs the owner's words: pass the tree root ({@see AIConversation::getTreeRootConversationId()}).
+     *
+     * @throws \Doctrine\ORM\Exception\ORMException
+     */
+    public function findTextOfNewestOwnerTurnStart(int $aiConversationId, int $newestRowsLimit = 40): ?string
+    {
+        if ($aiConversationId <= 0) {
+            return null;
+        }
+        $entitySetRepoClassInstance = $this->getEntitySetRepoClassInstance();
+        $baseModelAlias = $entitySetRepoClassInstance::getBaseModelAlias();
+        $queryBuilder = $entitySetRepoClassInstance::createQueryBuilder();
+        $queryBuilder
+            ->andWhere("$baseModelAlias.aiConversationId = :aiConversationId")
+            ->andWhere("$baseModelAlias.truncatedAt IS NULL")
+            ->andWhere("($baseModelAlias.role = :userRole AND $baseModelAlias.messageType = :textType) OR $baseModelAlias.messageType = :signalType")
+            ->setParameter('aiConversationId', $aiConversationId)
+            ->setParameter('userRole', AIConversationMessage::ROLE_USER)
+            ->setParameter('textType', AIConversationMessage::MESSAGE_TEXT)
+            ->setParameter('signalType', AIConversationMessage::MESSAGE_SIGNAL)
+            ->orderBy("$baseModelAlias.indexInConversation", 'DESC')
+            ->setMaxResults(max(1, $newestRowsLimit));
+        $newestFirstMessages = $this->findMessagesWithColumnProfile($queryBuilder, $this->getContextLoadColumns());
+        $ownerTurnCandidates = $this->rebuildChronologicalMessageSet(array_reverse($newestFirstMessages?->getElements() ?? []));
+        return $ownerTurnCandidates->findTextOfNewestOwnerTurnStart();
+    }
+
+    /**
      * The conversation's calls of the named tools, the newest `$limit` of them in chronological order (a
      * historical-record read) — by the generated `virtualToolName` column, never the whole history.
      * The entity rules (resolved, not an error, not downgraded, the arguments) stay on {@see AIConversationMessages}.

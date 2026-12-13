@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Turns;
 
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use Symfony\Component\Process\Process;
@@ -55,6 +56,13 @@ class AgentToolCallFork
      * cost ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostEstimator}) reserves its estimate before its child starts.
      */
     public ?float $turnCostLeftInUSD = null;
+
+    /**
+     * The conversation whose calls the fork runs set when its children start: a
+     * tool that resolves the arguments a call runs with
+     * ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostArgumentsResolver}) prices those; null = the named ones.
+     */
+    public ?AIConversation $conversation = null;
 
     /** @var array<string, string> the refusal of a call the budget did not cover (no child started), by tool call id */
     public array $refusalTextByToolCallId = [];

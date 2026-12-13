@@ -50,18 +50,26 @@ the conversation's MOST important goal is `COST`, `generateImages`, `editImage` 
 quality above the goals' pick (`AI.optimisationGoals.pictureQuality`) to that pick
 (`AgentImageGenerationMCPPackage::findPictureQualityLoweredByCostGoal()`, ranks
 `AgentImageGenerationMCPPackage::PICTURE_QUALITY_RANKS`; a quality not ranked stays), unless the text of the row that
-opened the owner's turn (their message or form submit; a sub-agent's task) asks for a quality. That check is the hook
+opened the owner's turn (their message or form submit) asks for a quality. A sub-agent of any kind — a `delegate`
+tool-run item as much as a model sub-agent — reads the owner turn of its ROOT conversation
+(`AIConversationMessagesService::findTextOfNewestOwnerTurnStart()` on the tree root,
+`AIConversationMessages::findTextOfNewestOwnerTurnStart()` in a loaded root), never its own seed or task: a tool-run
+item's seed holds its tool arguments as JSON (a named `quality` would read as asked for), a task is the parent
+model's words. That check is the hook
 `AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()` — by default a word check over the protected
 constant `OWNER_PICTURE_QUALITY_TERMS` (terms by language: EN, DE, FR, ES, IT, NL, PT, PL, RO, TR; the quality words,
-high-resolution, print, poster and big-screen terms, 4k / hd / hq, the high / best / maximum forms), compared case- and
+high-resolution, print, poster and big-screen terms, 4k / hd / hq, and "high / best / maximum quality" phrases — never
+a bare "high", "best", "sharp" or "detailed", which name content more often than a quality), compared case- and
 accent-insensitive (`AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms()`: lowercase, accents removed,
 ł → l, ı → i, ß → ss). A term matches as a whole word; a trailing `*` takes any ending. A host adds its languages in a
 subclass (`[...parent::OWNER_PICTURE_QUALITY_TERMS, 'sv' => ['kvalitet*', …]]`) or overrides the method. The result carries one line
 (`AgentImageGenerationMCPPackage::QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set lowers once for every picture and prices
-the lowered quality against the budget. Limits: a `delegate` tool-run item (a child without a model) reads its seed
-as the turn's text, and the seed holds the item's tool arguments as JSON — a named `quality` there always reads as
-asked for, so the fence does not lower those items; a sub-agent reads its task, never the owner's message; the loop's
-reservation of calls side by side prices the named quality, not the lowered one.
+the lowered quality against the budget. Execution and reservation share ONE resolution of the quality a call runs
+with: `AgentImageGenerationMCPPackage::resolvePictureQualityOfCall()` (the lowered quality, else the named one, else the
+goals' pick); `AgentImageGenerationMCPPackage::findLoweredQualityOfCall()` tells the result line whether it differs
+from the named one. The loop's reservation of calls run side by side prices the same quality through
+`AgentImageGenerationMCPPackage::resolveArgumentsOfCostEstimate()` (time-limits-and-parallel-calls.md › "Cost
+reservation").
 
 **The turn goes on while a set runs.** A root's step that starts a set of model-less tool runs does not park
 (`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`,

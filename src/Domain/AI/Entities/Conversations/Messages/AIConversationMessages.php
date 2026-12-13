@@ -644,6 +644,25 @@ class AIConversationMessages extends EntitySet
     }
 
     /**
+     * The text of the row that opened the current owner turn of the loaded set ({@see getNewestOwnerTurnStartIndex()}:
+     * the owner's newest text or form submit), trimmed; null when there is none or it is empty. Pure.
+     */
+    public function findTextOfNewestOwnerTurnStart(): ?string
+    {
+        $ownerTurnStartIndex = $this->getNewestOwnerTurnStartIndex();
+        if ($ownerTurnStartIndex < 0) {
+            return null;
+        }
+        foreach ($this->getElements() as $message) {
+            if ((int)($message->indexInConversation ?? -1) === $ownerTurnStartIndex) {
+                $ownerTurnStartText = trim((string)($message->message ?? ''));
+                return $ownerTurnStartText !== '' ? $ownerTurnStartText : null;
+            }
+        }
+        return null;
+    }
+
+    /**
      * The text of the owner's newest message of the loaded set ({@see AIConversationMessage::isOwnerOrLegacyUserRoleText()}),
      * null when the owner has written none. Pure.
      */

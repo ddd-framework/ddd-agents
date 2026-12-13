@@ -9,7 +9,7 @@ Since: v2.19.0
 - **fix: the outside calls of a turn driven inline are recorded.** `app:agent:chat`, evaluations and the HTTP sync drive write no `turnEnd` (that terminal is the worker release's; its readers — decision statistics by outcome and arm, quality failure groups, the A2A failed-turn read, the voice trace — count worker turns only, so these turns keep writing none), so `app:agent:inspect --outbound-calls` found nothing there. Such a turn now writes an `outboundCalls` turn event (`AIConversationTurnEvent::KIND_OUTBOUND_CALLS`, always on, subject `sync`) with the same payload when it called an outside service (`AIConversationTurnEventsService::recordOutboundCallsEventOfSyncRun()`); inspect prints it as `(inline)` beside the worker turns' `turnEnd`. — .claude/skills/ddd-module-agents-observability-specialist/references/trace-and-turn-events.md (kind table row `outboundCalls`, `ALWAYS_ON_KINDS`, "The outbound calls of a turn"); .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md › `app:agent:inspect` (`--outbound-calls`, `(inline)`); .claude/skills/ddd-module-agents-observability-specialist/SKILL.md (question table row)
 - A host whose owners write in a language the default terms do not cover (other than EN, DE, FR, ES, IT, NL, PT, PL, RO, TR) extends `OWNER_PICTURE_QUALITY_TERMS` in a subclass of `AgentImageGenerationMCPPackage` (or overrides `doesOwnerTextAskForPictureQuality()`), else an owner's own quality request in that language is lowered under COST. — CHANGELOG › Unreleased › Host / operator; .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md (subclass example `[...parent::OWNER_PICTURE_QUALITY_TERMS, 'sv' => …]`)
 - No public or protected signature changed (`git diff v2.19.0 -- src`: additions only); `KINDS` / `ALWAYS_ON_KINDS` gain `outboundCalls`; no setting, no schema change. — CHANGELOG › Unreleased › Host / operator (written in this pass)
-- The cost fence does not lower the items of a `delegate` call with tool-run items. — CHANGELOG › Unreleased › Host / operator and .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md › "The cost fence on quality" (written in this pass, see the review below)
+- FIXED after this pass: the cost fence now lowers `delegate` tool-run items (a sub-agent of any kind reads its root's owner turn), calls run side by side reserve the executed quality, and bare content words no longer keep a quality. — CHANGELOG › Unreleased (three sub-points of the cost-fence entry; Host / operator names `MCPToolCallCostArgumentsResolver`); .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md › "The cost fence on quality"; .claude/skills/ddd-module-agents-tools-specialist/references/time-limits-and-parallel-calls.md › "Cost reservation"
 
 ## New symbols
 
@@ -20,6 +20,13 @@ Since: v2.19.0
 | `AgentImageGenerationMCPPackage::PICTURE_QUALITY_RANKS` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
 | `AgentImageGenerationMCPPackage::QUALITY_LOWERED_BY_COST_GOAL_LINE` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
 | `AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms()` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
+| `AgentImageGenerationMCPPackage::resolvePictureQualityOfCall()` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
+| `AgentImageGenerationMCPPackage::findLoweredQualityOfCall()` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
+| `AgentImageGenerationMCPPackage::resolveArgumentsOfCostEstimate()` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
+| `MCPToolCallCostArgumentsResolver` | src/Domain/AI/Entities/MCPPackages/MCPToolCallCostArgumentsResolver.php | .claude/skills/ddd-module-agents-tools-specialist/references/time-limits-and-parallel-calls.md |
+| `AgentToolCallFork::$conversation` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentToolCallFork.php | .claude/skills/ddd-module-agents-tools-specialist/references/time-limits-and-parallel-calls.md |
+| `AIConversationMessagesService::findTextOfNewestOwnerTurnStart()` | src/Domain/AI/Services/Conversations/AIConversationMessagesService.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
+| `AIConversationMessages::findTextOfNewestOwnerTurnStart()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationMessages.php | .claude/skills/ddd-module-agents-tools-specialist/references/image-generation.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
@@ -57,7 +64,8 @@ against `AgentImageGenerationMCPPackage`, `AgentImageGenerationService` (call ah
     trace-and-turn-events.md (`outboundCalls` event, subject `sync`, written since 2.20.0) and console-commands.md
     › `app:agent:inspect` (`(inline)`).
 - Review of the change (code, not knowledge), findings for the builders:
-  - BUG: the fence never lowers a `delegate` tool-run item. A tool-run child's "owner text" is its seed (index 0,
+  - BUG (FIXED after this pass: a sub-agent of any kind reads its root conversation's owner turn; test
+    `AgentImageQualityCostFenceTest::testAToolRunChildUnderCostWithANamedMediumGetsLow`): the fence never lowers a `delegate` tool-run item. A tool-run child's "owner text" is its seed (index 0,
     `isOrchestratorTaskText()`), and the seed is `Background job: run tool generateImages` plus the tool arguments as
     JSON (`BackgroundMechanicalOperationPurpose::buildOperationSeedText()`). A named quality puts the key `"quality"`
     into that text, which matches the EN term `quality` → `doesOwnerTextAskForPictureQuality()` is always true there
@@ -65,12 +73,13 @@ against `AgentImageGenerationMCPPackage`, `AgentImageGenerationService` (call ah
     under COST a list of `medium` pictures stays `medium`. Fix direction: in a tool-run child read the root's owner
     turn (or skip the owner check and trust only the root's decision); the set path is not affected (the set is fenced
     in the root, its items carry the lowered or kept quality).
-  - The owner check of a model sub-agent reads its task, written by the parent model: a task that says "high quality"
+  - (FIXED after this pass, same change: every child reads the root's owner turn.) The owner check of a model sub-agent reads its task, written by the parent model: a task that says "high quality"
     keeps the quality, and an owner's own request in the root does not reach it unless the parent repeats it.
-  - `AgentToolCallForkJoinService` reserves calls side by side with the static `estimateToolCallCostInUSD()` at the
+  - (FIXED after this pass: one shared `resolvePictureQualityOfCall()`, reached through `MCPToolCallCostArgumentsResolver`;
+    test `testTheReservationOfACallRunSideBySideEqualsTheExecutedPrice`.) `AgentToolCallForkJoinService` reserves calls side by side with the static `estimateToolCallCostInUSD()` at the
     NAMED quality: under COST a `high` call is reserved (and may be refused for the budget) at `high` though it runs at
     the goal's quality. Conservative, not a spend leak.
-  - The default terms include common content words (`high`, `best`, `sharp`, `detailed`, `max`, `poster`): "a sharp
+  - (FIXED after this pass: bare content words dropped, phrases kept; test `testABareContentWordKeepsNoQuality`.) The default terms include common content words (`high`, `best`, `sharp`, `detailed`, `max`, `poster`): "a sharp
     knife" or "the highest mountain" in the owner's message keeps a named quality. A false keep costs money, never a
     picture; acceptable for a heuristic hook, worth a note if field cases show it.
   - Checked and holding: the goal order (`goals[0]` must be `COST`; a goal pick of the same or a higher rank is never

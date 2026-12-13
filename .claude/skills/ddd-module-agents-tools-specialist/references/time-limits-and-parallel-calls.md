@@ -116,6 +116,10 @@ default `DELEGATION_CONCURRENCY_CAP` 5); the model-less tool runs of the tree (a
 (`estimateToolCallCostInUSD()`; the image package does). Before a child starts, its estimate is reserved from the turn's
 cost budget left (`AgentToolCallFork::$turnCostLeftInUSD`, `reserveTurnCostOfToolCall()`); a call the rest does not
 cover gets no child, and its row reads the refusal (`AgentToolCallFork::$refusalTextByToolCallId`, "Nothing was spent").
+A package whose call runs with other arguments than the model named also implements `MCPToolCallCostArgumentsResolver`
+(`MCPToolCallCostArgumentsResolver::resolveArgumentsOfCostEstimate()`; the image package: the quality the cost goal
+lowers or the goals pick): the estimate prices the arguments the call RUNS with in the fork's conversation
+(`AgentToolCallFork::$conversation`, set by `startChildren()`), so the reservation equals the executed price.
 
 **One gallery.** A call in a child cannot write a widget row. A picture tool hands its pictures to the turn instead
 (`MCPToolResponse::setGalleryContribution()` → `ToolResult::$galleryFileReferences` / `$galleryTitle` →
