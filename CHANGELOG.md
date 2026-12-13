@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased
+
+- **fix: the advisor is offered only to a model below it.** On the advisor's own model (or a tier at or above the
+  advisor's) Agent.Advisor is left out of the offer (offer step `modelWithheld`,
+  `AISkillOfferRestrictions::$modelWithheldSkillNames`, `AgentAdvisorConsultationsService::isAdvisorOfferedToModel()`),
+  `FINAL_CHECK_FACT` is not shown and a direct `consultAdvisor` call is refused: a run on the advisor's model asked
+  itself two or three times per run, about a minute each.
+- **fix: `consultAdvisor` reads fresh check renders of the workspace.** A path such as `work/<conversation>/chk-1.png`
+  (written by a shell step, not saved to the drive yet) is read in the live workspace through the new port
+  `AgentWorkspacePictureReader` (`AgentWorkspacePicturesService`; mgamadeus/ddd-agent-sandbox ships the reader): first
+  for `work/…`, `/workspace/…`, `drive/work/…`, else when the drive does not hold the path. It answered "not found"
+  for files `showFiles` listed a step later.
+- **fix: only answered consultations count against the 3 per turn**
+  (`AgentAdvisorConsultationsService::ANSWERED_CONSULTATION_MARK`); a refused or failed call ("Nothing was asked",
+  unreadable pictures) no longer uses one up.
+- **fix: the repeat guard no longer refuses a look at a rewritten check picture.** A read counts its identical calls
+  only since the last change between them (`AIConversationToolCallHistory::countCallsWithSignatureSinceLastChange()`):
+  a shell step, a file write or a generation between two identical looks starts the count again, so render → look →
+  fix → render → look on fixed names is never refused (a run was refused at the third look and delivered unchecked).
+  Identical looks with nothing between them are refused as before.
+- **fix: fewer steps around a picture set.** A set in a folder the model named ends with
+  `DelegationRunEndNotification::NAMED_FOLDER_PATHS_LINE` (the pictures are at the paths its start named, no copy)
+  instead of the `copyFiles` line that contradicted the start text and cost a copy and a read step;
+  `AgentImageGenerationMCPPackage::IMAGE_SET_WAVE_DIRECTION` asks to write the build script in the same step and never
+  to run the build or poll before the set ended.
+- **fix: pictures the order asks for are generated pictures.** Agent.ImageGeneration's decision criteria name a
+  document, cards or slides with pictures or illustrations (`generateImageSet`); `GOALS_RULE` and `FINAL_CHECK_FACT`
+  say that drawn shapes are no pictures and a document without the generated pictures it was asked for is not done (a
+  run on the FAST tier drew shapes with reportlab and reported done).
+- **fix(web): the DriveFiles card marks shown files that were removed.** Files the store no longer answers are counted
+  under the cards ("1 file shown here was removed, or you may not open it.", test id `drive-files-widget-removed`),
+  and a failed open or download reads the card again, so a deleted file no longer dangles as a live row.
+- **fix: the pictures of a set count in the run's cost.** A tool run (an item of a picture set, a background tool call)
+  has no model call, and the cost its call booked was kept on an in-memory call only: the ledger had it, the run's
+  `toolCostUsd` / `totalCostUsd`, the sub-agent run's cost and the turn cost cap did not (runs with 8 and 9 pictures
+  reported 0). The executed call is now written as a completed tool-call row of the child before its verdict, with its
+  `executionCosts` (both tries of a retried call), so each picture counts once everywhere the child's cost is read. The
+  child shows one tool-call row more; its verdict is unchanged.
+- **feat: goals at conversation start.** The start route takes `optimisationGoals`
+  (`AIConversationStartWithMessagePostRequestDto::$optimisationGoals`): the new conversation is created with them, so
+  its first answer already runs under them. Same check as the goals route (403 without the right `setOptimisationGoals`,
+  400 for a value that is no goal); absent or empty keeps the host's default. The access hook
+  `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` moved into `AgentConversationControllerHooksTrait` (same
+  signature; an application's override keeps working), so the start and the goals route share it.
+- **feat(web): goals control primitives that fit a host.** `useConversationOptimisationGoals`: `changeGoals` shows the
+  chosen goals at once, serialises changes in a row, rolls back and rejects on failure. `AgentOptimisationGoalsPicker`:
+  `buttonProps` and `isSheetRow` (`data-agents-sheet-row`, AgentSheet's arrow keys). `useIsAgentComposerRowNarrow` and
+  `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640) for a goals chip beside the model chip. The start sends
+  `optimisationGoals` (`startConversation` request; `AgentChat`'s `startOptimisationGoalsSource`). The README shows a
+  host client of its own with `mapWireConversationOptimisationGoals`. Translator hints for the goal texts and the
+  DriveFiles removed line (`src/provider/i18n-hints.json`, manifest field `hint`).
+
 ## 2.13.0
 
 ### Host / operator
@@ -66,55 +118,6 @@
 - **fix(web): `useConversationHistory` no longer flashes an empty history on a filter switch A → B → A before B
   answered**: the rows of the filter that answered last stay (shown only while it is the current filter), B's late
   answer is dropped.
-- **fix: the advisor is offered only to a model below it.** On the advisor's own model (or a tier at or above the
-  advisor's) Agent.Advisor is left out of the offer (offer step `modelWithheld`,
-  `AISkillOfferRestrictions::$modelWithheldSkillNames`, `AgentAdvisorConsultationsService::isAdvisorOfferedToModel()`),
-  `FINAL_CHECK_FACT` is not shown and a direct `consultAdvisor` call is refused: a run on the advisor's model asked
-  itself two or three times per run, about a minute each.
-- **fix: `consultAdvisor` reads fresh check renders of the workspace.** A path such as `work/<conversation>/chk-1.png`
-  (written by a shell step, not saved to the drive yet) is read in the live workspace through the new port
-  `AgentWorkspacePictureReader` (`AgentWorkspacePicturesService`; mgamadeus/ddd-agent-sandbox ships the reader): first
-  for `work/…`, `/workspace/…`, `drive/work/…`, else when the drive does not hold the path. It answered "not found"
-  for files `showFiles` listed a step later.
-- **fix: only answered consultations count against the 3 per turn**
-  (`AgentAdvisorConsultationsService::ANSWERED_CONSULTATION_MARK`); a refused or failed call ("Nothing was asked",
-  unreadable pictures) no longer uses one up.
-- **fix: the repeat guard no longer refuses a look at a rewritten check picture.** A read counts its identical calls
-  only since the last change between them (`AIConversationToolCallHistory::countCallsWithSignatureSinceLastChange()`):
-  a shell step, a file write or a generation between two identical looks starts the count again, so render → look →
-  fix → render → look on fixed names is never refused (a run was refused at the third look and delivered unchecked).
-  Identical looks with nothing between them are refused as before.
-- **fix: fewer steps around a picture set.** A set in a folder the model named ends with
-  `DelegationRunEndNotification::NAMED_FOLDER_PATHS_LINE` (the pictures are at the paths its start named, no copy)
-  instead of the `copyFiles` line that contradicted the start text and cost a copy and a read step;
-  `AgentImageGenerationMCPPackage::IMAGE_SET_WAVE_DIRECTION` asks to write the build script in the same step and never
-  to run the build or poll before the set ended.
-- **fix: pictures the order asks for are generated pictures.** Agent.ImageGeneration's decision criteria name a
-  document, cards or slides with pictures or illustrations (`generateImageSet`); `GOALS_RULE` and `FINAL_CHECK_FACT`
-  say that drawn shapes are no pictures and a document without the generated pictures it was asked for is not done (a
-  run on the FAST tier drew shapes with reportlab and reported done).
-- **fix(web): the DriveFiles card marks shown files that were removed.** Files the store no longer answers are counted
-  under the cards ("1 file shown here was removed, or you may not open it.", test id `drive-files-widget-removed`),
-  and a failed open or download reads the card again, so a deleted file no longer dangles as a live row.
-- **fix: the pictures of a set count in the run's cost.** A tool run (an item of a picture set, a background tool call)
-  has no model call, and the cost its call booked was kept on an in-memory call only: the ledger had it, the run's
-  `toolCostUsd` / `totalCostUsd`, the sub-agent run's cost and the turn cost cap did not (runs with 8 and 9 pictures
-  reported 0). The executed call is now written as a completed tool-call row of the child before its verdict, with its
-  `executionCosts` (both tries of a retried call), so each picture counts once everywhere the child's cost is read. The
-  child shows one tool-call row more; its verdict is unchanged.
-- **feat: goals at conversation start.** The start route takes `optimisationGoals`
-  (`AIConversationStartWithMessagePostRequestDto::$optimisationGoals`): the new conversation is created with them, so
-  its first answer already runs under them. Same check as the goals route (403 without the right `setOptimisationGoals`,
-  400 for a value that is no goal); absent or empty keeps the host's default. The access hook
-  `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` moved into `AgentConversationControllerHooksTrait` (same
-  signature; an application's override keeps working), so the start and the goals route share it.
-- **feat(web): goals control primitives that fit a host.** `useConversationOptimisationGoals`: `changeGoals` shows the
-  chosen goals at once, serialises changes in a row, rolls back and rejects on failure. `AgentOptimisationGoalsPicker`:
-  `buttonProps` and `isSheetRow` (`data-agents-sheet-row`, AgentSheet's arrow keys). `useIsAgentComposerRowNarrow` and
-  `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640) for a goals chip beside the model chip. The start sends
-  `optimisationGoals` (`startConversation` request; `AgentChat`'s `startOptimisationGoalsSource`). The README shows a
-  host client of its own with `mapWireConversationOptimisationGoals`. Translator hints for the goal texts and the
-  DriveFiles removed line (`src/provider/i18n-hints.json`, manifest field `hint`).
 
 ## 2.12.0
 
