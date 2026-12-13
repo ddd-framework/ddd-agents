@@ -48,6 +48,7 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference;
 use DDD\Domain\AI\Entities\MCPPackages\ToolCallImageStore;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Documents\AgentDocumentTextExtractionService;
@@ -1063,7 +1064,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             throw new BadRequestException('viewImages needs `files`: the pictures to look at, each a reference (images/901, drive/812) or a drive path.');
         }
         $agentFileSourceSettings = $agentFilePicturesService->getSettings();
-        $showsContactSheet = static::showsViewedPicturesAsContactSheet($requestDto->layout, count($fileArguments), $agentFileSourceSettings->contactSheetAbove);
+        $showsContactSheet = static::showsViewedPicturesAsContactSheet($requestDto->layout, count($fileArguments), $this->findContactSheetAboveOfCall($agentFileSourceSettings->contactSheetAbove, $callProvenance));
         $maxPicturesPerCall = $showsContactSheet ? $agentFileSourceSettings->maxPerContactSheet : $agentFileSourceSettings->maxViewedImagesPerCall;
         if (count($fileArguments) > $maxPicturesPerCall) {
             throw new BadRequestException(sprintf(
@@ -1155,6 +1156,21 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         // appends the reading rule that fits the result, marked or unmarked)
         $mcpToolResponse->setPlatformNoteForModel(implode("\n", [self::VIEW_IMAGES_READING_LINE, ...$notShownLines]));
         return $mcpToolResponse;
+    }
+
+    /**
+     * The contact-sheet threshold of a `viewImages` call: the one the conversation's optimisation goals pick
+     * (`AI.optimisationGoals.contactSheetAbove`), else `$configuredContactSheetAbove`. A failed read keeps the configured one.
+     */
+    protected function findContactSheetAboveOfCall(int $configuredContactSheetAbove, AgentToolCallProvenance $callProvenance): int
+    {
+        try {
+            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
+            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
+            return $agentOptimisationGoalsService->findContactSheetAboveOfConversation($callProvenance->conversation, $configuredContactSheetAbove);
+        } catch (Throwable) {
+            return $configuredContactSheetAbove;
+        }
     }
 
     /**

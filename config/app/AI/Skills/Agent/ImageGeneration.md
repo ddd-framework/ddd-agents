@@ -83,4 +83,7 @@ A size word fits the use: `landscape` or `wide` for a slide or header, `portrait
 - A refusal names its reason (the provider's content rules, a size, a capability a model lacks with the model that
   has it): say it plainly, offer a changed prompt or the named model. Never claim a picture was made when the tool
   failed.
+- A document built from the pictures uses every picture it names: a picture that is missing or failed ends the build
+  with an error, never a grey box or placeholder. Look at the finished pages (`viewImages` or the document's preview)
+  before you say done — with `delegate` and `finalCheck: true` when it offers it — and fix what the look finds.
 - To put a result into the host's media library or onto a record, use the host's own tool with the drive reference.

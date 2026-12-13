@@ -257,6 +257,11 @@ class DelegateTool extends ValueObject implements AgentSeededPlanRefusingMetaToo
                 'enum' => $this->offeredModelTierNames,
                 'description' => 'With task: the model tier of the sub-agent (see the tiers above); without it, the default.',
             ],
+            DelegateToolArguments::FINAL_CHECK_ARGUMENT => [
+                'type' => 'boolean',
+                'description' => 'With task: true for the final check of produced work (look at every page and picture against '
+                    . 'the request). Such a sub-agent may run on a tier above yours (default: the highest); fix what it finds.',
+            ],
         ];
     }
 }

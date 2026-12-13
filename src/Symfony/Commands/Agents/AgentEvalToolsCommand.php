@@ -21,6 +21,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedCaseTexts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
 use DDD\Domain\AI\Entities\Evals\AgentEvalPerformanceBudget;
+use DDD\Domain\AI\Entities\Evals\AgentEvalPerformanceComparison;
 use DDD\Domain\AI\Entities\Evals\AgentEvalPlanDynamicsSummary;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunFigures;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOutcome;
@@ -204,6 +205,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             ? $this->runCasesInChildProcesses($runSettings, $agentEvalFixtures, $input, $output)
             : $this->runCasesInProcess($runSettings, $agentEvalFixtures, $output);
 
+        $this->applyPerformanceComparisonsOfRun($agentEvalFixtures, $agentEvalCaseRows);
         $agentEvalRunSummary = $this->buildRunSummary($runSettings, $agentEvalCaseRows);
         if (!$runSettings->jsonOutput) {
             $this->printRollUpLines($agentEvalRunSummary, $output);
@@ -691,6 +693,39 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
     {
         $performanceBudgetBlock = $agentEvalCase->getExpect()['performance'] ?? null;
         return AgentEvalPerformanceBudget::fromBudgetBlock(is_array($performanceBudgetBlock) ? $performanceBudgetBlock : [])->evaluateFigures($agentEvalRunFigures);
+    }
+
+    /**
+     * The comparisons between cases of the run (`expect.performance.lowerThanCase`, {@see AgentEvalPerformanceComparison}),
+     * once every case ended: a row of a case whose figure is not lower than the other case's gets the failure and fails.
+     * A case without measured rows, or a comparison with a case the run did not measure, adds nothing.
+     */
+    protected function applyPerformanceComparisonsOfRun(AgentEvalFixtures $agentEvalFixtures, AgentEvalCaseRows $agentEvalCaseRows): void
+    {
+        foreach ($agentEvalFixtures->getElements() as $agentEvalFixture) {
+            if (!$agentEvalFixture->hasCases()) {
+                continue;
+            }
+            foreach ($agentEvalFixture->getCases()->getElements() as $agentEvalCase) {
+                $performanceBudgetBlock = $agentEvalCase->getExpect()['performance'] ?? null;
+                $agentEvalPerformanceComparison = is_array($performanceBudgetBlock) ? AgentEvalPerformanceComparison::fromBudgetBlock($performanceBudgetBlock) : null;
+                if ($agentEvalPerformanceComparison === null) {
+                    continue;
+                }
+                $comparisonFailures = $agentEvalPerformanceComparison->evaluateRows($agentEvalCase->getId(), $agentEvalCaseRows);
+                if ($comparisonFailures === []) {
+                    continue;
+                }
+                foreach ($agentEvalCaseRows->getElements() as $agentEvalCaseRow) {
+                    if ($agentEvalCaseRow->getCaseId() !== $agentEvalCase->getId() || !$agentEvalCaseRow->hasPerformance()) {
+                        continue;
+                    }
+                    $rowFailures = $agentEvalCaseRow->getValue('failures');
+                    $agentEvalCaseRow->setValue('failures', [...(is_array($rowFailures) ? $rowFailures : []), ...$comparisonFailures]);
+                    $agentEvalCaseRow->setValue('passed', false);
+                }
+            }
+        }
     }
 
     /**

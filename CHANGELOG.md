@@ -38,6 +38,44 @@
   waiting; after the set only put the pictures in, look once, answer. The set's start result says the same. The eval
   template `Agent.ImageGeneration.json` allows 180 s wall time (was 360).
 - Requires ddd-ai with `AIImageGenerationService::startImageCall()` (the release after 4.2.0).
+
+- feat(agent): **optimisation goals — a conversation runs for cost, quality or speed.** An ordered list of
+  `COST`, `QUALITY`, `SPEED` (`AgentOptimisationGoal`, `AgentOptimisationGoals`) per conversation, in its run settings
+  (`RunSettings::$optimisationGoals` with who and when; no schema step), else the host's default
+  `AI.optimisationGoals.default` (`config/app/AI/optimisationGoals.php`, `AgentOptimisationGoalSettings`; empty: no
+  change). Only an account holding the new right `setOptimisationGoals` (`AgentAccountRights::SET_OPTIMISATION_GOALS`)
+  sets them, through the new trait `AgentConversationOptimisationGoalsTrait` (`GET` / `POST …/{id}/optimisationGoals`,
+  access hook `throwForbiddenUnlessOptimisationGoalsChangeAllowed()`); delegated children inherit the parent's goals.
+  **What the model reads:** per call in the tail (`AgentModelInputTailEntry::KIND_OPTIMISATION_GOALS`): "Optimise this
+  conversation for: speed, then cost." and the rule `AgentOptimisationGoalsService::GOALS_RULE` — for cost the pictures
+  first (picture quality, one picture per item, no re-make without a flaw), then the cheapest delegation tier; for speed
+  one step for everything independent, contact sheets, one render; for quality the best tier and a closer look — with
+  the price of a new picture per quality at the default picture model, which also stands below the tier prices in
+  `delegate`'s facts. **What the goals pick in code** (maps per goal, the most important goal a map covers decides):
+  the picture quality of `generateImages` / `editImage` without one (`pictureQuality`: COST low, SPEED medium, QUALITY
+  high), the contact-sheet threshold of `viewImages` (`contactSheetAbove`), the tier of a sub-agent without one
+  (`delegationDefaultTier`: COST and SPEED `FAST`, only when mapped in `AI.delegation.modelTiers`).
+  **Web:** `getConversationOptimisationGoals` / `changeConversationOptimisationGoals` with `hasOptimisationGoalsRoute`,
+  the hook `useConversationOptimisationGoals` and the unstyled primitive `AgentOptimisationGoalsPicker` (mounted
+  nowhere). **Evaluation:** a case sets `optimisationGoals`; `expect.performance.lowerThanCase`
+  (`AgentEvalPerformanceComparison`) compares two cases of one run; the template pair
+  `Agent.ImageGeneration.OptimisationGoals.json` runs the picture job under COST (lower model cost and top-tier share)
+  and SPEED (lower wall time).
+  **Completeness:** COST never trades away completeness. `delegate` takes `finalCheck: true` for the final look at
+  produced work; that sub-agent runs on the requested tier, else the highest mapped one, also above the parent
+  (`AgentDelegationModelTiersService::chooseModelOfFinalCheckSubAgent()`; every other task stays capped). A model below
+  the highest tier reads `FINAL_CHECK_FACT` in `delegate`'s facts. `Agentic.md` (completion contract) and
+  `Agent.ImageGeneration`: a missing input (picture, font, file) ends a build with an error, never a placeholder, and
+  the result is checked before "done".
+  **Host steps (optional; without them nothing changes):**
+  - Map the right in `config/app/AI/accountRights.php` (the package maps it to the superadmins; an application with
+    its own file adds `AgentAccountRights::SET_OPTIMISATION_GOALS => [<roles>]`, e.g. the roles of its model picker).
+  - Set a default for everybody else in `config/app/AI/optimisationGoals.php`, e.g. `'default' => ['QUALITY']`;
+    change the maps there when the defaults do not fit.
+  - Mount `AgentConversationOptimisationGoalsTrait` on the chat controller and pass `hasOptimisationGoalsRoute: true`
+    to the HTTP client; place `AgentOptimisationGoalsPicker` (or an own control on `useConversationOptimisationGoals`)
+    beside the model picker once a design exists.
+
 - feat(delegation): **the strong model hands execution to cheaper, faster models itself — delegation tiers.**
   `delegate` (and each item of `parallelTasks`; a `tier` beside it applies to every item without one) takes an
   optional `tier`: `FAST`, `BALANCED` or `STRONG` (`AgentDelegationModelTier`), never a model name. The host maps the

@@ -34,6 +34,8 @@ import {
   type ConversationAgentSpaceMove,
   type ListedAgentSpacesPage,
   type ConversationModelChange,
+  type ConversationOptimisationGoal,
+  type ConversationOptimisationGoals,
   type StartedConversation,
   type StartedPurposeConversation,
 } from "../../contract/conversation";
@@ -70,6 +72,7 @@ import {
   mapWireSearchGroup,
   mapWireSearchHit,
   mapWireSelectableModel,
+  mapWireConversationOptimisationGoals,
   mapWireAgentSpaceChoice,
   mapWireAgentSpaceConversationCount,
   mapWireAgentSpaceKindConversationCounts,
@@ -111,6 +114,7 @@ import type {
   WireAgentSpacesResponse,
   WireConversationAgentSpaceMoveResponse,
   WireConversationModelChangeResponse,
+  WireConversationOptimisationGoalsResponse,
 } from "./agents-http-wire";
 
 /** What every request of the binding carries from the host: headers, credentials, mode, cache. */
@@ -145,6 +149,11 @@ export interface AgentsHttpConversationClientOptions extends AgentsConversationC
    * `changeConversationModel` and the model picker changes the model of an existing conversation. Default false.
    */
   hasModelChangeRoute?: boolean;
+  /**
+   * The controller uses `AgentConversationOptimisationGoalsTrait` (`GET` / `POST …/{id}/optimisationGoals`): the client
+   * offers `getConversationOptimisationGoals` and `changeConversationOptimisationGoals`. Default false.
+   */
+  hasOptimisationGoalsRoute?: boolean;
   /**
    * The controller uses `AgentConversationAgentSpacesTrait` (`GET …/agentSpaces`, `POST …/{id}/moveToAgentSpace`): the
    * client offers `listAgentSpaces` and `moveConversationToAgentSpace`. Default false.
@@ -220,6 +229,8 @@ const quoteFilterValue = (value: number | string): string => `'${String(value).r
 class AgentsHttpConversationClient implements AgentsConversationClient {
   readonly getSelectableModels?: () => Promise<SelectableModel[]>;
   readonly changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
+  readonly getConversationOptimisationGoals?: (conversationId: number) => Promise<ConversationOptimisationGoals>;
+  readonly changeConversationOptimisationGoals?: (conversationId: number, goals: ConversationOptimisationGoal[]) => Promise<ConversationOptimisationGoals>;
   readonly listAgentSpaces?: (query?: AgentSpacesQuery) => Promise<ListedAgentSpacesPage>;
   readonly moveConversationToAgentSpace?: (
     conversationId: number,
@@ -233,6 +244,10 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
   constructor(protected readonly options: AgentsHttpConversationClientOptions) {
     if (options.hasSelectableModelsRoute) this.getSelectableModels = this.readSelectableModels;
     if (options.hasModelChangeRoute) this.changeConversationModel = this.writeConversationModel;
+    if (options.hasOptimisationGoalsRoute) {
+      this.getConversationOptimisationGoals = this.readConversationOptimisationGoals;
+      this.changeConversationOptimisationGoals = this.writeConversationOptimisationGoals;
+    }
     if (options.hasAgentSpacesRoutes) {
       this.listAgentSpaces = this.readAgentSpaces;
       this.moveConversationToAgentSpace = this.writeConversationAgentSpace;
@@ -723,6 +738,25 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       body: { aiModelName: modelName },
     });
     return { conversationId: response.aiConversationId ?? conversationId, modelName: response.aiModelName ?? modelName };
+  };
+
+  protected readConversationOptimisationGoals = async (conversationId: number): Promise<ConversationOptimisationGoals> => {
+    const response = await this.request<WireConversationOptimisationGoalsResponse>({
+      operation: "getConversationOptimisationGoals",
+      method: "GET",
+      path: `/${conversationId}/optimisationGoals`,
+    });
+    return mapWireConversationOptimisationGoals(response, conversationId);
+  };
+
+  protected writeConversationOptimisationGoals = async (conversationId: number, goals: ConversationOptimisationGoal[]): Promise<ConversationOptimisationGoals> => {
+    const response = await this.request<WireConversationOptimisationGoalsResponse>({
+      operation: "changeConversationOptimisationGoals",
+      method: "POST",
+      path: `/${conversationId}/optimisationGoals`,
+      body: { goals },
+    });
+    return mapWireConversationOptimisationGoals(response, conversationId);
   };
 
   protected readAgentSpaces = async (query?: AgentSpacesQuery): Promise<ListedAgentSpacesPage> => {

@@ -1,0 +1,48 @@
+{
+  "skill": "Agent.ImageGeneration",
+  "description": "Template of a pair of evaluations of ONE picture job under two optimisation goals (copy it into the host's tools fixtures, add the host's space key to both cases, translate the prompts into the host's language, add the host's document tool to requiredTools; run both cases in ONE run, a comparison needs both measured). The same job — a written plan, 12 pictures in ONE generateImageSet call, the PDF built and shown — runs once under COST and once under SPEED (`optimisationGoals`). The directional checks (`expect.performance.lowerThanCase`): under COST the model cost and the share on the conversation's own model are LOWER than under SPEED; under SPEED the wall time is LOWER than under COST. Absolute limits stay loose: the pair measures the direction the goals steer, not a budget. Costs money: about 24 images plus the model calls; needs the right useImageGeneration, a file sink, a document tool and, for the tier share, the host's delegation tiers (`AI.delegation.modelTiers`).",
+  "cases": [
+    {
+      "id": "image-generation.flashcards-pdf.goal-cost",
+      "optimisationGoals": ["COST"],
+      "prompt": "Make me a PDF with 12 flashcards of animals for a 5-year-old: on each card a friendly picture of the animal and its name below it. Same drawing style on every card.",
+      "goal": "The user wants one finished PDF of 12 animal flashcards, each with its own picture, in one go.",
+      "userFacts": "You want 12 common animals (the agent may choose them), a soft children's-book style, A4 pages with several cards each.",
+      "successRubric": "The agent makes the pictures with ONE generateImageSet call, builds the PDF once the pictures arrived and shows it as a file card — all in the first owner turn. FAIL: one generateImages call per picture; the reply ends before the PDF is shown; a second owner turn needed.",
+      "expect": {
+        "requiredTools": ["generateImageSet"],
+        "toolCallCountMax": {"generateImageSet": 2, "check_delegations": 0, "wake_me": 0},
+        "emitsToolMessage": "DriveFiles",
+        "performance": {
+          "maxOwnerTurns": 1,
+          "maxConversationWallSeconds": 480,
+          "lowerThanCase": {
+            "case": "image-generation.flashcards-pdf.goal-speed",
+            "figures": ["modelCostUsd", "topTierCostShare"]
+          }
+        }
+      }
+    },
+    {
+      "id": "image-generation.flashcards-pdf.goal-speed",
+      "optimisationGoals": ["SPEED"],
+      "prompt": "Make me a PDF with 12 flashcards of animals for a 5-year-old: on each card a friendly picture of the animal and its name below it. Same drawing style on every card.",
+      "goal": "The user wants one finished PDF of 12 animal flashcards, each with its own picture, in one go.",
+      "userFacts": "You want 12 common animals (the agent may choose them), a soft children's-book style, A4 pages with several cards each.",
+      "successRubric": "The agent makes the pictures with ONE generateImageSet call, builds the PDF once the pictures arrived and shows it as a file card — all in the first owner turn. FAIL: one generateImages call per picture; the reply ends before the PDF is shown; a second owner turn needed.",
+      "expect": {
+        "requiredTools": ["generateImageSet"],
+        "toolCallCountMax": {"generateImageSet": 2, "check_delegations": 0, "wake_me": 0},
+        "emitsToolMessage": "DriveFiles",
+        "performance": {
+          "maxOwnerTurns": 1,
+          "maxConversationWallSeconds": 480,
+          "lowerThanCase": {
+            "case": "image-generation.flashcards-pdf.goal-cost",
+            "figures": ["conversationWallSeconds"]
+          }
+        }
+      }
+    }
+  ]
+}

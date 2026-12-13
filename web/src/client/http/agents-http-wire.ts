@@ -160,6 +160,16 @@ export interface WireConversationModelChangeResponse {
   aiModelName?: string | null;
 }
 
+/** `AIConversationOptimisationGoalsResponseDto`. */
+export interface WireConversationOptimisationGoalsResponse {
+  aiConversationId?: number | null;
+  goals?: string[] | null;
+  conversationGoals?: string[] | null;
+  defaultGoals?: string[] | null;
+  availableGoals?: string[] | null;
+  mayChange?: boolean | null;
+}
+
 /** `AgentSpaceChoice` (an anchored space the caller may choose). */
 export interface WireAgentSpaceChoice {
   agentSpaceKey?: string | null;

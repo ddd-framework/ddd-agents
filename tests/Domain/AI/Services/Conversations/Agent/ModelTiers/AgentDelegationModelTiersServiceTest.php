@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\ModelTiers;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTierSettings;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -155,6 +156,28 @@ class AgentDelegationModelTiersServiceTest extends UnitTestCase
 
         self::assertStringEndsWith(
             'Without `tier` a sub-agent runs on FAST; a tier above yours runs on your model. Starting a sub-agent costs about 12 s before its first step.',
+            (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.STRONG')
+        );
+    }
+
+    public function testAModelBelowTheHighestTierIsToldToHandItsFinalCheckUp(): void
+    {
+        $agentDelegationModelTiersService = new AgentDelegationModelTiersServiceDouble();
+
+        self::assertStringContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.FAST'));
+        self::assertStringNotContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.STRONG'));
+        $agentDelegationModelChoice = $agentDelegationModelTiersService->chooseModelOfFinalCheckSubAgent('BALANCED', 'TEST.FAST', []);
+        self::assertSame('TEST.BALANCED', $agentDelegationModelChoice->pinnedModelName);
+        self::assertSame('TEST.FAST', $agentDelegationModelTiersService->chooseModelOfSubAgent('STRONG', 'TEST.FAST', [])->modelName, 'an ordinary task stays capped');
+    }
+
+    public function testTheFactsNameThePicturePricesBesideTheTierPrices(): void
+    {
+        $agentDelegationModelTiersService = new AgentDelegationModelTiersServiceDouble();
+        $agentDelegationModelTiersService->picturePricesFactLine = 'A new picture costs about $0.011 (low), $0.042 (medium); at many pictures this outweighs the model.';
+
+        self::assertStringEndsWith(
+            "before its first step.\nA new picture costs about $0.011 (low), $0.042 (medium); at many pictures this outweighs the model.",
             (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.STRONG')
         );
     }

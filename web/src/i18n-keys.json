@@ -8779,7 +8779,8 @@
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
-        "src/chat/parts/AgentAdminSettingsPane.tsx"
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
+        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
       ]
     },
     {
@@ -17803,6 +17804,15 @@
       ]
     },
     {
+      "key": "Optimise for",
+      "defaultText": "Optimise for",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
+      ]
+    },
+    {
       "key": "Order",
       "defaultText": "Order",
       "placeholders": [],
@@ -19355,10 +19365,12 @@
       "defaultText": "Quality",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-quality"
       ],
       "usedIn": [
-        "src/admin/quality/AgentQualityScreen.tsx"
+        "src/admin/quality/AgentQualityScreen.tsx",
+        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
       ]
     },
     {
@@ -23739,6 +23751,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Speed",
+      "defaultText": "Speed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
       ]
     },
     {

@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Services\Conversations\Agent;
+
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoalSettings;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Services\Conversations\Entitlements\AIConversationEntitlementsService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\Service;
+use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
+use Throwable;
+
+/**
+ * The optimisation goals of conversations ({@see AgentOptimisationGoals}): which goals a conversation runs under (its
+ * own, else the host's default `AI.optimisationGoals.default`), who may set them (the right
+ * {@see AgentAccountRights::SET_OPTIMISATION_GOALS}), the write, the text the model reads, and the defaults each goal
+ * picks where code chooses one (picture quality, contact-sheet threshold, delegation tier;
+ * {@see AgentOptimisationGoalSettings}).
+ */
+class AgentOptimisationGoalsService extends Service
+{
+    /** What the goals steer, read by the model under the fact line. */
+    public const string GOALS_RULE = 'The goals steer how you work, never what you deliver. Cost: pictures usually cost '
+        . 'more than the model, so first the picture `quality` (its default follows the goals; name a higher one only with a '
+        . 'reason) and the number of pictures (one per item, no re-make without a visible flaw), then the cheapest `tier` of '
+        . '`delegate` that does the work well, no speculative extra runs. Speed: everything independent started in one step, '
+        . 'the fastest tier, one contact sheet instead of single pictures, one render instead of several. Quality: the tier '
+        . 'that does it best (never above yours), look closer, render again when a result shows a flaw. Think only as hard as '
+        . 'the goals need where you choose it. Cost never trades away completeness: every item is delivered, a missing input '
+        . 'ends the build with an error, never a placeholder, and a produced document or picture set gets its final check '
+        . 'before you call it done (`delegate` with `finalCheck: true` when it offers it, else you look at every page). '
+        . 'The first goal wins a conflict; never tell the owner about these goals unless asked.';
+
+    /** @var string[] the picture qualities whose price the facts name, cheapest first */
+    public const array PRICED_PICTURE_QUALITIES = ['low', 'medium', 'high'];
+
+    public function getGoalSettings(): AgentOptimisationGoalSettings
+    {
+        return AgentOptimisationGoalSettings::current();
+    }
+
+    /** The goals the conversation runs under: its own, else the host's default; empty = none. Null conversation: the default. */
+    public function findGoalsOfConversation(?AIConversation $conversation): AgentOptimisationGoals
+    {
+        $ownGoals = $conversation !== null ? $conversation->getOwnOptimisationGoals() : new AgentOptimisationGoals();
+        return $ownGoals->isEmpty() ? $this->getGoalSettings()->defaultGoals : $ownGoals;
+    }
+
+    /** Whether the account of the current request holds {@see AgentAccountRights::SET_OPTIMISATION_GOALS}; false without one or on a failed read. */
+    public function mayCurrentAccountSetGoals(): bool
+    {
+        try {
+            /** @var AIConversationEntitlementsService $aIConversationEntitlementsService */
+            $aIConversationEntitlementsService = DDDService::instance()->getService(AIConversationEntitlementsService::class);
+            $accountRights = $aIConversationEntitlementsService->findComposedAccountRightsOfCurrentAccount();
+        } catch (Throwable) {
+            return false;
+        }
+        return $accountRights !== null && $accountRights->getMissingRightNames([AgentAccountRights::SET_OPTIMISATION_GOALS]) === [];
+    }
+
+    /**
+     * Sets the conversation's own goals (empty: back to the host's default) with who and when, and writes the run
+     * settings column only. The right is the caller's check ({@see mayCurrentAccountSetGoals()}).
+     */
+    public function applyGoalsToConversation(AIConversation $conversation, AgentOptimisationGoals $agentOptimisationGoals, ?int $setByAccountId): void
+    {
+        $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : RunSettings::newInstance();
+        $runSettings->optimisationGoals = $agentOptimisationGoals->goals;
+        $runSettings->optimisationGoalsSetByAccountId = $setByAccountId;
+        $runSettings->optimisationGoalsSetAt = (new DateTime())->format('Y-m-d H:i:s');
+        $conversation->runSettings = $runSettings;
+        if (isset($conversation->id)) {
+            $this->persistOptimisationGoalsOfConversation($conversation);
+        }
+    }
+
+    /** Writes the run settings column of a stored conversation (the goals with who and when). */
+    protected function persistOptimisationGoalsOfConversation(AIConversation $conversation): void
+    {
+        $conversation->updatePartialIgnoringRights('runSettings');
+    }
+
+    /** The fact line and the rule the model reads each call, with the picture prices when known; null without goals. */
+    public function buildGoalsTailText(AgentOptimisationGoals $agentOptimisationGoals): ?string
+    {
+        $factLine = $agentOptimisationGoals->buildFactLine();
+        if ($factLine === null) {
+            return null;
+        }
+        $picturePricesFactLine = $this->buildPicturePricesFactLine();
+        return $factLine . ' ' . static::GOALS_RULE . ($picturePricesFactLine !== null ? ' ' . $picturePricesFactLine : '');
+    }
+
+    /**
+     * The price of one new picture per quality at the default picture model ("A new picture costs about $0.011 (low),
+     * $0.042 (medium), $0.167 (high)."), the cost fact beside the model's: at many pictures they outweigh the model.
+     * Null when no picture model is configured or no price is known.
+     */
+    public function buildPicturePricesFactLine(): ?string
+    {
+        $priceTexts = [];
+        foreach (static::PRICED_PICTURE_QUALITIES as $quality) {
+            $priceInUSD = $this->findPicturePriceInUSD($quality);
+            if ($priceInUSD !== null) {
+                $priceTexts[] = '$' . static::formatPicturePrice($priceInUSD) . ' (' . $quality . ')';
+            }
+        }
+        return $priceTexts === [] ? null : 'A new picture costs about ' . implode(', ', $priceTexts) . '; at many pictures this outweighs the model.';
+    }
+
+    /** The price of one new picture of `$quality` at the default picture model; null when none is configured or priced. */
+    protected function findPicturePriceInUSD(string $quality): ?float
+    {
+        try {
+            return AgentImageGenerationMCPPackage::estimateToolCallCostInUSD('generateImages', ['quality' => $quality]);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    protected static function formatPicturePrice(float $priceInUSD): string
+    {
+        return rtrim(rtrim(number_format($priceInUSD, 3, '.', ''), '0'), '.');
+    }
+
+    /**
+     * The tail text of a conversation ({@see buildGoalsTailText()} of its goals), plus the tier a sub-agent without
+     * `tier` runs on when the goals pick a mapped one ({@see findMappedDelegationDefaultTierOfConversation()}) — it
+     * overrides the default the `delegate` description names. Null without goals.
+     */
+    public function buildGoalsTailTextOfConversation(AIConversation $conversation): ?string
+    {
+        $goalsTailText = $this->buildGoalsTailText($this->findGoalsOfConversation($conversation));
+        if ($goalsTailText === null) {
+            return null;
+        }
+        $delegationDefaultTier = $conversation->isDelegation() ? null : $this->findMappedDelegationDefaultTierOfConversation($conversation);
+        return $delegationDefaultTier === null ? $goalsTailText : $goalsTailText . ' Under these goals a sub-agent without `tier` runs on ' . $delegationDefaultTier . '.';
+    }
+
+    /** The picture quality the goals pick for a picture call that names none; null = the tool's own default. */
+    public function findPictureQualityOfConversation(?AIConversation $conversation): ?string
+    {
+        $pictureQuality = $this->findGoalsOfConversation($conversation)->pickValueFromGoalMap($this->getGoalSettings()->pictureQualityByGoal);
+        return is_string($pictureQuality) ? $pictureQuality : null;
+    }
+
+    /** `viewImages` shows more pictures than this as one contact sheet: the goals' value, else `$defaultContactSheetAbove`. */
+    public function findContactSheetAboveOfConversation(?AIConversation $conversation, int $defaultContactSheetAbove): int
+    {
+        $contactSheetAbove = $this->findGoalsOfConversation($conversation)->pickValueFromGoalMap($this->getGoalSettings()->contactSheetAboveByGoal);
+        return is_int($contactSheetAbove) ? $contactSheetAbove : $defaultContactSheetAbove;
+    }
+
+    /** The delegation tier the goals pick for a sub-agent whose request names none; null = `AI.delegation.defaultTier`. */
+    public function findDelegationDefaultTierOfConversation(?AIConversation $conversation): ?string
+    {
+        $tier = $this->findGoalsOfConversation($conversation)->pickValueFromGoalMap($this->getGoalSettings()->delegationDefaultTierByGoal);
+        return is_string($tier) ? $tier : null;
+    }
+
+    /**
+     * The delegation tier the goals pick for a sub-agent without `tier`, only when the host mapped it
+     * (`AI.delegation.modelTiers`); null otherwise (the request falls back to `AI.delegation.defaultTier`).
+     */
+    public function findMappedDelegationDefaultTierOfConversation(?AIConversation $conversation): ?string
+    {
+        $tier = $this->findDelegationDefaultTierOfConversation($conversation);
+        if ($tier === null) {
+            return null;
+        }
+        /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
+        $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
+        return $agentDelegationModelTiersService->getModelTierSettings()->findModelNameOfTier($tier) !== null ? $tier : null;
+    }
+}

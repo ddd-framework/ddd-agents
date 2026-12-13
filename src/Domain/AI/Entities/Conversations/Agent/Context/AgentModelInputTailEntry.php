@@ -50,6 +50,9 @@ class AgentModelInputTailEntry extends ValueObject
     /** The `[SIGNAL:client-context]` line: what the owner's client showed with the newest owner input. */
     public const string KIND_CLIENT_CONTEXT = 'CLIENT_CONTEXT';
 
+    /** The `[SIGNAL:optimisation-goal]` line: what the conversation is optimised for (cost, quality, speed) and what that steers. */
+    public const string KIND_OPTIMISATION_GOALS = 'OPTIMISATION_GOALS';
+
     /** The `[SIGNAL:ui]` note of the user's UI (`Agent.UI`) when no state delivery carries it */
     public const string KIND_UI_STATE = 'UI_STATE';
 

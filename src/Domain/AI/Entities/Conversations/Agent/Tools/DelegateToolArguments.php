@@ -58,6 +58,15 @@ class DelegateToolArguments extends ValueObject
     /** The argument that names the model tier of the sub-agent. */
     public const string MODEL_TIER_ARGUMENT = 'tier';
 
+    /**
+     * The task is the final check of produced work (`finalCheck`): its sub-agent may run on a tier above the caller's
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService::chooseModelOfFinalCheckSubAgent()}).
+     */
+    public bool $isFinalCheck = false;
+
+    /** The argument that marks the task as the final check of produced work. */
+    public const string FINAL_CHECK_ARGUMENT = 'finalCheck';
+
     /** The number of this item in its call's `parallelTasks` (from 1); null for the call itself. */
     public ?int $parallelTaskItemNumber = null;
 
@@ -99,6 +108,7 @@ class DelegateToolArguments extends ValueObject
         }
         $delegateToolArguments->task = AgentDelegationTask::fromArgumentItem($arguments);
         $delegateToolArguments->modelTier = AgentDelegationModelTier::normalizeTierName($arguments[self::MODEL_TIER_ARGUMENT] ?? null);
+        $delegateToolArguments->isFinalCheck = ($arguments[self::FINAL_CHECK_ARGUMENT] ?? false) === true;
         $delegateToolArguments->namesBothTaskShapes = is_string($arguments['task'] ?? null) && trim($arguments['task']) !== ''
             && AgentDelegationToolRunTask::readToolNameFromArgumentItem($arguments) !== null;
         return $delegateToolArguments;

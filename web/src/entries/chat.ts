@@ -189,6 +189,17 @@ export { formatElapsedClock, isStepStillRunning, type ActivityTickerLine } from 
 // `AgentContextReads`); `./admin` keeps `AgentContextDialog` / `AgentContextPanels` for admin hosts.
 export { AgentModelPicker, formatAgentModelListPrice, type AgentModelPickerProps } from "../chat/parts/AgentModelPicker";
 export {
+  AgentOptimisationGoalsPicker,
+  formatAgentOptimisationGoalLabel,
+  toggleAgentOptimisationGoal,
+  type AgentOptimisationGoalsPickerProps,
+} from "../chat/parts/AgentOptimisationGoalsPicker";
+export {
+  useConversationOptimisationGoals,
+  type ConversationOptimisationGoalsState,
+  type UseConversationOptimisationGoalsOptions,
+} from "../chat/parts/use-conversation-optimisation-goals";
+export {
   AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT,
   AGENTS_COMPOSER_ROW_ATTRIBUTE,

@@ -26,6 +26,8 @@ import type {
   PostedMessage,
   SelectableModel,
   ConversationModelChange,
+  ConversationOptimisationGoal,
+  ConversationOptimisationGoals,
   AgentSpacesQuery,
   ConversationAgentSpaceMove,
   ListedAgentSpacesPage,
@@ -59,6 +61,8 @@ export type AgentsConversationClientWithChangeSubscription = AgentsConversationC
 class PollingAgentsConversationClient implements AgentsConversationClientWithChangeSubscription {
   readonly getSelectableModels?: () => Promise<SelectableModel[]>;
   readonly changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
+  readonly getConversationOptimisationGoals?: (conversationId: number) => Promise<ConversationOptimisationGoals>;
+  readonly changeConversationOptimisationGoals?: (conversationId: number, goals: ConversationOptimisationGoal[]) => Promise<ConversationOptimisationGoals>;
   readonly listAgentSpaces?: (query?: AgentSpacesQuery) => Promise<ListedAgentSpacesPage>;
   readonly moveConversationToAgentSpace?: (
     conversationId: number,
@@ -91,6 +95,8 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     // The optional functions exist exactly when the binding has them (the chat reads their presence).
     this.getSelectableModels = binding.getSelectableModels?.bind(binding);
     this.changeConversationModel = binding.changeConversationModel?.bind(binding);
+    this.getConversationOptimisationGoals = binding.getConversationOptimisationGoals?.bind(binding);
+    this.changeConversationOptimisationGoals = binding.changeConversationOptimisationGoals?.bind(binding);
     this.listAgentSpaces = binding.listAgentSpaces?.bind(binding);
     this.moveConversationToAgentSpace = binding.moveConversationToAgentSpace?.bind(binding);
     this.composeSentMessageText = binding.composeSentMessageText?.bind(binding);

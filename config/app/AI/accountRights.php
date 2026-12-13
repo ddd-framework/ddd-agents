@@ -13,7 +13,7 @@ use DDD\Domain\Common\Entities\Roles\Role;
  * ({@see AgentRoleMappedAccountRights}): right name => role names; `'*'` grants a right to every account the agent
  * acts for. A right this file does not name is not held, also a right of another package.
  *
- * Defaults: the operator rights (the platform, the texts, the sandbox, the browser) to the superadmins; the everyday
+ * Defaults: the operator rights (the platform, the optimisation goals of a conversation, the texts, the sandbox, the browser) to the superadmins; the everyday
  * rights (tasks, memory, goals, web, UI, drive) to every account; the paid rights (image generation: every call costs
  * money at the provider) to the superadmins. These defaults apply ONLY to a host on the package's
  * role-mapped rights. An application ships its own file at this path, which REPLACES this one whole: copy it, then
@@ -24,6 +24,7 @@ use DDD\Domain\Common\Entities\Roles\Role;
  */
 return [
     AgentAccountRights::OPERATE_PLATFORM => [Role::SUPERADMIN],
+    AgentAccountRights::SET_OPTIMISATION_GOALS => [Role::SUPERADMIN],
     AgentAccountRights::MANAGE_TEXTS => [Role::SUPERADMIN],
     AgentAccountRights::USE_SANDBOX => [Role::SUPERADMIN],
     AgentAccountRights::USE_BROWSER => [Role::SUPERADMIN],

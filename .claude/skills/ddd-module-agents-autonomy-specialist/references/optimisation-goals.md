@@ -1,0 +1,98 @@
+# Optimisation goals of a conversation
+
+**Reader:** host developer and package maintainer
+
+Contents: where the goals come from · who sets them · what the model reads · what the goals pick in code · completeness and the final check · evaluation
+
+A conversation can be optimised for `COST`, `QUALITY` and `SPEED` (`AgentOptimisationGoal`), one or more in the order
+of priority (`AgentOptimisationGoals`, e.g. SPEED, then COST). The goals steer how the agent works, never what it
+delivers. Without goals nothing changes: no fact for the model, no default chosen by a goal.
+
+## Where the goals come from
+
+- The conversation's own goals: `RunSettings::$optimisationGoals` (with `RunSettings::$optimisationGoalsSetByAccountId`
+  and `RunSettings::$optimisationGoalsSetAt`), read by `AIConversation::getOwnOptimisationGoals()`. They ride the run
+  settings JSON column: no schema change, a stored row without them reads as none.
+- Else the host's default `AI.optimisationGoals.default` (`config/app/AI/optimisationGoals.php`, read per key by
+  `AgentOptimisationGoalSettings`; empty by default).
+- A delegated child inherits its parent's goals (`inheritDelegationScopeFrom()`).
+- `AgentOptimisationGoalsService::findGoalsOfConversation()` resolves the two; `applyGoalsToConversation()` writes them
+  (the run settings column only).
+
+## Who sets them
+
+An account holding `AgentAccountRights::SET_OPTIMISATION_GOALS` (`setOptimisationGoals`, mapped to the superadmins by
+the package's `AI.accountRights`; an application maps it to its own roles like the model picker). Everybody else runs
+under the host's default. The routes are their own trait, `AgentConversationOptimisationGoalsTrait`:
+
+| Route | What |
+|---|---|
+| `GET …/{id}/optimisationGoals` | the goals the conversation runs under, its own, the default, the goals there are, `mayChange` |
+| `POST …/{id}/optimisationGoals` `{"goals": ["SPEED", "COST"]}` | sets them (an empty list: back to the default); 403 without the right, 400 for a value that is no goal |
+
+The access hook `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` checks the right
+(`AgentOptimisationGoalsService::mayCurrentAccountSetGoals()`); an application overrides it for a rule of its own.
+
+Web (`@mgamadeus/ddd-agents`): the HTTP binding offers `getConversationOptimisationGoals` and
+`changeConversationOptimisationGoals` with `hasOptimisationGoalsRoute: true` (wire `WireConversationOptimisationGoalsResponse`,
+mapper `mapWireConversationOptimisationGoals`; contract `ConversationOptimisationGoal`, `ConversationOptimisationGoals`,
+`CONVERSATION_OPTIMISATION_GOALS`). The hook `useConversationOptimisationGoals` (`UseConversationOptimisationGoalsOptions`,
+`ConversationOptimisationGoalsState`) reads them and offers `changeGoals` only when `mayChange`. The control is an
+unstyled primitive, `AgentOptimisationGoalsPicker` (toggle buttons with `aria-pressed`, `data-goal`, `data-rank`;
+helpers `toggleAgentOptimisationGoal`, `formatAgentOptimisationGoalLabel`): the package mounts it nowhere. A host places
+it beside its model picker and styles it; a visible default control waits for a design.
+
+## What the model reads
+
+Per call, in the tail of the input (the goals may change between turns, so never in the cached prefix):
+`AgentModelInputTailEntry::KIND_OPTIMISATION_GOALS`, filled from `AgentModelInput::$optimisationGoalsTailText`
+(`AgentModelInput::optimisationGoalsTailHint()`) by `AgentOptimisationGoalsService::buildGoalsTailTextOfConversation()`:
+
+    [SIGNAL:optimisation-goal] Optimise this conversation for: speed, then cost. The goals steer how you work, never what
+    you deliver. Cost: pictures usually cost more than the model, so first the picture `quality` (…) and the number of
+    pictures (one per item, no re-make without a visible flaw), then the cheapest `tier` of `delegate` …. Speed: … Quality: …
+    The first goal wins a conflict; never tell the owner about these goals unless asked. A new picture costs about
+    $0.011 (low), $0.042 (medium), $0.167 (high); at many pictures this outweighs the model.
+
+The rule is `AgentOptimisationGoalsService::GOALS_RULE`. For COST the pictures come first: in picture jobs they cost more
+than the model calls (dozens of pictures at medium cost more than the model of the whole job), then the tier. The price
+line (`buildPicturePricesFactLine()`, the default picture model's price per quality) also stands below the tier prices in
+`delegate`'s facts. When the goals pick a mapped delegation tier the tail adds "Under these goals a sub-agent without
+`tier` runs on FAST."
+
+## What the goals pick in code
+
+Maps in `AI.optimisationGoals` (goal => value; the most important goal a map covers decides,
+`AgentOptimisationGoals::pickValueFromGoalMap()`):
+
+| Key | Used by | Default map |
+|---|---|---|
+| `pictureQuality` | `generateImages`, `editImage` (and every picture of `generateImageSet`) when the call names no quality | COST low, SPEED medium, QUALITY high |
+| `contactSheetAbove` | `viewImages`: more pictures than this go on one contact sheet | COST 2, SPEED 2, QUALITY 6 |
+| `delegationDefaultTier` | a sub-agent whose request names no `tier` (only a tier mapped in `AI.delegation.modelTiers`) | COST FAST, SPEED FAST |
+
+## Completeness and the final check
+
+COST never trades away completeness: it chooses cheaper pictures, fewer re-makes and cheaper tiers, never fewer items,
+a placeholder for a missing input or an unchecked result. A cheap run is the one most likely to talk past its own look
+(a field run drew grey placeholders on every card and called the PDF done after viewing the pages), so the final look
+at produced work may go to a stronger model:
+
+- `delegate` takes `finalCheck: true` (`DelegateToolArguments::FINAL_CHECK_ARGUMENT`, `DelegateToolArguments::$isFinalCheck`, `AgentSubAgentRequest::$isFinalCheck`).
+  Such a sub-agent runs on the requested tier, else the highest mapped tier, also ABOVE the parent
+  (`AgentDelegationModelTiersService::chooseModelOfFinalCheckSubAgent()`); every other rule (catalog, agents, vision)
+  stays, and every other task stays capped at the parent.
+- A model below the highest mapped tier reads `AgentDelegationModelTiersService::FINAL_CHECK_FACT` in `delegate`'s
+  facts; the goals rule says the same under every goal. Without tiers the model looks at every page itself.
+- The prompt rule (`Agentic.md`, completion contract; `Agent.ImageGeneration`): a missing input (a picture, a font, a
+  file) ends a build with an error, never a placeholder; the result is checked before "done".
+
+The check is the model's instruction plus a stronger reader, not a hard gate: the parent still writes the answer.
+
+## Evaluation
+
+A case sets the goals with `optimisationGoals` (`AgentEvalCase::KEY_OPTIMISATION_GOALS`,
+`AgentEvalCase::getOptimisationGoals()`). `expect.performance.lowerThanCase` (`AgentEvalPerformanceComparison`) compares
+two cases of one run: each named figure must be lower than the other case's (repetitions by their average), checked after
+every case ended. The tools skill ships the pair Agent.ImageGeneration.OptimisationGoals.json (its templates/image-generation folder):
+the picture job under COST (lower `modelCostUsd` and `topTierCostShare`) and under SPEED (lower `conversationWallSeconds`).

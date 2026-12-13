@@ -34,6 +34,14 @@ class AgentDelegationModelTiersServiceDouble extends AgentDelegationModelTiersSe
         );
     }
 
+    /** The picture prices line the facts carry; null = no priced picture model */
+    public ?string $picturePricesFactLine = null;
+
+    protected function findPicturePricesFactLine(): ?string
+    {
+        return $this->picturePricesFactLine;
+    }
+
     public function getModelTierSettings(): AgentDelegationModelTierSettings
     {
         return $this->agentDelegationModelTierSettings;

@@ -187,6 +187,10 @@ The strong model keeps the judgement and hands execution to cheaper, faster mode
   that cannot be compared counts as above. The parent's model is the turn's override, else the conversation's, else the
   agent default (`AgentDelegationModelTiersService::findModelNameOfConversation()`). A model a requesting tool pinned
   (`delegationModelName`) wins over every tier. A tool run and an awaited run choose nothing.
+- **The final check** (`finalCheck: true`): the one exception to the cap. The sub-agent that looks at produced work
+  runs on its requested tier, else the highest mapped one, also above the parent
+  (`AgentDelegationModelTiersService::chooseModelOfFinalCheckSubAgent()`); the optimisation goals' reference,
+  optimisation-goals.md, says why (COST never trades away completeness).
 - **The record** (`DelegationSubAgentRecord::$modelName`, `DelegationSubAgentRecord::$modelTier`,
   `DelegationSubAgentRecord::$modelTierNote`, stored only when set) shows
   the model and tier the child runs on; the spawn answer ends with the note

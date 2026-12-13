@@ -210,6 +210,21 @@ class RunSettings extends ValueObject
     public ?string $fixedReasoningEffort = null;
 
     /**
+     * @var string[] The goals this conversation is optimised for, the first the most important (`COST`, `QUALITY`,
+     *      `SPEED`, {@see \DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoal}); empty =
+     *      the host's default (`AI.optimisationGoals.default`). Set by an account with the right `setOptimisationGoals`
+     *      or by an evaluation case; inherited by delegation children. Read through
+     *      {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::getOptimisationGoals()}.
+     */
+    public array $optimisationGoals = [];
+
+    /** The account that set {@see $optimisationGoals} last; null = never set by an account. */
+    public ?int $optimisationGoalsSetByAccountId = null;
+
+    /** When {@see $optimisationGoals} were set last (server-local `Y-m-d H:i:s`); null = never. */
+    public ?string $optimisationGoalsSetAt = null;
+
+    /**
      * @var bool|null A MEASUREMENT setting (the eval arm `--store-snapshot`): every model call of this
      *      conversation stores its FULL sent payload and the raw response on its request snapshot, as
      *      {@see ContextRetentionSettings::$storeRequestSnapshot} does — carried on the run settings because they reach

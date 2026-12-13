@@ -171,6 +171,11 @@ src/Domain/AI/MessageHandlers/BackgroundJobs/**	autonomy
 config/app/AI/backgroundJobs.php	autonomy
 config/app/AI/delegation.php	autonomy
 src/Domain/AI/Services/Conversations/Agent/AgentDelegationModelTiersService.php	autonomy
+config/app/AI/optimisationGoals.php	autonomy
+src/Domain/AI/Entities/Conversations/Agent/OptimisationGoals/**	autonomy
+src/Domain/AI/Services/Conversations/Agent/AgentOptimisationGoalsService.php	autonomy
+src/Presentation/Api/Agents/Conversations/Controller/AgentConversationOptimisationGoalsTrait.php	autonomy
+src/Presentation/Api/Agents/Conversations/Dtos/AIConversationOptimisationGoals*	autonomy
 src/Domain/AI/Entities/Conversations/Messages/DelegationResults.php	autonomy
 src/Domain/AI/Entities/Conversations/Messages/Delegation/**	autonomy
 src/Domain/AI/Entities/Conversations/Purposes/BackgroundMechanicalOperation*	autonomy

@@ -439,6 +439,13 @@ class AgentEvalRunnerService extends Service
             $runSettings->maxStepsPerTurn = $maxStepsPerTurn;
             $conversation->runSettings = $runSettings;
         }
+        // the case's optimisation goals: the conversation runs under them as if an account with the right had set them
+        $optimisationGoals = $agentEvalCase->getOptimisationGoals();
+        if (!$optimisationGoals->isEmpty()) {
+            $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : RunSettings::newInstance();
+            $runSettings->optimisationGoals = $optimisationGoals->goals;
+            $conversation->runSettings = $runSettings;
+        }
         if ($reportChannel !== null) {
             $conversation->reportChannel = $reportChannel;
             $conversation->initiatorType = AIConversation::INITIATOR_TYPE_ADMIN_TASK;

@@ -168,6 +168,12 @@ of the model cost on the conversation's own model: the execution after the plan 
 `AgentEvalPerformanceBudget`). The host adds its document tool and its space key, and maps its delegation tiers
 (`AI.delegation.modelTiers`) or drops the share limit.
 
+`templates/image-generation/Agent.ImageGeneration.OptimisationGoals.json`: the same job (12 pictures) under the
+optimisation goal COST and under SPEED, run together; `expect.performance.lowerThanCase` checks the direction — under
+COST a lower `modelCostUsd` and `topTierCostShare`, under SPEED a lower `conversationWallSeconds`. Under a goal the
+picture quality of a call without one follows `AI.optimisationGoals.pictureQuality` (COST `low`: in picture jobs the
+pictures usually cost more than the model).
+
 ## Host steps
 
 - Bind the skill in `config/app/AI/skillPackages.php` (`AISkill::AGENT_IMAGE_GENERATION =>

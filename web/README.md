@@ -67,6 +67,7 @@ const client = createAgentsHttpConversationClient({
 | `getConversationConnections` | `GET /{id}/connections?connectionIds=…` (`AgentConversationConnectionsTrait`, which the application mounts for the `ConnectionStatus` widget and the stored connection lists) |
 | `getSelectableModels` | `GET /selectable-models`, only with `hasSelectableModelsRoute: true` |
 | `changeConversationModel` | `POST /{id}/model` (`AgentConversationModelChangeTrait`), only with `hasModelChangeRoute: true` |
+| `getConversationOptimisationGoals`, `changeConversationOptimisationGoals` | `GET` / `POST /{id}/optimisationGoals` (`AgentConversationOptimisationGoalsTrait`; the change needs the right `setOptimisationGoals`), only with `hasOptimisationGoalsRoute: true`; the hook `useConversationOptimisationGoals` and the unstyled `AgentOptimisationGoalsPicker` (mounted nowhere: the host places and styles it) |
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
 `polling` (the intervals of the live updates, or `false` for a host with its own push transport), `clientContext`

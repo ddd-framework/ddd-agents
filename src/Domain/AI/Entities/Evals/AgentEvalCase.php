@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Evals;
 
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -63,6 +64,9 @@ class AgentEvalCase extends ValueObject
 
     /** @var string The check whether the outside source of the case's gold still holds ({@see AgentEvalDriftCheck}) */
     public const string KEY_DRIFT = 'drift';
+
+    /** The case key of the conversation's optimisation goals ({@see getOptimisationGoals()}). */
+    public const string KEY_OPTIMISATION_GOALS = 'optimisationGoals';
 
     /** @var string The key that names the further mounts a case with its own workspace keeps writable (mount name or space key, `*` wildcards) */
     public const string KEY_WRITABLE_MOUNTS = 'writableMounts';
@@ -200,6 +204,15 @@ class AgentEvalCase extends ValueObject
     public function getMaxStepsPerTurn(): ?int
     {
         return isset($this->caseFields['maxStepsPerTurn']) ? (int)$this->caseFields['maxStepsPerTurn'] : null;
+    }
+
+    /**
+     * `optimisationGoals`: the goals the case's conversation runs under (`COST`, `QUALITY`, `SPEED`, in the order of
+     * priority, {@see AgentOptimisationGoals}); empty without the key = the host's default.
+     */
+    public function getOptimisationGoals(): AgentOptimisationGoals
+    {
+        return AgentOptimisationGoals::fromList($this->caseFields[static::KEY_OPTIMISATION_GOALS] ?? []);
     }
 
     /** `timeoutSeconds`: how long the case may run as a child process; null = the caller's default. */

@@ -31,6 +31,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolRetriedOnceInToolRun;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
 use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -167,7 +168,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $requestDto->prompt,
             $requestDto->count,
             $requestDto->size,
-            $requestDto->quality,
+            $this->findQualityOfCall($requestDto->quality, $callProvenance),
             (bool)($requestDto->transparentBackground ?? false),
             $requestDto->outputFormat,
             $requestDto->model
@@ -376,7 +377,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $requestDto->instructions,
             $requestDto->count,
             $requestDto->size,
-            $requestDto->quality,
+            $this->findQualityOfCall($requestDto->quality, $callProvenance),
             (bool)($requestDto->transparentBackground ?? false),
             $requestDto->outputFormat,
             $requestDto->model
@@ -565,6 +566,24 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $size = '1024x1024';
         }
         return $aiImageGenerationService->estimateCosts($aiImageModelOffer, $aiImageGenerationRequest, $size, $quality ?? $capabilities->defaultQuality)?->amount;
+    }
+
+    /**
+     * The quality of a generate or edit call: the one it names, else the one the conversation's optimisation goals pick
+     * (`AI.optimisationGoals.pictureQuality`), else null (the model's default). A failed read keeps null.
+     */
+    protected function findQualityOfCall(?string $requestedQuality, AgentToolCallProvenance $callProvenance): ?string
+    {
+        if ($requestedQuality !== null && trim($requestedQuality) !== '') {
+            return $requestedQuality;
+        }
+        try {
+            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
+            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
+            return $agentOptimisationGoalsService->findPictureQualityOfConversation($callProvenance->conversation);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

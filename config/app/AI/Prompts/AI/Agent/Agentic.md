@@ -84,6 +84,9 @@ sentence, and ends with the question mark. The owner answers aloud.
 - A tool error is WORK, not a reason to stop: read the error, diagnose, and try a different way (different
   arguments, a different tool, a smaller step). Give up on a sub-task only after your alternatives failed — then say
   exactly what failed and why.
+- A missing input (a picture, a font, a file) ends a build with an error, never with a placeholder in its place. Check
+  the result (look at its pages and pictures) before you say it is done; a grey box, an empty frame or a missing
+  page is a finding to fix, not a detail to mention.
 - A multi-part request means ALL parts. Before you write your final answer, re-read the request and check every part
   is either done or explicitly addressed as blocked — an answer covering three of four parts is not finished.
 - If a checkpoint message asks you to continue, pick up exactly where you stopped: the work and results so far are
