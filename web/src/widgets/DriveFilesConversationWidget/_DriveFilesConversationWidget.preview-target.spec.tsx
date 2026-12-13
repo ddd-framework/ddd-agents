@@ -86,7 +86,10 @@ describe("DriveFilesConversationWidget — the tile, name and facts preview the 
     expect(previews).toHaveLength(2);
     const preview = previews[0];
     expect(preview.tagName).toBe("BUTTON");
-    expect(preview.getAttribute("aria-label")).toBe("Preview report.pdf");
+    // named by the visible name after a hidden verb, described by the visible facts; nothing hidden by an aria-label
+    expect(preview.hasAttribute("aria-label")).toBe(false);
+    expect(screen.getByRole("button", { name: "Preview report.pdf" })).toBe(preview);
+    expect(preview).toHaveAccessibleDescription(/^PDF · 2/);
     expect(within(preview).getByText("report.pdf")).toBeTruthy();
     // no interactive element inside the preview button
     expect(preview.querySelector("button, a, input, [tabindex]")).toBeNull();
@@ -94,6 +97,22 @@ describe("DriveFilesConversationWidget — the tile, name and facts preview the 
     expect(preview.contains(within(card).getByTestId("drive-files-widget-download"))).toBe(false);
     expect(preview.contains(within(card).getByTestId("drive-files-widget-open-canvas"))).toBe(false);
     expect(preview.contains(within(card).getByTestId("drive-files-widget-show-in-drive"))).toBe(false);
+  });
+
+  it("keeps one tab stop per row for the preview: the open button leaves the tab order, download stays in it", async () => {
+    registerDriveFileCardsSource(buildSource());
+    registerExampleOpener();
+    const openCanvas = vi.fn();
+    renderWithCanvas(openCanvas);
+    await waitFor(() => expect(screen.getAllByTestId("drive-files-widget-card")).toHaveLength(3));
+    const card = screen.getAllByTestId("drive-files-widget-card")[0];
+    expect(within(card).getByTestId("drive-files-widget-preview").tabIndex).toBe(0);
+    expect(within(card).getByTestId("drive-files-widget-open-canvas").tabIndex).toBe(-1);
+    expect(within(card).getByTestId("drive-files-widget-download").tabIndex).toBe(0);
+    expect(within(card).getByTestId("drive-files-widget-show-in-drive").tabIndex).toBe(0);
+    // still clickable
+    fireEvent.click(within(card).getByTestId("drive-files-widget-open-canvas"));
+    expect(openCanvas).toHaveBeenCalledTimes(1);
   });
 
   it.each([

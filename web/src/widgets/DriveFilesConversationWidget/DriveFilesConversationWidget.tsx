@@ -269,14 +269,21 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
           {escapePlainTextForText(card.state)}
         </StatusChip>
       ) : null}
-      {failure !== null ? (
-        <span role="alert" className={styles.failure}>
-          {failure}
-        </span>
-      ) : null}
     </span>
   );
 
+  // the failure is a live region: under the text, outside the preview button
+  const note =
+    failure !== null ? (
+      <Text role="caption" translate={false}>
+        <span role="alert" className={styles.failure}>
+          {failure}
+        </span>
+      </Text>
+    ) : null;
+
+  // The open button (eye or new tab) exists exactly when the row has a preview button: it stays clickable but leaves
+  // the tab order, so a keyboard reaches the preview once per row, then download and "show in the drive".
   const actions = (
     <span className={styles.actions}>
       {canvasTarget !== null ? (
@@ -287,6 +294,7 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             icon="visibility"
             ariaLabel={translateText("Open %name%", { name })}
             onClick={preview ?? undefined}
+            tabIndex={-1}
             testId={`${TEST_ID}-open-canvas`}
           />
         </Tooltip>
@@ -298,6 +306,7 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             icon="visibility"
             ariaLabel={translateText("Open %name%", { name })}
             onClick={preview ?? undefined}
+            tabIndex={-1}
             testId={`${TEST_ID}-open-viewer`}
           />
         </Tooltip>
@@ -310,6 +319,7 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             ariaLabel={translateText("Open %name%", { name: openName })}
             disabled={busy}
             onClick={preview ?? undefined}
+            tabIndex={-1}
             testId={`${TEST_ID}-open`}
           />
         </Tooltip>
@@ -348,10 +358,11 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
         leading={<DriveFileTile card={card} />}
         title={escapePlainTextForText(name)}
         meta={meta}
+        note={note}
         trailing={actions}
         primaryAction={
           preview !== null
-            ? { onActivate: preview, ariaLabel: translateText("Preview %name%", { name }), testId: `${TEST_ID}-preview` }
+            ? { onActivate: preview, actionLabel: translateText("Preview"), testId: `${TEST_ID}-preview` }
             : undefined
         }
       />

@@ -19029,20 +19029,11 @@
       "defaultText": "Preview",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-file-view"
       ],
       "usedIn": [
-        "src/admin/conversations/SandboxPanel.tsx"
-      ]
-    },
-    {
-      "key": "Preview %name%",
-      "defaultText": "Preview %name%",
-      "placeholders": [
-        "name"
-      ],
-      "contexts": [],
-      "usedIn": [
+        "src/admin/conversations/SandboxPanel.tsx",
         "src/widgets/AttachedFilesConversationWidget/AttachedFilesStrip.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ]

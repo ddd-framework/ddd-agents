@@ -163,11 +163,13 @@ const DefaultButton = (props: AgentsButtonProps) => {
     className,
     testId,
     ariaLabel,
+    tabIndex,
   } = props;
   const label = useTranslatedText(children, translate, replacements);
   return (
     <button
       type={htmlType}
+      tabIndex={tabIndex}
       aria-label={ariaLabel}
       aria-pressed={pressed}
       aria-busy={isLoading || undefined}

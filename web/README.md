@@ -384,8 +384,11 @@ or a same-origin URL, through `onNavigate`. A cloud drive host uses the source o
 A row's thumbnail (or type tile), name and facts line are ONE button, "Preview <name>" (Enter and Space, test id
 `drive-files-widget-preview`), that does what the row's open button does: the store's canvas (below), else the file
 viewer for a picture, else the new tab. A row that opens nothing has no such button; download and "show in the drive"
-stay their own buttons beside it. Any `WidgetListRow` does the same with `primaryAction` (`{ onActivate, ariaLabel,
-testId }`); the chips of the owner's message (`AttachedFiles` without the design language) use the same button on a
+stay their own buttons beside it. The button's accessible name is a hidden "Preview" plus the visible name, its
+description the facts and state (`aria-labelledby` / `aria-describedby`); a failed open or download is an alert under
+the text, outside the button; the open button stays clickable but leaves the tab order, one keyboard stop per row for
+the preview. Any `WidgetListRow` does the same with `primaryAction` (`{ onActivate, actionLabel, testId }`; an alert
+goes into its `note`, never into the button); the chips of the owner's message (`AttachedFiles` without the design language) use the same button on a
 file with a preview (`attached-files-widget-preview`).
 
 A store can open its files and folders in the canvas beside the chat instead of a new tab. It registers a canvas kind

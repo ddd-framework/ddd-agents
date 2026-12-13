@@ -29,8 +29,8 @@ blocked …) and the actions:
 "Preview <name>", test id `drive-files-widget-preview`) does exactly what the row's open button does — the store's
 canvas when it registered an opener, the file viewer for a picture without one, else the new tab. A row that opens
 nothing (a folder without a canvas, an office file without its PDF twin) has no preview button. Download and "show in
-the drive" stay their own buttons beside it, never inside. Any `WidgetListRow` can do the same with `primaryAction`
-(`{ onActivate, ariaLabel, testId }`).
+the drive" stay their own buttons beside it, never inside. Accessibility: its accessible name is a hidden "Preview" plus the visible name, its description the facts and state (`aria-labelledby` / `aria-describedby`, no `aria-label`); a failed open or download is an alert under the text, outside the button; the open button (eye or new tab) stays clickable but leaves the tab order (`tabIndex={-1}`), so a keyboard has one stop per row for the preview. Any `WidgetListRow` can do the same with
+`primaryAction` (`{ onActivate, actionLabel, testId }`; an alert goes into its `note`, outside the button).
 
 Card URLs are short-lived: the widget asks the source for a URL at every click and reads the block's cards again when
 they had expired (`urlsExpireAt`), so thumbnails renew too.

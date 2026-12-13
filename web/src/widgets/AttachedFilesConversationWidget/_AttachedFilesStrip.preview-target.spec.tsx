@@ -62,9 +62,10 @@ describe("AttachedFilesStrip — a chip's picture and name preview its file", ()
     render(inChat(<AttachedFilesStrip files={FILES} messageId={55} />));
     const preview = within(chipOf("plan.pdf")).getByTestId("attached-files-widget-preview");
     expect(preview.tagName).toBe("BUTTON");
-    expect(preview.getAttribute("aria-label")).toBe("Preview plan.pdf");
+    expect(preview.hasAttribute("aria-label")).toBe(false);
+    expect(screen.getByRole("button", { name: "Preview plan.pdf" })).toBe(preview);
     expect(preview.querySelector("button, a, input, [tabindex]")).toBeNull();
-    expect(within(chipOf("logo.png")).getByTestId("attached-files-widget-preview").getAttribute("aria-label")).toBe("Preview logo.png");
+    expect(screen.getByRole("button", { name: "Preview logo.png" })).toBe(within(chipOf("logo.png")).getByTestId("attached-files-widget-preview"));
     expect(within(chipOf("prices.xlsx")).queryByTestId("attached-files-widget-preview")).toBeNull();
     expect(within(chipOf("Photos")).queryByTestId("attached-files-widget-preview")).toBeNull();
   });

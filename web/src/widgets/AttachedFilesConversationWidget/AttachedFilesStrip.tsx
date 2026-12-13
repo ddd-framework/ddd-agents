@@ -2,7 +2,7 @@ import { Icon, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
 import { useScopedAgentsDesignLanguage } from "../../provider/design-language";
 import { translateText } from "../../provider/environment";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
 import { useFilePictureUrl, useFilePreviewAgentSpaceKey } from "../_shared/file-preview-source";
 import { driveFileCanvasTargetOf } from "../DriveFilesConversationWidget/shared/drive-file-canvas-openers";
@@ -142,6 +142,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
   const { isOn: isDesignLanguage, ref: designLanguageRef } = useScopedAgentsDesignLanguage();
   const defaultOpening = useDefaultAttachedFileOpening(files, messageId);
   const uploadingStateTextOf = useUploadingStateText();
+  const chipNameIdPrefix = useId();
   if (files.length === 0 && uploads.length === 0) return null;
   const openPicture = onOpenPicture ?? defaultOpening.onOpenPicture;
   const openFile = onOpenFile ?? defaultOpening.onOpenFile;
@@ -191,14 +192,17 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
   return (
     <>
       <div ref={designLanguageRef} className={classNames(styles.strip, inComposer && styles.stripInComposer)} data-testid={testId}>
-        {files.map((file) => {
+        {files.map((file, fileIndex) => {
           const preview = inComposer ? null : previewOf(file);
+          const nameId = `${chipNameIdPrefix}-${fileIndex}`;
           const thumbAndName = (
             <>
               <AttachedFileThumb file={file} />
-              <Text role="help" translate={false} ellipsis className={styles.name}>
-                {file.name}
-              </Text>
+              <span id={nameId} className={styles.namePart}>
+                <Text role="help" translate={false} ellipsis className={styles.name}>
+                  {file.name}
+                </Text>
+              </span>
             </>
           );
           return (
@@ -212,7 +216,8 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
               {preview !== null ? (
                 <PrimaryActionButton
                   onActivate={preview}
-                  ariaLabel={translateText("Preview %name%", { name: file.name })}
+                  actionLabel={translateText("Preview")}
+                  nameId={nameId}
                   className={styles.chipPreview}
                   testId={`${testId}-preview`}
                 >

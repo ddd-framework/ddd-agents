@@ -16,10 +16,13 @@
   Download and "show in the drive" stay separate buttons beside it. In `AttachedFiles` without the design language, a
   chip of the owner's message whose file has a preview (a picture, a file that opens) is the same preview button on
   its picture and name (`attached-files-widget-preview`); the design language's tiles were buttons already, composer
-  chips are unchanged. `WidgetListRow` gains the optional `primaryAction` (`{ onActivate, ariaLabel, testId }`) that
-  makes the leading and the text one button beside the trailing actions; the button is the shared
-  `PrimaryActionButton`. Package default, no host switch; nothing to adopt. Visible change: the pointer cursor, the
-  hover tint and the focus ring on that part.
+  chips are unchanged. Accessibility: its accessible name is a hidden "Preview" plus the visible name, its description the facts and state (`aria-labelledby` / `aria-describedby`, no `aria-label`); a failed open or download is an alert under the text, outside the button; the open button (eye or new tab) stays clickable but leaves the tab order (`tabIndex={-1}`), so a keyboard has one stop per row for the preview. `WidgetListRow` gains the optional `primaryAction`
+  (`{ onActivate, actionLabel, testId }`) that makes the leading and the text one button beside the trailing actions,
+  and `note` (a line under the text, outside that button, for an alert); the button is the shared
+  `PrimaryActionButton`. The provider's `Button` gains the optional `tabIndex` (a host's replacement `Button` should
+  pass it on to its element, else the open button keeps its tab stop). Package default, no host switch. Visible
+  change: the pointer cursor, the hover tint and the focus ring on that part; a failure text sits under the row's
+  facts instead of at the end of the facts line.
 - **fix: a picture of a set is called and booked once on the worker path.** The set run starts each item's provider
   call ahead of the item's turn; the turn took that call only when the request fingerprints matched. A set with a
   named `folder` asks for png in the turn (`runImageCallIntoFolder()`), but the call started ahead asked for no type:

@@ -78,6 +78,11 @@ export interface AgentsButtonProps {
   className?: string;
   testId?: string;
   ariaLabel?: string;
+  /**
+   * `-1` takes the button out of the tab order while it stays clickable (a duplicate of a control beside it, e.g. a
+   * file row's open button next to its preview button). A replacement Button passes it on to its element.
+   */
+  tabIndex?: number;
 }
 
 /** Icon names are the package's list (`icon-names.ts`); an app's replacement maps each to its icon set. */

@@ -47,6 +47,11 @@
   min-width: 0;
 }
 
+// Carries the id the preview button's name reads; no box of its own.
+.namePart {
+  display: contents;
+}
+
 .state {
   min-width: 0;
 }

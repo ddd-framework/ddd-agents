@@ -68,3 +68,19 @@
   grid-column: 1;
   grid-template-columns: minmax(0, 1fr);
 }
+
+// The title and the meta keep their own box: the wrapper only carries the id a button's name and description read.
+.labelPart {
+  display: contents;
+}
+
+// The note under the title and meta (an alert), in the text column, outside any button.
+.note {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.noteWithoutLeading {
+  grid-column: 1 / -1;
+}
