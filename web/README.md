@@ -91,7 +91,7 @@ shows the stored goals again; its `changeGoals` rejects then. `AgentOptimisation
 attributes per button) and `isSheetRow` (the buttons become rows of an `AgentSheet`, reached by its arrow keys). Beside
 the model chip a goals chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
 `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640; the space chip's `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`
-is 480, per chip `iconOnlyBelowRowWidth`). Goals a conversation starts under: the `optimisationGoals` of the `startConversation` request; `AgentChat` reads them from its `startOptimisationGoalsSource` (`AgentChatStartOptimisationGoalsSource`) when the first send starts the conversation.
+is 480, per chip `iconOnlyBelowRowWidth`). Goals a conversation starts under: the `optimisationGoals` of the `startConversation` request; `AgentChat` reads them from its `startOptimisationGoalsSource` (`AgentChatStartOptimisationGoalsSource`) when the first send starts the conversation. A start never fails because of goals: for an account without the right to set goals the server ignores them (the conversation runs on the default goals, nothing of the request is stored) and the start's answer names the goals that apply (`optimisationGoals`); only the goals route answers 403.
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
 `polling` (the intervals of the live updates, or `false` for a host with its own push transport), `clientContext`

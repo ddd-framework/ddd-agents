@@ -40,8 +40,10 @@
   child shows one tool-call row more; its verdict is unchanged.
 - **feat: goals at conversation start.** The start route takes `optimisationGoals`
   (`AIConversationStartWithMessagePostRequestDto::$optimisationGoals`): the new conversation is created with them, so
-  its first answer already runs under them. Same check as the goals route (403 without the right `setOptimisationGoals`,
-  400 for a value that is no goal); absent or empty keeps the host's default. The access hook
+  its first answer already runs under them. A start never fails because of goals: for an account without the right
+  `setOptimisationGoals` (the access hook throws) they are ignored, the conversation runs on the host's default and
+  nothing of them is stored; a value that is no goal is dropped. The response names the goals that apply
+  (`AIConversationStartWithMessagePostResponseDto::$optimisationGoals`). The goals route itself keeps its 403. The access hook
   `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` moved into `AgentConversationControllerHooksTrait` (same
   signature; an application's override keeps working), so the start and the goals route share it.
 - **feat(web): goals control primitives that fit a host.** `useConversationOptimisationGoals`: `changeGoals` shows the

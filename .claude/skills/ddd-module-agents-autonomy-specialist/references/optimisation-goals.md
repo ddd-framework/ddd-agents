@@ -33,7 +33,7 @@ under the host's default. The routes are their own trait, `AgentConversationOpti
 |---|---|
 | `GET …/{id}/optimisationGoals` | the goals the conversation runs under, its own, the default, the goals there are, `mayChange` |
 | `POST …/{id}/optimisationGoals` `{"goals": ["SPEED", "COST"]}` | sets them (an empty list: back to the default); 403 without the right, 400 for a value that is no goal |
-| the start route, body `optimisationGoals` (`AIConversationStartWithMessagePostRequestDto::$optimisationGoals`) | the goals a NEW conversation runs under from its first answer: stamped on the run settings it is created with (`AgentConversationStartTrait::buildRunSettingsWithStartOptimisationGoals()`, `AgentOptimisationGoalsService::applyGoalsToRunSettings()`); absent or empty: the default; same 403 / 400; a reopened entry-point conversation keeps its own |
+| the start route, body `optimisationGoals` (`AIConversationStartWithMessagePostRequestDto::$optimisationGoals`) | the goals a NEW conversation runs under from its first answer: stamped on the run settings it is created with (`AgentConversationStartTrait::buildRunSettingsWithStartOptimisationGoals()`, `AgentOptimisationGoalsService::applyGoalsToRunSettings()`); absent or empty: the default; never a failed start: ignored for an account the access hook refuses (nothing stored, the default applies), a value that is no goal dropped; the response's `optimisationGoals` names the goals that apply; a reopened entry-point conversation keeps its own |
 
 The access hook `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` (in `AgentConversationControllerHooksTrait`, so
 the goals route and the start share it) checks the right (`AgentOptimisationGoalsService::mayCurrentAccountSetGoals()`);

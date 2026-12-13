@@ -117,9 +117,10 @@ class AIConversationStartWithMessagePostRequestDto extends RequestDto
     /**
      * @var string[]|null The goals the new conversation runs under from its first model call (`COST`, `QUALITY`,
      * `SPEED`, each once, in the order of priority), as `POST …/{id}/optimisationGoals` sets them later. Absent or
-     * empty: the host's default. Naming them needs what the goals route needs (the right `setOptimisationGoals`, else
-     * HTTP 403); a value that is no goal answers 400. Ignored when the start reopens a conversation of its entry point
-     * (that conversation keeps its own goals).
+     * empty: the host's default. A start never fails because of them: for an account the goals route refuses (the
+     * right `setOptimisationGoals`) they are ignored (the conversation runs on the default, nothing of them is stored),
+     * a value that is no goal is dropped; the response's `optimisationGoals` names the goals that apply. Ignored when
+     * the start reopens a conversation of its entry point (that conversation keeps its own goals).
      */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?array $optimisationGoals = null;

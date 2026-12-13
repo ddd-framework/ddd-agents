@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Presentation\Api\Agents\Conversations;
 
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
-use DDD\Infrastructure\Exceptions\BadRequestException;
-use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostRequestDto;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use ReflectionClass;
 
 /**
  * A start may name the goals the new conversation runs under (`optimisationGoals`): they ride on the run settings the
- * conversation is created with, so the first model call already runs under them; naming them needs what the goals route
- * needs (the right `setOptimisationGoals`, else 403), a value that is no goal is refused, absent or empty keeps the default.
+ * conversation is created with, so the first model call already runs under them. A start never fails because of goals:
+ * without the right `setOptimisationGoals` they are ignored (nothing stored, the default applies), a value that is no
+ * goal is dropped, absent or empty keeps the default; the response names the goals that apply.
  */
 class AgentConversationStartWithGoalsTest extends IntegrationTestCase
 {
@@ -34,18 +34,38 @@ class AgentConversationStartWithGoalsTest extends IntegrationTestCase
         self::assertSame(['COST'], $fixtureController->runSettingsOfStart($this->buildStartRequest(['COST']), null)?->optimisationGoals);
     }
 
-    public function testAnAccountWithoutTheRightIsRefused(): void
+    public function testAnAccountWithoutTheRightStartsOnTheDefaultGoalsAndNothingIsStored(): void
     {
-        $this->expectException(ForbiddenException::class);
-        (new AgentConversationStartWithGoalsFixtureController())->runSettingsOfStart($this->buildStartRequest(['SPEED']), null);
+        $fixtureController = new AgentConversationStartWithGoalsFixtureController();
+        $snapshotRunSettings = RunSettings::newInstance();
+        $snapshotRunSettings->storeRequestSnapshot = true;
+
+        self::assertNull($fixtureController->runSettingsOfStart($this->buildStartRequest(['SPEED']), null), 'no run settings are made for refused goals');
+        $runSettings = $fixtureController->runSettingsOfStart($this->buildStartRequest(['SPEED', 'COST']), $snapshotRunSettings);
+        self::assertSame($snapshotRunSettings, $runSettings);
+        self::assertEmpty($runSettings->optimisationGoals ?? null, 'nothing of the refused goals is stored');
+        self::assertNull($runSettings->optimisationGoalsSetAt ?? null);
+        self::assertTrue($runSettings->storeRequestSnapshot);
+
+        $startedConversation = new AIConversation();
+        self::assertSame(['QUALITY'], $fixtureController->optimisationGoalNamesOfStartedConversation($startedConversation), 'the answer names the default goals');
     }
 
-    public function testAValueThatIsNoGoalIsRefused(): void
+    public function testAValueThatIsNoGoalIsDropped(): void
     {
         $fixtureController = new AgentConversationStartWithGoalsFixtureController();
         $fixtureController->agentOptimisationGoalsService->holdsSetRight = true;
-        $this->expectException(BadRequestException::class);
-        $fixtureController->runSettingsOfStart($this->buildStartRequest(['TURBO']), null);
+        self::assertSame(['COST'], $fixtureController->runSettingsOfStart($this->buildStartRequest(['TURBO', 'COST']), null)?->optimisationGoals);
+        self::assertNull($fixtureController->runSettingsOfStart($this->buildStartRequest(['TURBO']), null));
+    }
+
+    public function testTheAnswerNamesTheGoalsTheConversationStartedUnder(): void
+    {
+        $fixtureController = new AgentConversationStartWithGoalsFixtureController();
+        $fixtureController->agentOptimisationGoalsService->holdsSetRight = true;
+        $startedConversation = new AIConversation();
+        $startedConversation->runSettings = $fixtureController->runSettingsOfStart($this->buildStartRequest(['SPEED', 'COST']), null);
+        self::assertSame(['SPEED', 'COST'], $fixtureController->optimisationGoalNamesOfStartedConversation($startedConversation));
     }
 
     public function testAStartWithoutGoalsKeepsTheDefaultAndNeedsNoRight(): void

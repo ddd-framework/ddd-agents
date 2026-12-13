@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Presentation\Api\Agents\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationOptimisationGoalsTrait;
@@ -26,6 +27,12 @@ class AgentConversationStartWithGoalsFixtureController
     public function runSettingsOfStart(AIConversationStartWithMessagePostRequestDto $requestDto, ?RunSettings $runSettings): ?RunSettings
     {
         return $this->buildRunSettingsWithStartOptimisationGoals($requestDto, $runSettings);
+    }
+
+    /** @return string[] */
+    public function optimisationGoalNamesOfStartedConversation(AIConversation $aiConversation): array
+    {
+        return $this->findOptimisationGoalNamesOfStartedConversation($aiConversation);
     }
 
     protected function findOptimisationGoalsServiceOfStart(): AgentOptimisationGoalsService
