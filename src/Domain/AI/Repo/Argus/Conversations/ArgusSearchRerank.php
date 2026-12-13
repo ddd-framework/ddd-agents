@@ -32,7 +32,8 @@ use DDD\Domain\Base\Entities\ValueObject;
  * change of the scope's speed pick from changing the rerank unmeasured.
  *
  * A language-model Argus op routed via the direct openrouter.ai egress (direct OpenRouter egress, no LiteLLM hop).
- * Mirrors the application's memory-reconcile Argus call. *
+ * Mirrors the application's memory-reconcile Argus call.
+ *
  * @deprecated The search no longer calls it: {@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::rerankTextIndices()}
  *     delegates to ddd-ai's `AIPassageRerankService` (op `ArgusPassageRerank`, same model, prompt and usage scope). Kept
  *     for the raw-verdict probe of `app:ai:search:inspect`; an application's subclass of it no longer changes the search.
