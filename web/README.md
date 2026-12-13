@@ -381,6 +381,13 @@ you may not open it.", test id `drive-files-widget-removed`); none readable show
 download reads the block's cards again, so a deleted file does not stay as a live row. A card's `openLink` is followed only as a path of this app
 or a same-origin URL, through `onNavigate`. A cloud drive host uses the source of `@mgamadeus/ddd-clouddrive/agents`.
 
+A row's thumbnail (or type tile), name and facts line are ONE button, "Preview <name>" (Enter and Space, test id
+`drive-files-widget-preview`), that does what the row's open button does: the store's canvas (below), else the file
+viewer for a picture, else the new tab. A row that opens nothing has no such button; download and "show in the drive"
+stay their own buttons beside it. Any `WidgetListRow` does the same with `primaryAction` (`{ onActivate, ariaLabel,
+testId }`); the chips of the owner's message (`AttachedFiles` without the design language) use the same button on a
+file with a preview (`attached-files-widget-preview`).
+
 A store can open its files and folders in the canvas beside the chat instead of a new tab. It registers a canvas kind
 and an opener for its store name; stores without an opener keep the tab and the download:
 

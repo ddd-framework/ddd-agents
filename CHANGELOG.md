@@ -32,7 +32,17 @@
 
 ### Host / operator
 
-- No setting, no schema change; no public or protected signature removed (`applyPictureTypeOfNamedFolder()` added).
+- No setting, no schema change; no method signature changed or removed (`git diff v2.22.0 -- src`:
+  `applyPictureTypeOfNamedFolder()`, `ToolCallMetric::normalizeMetricKey()` and `ToolCallMetric::getCallCount()`
+  added). One public property type changed: `ToolCallMetric::$callCount` is `?int` (null = one call) instead of `int`;
+  a host that reads it directly reads `ToolCallMetric::getCallCount()` instead, a subclass that redeclares it follows
+  the type.
+- Behaviour change for a host or package that reports tool call metrics: a key without a package prefix (`latencyMs`
+  instead of `myPackage.latencyMs`) and a negative value are now dropped without an error, where 2.22.0 stored them.
+  Check the keys a package reports with `app:agent:inspect <id> --tool-metrics`.
+- Drive file cards and message chips: the picture and name part is now a button (a second tab stop beside the open
+  button); a host test that clicks the row's name or counts its buttons may need the new test ids
+  (`drive-files-widget-preview`, `attached-files-widget-preview`).
 - The ledger of earlier versions holds double bookings for set pictures on the worker path (sets with a `folder`,
   since 2.13.0): two `AI.ImageGeneration` rows per item conversation, about one generation's length apart; the turn
   costs and picture totals of those turns read both.
