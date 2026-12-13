@@ -20,6 +20,7 @@ use DDD\Domain\AI\Entities\ImageGeneration\AIImageInput;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
 use DDD\Domain\AI\Exceptions\AIImageGenerationProviderException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
 use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationService;
@@ -270,6 +271,9 @@ class AgentImageGenerationService extends Service
         $agentImageCallAhead = new AgentImageCallAhead((int)$toolRunConversation->id);
         try {
             $aiImageGenerationRequest = $this->buildRequestOfGenerateImagesArguments($toolArguments);
+            // the quality the tool run's `generateImages` will ask for: without a named one the goals pick it (as the
+            // tool does), else the started call would differ from the tool run's and be paid twice
+            $aiImageGenerationRequest->quality ??= $this->findPictureQualityOfGoals($toolRunConversation);
             $callProvenance = new AgentToolCallProvenance(
                 null,
                 null,
@@ -296,6 +300,22 @@ class AgentImageGenerationService extends Service
         }
         $this->imageCallsStartedAheadByConversationId[(int)$toolRunConversation->id] = $agentImageCallAhead;
         return $agentImageCallAhead;
+    }
+
+    /**
+     * The picture quality the optimisation goals of a conversation pick for a call that names none, as `generateImages`
+     * picks it (`AI.optimisationGoals.pictureQuality`); null without goals or when the read fails
+     */
+    protected function findPictureQualityOfGoals(AIConversation $conversation): ?string
+    {
+        try {
+            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
+            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
+            $pictureQuality = $agentOptimisationGoalsService->findPictureQualityOfConversation($conversation);
+        } catch (Throwable) {
+            return null;
+        }
+        return $pictureQuality !== null && trim($pictureQuality) !== '' ? strtolower(trim($pictureQuality)) : null;
     }
 
     /**
