@@ -34,9 +34,18 @@ export interface UseConversationHistoryOptions {
 }
 
 export interface UseConversationHistoryResult {
-  /** The pages read so far, newest first (the first page, then every page `loadOlder()` appended); empty before the first answer. */
+  /**
+   * The pages read so far of the CURRENT filter, newest first (the first page, then every page `loadOlder()`
+   * appended); empty before the first answer of the filter — after a change of `agentSpaceKey` or `agentSpaceKind` the
+   * rows of the earlier filter are never shown as the new filter's.
+   */
   conversations: AgentsConversation[];
-  /** All conversations of the filter before the page; null before the first answer and from a server without it. */
+  /**
+   * Whether the first page of the current filter has answered: false before it (and again right after a change of the
+   * filter), so an empty `conversations` with `hasAnswered` true is an empty history, not one still loading.
+   */
+  hasAnswered: boolean;
+  /** All conversations of the filter before the page; null before the first answer of the filter and from a server without it. */
   totalCount: number | null;
   /** The counts of the chips SHARED, PERSONAL and ALL (each the total of its kind); null without them. */
   countsByAgentSpaceKind: ConversationHistoryKindCounts | null;
@@ -54,6 +63,16 @@ export interface UseConversationHistoryResult {
   loadOlder: () => void;
   /** Reads the list (its first page) and its counts again (after a start, a move, a delete). */
   reload: () => void;
+  /**
+   * Changes one listed conversation in place (a rename, a new run state) without a read; nothing when it is not
+   * listed. The fields of `patch` replace the conversation's.
+   */
+  updateConversation: (conversationId: number, patch: Partial<AgentsConversation>) => void;
+  /**
+   * Takes listed conversations out in place (deleted, or moved out of the filter) without a read: the total and the
+   * position of the next older page follow. The chip counts stay until the next `reload()`.
+   */
+  removeConversations: (conversationIds: number[]) => void;
 }
 
 /**
@@ -78,6 +97,10 @@ export const useConversationHistory = (options: UseConversationHistoryOptions = 
     includeEvalRunConversations = false,
   } = options;
   const listConversationsPage = client?.listConversationsPage;
+  /** The filter the rows belong to: rows of another filter are not shown. */
+  const filterKey = `${agentSpaceKey}|${agentSpaceKind ?? ""}|${includeUnsummarized}|${includeEvalRunConversations}|${top}`;
+  /** The filter whose first page answered last; null before any answer. */
+  const [answeredFilterKey, setAnsweredFilterKey] = useState<string | null>(null);
   const [conversations, setConversations] = useState<AgentsConversation[]>([]);
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [countsByAgentSpaceKind, setCountsByAgentSpaceKind] = useState<ConversationHistoryKindCounts | null>(null);
@@ -92,12 +115,21 @@ export const useConversationHistory = (options: UseConversationHistoryOptions = 
   const [lastPageWasFull, setLastPageWasFull] = useState(false);
   /** Bumped by every first-page read: an older page of an earlier filter is dropped. */
   const listGenerationRef = useRef(0);
+  const answeredFilterKeyRef = useRef<string | null>(null);
+  answeredFilterKeyRef.current = answeredFilterKey;
   const isLoadingOlderRef = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a reload reads again
   useEffect(() => {
     if (!listConversationsPage) return undefined;
     let isCurrent = true;
+    if (answeredFilterKeyRef.current !== filterKey) {
+      // another filter: its rows start empty (a reload of the same filter keeps them until the answer)
+      setConversations([]);
+      setTotalCount(null);
+      setReadRowCount(0);
+      setLastPageWasFull(false);
+    }
     listGenerationRef.current += 1;
     isLoadingOlderRef.current = false;
     setLoadingOlder(false);
@@ -125,6 +157,7 @@ export const useConversationHistory = (options: UseConversationHistoryOptions = 
     Promise.all([pageRead, countsRead])
       .then(([page, countsPage]) => {
         if (!isCurrent) return;
+        setAnsweredFilterKey(filterKey);
         setConversations(page.conversations);
         setTotalCount(page.totalCount);
         setCountsByAgentSpaceKind(countsPage.countsByAgentSpaceKind);
@@ -154,7 +187,8 @@ export const useConversationHistory = (options: UseConversationHistoryOptions = 
     readCount,
   ]);
 
-  const hasOlder = totalCount !== null ? readRowCount < totalCount : lastPageWasFull;
+  const hasAnswered = answeredFilterKey === filterKey;
+  const hasOlder = !hasAnswered ? false : totalCount !== null ? readRowCount < totalCount : lastPageWasFull;
 
   const loadOlder = useCallback(() => {
     if (!listConversationsPage || isLoadingOlderRef.current || !hasOlder || isLoading) return;
@@ -189,9 +223,28 @@ export const useConversationHistory = (options: UseConversationHistoryOptions = 
   }, [listConversationsPage, agentSpaceKey, agentSpaceKind, includeUnsummarized, includeEvalRunConversations, top, readRowCount, hasOlder, isLoading]);
 
   const reload = useCallback(() => setReadCount((count) => count + 1), []);
+  const updateConversation = useCallback((conversationId: number, patch: Partial<AgentsConversation>) => {
+    setConversations((listedConversations) =>
+      listedConversations.some((listedConversation) => listedConversation.id === conversationId)
+        ? listedConversations.map((listedConversation) => (listedConversation.id === conversationId ? { ...listedConversation, ...patch, id: conversationId } : listedConversation))
+        : listedConversations,
+    );
+  }, []);
+  const removeConversations = useCallback(
+    (conversationIds: number[]) => {
+      const removedIds = new Set(conversationIds);
+      const removedCount = conversations.filter((listedConversation) => removedIds.has(listedConversation.id)).length;
+      if (removedCount === 0) return;
+      setConversations((listedConversations) => listedConversations.filter((listedConversation) => !removedIds.has(listedConversation.id)));
+      setTotalCount((count) => (count === null ? null : Math.max(0, count - removedCount)));
+      setReadRowCount((count) => Math.max(0, count - removedCount));
+    },
+    [conversations],
+  );
   return {
-    conversations,
-    totalCount,
+    conversations: hasAnswered ? conversations : [],
+    hasAnswered,
+    totalCount: hasAnswered ? totalCount : null,
     countsByAgentSpaceKind,
     countsByAgentSpace,
     isAvailable: listConversationsPage !== undefined,
@@ -201,5 +254,7 @@ export const useConversationHistory = (options: UseConversationHistoryOptions = 
     isLoadingOlder,
     loadOlder,
     reload,
+    updateConversation,
+    removeConversations,
   };
 };

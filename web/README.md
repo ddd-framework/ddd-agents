@@ -1042,8 +1042,8 @@ chip only while `isAvailable`; groups ("Shared", "Personal") come as `groupLabel
 
 The history list with kind chips ("All spaces", the shared space, "Personal space", each with its count) reads through
 `useConversationHistory({ agentSpaceKind })` (`UseConversationHistoryOptions`, `UseConversationHistoryResult`:
-`conversations`, `totalCount`, `countsByAgentSpaceKind`, `countsByAgentSpace`, `hasOlder`, `isLoadingOlder`,
-`loadOlder`, `reload`): one `listConversationsPage(agentSpaceKey, options)` per read (`ConversationListQueryOptions` with `agentSpaceKind` —
+`conversations`, `hasAnswered`, `totalCount`, `countsByAgentSpaceKind`, `countsByAgentSpace`, `hasOlder`, `isLoadingOlder`,
+`loadOlder`, `reload`, `updateConversation`, `removeConversations`): one `listConversationsPage(agentSpaceKey, options)` per read (`ConversationListQueryOptions` with `agentSpaceKind` —
 `ConversationHistoryKind` `ALL` / `SHARED` / `PERSONAL` —, `includeDelegatedConversations`, `includeCountsByAgentSpace`,
 `includeCountsByAgentSpaceKind`; answer `ConversationsListPage` with `ConversationHistoryKindCounts` and
 `ConversationAgentSpaceCount`; wire `WireAgentSpaceConversationCount`, `WireAgentSpaceKindConversationCounts`, mapped by
@@ -1052,7 +1052,11 @@ conversations under the same filter as the list, so a chip's count is the `total
 includes the old conversations without a space; without anchored spaces on the server a kind finds nothing (filter by
 the space key instead). A host without anchored spaces passes `agentSpaceKey` (the space id; 0 = every space) and
 `includeCountsByAgentSpaceKind: false`. "Show older" is `loadOlder()`: the next page of `top` (default 50) appended,
-`hasOlder` while the filter's `totalCount` has more rows. `includeCountsByAgentSpace` answers the counts per space of
+`hasOlder` while the filter's `totalCount` has more rows. The rows belong to the filter that read them: after a
+change of `agentSpaceKey` or `agentSpaceKind` `conversations` is empty and `hasAnswered` false until the new filter's
+first page answers (an empty list with `hasAnswered` true is an empty history). `updateConversation(id, patch)` changes
+a listed row in place (a rename, a run state), `removeConversations(ids)` takes rows out (deleted, moved out of the
+filter) with the total and the next page's position following; the chip counts refresh with `reload()`. `includeCountsByAgentSpace` answers the counts per space of
 the whole history: the server counts them under the request's filters, so with a space filter the hook reads them in a
 second request without it. The search over all conversations takes the same filter (`searchConversations(text, {
 agentSpaceKind })`; the hook `useConversationsSearch(enabled, { agentSpaceKey, agentSpaceKind })`,
