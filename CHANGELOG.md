@@ -19,6 +19,19 @@
   or a fact, never add costs up or multiply a price, say there is no figure instead of estimating. The picture prices
   stay for choosing a quality.
 
+### Host / operator
+
+- No public or protected signature changed (`git diff v2.20.0 -- src`: additions only); no setting, no schema change.
+- The cost brake is unchanged: it reads `AIConversationTurnMessages::getCostInUSD()`, which counted the spend of
+  `delegate` runs before. What changes is `AIConversationTurnMessages::getCostInUSDOfToolNames()`: a host that reads it
+  (no package code does now) gets the cost of `delegate` tool runs of the named tools on top, so its figure for a turn
+  with such runs is higher than under 2.20.0.
+- The picture tools' results gain a last line ("Pictures of this turn so far: …"); a host that parses these results
+  reads the line before it as the end. `buildTurnPictureCostLine()` and `TURN_PICTURE_COST_LINE` stay; no result
+  carries them.
+- Pictures made by a model sub-agent (a `delegate` agent task that calls `generateImages` itself) are not in the
+  parent's totals; its own results name the totals of its own turn.
+
 ## 2.20.0
 
 - **fix: under COST the picture tools keep the goal's quality.** The skill `Agent.ImageGeneration` and the

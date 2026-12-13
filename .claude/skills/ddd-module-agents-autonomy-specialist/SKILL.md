@@ -180,7 +180,7 @@ eligible. A support override (`activateSupportOverride()` and its siblings) is p
 | Task or symptom | Reference |
 |---|---|
 | Let the agent or a tool start sub-agents; a sub-agent's result never arrives; "queued" sub-agents | [delegation-and-sub-agents.md](references/delegation-and-sub-agents.md) |
-| Let a conversation run for cost, quality or speed; the host's default goals; who may set them; the goals control; the picture quality or contact sheet a goal picks; compare two eval runs | [optimisation-goals.md](references/optimisation-goals.md) |
+| Let a conversation run for cost, quality or speed; the host's default goals; who may set them; the goals control; the picture quality or contact sheet a goal picks; under cost the model adds prices up or estimates a cost itself (`AgentOptimisationGoalsService::COST_FIGURES_RULE`); compare two eval runs | [optimisation-goals.md](references/optimisation-goals.md) |
 | Run background operations of the host after a tool | [delegation-and-sub-agents.md](references/delegation-and-sub-agents.md) |
 | Let long work of a module run past the turn: write an `AgentBackgroundJobProviderInterface`, detach after the window, start a job; a job stays RUNNING; its notification never arrives; "Still running in the background as job #N" | [background-jobs.md](references/background-jobs.md) |
 | Let a tool method run as a job (`MCPToolRunsAsBackgroundJob`, `tool.call`); its result row `bgjob-<job>`; a tool does not run as a job; a dead tool worker, redelivery, PHP fatal | [background-jobs.md](references/background-jobs.md) (Tool calls as jobs), tools skill time-limits-and-parallel-calls.md |
