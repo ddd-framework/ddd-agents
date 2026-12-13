@@ -27,7 +27,7 @@ of the conversation's agent space, kept through the `AgentFileSink` port; an ori
 | `enhanceImage` | a larger, cleaner copy of one `image` (`longEdgePixels`, default 2048) | quality `high`; a REDRAW where the model has no upscaler |
 | `removeBackground` | the subject of one `image` on a transparent background (new PNG; `subject` picks one of several) | quality `high`; a REDRAW on a generative model, exact with a segmentation adapter |
 | `generateImageSet` | a set of 2–36 different pictures in one call: `sharedDescription` once, `items` (`AgentImageSetItem`: `label`, `prompt`); each item becomes one `generateImages` tool run of one delegate wave (tool-run cap `maxConcurrentToolRuns`, one line per end and one summary, ONE gallery); a failed run is tried once more; the items run in ONE worker message (`AgentToolRunSetsService`); a sub-agent may call it (gallery in the owner's chat, the sub-agent gets the set's end) | the items' runs as `generateImages` |
-| `listImageModels` | the offered models with what each can do, sizes, qualities, the estimated price of EVERY quality (one 1024 × 1024 image; a closing line: `medium` unless print quality, several pictures through `delegate`); the only source of model names | READ, parallel-safe |
+| `listImageModels` | the offered models with what each can do, sizes, qualities, the estimated price of EVERY quality (one 1024 × 1024 image; a closing line: leave `quality` out unless the owner asks for one, several pictures through `delegate`); the only source of model names | READ, parallel-safe |
 
 The four writing tools: `MCPToolEffect::WRITE` with `identicalRepeatDoesNewWork` (each call costs and makes new
 files), `MCPToolExecutionTimeout` of `AgentImageGenerationMCPPackage::TOOL_TIMEOUT_SECONDS` (200 s: one provider call
@@ -42,8 +42,20 @@ Several pictures: one call takes about 30 s (a field case before parallel calls:
 calls took 14 minutes). A list of different pictures goes through `generateImageSet` (the skill `Agent.ImageGeneration`
 sends picture lists there), which builds the wave itself; otherwise ONE `delegate` call whose `parallelTasks` holds
 one tool-run item per picture (`toolName` + `toolArguments`, no model; up to `AI.concurrency.maxConcurrentToolRuns` (12) side by side, a pool apart from the model sub-agents), the shared look in the
-same words in every prompt; variants of ONE picture stay one call with `count`. Quality `medium` unless the owner asks
-for print quality.
+same words in every prompt; variants of ONE picture stay one call with `count`. `quality` is left out (its default follows the
+conversation's goals, `medium` without goals) unless the owner asks for one.
+
+**The cost fence on quality.** The skill's text alone did not hold: under COST some models still named `medium`. When
+the conversation's MOST important goal is `COST`, `generateImages`, `editImage` and `generateImageSet` lower a named
+quality above the goals' pick (`AI.optimisationGoals.pictureQuality`) to that pick
+(`AgentImageGenerationMCPPackage::findPictureQualityLoweredByCostGoal()`, ranks
+`AgentImageGenerationMCPPackage::PICTURE_QUALITY_RANKS`; a quality not ranked stays), unless the text of the row that
+opened the owner's turn (their message or form submit; a sub-agent's task) asks for a quality. That check is the hook
+`AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()` — by default a word check
+(`AgentImageGenerationMCPPackage::OWNER_PICTURE_QUALITY_TERMS_PATTERN`: quality, print, poster, big screen,
+resolution, 4k, …, English and German); a host overrides it for its languages. The result carries one line
+(`AgentImageGenerationMCPPackage::QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set lowers once for every picture and prices
+the lowered quality against the budget.
 
 **The turn goes on while a set runs.** A root's step that starts a set of model-less tool runs does not park
 (`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`,

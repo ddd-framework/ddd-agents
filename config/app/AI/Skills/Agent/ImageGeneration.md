@@ -60,8 +60,10 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
   call side by side reserves its price from the reply's budget before it runs: a call the rest of the budget does not
   cover is refused and spends nothing.
 - **Price per quality** (`listImageModels` names each model's price for every quality, for one 1024 × 1024 picture;
-  larger sizes cost more by area): `medium` unless the owner asks for print quality or a big screen (`high` costs about
-  twice as much); `low` for drafts. Never guess a price: take it from `listImageModels` or the tool's result, which
+  larger sizes cost more by area): leave `quality` OUT — its default follows the conversation's optimisation goals
+  (`medium` without goals). Name one only when the owner asks for a quality (print, a big screen: `high`, about twice
+  as much; a draft: `low`) or the goals fact says so. Under a cost goal a named quality above the goal's is lowered
+  unless the owner's message asks for it. Never guess a price: take it from `listImageModels` or the tool's result, which
   names the real cost of each call. The last picture result of a turn (a picture call's result, a set's summary) names
   the turn's picture total so far: report that sum, never your own addition.
 

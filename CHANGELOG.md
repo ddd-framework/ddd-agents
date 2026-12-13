@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **fix: under COST the picture tools keep the goal's quality.** The skill `Agent.ImageGeneration` and the
+  `listImageModels` closing line said "`medium` unless the owner asks for print quality", so some models passed
+  `quality: "medium"` under COST and overrode the goal's `low`. The text now says to leave `quality` out (its default
+  follows the conversation's goals, `medium` without goals) and to name one only when the owner asks for a quality or
+  the goals fact says so. A fence holds it: when `COST` is the most important goal, `generateImages`, `editImage` and
+  `generateImageSet` lower a named quality above the goals' pick to that pick
+  (`AgentImageGenerationMCPPackage::findPictureQualityLoweredByCostGoal()`), unless the row that opened the owner's
+  turn (message or form submit) asks for a quality — the overridable hook
+  `AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()`, by default a word check
+  (`OWNER_PICTURE_QUALITY_TERMS_PATTERN`: quality, print, poster, big screen, resolution, 4k, …, English and German).
+  The result says so in one line (`QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set prices and runs every picture at the
+  lowered quality.
+
+### Host / operator
+
+- A host whose owners write in other languages than English or German overrides
+  `AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()`, else an owner's own quality request in that
+  language is lowered under COST.
+
 ## 2.19.0
 
 - **fix: a judged case runs under its `optimisationGoals`.** The case key applied only to the plain (`call`) flavor:
