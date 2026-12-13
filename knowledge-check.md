@@ -1,79 +1,82 @@
-# Knowledge check 2.15.1
+# Knowledge check 2.16.0
 
-Version: 2.15.1
-Since: v2.15.0
+Version: 2.16.0
+Since: v2.15.1
 
 ## Changelog entries
 
-- **fix: the advisor is judged by the model the turn runs on.** A run on a named model (a per-turn pick, `app:agent:chat --model`, the eval suite's `--models`) was judged by the conversation's stored model or the agent default, so the advisor's own model (or a stronger one) was offered Agent.Advisor and consulted itself, at about double the cost and time. The run carries its model (`AgentRun::$modelNameOverride`); the offer (`AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()`) and the tier facts in `delegate`'s description read it. — `ddd-module-agents-autonomy-specialist` › `references/delegation-and-sub-agents.md` › "The advisor" ("Who is offered it": the run's override, else the conversation's model, else the agent default; this pass: the tier facts read the run's model through `AIConversation::putDelegationModelTiersOfRunIntoOfferedToolsInputs()`, in "What the model reads")
-- **fix: whether the model can see is judged by the model the turn runs on.** `AIConversation::findEffectiveModelHasVision()` read only the conversation's stored model and treated a conversation without one as seeing; it now follows the advisor's order: the run's model (`AIConversation::findEffectiveModelHasVisionOfRun()`, `AgentRun::$modelNameOverride`), else the conversation's, else the agent default. The skill offer and the rail check of a delegation read the run's model (`AIConversation::findVisionCapableSkillNamesOfRun()`); an unknown or unresolvable model still counts as seeing. — `ddd-module-agents-skills-and-purposes-specialist` › `references/hierarchy-and-loading.md` (vision paragraph; this pass: which paths still read without the run, and that a blind agent default makes a conversation without its own model blind); CHANGELOG › Host / operator
-- **fix: `consultAdvisor` refuses the strongest model.** A call made by the advisor's model or a stronger one (the model stamped on the calling row) is refused first with `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL` (`AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()`): nothing is called and it does not count against the turn's cap. — `ddd-module-agents-autonomy-specialist` › `references/delegation-and-sub-agents.md` › "The advisor" ("The call checks the caller"; this pass: the stamp is `AIConversationMessage::$aiModelName` of the tool-call row, a direct call falls back to the conversation's model, and the refusal comes after the advisor-model check, not before everything)
-- **fix(web): the goals chip keeps the chosen goals through a start.** `useStartOptimisationGoals` no longer clears the choice when the start reads it: `chosenGoals` stays shown while the start runs and resets when the start's conversation id arrives; a failed start gives the choice back (`AgentChatStartOptimisationGoalsSource.reportStartFailed`, called by the chat), so the next send does not run on the default unseen. — web/README.md › "Goals before the conversation exists"; `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (this pass: the web list had "reset when the shown conversation changes" only; now keeps-through-start, `reportStartFailed`, `resetGoals()` on null → null)
-- **fix(web): a started conversation shows its goals at once.** `useConversationOptimisationGoals` is seeded from the start's answer instead of showing nothing until `GET …/optimisationGoals` answers: the chat store keeps the answer's goals (`AgentsChatState.startedOptimisationGoals`, `AgentsChatStartedOptimisationGoals`) for a hook inside its provider, and the option `initialGoals` takes them for a chip outside it; `onNewConversation` now also hands over the start's answer (`onNewConversation(conversationId, started)`). A "new conversation" from an empty chat (the id stays null) resets nothing by itself: the host calls `resetGoals()` there. — web/README.md › "Goals before the conversation exists" (this pass: the example keys `initialGoals` by conversation id); `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (this pass: new bullet on seeding, `AgentsChatState.startedOptimisationGoals`, `initialGoals`, `onNewConversation(conversationId, started)`); CHANGELOG › Host / operator
-- **docs: `calledTools` of an eval row.** An item of a picture set appears as `delegate` (`itemOf: generateImageSet`) plus `generateImages`; they are not single pictures. — `ddd-module-agents-observability-specialist` › `references/evaluation-fixtures.md` (the `calledTools` paragraph beside `runCosts`)
+- **fix: `consultAdvisor` no longer fails with an internal error while the workspace is busy.** A check render named in `files` right after a `shell` or `viewWorkspaceImages` of the same step met the sandbox's busy shell (`SHELL_BUSY`, 409) and ended the call as an internal error. `AgentWorkspacePicturesService` now tries a failing workspace read again a few times with a short pause (`WORKSPACE_BUSY_READ_ATTEMPTS`, `WORKSPACE_BUSY_RETRY_PAUSE_MILLISECONDS`); still failing, the call is refused temporarily (`AgentAdvisorMCPPackage::WORKSPACE_BUSY_REFUSAL`: "call consultAdvisor again"), asks nothing and does not count against the turn's cap. A reader's 400 / 404 / 403 is final at once; a reader that keeps failing for another reason is logged once. — `ddd-module-agents-autonomy-specialist` › `references/delegation-and-sub-agents.md` › "The advisor" ("Workspace pictures": the retry, the 400 / 404 / 403 that is final, the temporary refusal, not counted, logged once)
+- **fix(eval): the advisor's cost is its own part.** The consultations are booked on the `consultAdvisor` call (`ToolCall::$executionCosts`), so they sat in the agent's part and `toolCostUsd` beside the pictures and `AgentEvalRunCosts::$advisorCostUsd` stayed 0. The case's costs now read the advisor scope off the tool calls of its conversation tree and move it to the advisor's part (`AgentEvalRunCosts::moveToolCallCostsOfOwnPartsOutOfAgentCost()`), counted once; the total is unchanged. — `ddd-module-agents-autonomy-specialist` › `references/delegation-and-sub-agents.md` › "The advisor" ("Cost": `AgentEvalRunCostsService` reads the advisor scope off the tool calls of the conversation tree, both stored forms)
+- **feat: the goals steer how often the advisor is asked.** The goals' facts carry an advisor line while an advisor model is configured (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`, `AgentOptimisationGoalsService::buildAdvisorUseFactLine()`; the most important goal that names one): under SPEED the final check is the model's own look, a consultation only when unsure; under COST at most one consultation; under QUALITY as before. The skill Agent.Advisor and `FINAL_CHECK_FACT` point to that line instead of "always on a cheap model or under cost". — `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (the advisor line under the goals rule, per goal) and `references/delegation-and-sub-agents.md` › "The advisor" ("How often follows the goals"; this pass: the opening paragraph still said "on a cheap model or under the goal COST", now points to the goals' line); the agent skills Agent.Advisor and Agent.ImageGeneration (`config/app/AI/Skills/Agent/`)
+- **feat: the last picture result of a turn names the turn's picture total.** A picture call's result and a picture set's summary carry "Pictures of this turn so far: $… in all" (`AgentImageGenerationMCPPackage::buildTurnPictureCostLine()`, `AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES`, `AIConversationTurnMessages::getCostInUSDOfToolNames()`): every single picture call and every set's ended runs of the turn, so the model reports a grounded sum. — `ddd-module-agents-autonomy-specialist` › `references/delegation-and-sub-agents.md` (the set summary paragraph: the turn's picture total, the fold over `PICTURE_TOOL_NAMES`, `DelegationRunEndNotification::appendLine()`); the agent skill Agent.ImageGeneration ("Price per quality": report that sum)
+- Nothing to do. A host's own `AgentWorkspacePictureReader` may throw `AgentToolCallRefusedTemporarilyException` for a passing state; any other exception is now tried again before the call is refused. Eval runs written before this version keep the advisor's cost inside the agent's part. The sandbox's workspace reader and `viewWorkspaceImages` checked a file through the shared files shell before ddd-agent-sandbox 3.4.1, so they could meet the same busy shell; this package absorbs it for the advisor with any sandbox version. — CHANGELOG › Host / operator; the port's contract in `AgentWorkspacePictureReader` (`@throws AgentToolCallRefusedTemporarilyException`) and delegation-and-sub-agents.md ("A reader may throw the temporary refusal itself")
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AIConversation::findEffectiveModelHasVisionOfRun()` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md |
-| `AIConversation::findVisionCapableSkillNamesOfRun()` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md |
-| `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
-| `AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
-| `AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
-| `AgentRun::$modelNameOverride` | src/Domain/AI/Entities/Conversations/Agent/AgentRun.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
-| `AgentsChatStartedOptimisationGoals` | web/public-api.json | web/README.md |
+| `AIConversationTurnMessages::getCostInUSDOfToolNames()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationTurnMessages.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentAdvisorMCPPackage::WORKSPACE_BUSY_REFUSAL` | src/Presentation/Mcp/Client/Agents/AgentAdvisorMCPPackage.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentEvalRunCosts::moveToolCallCostsOfOwnPartsOutOfAgentCost()` | src/Domain/AI/Entities/Evals/AgentEvalRunCosts.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentImageGenerationMCPPackage::TURN_PICTURE_COST_LINE` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentImageGenerationMCPPackage::buildTurnPictureCostLine()` | src/Presentation/Mcp/Client/Agents/AgentImageGenerationMCPPackage.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL` | src/Domain/AI/Services/Conversations/Agent/AgentOptimisationGoalsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentOptimisationGoalsService::buildAdvisorUseFactLine()` | src/Domain/AI/Services/Conversations/Agent/AgentOptimisationGoalsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/optimisation-goals.md |
+| `AgentWorkspacePicturesService::WORKSPACE_BUSY_READ_ATTEMPTS` | src/Domain/AI/Services/Drives/AgentWorkspacePicturesService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentWorkspacePicturesService::WORKSPACE_BUSY_REFUSAL` | src/Domain/AI/Services/Drives/AgentWorkspacePicturesService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentWorkspacePicturesService::WORKSPACE_BUSY_RETRY_PAUSE_MILLISECONDS` | src/Domain/AI/Services/Drives/AgentWorkspacePicturesService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `DBAIConversationMessage::TOOL_CALL_EXECUTION_COSTS_JSON_KEY` | src/Domain/AI/Repo/DB/Conversations/Messages/DBAIConversationMessage.php | left out: DB* |
+| `DelegationRunEndNotification::$carriesSetSummary` | src/Domain/AI/Entities/Conversations/Messages/Delegation/DelegationRunEndNotification.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `DelegationRunEndNotification::appendLine()` | src/Domain/AI/Entities/Conversations/Messages/Delegation/DelegationRunEndNotification.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the change, over `git diff v2.15.0..HEAD` (4c1b210e, a2be8648, 2da31864),
-`## Unreleased`, the skills, their references, README.md and web/README.md, against the code of `AIConversation`
-(offer restrictions, vision, tier facts), `AgentRun`, `AIConversationAgentService::runConversationLoop()`,
-`AgentAdvisorConsultationsService`, `AgentAdvisorMCPPackage`, `AIConversationDelegationSpawnService`,
-`AgentSkillPreloadDecisionsService`, `AIConversationDelegationChildSeedService`, and in web/ `AgentChat`,
-`AgentChatController`, `use-start-optimisation-goals.tsx`, `use-conversation-optimisation-goals.tsx` and the chat store.
+Checked by a session that did not build the change, over `git diff v2.15.1..HEAD` (e073e412), `## Unreleased`, the
+skills, their references, README.md and the agent skills `config/app/AI/Skills/Agent/*.md`, against the code of
+`AgentWorkspacePicturesService`, `AgentAdvisorMCPPackage`, `AgentEvalRunCosts`, `AgentEvalRunCostsService`,
+`AgentOptimisationGoalsService`, `AgentDelegationModelTiersService::FINAL_CHECK_FACT`,
+`AgentImageGenerationMCPPackage`, `AIConversationTurnMessages`, `DelegationRunEndNotification` and
+`AIConversationDelegationNotificationsService`.
 
-- **Version:** 2.15.1, a patch: fixes, one new public property, new public methods beside the old ones, one constant,
-  one web type export and docs.
-- **No breaking change** (CHANGELOG › Host / operator): no public or protected signature removed or changed. The old
-  methods delegate to the new `…OfRun()` / `…OnModel()` / `…OfCallingModel()` variants and the package's callers use
-  the new ones, so a subclass override of an old method is bypassed on those paths (named in the changelog). Web:
-  `onNewConversation`'s second argument and `reportStartFailed` are optional; `AgentsChatState` gained a required
-  field (only a host that builds a whole state by hand is touched).
-- **Behaviour change named for hosts:** the vision check falls back to the agent default; a blind default makes a
-  conversation without its own model blind.
-- **Code against docs (checked):** the run's override is assigned at every loop start (null when absent), so no stale
-  override carries over to a later run; the calling model of `consultAdvisor` is the `aiModelName` stamped on the
-  tool-call row of that step (the config model name of the response, `ModelResponse::$modelName`), so a later turn's
-  call carries its own stamp; a stamp the tier catalog does not know is offered (never wrongly refused); without a
-  stamp the conversation's model decides, not the run's override. `ddd-knowledge-check`: 7 new symbols, 7 named.
-- **Standards:** no own token, secret or setting format in the diff.
+- **Version:** 2.16.0, a minor: a new fact line under the goals (behaviour the model reads) and new public members;
+  no breaking change (no public or protected signature removed or changed).
+- **Code against docs (checked):** the busy retry takes 4 tries with 3 pauses of 750 ms, rethrows
+  `BadRequestException` / `NotFoundException` / `ForbiddenException` at once, retries every other failure (a reader's
+  own `AgentToolCallRefusedTemporarilyException` included) and logs only a failure that is not a temporary refusal;
+  `consultAdvisor` turns it into `AgentAdvisorMCPPackage::WORKSPACE_BUSY_REFUSAL` before anything is asked, and the
+  cap counts answered rows only, so it does not count. The eval move only takes the scope `AI.AGENT.CONSULT.ADVISOR`,
+  never lets the agent's part go below 0 and leaves the total unchanged. The advisor line appears only while
+  `AgentAdvisorConsultationsService::findAdvisorModelName()` answers a model; the most important goal that names one
+  wins. The picture total is null in a set's own tool runs (the set's end names it) and is added to the set summary
+  only while the notification still carries the summary (`DelegationRunEndNotification::$carriesSetSummary`, reset
+  when the summary is dropped).
+- **Standards:** no own token, secret, setting or env variable in the diff.
+- **Code note (not fixed, code outside this pass):** in `AgentAdvisorMCPPackage` the new constant was inserted between
+  the doc comment "The line that heads every answer." and `ANSWER_HEAD_LINE`, so that comment now sits orphaned above
+  the doc comment of `WORKSPACE_BUSY_REFUSAL` and `ANSWER_HEAD_LINE` has none. Cosmetic.
 - Skills new or updated, their `description` triggers: no description changed; the entries route through the
-  autonomy skill ("advisor consultAdvisor", "optimisation goals"), the skills-and-purposes skill ("vision") and the
-  observability skill ("eval fixtures"). No new skill.
-- References and READMEs updated: before this pass delegation-and-sub-agents.md, hierarchy-and-loading.md,
-  evaluation-fixtures.md and web/README.md. Fixed in this pass:
-  - delegation-and-sub-agents.md: the tier facts named `AIConversation::putDelegationModelTiersIntoOfferedToolsInputs()`,
-    which the loop no longer calls (now the run variant and its order); "refused before anything else" was wrong (the
-    missing advisor model comes first); the stamp and the direct-call fallback named;
-  - hierarchy-and-loading.md: the structural preloads and the child seed still read
-    `AIConversation::findVisionCapableSkillNames()` without the run; said so, with the blind-default consequence;
-  - optimisation-goals.md: the web bullet said only "reset when the shown conversation changes"; now the 2.15.1
-    behaviour and the seeding;
-  - web/README.md: the example passed `initialGoals` unkeyed, which shows a started conversation's goals (and its
-    `mayChange`) on a switch to another conversation until the read answers; keyed by conversation id now;
-  - CHANGELOG.md: Host / operator part added.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no doc still says the
-  advisor offer, the tier facts or the vision check read the conversation's stored model only (searched skills,
-  references, README.md, web/README.md and the agent skill `Agent/Advisor.md`); no symbol renamed or removed; no other
-  package links these symbols.
+  autonomy skill ("the advisor consultAdvisor, optimisation goals", "ask a stronger model, optimise cost or speed").
+  Its description is at 1,020 characters; not extended. No new skill.
+- References and READMEs updated: with the change delegation-and-sub-agents.md, optimisation-goals.md and the agent
+  skills Agent.Advisor and Agent.ImageGeneration. Fixed in this pass:
+  - delegation-and-sub-agents.md, "The advisor" opening: "the final check of produced work … on a cheap model or
+    under the goal COST" contradicted the new goal line (SPEED: own look; COST: at most one); now "on a model below the
+    advisor; how often follows the goals' advisor line";
+  - CHANGELOG.md, Host / operator: said the sandbox's reader and `viewWorkspaceImages` still use the shared files shell;
+    ddd-agent-sandbox 3.4.1 reads the pictures without it, so the sentence now says "before ddd-agent-sandbox 3.4.1".
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no doc, agent skill,
+  prompt or tool description still tells a cheap model to always consult the advisor (searched for "cheap model",
+  "cost comes first", "under cost" in the skills, references, README.md, `config/app/AI/Skills`, `config/app/AI/Prompts`
+  and `src/`; the `consultAdvisor` tool text and `AISkill::AGENT_ADVISOR` say only "final check", which still holds);
+  no symbol renamed or removed.
 
 ## Trigger questions
 
 | Question | Skill picked |
 |---|---|
-| "An eval run on the strong model keeps calling consultAdvisor; why is the advisor offered to the advisor's own model?" | `ddd-module-agents-autonomy-specialist` ("advisor consultAdvisor" → delegation-and-sub-agents.md › The advisor: the run's model, `AgentRun::$modelNameOverride`) |
-| "What does the agent get when it calls consultAdvisor while already on the strongest model, and does it count?" | `ddd-module-agents-autonomy-specialist` (`STRONGEST_MODEL_REFUSAL`, not counted) |
-| "Since the update our new conversations cannot load the vision skills; the conversation has no model set" | `ddd-module-agents-skills-and-purposes-specialist` ("vision" → hierarchy-and-loading.md: the agent default is blind) |
-| "Our goals chip forgets the picked goals when the first message is sent / shows nothing after the start" | `ddd-module-agents-autonomy-specialist` ("optimisation goals" → optimisation-goals.md web list → web/README.md: `initialGoals` from `onNewConversation`, `reportStartFailed`, `resetGoals()`) |
-| "The eval report lists 24 generateImages calls for a set of 12 pictures; did it draw twice?" | `ddd-module-agents-observability-specialist` ("eval fixtures" → evaluation-fixtures.md: `calledTools` of a picture set) |
+| "consultAdvisor ended with an internal error right after a shell step rendered the check page; what does it do now?" | `ddd-module-agents-autonomy-specialist` ("the advisor consultAdvisor" → delegation-and-sub-agents.md › The advisor, Workspace pictures: retried, then `WORKSPACE_BUSY_REFUSAL`, not counted) |
+| "Our eval report shows advisorCostUsd 0 although the agent consulted the advisor three times" | `ddd-module-agents-autonomy-specialist` (The advisor › Cost: `AgentEvalRunCosts::moveToolCallCostsOfOwnPartsOutOfAgentCost()`; runs before 2.16.0 keep it in the agent's part) |
+| "On the cheap model under the goal SPEED the agent calls consultAdvisor for every page; how do we make it look itself?" | `ddd-module-agents-autonomy-specialist` ("optimisation goals" → optimisation-goals.md: the advisor line, `ADVISOR_USE_FACTS_BY_GOAL`) |
+| "Under COST the agent asks the advisor three times per turn" | `ddd-module-agents-autonomy-specialist` (optimisation-goals.md: COST allows at most one consultation, the final check) |
+| "The agent reported a wrong total for the pictures of this turn" | `ddd-module-agents-autonomy-specialist` (delegation-and-sub-agents.md, set summary: the turn's picture total line, `buildTurnPictureCostLine()`) |

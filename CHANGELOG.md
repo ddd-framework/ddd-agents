@@ -31,8 +31,8 @@
 - Nothing to do. A host's own `AgentWorkspacePictureReader` may throw `AgentToolCallRefusedTemporarilyException` for a
   passing state; any other exception is now tried again before the call is refused. Eval runs written before this
   version keep the advisor's cost inside the agent's part. The sandbox's workspace reader and `viewWorkspaceImages`
-  still check a file through the shared files shell, so they can meet the same busy shell; this package now absorbs it
-  for the advisor.
+  checked a file through the shared files shell before ddd-agent-sandbox 3.4.1, so they could meet the same busy
+  shell; this package absorbs it for the advisor with any sandbox version.
 
 ## 2.15.1
 

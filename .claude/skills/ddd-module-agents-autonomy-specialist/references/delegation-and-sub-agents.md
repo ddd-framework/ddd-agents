@@ -222,7 +222,8 @@ model ONCE: no tools, a system text (`AgentAIPromptNames::APP_AI_AGENT_ADVISOR_C
 `config/app/AI/Prompts/AI/Agent/AdvisorConsultation.md`), one user message of the brief and up to 8 pictures as
 content parts. It is synchronous and its answer comes back whole as the tool's result, where `delegate` runs
 asynchronously and cuts a verdict at 8,000 characters. For a hard decision, the plan or prompts of a large job, and the
-final check of produced work (pages, picture sets) on a cheap model or under the goal COST. The model never switches
+final check of produced work (pages, picture sets) on a model below the advisor; how often follows the goals' advisor
+line (below, "How often follows the goals"). The model never switches
 its own root model; the advisor is how it reaches a stronger one.
 
 - **Classes.** `AgentAdvisorConsultationsService` (limits, model, payer, the call: `consultAdvisor()`,
