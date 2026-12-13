@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.20.0
 
 - **fix: under COST the picture tools keep the goal's quality.** The skill `Agent.ImageGeneration` and the
   `listImageModels` closing line said "`medium` unless the owner asks for print quality", so some models passed
