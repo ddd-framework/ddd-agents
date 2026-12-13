@@ -16,11 +16,15 @@ export { CurrencyConverterConversationWidget } from "../widgets/CurrencyConverte
 export { DriveFilesConversationWidget } from "../widgets/DriveFilesConversationWidget/DriveFilesConversationWidget";
 // The DriveFiles card's seam: the cards a host's store reads (`registerDriveFileCardsSource` sits in the root entry).
 export {
+  DRIVE_FILE_CARDS_READ_TIMED_OUT,
+  DRIVE_FILE_CARDS_READ_TIMEOUT_MS,
   DRIVE_FILE_CARDS_SOURCE_MISSING,
   type DriveFileCardsSource,
   readDriveFileCardsSource,
+  readFileCardsWithinTimeout,
   unregisterDriveFileCardsSource,
 } from "../widgets/DriveFilesConversationWidget/shared/drive-file-cards-source";
+export { DriveFileCardsSourceBinding } from "../widgets/DriveFilesConversationWidget/shared/use-drive-file-cards-source-binding";
 export {
   DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES,
   type DriveFileCanvasOpener,
