@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.18.0
 
 - **feat: under the cost or the speed goal the advisor answers once per turn.** The goals' advisor line alone did not
   steer a cheap model (one run under COST consulted four times, after each fix again). When the conversation's MOST
