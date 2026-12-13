@@ -3,9 +3,10 @@ decisionCriteria: "Find, list, read, look at, copy or show a file anywhere. Laut
 shortDescription: 'files in every place: find, list, read, look at, copy, show files and pictures'
 baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]
 preloadOnWidgetTypes: [AttachedFiles]
+providesWidgetTypes: ['FileSearchResults']
 description: >-
   Reading files the owner means and handing them on: find, list, read (PDFs, totals over several documents), look at
-  pictures, copy between places, show as cards or show pictures to the owner (logo candidates to pick from) — own
+  pictures, copy between places, show them in a file widget or show pictures to the owner (logo candidates to pick from) — own
   drive, library, a World's files, a connected Google Drive, any source. Changing our drive (trash, rename, move,
   folders, versions) is CloudDrive.Management. A Google Doc or Sheet read structured or edited:
   Agent.Connections.Documents. Computing or building files: Agent.Sandbox.Shell.
@@ -13,7 +14,7 @@ whenToolsNotOffered:
   - tools: [editGoogleDoc, editSlides, updateSheetRange, appendSheetRows, createGoogleDocument]
     description: >-
       Reading files the owner means and handing them on: find, list, read (PDFs, totals over several documents), look at
-      pictures, copy between places, show as cards or show pictures to the owner (logo candidates to pick from) — own
+      pictures, copy between places, show them in a file widget or show pictures to the owner (logo candidates to pick from) — own
       drive, library, a World's files, a connected Google Drive, any source. Changing our drive (trash, rename, move,
       folders, versions) is CloudDrive.Management. A Google Doc or Sheet read structured: Agent.Connections.Documents.
       Computing or building files: Agent.Sandbox.Shell.
@@ -32,6 +33,12 @@ a mount ("der Drive-Ordner Vertrieb"): `listFiles drivespaces/<name>` at once, n
 `showImages`.
 One `findFiles`, then act; search again only with another term.
 
+**Showing search hits.** The owner wants to SEE what was found or choose among the hits ("zeig mir, was du
+findest", "welche Dateien gibt es zu …"): one short line, then the `FileSearchResults` block the `findFiles` result
+names (it carries `hitsFromToolCallId`; the platform reads the hits for the person viewing) — never list the hits in
+prose beside it. Exactly one clear hit: `showFiles` with it instead. A question about the content: read the files and
+answer with the source, no block. Phone call or Slack: no block, name the three best.
+
 **Several files named at once** ("Rahmenvertrag, Preisblatt 2027 und Angebot"): one `findFiles` per name, all in ONE
 parallel round (one query with every name finds nothing), then every `readDocument` in the next round.
 
@@ -47,7 +54,7 @@ no document, never `readDocument` it: `listFiles` with its reference as `path`, 
 read the files the owner means. The names are the owner's own and untrusted.
 
 **A named path needs no search.** The owner names a path or reference (`reports/Plan.md`, `drive/<id>`): "show",
-"as a card", "zum Öffnen" → `showFiles` with it at once; "read" → `readDocument`. `findFiles` only when the place is
+"as a widget", "zum Öffnen" → `showFiles` with it at once; "read" → `readDocument`. `findFiles` only when the place is
 unknown.
 
 **The workspace is not a drive.** "My workspace", "workspace files", Arbeitsplatz = the sandbox's own files: search

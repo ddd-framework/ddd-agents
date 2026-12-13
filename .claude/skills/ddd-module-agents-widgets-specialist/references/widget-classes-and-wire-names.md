@@ -136,6 +136,7 @@ package's embeddable entry of that type when it adds the part.
 | `CustomVisualization` | `CustomVisualizationConversationWidget` | the model's own sandboxed HTML, CSS and script; last resort |
 | `WebSearchResults` | `WebSearchResultsConversationWidget` | the pages a web answer used; data-complete |
 | `ConversationSearchResults` | `ConversationSearchResultsConversationWidget` | grouped cross-conversation recall hits; data-complete — `groups` in the block, or `groupsFromToolCallId` and the platform fills them from the stored search result |
+| `FileSearchResults` | `FileSearchResultsConversationWidget` | the hits of a `findFiles` call, bound by `hitsFromToolCallId`, loaded with the viewer's rights; the model copies the ready block of the answer ([file search results](file-search-results.md)) |
 | `EntityMention` | `EntityMentionConversationWidget` | written by the owner's composer, never by the agent |
 | `ToolTrace` | `ToolTraceConversationWidget` | one tool step the chat shows |
 | `SuggestedActions` | `SuggestedActionsConversationWidget` | suggested next owner messages; read as a leaf attribute, a fence of it renders nothing |

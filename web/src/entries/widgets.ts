@@ -44,6 +44,7 @@ export {
   DRIVE_FILES_MAX_FILES,
   DRIVE_FILES_WIDGET_TYPE,
   type DriveFileCard,
+  type DriveFileLocation,
   type DriveFileContent,
   type DriveFileFamily,
   type DriveFilesRequest,

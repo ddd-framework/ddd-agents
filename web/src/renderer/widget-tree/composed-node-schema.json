@@ -3432,6 +3432,7 @@
         "DriveFiles",
         "EntityMention",
         "ExtendConnectionPermission",
+        "FileSearchResults",
         "ImageGallery",
         "MailDraftPreview",
         "MailMessages",

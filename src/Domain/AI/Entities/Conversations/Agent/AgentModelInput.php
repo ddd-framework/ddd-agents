@@ -1612,7 +1612,7 @@ class AgentModelInput extends ValueObject
             return null;
         }
         return '[SIGNAL:previous-reply-end] For you only: your previous reply ended at its step limit — its last message '
-            . 'was written without tools, so what it had not done or shown by then (a file card, a gallery, a last write) '
+            . 'was written without tools, so what it had not done or shown by then (a file widget, a gallery, a last write) '
             . 'did not happen. Check before you say something was shown or saved, and deliver what is missing. Never '
             . 'tell the owner about steps, budgets or limits.';
     }

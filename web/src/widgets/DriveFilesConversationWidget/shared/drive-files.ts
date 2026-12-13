@@ -63,6 +63,17 @@ export interface DriveFileCard {
   openLink?: string | null;
   /** The store's space of the file, for a host href builder. */
   driveSpaceId?: number | null;
+  /**
+   * Where the file should open (a hit of a file search: its page, slide, sheet or line, 1-based). Read by a store's
+   * canvas opener that can open a file at a place (`registerDriveFileCanvasOpener`); absent or null: the start.
+   */
+  openAtLocation?: DriveFileLocation | null;
+}
+
+/** A place in a file: a page, a slide, a sheet or a line (1-based). */
+export interface DriveFileLocation {
+  kind: "page" | "slide" | "sheet" | "line";
+  number: number;
 }
 
 /** A short-lived URL of a card's content. */

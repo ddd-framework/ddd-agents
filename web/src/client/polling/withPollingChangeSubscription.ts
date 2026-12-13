@@ -1,3 +1,4 @@
+import type { ConversationFileSearch } from "../../contract/conversation-file-search";
 import type { AgentsConversationClient } from "../AgentsConversationClient";
 import type { AccountRealtimeRead } from "../../ui/account-realtime";
 import type {
@@ -84,6 +85,8 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
   readonly executeStepConfirmation?: (conversationId: number, stepConfirmationId: number, contentHash: string) => Promise<ConversationStepConfirmation>;
   readonly discardStepConfirmation?: (conversationId: number, stepConfirmationId: number) => Promise<ConversationStepConfirmation>;
   readonly getConversationConnections?: (conversationId: number, connectionIds: readonly number[]) => Promise<ConversationConnectionStatus[]>;
+  readonly getConversationFileSearch?: (conversationId: number, toolCallId: string) => Promise<ConversationFileSearch>;
+  readonly searchConversationFilesAgain?: (conversationId: number, toolCallId: string) => Promise<ConversationFileSearch>;
   readonly getTurnTraces?: (conversationId: number, options?: ConversationTurnTracesOptions) => Promise<ConversationTurnTraces>;
   readonly getMessageContextComposition?: (conversationId: number, messageId: number) => Promise<ConversationContextComposition>;
   readonly getFileChangeDiff?: (fileChangeId: number) => Promise<ConversationFileChangeDiff>;
@@ -113,6 +116,8 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     this.getFileChangeDiff = binding.getFileChangeDiff?.bind(binding);
     this.getStepConfirmation = binding.getStepConfirmation?.bind(binding);
     this.getConversationConnections = binding.getConversationConnections?.bind(binding);
+    this.getConversationFileSearch = binding.getConversationFileSearch?.bind(binding);
+    this.searchConversationFilesAgain = binding.searchConversationFilesAgain?.bind(binding);
     // A step the owner ran or discarded signals the conversation: the poller reads at once instead of waiting.
     const executeStepConfirmation = binding.executeStepConfirmation?.bind(binding);
     if (executeStepConfirmation) {

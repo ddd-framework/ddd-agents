@@ -27,7 +27,7 @@
         {
             "key": "%shown% of %total% files of this reply — the others are in the drive",
             "text": "%shown% of %total% files of this reply — the others are in the drive",
-            "hint": "AI agent chat, headline of the file card the platform adds at the end of a reply for the files the agent saved: it lists %shown% of %total% files, the others are in the drive. %placeholders% stay.",
+            "hint": "AI agent chat, headline of the file widget the platform adds at the end of a reply for the files the agent saved: it lists %shown% of %total% files, the others are in the drive. %placeholders% stay.",
             "origins": [
                 "AgentRunReportTexts"
             ]

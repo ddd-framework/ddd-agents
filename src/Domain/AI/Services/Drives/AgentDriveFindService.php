@@ -10,6 +10,9 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLine;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSearchedPlace;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedPlace;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
@@ -50,6 +53,8 @@ class AgentDriveFindService extends Service
         ?string $continuation
     ): AgentDriveFindAnswer {
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        $searchStartedAt = hrtime(true);
+        $agentDriveFindAnswer->searchedAt = DateTime::fromTimestamp(time());
         $limit = max(1, min(static::MAXIMUM_LIMIT, $agentDriveFindRequest->limit));
         $continuationByMountKey = $continuation !== null && $continuation !== '' ? static::decodeContinuation($continuation) : null;
         $nextContinuationByMountKey = [];
@@ -69,6 +74,12 @@ class AgentDriveFindService extends Service
             $agentDriveFileFinder = $agentDriveStoresService->findFileFinderOfMount($agentDriveMount);
             if ($agentDriveFileFinder === null) {
                 $placesWithoutSearch[] = $agentDriveMount->getPathPrefix() !== '' ? rtrim($agentDriveMount->getPathPrefix(), '/') : $agentDriveMount->title;
+                $agentDriveSkippedPlace = AgentDriveSkippedPlace::of(
+                    $this->namePlace($agentDriveMount),
+                    'Its files can be listed but not searched.',
+                    AgentDriveSkippedPlace::REASON_KIND_NOT_SEARCHABLE
+                );
+                $agentDriveFindAnswer->skippedPlaces->add($agentDriveSkippedPlace);
                 continue;
             }
             $mountRequest = clone $agentDriveFindRequest;
@@ -78,8 +89,18 @@ class AgentDriveFindService extends Service
                 $agentDriveFindResult = $agentDriveFileFinder->findFiles($callProvenance, $agentDriveMount, $mountRequest);
             } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
                 $agentDriveFindAnswer->notes[] = sprintf('%s: %s', $this->describePlace($agentDriveMount), $refused->getMessage());
+                $agentDriveSkippedPlace = AgentDriveSkippedPlace::of($this->namePlace($agentDriveMount), $refused->getMessage(), AgentDriveSkippedPlace::REASON_KIND_REFUSED);
+                $agentDriveFindAnswer->skippedPlaces->add($agentDriveSkippedPlace);
                 continue;
             }
+            $agentDriveSearchedPlace = AgentDriveSearchedPlace::of(
+                $this->namePlace($agentDriveMount),
+                rtrim($agentDriveMount->getPathPrefix(), '/'),
+                $agentDriveMount->storeName
+            );
+            $agentDriveSearchedPlace->belowCutCount = max(0, $agentDriveFindResult->belowCutCount);
+            $agentDriveSearchedPlace->scope = $agentDriveFindResult->scope;
+            $agentDriveFindAnswer->belowCutCount += $agentDriveSearchedPlace->belowCutCount;
             if ($agentDriveFindResult->placeLine !== '' && !$agentDriveMount->isOwnDrive) {
                 $agentDrivePlaceLine = AgentDrivePlaceLine::of(rtrim($agentDriveMount->getPathPrefix(), '/'), $agentDriveFindResult->placeLine);
                 $agentDriveFindAnswer->placeLines->add($agentDrivePlaceLine);
@@ -91,8 +112,10 @@ class AgentDriveFindService extends Service
                     $agentDriveFindAnswer->lines[] = '- ' . $agentDriveFile->buildLlmLine();
                     $agentDriveFindAnswer->hits->add($agentDriveFile);
                     $agentDriveFindAnswer->hitCount++;
+                    $agentDriveSearchedPlace->hitCount++;
                 }
             }
+            $agentDriveFindAnswer->searchedPlaces->add($agentDriveSearchedPlace);
             if ($agentDriveFindResult->unappliedFilters !== []) {
                 // the fact in the result, the advice beside it: inside the screened result it reads as an instruction
                 $agentDriveFindAnswer->notes[] = sprintf('%s does not filter by %s.', $this->describePlace($agentDriveMount), implode(', ', $agentDriveFindResult->unappliedFilters));
@@ -112,6 +135,7 @@ class AgentDriveFindService extends Service
             $agentDriveFindAnswer->notes[] = 'Not searchable here: ' . implode(', ', $placesWithoutSearch) . '.';
             $agentDriveFindAnswer->guidanceLines[] = static::PLACES_WITHOUT_SEARCH_GUIDANCE_LINE;
         }
+        $agentDriveFindAnswer->durationMilliseconds = (int)round((hrtime(true) - $searchStartedAt) / 1_000_000);
         return $agentDriveFindAnswer;
     }
 
@@ -126,6 +150,15 @@ class AgentDriveFindService extends Service
         $searchedMounts = new AgentDriveMounts();
         $searchedMounts->add($inMount);
         return $searchedMounts;
+    }
+
+    /** The place as people read it: `own drive`, else the mount's title (its path when it has none) */
+    protected function namePlace(AgentDriveMount $agentDriveMount): string
+    {
+        if ($agentDriveMount->isOwnDrive) {
+            return 'own drive';
+        }
+        return $agentDriveMount->title !== '' ? $agentDriveMount->title : rtrim($agentDriveMount->getPathPrefix(), '/');
     }
 
     protected function describePlace(AgentDriveMount $agentDriveMount): string
