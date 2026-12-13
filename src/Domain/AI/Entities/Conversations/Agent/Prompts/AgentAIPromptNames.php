@@ -106,7 +106,8 @@ class AgentAIPromptNames
     public const string APP_AI_SCHEDULE_DONE_CRITERIA_JUDGMENT = 'AI.Schedules.DoneCriteriaJudgment';
 
     /** @var string Search-result rerank: scores N short candidates for relevance to a query (the LLM
-     *      precision stage; routed via the FAST_CHEAP scope, a light classification, latency-first). */
+     *      precision stage; routed via the FAST_CHEAP scope, a light classification, latency-first).
+     *      @deprecated The prompt file ships with ddd-ai: {@see \DDD\Domain\AI\Repo\Argus\Texts\Rerank\ArgusPassageRerank::AI_PROMPT_NAME} (same name). */
     public const string APP_AI_SEARCH_RERANK = 'AI.Search.Rerank';
 
     /**

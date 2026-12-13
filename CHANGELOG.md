@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- refactor(search): **`SemanticSearchService::rerankTextIndices()` delegates to ddd-ai's
+  `AIPassageRerankService::rerankPassageIndices()`** (op `ArgusPassageRerank`): same model, effort, provider routing,
+  budget exemption, 40 candidates of 400 characters, verdict cache of 600 s and failure fallback; the signature and the
+  constants stay. Needs mgamadeus/ddd-ai with `AIPassageRerankService` (floor `^4.4`). The prompt `AI.Search.Rerank`
+  now ships with ddd-ai (this package's copy is removed; an application's own copy still overrides it). The cached
+  verdicts live under ddd-ai's key prefix (`findCachedRerankVerdict()`, `storeRerankVerdict()`,
+  `buildRerankVerdictCacheKey()` are deprecated and no longer read). `ArgusSearchRerank` is deprecated (kept for the
+  raw-verdict probe of `app:ai:search:inspect`): an application that subclassed it to change the search's rerank
+  subclasses `AIPassageRerankService` and overrides `createPassageRerank()` instead.
 - feat(images): **the pictures of a set run in ONE worker message, up to `maxConcurrentToolRuns` provider calls at
   once.** Before, each item of `generateImageSet` was its own message on the turn transport: with 4 turn workers 4
   pictures ran at once (35 pictures took 186 s) and the parent's wake queued behind them. Now the resume of an item

@@ -189,7 +189,7 @@ same path replaces the package's whole.
 | `APP_AI_CONVERSATION_COMPACTION` | `Conversation/Compaction.md` | the compaction summarizer |
 | `APP_AI_CONVERSATION_SUMMARY` | `Conversation/Summary.md` | the display summary of a conversation |
 | `APP_AI_CONVERSATION_USER_LANGUAGE_DETECTION` | `Conversation/UserLanguageDetection.md` | `ArgusUserMessageLanguageDetection` |
-| `APP_AI_SEARCH_RERANK` | `Search/Rerank.md` | `ArgusSearchRerank` |
+| `APP_AI_SEARCH_RERANK` | `Search/Rerank.md` (shipped by ddd-ai) | ddd-ai's `ArgusPassageRerank` (the search), `ArgusSearchRerank` (deprecated, the inspect probe) |
 | `APP_AI_SYSTEM_PROMPT_PUBLIC_FACING` | `SystemPrompts/PublicFacing.md` | public-facing generation |
 
 The decision and guard prompts belong to the decisions-and-guards skill.

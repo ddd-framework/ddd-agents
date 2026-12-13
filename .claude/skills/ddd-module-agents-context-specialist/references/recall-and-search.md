@@ -60,7 +60,7 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
    conversations without those two calls adds it itself. The reopen and reuse reads (entry point, purpose, newest open
    customer chat, subject binding) never land in a deleted conversation either.
    After the fusion the eval-run and customer-hidden checks run once more over the candidates (fail-closed for hidden).
-5. Rerank (`ArgusSearchRerank`, a cheap fast model, prompt `AgentAIPromptNames::APP_AI_SEARCH_RERANK`): at most
+5. Rerank (`rerankTextIndices()` delegates to ddd-ai's `AIPassageRerankService::rerankPassageIndices()`, op `ArgusPassageRerank`, a cheap fast model, prompt `AI.Search.Rerank`): at most
    `MAX_RERANK_CANDIDATES` (40) candidates, each cut to `RERANK_CANDIDATE_CHARS` (400) around the query. Across
    conversations the window holds at most `SemanticSearchService::MAX_RERANK_CANDIDATES_PER_CONVERSATION` (4) candidates of one conversation
    (`spreadCandidatesOverConversations()`; the others move behind), so one long chat that repeats the searched word
@@ -68,8 +68,8 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
    empty result — except across conversations, where every candidate holding EVERY word of the query (three characters
    or more) follows the verdict (`withMessagesHoldingEveryQueryWordAppended()`): a search for a word answers up to the
    limit of conversations that hold it. Only a failed or unparseable call falls back to the fused order. The model's
-   verdict is not reproducible call by call: a parseable verdict is cached for `SemanticSearchService::RERANK_VERDICT_CACHE_TTL_SECONDS` (600)
-   under a hash of the query and the candidate texts (key prefix `SemanticSearchService::RERANK_VERDICT_CACHE_KEY_PREFIX`) (`findCachedRerankVerdict()`, `storeRerankVerdict()`, the default
+   verdict is not reproducible call by call: a parseable verdict is cached for `AIPassageRerankService::RERANK_VERDICT_CACHE_TTL_SECONDS` (600)
+   under a hash of the query and the candidate texts (key prefix `AIPassageRerankService::RERANK_VERDICT_CACHE_KEY_PREFIX`, the default
    cache), so the same search repeated answers the same hits.
 6. Trim to the limit (the grouped search: `limit` × `MAX_HITS_PER_CONVERSATION` hits, at most 2 per conversation,
    then at most `limit` groups) and window each excerpt around the first query term (`windowExcerpt()`; `DEFAULT_EXCERPT_CHARS`

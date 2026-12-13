@@ -16,12 +16,12 @@ use DDD\Domain\AI\Entities\Conversations\Recall\AIConversationSearchGroup;
 use DDD\Domain\AI\Entities\Conversations\Recall\SemanticSearchHit;
 use DDD\Domain\AI\Entities\Texts\Embeddings\TextEmbedding;
 use DDD\Domain\AI\Exceptions\Texts\Embeddings\TextEmbeddingNotGeneratedException;
-use DDD\Domain\AI\Repo\Argus\Conversations\ArgusSearchRerank;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBConversationCompactionNodes;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessages;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Domain\AI\Services\Texts\Embeddings\AITextEmbeddingsService;
+use DDD\Domain\AI\Services\Texts\Rerank\AIPassageRerankService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
@@ -213,68 +213,20 @@ class SemanticSearchService extends Service
     }
 
     /**
-     * The generic LLM precision primitive (shared by message search, memory search, both endpoints):
-     * given the query + the candidate TEXTS (index-aligned), return the candidate indices the model judges RELEVANT,
-     * best-first — and ONLY those. The model PRUNES the irrelevant tail (omitted indices are DROPPED, not re-appended),
-     * which is what stops a diffuse query from returning a scatter of loosely-related hits. Routed via FAST_CHEAP.
-     *
-     * Safety: only a genuine CALL FAILURE (unparseable verdict / a thrown call) falls back to the full vector-recall
-     * order, so a broken rerank can never silently empty the box. A PARSEABLE verdict is honoured EXACTLY — including an
-     * empty one ("none of these are relevant" → empty result). Trusting the drop is safe now that the candidates are
-     * LABELLED so the cheap model's order survives serialization (see {@see ArgusSearchRerank} — before that fix it
-     * emitted [2013] for [2,0,1,3], which is exactly why the old code kept a recall floor that re-appended every drop).
+     * The generic LLM precision primitive (shared by message search, memory search, both endpoints): given the query
+     * and the candidate TEXTS (index-aligned, best-first), the candidate indices the model judges RELEVANT, best-first.
+     * Delegates to ddd-ai's {@see AIPassageRerankService::rerankPassageIndices()}: at most 40 candidates of 400
+     * characters are sent, a parseable verdict is honoured exactly (omitted candidates are dropped, an empty verdict is
+     * an empty result), only a failed call falls back to the input order, a verdict is cached for 600 s.
      *
      * @param string[] $texts
      * @return int[]
      */
     public function rerankTextIndices(string $query, array $texts, ?Account $budgetAccount = null): array
     {
-        $texts = array_values($texts);
-        // Flood guard (applies to EVERY caller, message or memory): cap the candidate COUNT (keep the best-first head)
-        // and hard-truncate each candidate so one giant message can't blow up the rerank call. The returned indices
-        // map back to the caller's first MAX_RERANK_CANDIDATES candidates (best-first), which is exactly the window we
-        // want the LLM to tighten.
-        $texts = array_slice($texts, 0, self::MAX_RERANK_CANDIDATES);
-        $texts = array_map(
-            static fn (string $text): string => mb_substr($text, 0, self::RERANK_CANDIDATE_CHARS),
-            $texts
-        );
-        $count = count($texts);
-        if ($count <= 1) {
-            return array_keys($texts);
-        }
-        $cachedVerdict = $this->findCachedRerankVerdict($query, $texts);
-        if ($cachedVerdict !== null) {
-            return $cachedVerdict;
-        }
-        try {
-            $rerank = ArgusSearchRerank::newInstance();
-            $rerank->query = $query;
-            $rerank->candidateTexts = $texts;
-            $rerank->budgetAccount = $budgetAccount;
-            $rerank->argusLoad(useArgusEntityCache: false, useApiACallCache: false);
-            if (!$rerank->reranked) {
-                return range(0, $count - 1); // the call FAILED / was unparseable → vector recall order holds (never empty)
-            }
-            // A parseable verdict IS the precision decision — honour it EXACTLY: the model's relevant picks, best-first,
-            // and NOTHING else. Candidates it omitted are judged irrelevant and are DROPPED (not re-appended) — that is
-            // what prunes the long tail of loosely-related hits a diffuse query otherwise scatters. An empty verdict
-            // ("none relevant") legitimately yields an empty result; only a genuine call failure (above + the catch)
-            // falls back to vector order. Safe because the candidates are LABELLED so the order survives serialization.
-            $order = [];
-            $taken = [];
-            foreach ($rerank->rankedIndices as $candidateIndex) {
-                if ($candidateIndex >= 0 && $candidateIndex < $count && !isset($taken[$candidateIndex])) {
-                    $order[] = $candidateIndex;
-                    $taken[$candidateIndex] = true;
-                }
-            }
-            // only a parseable verdict is kept: a failed call is tried again by the next search
-            $this->storeRerankVerdict($query, $texts, $order);
-            return $order;
-        } catch (Throwable) {
-            return range(0, $count - 1); // graceful: vector recall already holds, the rerank is precision-only
-        }
+        /** @var AIPassageRerankService $aiPassageRerankService */
+        $aiPassageRerankService = DDDService::instance()->getService(AIPassageRerankService::class);
+        return $aiPassageRerankService->rerankPassageIndices($query, $texts, $budgetAccount);
     }
 
     /**
@@ -284,6 +236,7 @@ class SemanticSearchService extends Service
      *
      * @param string[] $texts
      * @return int[]|null
+     * @deprecated {@see rerankTextIndices()} no longer reads it: the verdict cache is AIPassageRerankService's.
      */
     protected function findCachedRerankVerdict(string $query, array $texts): ?array
     {
@@ -312,6 +265,7 @@ class SemanticSearchService extends Service
      *
      * @param string[] $texts
      * @param int[] $verdict
+     * @deprecated {@see rerankTextIndices()} no longer reads it: the verdict cache is AIPassageRerankService's.
      */
     protected function storeRerankVerdict(string $query, array $texts, array $verdict): void
     {
@@ -322,7 +276,10 @@ class SemanticSearchService extends Service
         }
     }
 
-    /** @param string[] $texts */
+    /**
+     * @param string[] $texts
+     * @deprecated {@see rerankTextIndices()} no longer reads it: the verdict cache is AIPassageRerankService's.
+     */
     protected function buildRerankVerdictCacheKey(string $query, array $texts): string
     {
         return self::RERANK_VERDICT_CACHE_KEY_PREFIX . hash('sha256', json_encode([trim($query), array_values($texts)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
