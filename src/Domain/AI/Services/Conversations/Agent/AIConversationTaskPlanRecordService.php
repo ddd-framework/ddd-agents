@@ -44,6 +44,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
+use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 
 /**
  * The evidence behind a task plan's ticks: the purpose's done criteria and the inputs they
@@ -573,12 +574,15 @@ class AIConversationTaskPlanRecordService extends Service
      * {@see ToolCall::$resultAppendix} before the call's row is persisted, only while an active plan has open items — an
      * earlier row is never rewritten (it is part of the cached prefix). Whether work runs whose end wakes the
      * conversation decides the note ({@see TaskPlan::buildNoteAfterTemporarilyRefusedToolCall()}); a failed read of it is
-     * logged and reads as "nothing runs".
+     * logged and reads as "nothing runs". A busy service that named its retry time
+     * ({@see MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK}) gets no note: its answer says to retry the same
+     * call after that time and not to mark the work blocked.
      */
     public function appendPlanNoteToTemporarilyRefusedToolCall(AIConversation $conversation, ToolCall $toolCall): void
     {
         $currentTaskPlan = $conversation->getTaskPlan();
-        if (!$toolCall->isRefusedTemporarily() || $currentTaskPlan === null || !$currentTaskPlan->hasOpenItems()) {
+        if (!$toolCall->isRefusedTemporarily() || $currentTaskPlan === null || !$currentTaskPlan->hasOpenItems()
+            || str_contains((string)($toolCall->result ?? ''), MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK)) {
             return;
         }
         /** @var AgentWakingWorkService $agentWakingWorkService */

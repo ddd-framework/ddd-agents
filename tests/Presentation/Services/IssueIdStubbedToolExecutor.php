@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Presentation\Services;
 
 use DDD\Domain\AI\Entities\MCPPackages\MCPServerProvidedInput;
+use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use Throwable;
 
@@ -22,6 +23,11 @@ class IssueIdStubbedToolExecutor extends MCPToolExecutorService
     public function callBuildToolFailureText(string $toolName, Throwable $throwable, ?MCPServerProvidedInput $serverProvidedInput = null): string
     {
         return $this->buildToolFailureText($toolName, $throwable, $serverProvidedInput);
+    }
+
+    public function callAnswerFailedToolCall(Throwable $throwable, string $toolName): ?MCPToolResponse
+    {
+        return $this->answerFailedToolCall($throwable, $toolName, false, null);
     }
 
     protected function logTransientToolFailure(string $toolName, Throwable $throwable): void

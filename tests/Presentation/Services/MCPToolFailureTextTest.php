@@ -129,6 +129,23 @@ class MCPToolFailureTextTest extends UnitTestCase
         self::assertSame([$busyRefusal->getMessage()], $executor->warnedMessages, 'a warning only');
     }
 
+    public function testABusyServiceIsAnsweredAsATemporaryRefusalSoTheRetryIsNoRepeat(): void
+    {
+        $exceptionDetails = null;
+        $rateRefusal = new ServiceUnavailableException('Too many requests to the drive.', $exceptionDetails, null, 24);
+        $executor = new IssueIdStubbedToolExecutor();
+
+        $response = $executor->callAnswerFailedToolCall(new RuntimeException('editImage failed', 0, $rateRefusal), 'editImage');
+
+        self::assertNotNull($response);
+        self::assertTrue($response->isError);
+        self::assertTrue($response->isTemporaryRefusal(), 'recorded refused for now: the repeat guard does not count it');
+        self::assertStringContainsString('Retry the same call in about 24 s', json_encode($response->jsonSerialize(), JSON_THROW_ON_ERROR));
+
+        $internalFailure = $executor->callAnswerFailedToolCall(new RuntimeException('SQLSTATE broken'), 'editImage');
+        self::assertFalse($internalFailure?->isTemporaryRefusal() ?? true, 'an internal error stays a failure');
+    }
+
     public function testATransientRefusalIsFoundBelowAWrapperAndItsHintIsBounded(): void
     {
         $exceptionDetails = null;

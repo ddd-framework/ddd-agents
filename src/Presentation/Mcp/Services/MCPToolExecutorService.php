@@ -1227,7 +1227,8 @@ class MCPToolExecutorService extends Service
      * failure is "not found" (null), a lost run claim releases the binding and propagates, a missing owner consent is
      * the gate refusal the loop recognizes, a temporary refusal of the tool is its text without the failure prefix, any
      * other throwable releases what the call bound, concludes the consent
-     * by whether the tool may have written, and becomes the failure answer (rethrown under `errors_as_json`).
+     * by whether the tool may have written, and becomes the failure answer (rethrown under `errors_as_json`) — a
+     * temporary refusal when a busy service behind it named its retry ({@see isTransientServiceRefusalOfFailure()}).
      *
      * @return MCPToolResponse|null null for a reflection failure (the tool is then not found)
      * @throws AgentRunClaimLostException
@@ -1262,6 +1263,11 @@ class MCPToolExecutorService extends Service
         // instead of swallowing it — same debug mechanism as the regular endpoints.
         if ($errorsAsJson) {
             throw $throwable;
+        }
+        if ($this->isTransientServiceRefusalOfFailure($throwable)) {
+            // a busy service that names its retry (a drive's 429, a restarting service): the call ran nothing and the
+            // same call may run in a moment — a TEMPORARY refusal, so the repeat guard never counts it
+            return MCPToolResponse::temporaryRefusal($this->buildToolFailureText($toolName, $throwable, $serverProvidedInput));
         }
         return new MCPToolResponse(
             $this->buildToolFailureText($toolName, $throwable, $serverProvidedInput),
@@ -1510,6 +1516,24 @@ class MCPToolExecutorService extends Service
     }
 
     /**
+     * The words of a transient refusal's answer ({@see buildTransientServiceRefusalText()}) that tell it from the other
+     * temporary refusals: it names its own retry time, so no plan note asks to hold the call back
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationTaskPlanRecordService::appendPlanNoteToTemporarilyRefusedToolCall()}).
+     */
+    public const string TRANSIENT_SERVICE_REFUSAL_MARK = 'a service it needs is busy right now';
+
+    /**
+     * Whether a failed call is a transient refusal ({@see findTransientServiceRefusal()}) whose answer is the retry text
+     * ({@see buildTransientServiceRefusalText()}), not a message written for the caller: answered as a temporary
+     * refusal ({@see MCPToolResponse::temporaryRefusal()}), so the loop records the call as refused for now and the
+     * repeat guard does not count the retry the answer asks for.
+     */
+    protected function isTransientServiceRefusalOfFailure(Throwable $throwable): bool
+    {
+        return !$this->isToolFailureMessageWrittenForTheCaller($throwable) && $this->findTransientServiceRefusal($throwable) !== null;
+    }
+
+    /**
      * The transient refusal behind a failed tool call: the throwable or one of its previous exceptions (at most
      * {@see MAX_TRANSIENT_REFUSAL_CHAIN_DEPTH} deep) that is a {@see ServiceUnavailableException} with a retry hint
      * (`Retry-After`): a service the tool needs is busy or restarting, the same call may succeed in a moment. A
@@ -1542,7 +1566,7 @@ class MCPToolExecutorService extends Service
         if (mb_strlen($serviceMessage) > static::MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS) {
             $serviceMessage = mb_substr($serviceMessage, 0, static::MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS - 1) . '…';
         }
-        return "Execution failed for Tool '$toolName': a service it needs is busy right now — a temporary refusal, not an error of"
+        return "Execution failed for Tool '$toolName': " . static::TRANSIENT_SERVICE_REFUSAL_MARK . " — a temporary refusal, not an error of"
             . " the arguments. Retry the same call in about {$retryAfterSeconds} s; do not mark the work blocked for it."
             . ($serviceMessage !== '' ? " The service said: {$serviceMessage}" : '');
     }

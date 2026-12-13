@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **fix: the retry a busy service asks for is no longer blocked by the repeat guard.** A tool whose service refused
+  with a retry time (a `ServiceUnavailableException` with `Retry-After` anywhere in the chain, e.g. a drive's 429) was
+  answered "a service it needs is busy right now … retry the same call in about 24 s" but recorded as a plain failure,
+  so its retries counted as identical calls: the third was refused with "the work IS done" and stored COMPLETED, and the
+  model told the owner a PDF did not exist. Now:
+  - such a failure is a TEMPORARY refusal (`MCPToolResponse::temporaryRefusal()`,
+    `MCPToolExecutorService::isTransientServiceRefusalOfFailure()`), stored with `ToolCall::$wasRefusedTemporarily`, which the
+    repeat guard never counts (as for `AgentToolCallRefusedTemporarilyException` and a busy shell); no plan note asks to
+    hold it back, since its answer names the retry (`MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK`);
+  - the repeat guard says "the work IS done" only when an identical call of the turn completed earlier
+    (`AgentRepeatedToolCallCheck::REPEAT_AFTER_SUCCESS_CORRECTIVE`); otherwise it says none succeeded, nothing is done, and
+    asks for something different (`REPEAT_WITHOUT_SUCCESS_CORRECTIVE`, `buildRepeatGuardCorrective()`,
+    `hasEarlierSucceededIdenticalCallInTurn()`);
+  - the guarded call is stored FAILED with `wasRefusedAsDuplicate` (nothing ran), not COMPLETED.
+
+### Host / operator
+
+- No setting, wire field or schema change. A host that reads stored rows: a call the repeat guard answered at the cap is
+  now FAILED (with `wasRefusedAsDuplicate`), and a busy service's refusal carries `wasRefusedTemporarily`.
+
 ## 2.18.0
 
 - **feat: under the cost or the speed goal the advisor answers once per turn.** The goals' advisor line alone did not

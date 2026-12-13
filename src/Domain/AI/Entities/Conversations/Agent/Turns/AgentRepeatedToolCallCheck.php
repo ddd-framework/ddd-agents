@@ -132,6 +132,55 @@ class AgentRepeatedToolCallCheck extends ValueObject
         return $this->conversation->messages->buildCurrentTurn()->buildToolCallHistory()->getNewestEarlierUnsavedIdenticalCall($this->toolCall);
     }
 
+    /**
+     * The repeat guard's answer when an identical call of the turn SUCCEEDED earlier (`%1$s` the tool, `%2$d` the
+     * identical calls): the work is done, continue with the next open item.
+     */
+    public const string REPEAT_AFTER_SUCCESS_CORRECTIVE = 'NOT executed: you have already called `%1$s` with these exact arguments %2$d times and it '
+        . 'SUCCEEDED earlier in this turn, so the work IS done — nothing failed and nothing is unavailable, so NEVER tell the '
+        . 'user you lack access: the platform closes the matching plan item from the record; continue with the NEXT open item.';
+
+    /**
+     * The repeat guard's answer when NO identical call of the turn succeeded (`%1$s` the tool, `%2$d` the identical
+     * calls): nothing is done, the same arguments end the same way — never "the work IS done" (after it a model told the
+     * owner a file existed that was never made).
+     */
+    public const string REPEAT_WITHOUT_SUCCESS_CORRECTIVE = 'NOT executed: you have already called `%1$s` with these exact arguments %2$d times in this '
+        . 'turn and NONE of them succeeded — the work is NOT done and nothing was saved. The same call ends the same way: '
+        . 'read the earlier results and change something (other arguments, another tool, a smaller step), or tell the user '
+        . 'plainly what failed and that the work is not done, and end your turn.';
+
+    /** Whether an identical call (same tool, same arguments) of the current turn completed before this one, not a guarded repeat. */
+    public function hasEarlierSucceededIdenticalCallInTurn(): bool
+    {
+        if (!isset($this->conversation->messages)) {
+            return false;
+        }
+        $signature = $this->toolCall->signature();
+        foreach ($this->conversation->messages->buildCurrentTurn()->getRows() as $turnMessage) {
+            $priorCall = $turnMessage->toolCall ?? null;
+            if ($priorCall instanceof ToolCall && $priorCall !== $this->toolCall && !$priorCall->wasRefusedAsDuplicate
+                && $priorCall->status === AIConversationMessage::STATUS_COMPLETED && $priorCall->signature() === $signature
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The repeat guard's answer to the identical call at the cap: the work is done when an identical call succeeded
+     * earlier ({@see REPEAT_AFTER_SUCCESS_CORRECTIVE}), else that nothing is done ({@see REPEAT_WITHOUT_SUCCESS_CORRECTIVE}).
+     */
+    public function buildRepeatGuardCorrective(int $repeatCount): string
+    {
+        return sprintf(
+            $this->hasEarlierSucceededIdenticalCallInTurn() ? static::REPEAT_AFTER_SUCCESS_CORRECTIVE : static::REPEAT_WITHOUT_SUCCESS_CORRECTIVE,
+            $this->getToolName(),
+            $repeatCount
+        );
+    }
+
     /** Calls of the current turn with this call's normalized arguments that the loop already refused as repeats. */
     public function countRefusedRepeatsOfTheSameCallInTurn(): int
     {

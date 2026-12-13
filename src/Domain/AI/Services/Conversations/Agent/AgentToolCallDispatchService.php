@@ -222,17 +222,10 @@ class AgentToolCallDispatchService extends Service
                         $conversation->deliversToolsThroughCallTool()
                     )
                     : null;
-                $resultContent = $repeatedSkillLoadResult ?? $repeatedSkillLoadResultBeforeAStepWithoutTools ?? ($earlierUnsavedCall !== null ? $repeatedCallCheck->buildUnsavedRepeatCorrective($earlierUnsavedCall) : sprintf(
-                    'You have already called `%s` with these exact arguments %d times and the result has '
-                    . 'not changed. Do NOT call it again. If the call SUCCEEDED earlier, the work IS done — nothing '
-                    . 'failed and nothing is unavailable, so NEVER tell the user you lack access: the platform closes '
-                    . 'the matching plan item from the record; continue with the NEXT open item. Otherwise '
-                    . 'answer from the data you already have, or tell the user plainly what you cannot determine '
-                    . 'and why.',
-                    $toolName,
-                    $repeatCount
-                ));
-                $toolCall->markCompleted();
+                $resultContent = $repeatedSkillLoadResult ?? $repeatedSkillLoadResultBeforeAStepWithoutTools ?? ($earlierUnsavedCall !== null ? $repeatedCallCheck->buildUnsavedRepeatCorrective($earlierUnsavedCall) : $repeatedCallCheck->buildRepeatGuardCorrective($repeatCount));
+                // nothing ran: recorded refused like every other repeat the loop answers (never COMPLETED, which read
+                // as done work)
+                $toolCall->markFailed();
                 $toolCall->wasRefusedAsDuplicate = true;
                 // Third identical call of a tool: the notice demands "answer from the data you already have" —
                 // force the tool-less step so that answer actually happens (measured: identical load_skills /

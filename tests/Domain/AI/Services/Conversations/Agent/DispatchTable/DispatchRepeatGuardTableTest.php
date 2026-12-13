@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\DispatchTable;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentRepeatedToolCallCheck;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinition;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
@@ -24,12 +25,6 @@ class DispatchRepeatGuardTableTest extends UnitTestCase
 
     protected const string REPEAT_ABORT = 'Aborted: this exact tool call was repeated without progress.';
 
-    protected const string REPEAT_CORRECTIVE = 'You have already called `%s` with these exact arguments %d times and the result has '
-        . 'not changed. Do NOT call it again. If the call SUCCEEDED earlier, the work IS done — nothing '
-        . 'failed and nothing is unavailable, so NEVER tell the user you lack access: the platform closes '
-        . 'the matching plan item from the record; continue with the NEXT open item. Otherwise '
-        . 'answer from the data you already have, or tell the user plainly what you cannot determine '
-        . 'and why.';
 
     /** A READ that declares it refreshes state; its definition is given by the conversation */
     protected const string STATE_REFRESHING_TOOL = 'readSiteState';
@@ -92,7 +87,7 @@ class DispatchRepeatGuardTableTest extends UnitTestCase
             return;
         }
         if ($expectedOutcome === 'corrective') {
-            self::assertCallOutcome($callRow, $loopFlags, sprintf(self::REPEAT_CORRECTIVE, $toolName, 4), AIConversationMessage::STATUS_COMPLETED, self::TOOL_LESS_STEP_ONLY, true);
+            self::assertCallOutcome($callRow, $loopFlags, sprintf(AgentRepeatedToolCallCheck::REPEAT_WITHOUT_SUCCESS_CORRECTIVE, $toolName, 4), AIConversationMessage::STATUS_FAILED, self::TOOL_LESS_STEP_ONLY, true);
             self::assertNothingBehindTheDispatchWasReached($dispatchService);
             return;
         }
@@ -169,8 +164,41 @@ class DispatchRepeatGuardTableTest extends UnitTestCase
 
         $loopFlags = $this->dispatch($dispatchService, $conversation, $callRow);
 
-        self::assertCallOutcome($callRow, $loopFlags, sprintf(self::REPEAT_CORRECTIVE, self::PLAIN_TOOL, 3), AIConversationMessage::STATUS_COMPLETED, self::TOOL_LESS_STEP_ONLY, true);
+        self::assertCallOutcome($callRow, $loopFlags, sprintf(AgentRepeatedToolCallCheck::REPEAT_AFTER_SUCCESS_CORRECTIVE, self::PLAIN_TOOL, 3), AIConversationMessage::STATUS_FAILED, self::TOOL_LESS_STEP_ONLY, true);
         self::assertNothingBehindTheDispatchWasReached($dispatchService);
+    }
+
+    public function testWithoutAnEarlierSuccessTheCorrectiveNeverSaysTheWorkIsDone(): void
+    {
+        $arguments = ['n' => 1];
+        $conversation = $this->conversation();
+        $this->appendEarlierCall($conversation, self::PLAIN_TOOL, $arguments, AIConversationMessage::STATUS_FAILED, 'Execution failed: no such page', 'call-a');
+        $this->appendEarlierCall($conversation, self::PLAIN_TOOL, $arguments, AIConversationMessage::STATUS_FAILED, 'Execution failed: no such page', 'call-b');
+        $callRow = $this->appendCallRow($conversation, self::PLAIN_TOOL, $arguments, 'call-current');
+        $dispatchService = new DispatchTableDispatchServiceDouble();
+
+        $loopFlags = $this->dispatch($dispatchService, $conversation, $callRow);
+
+        self::assertCallOutcome($callRow, $loopFlags, sprintf(AgentRepeatedToolCallCheck::REPEAT_WITHOUT_SUCCESS_CORRECTIVE, self::PLAIN_TOOL, 3), AIConversationMessage::STATUS_FAILED, self::TOOL_LESS_STEP_ONLY, true);
+        self::assertStringNotContainsString('work IS done', (string)$callRow->toolCall->result);
+        self::assertNothingBehindTheDispatchWasReached($dispatchService);
+    }
+
+    public function testRetriesAfterTemporaryRefusalsRunAndAreNoIdenticalCalls(): void
+    {
+        $arguments = ['page' => 3, 'edit' => 'brighter'];
+        $conversation = $this->conversation();
+        foreach (['call-a', 'call-b', 'call-c'] as $earlierToolCallId) {
+            $temporarilyRefusedCallRow = $this->appendEarlierCall($conversation, self::PLAIN_TOOL, $arguments, AIConversationMessage::STATUS_FAILED, "Execution failed for Tool 'probe': a service it needs is busy right now — retry the same call in about 24 s", $earlierToolCallId);
+            $temporarilyRefusedCallRow->toolCall->wasRefusedTemporarily = true;
+        }
+        $callRow = $this->appendCallRow($conversation, self::PLAIN_TOOL, $arguments, 'call-current');
+        $dispatchService = new DispatchTableDispatchServiceDouble();
+
+        $loopFlags = $this->dispatch($dispatchService, $conversation, $callRow);
+
+        self::assertSame([self::PLAIN_TOOL], $dispatchService->executedToolNames, 'the retry the refusal asked for runs');
+        self::assertCallOutcome($callRow, $loopFlags, 'result:' . self::PLAIN_TOOL, AIConversationMessage::STATUS_COMPLETED, self::NO_LOOP_FLAGS);
     }
 
     public function testAnEarlierCallRefusedByAGateIsNoIdenticalCall(): void

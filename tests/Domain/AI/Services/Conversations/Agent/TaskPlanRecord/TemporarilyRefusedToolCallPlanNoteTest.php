@@ -18,6 +18,7 @@ use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentCompletedToolCallFollowUpsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\Base\Entities\StaticRegistry;
+use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseWakingWorkServiceDouble;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 
@@ -67,6 +68,18 @@ class TemporarilyRefusedToolCallPlanNoteTest extends IntegrationTestCase
         self::assertNull($this->runAfterStepWorkOf($this->temporarilyRefusedShellCall(), $this->conversationWithPlan(null))->resultAppendix, 'no plan');
         self::assertNull($this->runAfterStepWorkOf($this->temporarilyRefusedShellCall(), $this->conversationWithPlan(false))->resultAppendix, 'every item settled');
         self::assertSame([], $this->wakingWorkService->questions, 'the waking work is read only for a note');
+    }
+
+    public function testNoNoteOnABusyServiceThatNamesItsRetry(): void
+    {
+        $toolCall = $this->shellCall();
+        $busyServiceResult = new ToolResult('{"content":[{"type":"text","text":"Execution failed for Tool \'shell\': ' . MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK . ' — a temporary refusal, not an error of the arguments. Retry the same call in about 24 s; do not mark the work blocked for it."}]}', true);
+        $busyServiceResult->refusalIsTemporary = true;
+        $toolCall->applyExecutionOutcome($busyServiceResult);
+        $toolCall->result = $busyServiceResult->content;
+
+        self::assertTrue($toolCall->isRefusedTemporarily());
+        self::assertNull($this->runAfterStepWorkOf($toolCall, $this->conversationWithPlan(true))->resultAppendix, 'its answer names the retry: no note to hold the call back');
     }
 
     public function testNoNoteOnAPlainFailure(): void

@@ -197,6 +197,14 @@ Nothing of an echo is ever executed: the loop dispatches only the calls of the r
 - An identical write the loop already refused once in this turn, or the third identical call → the next step runs
   without tools (`AgentLoopCorrectionState::$forceToolLessAnswerStep`); the first refusal keeps the tools so the model
   can go on with the next open item.
+- The third identical call is not run and is stored FAILED with `wasRefusedAsDuplicate` (never COMPLETED: nothing
+  ran). Its answer (`AgentRepeatedToolCallCheck::buildRepeatGuardCorrective()`) says "the work IS done" only when an
+  identical call of the turn completed earlier (`AgentRepeatedToolCallCheck::hasEarlierSucceededIdenticalCallInTurn()`,
+  `AgentRepeatedToolCallCheck::REPEAT_AFTER_SUCCESS_CORRECTIVE`); otherwise it says that none succeeded and nothing is
+  done, and asks for something different or a plain answer
+  (`AgentRepeatedToolCallCheck::REPEAT_WITHOUT_SUCCESS_CORRECTIVE`). A call refused for now
+  (`ToolCall::isRefusedTemporarily()`: `AgentToolCallRefusedTemporarilyException`, a busy shell, and a busy service
+  that names its retry) never counts, so the retry its answer asks for always runs.
 - A READ counts its identical calls only since the last change between them
   (`AIConversationToolCallHistory::countCallsWithSignatureSinceLastChange()`, used by
   `AgentRepeatedToolCallCheck::countIdenticalCallsInTurn()`): a completed shell step, file write or generation (any
