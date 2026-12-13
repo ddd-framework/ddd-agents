@@ -220,7 +220,10 @@ or service layer under the call's rights and refuses what the caller may not rea
 a presigned or client URL. A store without the reader keeps its files unread (the tools refuse with a reason).
 `AgentDocumentTextExtractionService` takes the kind from the bytes, runs poppler and tesseract as `IsolatedProcess`,
 reads Office XML through `ArchiveInspector` and `SafeXml` (macros never read), and caches the text by sha256;
-legacy `.doc`/`.xls`/`.ppt` answer with a reason. Config `config/app/AI/documents.php` (`AI.documents`): `enabled`,
+legacy `.doc`/`.xls`/`.ppt` answer with a reason. Where the installed Core has its document text extraction service
+(mgamadeus/ddd 4.5 on; skill `ddd-untrusted-input-specialist` › Document text) every document but a mail is read by it with the limits of `AI.documents` (Core caches nothing,
+this service keeps its own cache); the own readers are the fallback for an older Core, and a host that overrides them
+returns false from `isCoreDocumentTextExtractionUsed()`. Config `config/app/AI/documents.php` (`AI.documents`): `enabled`,
 `maxDocumentBytes`, `maxExtractedPages`, `maxCharactersPerRead`, `maxDocumentsPerRead`, `ocr`, `ocrLanguages`
 (tesseract codes such as `['deu', 'eng']` → `tesseract -l deu+eng`, `AgentDocumentTextExtractionService::buildOcrArguments()`;
 a value that is no lower-case code is dropped; empty = tesseract's default, English), `cacheGroup` (set `redis` to share

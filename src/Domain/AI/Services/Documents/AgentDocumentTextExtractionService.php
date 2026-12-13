@@ -11,9 +11,13 @@ use DDD\Domain\AI\Services\Connections\Adapters\Imap\MimeTextExtractor;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\DocumentTextExtractionService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Untrusted\ArchiveInspection;
 use DDD\Infrastructure\Untrusted\ArchiveInspector;
+use DDD\Infrastructure\Untrusted\DocumentText;
+use DDD\Infrastructure\Untrusted\DocumentTextExtractionSettings;
 use DDD\Infrastructure\Untrusted\IsolatedProcess;
 use DDD\Infrastructure\Untrusted\SafeXml;
 use DDD\Infrastructure\Untrusted\UntrustedContentException;
@@ -29,6 +33,10 @@ use Throwable;
  * handed to poppler as an {@see IsolatedProcess}, an Office file is a ZIP checked by {@see ArchiveInspector} whose XML
  * is parsed by {@see SafeXml}; nothing is executed, macros are never read. The text is kept by the sha256 of the
  * bytes in the cache ({@see AgentDocumentSettings::$cacheGroup}).
+ *
+ * Where Core has {@see DocumentTextExtractionService} (mgamadeus/ddd 4.5 on), every document but a mail is read by it
+ * ({@see extractDocumentTextByCore()}); the readers of this class are the fallback for an older Core and for a host
+ * that switches the delegation off ({@see isCoreDocumentTextExtractionUsed()}), e.g. because it overrides them.
  */
 class AgentDocumentTextExtractionService extends Service
 {
@@ -142,6 +150,12 @@ class AgentDocumentTextExtractionService extends Service
 
     protected function extractDocumentTextUncached(AgentDriveFileContent $agentDriveFileContent, AgentDocumentSettings $settings): AgentDocumentText
     {
+        if (!$this->isMailMessage($agentDriveFileContent) && $this->isCoreDocumentTextExtractionUsed()) {
+            $documentTextExtractionService = $this->resolveCoreDocumentTextExtractionService();
+            if ($documentTextExtractionService !== null) {
+                return $this->extractDocumentTextByCore($documentTextExtractionService, $agentDriveFileContent, $settings);
+            }
+        }
         $agentDocumentText = new AgentDocumentText();
         $agentDocumentText->sha256 = $agentDriveFileContent->sha256;
         $bytes = $agentDriveFileContent->getBytes();
@@ -173,6 +187,72 @@ class AgentDocumentTextExtractionService extends Service
                 ? 'The PDF has no readable text' . ($settings->ocrEnabled ? ', not even by OCR' : ' (OCR is switched off)') . '. Its pages can be looked at as images.'
                 : 'The document holds no text.';
         }
+        return $agentDocumentText;
+    }
+
+    /**
+     * Whether the text is read by Core's {@see DocumentTextExtractionService}: true when the installed Core has it. A
+     * host that overrides the readers of this class (`extractWordText()`, `readSheetText()`, …) returns false.
+     */
+    protected function isCoreDocumentTextExtractionUsed(): bool
+    {
+        return class_exists(DocumentTextExtractionService::class);
+    }
+
+    /** Core's extraction service from the container; null when the container cannot give it (the own readers then run). */
+    protected function resolveCoreDocumentTextExtractionService(): ?DocumentTextExtractionService
+    {
+        try {
+            $documentTextExtractionService = DDDService::instance()->getService(DocumentTextExtractionService::class);
+        } catch (Throwable) {
+            return null;
+        }
+        return $documentTextExtractionService instanceof DocumentTextExtractionService ? $documentTextExtractionService : null;
+    }
+
+    /**
+     * The text read by Core with the limits of `AI.documents`; Core keeps nothing in its cache (this class caches the
+     * result under its own key).
+     */
+    protected function extractDocumentTextByCore(
+        DocumentTextExtractionService $documentTextExtractionService,
+        AgentDriveFileContent $agentDriveFileContent,
+        AgentDocumentSettings $settings
+    ): AgentDocumentText {
+        $documentText = $documentTextExtractionService->extractDocumentText(
+            $agentDriveFileContent->getBytes(),
+            $agentDriveFileContent->fileName,
+            $agentDriveFileContent->contentType,
+            $this->buildCoreDocumentTextExtractionSettings($settings)
+        );
+        return $this->buildAgentDocumentTextFromCore($documentText, $agentDriveFileContent);
+    }
+
+    protected function buildCoreDocumentTextExtractionSettings(AgentDocumentSettings $settings): DocumentTextExtractionSettings
+    {
+        $documentTextExtractionSettings = new DocumentTextExtractionSettings();
+        $documentTextExtractionSettings->maxDocumentBytes = $settings->maxDocumentBytes;
+        $documentTextExtractionSettings->maxExtractedPages = $settings->maxExtractedPages;
+        $documentTextExtractionSettings->ocrEnabled = $settings->ocrEnabled;
+        $documentTextExtractionSettings->maxOcrPages = $settings->maxOcrPages;
+        $documentTextExtractionSettings->ocrLanguages = $settings->ocrLanguages;
+        $documentTextExtractionSettings->textFileExtensions = $settings->textFileExtensions;
+        $documentTextExtractionSettings->cacheGroup = $settings->cacheGroup;
+        $documentTextExtractionSettings->cacheTtlSeconds = 0;
+        return $documentTextExtractionSettings;
+    }
+
+    protected function buildAgentDocumentTextFromCore(DocumentText $documentText, AgentDriveFileContent $agentDriveFileContent): AgentDocumentText
+    {
+        $agentDocumentText = new AgentDocumentText();
+        $agentDocumentText->sha256 = $agentDriveFileContent->sha256;
+        $agentDocumentText->documentKind = $documentText->documentKind;
+        $agentDocumentText->pageWord = $documentText->pageWord;
+        $agentDocumentText->pageTexts = $documentText->pageTexts;
+        $agentDocumentText->pageNames = $documentText->pageNames;
+        $agentDocumentText->totalPageCount = $documentText->totalPageCount;
+        $agentDocumentText->readByOcr = $documentText->readByOcr;
+        $agentDocumentText->failureReason = $documentText->failureReason;
         return $agentDocumentText;
     }
 

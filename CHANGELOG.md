@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **refactor: document text is read by Core where Core has it.** `AgentDocumentTextExtractionService` hands every
+  document but a mail to Core's `DocumentTextExtractionService` (mgamadeus/ddd 4.5 on) with the limits of
+  `AI.documents`; same result, same cache key, public and protected signatures unchanged. With an older Core, or a host
+  whose `isCoreDocumentTextExtractionUsed()` returns false (a host that overrides the own readers such as
+  `extractWordText()`), the own readers run as before. The Core floor is raised at a later release.
 - **fix: a picture set's contact sheet is bound to the turn its end opens.** The tiles stayed in the worker when the
   resume of the set's end opened no turn there and could open a much later turn of the parent. Whatever the turn the
   set's end opens does not take is dropped right after the resume, and a set run that breaks off keeps no tiles
