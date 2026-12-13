@@ -34,10 +34,10 @@ describe("attachedFilesGalleryLayoutOf — the picture block per count", () => {
 });
 
 describe("attachedFilesGalleryTileVariantOf", () => {
-  it("reads the preview for every tile but the two small tiles of three", () => {
-    expect(attachedFilesGalleryTileVariantOf("one", 0)).toBe("PREVIEW");
-    expect(attachedFilesGalleryTileVariantOf("four", 3)).toBe("PREVIEW");
-    expect(attachedFilesGalleryTileVariantOf("three", 0)).toBe("PREVIEW");
+  it("reads the tile picture for every tile but the two small tiles of three", () => {
+    expect(attachedFilesGalleryTileVariantOf("one", 0)).toBe("TILE");
+    expect(attachedFilesGalleryTileVariantOf("four", 3)).toBe("TILE");
+    expect(attachedFilesGalleryTileVariantOf("three", 0)).toBe("TILE");
     expect(attachedFilesGalleryTileVariantOf("three", 1)).toBe("THUMBNAIL");
     expect(attachedFilesGalleryTileVariantOf("three", 2)).toBe("THUMBNAIL");
   });

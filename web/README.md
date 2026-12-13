@@ -445,6 +445,15 @@ of the host reads a picture with `useFilePictureUrl(reference, variant, { agentS
 `useFilePreviewAgentSpaceKey()` (all `/widgets`). A source whose route needs the agent space rejects when
 `context.agentSpaceKey` is absent (the tile shows the read as failed) instead of building a URL without it.
 
+Sizes (`FilePreviewVariant`, the variants of Core's file route): `THUMBNAIL` (≤ 320 px) for a tile up to
+`FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH` (200) CSS pixels, `TILE` (≤ 960 px, ddd ≥ 4.6.0) for a wider one
+(`filePreviewVariantOfTileWidth()`), `PREVIEW` (≤ 2048 px) for the file viewer. The gallery reads `TILE` in its one- and
+two-column grids and grows a small tile to `TILE` once it is measured wider; the attached-files block reads `TILE`
+except the two small tiles of three. A source passes the variant to the route as `variant=`; a `TILE` read it rejects
+with status 400 (`status` or `response.status` of the rejection: a host on a Core before 4.6.0) or without a status is
+read again as `PREVIEW` (`isTileVariantRefusal()`). A `DriveFiles` card shows the store's picture
+(`thumbnailUrl`, else `tileUrl`) of any file, a PDF or document too, and the type tile without one.
+
 An `ImageGallery` shows at most `IMAGE_GALLERY_MAX_FILES` (12) pictures when the owner picks (`selection` `one` /
 `many`, tiles A–L) and at most `IMAGE_GALLERY_MAX_FILES_WITHOUT_SELECTION` (36) when it is only looked at (`selection`
 `none`, the tiles after the twelfth numbered 13, 14, …) — the backend's

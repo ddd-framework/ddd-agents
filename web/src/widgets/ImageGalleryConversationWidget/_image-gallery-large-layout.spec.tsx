@@ -6,7 +6,7 @@ import { IMAGE_GALLERY_TILE_SLOT, ImageGallery } from "./ImageGallery";
 import { parseImageGalleryPayload } from "./shared/image-gallery-payload";
 
 /**
- * The `large` layout the tool `showImages` writes: in the message the first four pictures large (read as PREVIEW), a
+ * The `large` layout the tool `showImages` writes: in the message the first four pictures large (read as TILE), a
  * "more" tile with the count of the rest that shows them all; on the canvas every picture as a tile. Pictures of any
  * type come through the host's `FilePreviewSource` (a GIF and an SVG reference are read like any other).
  */
@@ -46,7 +46,7 @@ describe("ImageGallery — the large layout of showImages", () => {
     expect(screen.getByTestId("image-gallery-tile-D")).toBeTruthy();
     expect(screen.queryByTestId("image-gallery-tile-E")).toBeNull();
     expect(screen.getByTestId("image-gallery-more").textContent).toBe("+2 more");
-    await waitFor(() => expect(readPictureUrl).toHaveBeenCalledWith("drive/1", "PREVIEW", expect.anything(), expect.anything()));
+    await waitFor(() => expect(readPictureUrl).toHaveBeenCalledWith("drive/1", "TILE", expect.anything(), expect.anything()));
 
     fireEvent.click(screen.getByTestId("image-gallery-more"));
     expect(screen.getByTestId("image-gallery-tile-F")).toBeTruthy();

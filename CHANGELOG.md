@@ -2,6 +2,14 @@
 
 ## 2.16.0
 
+- **feat (web): gallery tiles read the 960 px `TILE` picture, small tiles the thumbnail.** `FilePreviewVariant` gains
+  `TILE` (Core's file route from ddd 4.6.0, which serves a source's ready pictures such as the drive's WebP
+  derivatives instead of rendering on every request). An `ImageGallery` tile up to 200 CSS pixels reads `THUMBNAIL`, a
+  wider one `TILE` (`filePreviewVariantOfTileWidth()`, `FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH`); the attached-files
+  block reads `TILE` where it read `PREVIEW`; the viewer stays on `PREVIEW`. `useFilePictureUrl` reads a `TILE` the
+  host rejects with 400 or without a status again as `PREVIEW` (`isTileVariantRefusal()`), so a host on an older Core
+  keeps working. A host's `FilePreviewSource` passes the variant through to `variant=`; a source that maps variants
+  itself adds `TILE`.
 - **fix: `consultAdvisor` no longer fails with an internal error while the workspace is busy.** A check render named
   in `files` right after a `shell` or `viewWorkspaceImages` of the same step met the sandbox's busy shell
   (`SHELL_BUSY`, 409) and ended the call as an internal error. `AgentWorkspacePicturesService` now tries a failing

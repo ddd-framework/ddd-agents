@@ -3,10 +3,31 @@ import { useAgentsActiveAgentSpaceKey } from "../../provider/AgentsProvider";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
 
 /**
- * The size of a picture a widget asks for: `THUMBNAIL` for a tile (the host renders at most 320 px), `PREVIEW` for the
- * lightbox (at most 2048 px). The variants of Core's file route (`FileSourcesControllerTrait`).
+ * The size of a picture a widget asks for: `THUMBNAIL` for a small tile (at most 320 px), `TILE` for a tile wider than
+ * about 200 CSS pixels (at most 960 px), `PREVIEW` for the viewer (at most 2048 px). The variants of Core's file route
+ * (`FileSourcesControllerTrait`; `TILE` from ddd 4.6.0, where a source's ready pictures are served too). A `TILE` read
+ * that fails with 400 (a host on an older Core) is read again as `PREVIEW` ({@link useFilePictureUrl}).
  */
-export type FilePreviewVariant = "THUMBNAIL" | "PREVIEW";
+export type FilePreviewVariant = "THUMBNAIL" | "TILE" | "PREVIEW";
+
+/** The widest tile, in CSS pixels, that reads `THUMBNAIL`; a wider one reads `TILE`. */
+export const FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH = 200;
+
+/** The size a tile of this width (CSS pixels) reads: `THUMBNAIL` up to {@link FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH}, else `TILE`. */
+export const filePreviewVariantOfTileWidth = (tileWidth: number): FilePreviewVariant =>
+  tileWidth > FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH ? "TILE" : "THUMBNAIL";
+
+/**
+ * Whether a failed `TILE` read is read again as `PREVIEW`: a refusal with status 400 (Core before 4.6.0 knows no `TILE`)
+ * or a failure that names no status (a source that rejects with a plain error). A source names the status as `status`
+ * or `response.status` of its rejection.
+ */
+export const isTileVariantRefusal = (error: unknown): boolean => {
+  if (error === null || typeof error !== "object") return true;
+  const record = error as { status?: unknown; response?: { status?: unknown } };
+  const status = typeof record.status === "number" ? record.status : typeof record.response?.status === "number" ? record.response.status : undefined;
+  return status === undefined || status === 400;
+};
 
 /**
  * What a picture read knows beyond the reference and the size: an object, so a later field never breaks a source.
@@ -82,7 +103,8 @@ export interface FilePictureUrlOptions {
 
 /**
  * The picture of one file reference in one size, read through the registered source with the conversation's agent
- * space ({@link FilePreviewReadContext}); `null` reference reads nothing.
+ * space ({@link FilePreviewReadContext}); `null` reference reads nothing. A `TILE` read the host refuses
+ * ({@link isTileVariantRefusal}) is read again as `PREVIEW`.
  */
 export const useFilePictureUrl = (reference: string | null, variant: FilePreviewVariant, options?: FilePictureUrlOptions): FilePictureState => {
   const conversationAgentSpaceKey = useFilePreviewAgentSpaceKey();
@@ -97,8 +119,13 @@ export const useFilePictureUrl = (reference: string | null, variant: FilePreview
     }
     const abortController = new AbortController();
     setState({ url: null, status: "loading" });
+    const readContext = agentSpaceKey === undefined ? {} : { agentSpaceKey };
     source
-      .readPictureUrl(reference, variant, abortController.signal, agentSpaceKey === undefined ? {} : { agentSpaceKey })
+      .readPictureUrl(reference, variant, abortController.signal, readContext)
+      .catch((error: unknown) => {
+        if (variant !== "TILE" || abortController.signal.aborted || !isTileVariantRefusal(error)) throw error;
+        return source.readPictureUrl(reference, "PREVIEW", abortController.signal, readContext);
+      })
       .then((url) => {
         if (!abortController.signal.aborted) setState({ url, status: "loaded" });
       })

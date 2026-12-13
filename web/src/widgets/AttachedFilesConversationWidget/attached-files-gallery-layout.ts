@@ -47,11 +47,11 @@ export const attachedFilesGalleryLayoutOf = (pictureCount: number, isFirstPictur
 };
 
 /**
- * The size a tile reads its picture in: the preview, about twice the tile's width, which the viewer reads too. Only the
- * two small tiles of three stay below the thumbnail's 320 px at twice their width.
+ * The size a tile reads its picture in: `TILE` (960 px, about twice the tile's width); only the two small tiles of
+ * three stay below the thumbnail's 320 px at twice their width. The viewer reads `PREVIEW`.
  */
 export const attachedFilesGalleryTileVariantOf = (shape: AttachedFilesGalleryShape, tileIndex: number): FilePreviewVariant =>
-  shape === ATTACHED_FILES_GALLERY_SHAPES.three && tileIndex > 0 ? "THUMBNAIL" : "PREVIEW";
+  shape === ATTACHED_FILES_GALLERY_SHAPES.three && tileIndex > 0 ? "THUMBNAIL" : "TILE";
 
 /** The files of a message split for the block: the pictures, then the other files and folders, each in upload order. */
 export interface AttachedFilesSplit {

@@ -52,6 +52,13 @@ describe("DriveFilesConversationWidget", () => {
     await waitFor(() => expect(screen.getByText("The drive is not connected yet")).toBeTruthy());
   });
 
+  it("shows the store's picture of a PDF when the card carries one, and the type tile without", async () => {
+    const pdfWithPicture: DriveFileCard = { reference: "drive/901", name: "report.pdf", path: "report.pdf", contentType: "application/pdf", tileUrl: "https://store.example/tile/901", urlsExpireAt: "2099-01-01 00:00:00" };
+    registerDriveFileCardsSource(buildSource([pdfWithPicture]));
+    render(<DriveFilesConversationWidget payload={JSON.stringify({ store: "drive", references: ["drive/901"] })} />);
+    await waitFor(() => expect(screen.getByTestId("drive-files-widget-thumbnail").getAttribute("src")).toBe("https://store.example/tile/901"));
+  });
+
   it("shows the type tile while a failed thumbnail waits, tries it again and keeps the tile after the last try", async () => {
     const picture: DriveFileCard = { reference: "drive/900", name: "a.png", path: "AI images/a.png", contentType: "image/png", thumbnailUrl: "https://store.example/thumb/900", urlsExpireAt: "2099-01-01 00:00:00" };
     registerDriveFileCardsSource(buildSource([picture]));

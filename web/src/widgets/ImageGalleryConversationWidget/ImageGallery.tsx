@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
 import { textKey } from "../../provider/text-key";
@@ -6,7 +6,7 @@ import { translateText } from "../../provider/environment";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
 import { DonePill } from "../_shared/DonePill";
 import { FileViewer } from "../FileViewer/FileViewer";
-import { useFilePictureUrl } from "../_shared/file-preview-source";
+import { type FilePreviewVariant, filePreviewVariantOfTileWidth, useFilePictureUrl } from "../_shared/file-preview-source";
 import {
   buildImageGalleryDeclineSentence,
   buildImageGalleryPickSentence,
@@ -31,20 +31,49 @@ export interface ImageGalleryProps {
  */
 export const IMAGE_GALLERY_TILE_SLOT = "image-gallery-tile";
 
-/** One tile: the letter, the picture (THUMBNAIL), label and caption; a click on the picture enlarges it. */
+/**
+ * The size a tile reads its picture in: `startVariant` (by the grid's columns) until the tile is measured, then by its
+ * width ({@link filePreviewVariantOfTileWidth}); it only grows, so a picture is never read again smaller.
+ */
+const useGalleryTileVariant = (startVariant: FilePreviewVariant) => {
+  const tileRef = useRef<HTMLButtonElement | null>(null);
+  const [variant, setVariant] = useState<FilePreviewVariant>(startVariant);
+  useEffect(() => {
+    setVariant((current) => (current === "THUMBNAIL" ? startVariant : current));
+  }, [startVariant]);
+  useEffect(() => {
+    const tile = tileRef.current;
+    if (tile === null || typeof ResizeObserver === "undefined") return undefined;
+    const resizeObserver = new ResizeObserver((entries) => {
+      const tileWidth = entries[0]?.contentRect.width ?? 0;
+      if (filePreviewVariantOfTileWidth(tileWidth) === "TILE") setVariant("TILE");
+    });
+    resizeObserver.observe(tile);
+    return () => resizeObserver.disconnect();
+  }, []);
+  return { tileRef, variant };
+};
+
+/**
+ * One tile: the letter, the picture, label and caption; a click on the picture enlarges it (the viewer reads PREVIEW).
+ * The picture is THUMBNAIL in a tile up to ~200 CSS pixels wide, else TILE.
+ */
 const ImageGalleryTile = ({
   file,
   isSelectable,
   isSelected,
   isDisabled,
   isLarge,
+  startVariant,
   onToggle,
   onEnlarge,
   testId,
 }: {
   file: ImageGalleryFile;
-  /** A tile of the `large` layout: the PREVIEW picture, wider than tall */
+  /** A tile of the `large` layout: wider than tall */
   isLarge: boolean;
+  /** The size read before the tile is measured: TILE in the wide grids (one or two columns), else THUMBNAIL */
+  startVariant: FilePreviewVariant;
   isSelectable: boolean;
   isSelected: boolean;
   isDisabled: boolean;
@@ -52,7 +81,8 @@ const ImageGalleryTile = ({
   onEnlarge: () => void;
   testId: string;
 }) => {
-  const picture = useFilePictureUrl(file.reference, isLarge ? "PREVIEW" : "THUMBNAIL");
+  const { tileRef, variant } = useGalleryTileVariant(startVariant);
+  const picture = useFilePictureUrl(file.reference, variant);
   const enlargeLabel = translateText("Enlarge picture %letter%", { letter: file.letter });
   return (
     <div
@@ -60,8 +90,16 @@ const ImageGalleryTile = ({
       data-testid={`${testId}-tile-${file.letter}`}
       data-slot={IMAGE_GALLERY_TILE_SLOT}
       data-selected={isSelected ? "true" : undefined}
+      data-picture-variant={variant}
     >
-      <button type="button" className={classNames(styles.picture, isLarge && styles.pictureLarge)} onClick={onEnlarge} aria-label={enlargeLabel} title={file.reference}>
+      <button
+        type="button"
+        ref={tileRef}
+        className={classNames(styles.picture, isLarge && styles.pictureLarge)}
+        onClick={onEnlarge}
+        aria-label={enlargeLabel}
+        title={file.reference}
+      >
         {picture.url !== null ? (
           <img src={picture.url} alt={file.label ?? file.reference} loading="lazy" />
         ) : (
@@ -177,6 +215,9 @@ export const ImageGallery = ({ gallery, interactive, surface, testId }: ImageGal
         ? styles.gridTwo
         : styles.gridInline;
 
+  // one or two columns are wider than ~200 px in every chat; the auto-fill grids start small and grow by measurement
+  const tileStartVariant: FilePreviewVariant = columnsClass === styles.gridOne || columnsClass === styles.gridTwo ? "TILE" : "THUMBNAIL";
+
   return (
     <div className={classNames(styles.gallery, surface === "canvas" && styles.galleryCanvas)} data-testid={testId}>
       {gallery.title && (
@@ -193,6 +234,7 @@ export const ImageGallery = ({ gallery, interactive, surface, testId }: ImageGal
               isSelected={(sentAnswer?.letters ?? selectedLetters).includes(file.letter)}
               isDisabled={isDisabled}
               isLarge={isLargeLayout}
+              startVariant={tileStartVariant}
               onToggle={() => toggle(file.letter)}
               onEnlarge={() => setLightboxPosition(position)}
               testId={testId}

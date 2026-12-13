@@ -72,11 +72,11 @@ describe("AttachedFilesGallery — the block per count", () => {
     expect(screen.getByTestId("attached-files-widget-image-1").getAttribute("aria-label")).toBe("picture-2.jpg, picture 2 of 2, enlarge");
   });
 
-  it("reads the preview for the tiles, the thumbnail for the two small tiles of three", async () => {
+  it("reads the tile picture for the tiles, the thumbnail for the two small tiles of three", async () => {
     render(inChat(<AttachedFilesGallery files={picturesOf(3)} />));
     await waitFor(() => expect(readPictureUrl).toHaveBeenCalledTimes(3));
     expect(readPictureUrl.mock.calls.map(([reference, variant]) => `${reference}:${variant}`)).toEqual([
-      "drive/1:PREVIEW",
+      "drive/1:TILE",
       "drive/2:THUMBNAIL",
       "drive/3:THUMBNAIL",
     ]);
