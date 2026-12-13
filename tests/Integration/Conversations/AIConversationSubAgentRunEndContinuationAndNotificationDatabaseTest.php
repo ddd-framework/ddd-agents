@@ -385,6 +385,77 @@ class AIConversationSubAgentRunEndContinuationAndNotificationDatabaseTest extend
         self::assertFalse($this->getDatabaseConnection()->isTransactionActive());
     }
 
+    public function testTheSummaryOfASetIsWrittenOnceWhenTwoLastEndsBothFindTheSetEnded(): void
+    {
+        $this->insertParentConversation();
+        $endedAt = $this->formatMomentSecondsAgo(30);
+        // both items ended; both notifiers read the other as told (two last ends close together, or a recovery pass
+        // after the summary was written): each finds itself the set's last end
+        foreach ([1 => 'lion', 2 => 'zebra'] as $number => $label) {
+            $this->insertDelegateRow(699 + $number, $number - 1, AIConversationMessage::STATUS_COMPLETED, $this->buildStoredPictureSetItem($number, $label, [
+                'runNumber' => 1, 'status' => DelegationSubAgentRun::STATUS_COMPLETED, 'finishedAt' => $endedAt, 'costInUsd' => 0.042,
+                'verdict' => "Generated 1 image.\n" . DelegationSubAgentRecord::buildPicturesLine(['drive/80' . $number]),
+            ]));
+        }
+        $this->stampRunReportedOnTheStoredRow(701);
+        self::assertTrue($this->notificationsService->notifyParentOfSubAgentRunEnd(700, 1));
+        $this->clearRunReportedOnTheStoredRow(701);
+        self::assertTrue($this->notificationsService->notifyParentOfSubAgentRunEnd(701, 1));
+
+        $storedNotificationRows = $this->findStoredSignalRowsOfTheParent();
+        self::assertCount(2, $storedNotificationRows, 'one row per item');
+        $summaryRows = array_values(array_filter($storedNotificationRows, static fn(array $storedRow): bool => str_contains((string)$storedRow['message'], 'Set of `generateImageSet` ended')));
+        self::assertCount(1, $summaryRows, 'exactly one row carries the set\'s summary');
+        self::assertStringContainsString('Set of `generateImageSet` ended: 2 of 2 made', (string)$storedNotificationRows[0]['message']);
+        self::assertSame('#2 «zebra» done (30 s): drive/802 · $0.042', $storedNotificationRows[1]['message'], 'the later last end writes its line alone');
+        self::assertCount(1, $this->findStoredGalleryRowsOfTheParent(), 'one gallery');
+        self::assertFalse($this->getDatabaseConnection()->isTransactionActive());
+    }
+
+    public function testTheGalleryOfASetASubAgentStartedShowsInTheOwnersChatAndTheSubAgentGetsTheSetEnd(): void
+    {
+        // the owner's chat (50) and its sub-agent (100) whose generateImageSet call started the set
+        $this->insertConversationOfThisEnvironment(['id' => 50, 'runState' => AIConversationRunState::IDLE]);
+        $this->insertConversationOfThisEnvironment(['id' => self::PARENT_CONVERSATION_ID, 'runState' => AIConversationRunState::IDLE, 'rootConversationId' => 50]);
+        $endedAt = $this->formatMomentSecondsAgo(30);
+        foreach ([1 => 'lion', 2 => 'zebra'] as $number => $label) {
+            $this->insertDelegateRow(699 + $number, $number - 1, AIConversationMessage::STATUS_COMPLETED, $this->buildStoredPictureSetItem($number, $label, [
+                'runNumber' => 1, 'status' => DelegationSubAgentRun::STATUS_COMPLETED, 'finishedAt' => $endedAt, 'costInUsd' => 0.042,
+                'verdict' => "Generated 1 image.\n" . DelegationSubAgentRecord::buildPicturesLine(['drive/80' . $number]),
+            ]));
+        }
+        self::assertTrue($this->notificationsService->notifyParentOfSubAgentRunEnd(700, 1));
+        self::assertTrue($this->notificationsService->notifyParentOfSubAgentRunEnd(701, 1));
+
+        self::assertSame([], $this->findStoredGalleryRowsOfTheParent(), 'no gallery in the sub-agent\'s conversation');
+        $ownerChatGalleryRows = $this->getDatabaseConnection()->fetchAllAssociative(
+            'SELECT * FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `aiConversationId` = ? AND `message` LIKE ?',
+            [50, '%ImageGallery%']
+        );
+        self::assertCount(1, $ownerChatGalleryRows, 'the gallery shows in the owner\'s chat');
+        self::assertStringContainsString('"name":"pictureSet:call_set01"', (string)$ownerChatGalleryRows[0]['message']);
+        $storedNotificationRows = $this->findStoredSignalRowsOfTheParent();
+        self::assertStringContainsString('Set of `generateImageSet` ended: 2 of 2 made', (string)$storedNotificationRows[1]['message'], 'the sub-agent gets the set\'s end');
+        self::assertStringContainsString('The gallery with 2 pictures is ALREADY shown to the owner', (string)$storedNotificationRows[1]['message']);
+        self::assertSame([self::PARENT_CONVERSATION_ID], array_values(array_unique($this->notificationsService->resumedParentConversationIds)), 'the sub-agent is woken, the owner\'s chat is not');
+    }
+
+    protected function stampRunReportedOnTheStoredRow(int $messageId): void
+    {
+        $storedRow = $this->findStoredRow(DBAIConversationMessageModel::getTableName(), $messageId);
+        $storedDelegationResults = json_decode((string)$storedRow['delegationResults'], true);
+        $storedDelegationResults['subAgent']['runs']['1']['reportedToParentAt'] = $this->formatMomentSecondsAgo(1);
+        $this->getDatabaseConnection()->executeStatement('UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `delegationResults` = ? WHERE `id` = ?', [json_encode($storedDelegationResults), $messageId]);
+    }
+
+    protected function clearRunReportedOnTheStoredRow(int $messageId): void
+    {
+        $storedRow = $this->findStoredRow(DBAIConversationMessageModel::getTableName(), $messageId);
+        $storedDelegationResults = json_decode((string)$storedRow['delegationResults'], true);
+        unset($storedDelegationResults['subAgent']['runs']['1']['reportedToParentAt']);
+        $this->getDatabaseConnection()->executeStatement('UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `delegationResults` = ? WHERE `id` = ?', [json_encode($storedDelegationResults), $messageId]);
+    }
+
     /**
      * The stored document of one item of a picture set started by the call `call_set01`.
      *

@@ -113,6 +113,9 @@ use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsServ
  */
 class AIConversationMessagesService extends EntitiesService
 {
+    /** @var string The key of a set's first `delegate` row that claims the set's end summary ({@see claimSetEndReportOfRequest()}) */
+    public const string SET_END_REPORTED_AT_KEY = 'setEndReportedAt';
+
     use AITraceLogTrait;
 
     /** @var string The row label of a tool row whose provenance names no tool. */
@@ -521,6 +524,37 @@ class AIConversationMessagesService extends EntitiesService
                 'endedStatuses' => DelegationSubAgentRun::ENDED_STATUSES,
             ],
             ['endedStatuses' => ArrayParameterType::STRING]
+        ) === 1;
+    }
+
+    /**
+     * The one claim of a set's end summary ({@see DelegationRunEndNotification::isLastEndOfSet()}): of the notifiers that
+     * find themselves the set's last end, only the one whose compare-and-set wins writes the summary (and the gallery)
+     * — two last ends close together, a recovery pass or a stale read never write it twice. The claim is stamped on the
+     * set's first `delegate` row (lowest id of the parent's rows of the producing call, key
+     * `subAgent.setEndReportedAt`). Returns whether THIS call claimed it.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function claimSetEndReportOfRequest(int $parentConversationId, string $requestedByToolCallId, DateTime $reportedAt): bool
+    {
+        $sqlDialect = EntityManagerFactory::getDialect();
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $firstDelegateRowId = $connection->fetchOne(
+            'SELECT MIN(`id`) FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :parentConversationId'
+            . ' AND ' . $sqlDialect->jsonText('`delegationResults`', JsonPath::fromKeys(DelegationResults::SUB_AGENT_KEY, 'requestedByToolCallId')) . ' = :requestedByToolCallId',
+            ['parentConversationId' => $parentConversationId, 'requestedByToolCallId' => $requestedByToolCallId]
+        );
+        if ($firstDelegateRowId === false || $firstDelegateRowId === null) {
+            return false;
+        }
+        $setEndReportedAtPath = JsonPath::fromKeys(DelegationResults::SUB_AGENT_KEY, self::SET_END_REPORTED_AT_KEY);
+        return (int)$connection->executeStatement(
+            'UPDATE `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' SET `delegationResults` = ' . $sqlDialect->jsonUpdate('`delegationResults`')->set($setEndReportedAtPath, ':reportedAt', JsonValueKind::TEXT)->toSql()
+            . ' WHERE `id` = :id AND ' . $sqlDialect->jsonType('`delegationResults`', $setEndReportedAtPath) . ' IS NULL',
+            ['reportedAt' => $reportedAt->format(DateTime::SIMPLE), 'id' => (int)$firstDelegateRowId]
         ) === 1;
     }
 

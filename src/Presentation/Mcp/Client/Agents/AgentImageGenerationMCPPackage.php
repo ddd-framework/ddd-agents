@@ -185,8 +185,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
      * menu) in ONE call: the shared description (style, colours, light, background) ONCE, then one short item per
      * picture (`label` and only what THAT picture shows). The pictures are made side by side (a few at a time), a
      * failed one is tried once more, and the owner sees all of them in ONE gallery once the last one ended; you are woken
-     * ONCE, when the whole set ended. After this call end the step (never poll, never
-     * wake_me); build the document while they run. Costs one image per item.
+     * ONCE, when the whole set ended. In the SAME step start the work that does not need
+     * the pictures (the document builder, the texts); never poll, never wake_me, never wait idle. A sub-agent may call it
+     * too. Costs one image per item.
      *
      * @example {"sharedDescription": "Children's flashcard, flat watercolour, soft pastel background, the animal centred, no text", "items": [{"label": "lion", "prompt": "a lion cub sitting"}, {"label": "zebra", "prompt": "a zebra foal grazing"}], "size": "portrait"}
      */
@@ -197,9 +198,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     #[MCPToolSummary('Generate a set of 2–36 different pictures that share one look (flashcards, slides, icons) in ONE call: the shared description once, one short item per picture; they run side by side and show in one gallery.')]
     public function generateImageSet(AgentImageSetGenerateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): MCPToolResponse
     {
-        if ($callProvenance->isInDelegationChild()) {
-            throw new BadRequestException('generateImageSet starts tool runs of its own and is not available to a sub-agent: call generateImages once per picture. Nothing was generated.');
-        }
+        // a sub-agent may start a set too: its items run in ONE worker message without a model, the sub-agent is woken
+        // at the set's end as a root is, the gallery shows in the owner's chat (the spawn's gate,
+        // AIConversationDelegationSpawnService::allowsDelegationChildToStartToolRunSet())
         $delegationTasks = static::buildToolRunTasksOfImageSet($requestDto);
         $pictureCount = count($delegationTasks);
         // the whole set against the turn's budget left, before any picture runs
@@ -215,7 +216,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         $wakesModelPerPicture = AgentImageGenerationSettings::fromConfig()->wakesModelPerPictureOfSet;
         $mcpToolResponse = MCPToolResponse::success(
             sprintf(
-                '%d pictures started side by side; the owner sees them in one gallery once the last one ended. End this step now: %s',
+                '%d pictures started side by side; the owner sees them in one gallery once the last one ended. Work that does not need them (the document, the texts) starts now if it has not, then end this step: %s',
                 $pictureCount,
                 $wakesModelPerPicture ? 'each end arrives as a notification.' : 'you are woken once, when the whole set ended.'
             ),

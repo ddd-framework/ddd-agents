@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- feat(images): **the pictures of a set run in ONE worker message, up to `maxConcurrentToolRuns` provider calls at
+  once.** Before, each item of `generateImageSet` was its own message on the turn transport: with 4 turn workers 4
+  pictures ran at once (35 pictures took 186 s) and the parent's wake queued behind them. Now the resume of an item
+  runs the whole set (`AgentToolRunSetsService::runToolRunSet()`): it claims every admitted item (the claim is the
+  lease), starts all their calls (`AgentImageGenerationService::startImageCallAheadOfToolRun()`, ddd-ai
+  `AIImageGenerationService::startImageCall()`) and drives each item's normal turn as its call settles
+  (`AIConversationAgentService::resumeConversationUnderHeldClaim()`): per-item record, one line, cost, file sink and
+  gallery as before; the files are stored one after the other. A failed call is tried once more without holding the
+  others; the admission dispatches one resume per set; after the set's end the parent's turn runs in the same message.
+  A crashed run leaves its items RUNNING; the reaper's stale-claim pass resumes one and the set run takes them all
+  (`AgentToolRunSet`, `AgentToolRunSetItem`, `AgentImageCallAhead`, `AgentImageGenerationService::canStartToolRunAhead()`,
+  `findImageCallStartedAhead()`, `takeImageCallStartedAhead()`, `forgetImageCallStartedAhead()`,
+  `waitForImageCallsStartedAhead()`, `buildRequestOfGenerateImagesArguments()`; overridable
+  `AIConversationAgentService::driveConversationUnderClaim()`). `maxConcurrentToolRuns` is, for a set, the number of
+  provider calls one process runs at once.
+- feat(images): **a sub-agent may call `generateImageSet`** (before: refused). Only a set of model-less tool runs
+  passes the one-level rule (`AIConversationDelegationSpawnService::allowsDelegationChildToStartToolRunSet()`); the
+  sub-agent is woken at the set's end as a root is, the gallery shows in the owner's chat
+  (`AIConversationSubAgentPicturesGalleryService::findOwnerChatConversationOfSet()`). A document builder started beside
+  the set can do the final compile.
+- fix(delegation): **exactly one row carries a set's summary** ("Set of `generateImageSet` ended: …"). The notifier
+  that finds the set ended claims the summary on the set's first `delegate` row
+  (`AIConversationMessagesService::claimSetEndReportOfRequest()`, `SET_END_REPORTED_AT_KEY`); one that loses the claim
+  writes its item line alone (`DelegationRunEndNotification::removeSetSummaryLine()`). Before, two last ends close
+  together could both write it.
+- prompts: `Agentic.md` "Many separate outputs" and the skill `Agent.ImageGeneration`: plan and picture descriptions
+  first, then start the set AND the work that does not need it (the document builder, the texts) in ONE step — no idle
+  waiting; after the set only put the pictures in, look once, answer. The set's start result says the same. The eval
+  template `Agent.ImageGeneration.json` allows 180 s wall time (was 360).
+- Requires ddd-ai with `AIImageGenerationService::startImageCall()` (the release after 4.2.0).
 - feat(delegation): **the strong model hands execution to cheaper, faster models itself — delegation tiers.**
   `delegate` (and each item of `parallelTasks`; a `tier` beside it applies to every item without one) takes an
   optional `tier`: `FAST`, `BALANCED` or `STRONG` (`AgentDelegationModelTier`), never a model name. The host maps the

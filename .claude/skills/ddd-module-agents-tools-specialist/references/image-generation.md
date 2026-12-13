@@ -26,7 +26,7 @@ of the conversation's agent space, kept through the `AgentFileSink` port; an ori
 | `editImage` | changes `images` by `instructions`; the FIRST picture is changed, further ones are put in or guide; optional `mask` (a PNG of the first picture's size, transparent = may change) | size: the first picture's aspect ratio |
 | `enhanceImage` | a larger, cleaner copy of one `image` (`longEdgePixels`, default 2048) | quality `high`; a REDRAW where the model has no upscaler |
 | `removeBackground` | the subject of one `image` on a transparent background (new PNG; `subject` picks one of several) | quality `high`; a REDRAW on a generative model, exact with a segmentation adapter |
-| `generateImageSet` | a set of 2–36 different pictures in one call: `sharedDescription` once, `items` (`AgentImageSetItem`: `label`, `prompt`); each item becomes one `generateImages` tool run of one delegate wave (tool-run cap `maxConcurrentToolRuns`, one line per end and one summary, ONE gallery); a failed run is tried once more | the items' runs as `generateImages`; refused in a sub-agent |
+| `generateImageSet` | a set of 2–36 different pictures in one call: `sharedDescription` once, `items` (`AgentImageSetItem`: `label`, `prompt`); each item becomes one `generateImages` tool run of one delegate wave (tool-run cap `maxConcurrentToolRuns`, one line per end and one summary, ONE gallery); a failed run is tried once more; the items run in ONE worker message (`AgentToolRunSetsService`); a sub-agent may call it (gallery in the owner's chat, the sub-agent gets the set's end) | the items' runs as `generateImages` |
 | `listImageModels` | the offered models with what each can do, sizes, qualities, the estimated price of EVERY quality (one 1024 × 1024 image; a closing line: `medium` unless print quality, several pictures through `delegate`); the only source of model names | READ, parallel-safe |
 
 The four writing tools: `MCPToolEffect::WRITE` with `identicalRepeatDoesNewWork` (each call costs and makes new
@@ -44,6 +44,39 @@ sends picture lists there), which builds the wave itself; otherwise ONE `delegat
 one tool-run item per picture (`toolName` + `toolArguments`, no model; up to `AI.concurrency.maxConcurrentToolRuns` (12) side by side, a pool apart from the model sub-agents), the shared look in the
 same words in every prompt; variants of ONE picture stay one call with `count`. Quality `medium` unless the owner asks
 for print quality.
+
+**The set run (one worker message per set).** The items of a set no longer take one turn-worker message each (4 turn
+workers made 4 pictures at once: 35 pictures took 186 s and the parent's wake queued behind them).
+`AgentToolRunSetsService::runToolRunSet()` runs them in ONE message: the resume of any item finds its set
+(`findToolRunSetOfChild()`: a tool run with a one-line record whose call starts ahead,
+`AgentImageGenerationService::canStartToolRunAhead()` — `generateImages` without reference pictures), claims every
+admitted item (the claim is the item's lease; `AgentToolRunSetItem`), starts each item's provider call at once
+(`AgentImageGenerationService::startImageCallAheadOfToolRun()` → ddd-ai `AIImageGenerationService::startImageCall()`,
+the gates before the send; `AgentImageCallAhead`), lets them progress together (`waitForImageCallsStartedAhead()`)
+and, as each settles, drives that item's normal turn under its claim
+(`AIConversationAgentService::resumeConversationUnderHeldClaim()`): the turn's `generateImages` takes the settled
+call (matched by `AgentImageCallAhead::buildRequestFingerprint()`) instead of calling the provider, so the file sink,
+the record's end, the one line, the cost, the gallery and the one wake stay as they were; the files are stored one
+after the other. A provider failure gets its one more try inside the run without holding the others
+(`isRetryOfToolRunSpentBySetRun()`: the turn then never pauses for a retry). The admission dispatches ONE resume per
+set and none while the set's run works in the process (it claims the next admitted item itself). After the last item
+the run drives the parent's turn in the same message (`resumeParentAfterTheSetEnded()`), so the wake never waits
+behind other conversations' pictures. Crash: the items stay RUNNING, their heartbeat ages; the reaper's stale-claim
+pass resumes one, which is a set run again and claims every stale item. Why not fibers: the envelope stack, the
+booked-cost recordings, the budget-bypass grants, the tool time-limit alarm and the journal are process state an
+interleaved turn would mix; only the HTTP runs side by side. No new transport, no host step. A sub-agent may start a
+set (`AIConversationDelegationSpawnService::allowsDelegationChildToStartToolRunSet()`: a set of tool runs only, async);
+it gets the set's end as a root does and the gallery shows in the owner's chat
+(`AIConversationSubAgentPicturesGalleryService::writeGalleryOfEndedSet()`). Exactly one row carries the set's summary:
+the notifier that finds the set ended claims it
+(`AIConversationMessagesService::claimSetEndReportOfRequest()`, `SET_END_REPORTED_AT_KEY` on the set's first
+`delegate` row, `AIConversationMessagesService::SET_END_REPORTED_AT_KEY`); a notifier that loses the claim writes its
+item line alone (`DelegationRunEndNotification::removeSetSummaryLine()`). The set is named by `AgentToolRunSet`
+(parent, producing call, item tool). The calls started ahead, by conversation id:
+`AgentImageGenerationService::findImageCallStartedAhead()`, `AgentImageGenerationService::takeImageCallStartedAhead()`
+(the turn's own call), `AgentImageGenerationService::forgetImageCallStartedAhead()` (completed for its cost, never
+lost), `AgentImageGenerationService::waitForImageCallsStartedAhead()`; the request of a tool run's arguments
+`AgentImageGenerationService::buildRequestOfGenerateImagesArguments()` (tool `AgentImageGenerationService::GENERATE_IMAGES_TOOL_NAME`).
 
 `AgentImageGenerationMCPPackage::isAvailable()`: offered only while `AgentImageGenerationService::isAvailable()` — the
 setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`), and a configured provider in ddd-ai.
@@ -124,7 +157,7 @@ quota, malware scan), wait up to `scanWaitSeconds`, record description and tags.
 
 `templates/image-generation/Agent.ImageGeneration.json` of this skill: the flashcards PDF in ONE owner turn (a
 plan, ~30 pictures through one `generateImageSet` call, the PDF shown as a file card) with a plan that ends with no open item (`expect.taskPlan`) and its measured limits in
-`expect.performance` — `maxOwnerTurns` 1, `maxConversationWallSeconds` 360, `maxCacheWriteTokens` 100000,
+`expect.performance` — `maxOwnerTurns` 1, `maxConversationWallSeconds` 180 (the set runs in one worker message, up to `maxConcurrentToolRuns` calls at once; the document is built during the set), `maxCacheWriteTokens` 100000,
 `maxCacheRewrittenTokens` 0, `maxOutputTokens` 25000, `maxModelCostUsd` 1.30, `maxTopTierCostShare` 0.5 (at most half
 of the model cost on the conversation's own model: the execution after the plan runs on a cheaper delegation tier;
 `AgentEvalPerformanceBudget`). The host adds its document tool and its space key, and maps its delegation tiers

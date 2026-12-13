@@ -84,6 +84,17 @@ class AIConversationDelegationToolRunService extends Service
         return $secondsSpent + $pauseSeconds + self::RETRY_MINIMUM_SECONDS_LEFT <= self::TOOL_RUN_TIMEOUT_SECONDS ? $pauseSeconds : null;
     }
 
+    /** Whether a set run drives this tool run's turn and owns its one more try ({@see AgentToolRunSetsService::isRetryOfToolRunSpentBySetRun()}) */
+    protected function isRetryOfToolRunSpentBySetRun(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return false;
+        }
+        /** @var AgentToolRunSetsService $agentToolRunSetsService */
+        $agentToolRunSetsService = DDDService::instance()->getService(AgentToolRunSetsService::class);
+        return $agentToolRunSetsService->isRetryOfToolRunSpentBySetRun((int)$conversation->id);
+    }
+
     /** Waits before the one more try (a test double skips the wait) */
     protected function pauseBeforeRetryOfToolRun(int $pauseSeconds): void
     {
@@ -142,7 +153,11 @@ class AIConversationDelegationToolRunService extends Service
                 $backgroundToolCall->stampEffect(MCPToolEffectCatalog::getEffectForToolName($backgroundToolCall->name));
                 $toolRunStartedAt = microtime(true);
                 $backgroundToolResult = $this->executeToolRunToolCall($backgroundToolCall, $conversation);
-                $retryPauseSeconds = $backgroundToolResult->isError ? $this->findRetryPauseSecondsOfFailedToolRun($backgroundToolCall->name, microtime(true) - $toolRunStartedAt) : null;
+                // in a set run the one more try is the set run's (it retried the provider call without holding the
+                // other items): the turn never pauses for it
+                $retryPauseSeconds = $backgroundToolResult->isError && !$this->isRetryOfToolRunSpentBySetRun($conversation)
+                    ? $this->findRetryPauseSecondsOfFailedToolRun($backgroundToolCall->name, microtime(true) - $toolRunStartedAt)
+                    : null;
                 if ($retryPauseSeconds !== null) {
                     // most other runs of the wave ended meanwhile: the second try runs at a lower concurrency
                     $this->pauseBeforeRetryOfToolRun($retryPauseSeconds);

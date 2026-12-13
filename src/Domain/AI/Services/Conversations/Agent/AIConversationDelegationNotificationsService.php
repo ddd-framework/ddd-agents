@@ -48,6 +48,12 @@ class AIConversationDelegationNotificationsService extends Service
     use AITraceLogTrait;
 
     /**
+     * @var array<string, true> the sets whose end-summary claim a notifier of this call lost, by `<parent id>|<call id>`:
+     *      state of one notification build (set and read in the same write), never serialized
+     */
+    protected array $setEndSummaryClaimsLost = [];
+
+    /**
      * Write the one notification of run `$runNumber` of the sub-agent on `$delegateCallMessageId` into its parent:
      * in the fenced write of every message writer ({@see AIConversationMessagesService::openClaimFencedWrite()}, without a
      * run token): the parent's message index lock (taken FIRST), then one transaction whose first statement locks the
@@ -184,6 +190,7 @@ class AIConversationDelegationNotificationsService extends Service
                 $reportedAt,
                 $this->writeGalleryBeforeTheSummaryOfASet($parentConversation, $loadedRecords, $delegationSubAgentRecord, false)
             );
+            $this->dropSetSummaryWhenItsClaimWasLost($notification, $parentConversation, $delegationSubAgentRecord, $loadedRecords);
             $notificationMessage = $this->messagesService()->appendNewMessage(
                 $parentConversation,
                 $transientMessageIds,
@@ -283,7 +290,46 @@ class AIConversationDelegationNotificationsService extends Service
         if (!$endedRecord->reportsRunEndInOneLine || !DelegationRunEndNotification::isLastEndOfSet($endedRecord, $recordsOfParent)) {
             return null;
         }
+        if (!$this->claimSetEndSummary($parentConversation, $endedRecord)) {
+            return null;
+        }
         return $this->picturesGalleryService()->writeGalleryOfEndedSet($parentConversation, $recordsOfParent, $endedRecord, $writesAsInboundWriter);
+    }
+
+    /**
+     * Whether this notifier writes the set's end summary: of the ends that find themselves the set's last, one claim
+     * wins ({@see AIConversationMessagesService::claimSetEndReportOfRequest()}); an unpersisted parent (a sync drive in
+     * memory) has one writer. Remembers the parent and set of a lost claim, so the notification drops the summary.
+     */
+    protected function claimSetEndSummary(AIConversation $parentConversation, DelegationSubAgentRecord $endedRecord): bool
+    {
+        if (!isset($parentConversation->id) || $endedRecord->requestedByToolCallId === null) {
+            return true;
+        }
+        $claimed = $this->messagesService()->claimSetEndReportOfRequest((int)$parentConversation->id, $endedRecord->requestedByToolCallId, new DateTime());
+        if (!$claimed) {
+            $this->aiTrace('delegation.subAgent.setEndSummaryAlreadyWritten', ['parentConversationId' => $parentConversation->id, 'requestedByToolCallId' => $endedRecord->requestedByToolCallId]);
+            $this->setEndSummaryClaimsLost[(int)$parentConversation->id . '|' . $endedRecord->requestedByToolCallId] = true;
+        }
+        return $claimed;
+    }
+
+    /**
+     * The notification of a set's last end whose summary another notifier wrote: the item's line alone (exactly one row
+     * of the set carries the summary)
+     */
+    protected function dropSetSummaryWhenItsClaimWasLost(
+        DelegationRunEndNotification $notification,
+        AIConversation $parentConversation,
+        DelegationSubAgentRecord $endedRecord,
+        DelegationSubAgentRecords $recordsOfParent
+    ): void {
+        $claimKey = (int)($parentConversation->id ?? 0) . '|' . $endedRecord->requestedByToolCallId;
+        if (!isset($this->setEndSummaryClaimsLost[$claimKey])) {
+            return;
+        }
+        unset($this->setEndSummaryClaimsLost[$claimKey]);
+        $notification->removeSetSummaryLine(DelegationRunEndNotification::buildSetSummary($endedRecord, $recordsOfParent->getOfRequesterToolCallId((string)$endedRecord->requestedByToolCallId), null));
     }
 
     /** The pictures gallery of sub-agent runs — resolved inline (DI rule); a test double replaces it. */
@@ -333,6 +379,7 @@ class AIConversationDelegationNotificationsService extends Service
             $reportedAt,
             $this->writeGalleryBeforeTheSummaryOfASet($parentConversation, $recordsOfParent, $endedRecord, true)
         );
+        $this->dropSetSummaryWhenItsClaimWasLost($notification, $parentConversation, $endedRecord, $recordsOfParent);
         $notificationMessage = AIConversationMessage::newInstance();
         $parentConversation->appendMessage(
             $notificationMessage,

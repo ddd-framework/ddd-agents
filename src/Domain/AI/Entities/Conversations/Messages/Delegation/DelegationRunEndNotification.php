@@ -100,6 +100,21 @@ class DelegationRunEndNotification extends ValueObject
     }
 
     /**
+     * Takes the set's end summary out of the text (the summary line built with
+     * {@see buildSetSummary()}): the notifier that lost the claim of the summary writes the item's line alone
+     */
+    public function removeSetSummaryLine(string $setSummaryLine): void
+    {
+        $textLines = explode("\n", $this->text);
+        $summaryLinePosition = array_search($setSummaryLine, $textLines, true);
+        if ($summaryLinePosition === false) {
+            return;
+        }
+        array_splice($textLines, (int)$summaryLinePosition, 1);
+        $this->text = implode("\n", $textLines);
+    }
+
+    /**
      * Whether the end of `$delegationSubAgentRecord` is the last of its set told to the parent: every other item of the
      * request ({@see DelegationSubAgentRecord::$requestedByToolCallId}) ended AND was told — the notifiers write one
      * after the other under the parent's lock, so of two ends close together only the later one carries the summary

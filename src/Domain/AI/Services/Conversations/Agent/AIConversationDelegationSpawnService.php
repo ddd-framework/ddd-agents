@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentToolRunSet;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationRequestFromToolResult;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationChildProfile;
@@ -112,8 +114,8 @@ class AIConversationDelegationSpawnService extends Service
         bool $asyncDelegations
     ): bool {
         $delegationRequest = AgentDelegationRequestFromToolResult::fromStructuredContent($completedToolCall->getDecodedResult()->structuredContent, (int)($parentConversation->id ?? 0));
-        if (!$delegationRequest->declaresTasks || $parentConversation->isDelegation()) {
-            return false; // one level of delegation — a child's tool result never starts grandchildren
+        if (!$delegationRequest->declaresTasks || ($parentConversation->isDelegation() && !$this->allowsDelegationChildToStartToolRunSet($parentConversation, $delegationRequest, $asyncDelegations))) {
+            return false; // one level of delegation — a child's tool result never starts grandchildren (a set of tool runs aside)
         }
         $runsAsync = $asyncDelegations && isset($parentConversation->id);
         if ($delegationRequest->notifiesParentWithoutResuming && !$runsAsync) {
@@ -147,6 +149,37 @@ class AIConversationDelegationSpawnService extends Service
             'parks' => $parksForTheRunEnds,
         ]);
         return $parksForTheRunEnds;
+    }
+
+    /**
+     * Whether a sub-agent's tool result may start its tool runs: only a SET of model-less tool runs that run in ONE
+     * message ({@see AgentToolRunSetsService}: no child turn per item, no model below the sub-agent), async, from a
+     * sub-agent that is no tool run itself — the sub-agent gets the set's end as a root does, the gallery shows in the
+     * owner's chat ({@see AIConversationSubAgentPicturesGalleryService::writeGalleryOfEndedSet()}). Every other request
+     * keeps the one-level rule.
+     */
+    protected function allowsDelegationChildToStartToolRunSet(AIConversation $parentConversation, AgentDelegationRequestFromToolResult $delegationRequest, bool $asyncDelegations): bool
+    {
+        if (!$asyncDelegations || !isset($parentConversation->id) || $parentConversation->isToolRunDelegationChild()
+            || !$delegationRequest->reportsRunEndsInOneLine || $delegationRequest->notifiesParentWithoutResuming || $delegationRequest->tasks === []
+            || $delegationRequest->awaitedConversationIds !== []) {
+            return false;
+        }
+        $agentImageGenerationService = $this->imageGenerationServiceOfToolRunSets();
+        foreach ($delegationRequest->tasks as $delegationTask) {
+            if (!$delegationTask instanceof AgentDelegationToolRunTask || !$agentImageGenerationService->canStartToolRunAhead($delegationTask->toolName, $delegationTask->toolArguments)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The agent's image service: which tool runs start their call ahead — resolved inline (DI rule) */
+    protected function imageGenerationServiceOfToolRunSets(): AgentImageGenerationService
+    {
+        /** @var AgentImageGenerationService $agentImageGenerationService */
+        $agentImageGenerationService = DDDService::instance()->getService(AgentImageGenerationService::class);
+        return $agentImageGenerationService;
     }
 
     /**
@@ -1162,6 +1195,8 @@ class AIConversationDelegationSpawnService extends Service
         /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
         $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
         $agentDelegationAdmission = $aIConversationRunClaimsService->admitQueuedDelegationChildrenAndDescribeAdmission($rootConversationId);
+        /** @var array<string, true> $dispatchedToolRunSetKeys the sets one resume was dispatched for in this admission (method-local) */
+        $dispatchedToolRunSetKeys = [];
         foreach ($agentDelegationAdmission->admittedChildIds as $admittedChildId) {
             // The delegate call is addressed by the child's column, one scalar read; the
             // compare-and-set never re-opens a call that already resolved (a late promotion racing the settle).
@@ -1171,9 +1206,36 @@ class AIConversationDelegationSpawnService extends Service
                 // (no record) moves its call PENDING → RUNNING instead (the legacy adapter)
                 $this->writeSubAgentRunStartedOrLegacyCallRunning($delegateMessageId);
             }
+            // the items of a set run in ONE message: one resume per set (its run claims every admitted item), none
+            // while a run of the set works in this process (it claims the item at its next step)
+            $agentToolRunSet = $delegateMessageId !== null ? $this->findToolRunSetOfAdmittedChild($delegateMessageId) : null;
+            if ($agentToolRunSet !== null) {
+                if (isset($dispatchedToolRunSetKeys[$agentToolRunSet->buildKey()]) || $this->toolRunSetsService()->isToolRunSetRunInThisProcess($agentToolRunSet)) {
+                    continue;
+                }
+                $dispatchedToolRunSetKeys[$agentToolRunSet->buildKey()] = true;
+            }
             (new AIConversationResumeMessage($admittedChildId))->dispatch();
         }
         return $agentDelegationAdmission;
+    }
+
+    /** The set an admitted child is an item of ({@see AgentToolRunSetsService::findToolRunSetOfDelegateCallRow()}); null when none or unreadable */
+    protected function findToolRunSetOfAdmittedChild(int $delegateMessageId): ?AgentToolRunSet
+    {
+        try {
+            return $this->toolRunSetsService()->findToolRunSetOfDelegateCallRow($this->messagesService()->findStoredDelegateCallRow($delegateMessageId));
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** The set run of model-less tool runs — resolved inline (DI rule) */
+    protected function toolRunSetsService(): AgentToolRunSetsService
+    {
+        /** @var AgentToolRunSetsService $agentToolRunSetsService */
+        $agentToolRunSetsService = DDDService::instance()->getService(AgentToolRunSetsService::class);
+        return $agentToolRunSetsService;
     }
 
     /**

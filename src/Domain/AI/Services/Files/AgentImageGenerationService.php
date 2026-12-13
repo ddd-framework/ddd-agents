@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Files;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Files\Images\AgentImageCallAhead;
 use DDD\Domain\AI\Entities\Files\AgentFileSinkContext;
 use DDD\Domain\AI\Entities\Files\AgentFileToStore;
 use DDD\Domain\AI\Entities\Files\AgentStoredFile;
 use DDD\Domain\AI\Entities\Files\Images\AgentGeneratedImageFiles;
 use DDD\Domain\AI\Entities\Files\Images\AgentImageGenerationSettings;
 use DDD\Domain\AI\Entities\ImageGeneration\AIGeneratedImage;
+use DDD\Domain\AI\Entities\ImageGeneration\AIImageCallsInFlight;
+use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationResult;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationRequest;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageInput;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
@@ -48,6 +52,11 @@ use Throwable;
  *
  * A conversation without an agent space (and outside an eval case's workspace) has no drive to keep the result in:
  * every call is refused before anything is paid, never kept elsewhere.
+ *
+ * The items of a picture set run in ONE worker message: the set run starts each item's provider call before the item's
+ * turn ({@see startImageCallAheadOfToolRun()}), all at once, and drives an item's turn once its call settled; the turn's
+ * {@see runImageCall()} takes that call ({@see takeImageCallStartedAhead()}) instead of calling the provider. The calls
+ * started ahead are state of this process, kept by conversation id until their turn takes them.
  */
 class AgentImageGenerationService extends Service
 {
@@ -76,6 +85,16 @@ class AgentImageGenerationService extends Service
         AIImageOperation::ENHANCE => 'enhanced',
         AIImageOperation::REMOVE_BACKGROUND => 'cut out',
     ];
+
+    /** @var string The tool whose calls a set run starts ahead */
+    public const string GENERATE_IMAGES_TOOL_NAME = 'generateImages';
+
+    /**
+     * @var array<int, AgentImageCallAhead> The provider calls started ahead of their tool run's turn, by the tool run's
+     *      conversation id: state of the process (the set run that started them drives their transfers), never
+     *      serialized or returned as this array
+     */
+    protected array $imageCallsStartedAheadByConversationId = [];
 
     public function getSettings(): AgentImageGenerationSettings
     {
@@ -122,11 +141,7 @@ class AgentImageGenerationService extends Service
         $aiImageGenerationRequest->safetyIdentifier ??= $this->buildSafetyIdentifier($agentFileSinkContext);
         $instructionsOfCaller = trim($aiImageGenerationRequest->prompt);
         try {
-            $aiImageGenerationResult = $this->getAIImageGenerationService()->runImageCall(
-                $aiImageGenerationRequest,
-                AuthService::instance()->getAccount(),
-                $callProvenance->conversation ?? null
-            );
+            $aiImageGenerationResult = $this->runProviderCallOfRequest($aiImageGenerationRequest, $callProvenance);
         } catch (AIImageGenerationProviderException $providerException) {
             throw new BadRequestException($providerException->getMessage() . ' Nothing was generated.');
         }
@@ -160,6 +175,197 @@ class AgentImageGenerationService extends Service
             $agentGeneratedImageFiles->folderReference = $this->findFolderReference($agentGeneratedImageFiles->folderName, $callProvenance);
         }
         return $agentGeneratedImageFiles;
+    }
+
+    /**
+     * The provider's result of a request: the call a set run started ahead for this tool run when it is the same call
+     * ({@see AgentImageCallAhead::buildRequestFingerprint()}; its refusal or failure is thrown as this call's), else one
+     * call of ddd-ai's {@see AIImageGenerationService::runImageCall()}. A call started ahead for another request (an
+     * application changed how the request is built) is completed for its cost and its pictures dropped.
+     *
+     * @throws AIImageGenerationProviderException
+     * @throws BadRequestException
+     */
+    protected function runProviderCallOfRequest(AIImageGenerationRequest $aiImageGenerationRequest, AgentToolCallProvenance $callProvenance): AIImageGenerationResult
+    {
+        $agentImageCallAhead = $callProvenance->conversationId !== null ? $this->takeImageCallStartedAhead((int)$callProvenance->conversationId) : null;
+        if ($agentImageCallAhead !== null) {
+            if ($agentImageCallAhead->requestFingerprint === AgentImageCallAhead::buildRequestFingerprint($aiImageGenerationRequest)) {
+                return $this->completeImageCallStartedAhead($agentImageCallAhead);
+            }
+            DDDService::instance()->getLogger()->warning('[AgentImageGeneration] the call started ahead asked for another picture than the tool run: it is dropped', ['conversationId' => $callProvenance->conversationId]);
+            $this->completeImageCallStartedAheadForItsCost($agentImageCallAhead);
+        }
+        return $this->getAIImageGenerationService()->runImageCall(
+            $aiImageGenerationRequest,
+            AuthService::instance()->getAccount(),
+            $callProvenance->conversation ?? null
+        );
+    }
+
+    /** Whether a set run can start a tool run's call ahead: a `generateImages` call without input pictures */
+    public function canStartToolRunAhead(string $toolName, array $toolArguments): bool
+    {
+        if ($toolName !== static::GENERATE_IMAGES_TOOL_NAME) {
+            return false;
+        }
+        $references = $toolArguments['references'] ?? [];
+        foreach (is_array($references) ? $references : [] as $reference) {
+            if (is_string($reference) && trim($reference) !== '') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Starts the provider call of ONE `generateImages` tool run before its turn, so a set run sends the calls of all its
+     * items at once: the request as the tool builds it ({@see buildRequestOfGenerateImagesArguments()}), the sink
+     * context and safety identifier of the tool run's conversation, ddd-ai's checks and gates
+     * ({@see AIImageGenerationService::startImageCall()}: billed to the signed-in account, for the conversation). A
+     * refused start (no drive, a gate, a model that cannot) is kept and thrown by the turn as the call's own refusal.
+     * Null when the tool run cannot be started ahead ({@see canStartToolRunAhead()}); its turn then calls the provider.
+     */
+    public function startImageCallAheadOfToolRun(AIConversation $toolRunConversation, string $toolName, array $toolArguments): ?AgentImageCallAhead
+    {
+        if (!isset($toolRunConversation->id) || !$this->canStartToolRunAhead($toolName, $toolArguments)) {
+            return null;
+        }
+        $agentImageCallAhead = new AgentImageCallAhead((int)$toolRunConversation->id);
+        try {
+            $aiImageGenerationRequest = $this->buildRequestOfGenerateImagesArguments($toolArguments);
+            $callProvenance = new AgentToolCallProvenance(
+                null,
+                null,
+                (int)$toolRunConversation->id,
+                $toolRunConversation->agentSpace ?? null,
+                $toolRunConversation->rootConversationId ?? null,
+                null,
+                $toolRunConversation->scheduleId ?? null,
+                $toolName,
+                $toolRunConversation
+            );
+            $callProvenance->workspaceKey = isset($toolRunConversation->runSettings) ? $toolRunConversation->runSettings->workspaceKey : null;
+            $aiImageGenerationRequest->safetyIdentifier ??= $this->buildSafetyIdentifier($this->buildSinkContext($callProvenance));
+            $agentImageCallAhead->requestFingerprint = AgentImageCallAhead::buildRequestFingerprint($aiImageGenerationRequest);
+            $agentImageCallAhead->aiImageCallInFlight = $this->getAIImageGenerationService()->startImageCall(
+                $aiImageGenerationRequest,
+                AuthService::instance()->getAccount(),
+                $toolRunConversation
+            );
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable $startRefusal) {
+            $agentImageCallAhead->startRefusal = $startRefusal;
+        }
+        $this->imageCallsStartedAheadByConversationId[(int)$toolRunConversation->id] = $agentImageCallAhead;
+        return $agentImageCallAhead;
+    }
+
+    /**
+     * The request of a `generateImages` call from its arguments, as the tool builds it (`prompt`, `count`, `size`,
+     * `quality`, `transparentBackground`, `outputFormat`, `model`)
+     *
+     * @throws BadRequestException a count below 1
+     */
+    public function buildRequestOfGenerateImagesArguments(array $toolArguments): AIImageGenerationRequest
+    {
+        $count = isset($toolArguments['count']) && is_numeric($toolArguments['count']) ? (int)$toolArguments['count'] : null;
+        if ($count !== null && $count < 1) {
+            throw new BadRequestException('`count` is at least 1. Nothing was generated.');
+        }
+        $aiImageGenerationRequest = new AIImageGenerationRequest();
+        $aiImageGenerationRequest->operation = AIImageOperation::GENERATE;
+        $aiImageGenerationRequest->prompt = (string)($toolArguments['prompt'] ?? '');
+        $aiImageGenerationRequest->numberOfImages = $count ?? 1;
+        $aiImageGenerationRequest->size = static::findTextArgument($toolArguments, 'size');
+        $quality = static::findTextArgument($toolArguments, 'quality');
+        $aiImageGenerationRequest->quality = $quality !== null ? strtolower($quality) : null;
+        $aiImageGenerationRequest->transparentBackground = filter_var($toolArguments['transparentBackground'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $outputFormat = static::findTextArgument($toolArguments, 'outputFormat');
+        $aiImageGenerationRequest->outputFormat = $outputFormat !== null ? strtolower($outputFormat) : null;
+        $aiImageGenerationRequest->modelName = static::findTextArgument($toolArguments, 'model');
+        return $aiImageGenerationRequest;
+    }
+
+    /** A text argument trimmed; null when missing or blank */
+    protected static function findTextArgument(array $toolArguments, string $argumentName): ?string
+    {
+        $argumentValue = $toolArguments[$argumentName] ?? null;
+        return is_scalar($argumentValue) && trim((string)$argumentValue) !== '' ? trim((string)$argumentValue) : null;
+    }
+
+    /** The call started ahead for a tool run's conversation, left where it is; null when none */
+    public function findImageCallStartedAhead(int $conversationId): ?AgentImageCallAhead
+    {
+        return $this->imageCallsStartedAheadByConversationId[$conversationId] ?? null;
+    }
+
+    /** The call started ahead for a tool run's conversation, handed over once (the turn takes it); null when none */
+    public function takeImageCallStartedAhead(int $conversationId): ?AgentImageCallAhead
+    {
+        $agentImageCallAhead = $this->imageCallsStartedAheadByConversationId[$conversationId] ?? null;
+        unset($this->imageCallsStartedAheadByConversationId[$conversationId]);
+        return $agentImageCallAhead;
+    }
+
+    /**
+     * Forgets the call started ahead for a tool run whose turn did not take it (the run was stopped, its claim lost): a
+     * call the provider ran is completed first, so its cost is booked although its pictures are dropped
+     */
+    public function forgetImageCallStartedAhead(int $conversationId): void
+    {
+        $agentImageCallAhead = $this->takeImageCallStartedAhead($conversationId);
+        if ($agentImageCallAhead !== null) {
+            $this->completeImageCallStartedAheadForItsCost($agentImageCallAhead);
+        }
+    }
+
+    /**
+     * Lets the calls started ahead progress until at least one more settled, none is left to wait for, or
+     * `$maxWaitSeconds` passed (ddd-ai's {@see AIImageGenerationService::waitForSettledImageCalls()})
+     */
+    public function waitForImageCallsStartedAhead(float $maxWaitSeconds): void
+    {
+        $unsettledCalls = new AIImageCallsInFlight();
+        foreach ($this->imageCallsStartedAheadByConversationId as $agentImageCallAhead) {
+            if ($agentImageCallAhead->aiImageCallInFlight !== null && !$agentImageCallAhead->aiImageCallInFlight->isSettled()) {
+                $unsettledCalls->add($agentImageCallAhead->aiImageCallInFlight);
+            }
+        }
+        if ($unsettledCalls->count() > 0) {
+            $this->getAIImageGenerationService()->waitForSettledImageCalls($unsettledCalls, $maxWaitSeconds);
+        }
+    }
+
+    /**
+     * The result of a call started ahead (waits until it settled, books its cost once); its refused start or the
+     * provider's failure is thrown
+     *
+     * @throws AIImageGenerationProviderException
+     */
+    protected function completeImageCallStartedAhead(AgentImageCallAhead $agentImageCallAhead): AIImageGenerationResult
+    {
+        if ($agentImageCallAhead->startRefusal !== null) {
+            throw $agentImageCallAhead->startRefusal;
+        }
+        if ($agentImageCallAhead->aiImageCallInFlight === null) {
+            throw new BadRequestException('The picture call was not started. Nothing was generated.');
+        }
+        return $this->getAIImageGenerationService()->completeImageCall($agentImageCallAhead->aiImageCallInFlight);
+    }
+
+    /** Completes a call started ahead whose pictures are not used, for its cost (a failed call books nothing) */
+    protected function completeImageCallStartedAheadForItsCost(AgentImageCallAhead $agentImageCallAhead): void
+    {
+        if ($agentImageCallAhead->aiImageCallInFlight === null) {
+            return;
+        }
+        try {
+            $this->getAIImageGenerationService()->completeImageCall($agentImageCallAhead->aiImageCallInFlight);
+        } catch (Throwable) {
+            // a failed call made and charged nothing
+        }
     }
 
     /**

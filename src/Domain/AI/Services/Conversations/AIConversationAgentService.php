@@ -35,6 +35,7 @@ use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotifi
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCalls;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolRunSetsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStallRecoveryService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentPlanDynamicsDecisionsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService;
@@ -437,29 +438,23 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      */
     public function resumeConversationIfReady(AIConversation $conversation, bool $async = false, ?AgentWorkerJobReceipt $agentWorkerJobReceipt = null, ?float $ownerRowSavedWallUs = null): void
     {
-        /** @var AIConversationMessagesService $aIConversationMessagesService */
-        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
         $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
-        /** @var AIConversationDelegationBatchesService $aIConversationDelegationBatchesService */
-        $aIConversationDelegationBatchesService = DDDService::instance()->getService(AIConversationDelegationBatchesService::class);
-        /** @var AIConversationDelegationToolRunService $aIConversationDelegationToolRunService */
-        $aIConversationDelegationToolRunService = DDDService::instance()->getService(AIConversationDelegationToolRunService::class);
-        /** @var AIConversationDelegationNotificationsService $aIConversationDelegationNotificationsService */
-        $aIConversationDelegationNotificationsService = DDDService::instance()->getService(AIConversationDelegationNotificationsService::class);
-        /** @var AIConversationDelegationResultsService $aIConversationDelegationResultsService */
-        $aIConversationDelegationResultsService = DDDService::instance()->getService(AIConversationDelegationResultsService::class);
-        /** @var SupervisorCheckpointRunsService $supervisorCheckpointRunsService */
-        $supervisorCheckpointRunsService = DDDService::instance()->getService(SupervisorCheckpointRunsService::class);
-        /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
-        $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
-        /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
-        $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
         // 0. The seam head: enqueue one id and return — never run the claim inline on the async path.
         if ($async) {
             $aIConversationResumeMessage = new AIConversationResumeMessage((int)$conversation->id);
             $aIConversationResumeMessage->ownerRowSavedWallUs = $ownerRowSavedWallUs;
             $aIConversationResumeMessage->dispatch();
+            return;
+        }
+
+        // A model-less item of a picture set: ONE worker message runs the set's items side by side (their provider calls
+        // at once), not one message per item ({@see AgentToolRunSetsService}). The set run claims this item and every
+        // other claimable item of the set; it drives each through resumeConversationUnderHeldClaim().
+        $agentToolRunSetsService = $this->agentToolRunSetsService();
+        $agentToolRunSet = $agentToolRunSetsService->findToolRunSetOfChild($conversation);
+        if ($agentToolRunSet !== null && !$agentToolRunSetsService->isToolRunSetRunInThisProcess($agentToolRunSet)) {
+            $agentToolRunSetsService->runToolRunSet($agentToolRunSet, $agentWorkerJobReceipt);
             return;
         }
 
@@ -481,6 +476,57 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             return;
         }
         $this->aiTrace('turn.claim.won', ['conversationId' => $conversation->id ?? null, 'runState' => $conversation->runState]);
+        $this->driveConversationUnderClaim($conversation, $agentRun, $runToken);
+    }
+
+    /**
+     * Drives ONE turn of a conversation whose run claim this process already holds (`$runToken`, won with
+     * {@see AIConversationRunClaimsService::claimRun()}): the path of {@see resumeConversationIfReady()} after its claim.
+     * The set run of model-less tool runs ({@see AgentToolRunSetsService}) claims an item when it starts the item's
+     * provider call (the claim is the item's lease: a dead worker's item is revived by the reaper's stale-claim pass) and
+     * drives it here once the call settled. A claim no longer held (the owner stopped the tree) drives nothing.
+     */
+    public function resumeConversationUnderHeldClaim(AIConversation $conversation, string $runToken, ?AgentWorkerJobReceipt $agentWorkerJobReceipt = null): void
+    {
+        /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
+        $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
+        $agentRun = AgentRun::forWorkerResume($agentWorkerJobReceipt ?? self::$lastWorkerJobReceipt);
+        $agentRun->turnOptions = $this->turnOptionsOutsideARun();
+        $agentRun->stampTurnStartPhase('handlerLoad');
+        if (!$aIConversationRunClaimsService->holdsRunClaim($conversation, $runToken)) {
+            $this->aiTrace('turn.claim.lostBeforeHeldDrive', ['conversationId' => $conversation->id ?? null]);
+            return;
+        }
+        $conversation->runState = AIConversationRunState::RUNNING;
+        $conversation->runToken = $runToken;
+        $this->aiTrace('turn.claim.held', ['conversationId' => $conversation->id ?? null]);
+        $this->driveConversationUnderClaim($conversation, $agentRun, $runToken);
+    }
+
+    /**
+     * The turn under a won run claim: the scope check, the chunk row, the load and derive, the drive and its release
+     * (the body of {@see resumeConversationIfReady()} after the claim).
+     */
+    protected function driveConversationUnderClaim(AIConversation $conversation, AgentRun $agentRun, string $runToken): void
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
+        $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
+        /** @var AIConversationDelegationBatchesService $aIConversationDelegationBatchesService */
+        $aIConversationDelegationBatchesService = DDDService::instance()->getService(AIConversationDelegationBatchesService::class);
+        /** @var AIConversationDelegationToolRunService $aIConversationDelegationToolRunService */
+        $aIConversationDelegationToolRunService = DDDService::instance()->getService(AIConversationDelegationToolRunService::class);
+        /** @var AIConversationDelegationNotificationsService $aIConversationDelegationNotificationsService */
+        $aIConversationDelegationNotificationsService = DDDService::instance()->getService(AIConversationDelegationNotificationsService::class);
+        /** @var AIConversationDelegationResultsService $aIConversationDelegationResultsService */
+        $aIConversationDelegationResultsService = DDDService::instance()->getService(AIConversationDelegationResultsService::class);
+        /** @var SupervisorCheckpointRunsService $supervisorCheckpointRunsService */
+        $supervisorCheckpointRunsService = DDDService::instance()->getService(SupervisorCheckpointRunsService::class);
+        /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
+        $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
+        /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
+        $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
         if ($this->releaseRunOfIneligibleScope($agentRun, $conversation, $runToken)) {
             return;
         }
@@ -3368,6 +3414,14 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
     }
 
     /** The shared question "does work whose end wakes the conversation still run" — resolved inline (DI rule). */
+    /** The set run of model-less tool runs — resolved inline (DI rule); a test double replaces it. */
+    protected function agentToolRunSetsService(): AgentToolRunSetsService
+    {
+        /** @var AgentToolRunSetsService $agentToolRunSetsService */
+        $agentToolRunSetsService = DDDService::instance()->getService(AgentToolRunSetsService::class);
+        return $agentToolRunSetsService;
+    }
+
     protected function wakingWorkService(): AgentWakingWorkService
     {
         /** @var AgentWakingWorkService $agentWakingWorkService */

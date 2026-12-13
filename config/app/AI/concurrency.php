@@ -13,7 +13,11 @@ declare(strict_types=1);
  * `maxConcurrentToolRuns`: the model-less tool runs of one conversation tree that run at once (`delegate` with
  *   `toolName`, the items of `generateImageSet`, background operations), counted apart from the sub-agents with a model
  *   ({@see \DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService::getToolRunConcurrencyCap()}). Bounds
- *   worker pressure and the provider's rate limits (a failed picture call is tried once more); at least 1.
+ *   worker pressure and the provider's rate limits (a failed picture call is tried once more); at least 1. The items of
+ *   ONE set (the pictures of a `generateImageSet` call) run inside ONE worker message
+ *   ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentToolRunSetsService}): this cap is then how many of the
+ *   set's provider calls run at once in that one process (concurrent HTTP), not how many turn workers they take; the
+ *   files are stored one after the other as their calls settle.
  * `maxConcurrentToolCallChildProcesses`: the child processes of ONE model response that run at once (the fork-join of
  *   the parallel-safe calls, {@see \DDD\Domain\AI\Services\Conversations\AgentToolCallForkJoinService::getMaxConcurrentChildProcesses()});
  *   the further calls start as a child ends. Bounds memory (each child boots a kernel) and provider rate limits; at

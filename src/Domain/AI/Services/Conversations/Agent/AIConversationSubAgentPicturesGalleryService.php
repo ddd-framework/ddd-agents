@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
@@ -75,6 +77,13 @@ class AIConversationSubAgentPicturesGalleryService extends Service
         try {
             $recordsOfSet = $this->buildRecordsOfSet($recordsOfParent, $endedRecord);
             $setGalleryName = self::buildSetGalleryName($endedRecord->requestedByToolCallId);
+            // a set a sub-agent started shows in the owner's chat: the tree's root (written as an inbound writer — this
+            // process drives neither conversation)
+            $ownerChatConversation = $this->findOwnerChatConversationOfSet($parentConversation);
+            if ($ownerChatConversation !== $parentConversation) {
+                $parentConversation = $ownerChatConversation;
+                $writesAsInboundWriter = true;
+            }
             $widgetRows = $this->findWidgetRowsOfParent($parentConversation);
             $setGalleryRow = $this->findGalleryRowNamed($widgetRows, $setGalleryName);
             $shownReferences = $this->findReferencesShownInGalleries($widgetRows);
@@ -108,6 +117,28 @@ class AIConversationSubAgentPicturesGalleryService extends Service
             $this->aiTrace('turn.subAgentPicturesGallery.setFailed', ['conversationId' => $parentConversation->id ?? null, 'error' => mb_substr($galleryError->getMessage(), 0, 300)]);
             return 0;
         }
+    }
+
+    /**
+     * The conversation whose chat shows a set's gallery: the parent itself, or — when the parent is a sub-agent (a
+     * delegation child started the set) — the tree's root, the owner's chat (a bare conversation for the row writes)
+     */
+    protected function findOwnerChatConversationOfSet(AIConversation $parentConversation): AIConversation
+    {
+        if (!isset($parentConversation->id)) {
+            return $parentConversation;
+        }
+        $rootConversationId = $parentConversation->rootConversationId ?? EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT `rootConversationId` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` = ?',
+            [(int)$parentConversation->id]
+        );
+        if ($rootConversationId === null || $rootConversationId === false || (int)$rootConversationId === (int)$parentConversation->id) {
+            return $parentConversation;
+        }
+        $ownerChatConversation = AIConversation::newInstance();
+        $ownerChatConversation->id = (int)$rootConversationId;
+        $ownerChatConversation->messages = AIConversationMessages::newInstance();
+        return $ownerChatConversation;
     }
 
     /**
