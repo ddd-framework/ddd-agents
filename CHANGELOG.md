@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.18.1
 
 - **fix: the retry a busy service asks for is no longer blocked by the repeat guard.** A tool whose service refused
   with a retry time (a `ServiceUnavailableException` with `Retry-After` anywhere in the chain, e.g. a drive's 429) was
