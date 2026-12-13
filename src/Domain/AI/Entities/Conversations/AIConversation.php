@@ -1397,7 +1397,7 @@ class AIConversation extends Entity
                 $aISkillOfferRestrictions->railLoadableSkillNames = $railPurpose->getLoadableSkillNames();
             }
         }
-        $aISkillOfferRestrictions->modelHasVision = $this->findEffectiveModelHasVision();
+        $aISkillOfferRestrictions->modelHasVision = $this->findEffectiveModelHasVisionOfRun($agentRun);
         $aISkillOfferRestrictions->modelWithheldSkillNames = $this->findSkillNamesWithheldFromModelOfRun($agentRun);
         return $aISkillOfferRestrictions;
     }
@@ -1815,7 +1815,18 @@ class AIConversation extends Entity
      */
     public function findVisionCapableSkillNames(array $skillNames): array
     {
-        if ($skillNames === [] || $this->findEffectiveModelHasVision()) {
+        return $this->findVisionCapableSkillNamesOfRun($skillNames, null);
+    }
+
+    /**
+     * {@see findVisionCapableSkillNames()} for the model `$agentRun` runs on ({@see findEffectiveModelHasVisionOfRun()}).
+     *
+     * @param string[] $skillNames
+     * @return string[]
+     */
+    public function findVisionCapableSkillNamesOfRun(array $skillNames, ?AgentRun $agentRun): array
+    {
+        if ($skillNames === [] || $this->findEffectiveModelHasVisionOfRun($agentRun)) {
             return array_values($skillNames);
         }
         $aISkillOfferRestrictions = new AISkillOfferRestrictions();
@@ -1904,20 +1915,56 @@ class AIConversation extends Entity
     }
 
     /**
-     * Whether this conversation's effective model can see images — FAIL-OPEN: only a per-conversation
-     * {@see $aiModelNameOverride} the model catalog positively knows as blind answers false. Without an override the
-     * egress resolves the model elsewhere (eval / scope defaults), and the model-level wire gate degrades any picture on
-     * a genuinely blind model anyway.
+     * Whether this conversation's effective model can see images ({@see findEffectiveModelHasVisionOfRun()} without a
+     * run: the conversation's model, else the agent default).
      */
     public function findEffectiveModelHasVision(): bool
     {
-        $overrideModelName = $this->aiModelNameOverride ?? '';
-        if ($overrideModelName === '') {
+        return $this->findEffectiveModelHasVisionOfRun(null);
+    }
+
+    /**
+     * Whether the model `$agentRun` runs on can see images, judged like the advisor's offer: the run's model override
+     * ({@see AgentRun::$modelNameOverride}), else the conversation's {@see $aiModelNameOverride}, else the agent default
+     * ({@see AgentDelegationModelTiersService::findModelNameOfConversation()}). FAIL-OPEN: only a model the catalog
+     * positively knows as blind answers false; no resolvable model, a model the catalog does not know or a failed read
+     * answer true (the model-level wire gate degrades any picture on a genuinely blind model anyway).
+     */
+    public function findEffectiveModelHasVisionOfRun(?AgentRun $agentRun): bool
+    {
+        $effectiveModelName = $this->findEffectiveModelNameOfRun($agentRun);
+        if ($effectiveModelName === null) {
             return true;
         }
-        /** @var AIModelsService $aiModelsService */
-        $aiModelsService = DDDService::instance()->getService(AIModelsService::class);
-        return $aiModelsService->getAIModelByName($overrideModelName)?->hasVisionCapabilities !== false;
+        try {
+            /** @var AIModelsService $aiModelsService */
+            $aiModelsService = DDDService::instance()->getService(AIModelsService::class);
+            return $aiModelsService->getAIModelByName($effectiveModelName)?->hasVisionCapabilities !== false;
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    /**
+     * The model `$agentRun` runs on: its override, else this conversation's, else the agent default; null when none
+     * resolves. Without the tiers service the two overrides only.
+     */
+    protected function findEffectiveModelNameOfRun(?AgentRun $agentRun): ?string
+    {
+        try {
+            /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
+            $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
+            $effectiveModelName = $agentDelegationModelTiersService->findModelNameOfConversation($this, $agentRun?->modelNameOverride);
+        } catch (Throwable) {
+            $effectiveModelName = null;
+            foreach ([$agentRun?->modelNameOverride, $this->aiModelNameOverride ?? null] as $overrideModelName) {
+                if ($overrideModelName !== null && $overrideModelName !== '') {
+                    $effectiveModelName = $overrideModelName;
+                    break;
+                }
+            }
+        }
+        return $effectiveModelName !== null && $effectiveModelName !== '' ? $effectiveModelName : null;
     }
 
     /**

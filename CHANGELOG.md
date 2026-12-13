@@ -8,6 +8,11 @@
   double the cost and time. The run carries its model (`AgentRun::$modelNameOverride`); the offer
   (`AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()`) and the tier facts in `delegate`'s
   description read it.
+- **fix: whether the model can see is judged by the model the turn runs on.** `AIConversation::findEffectiveModelHasVision()`
+  read only the conversation's stored model and treated a conversation without one as seeing; it now follows the
+  advisor's order: the run's model (`AIConversation::findEffectiveModelHasVisionOfRun()`, `AgentRun::$modelNameOverride`),
+  else the conversation's, else the agent default. The skill offer and the rail check of a delegation read the run's
+  model (`AIConversation::findVisionCapableSkillNamesOfRun()`); an unknown or unresolvable model still counts as seeing.
 - **fix: `consultAdvisor` refuses the strongest model.** A call made by the advisor's model or a stronger one (the
   model stamped on the calling row) is refused first with `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL`
   (`AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()`): nothing is called and it does

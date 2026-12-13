@@ -64,7 +64,10 @@ each recording what it dropped in `OfferedSkillCatalog::$rejectedSkillNamesBySte
 8. `purposeRail` — the purpose's `allowedLoadSkillNames` plus its `preloadSkillNames`, when the rail is set.
 
 Vision is not an offer filter: a vision skill stays offered on a blind model (its name is recorded in
-`OfferedSkillCatalog::$visionLockedSkillNames`) and its load is refused. `OfferedSkillCatalog::getRejectionStep()`
+`OfferedSkillCatalog::$visionLockedSkillNames`) and its load is refused. The model judged is the one the run runs on
+(`AIConversation::findEffectiveModelHasVisionOfRun()`): the run's override (`AgentRun::$modelNameOverride`), else the
+conversation's model, else the agent default; a model the catalog does not know, or none, counts as seeing. A list of
+skill names is cut to what that model can use with `AIConversation::findVisionCapableSkillNamesOfRun()`. `OfferedSkillCatalog::getRejectionStep()`
 answers "why was X not offered?"; `AIConversation::buildReachableSkillCatalog()` answers what the conversation could
 reach with every root loaded.
 

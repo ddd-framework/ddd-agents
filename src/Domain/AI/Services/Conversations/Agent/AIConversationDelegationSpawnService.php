@@ -1018,8 +1018,9 @@ class AIConversationDelegationSpawnService extends Service
     ): ?DelegationSubAgentRefusal {
         $task = $agentSubAgentRequest->task;
         if ($task instanceof AgentDelegationAgentTask && !$task->hasSkillNames() && $this->skillRailPurposeOf($parentConversation) !== null) {
-            $offerableSkillNames = $parentConversation->findVisionCapableSkillNames(
-                $parentConversation->findPermittedSkillNames($this->skillRailPurposeOf($parentConversation)?->getLoadableSkillNames() ?? [])
+            $offerableSkillNames = $parentConversation->findVisionCapableSkillNamesOfRun(
+                $parentConversation->findPermittedSkillNames($this->skillRailPurposeOf($parentConversation)?->getLoadableSkillNames() ?? []),
+                $agentRun
             );
             return DelegationSubAgentRefusal::forFailureReasonAndCorrective(
                 DelegationSubAgentRun::FAILURE_REASON_REFUSED,
