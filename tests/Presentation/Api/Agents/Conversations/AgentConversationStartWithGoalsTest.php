@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Presentation\Api\Agents\Conversations;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostResponseDto;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use ReflectionClass;
 
@@ -66,6 +67,27 @@ class AgentConversationStartWithGoalsTest extends IntegrationTestCase
         $startedConversation = new AIConversation();
         $startedConversation->runSettings = $fixtureController->runSettingsOfStart($this->buildStartRequest(['SPEED', 'COST']), null);
         self::assertSame(['SPEED', 'COST'], $fixtureController->optimisationGoalNamesOfStartedConversation($startedConversation));
+    }
+
+    public function testTheAnswerCarriesTheGoalsStateTheGoalsRouteAnswers(): void
+    {
+        $fixtureController = new AgentConversationStartWithGoalsFixtureController();
+        $fixtureController->agentOptimisationGoalsService->holdsSetRight = true;
+        $startedConversation = new AIConversation();
+        $startedConversation->runSettings = $fixtureController->runSettingsOfStart($this->buildStartRequest(['SPEED']), null);
+        $responseDto = new AIConversationStartWithMessagePostResponseDto();
+        $responseDto->aiConversation = $startedConversation;
+
+        $fixtureController->optimisationGoalsStateOfStartedResponse($responseDto);
+        self::assertSame(['SPEED'], $responseDto->conversationOptimisationGoals);
+        self::assertSame(['QUALITY'], $responseDto->defaultOptimisationGoals);
+        self::assertTrue($responseDto->mayChangeOptimisationGoals);
+
+        $fixtureController->agentOptimisationGoalsService->holdsSetRight = false;
+        $responseDto->aiConversation = new AIConversation();
+        $fixtureController->optimisationGoalsStateOfStartedResponse($responseDto);
+        self::assertSame([], $responseDto->conversationOptimisationGoals);
+        self::assertFalse($responseDto->mayChangeOptimisationGoals);
     }
 
     public function testAStartWithoutGoalsKeepsTheDefaultAndNeedsNoRight(): void

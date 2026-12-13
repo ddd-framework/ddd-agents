@@ -91,7 +91,21 @@ shows the stored goals again; its `changeGoals` rejects then. `AgentOptimisation
 attributes per button) and `isSheetRow` (the buttons become rows of an `AgentSheet`, reached by its arrow keys). Beside
 the model chip a goals chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
 `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640; the space chip's `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`
-is 480, per chip `iconOnlyBelowRowWidth`). Goals a conversation starts under: the `optimisationGoals` of the `startConversation` request; `AgentChat` reads them from its `startOptimisationGoalsSource` (`AgentChatStartOptimisationGoalsSource`) when the first send starts the conversation. A start never fails because of goals: for an account without the right to set goals the server ignores them (the conversation runs on the default goals, nothing of the request is stored) and the start's answer names the goals that apply (`optimisationGoals`); only the goals route answers 403.
+is 480, per chip `iconOnlyBelowRowWidth`). Goals a conversation starts under: the `optimisationGoals` of the `startConversation` request; `AgentChat` reads them from its `startOptimisationGoalsSource` (`AgentChatStartOptimisationGoalsSource`) when the first send starts the conversation. A start never fails because of goals: for an account without the right to set goals the server ignores them (the conversation runs on the default goals, nothing of the request is stored) and the start's answer names the goals that apply (`StartedConversation.optimisationGoals`, the same shape as the goals route answers); only the goals route answers 403.
+
+**Goals before the conversation exists.** `useStartOptimisationGoals({ conversationId })` (options `UseStartOptimisationGoalsOptions`, state `StartOptimisationGoalsState`) holds the choice for one start: `chosenGoals` (null = the host's default), `chooseGoals`, `resetGoals` and `startOptimisationGoalsSource`, which goes straight to `AgentChat`. The start that reads the choice takes it (the next start runs on the default; a start that fails needs a new choice), and it goes back to the default when `conversationId` changes (a new conversation); from then on `useConversationOptimisationGoals` holds the goals of the conversation:
+
+```tsx
+const startGoals = useStartOptimisationGoals({ conversationId });
+const conversationGoals = useConversationOptimisationGoals({ conversationId });
+<AgentChat conversationId={conversationId} startOptimisationGoalsSource={startGoals.startOptimisationGoalsSource} />
+<AgentOptimisationGoalsPicker
+  goals={conversationId === null ? startGoals.chosenGoals ?? [] : conversationGoals.optimisationGoals?.goals ?? []}
+  onGoalsChange={conversationId === null ? startGoals.chooseGoals : (goals) => void conversationGoals.changeGoals?.(goals)}
+/>
+```
+
+A host chip that opens a layer (a sheet, a popover) anchors it at the composer row with `findAgentComposerRowElement(chipElement)`: the closest ancestor carrying `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else the chip's parent, the row `useIsAgentComposerRowNarrow` measures.
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
 `polling` (the intervals of the live updates, or `false` for a host with its own push transport), `clientContext`

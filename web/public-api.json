@@ -1162,6 +1162,7 @@
       "describeTurnNotableIssue",
       "dropCarriesFolder",
       "filterAgentSpaceChoices",
+      "findAgentComposerRowElement",
       "findTurnsInFlight",
       "findUnansweredWidgetMessageId",
       "focusAgentsComposerInput",
@@ -1253,6 +1254,7 @@
       "useOptionalAgentsConversationClient",
       "useResizableSplit",
       "useRunningBackgroundJobs",
+      "useStartOptimisationGoals",
       "useTraceFormat"
     ],
     "types": [
@@ -1406,6 +1408,7 @@
       "SideBySideDiffRow",
       "SignalDetailProps",
       "SkillLoadDetailProps",
+      "StartOptimisationGoalsState",
       "StepFactsLineProps",
       "SubAgentStepGroupProps",
       "SubAgentStepRowProps",
@@ -1484,6 +1487,7 @@
       "UseConversationTurnTraceOptions",
       "UseConversationsSearchOptions",
       "UseResizableSplitOptions",
+      "UseStartOptimisationGoalsOptions",
       "WidgetDetailProps"
     ]
   },

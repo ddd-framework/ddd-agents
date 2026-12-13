@@ -560,10 +560,25 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     });
     const wireConversation = response.aiConversation ?? {};
     const reopenedExisting = response.reopenedExistingConversation === true;
+    const conversation = mapWireConversation(wireConversation);
     return {
-      conversation: mapWireConversation(wireConversation),
+      conversation,
       messages: reopenedExisting ? [] : readWireSetElements(wireConversation.messages).map(mapWireConversationMessage),
       reopenedExisting,
+      ...(Array.isArray(response.optimisationGoals)
+        ? {
+            optimisationGoals: mapWireConversationOptimisationGoals(
+              {
+                aiConversationId: conversation.id,
+                goals: response.optimisationGoals,
+                conversationGoals: response.conversationOptimisationGoals,
+                defaultGoals: response.defaultOptimisationGoals,
+                mayChange: response.mayChangeOptimisationGoals,
+              },
+              conversation.id,
+            ),
+          }
+        : {}),
     };
   };
 

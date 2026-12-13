@@ -100,8 +100,9 @@ export interface AgentsConversationClient {
    * `adminDriveOverrides` are the admin settings of the side pane (`ConversationAdminDriveOverrides`); the server
    * honours them only for an operating admin. A binding that cannot send them leaves them out. `optimisationGoals` are
    * the goals the new conversation starts under, so its first answer already runs under them (the first the most
-   * important; naming them needs the right `setOptimisationGoals`, else the start answers 403 — send them only when the
-   * host's goals control is offered to the account); absent = the host's default.
+   * important); absent = the host's default. A start never fails because of them: for an account without the right
+   * `setOptimisationGoals` the server ignores them and the conversation runs on the host's default, a value that is no
+   * goal is dropped. The answer's `optimisationGoals` names the goals that apply (`StartedConversation`).
    */
   startConversation: (request: {
     agentSpaceKey: number;

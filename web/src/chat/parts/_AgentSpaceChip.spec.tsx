@@ -7,6 +7,7 @@ import {
   AgentSpaceChip,
   type AgentSpaceChoice,
   AgentSpaceSwitchNote,
+  findAgentComposerRowElement,
   groupAgentSpaceChoices,
   useIsAgentComposerRowNarrow,
 } from "./AgentSpaceChip";
@@ -282,5 +283,24 @@ describe("AgentSpaceChip", () => {
       ["Shared", ["a", "c"]],
       ["Personal", ["b"]],
     ]);
+  });
+});
+
+describe("findAgentComposerRowElement", () => {
+  it("answers the closest marked composer row of an element, else its parent, so a host anchors a layer at the row", () => {
+    const composerRow = document.createElement("div");
+    composerRow.setAttribute(AGENTS_COMPOSER_ROW_ATTRIBUTE, "");
+    const chipGroup = document.createElement("span");
+    const hostChip = document.createElement("button");
+    chipGroup.appendChild(hostChip);
+    composerRow.appendChild(chipGroup);
+    const unmarkedParent = document.createElement("div");
+    const looseChip = document.createElement("button");
+    unmarkedParent.appendChild(looseChip);
+
+    expect(findAgentComposerRowElement(hostChip)).toBe(composerRow);
+    expect(findAgentComposerRowElement(looseChip)).toBe(unmarkedParent);
+    expect(findAgentComposerRowElement(document.createElement("button"))).toBeNull();
+    expect(findAgentComposerRowElement(null)).toBeNull();
   });
 });

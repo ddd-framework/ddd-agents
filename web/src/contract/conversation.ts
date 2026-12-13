@@ -351,6 +351,12 @@ export interface StartedConversation {
   messages: AgentsConversationMessage[];
   /** generic — the start returned the recent conversation of its entry point; nothing was appended, no turn started */
   reopenedExisting: boolean;
+  /**
+   * generic — the goals the conversation runs under, as the goals route answers them (the start's goals, else the host's
+   * default; ignored goals of an account without the right leave the default); absent when the server or the binding
+   * does not answer them
+   */
+  optimisationGoals?: ConversationOptimisationGoals;
 }
 
 /**

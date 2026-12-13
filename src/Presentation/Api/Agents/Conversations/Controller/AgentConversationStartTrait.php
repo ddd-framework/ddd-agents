@@ -132,6 +132,7 @@ trait AgentConversationStartTrait
         $this->stampUIClientOfConversation($responseDto->aiConversation, $requestDto->clientId ?? null, $requestDto->uiState ?? null, true);
         $this->hideParentConversationAndLoadedCapabilitiesOnEmbeddedMessages($responseDto->aiConversation);
         $responseDto->optimisationGoals = $this->findOptimisationGoalNamesOfStartedConversation($responseDto->aiConversation);
+        $this->addOptimisationGoalsStateToStartedResponse($responseDto);
         return $responseDto;
     }
 
@@ -183,6 +184,31 @@ trait AgentConversationStartTrait
             return $this->findOptimisationGoalsServiceOfStart()->findGoalsOfConversation($aiConversation)->goals;
         } catch (Throwable) {
             return [];
+        }
+    }
+
+    /**
+     * The rest of the goals state the goals route answers, on the start's answer, so a client shows the goals of the new
+     * conversation without a second read: its own goals, the host's default and whether the caller may change them (the
+     * access hook lets it through). Left at their empty values when the goals cannot be read (a start never fails
+     * because of goals).
+     */
+    protected function addOptimisationGoalsStateToStartedResponse(AIConversationStartWithMessagePostResponseDto $responseDto): void
+    {
+        try {
+            $agentOptimisationGoalsService = $this->findOptimisationGoalsServiceOfStart();
+            $responseDto->conversationOptimisationGoals = $responseDto->aiConversation->getOwnOptimisationGoals()->goals;
+            $responseDto->defaultOptimisationGoals = $agentOptimisationGoalsService->getGoalSettings()->defaultGoals->goals;
+            try {
+                $this->throwForbiddenUnlessOptimisationGoalsChangeAllowed($agentOptimisationGoalsService);
+                $responseDto->mayChangeOptimisationGoals = true;
+            } catch (ForbiddenException) {
+                $responseDto->mayChangeOptimisationGoals = false;
+            }
+        } catch (Throwable) {
+            $responseDto->conversationOptimisationGoals = [];
+            $responseDto->defaultOptimisationGoals = [];
+            $responseDto->mayChangeOptimisationGoals = false;
         }
     }
 

@@ -49,12 +49,19 @@ export const AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH = 640;
  */
 export const AGENTS_COMPOSER_ROW_ATTRIBUTE = "data-agents-composer-row";
 
-/** The element whose width decides the automatic icon-only mode: the closest marked composer row, else the parent. */
-const findAgentSpaceChipRowElement = (boxElement: HTMLElement | null): HTMLElement | null => {
-  if (boxElement === null) return null;
-  const parentElement = boxElement.parentElement;
+/**
+ * The composer row an element sits in: the closest ancestor of its parent carrying `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else
+ * its parent; null for null or a detached element. The row whose width `useIsAgentComposerRowNarrow` measures; a host
+ * anchors a layer (a sheet, a popover) of its own chip at it.
+ */
+export const findAgentComposerRowElement = (element: HTMLElement | null): HTMLElement | null => {
+  if (element === null) return null;
+  const parentElement = element.parentElement;
   return parentElement?.closest<HTMLElement>(`[${AGENTS_COMPOSER_ROW_ATTRIBUTE}]`) ?? parentElement;
 };
+
+/** The element whose width decides the automatic icon-only mode ({@link findAgentComposerRowElement}). */
+const findAgentSpaceChipRowElement = findAgentComposerRowElement;
 
 export interface AgentSpaceChipProps {
   /** The spaces on offer, in the list's order. */

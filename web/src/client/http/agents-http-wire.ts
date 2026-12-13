@@ -213,6 +213,11 @@ export interface WireConversationResponse {
 /** `AIConversationStartWithMessagePostResponseDto`. */
 export interface WireConversationStartResponse extends WireConversationResponse {
   reopenedExistingConversation?: boolean | null;
+  /** the goals the conversation runs under (the start's, else the host's default); absent before 2.14.0 */
+  optimisationGoals?: string[] | null;
+  conversationOptimisationGoals?: string[] | null;
+  defaultOptimisationGoals?: string[] | null;
+  mayChangeOptimisationGoals?: boolean | null;
 }
 
 /** `AIConversationStartPurposePostResponseDto`. */

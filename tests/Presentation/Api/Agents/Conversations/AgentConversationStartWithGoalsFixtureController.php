@@ -10,6 +10,7 @@ use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationOptimisationGoalsTrait;
 use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationStartTrait;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostResponseDto;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\OptimisationGoals\AgentOptimisationGoalsServiceDouble;
 
 /** A chat controller that mounts the start beside the goals route (one shared access hook), with a goals service double. */
@@ -33,6 +34,12 @@ class AgentConversationStartWithGoalsFixtureController
     public function optimisationGoalNamesOfStartedConversation(AIConversation $aiConversation): array
     {
         return $this->findOptimisationGoalNamesOfStartedConversation($aiConversation);
+    }
+
+    public function optimisationGoalsStateOfStartedResponse(AIConversationStartWithMessagePostResponseDto $responseDto): AIConversationStartWithMessagePostResponseDto
+    {
+        $this->addOptimisationGoalsStateToStartedResponse($responseDto);
+        return $responseDto;
     }
 
     protected function findOptimisationGoalsServiceOfStart(): AgentOptimisationGoalsService

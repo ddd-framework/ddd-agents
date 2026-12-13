@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **feat: a start answers the whole goals state.** Beside `optimisationGoals` the start's answer carries
+  `conversationOptimisationGoals`, `defaultOptimisationGoals` and `mayChangeOptimisationGoals`
+  (`AIConversationStartWithMessagePostResponseDto`, filled by `AgentConversationStartTrait::addOptimisationGoalsStateToStartedResponse()`),
+  what the goals route answers, so a client shows the new conversation's goals without a second read.
+- **feat(web): `StartedConversation.optimisationGoals`.** The answer of `startConversation` carries the goals that apply,
+  mapped with `mapWireConversationOptimisationGoals` (absent from an older server or a binding that does not answer
+  them).
+- **feat(web): `useStartOptimisationGoals` holds the goals before a conversation exists.** It keeps the choice for one
+  start (`chosenGoals`, `chooseGoals`, `resetGoals`), feeds `AgentChat`'s `startOptimisationGoalsSource`; the start that reads it takes
+  the choice, and it goes back to the host's default when the shown conversation changes (a new conversation): a host
+  needs no holder of its own.
+- **feat(web): `findAgentComposerRowElement`.** The composer row an element sits in (the closest ancestor with
+  `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else its parent), exported so a host anchors a layer of its own chip at the row.
+- **docs(web): `startConversation` no longer says 403.** A start never fails because of goals: the server ignores them
+  for an account without the right and answers the goals that apply.
+
 ## 2.14.0
 
 - **fix: a document with drawn pictures preloads Agent.ImageGeneration beside the document skill.** Each preload pass

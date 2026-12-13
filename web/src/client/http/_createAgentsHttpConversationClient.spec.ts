@@ -232,6 +232,35 @@ describe("createAgentsHttpConversationClient", () => {
     expect(reopened).toMatchObject({ reopenedExisting: true, messages: [] });
   });
 
+  test("a start answers the goals that apply, mapped like the goals route; an older server answers none", async () => {
+    const { client } = buildClient([
+      {
+        body: {
+          aiConversation: { id: 8, messages: { elements: [] } },
+          reopenedExistingConversation: false,
+          optimisationGoals: ["QUALITY"],
+          conversationOptimisationGoals: [],
+          defaultOptimisationGoals: ["QUALITY"],
+          mayChangeOptimisationGoals: false,
+        },
+      },
+      { body: { aiConversation: { id: 9, messages: { elements: [] } }, reopenedExistingConversation: false } },
+    ]);
+
+    const startedOnTheDefault = await client.startConversation({ agentSpaceKey: 0, text: "Hi", optimisationGoals: ["SPEED"] });
+    const startedOnAnOlderServer = await client.startConversation({ agentSpaceKey: 0, text: "Hi" });
+
+    expect(startedOnTheDefault.optimisationGoals).toEqual({
+      conversationId: 8,
+      goals: ["QUALITY"],
+      conversationGoals: [],
+      defaultGoals: ["QUALITY"],
+      availableGoals: ["COST", "QUALITY", "SPEED"],
+      mayChange: false,
+    });
+    expect(startedOnAnOlderServer.optimisationGoals).toBeUndefined();
+  });
+
   test("a purposed start sends the purpose, the space, the subject and the prefill and answers the conversation id", async () => {
     const { client, requests } = buildClient([
       { body: { aiConversationId: 31, resumedExistingConversation: false, prefillDelivered: true } },

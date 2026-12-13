@@ -23,4 +23,16 @@ class AIConversationStartWithMessagePostResponseDto extends AIConversationGetRes
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $optimisationGoals = [];
+
+    /** @var string[] The goals set on the conversation itself (the goals the start named and the account may set); empty = the host's default applies */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $conversationOptimisationGoals = [];
+
+    /** @var string[] The host's default goals (`AI.optimisationGoals.default`) */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $defaultOptimisationGoals = [];
+
+    /** @var bool Whether the caller may change the goals (what the goals route answers as `mayChange`) */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public bool $mayChangeOptimisationGoals = false;
 }

@@ -201,11 +201,17 @@ export {
   type UseConversationOptimisationGoalsOptions,
 } from "../chat/parts/use-conversation-optimisation-goals";
 export {
+  useStartOptimisationGoals,
+  type StartOptimisationGoalsState,
+  type UseStartOptimisationGoalsOptions,
+} from "../chat/parts/use-start-optimisation-goals";
+export {
   AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT,
   AGENTS_COMPOSER_ROW_ATTRIBUTE,
   AgentSpaceChip,
+  findAgentComposerRowElement,
   AgentSpaceSwitchNote,
   filterAgentSpaceChoices,
   groupAgentSpaceChoices,
