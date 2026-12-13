@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **fix: the release path marks a replayed signal only while its text is the one it replayed.**
+  `AIConversationMessagesService::markSignalHandedOverByAReplayRowUnlessItsTextChanged()` (compare and set on the loaded
+  text and on the row still waiting) replaces the unconditional mark in
+  `AIConversationTurnSignalsService::replaySignalsThatArrivedAfterTheLastModelCall()`: a text an injection merged in
+  after the load is no longer lost; the row stays waiting and the turn re-fires for it.
+
 ## 2.12.0
 
 ### Host / operator

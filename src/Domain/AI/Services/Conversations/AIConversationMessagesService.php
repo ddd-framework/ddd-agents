@@ -4200,6 +4200,39 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * The release path's mark of a WAITING signal row it replayed with its loaded text
+     * ({@see AIConversationMessage::STATUS_REPLAYED}): compare and set on that text and on the row still waiting. An
+     * injection that merged a newer text into the row after it was loaded keeps it WAITING — the replay row carries only
+     * the loaded text, so the newer part would otherwise never reach the model; the caller re-fires the turn for it.
+     * Runs inside the release path's fenced write; the in-memory row follows only when the row was marked.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function markSignalHandedOverByAReplayRowUnlessItsTextChanged(AIConversationMessage $signalMessage): bool
+    {
+        if (!isset($signalMessage->id)) {
+            return false;
+        }
+        $marked = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' SET `status` = :replayed WHERE `id` = :id AND `messageType` = :signalType AND `status` = :pending AND `message` = :loadedText',
+            [
+                'replayed' => AIConversationMessage::STATUS_REPLAYED,
+                'id' => (int)$signalMessage->id,
+                'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
+                'pending' => AIConversationMessage::STATUS_PENDING,
+                'loadedText' => (string)($signalMessage->message ?? ''),
+            ]
+        ) === 1;
+        if ($marked) {
+            // a fenced write that rolls back leaves the signal waiting — in memory as in the row
+            $this->undoOnRollback(AIConversationMessageStatusAndTextUndo::ofMessage($signalMessage));
+            $signalMessage->status = AIConversationMessage::STATUS_REPLAYED;
+        }
+        return $marked;
+    }
+
+    /**
      * The release path's mark for a WAITING signal row it has handled (replayed, consumed or left owed at the tail):
      * the row is marked read only when its text is still the one the release path loaded — an injection that merged
      * a newer text in between keeps the row WAITING, and the caller re-fires the turn for it.

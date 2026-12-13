@@ -449,15 +449,13 @@ class AIConversationTurnSignalsService extends Service
                     }
                     // no model call sent the originals (they landed after the last one): their replay rows carry them,
                     // and only those — the next turn would otherwise send each end twice, at its index and as its replay
-                    $replayedSignalIds = [];
+                    // compare and set on the loaded text: a row an injection merged a newer text into after the load
+                    // stays waiting (its replay row carries only the loaded text) and is handed over by the next turn
                     foreach ($unconsumedSignals as $unconsumedSignal) {
                         if (isset($unconsumedSignal->id)) {
-                            $replayedSignalIds[] = (int)$unconsumedSignal->id;
-                            $this->messagesService()->undoOnRollback(AIConversationMessageStatusAndTextUndo::ofMessage($unconsumedSignal));
-                            $unconsumedSignal->status = AIConversationMessage::STATUS_REPLAYED;
+                            $this->messagesService()->markSignalHandedOverByAReplayRowUnlessItsTextChanged($unconsumedSignal);
                         }
                     }
-                    $this->messagesService()->markSignalsHandedOverByAReplayRow($replayedSignalIds);
                     $this->aiTrace('turn.midTurnSignal.replayed', ['conversationId' => $conversation->id ?? null, 'count' => count($unconsumedSignals)]);
                     $newInboundArrivedMidTurn = true;
                 }

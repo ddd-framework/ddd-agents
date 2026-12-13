@@ -170,6 +170,28 @@ class AIConversationMessagesWaitingSignalsAndToolCallLookupsDatabaseTest extends
         self::assertSame(AIConversationMessage::STATUS_PENDING, $this->findStoredRow($messageTableName, 602)['status']);
     }
 
+    public function testTheReleasePathMarksASignalReplayedOnlyWhileItsTextIsTheOneItReplayed(): void
+    {
+        $messagesService = $this->getMessagesService();
+        $this->insertSignalRow(601, 3, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_PENDING, 'the end the replay row carries');
+        $this->insertSignalRow(602, 4, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_PENDING, "the end the replay row carries\n\na later end merged in");
+        $this->insertToolCallRow(603, 5, ['toolCallId' => 'call_1', 'name' => 'shell']);
+        $replayedSignal = $this->buildLoadedSignal(601, 'the end the replay row carries');
+        $signalWithAMergedText = $this->buildLoadedSignal(602, 'the end the replay row carries');
+        $toolCallRow = $this->buildLoadedSignal(603, '');
+
+        self::assertTrue($messagesService->markSignalHandedOverByAReplayRowUnlessItsTextChanged($replayedSignal));
+        self::assertSame(AIConversationMessage::STATUS_REPLAYED, $replayedSignal->status);
+        self::assertFalse($messagesService->markSignalHandedOverByAReplayRowUnlessItsTextChanged($replayedSignal), 'a replayed row is not marked again');
+        self::assertFalse($messagesService->markSignalHandedOverByAReplayRowUnlessItsTextChanged($signalWithAMergedText), 'the merged part would be lost');
+        self::assertSame(AIConversationMessage::STATUS_PENDING, $signalWithAMergedText->status);
+        self::assertFalse($messagesService->markSignalHandedOverByAReplayRowUnlessItsTextChanged($toolCallRow), 'only signal rows');
+
+        $messageTableName = DBAIConversationMessageModel::getTableName();
+        self::assertSame(AIConversationMessage::STATUS_REPLAYED, $this->findStoredRow($messageTableName, 601)['status']);
+        self::assertSame(AIConversationMessage::STATUS_PENDING, $this->findStoredRow($messageTableName, 602)['status'], 'stays waiting: the next turn hands the merged text over');
+    }
+
     public function testATerminalTurnEndMarksOnlyTheWaitingResumingEndsOfBackgroundWorkRead(): void
     {
         $messagesService = $this->getMessagesService();
