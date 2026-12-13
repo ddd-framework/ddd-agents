@@ -104,6 +104,15 @@ class DelegationSubAgentRecord extends ValueObject
      */
     public bool $reportsRunEndInOneLine = false;
 
+    /** The model the sub-agent runs on (its tier's, else its parent's); null when not known (a record written before, a tool run). */
+    public ?string $modelName = null;
+
+    /** The tier of {@see $modelName} in the host's mapping (`AI.delegation.modelTiers`); null when it is mapped to no tier. */
+    public ?string $modelTier = null;
+
+    /** Why the requested tier was not followed (unmapped, above the parent, …); null when it was or none was requested. */
+    public ?string $modelTierNote = null;
+
     /** The run the sub-agent is on. */
     public int $currentRunNumber = 1;
 
@@ -182,6 +191,9 @@ class DelegationSubAgentRecord extends ValueObject
         $delegationSubAgentRecord->notifiesParentWithoutResuming = ($storedRecord['notifiesParentWithoutResuming'] ?? false) === true;
         $delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded = ($storedRecord['resumesParentOnlyWhenRequestEnded'] ?? false) === true;
         $delegationSubAgentRecord->reportsRunEndInOneLine = ($storedRecord['reportsRunEndInOneLine'] ?? false) === true;
+        $delegationSubAgentRecord->modelName = is_string($storedRecord['modelName'] ?? null) ? $storedRecord['modelName'] : null;
+        $delegationSubAgentRecord->modelTier = is_string($storedRecord['modelTier'] ?? null) ? $storedRecord['modelTier'] : null;
+        $delegationSubAgentRecord->modelTierNote = is_string($storedRecord['modelTierNote'] ?? null) ? $storedRecord['modelTierNote'] : null;
         $delegationSubAgentRecord->currentRunNumber = is_numeric($storedRecord['currentRunNumber'] ?? null) ? (int)$storedRecord['currentRunNumber'] : 1;
         $delegationSubAgentRecord->runs = DelegationSubAgentRuns::fromStoredArray(is_array($storedRecord['runs'] ?? null) ? $storedRecord['runs'] : []);
         return $delegationSubAgentRecord;
@@ -204,6 +216,10 @@ class DelegationSubAgentRecord extends ValueObject
             // stored only when set: the records written before it read false
             'resumesParentOnlyWhenRequestEnded' => $this->resumesParentOnlyWhenRequestEnded ? true : null,
             'reportsRunEndInOneLine' => $this->reportsRunEndInOneLine ? true : null,
+            // stored only when set: the records written before them read null
+            'modelName' => $this->modelName,
+            'modelTier' => $this->modelTier,
+            'modelTierNote' => $this->modelTierNote,
             'currentRunNumber' => $this->currentRunNumber,
             'runs' => $this->runs->mapToRepository(),
         ];
@@ -303,6 +319,9 @@ class DelegationSubAgentRecord extends ValueObject
         };
         $headLineParts = [$this->buildName(), $taskText];
         $headLineParts[] = $this->childConversationId !== null ? 'child #' . $this->childConversationId : 'no child';
+        if ($this->modelName !== null) {
+            $headLineParts[] = 'model ' . $this->modelName . ($this->modelTier !== null ? ' (tier ' . $this->modelTier . ')' : '');
+        }
         if ($this->requestedBy !== null) {
             $headLineParts[] = 'requested by ' . $this->requestedBy . ($this->requestedByToolName !== null ? ' (' . $this->requestedByToolName . ')' : '');
         }
@@ -376,7 +395,7 @@ class DelegationSubAgentRecord extends ValueObject
         if ($this->reportsRunEndInOneLine) {
             return $this->buildName() . ' ' . $spawnState . '.'; // an item of a set: the set's end is told once
         }
-        return 'Sub-agent ' . $this->buildName() . ' ' . $spawnState . '. Its result arrives as a notification when it ends.';
+        return 'Sub-agent ' . $this->buildName() . ' ' . $spawnState . '. Its result arrives as a notification when it ends.' . $this->buildModelTierNoteTail();
     }
 
     /**
@@ -404,7 +423,7 @@ class DelegationSubAgentRecord extends ValueObject
         if ($endedRun !== null && $endedRun->failureReason !== null) {
             $endState .= ' (' . $endedRun->failureReason . ')';
         }
-        return 'Sub-agent ' . $this->buildName() . ' ran and ended ' . $endState . '. Its result follows as a notification.';
+        return 'Sub-agent ' . $this->buildName() . ' ran and ended ' . $endState . '. Its result follows as a notification.' . $this->buildModelTierNoteTail();
     }
 
     /**
@@ -556,6 +575,12 @@ class DelegationSubAgentRecord extends ValueObject
         return $runState . '. Result: ' . str_replace("\n", ' ', $verdictInLine);
     }
 
+    /** The note of a requested tier that was not followed, as a sentence after the spawn answer; '' without one. */
+    public function buildModelTierNoteTail(): string
+    {
+        return $this->modelTierNote !== null && $this->modelTierNote !== '' ? ' ' . $this->modelTierNote : '';
+    }
+
     protected static function fromRequest(int $number, AgentSubAgentRequest $agentSubAgentRequest): static
     {
         $delegationSubAgentRecord = new static();
@@ -569,6 +594,9 @@ class DelegationSubAgentRecord extends ValueObject
         $delegationSubAgentRecord->notifiesParentWithoutResuming = $agentSubAgentRequest->notifiesParentWithoutResuming;
         $delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded = $agentSubAgentRequest->resumesParentOnlyWhenRequestEnded;
         $delegationSubAgentRecord->reportsRunEndInOneLine = $agentSubAgentRequest->reportsRunEndInOneLine;
+        $delegationSubAgentRecord->modelName = $agentSubAgentRequest->modelChoice?->modelName;
+        $delegationSubAgentRecord->modelTier = $agentSubAgentRequest->modelChoice?->tier;
+        $delegationSubAgentRecord->modelTierNote = $agentSubAgentRequest->modelChoice?->note;
         return $delegationSubAgentRecord;
     }
 }

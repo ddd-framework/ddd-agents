@@ -63,6 +63,12 @@ class AgentSubAgentRequest extends ValueObject
     /** The child's pinned model; null = inherited. */
     public ?string $childModelName = null;
 
+    /** The model tier the model's call asked for (`tier` of `delegate`); null = none (the host's default tier applies). */
+    public ?string $requestedModelTier = null;
+
+    /** The model the spawn chose for an agent task ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService}); null before the spawn and for a tool run. */
+    public ?AgentDelegationModelChoice $modelChoice = null;
+
     /**
      * How long the parent's turn waits (bounded) for this run before its next model call — a purpose step's grace for
      * a read the turn needs (the post-import page read); 0 = no wait.
@@ -78,6 +84,7 @@ class AgentSubAgentRequest extends ValueObject
         $agentSubAgentRequest = new static();
         $agentSubAgentRequest->task = $delegateToolArguments->task;
         $agentSubAgentRequest->label = $delegateToolArguments->label;
+        $agentSubAgentRequest->requestedModelTier = $delegateToolArguments->modelTier;
         return $agentSubAgentRequest;
     }
 
@@ -144,7 +151,11 @@ class AgentSubAgentRequest extends ValueObject
         if ($this->reportsRunEndInOneLine && $this->task instanceof AgentDelegationToolRunTask) {
             return ['label' => $this->buildRecordLabel(), 'toolName' => $this->task->toolName, 'itemOf' => (string)$this->requestedByToolName];
         }
-        return ['label' => $this->buildRecordLabel()] + $this->task->buildDelegateCallArguments();
+        $delegateCallArguments = ['label' => $this->buildRecordLabel()] + $this->task->buildDelegateCallArguments();
+        if ($this->requestedModelTier !== null && $this->task instanceof AgentDelegationAgentTask) {
+            $delegateCallArguments[DelegateToolArguments::MODEL_TIER_ARGUMENT] = $this->requestedModelTier;
+        }
+        return $delegateCallArguments;
     }
 
     /**

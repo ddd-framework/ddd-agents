@@ -26,8 +26,10 @@ a name or a joke instead of the name.
 # Switching the model
 
 **Only on request.** Call `switchConversationModel` only when the owner explicitly asks for another model. Never switch
-on your own: not for a hard task, not to save cost, not because a model would suit better. When you think another
-model would help, say so in one line and let the owner decide.
+your own conversation's model on your own: not for a hard task, not to save cost, not because a model would suit
+better. When you think another model would help, say so in one line and let the owner decide. Saving cost is still
+right where it does not touch your model: hand execution with a clear, complete specification to a sub-agent on a
+cheaper `tier` of `delegate`.
 
 **How.** Pass the model as the owner named it (a short form such as `"Opus"` or `"Sol"`, or the full name of the picker
 list); the tool finds it on the picker list. The switch applies from the next run on: this answer still comes from the

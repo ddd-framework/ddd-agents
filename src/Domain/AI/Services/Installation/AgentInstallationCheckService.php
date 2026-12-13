@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Installation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignature;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersion;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTierSettings;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentDeclaredAccountRight;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentRoleMappedAccountRights;
 use DDD\Domain\AI\Entities\Discovery\AgentSourceRoot;
@@ -29,6 +30,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolEntitlement;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOverlay;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOverlays;
 use DDD\Domain\AI\Entities\Skills\AISkill;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService;
 use DDD\Domain\AI\Services\Conversations\Discovery\AgentSourceRootsService;
 use DDD\Domain\AI\Services\Conversations\Entitlements\AgentDeclaredAccountRightsService;
 use DDD\Domain\AI\Services\Conversations\Entitlements\AIConversationEntitlementsService;
@@ -131,6 +133,9 @@ class AgentInstallationCheckService extends Service
 
     public const string CHECK_TOOL_OVERLAYS = 'toolOverlays';
 
+    /** @var string The check of the delegation model tiers (`AI.delegation.modelTiers`, `AI.delegation.defaultTier`) */
+    public const string CHECK_DELEGATION_MODEL_TIERS = 'delegationModelTiers';
+
     /** @var array<string, string> check name => the protected method that adds its findings, in run order */
     public const array BUILT_IN_CHECK_METHOD_NAMES = [
         self::CHECK_SKILL_BINDINGS => 'addSkillBindingFindings',
@@ -141,6 +146,7 @@ class AgentInstallationCheckService extends Service
         self::CHECK_SKILL_ONLY_RIGHTS => 'addSkillOnlyRightFindings',
         self::CHECK_RIGHTS_DECLARED_OUTSIDE_PACKAGES => 'addRightsDeclaredOutsidePackagesFindings',
         self::CHECK_TOOL_OVERLAYS => 'addToolOverlayFindings',
+        self::CHECK_DELEGATION_MODEL_TIERS => 'addDelegationModelTierFindings',
         self::CHECK_MISSING_TABLES => 'addMissingTableFindings',
         self::CHECK_RENAMED_CONFIG_KEYS => 'addRenamedConfigKeyFindings',
         self::CHECK_CONSOLE_COMMANDS => 'addConsoleCommandFindings',
@@ -712,6 +718,30 @@ class AgentInstallationCheckService extends Service
                     'Correct the tool name (a renamed tool: see renames.json of its package) or remove the entry from config/app/AI/toolOverlays.php.'
                 );
             }
+        }
+    }
+
+    /**
+     * `delegationModelTiers`: every model of `AI.delegation.modelTiers` is a model of the catalog offered to agents, the
+     * tiers are priced from the lowest up, and `AI.delegation.defaultTier` names a mapped tier (WARNING: a sub-agent
+     * then runs on its parent's model instead).
+     */
+    protected function addDelegationModelTierFindings(AgentInstallationFindings $agentInstallationFindings): void
+    {
+        /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
+        $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
+        $problems = $agentDelegationModelTiersService->findModelTierConfigurationProblems(
+            Config::getSetting(AgentDelegationModelTierSettings::SETTING_MODEL_TIERS),
+            Config::getSetting(AgentDelegationModelTierSettings::SETTING_DEFAULT_TIER)
+        );
+        foreach ($problems as $problem) {
+            $agentInstallationFindings->addFinding(
+                static::CHECK_DELEGATION_MODEL_TIERS,
+                AgentInstallationFinding::SEVERITY_WARNING,
+                'AI.delegation',
+                $problem,
+                'Map each tier to a model of the catalog offered to agents, the cheapest on FAST, in config/app/AI/delegation.php.'
+            );
         }
     }
 

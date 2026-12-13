@@ -8,7 +8,9 @@ use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * A case's PERFORMANCE BUDGET (the `expect.performance` block, every key optional): the criterion beside correctness —
- * a case that reaches the right tool in three times the calls is a regression too. Checks the figures of a run
+ * a case that reaches the right tool in three times the calls is a regression too. `maxTopTierCostShare` bounds the
+ * share of the model cost spent on the root's model (0.5 = at least half of it ran on cheaper sub-agent tiers); a run
+ * without model cost meets it. Checks the figures of a run
  * ({@see AgentEvalRunFigures}) and returns one failure text per bound the run exceeded. No I/O.
  *
  * @phpstan-consistent-constructor
@@ -30,6 +32,7 @@ class AgentEvalPerformanceBudget extends ValueObject
         'maxCacheWriteTokens' => 'cacheWriteTokens',
         'maxCacheRewrittenTokens' => 'cacheRewrittenTokens',
         'maxModelCostUsd' => 'modelCostUsd',
+        'maxTopTierCostShare' => 'topTierCostShare',
     ];
 
     /** @var array<string, mixed> The case's `expect.performance` block as written; a key that is no budget key or carries no number bounds nothing */

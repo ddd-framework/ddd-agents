@@ -73,6 +73,12 @@ class AgentOfferedToolsInputs extends ValueObject
     /** The delegation tools may be offered (`AgentModelInputOptions::$offersDelegationTools`); false = none of the four. */
     public bool $offersDelegationTools = true;
 
+    /** @var string[] the model tiers `delegate` offers as its `tier` argument (the host's mapped tiers); empty = no `tier` */
+    public array $delegationModelTierNames = [];
+
+    /** The facts about the tiers in `delegate`'s description; null = none. */
+    public ?string $delegationModelTierFacts = null;
+
     /** The task-plan tools may be offered (`AgentModelInputOptions::$offersTaskPlanTools`); false = none of the three. */
     public bool $offersTaskPlanTools = true;
 

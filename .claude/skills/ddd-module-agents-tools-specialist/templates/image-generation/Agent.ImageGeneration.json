@@ -1,6 +1,6 @@
 {
   "skill": "Agent.ImageGeneration",
-  "description": "Template of an end-to-end evaluation of a picture set built into a document (copy it into the host's tools fixtures, add the host's space key to every case, translate the prompt into the host's language, add the host's document tool to requiredTools). The whole job — a written plan, ~30 pictures in ONE generateImageSet call, the PDF built and shown — finishes in ONE owner turn. Costs money: about 30 images plus the model calls; needs the right useImageGeneration, a file sink and a document tool (e.g. a sandbox). The performance block holds the measured limits: wall time 6 minutes, cache written at most 100k tokens and never re-written, output at most 25k tokens, model cost at most $1.30 on a Claude Opus model (pictures not counted). Input tokens summed and the number of model calls are no targets.",
+  "description": "Template of an end-to-end evaluation of a picture set built into a document (copy it into the host's tools fixtures, add the host's space key to every case, translate the prompt into the host's language, add the host's document tool to requiredTools). The whole job — a written plan, ~30 pictures in ONE generateImageSet call, the PDF built and shown — finishes in ONE owner turn. Costs money: about 30 images plus the model calls; needs the right useImageGeneration, a file sink and a document tool (e.g. a sandbox). The performance block holds the measured limits: wall time 6 minutes, cache written at most 100k tokens and never re-written, output at most 25k tokens, model cost at most $1.30 on a Claude Opus model (pictures not counted), and at most half of it on the conversation's own model (maxTopTierCostShare 0.5: with the host's delegation tiers mapped, the execution after the plan — looking at sheets, resizing, writing and compiling the document — runs on a cheaper tier). Input tokens summed and the number of model calls are no targets.",
   "cases": [
     {
       "id": "image-generation.flashcards-pdf.one-turn",
@@ -28,7 +28,8 @@
           "maxCacheWriteTokens": 100000,
           "maxCacheRewrittenTokens": 0,
           "maxOutputTokens": 25000,
-          "maxModelCostUsd": 1.3
+          "maxModelCostUsd": 1.3,
+          "maxTopTierCostShare": 0.5
         }
       }
     }

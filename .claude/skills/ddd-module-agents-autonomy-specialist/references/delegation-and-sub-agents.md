@@ -2,7 +2,7 @@
 
 **Reader:** host developer and package maintainer
 
-Contents: the model in short · the four tools · who can start a sub-agent · the spawn · admission and capacity · the run end · the notification · the short wait and parking · results, messages and continuations · background operations · deadlines, timeouts and lost notifications · what a host provides · tunables · traps
+Contents: the model in short · the four tools · who can start a sub-agent · the spawn · model tiers of sub-agents · admission and capacity · the run end · the notification · the short wait and parking · results, messages and continuations · background operations · deadlines, timeouts and lost notifications · what a host provides · tunables · traps
 
 ## The model in short
 
@@ -156,6 +156,57 @@ in the words of `agentApplicationWording.php` — no record, no child, no `NOT_R
 The child's system prompt carries the prompt `AgentAIPromptNames::APP_AI_AGENT_SUB_AGENT_DIRECTIVE`: one level, least
 work, no writing tool unless the task asks for it, an `ORCHESTRATOR_MESSAGE` signal is the parent speaking, the answer
 is plain facts. A host replaces the prompt file to change it.
+
+## Model tiers of sub-agents
+
+The strong model keeps the judgement and hands execution to cheaper, faster models itself: `delegate` (each item of
+`parallelTasks` too; a `tier` beside `parallelTasks` is the tier of every item that names none) takes an optional
+`tier` — `AgentDelegationModelTier::FAST`, `BALANCED` or `STRONG`, never a model name. The call's argument
+(`DelegateToolArguments::MODEL_TIER_ARGUMENT`) is read into `DelegateToolArguments::$modelTier` and carried as
+`AgentSubAgentRequest::$requestedModelTier`; the spawn's decision is `AgentSubAgentRequest::$modelChoice`, an
+`AgentDelegationModelChoice` (requested tier, pinned model, model and tier it runs on, note).
+
+- **The host maps the tiers** to models of its own list in `config/app/AI/delegation.php`
+  (`AgentDelegationModelTierSettings`, per key with `Config::getSetting()`): `AI.delegation.modelTiers`
+  (`['FAST' => '<model>', 'BALANCED' => '<model>', 'STRONG' => '<model>']`, a tier left out is unmapped),
+  `AI.delegation.defaultTier` (the tier of a sub-agent whose request names none; null = the parent's model) and
+  `AI.delegation.subAgentStartSeconds` (the fixed start cost told to the model, default
+  `AgentDelegationModelTierSettings::DEFAULT_SUB_AGENT_START_SECONDS` 8). Unmapped by default: no `tier` argument, no
+  facts, every sub-agent on its parent's model — nothing changes. `app:agent:check-installation` (check
+  `AgentInstallationCheckService::CHECK_DELEGATION_MODEL_TIERS`) warns about an unknown tier, a model the catalog does not know or offers to no
+  agent, a lower tier priced above a higher one and an unmapped default tier
+  (`AgentDelegationModelTiersService::findModelTierConfigurationProblems()`).
+- **The choice** (`AgentDelegationModelTiersService::chooseModelOfSubAgent()`, called by
+  `AIConversationDelegationSpawnService::chooseModelOfSubAgentRequest()` for an agent task before its child profile is
+  built) pins the tier's model as the child's `aiModelNameOverride` through the profile's `modelName` — the same path a
+  tool's `delegationModelName` takes, so the vision gate of the seed reads the child's model. It keeps the child on the
+  parent's model, with a note, for: an unknown tier, an unmapped tier, a model the catalog does not know or offers to
+  no agent (`agentEligible`), a tier above the parent's, and a blind model when a requested skill needs pictures. Above
+  the parent: by rank when the parent's model is mapped to a tier, else by the blended catalog price
+  (`AgentDelegationModelTiersService::findBlendedPricePerMillionTokens()`, ten input tokens per output token); a price
+  that cannot be compared counts as above. The parent's model is the turn's override, else the conversation's, else the
+  agent default (`AgentDelegationModelTiersService::findModelNameOfConversation()`). A model a requesting tool pinned
+  (`delegationModelName`) wins over every tier. A tool run and an awaited run choose nothing.
+- **The record** (`DelegationSubAgentRecord::$modelName`, `DelegationSubAgentRecord::$modelTier`,
+  `DelegationSubAgentRecord::$modelTierNote`, stored only when set) shows
+  the model and tier the child runs on; the spawn answer ends with the note
+  (`DelegationSubAgentRecord::buildModelTierNoteTail()`), the operator head line names model and tier, the trace event
+  `turn.subAgent.modelTier` the choice. The child's rows carry their own `aiModelName` and cost, so the tree's sums
+  (`AIConversationMessages::getTotalCostUsd()`, the run cost of a sub-agent) add each row at its own model's price.
+- **What the model reads:** `delegate`'s description carries `DelegateTool::DIVISION_OF_WORK_RULE` always (judgement
+  stays with the model; execution with a clear, complete specification goes to a sub-agent, started with the slow
+  parts, when the saved work outweighs a start; cost is a valid reason), with tiers also `DelegateTool::TIER_RULE` and
+  the facts of `AgentDelegationModelTiersService::buildModelTierFactsText()`: its own tier, each tier's price and speed
+  against its own model, the default, the cap and the start cost. Rule 5 of `Agentic.md` and the skill `Agent.Model`
+  say the same: cost is a reason to delegate, never to switch the own model. The tier enum and the facts are built per
+  call from the configuration and the catalog (`AIConversation::putDelegationModelTiersIntoOfferedToolsInputs()`,
+  `AgentOfferedToolsInputs::$delegationModelTierNames`, `AgentOfferedToolsInputs::$delegationModelTierFacts`,
+  `DelegateTool::withModelTiers()`): stable bytes for a model.
+- **Evaluation:** `AgentEvalRunFigures::countModelCostPerModelAndTier()` fills
+  `AgentEvalRunFigures::$modelCostUsdByModelName`, `AgentEvalRunFigures::$modelCostUsdByTier` (a model mapped to no tier
+  under `AgentEvalRunFigures::UNMAPPED_TIER_KEY`; amounts through `AgentEvalRunFigures::roundUsd()`) and
+  `AgentEvalRunFigures::$topTierCostShare` (the share of the model cost spent on the root's model);
+  `expect.performance.maxTopTierCostShare` bounds it.
 
 ## Admission and capacity
 
@@ -450,7 +501,7 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Services\C
 
 ## Tunables
 
-The concurrency caps are settings: `AI.concurrency.maxConcurrentSubAgents` (`AIConversationRunClaimsService::getDelegationConcurrencyCap()`,
+The model tiers of sub-agents are settings (`AI.delegation.*`, above). The concurrency caps are settings: `AI.concurrency.maxConcurrentSubAgents` (`AIConversationRunClaimsService::getDelegationConcurrencyCap()`,
 default `DELEGATION_CONCURRENCY_CAP` 5) for the sub-agents with a model, `AI.concurrency.maxConcurrentToolRuns`
 (`AIConversationRunClaimsService::getToolRunConcurrencyCap()`, `TOOL_RUN_CONCURRENCY_CAP_SETTING`, default
 `TOOL_RUN_CONCURRENCY_CAP` 12) for the model-less tool runs. The rest are constants (no config key):

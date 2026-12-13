@@ -125,8 +125,10 @@ quota, malware scan), wait up to `scanWaitSeconds`, record description and tags.
 `templates/image-generation/Agent.ImageGeneration.json` of this skill: the flashcards PDF in ONE owner turn (a
 plan, ~30 pictures through one `generateImageSet` call, the PDF shown as a file card) with a plan that ends with no open item (`expect.taskPlan`) and its measured limits in
 `expect.performance` — `maxOwnerTurns` 1, `maxConversationWallSeconds` 360, `maxCacheWriteTokens` 100000,
-`maxCacheRewrittenTokens` 0, `maxOutputTokens` 25000, `maxModelCostUsd` 1.30 (`AgentEvalPerformanceBudget`). The
-host adds its document tool and its space key.
+`maxCacheRewrittenTokens` 0, `maxOutputTokens` 25000, `maxModelCostUsd` 1.30, `maxTopTierCostShare` 0.5 (at most half
+of the model cost on the conversation's own model: the execution after the plan runs on a cheaper delegation tier;
+`AgentEvalPerformanceBudget`). The host adds its document tool and its space key, and maps its delegation tiers
+(`AI.delegation.modelTiers`) or drops the share limit.
 
 ## Host steps
 

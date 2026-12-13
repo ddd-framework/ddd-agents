@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAgentTask;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTier;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAwaitedRunTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationToolRunTask;
@@ -48,6 +49,15 @@ class DelegateToolArguments extends ValueObject
      */
     public ?DelegateToolParallelTaskArguments $parallelTaskArguments = null;
 
+    /**
+     * The model tier the call asks for (`tier`, upper case: FAST, BALANCED, STRONG); null = none. Never a model name:
+     * the spawn maps it to the host's model ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService}).
+     */
+    public ?string $modelTier = null;
+
+    /** The argument that names the model tier of the sub-agent. */
+    public const string MODEL_TIER_ARGUMENT = 'tier';
+
     /** The number of this item in its call's `parallelTasks` (from 1); null for the call itself. */
     public ?int $parallelTaskItemNumber = null;
 
@@ -61,16 +71,23 @@ class DelegateToolArguments extends ValueObject
         if (is_array($rawParallelTasks) && array_is_list($rawParallelTasks) && $rawParallelTasks !== []) {
             if (count($rawParallelTasks) === 1) {
                 // one item is the call itself
-                return static::fromToolCallArguments(is_array($rawParallelTasks[0]) ? $rawParallelTasks[0] : []);
+                $onlyItemArguments = is_array($rawParallelTasks[0]) ? $rawParallelTasks[0] : [];
+                if (!isset($onlyItemArguments[self::MODEL_TIER_ARGUMENT]) && isset($arguments[self::MODEL_TIER_ARGUMENT])) {
+                    $onlyItemArguments[self::MODEL_TIER_ARGUMENT] = $arguments[self::MODEL_TIER_ARGUMENT];
+                }
+                return static::fromToolCallArguments($onlyItemArguments);
             }
             $delegateToolArguments = new static();
             $delegateToolArguments->parallelTaskArguments = new DelegateToolParallelTaskArguments();
+            // a `tier` beside `parallelTasks` is the tier of every item that names none
+            $callModelTier = AgentDelegationModelTier::normalizeTierName($arguments[self::MODEL_TIER_ARGUMENT] ?? null);
             foreach ($rawParallelTasks as $rawParallelTask) {
                 // an item is read like a call of its own; a nested `parallelTasks` in an item is not read
                 $itemArguments = is_array($rawParallelTask) ? $rawParallelTask : [];
                 unset($itemArguments[self::PARALLEL_TASKS_ARGUMENT]);
                 $itemDelegateToolArguments = static::fromToolCallArguments($itemArguments);
                 $itemDelegateToolArguments->parallelTaskItemNumber = $delegateToolArguments->parallelTaskArguments->count() + 1;
+                $itemDelegateToolArguments->modelTier ??= $callModelTier;
                 $delegateToolArguments->parallelTaskArguments->add($itemDelegateToolArguments);
             }
             return $delegateToolArguments;
@@ -81,6 +98,7 @@ class DelegateToolArguments extends ValueObject
             $delegateToolArguments->label = AgentDelegationTask::cutToLabel($label);
         }
         $delegateToolArguments->task = AgentDelegationTask::fromArgumentItem($arguments);
+        $delegateToolArguments->modelTier = AgentDelegationModelTier::normalizeTierName($arguments[self::MODEL_TIER_ARGUMENT] ?? null);
         $delegateToolArguments->namesBothTaskShapes = is_string($arguments['task'] ?? null) && trim($arguments['task']) !== ''
             && AgentDelegationToolRunTask::readToolNameFromArgumentItem($arguments) !== null;
         return $delegateToolArguments;

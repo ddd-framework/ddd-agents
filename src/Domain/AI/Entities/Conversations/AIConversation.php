@@ -109,6 +109,7 @@ use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService;
 use DDD\Domain\AI\Services\AIModelsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService;
 use DDD\Domain\AI\Services\AIPromptsService;
 use DDD\Domain\Base\Entities\ChangeHistory\ChangeHistoryTrait;
 use DDD\Domain\Base\Entities\Entity;
@@ -1469,6 +1470,9 @@ class AIConversation extends Entity
             && $this->hasWidgetsBroughtByReachableSkills($anchorLoadedCapabilities);
         // the meta tool groups the host's or the purpose's options switch off (default: all offered)
         $agentOfferedToolsInputs->offersDelegationTools = $agentModelInputOptions->offersDelegationTools;
+        if ($allowThreads && $agentModelInputOptions->offersDelegationTools && !$this->isDelegation()) {
+            $this->putDelegationModelTiersIntoOfferedToolsInputs($agentOfferedToolsInputs);
+        }
         $agentOfferedToolsInputs->offersTaskPlanTools = $agentModelInputOptions->offersTaskPlanTools;
         $agentOfferedToolsInputs->offersAskOwner = $agentModelInputOptions->offersAskOwner;
         $agentOfferedToolsInputs->offersBackgroundWorkTools = $agentModelInputOptions->offersBackgroundWorkTools;
@@ -3467,6 +3471,30 @@ class AIConversation extends Entity
         $agentContext->droppedBasePromptSections = $agentModelInputOptions->buildDroppedBasePromptSections(
             $agentModelInputOptions->dropsMemorySectionWithoutMemoryTool && $this->canReachToolThatWritesAgentMemory()
         );
+    }
+
+    /**
+     * The host's model tiers for `delegate` (its `tier` argument and the facts about the tiers for this conversation's
+     * model, {@see AgentDelegationModelTiersService}). Without mapped tiers, or when they cannot be read, nothing is set
+     * and `delegate` stays as it is.
+     */
+    protected function putDelegationModelTiersIntoOfferedToolsInputs(AgentOfferedToolsInputs $agentOfferedToolsInputs): void
+    {
+        try {
+            /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
+            $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
+            $agentDelegationModelTierSettings = $agentDelegationModelTiersService->getModelTierSettings();
+            if (!$agentDelegationModelTierSettings->hasMappedTiers()) {
+                return;
+            }
+            $agentOfferedToolsInputs->delegationModelTierNames = $agentDelegationModelTierSettings->getMappedTierNames();
+            $agentOfferedToolsInputs->delegationModelTierFacts = $agentDelegationModelTiersService->buildModelTierFactsText(
+                $agentDelegationModelTiersService->findModelNameOfConversation($this, null)
+            );
+        } catch (Throwable) {
+            $agentOfferedToolsInputs->delegationModelTierNames = [];
+            $agentOfferedToolsInputs->delegationModelTierFacts = null;
+        }
     }
 
     /**

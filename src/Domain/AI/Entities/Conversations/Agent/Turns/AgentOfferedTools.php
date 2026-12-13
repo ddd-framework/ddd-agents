@@ -65,7 +65,9 @@ class AgentOfferedTools extends ValueObject
         $offersDelegationGroup = $agentOfferedToolsInputs->allowThreads && $agentOfferedToolsInputs->offersDelegationTools;
         $offersBackgroundWorkGroup = $agentOfferedToolsInputs->hasBackgroundJobHistory && $agentOfferedToolsInputs->offersBackgroundWorkTools;
         if ($offersDelegationGroup) {
-            $toolSchemas[] = DelegateTool::forCatalog($skillCatalog)->toOpenAiToolSchema();
+            $toolSchemas[] = DelegateTool::forCatalog($skillCatalog)
+                ->withModelTiers($agentOfferedToolsInputs->delegationModelTierNames, $agentOfferedToolsInputs->delegationModelTierFacts)
+                ->toOpenAiToolSchema();
         }
         // The follow-ups of `delegate` (AgentMetaToolFollowUps::GROUP_DELEGATION) are offered from the conversation's first
         // `delegate` row on and stay — position-stable after the first spawn; the status report also from the root's

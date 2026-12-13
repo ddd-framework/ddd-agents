@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Evals;
 
 use DDD\Domain\AI\Entities\Conversations\Diagnostics\PromptCacheDiffReport;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTierSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -125,6 +126,25 @@ class AgentEvalRunFigures extends ValueObject
     /** @var float The TREE's MODEL cost alone (what its model calls cost, no tool booking such as a picture), in USD, six decimals. */
     public float $modelCostUsd = 0.0;
 
+    /** @var float[] The TREE's model cost per model that ran (model name => USD, six decimals), the most expensive first. */
+    public array $modelCostUsdByModelName = [];
+
+    /**
+     * @var float[] The TREE's model cost per delegation tier (tier => USD, six decimals; the host's mapping
+     * `AI.delegation.modelTiers`, a model mapped to no tier under {@see UNMAPPED_TIER_KEY}), the most expensive first.
+     */
+    public array $modelCostUsdByTier = [];
+
+    /**
+     * @var float|null The share of the TREE's model cost spent on the model of the ROOT conversation (the top of the tree:
+     * a sub-agent never runs above its parent), four decimals; null without model cost. 1.0 = every sub-agent ran on the
+     * root's model.
+     */
+    public ?float $topTierCostShare = null;
+
+    /** The key of {@see $modelCostUsdByTier} for the cost of models mapped to no tier. */
+    public const string UNMAPPED_TIER_KEY = 'unmapped';
+
     /** @var int The decision records on the root's working state. */
     public int $decisionRecords = 0;
 
@@ -175,6 +195,7 @@ class AgentEvalRunFigures extends ValueObject
         $agentEvalRunFigures = static::newInstance();
         $treeMessages = $conversation->getAllMessagesIncludingDelegations();
         $agentEvalRunFigures->countTreeRows($treeMessages);
+        $agentEvalRunFigures->countModelCostPerModelAndTier($treeMessages, $conversation->messages, AgentDelegationModelTierSettings::current());
         $agentEvalRunFigures->measureOwnerTurnSeconds($conversation->messages);
         $agentEvalRunFigures->countDecisionLayer($conversation->getAgentWorkingState());
         $agentEvalRunFigures->measureOwnerTurnSpeed($conversation->messages, $treeMessages);
@@ -184,7 +205,7 @@ class AgentEvalRunFigures extends ValueObject
     /**
      * The figures with the keys a case row stores under `performance`, in this order.
      *
-     * @return array{ownerTurns: int, modelCalls: int, modelCallsPerOwnerTurn: float, toolCalls: int, workToolCalls: int, agentSeconds: float, secondsPerOwnerTurn: float[], secondsByInitiatorIndex: array<int, float>, avgSecondsPerOwnerTurn: float, maxSecondsPerOwnerTurn: float, inputTokens: int, cachedInputTokens: int, cacheWriteTokens: int, cacheRewrittenTokens: int, outputTokens: int, totalTokens: int, costUsd: float, modelCostUsd: float, decisionRecords: int, decisionModelMs: int, reasoningEffortsByOwnerTurn: string[], firstModelOutputSecondsPerOwnerTurn: array<int, float|null>, firstAnswerSecondsPerOwnerTurn: array<int, float|null>, uncachedInputTokensPerOwnerTurn: int[], uncachedInputTokens: int, conversationWallSeconds: float|null}
+     * @return array{ownerTurns: int, modelCalls: int, modelCallsPerOwnerTurn: float, toolCalls: int, workToolCalls: int, agentSeconds: float, secondsPerOwnerTurn: float[], secondsByInitiatorIndex: array<int, float>, avgSecondsPerOwnerTurn: float, maxSecondsPerOwnerTurn: float, inputTokens: int, cachedInputTokens: int, cacheWriteTokens: int, cacheRewrittenTokens: int, outputTokens: int, totalTokens: int, costUsd: float, modelCostUsd: float, modelCostUsdByModelName: float[], modelCostUsdByTier: float[], topTierCostShare: float|null, decisionRecords: int, decisionModelMs: int, reasoningEffortsByOwnerTurn: string[], firstModelOutputSecondsPerOwnerTurn: array<int, float|null>, firstAnswerSecondsPerOwnerTurn: array<int, float|null>, uncachedInputTokensPerOwnerTurn: int[], uncachedInputTokens: int, conversationWallSeconds: float|null}
      */
     public function toArray(): array
     {
@@ -207,6 +228,9 @@ class AgentEvalRunFigures extends ValueObject
             'totalTokens' => $this->totalTokens,
             'costUsd' => $this->costUsd,
             'modelCostUsd' => $this->modelCostUsd,
+            'modelCostUsdByModelName' => $this->modelCostUsdByModelName,
+            'modelCostUsdByTier' => $this->modelCostUsdByTier,
+            'topTierCostShare' => $this->topTierCostShare,
             'decisionRecords' => $this->decisionRecords,
             'decisionModelMs' => $this->decisionModelMs,
             'reasoningEffortsByOwnerTurn' => $this->reasoningEffortsByOwnerTurn,
@@ -239,6 +263,48 @@ class AgentEvalRunFigures extends ValueObject
             $modelCostUsd += (float)($message->costInUSD ?? 0.0);
         }
         $this->modelCostUsd = round($modelCostUsd, 6);
+    }
+
+    /**
+     * The tree's model cost per model and per tier, and the share of the root's model: the root's model is the model of
+     * its first row with a model call. A row without a model name counts under '' (by model) and as unmapped.
+     */
+    public function countModelCostPerModelAndTier(AIConversationMessages $treeMessages, AIConversationMessages $rootMessages, AgentDelegationModelTierSettings $agentDelegationModelTierSettings): void
+    {
+        $rootModelName = null;
+        foreach ($rootMessages->getElements() as $rootMessage) {
+            if (($rootMessage->inputTokens ?? 0) > 0 && ($rootMessage->aiModelName ?? null) !== null) {
+                $rootModelName = (string)$rootMessage->aiModelName;
+                break;
+            }
+        }
+        $costByModelName = [];
+        $costByTier = [];
+        $totalModelCost = 0.0;
+        foreach ($treeMessages->getElements() as $message) {
+            $messageCost = (float)($message->costInUSD ?? 0.0);
+            if ($messageCost === 0.0) {
+                continue;
+            }
+            $modelName = (string)($message->aiModelName ?? '');
+            $tier = $agentDelegationModelTierSettings->findTierOfModelName($modelName) ?? self::UNMAPPED_TIER_KEY;
+            $costByModelName[$modelName] = ($costByModelName[$modelName] ?? 0.0) + $messageCost;
+            $costByTier[$tier] = ($costByTier[$tier] ?? 0.0) + $messageCost;
+            $totalModelCost += $messageCost;
+        }
+        arsort($costByModelName);
+        arsort($costByTier);
+        $this->modelCostUsdByModelName = array_map([self::class, 'roundUsd'], $costByModelName);
+        $this->modelCostUsdByTier = array_map([self::class, 'roundUsd'], $costByTier);
+        $this->topTierCostShare = $totalModelCost > 0.0 && $rootModelName !== null
+            ? round(($costByModelName[$rootModelName] ?? 0.0) / $totalModelCost, 4)
+            : null;
+    }
+
+    /** A USD amount with six decimals. */
+    public static function roundUsd(float $amountUsd): float
+    {
+        return round($amountUsd, 6);
     }
 
     /** The cache tokens written and re-written, each conversation of the tree on its own (its calls in order) */

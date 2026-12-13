@@ -169,6 +169,8 @@ src/Domain/AI/Repo/DB/Conversations/BackgroundJobs/**	autonomy
 src/Domain/AI/Services/Conversations/BackgroundJobs/**	autonomy
 src/Domain/AI/MessageHandlers/BackgroundJobs/**	autonomy
 config/app/AI/backgroundJobs.php	autonomy
+config/app/AI/delegation.php	autonomy
+src/Domain/AI/Services/Conversations/Agent/AgentDelegationModelTiersService.php	autonomy
 src/Domain/AI/Entities/Conversations/Messages/DelegationResults.php	autonomy
 src/Domain/AI/Entities/Conversations/Messages/Delegation/**	autonomy
 src/Domain/AI/Entities/Conversations/Purposes/BackgroundMechanicalOperation*	autonomy

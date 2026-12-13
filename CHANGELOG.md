@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+- feat(delegation): **the strong model hands execution to cheaper, faster models itself — delegation tiers.**
+  `delegate` (and each item of `parallelTasks`; a `tier` beside it applies to every item without one) takes an
+  optional `tier`: `FAST`, `BALANCED` or `STRONG` (`AgentDelegationModelTier`), never a model name. The host maps the
+  tiers to models of its own list; the spawn pins the tier's model as the child's model through the same path as a
+  tool's `delegationModelName` (`AgentDelegationModelTiersService::chooseModelOfSubAgent()`,
+  `AIConversationDelegationSpawnService::chooseModelOfSubAgentRequest()`). A child never runs above its parent: a tier
+  above the parent's (by rank, or by catalog price when the parent's model is mapped to no tier) runs on the parent's
+  model, and so do an unknown or unmapped tier, a model the catalog does not know or offers to no agent, and a blind
+  model for a task whose skills need pictures — each with a note at the end of the spawn answer. A tool's pinned model
+  wins over every tier. The sub-agent's record shows its model and tier (`DelegationSubAgentRecord::$modelName`,
+  `$modelTier`, `$modelTierNote`; the operator head line), the trace event `turn.subAgent.modelTier` the choice; every
+  row of the tree keeps its own model's cost, so the tree's sums stay right.
+  **What the model reads:** `delegate`'s description always carries the division of work
+  (`DelegateTool::DIVISION_OF_WORK_RULE`: judgement — what to make, style, acceptance, the final look — stays with the
+  model; execution with a clear, complete specification goes to a sub-agent, started with the slow parts, when the
+  saved work outweighs a start; cost is a valid reason); with tiers also `DelegateTool::TIER_RULE`, the `tier` enum and
+  the facts of `AgentDelegationModelTiersService::buildModelTierFactsText()` (its own tier, each tier's price and speed
+  against its own model from the catalog, the default, the cap, the start cost of a sub-agent). Rule 5 of
+  `Agentic.md` says the same; the skill `Agent.Model` now forbids only switching the own conversation's model and names
+  cost as a valid reason to delegate. The prompt file is part of the base prompt's cache key (no build-format bump);
+  the `delegate` schema changes its bytes once (the rule), and again only when a host maps tiers.
+  **Evaluation:** the run figures carry the model cost per model and per tier and the share of the root's model
+  (`AgentEvalRunFigures::$modelCostUsdByModelName`, `$modelCostUsdByTier`, `$topTierCostShare`);
+  `expect.performance.maxTopTierCostShare` bounds the share. The picture-job template
+  (`Agent.ImageGeneration.json` of the tools skill) sets `maxTopTierCostShare` 0.5.
+  **Host steps (optional; without them nothing changes):**
+  - Map the tiers in `config/app/AI/delegation.php` (per key, a stage file may change them):
+    ```php
+    return [
+        'modelTiers' => ['FAST' => '<small model>', 'BALANCED' => '<mid model>', 'STRONG' => '<top model>'],
+        'defaultTier' => null,          // e.g. 'FAST': the tier of a sub-agent that names none; null = the parent's model
+        'subAgentStartSeconds' => 8,    // the start cost of a sub-agent the model is told
+    ];
+    ```
+    Use models of the catalog that are offered to agents, the cheapest on `FAST`; a tier may be left out.
+  - Run `app:agent:check-installation`: the check `delegationModelTiers` warns about an unknown tier, a model the
+    catalog does not know or offers to no agent, a lower tier priced above a higher one and an unmapped default tier.
+  - A host evaluation that copies the picture-job template keeps `maxTopTierCostShare` only with tiers mapped.
+  No schema step: the record's new fields ride the existing JSON column and are stored only when set.
+
 No schema step: the new status value `REPLAYED` fits the existing `status` column.
 
 - fix(tools): **a busy service no longer reads as "an internal error … will most likely fail again".** A tool call

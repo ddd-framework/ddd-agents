@@ -33,11 +33,43 @@ class DelegateTool extends ValueObject implements AgentSeededPlanRefusingMetaToo
         unset($this->objectType);
     }
 
+    /** @var string[] the model tiers the host mapped (`AI.delegation.modelTiers`), the lowest first; empty = no `tier` argument */
+    protected array $offeredModelTierNames = [];
+
+    /** The facts about the tiers for this model ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService::buildModelTierFactsText()}); null = none. */
+    protected ?string $modelTierFacts = null;
+
+    /**
+     * The rule of who does what, part of the description in every configuration: judgement stays with the conversation's
+     * own model, execution of a clear and complete specification goes to a sub-agent — on the cheapest tier that does
+     * it well where tiers are offered.
+     */
+    public const string DIVISION_OF_WORK_RULE = 'Judgement stays with you: what to make, its style, acceptance, the final look. '
+        . 'Execution with a clear, complete specification (bulk text from a spec, a document built from known files, a format '
+        . 'conversion, checking a list) can go to a sub-agent, started in the same step as the slow parts; cost is a valid '
+        . 'reason for it. Delegate only when the work it saves outweighs a sub-agent\'s start.';
+
+    /** The sentence of the rule that names the tiers, only when tiers are offered. */
+    public const string TIER_RULE = 'Give such execution the cheapest `tier` that does it well; never a tier above yours.';
+
     public static function forCatalog(AISkills $catalog): static
     {
         $tool = new static();
         $tool->catalog = $catalog;
         return $tool;
+    }
+
+    /**
+     * The tool with the host's model tiers: a `tier` argument (enum of the mapped tiers) and the facts about them in the
+     * description. No tier names = unchanged.
+     *
+     * @param string[] $offeredModelTierNames
+     */
+    public function withModelTiers(array $offeredModelTierNames, ?string $modelTierFacts): static
+    {
+        $this->offeredModelTierNames = array_values($offeredModelTierNames);
+        $this->modelTierFacts = $offeredModelTierNames === [] ? null : $modelTierFacts;
+        return $this;
     }
 
     /**
@@ -149,7 +181,10 @@ class DelegateTool extends ValueObject implements AgentSeededPlanRefusingMetaToo
                     . 'The call answers at once with each sub-agent\'s number (#N); each result arrives later as its own '
                     . 'notification. Meanwhile do the work that does not need them, or answer with what you have and say in one '
                     . 'sentence what is still running — never an empty answer, never a result that has not arrived. For parallel '
-                    . 'or long work; a quick lookup, a dependent step or data you need raw is faster inline.',
+                    . 'or long work; a quick lookup, a dependent step or data you need raw is faster inline. '
+                    . self::DIVISION_OF_WORK_RULE
+                    . ($this->offeredModelTierNames !== [] ? ' ' . self::TIER_RULE : '')
+                    . ($this->modelTierFacts !== null && $this->modelTierFacts !== '' ? "\n" . $this->modelTierFacts : ''),
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -201,6 +236,25 @@ class DelegateTool extends ValueObject implements AgentSeededPlanRefusingMetaToo
             'toolArguments' => [
                 'type' => 'string',
                 'description' => 'With toolName: its arguments as a JSON object text, e.g. {"url": "https://example.com"}.',
+            ],
+        ] + $this->buildModelTierProperty();
+    }
+
+    /**
+     * The `tier` property of one task — only when the host mapped tiers (an agent task's model; a tool run has none).
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildModelTierProperty(): array
+    {
+        if ($this->offeredModelTierNames === []) {
+            return [];
+        }
+        return [
+            DelegateToolArguments::MODEL_TIER_ARGUMENT => [
+                'type' => 'string',
+                'enum' => $this->offeredModelTierNames,
+                'description' => 'With task: the model tier of the sub-agent (see the tiers above); without it, the default.',
             ],
         ];
     }

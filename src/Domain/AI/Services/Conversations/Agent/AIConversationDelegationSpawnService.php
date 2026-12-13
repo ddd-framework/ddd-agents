@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAdmissi
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAgentTask;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelChoice;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAwaitedRunTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationToolRunTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentSubAgentRequest;
@@ -737,6 +738,7 @@ class AIConversationDelegationSpawnService extends Service
             }
         }
         $task = $agentSubAgentRequest->task;
+        $this->chooseModelOfSubAgentRequest($parentConversation, $agentSubAgentRequest, $modelNameOverride);
         $subAgentRunDeadline = $runsAsync
             ? $this->delegationBatchesService()->createSubAgentRunDeadline(
                 $parentConversation,
@@ -782,6 +784,50 @@ class AIConversationDelegationSpawnService extends Service
         }
         $agentDelegationAdmission = $this->admitSpawnedChildrenAndRecordAdmission($agentRun, $parentConversation, [(int)$childConversation->id]);
         return $delegationSubAgentRecord->buildSpawnAnswerText($agentDelegationAdmission->hasAdmittedChild((int)$childConversation->id) ? null : $agentDelegationAdmission);
+    }
+
+    /**
+     * The model of an agent task's child, before its profile is built: a model a requesting tool pinned stays (its tier
+     * is only read for the record); otherwise the requested tier (or the host's default tier) is mapped to its model
+     * ({@see AgentDelegationModelTiersService::chooseModelOfSubAgent()}) and pinned as the child's model. The choice
+     * rides the request into the record. A tool run and an awaited run run no model of their own: nothing is chosen.
+     */
+    protected function chooseModelOfSubAgentRequest(AIConversation $parentConversation, AgentSubAgentRequest $agentSubAgentRequest, ?string $modelNameOverride): void
+    {
+        $task = $agentSubAgentRequest->task;
+        if (!$task instanceof AgentDelegationAgentTask) {
+            return;
+        }
+        try {
+            $agentDelegationModelTiersService = $this->delegationModelTiersService();
+        } catch (Throwable) {
+            return; // no container (a container-less drive): the child inherits the parent's model, as without tiers
+        }
+        if ($agentSubAgentRequest->childModelName !== null) {
+            $agentSubAgentRequest->modelChoice = AgentDelegationModelChoice::onParentModel(
+                null,
+                $agentSubAgentRequest->childModelName,
+                $agentDelegationModelTiersService->getModelTierSettings()->findTierOfModelName($agentSubAgentRequest->childModelName),
+                null
+            );
+            return;
+        }
+        $agentDelegationModelChoice = $agentDelegationModelTiersService->chooseModelOfSubAgent(
+            $agentSubAgentRequest->requestedModelTier,
+            $agentDelegationModelTiersService->findModelNameOfConversation($parentConversation, $modelNameOverride),
+            $task->skillNames
+        );
+        $agentSubAgentRequest->modelChoice = $agentDelegationModelChoice;
+        $agentSubAgentRequest->childModelName = $agentDelegationModelChoice->pinnedModelName;
+        if ($agentDelegationModelChoice->requestedTier !== null) {
+            $this->aiTrace('turn.subAgent.modelTier', [
+                'parentConversationId' => $parentConversation->id ?? null,
+                'requestedTier' => $agentDelegationModelChoice->requestedTier,
+                'tier' => $agentDelegationModelChoice->tier,
+                'modelName' => $agentDelegationModelChoice->modelName,
+                'note' => $agentDelegationModelChoice->note,
+            ]);
+        }
     }
 
     /** The deadline of an agent sub-agent's run. */
@@ -1544,6 +1590,14 @@ class AIConversationDelegationSpawnService extends Service
         /** @var AIConversationDelegationBatchesService $aIConversationDelegationBatchesService */
         $aIConversationDelegationBatchesService = DDDService::instance()->getService(AIConversationDelegationBatchesService::class);
         return $aIConversationDelegationBatchesService;
+    }
+
+    /** The model tiers of delegation — resolved inline (DI rule); a test double replaces it. */
+    protected function delegationModelTiersService(): AgentDelegationModelTiersService
+    {
+        /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
+        $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
+        return $agentDelegationModelTiersService;
     }
 
     protected function delegationChildSeedService(): AIConversationDelegationChildSeedService
