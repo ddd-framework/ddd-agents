@@ -22,6 +22,18 @@
   turn and one line per reporting call (`AgentInspectConversationCommand::buildToolCallMetricLines()`). Nothing to adopt;
   a package that reports none changes nothing.
 
+### Host / operator
+
+- No public or protected signature changed (`git diff v2.21.0 -- src`: additions only); no setting, no schema change.
+- The picture count of "Pictures of this turn so far" can differ from 2.21.0: lower where a paid picture was not saved
+  (it stays in the cost), higher where a sub-agent was continued (its earlier runs count now). The cost is unchanged.
+- `ToolCall` gains `$metrics`: stored inside the `toolCall` JSON only when a tool reports a metric; old rows load with
+  null. It is never sent to the model, but a host endpoint that serialises a whole `ToolCall` shows it, as it shows
+  `$outcome`.
+- The `turnEnd` payload gains `toolCallMetrics` (null when no call reported); a reader that does not know the key is
+  unaffected. Metrics reach the row only for calls run through the tool executor (inline, forked, background job);
+  a call that throws out of the executor (a timeout) keeps none.
+
 ## 2.21.0
 
 - **feat: every picture result names the turn's picture count and cost.** Under COST a model wrote a picture total of
