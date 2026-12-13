@@ -465,7 +465,9 @@ two-column grids and grows a small tile to `TILE` once it is measured wider; the
 except the two small tiles of three. A source passes the variant to the route as `variant=`; a `TILE` read it rejects
 with status 400 (`status` or `response.status` of the rejection: a host on a Core before 4.6.0) or without a status is
 read again as `PREVIEW` (`isTileVariantRefusal()`). A `DriveFiles` card shows the store's picture
-(`thumbnailUrl`, else `tileUrl`) of any file, a PDF or document too, and the type tile without one.
+(`thumbnailUrl`, else `tileUrl`) of any file, a PDF or Office document too (its first page); without a picture the
+first lines of a text, code, CSV or Markdown file (`previewExcerpt`, `driveFileExcerptOf()`) as plain text in a
+monospace block, else the type tile.
 
 An `ImageGallery` shows at most `IMAGE_GALLERY_MAX_FILES` (12) pictures when the owner picks (`selection` `one` /
 `many`, tiles A–L) and at most `IMAGE_GALLERY_MAX_FILES_WITHOUT_SELECTION` (36) when it is only looked at (`selection`

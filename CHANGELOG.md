@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **feat(web): a text file's card shows its first lines.** `DriveFileCard.previewExcerpt` (optional, plain text: the
+  first lines of a text, code, CSV or Markdown file the store read, at most 8 lines / 600 characters) is drawn in a
+  `DriveFiles` row's tile when the card has no picture: a text node in a small monospace `<pre>` (test id
+  `drive-files-widget-excerpt`), clipped by the tile; never markup, never Markdown. A picture wins over it.
+  `driveFileExcerptOf()` (with `DRIVE_FILE_EXCERPT_MAX_LINES`, `DRIVE_FILE_EXCERPT_MAX_CHARACTERS`) says what a tile
+  draws. Office documents with a first-page picture of the store (`tileUrl`) show it like a PDF, no change needed.
+  Host: nothing to change; a card source that passes the drive's `previewExcerpt` on shows it, without it the type
+  tile stays.
+
 ## 2.23.0
 
 - **fix: tool call metrics (follow-ups of 2.22.0).** A call that throws or times out keeps the metrics it reported

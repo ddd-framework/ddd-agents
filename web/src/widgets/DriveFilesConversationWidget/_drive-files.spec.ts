@@ -5,6 +5,9 @@ import {
   driveFileCardToOpen,
   driveFileFamilyOf,
   driveFileThumbnailUrlOf,
+  driveFileExcerptOf,
+  DRIVE_FILE_EXCERPT_MAX_CHARACTERS,
+  DRIVE_FILE_EXCERPT_MAX_LINES,
   isDriveFileBrowserPicture,
   driveFileTypeLabelOf,
   formatDriveFileSize,
@@ -191,5 +194,23 @@ describe("the store's pictures of a picture", () => {
     expect(isDriveFileBrowserPicture({ contentType: "image/jpeg" })).toBe(true);
     expect(isDriveFileBrowserPicture({ contentType: "image/heic" })).toBe(false);
     expect(isDriveFileBrowserPicture({ contentType: "image/svg+xml" })).toBe(false);
+  });
+});
+
+describe("the first lines of a text file", () => {
+  it("gives them as plain text when the card has no picture; a picture wins", () => {
+    expect(driveFileExcerptOf({ previewExcerpt: "# Notes\n<script>alert(1)</script>\n\n" })).toBe("# Notes\n<script>alert(1)</script>");
+    expect(driveFileExcerptOf({ previewExcerpt: "a\r\nb" })).toBe("a\nb");
+    expect(driveFileExcerptOf({ previewExcerpt: "text", tileUrl: "https://s/tile" })).toBeNull();
+    expect(driveFileExcerptOf({ previewExcerpt: "text", thumbnailUrl: "https://s/t" })).toBeNull();
+    expect(driveFileExcerptOf({ previewExcerpt: "text", isFolder: true })).toBeNull();
+    expect(driveFileExcerptOf({ previewExcerpt: " \n\t" })).toBeNull();
+    expect(driveFileExcerptOf({ previewExcerpt: null })).toBeNull();
+    expect(driveFileExcerptOf({})).toBeNull();
+  });
+  it("cuts to the lines and characters a tile draws", () => {
+    const lines = Array.from({ length: 20 }, (_, index) => `line ${index}`).join("\n");
+    expect(driveFileExcerptOf({ previewExcerpt: lines })?.split("\n")).toHaveLength(DRIVE_FILE_EXCERPT_MAX_LINES);
+    expect(Array.from(driveFileExcerptOf({ previewExcerpt: "\u00e4".repeat(1000) }) ?? "")).toHaveLength(DRIVE_FILE_EXCERPT_MAX_CHARACTERS);
   });
 });

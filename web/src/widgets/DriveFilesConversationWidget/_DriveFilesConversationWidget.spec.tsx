@@ -59,6 +59,25 @@ describe("DriveFilesConversationWidget", () => {
     await waitFor(() => expect(screen.getByTestId("drive-files-widget-thumbnail").getAttribute("src")).toBe("https://store.example/tile/901"));
   });
 
+  it("shows the first lines of a text file as literal text when the card has no picture", async () => {
+    const notes: DriveFileCard = { reference: "drive/902", name: "notes.md", path: "notes.md", contentType: "text/markdown", previewExcerpt: "# Notes\n<script>alert(1)</script>", urlsExpireAt: "2099-01-01 00:00:00" };
+    registerDriveFileCardsSource(buildSource([notes]));
+    const { container } = render(<DriveFilesConversationWidget payload={JSON.stringify({ store: "drive", references: ["drive/902"] })} />);
+    const excerpt = await waitFor(() => screen.getByTestId("drive-files-widget-excerpt"));
+    expect(excerpt.querySelector("pre")?.textContent).toBe("# Notes\n<script>alert(1)</script>");
+    expect(container.querySelector("script")).toBeNull();
+    expect(excerpt.querySelector("pre")?.children).toHaveLength(0);
+  });
+
+  it("shows the picture over the first lines, and the type tile without either", async () => {
+    const withPicture: DriveFileCard = { reference: "drive/903", name: "a.md", path: "a.md", contentType: "text/markdown", tileUrl: "https://store.example/tile/903", previewExcerpt: "text", urlsExpireAt: "2099-01-01 00:00:00" };
+    const plain: DriveFileCard = { reference: "drive/904", name: "b.md", path: "b.md", contentType: "text/markdown", previewExcerpt: null, urlsExpireAt: "2099-01-01 00:00:00" };
+    registerDriveFileCardsSource(buildSource([withPicture, plain]));
+    render(<DriveFilesConversationWidget payload={JSON.stringify({ store: "drive", references: ["drive/903", "drive/904"] })} />);
+    await waitFor(() => expect(screen.getByTestId("drive-files-widget-thumbnail").getAttribute("src")).toBe("https://store.example/tile/903"));
+    expect(screen.queryByTestId("drive-files-widget-excerpt")).toBeNull();
+  });
+
   it("shows the type tile while a failed thumbnail waits, tries it again and keeps the tile after the last try", async () => {
     const picture: DriveFileCard = { reference: "drive/900", name: "a.png", path: "AI images/a.png", contentType: "image/png", thumbnailUrl: "https://store.example/thumb/900", urlsExpireAt: "2099-01-01 00:00:00" };
     registerDriveFileCardsSource(buildSource([picture]));

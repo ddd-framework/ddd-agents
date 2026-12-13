@@ -31,6 +31,7 @@ import {
   parseDriveDateTimeMs,
   parseDriveFilesPayload,
   safeDriveFileOpenLink,
+  driveFileExcerptOf,
   driveFileThumbnailUrlOf,
   isDriveFileBrowserPicture,
 } from "./shared/drive-files";
@@ -78,7 +79,10 @@ const FolderGlyph = () => (
  */
 export const DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS: readonly number[] = [2000, 5000, 10000];
 
-/** The thumbnail of a file (short-lived URL), or a tile with its type; a failed thumbnail shows the tile and is tried again. */
+/**
+ * The thumbnail of a file (short-lived URL), the first lines of a text file (`previewExcerpt`), or a tile with its type;
+ * a failed thumbnail shows the tile and is tried again.
+ */
 const DriveFileTile = ({ card }: { card: DriveFileCard }) => {
   const thumbnailUrl = driveFileThumbnailUrlOf(card);
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -117,6 +121,15 @@ const DriveFileTile = ({ card }: { card: DriveFileCard }) => {
             setIsWaiting(true);
           }}
         />
+      </span>
+    );
+  }
+  const excerpt = thumbnailUrl ? null : driveFileExcerptOf(card);
+  if (excerpt !== null) {
+    // the first lines of a text file as a text node: never markup, never Markdown
+    return (
+      <span className={`${styles.tile} ${styles.tileExcerpt}`} aria-hidden="true" data-testid={`${TEST_ID}-excerpt`}>
+        <pre>{excerpt}</pre>
       </span>
     );
   }

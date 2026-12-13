@@ -48,10 +48,15 @@ export interface DriveFileCard {
   state?: string | null;
   /** A short-lived thumbnail URL (images only). */
   thumbnailUrl?: string | null;
-  /** The store's 960 px picture of a picture (also of one a browser cannot show itself, HEIC or SVG). */
+  /** The store's 960 px picture of a picture or of a document's first page (also HEIC, SVG, PDF and Office files). */
   tileUrl?: string | null;
   /** The store's 2048 px picture of a picture (also of one a browser cannot show itself, HEIC or SVG). */
   previewUrl?: string | null;
+  /**
+   * The first lines of a text, code, CSV or Markdown file as plain text (at most 8 lines and 600 characters, lines
+   * joined with `\n`): a card without a picture shows them in its tile as text, never as markup or Markdown.
+   */
+  previewExcerpt?: string | null;
   /** When the card's URLs expire; a card without one counts as expired. */
   urlsExpireAt?: string | null;
   /** The store's link to the file's place in the host's drive screen (relative path or same-origin URL). */
@@ -304,3 +309,22 @@ export const isDriveFileBrowserPicture = (file: Pick<DriveFileCard, "contentType
 /** The small picture of a card: its thumbnail, else the store's tile picture (a HEIC or SVG picture has no thumbnail). */
 export const driveFileThumbnailUrlOf = (file: Pick<DriveFileCard, "thumbnailUrl" | "tileUrl">): string | null =>
   file.thumbnailUrl || file.tileUrl || null;
+
+/** The most lines of a card's excerpt a tile draws. */
+export const DRIVE_FILE_EXCERPT_MAX_LINES = 8;
+
+/** The most characters of a card's excerpt a tile draws. */
+export const DRIVE_FILE_EXCERPT_MAX_CHARACTERS = 600;
+
+/**
+ * The text a card's tile draws instead of a picture ({@link DriveFileCard.previewExcerpt}): null for a folder, a card
+ * with a picture (a picture wins) and an excerpt of white space only; else the excerpt without trailing blank lines,
+ * cut to {@link DRIVE_FILE_EXCERPT_MAX_LINES} lines and {@link DRIVE_FILE_EXCERPT_MAX_CHARACTERS} characters. Plain
+ * text: the tile puts it into a `<pre>` as a text node.
+ */
+export const driveFileExcerptOf = (file: Pick<DriveFileCard, "isFolder" | "thumbnailUrl" | "tileUrl" | "previewExcerpt">): string | null => {
+  if (file.isFolder || driveFileThumbnailUrlOf(file) !== null || typeof file.previewExcerpt !== "string") return null;
+  const lines = file.previewExcerpt.replace(/\r\n?/g, "\n").split("\n").slice(0, DRIVE_FILE_EXCERPT_MAX_LINES);
+  const excerpt = Array.from(lines.join("\n").replace(/\s+$/u, "")).slice(0, DRIVE_FILE_EXCERPT_MAX_CHARACTERS).join("");
+  return excerpt.trim() === "" ? null : excerpt;
+};
