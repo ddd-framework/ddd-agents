@@ -310,6 +310,7 @@ src/Domain/AI/Entities/Conversations/Agent/Tools/AgentAfterStepRequest.php	tools
 src/Domain/AI/Entities/Conversations/Agent/Tools/AgentToolCallWorkRequest.php	tools
 src/Domain/AI/Entities/Conversations/Agent/Turns/AgentToolCall*	tools
 src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php	tools
+config/app/AI/toolCallRepeats.php	tools
 src/Domain/AI/Entities/Conversations/Messages/ToolCall*	tools
 src/Domain/AI/Entities/Conversations/Messages/AIConversationToolCallHistory.php	tools
 src/Domain/AI/Entities/Conversations/Messages/AIConversationUrlGrounding.php	tools

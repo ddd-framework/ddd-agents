@@ -84,6 +84,23 @@ class AgentCheckedStopPolicy extends ValueObject
      */
     public static function buildCheckedStopBounceText(TaskPlan $taskPlan, bool $isFoldTurn = false, array $toolNamesOfStandingTemporaryRefusals = []): string
     {
+        return static::buildCheckedStopBounceTextWithBusyServiceRefusals($taskPlan, $isFoldTurn, $toolNamesOfStandingTemporaryRefusals, []);
+    }
+
+    /**
+     * {@see buildCheckedStopBounceText()}, with the standing refusals of a busy service that named its retry time
+     * (`$toolNamesOfStandingBusyServiceRefusals`, {@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages::getToolNamesOfStandingBusyServiceRefusals()})
+     * named apart: their own answer said to retry after that time, so the bounce says to wait and retry, and to mark
+     * the item blocked once the call met the cap of refusals for now
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentRepeatedToolCallCheck::findMaxTemporaryRefusalsPerTurn()}).
+     * A name in both lists is named as a busy service's only.
+     *
+     * @param string[] $toolNamesOfStandingTemporaryRefusals
+     * @param string[] $toolNamesOfStandingBusyServiceRefusals
+     */
+    public static function buildCheckedStopBounceTextWithBusyServiceRefusals(TaskPlan $taskPlan, bool $isFoldTurn, array $toolNamesOfStandingTemporaryRefusals, array $toolNamesOfStandingBusyServiceRefusals): string
+    {
+        $toolNamesOfStandingTemporaryRefusals = array_values(array_diff($toolNamesOfStandingTemporaryRefusals, $toolNamesOfStandingBusyServiceRefusals));
         // an answer-text item is never ticked: it is named in its own group
         $modelTickedItemLines = $taskPlan->items?->getOwedOpenItemTitleLines(false, false) ?? [];
         $recordClosedItemLines = $taskPlan->items?->getOwedOpenItemTitleLines(true, false) ?? [];
@@ -98,6 +115,11 @@ class AgentCheckedStopPolicy extends ValueObject
             $bounceText .= ' Items you tick: ' . implode('; ', $modelTickedItemLines) . '. For each, use set_task_status.'
                 . ($toolNamesOfStandingTemporaryRefusals !== []
                     ? ' A call the platform refused in this turn (' . implode(', ', $toolNamesOfStandingTemporaryRefusals) . ') was not run: do not repeat it — mark its item '
+                        . '{"updates":[{"task":"<number>","status":"blocked","statusNote":"<the refusal in one line>","retryable":true}]}.'
+                    : '')
+                . ($toolNamesOfStandingBusyServiceRefusals !== []
+                    ? ' A call a busy service refused in this turn (' . implode(', ', $toolNamesOfStandingBusyServiceRefusals) . ') was not run: wait the time '
+                        . 'its refusal named and call it again; once it is refused with "stop retrying it in this turn", mark its item '
                         . '{"updates":[{"task":"<number>","status":"blocked","statusNote":"<the refusal in one line>","retryable":true}]}.'
                     : '')
                 . ' An item whose work you have not done yet: do it now, then tick it: '

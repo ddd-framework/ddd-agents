@@ -1167,6 +1167,40 @@ class AIConversationTurnMessages extends ValueObject
     }
 
     /**
+     * The tool names among {@see getToolNamesOfStandingTemporaryRefusals()} whose newest refusal came from a busy service
+     * that named its retry time ({@see ToolCall::isRefusedByABusyServiceWithRetryTime()}): the call is retried after that
+     * time, not held back. Each name once, in the order of the refusals. Pure.
+     *
+     * @return string[]
+     */
+    public function getToolNamesOfStandingBusyServiceRefusals(): array
+    {
+        $standingToolNamesByIdentityKey = [];
+        $turnEndPositions = $this->findTurnEndPositions();
+        foreach (array_values($this->rows) as $position => $message) {
+            if (isset($turnEndPositions[$position]) || $message->getBackgroundWorkEndRole() !== null) {
+                $standingToolNamesByIdentityKey = [];
+                continue;
+            }
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || $toolCall === null || ($toolCall->name ?? '') === '') {
+                continue;
+            }
+            $identityKey = $toolCall->getNormalizedIdentityKey();
+            if ($toolCall->isRefusedTemporarily()) {
+                if ($toolCall->isRefusedByABusyServiceWithRetryTime()) {
+                    $standingToolNamesByIdentityKey[$identityKey] = (string)$toolCall->name;
+                } else {
+                    unset($standingToolNamesByIdentityKey[$identityKey]);
+                }
+            } elseif (($toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED) {
+                unset($standingToolNamesByIdentityKey[$identityKey]);
+            }
+        }
+        return array_values(array_unique(array_values($standingToolNamesByIdentityKey)));
+    }
+
+    /**
      * How many checked-stop bounces the DECISION MODEL caused in the CURRENT TURN — across its chunks
      * (under `decisionModel`, the decision model judges a turn's text once; a later chunk of the same turn never re-judges it). Derived
      * over the persisted signals, so it survives a crash / resume.

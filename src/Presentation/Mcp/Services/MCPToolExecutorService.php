@@ -310,6 +310,7 @@ class MCPToolExecutorService extends Service
         $toolResult->refusalKind = $response->refusalKind;
         $toolResult->refusalIsFinal = $response->isFinalRefusal();
         $toolResult->refusalIsTemporary = $response->isTemporaryRefusal();
+        $toolResult->refusalRetryAfterSeconds = $response->getRefusalRetryAfterSeconds();
         // the result's own per-call declaration wins over the tool's static rule (MCPToolResultDeclaresContentTrust)
         $declaredTrustedContent = $response->getDeclaredTrustedContent();
         $toolResult->returnedUntrustedContent = $response->isError
@@ -1267,7 +1268,10 @@ class MCPToolExecutorService extends Service
         if ($this->isTransientServiceRefusalOfFailure($throwable)) {
             // a busy service that names its retry (a drive's 429, a restarting service): the call ran nothing and the
             // same call may run in a moment — a TEMPORARY refusal, so the repeat guard never counts it
-            return MCPToolResponse::temporaryRefusal($this->buildToolFailureText($toolName, $throwable, $serverProvidedInput));
+            return MCPToolResponse::temporaryRefusalWithRetryAfter(
+                $this->buildToolFailureText($toolName, $throwable, $serverProvidedInput),
+                $this->findRetryAfterSecondsOfTransientRefusal($this->findTransientServiceRefusal($throwable))
+            );
         }
         return new MCPToolResponse(
             $this->buildToolFailureText($toolName, $throwable, $serverProvidedInput),
@@ -1516,6 +1520,15 @@ class MCPToolExecutorService extends Service
     }
 
     /**
+     * The retry time a transient refusal names, cut to 1–{@see MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS} seconds: the
+     * time its answer says and the loop waits before it runs the identical call again.
+     */
+    protected function findRetryAfterSecondsOfTransientRefusal(?ServiceUnavailableException $serviceUnavailableException): int
+    {
+        return max(1, min(static::MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS, (int)$serviceUnavailableException?->getRetryAfterSeconds()));
+    }
+
+    /**
      * The words of a transient refusal's answer ({@see buildTransientServiceRefusalText()}) that tell it from the other
      * temporary refusals: it names its own retry time, so no plan note asks to hold the call back
      * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationTaskPlanRecordService::appendPlanNoteToTemporarilyRefusedToolCall()}).
@@ -1561,7 +1574,7 @@ class MCPToolExecutorService extends Service
      */
     protected function buildTransientServiceRefusalText(string $toolName, ServiceUnavailableException $serviceUnavailableException): string
     {
-        $retryAfterSeconds = max(1, min(static::MAX_TRANSIENT_REFUSAL_RETRY_AFTER_SECONDS, (int)$serviceUnavailableException->getRetryAfterSeconds()));
+        $retryAfterSeconds = $this->findRetryAfterSecondsOfTransientRefusal($serviceUnavailableException);
         $serviceMessage = trim((string)preg_replace(['#\bhttps?://\S+#i', '/\s+/u'], ['[url]', ' '], $serviceUnavailableException->getMessage()));
         if (mb_strlen($serviceMessage) > static::MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS) {
             $serviceMessage = mb_substr($serviceMessage, 0, static::MAX_TRANSIENT_REFUSAL_MESSAGE_CHARS - 1) . '…';

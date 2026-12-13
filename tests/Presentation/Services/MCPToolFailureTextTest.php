@@ -140,6 +140,7 @@ class MCPToolFailureTextTest extends UnitTestCase
         self::assertNotNull($response);
         self::assertTrue($response->isError);
         self::assertTrue($response->isTemporaryRefusal(), 'recorded refused for now: the repeat guard does not count it');
+        self::assertSame(24, $response->getRefusalRetryAfterSeconds(), 'the retry time travels to the call: an earlier retry is refused');
         self::assertStringContainsString('Retry the same call in about 24 s', json_encode($response->jsonSerialize(), JSON_THROW_ON_ERROR));
 
         $internalFailure = $executor->callAnswerFailedToolCall(new RuntimeException('SQLSTATE broken'), 'editImage');

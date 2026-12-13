@@ -205,6 +205,18 @@ Nothing of an echo is ever executed: the loop dispatches only the calls of the r
   (`AgentRepeatedToolCallCheck::REPEAT_WITHOUT_SUCCESS_CORRECTIVE`). A call refused for now
   (`ToolCall::isRefusedTemporarily()`: `AgentToolCallRefusedTemporarilyException`, a busy shell, and a busy service
   that names its retry) never counts, so the retry its answer asks for always runs.
+- Refusals for now are bounded apart (`AgentRepeatedToolCallCheck`, checked by the dispatch before the repeat guard
+  and by the fork admission `AgentRepeatedToolCallCheck::wouldInterceptBeforeAppend()`):
+  - an identical call refused for now `AgentRepeatedToolCallCheck::findMaxTemporaryRefusalsPerTurn()` times in the turn (setting
+    `AI.toolCallRepeats.maxTemporaryRefusalsPerTurn`, `AgentRepeatedToolCallCheck::MAX_TEMPORARY_REFUSALS_PER_TURN_SETTING`, `config/app/AI/toolCallRepeats.php`, default
+    `AgentRepeatedToolCallCheck::DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN` 4; `AgentRepeatedToolCallCheck::countTemporaryRefusalsOfTheSameCallInTurn()`,
+    `AgentRepeatedToolCallCheck::hasReachedTheTemporaryRefusalCap()`) is not run: `AgentRepeatedToolCallCheck::buildTemporaryRefusalCapRefusal()`
+    (`AgentRepeatedToolCallCheck::TEMPORARY_REFUSAL_CAP_REFUSAL`: the work is not done, stop retrying, tell the owner or mark the item blocked),
+    stored FAILED with `wasRefusedAsDuplicate`, so further identical calls meet the repeat guard;
+  - an identical retry before the retry time a busy service named (`ToolCall::$refusalRetryAfterSeconds`,
+    `ToolCall::findRetryNotBeforeUnixTime()`: the end of that call's execution plus the time;
+    `AgentRepeatedToolCallCheck::findSecondsUntilRetryOfTheSameCall()`, clock `AgentRepeatedToolCallCheck::readCurrentUnixTime()`) is not run: `AgentRepeatedToolCallCheck::buildEarlyRetryRefusal()`
+    (`AgentRepeatedToolCallCheck::EARLY_RETRY_REFUSAL`, the seconds left), stored as a refusal for now that counts toward the cap.
 - A READ counts its identical calls only since the last change between them
   (`AIConversationToolCallHistory::countCallsWithSignatureSinceLastChange()`, used by
   `AgentRepeatedToolCallCheck::countIdenticalCallsInTurn()`): a completed shell step, file write or generation (any
@@ -221,6 +233,12 @@ Nothing of an echo is ever executed: the loop dispatches only the calls of the r
   part that needed one of those tools is not done yet, never "no access"); the generic corrective only when no skill
   is loaded or no tool of a loaded skill is callable. The calls of one model step are answered alike; a step begins at the row with
   the usage stamp.
+- The checked-stop bounce names the standing refusals for now: "do not repeat it — mark its item blocked"; those of a
+  busy service that named its retry time (`ToolCall::isRefusedByABusyServiceWithRetryTime()`,
+  `AIConversationTurnMessages::getToolNamesOfStandingBusyServiceRefusals()`) apart: wait the named time and call again,
+  mark the item blocked once the cap refused it (`AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals()`).
+- A repeat the loop answered without running it (`wasRefusedAsDuplicate`) is no failure of the tool:
+  `AIConversationToolCallHistory::countFailedCallsWithSignature()` leaves it out.
 - The identical write after its FINAL refusal in this turn (`MCPToolResponse::finalRefusal()`, carried as
   `ToolCall::$wasRefusedAsFinal`, stored only when true; `AgentRepeatedToolCallCheck::findFinalRefusalOfTheSameWriteInTurn()`)
   does not run: it is answered with the refusal the first call met — the executor's, or for a tool a delegated run is

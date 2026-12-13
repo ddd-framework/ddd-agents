@@ -323,11 +323,19 @@ class AgentFinalTextAcceptanceService extends Service
         return $bounceCheckedStop;
     }
 
-    /** The text of the checked-stop bounce ({@see AgentCheckedStopPolicy::buildCheckedStopBounceText()}), with the calls the platform refused for now in this stretch. */
+    /**
+     * The text of the checked-stop bounce ({@see AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals()}),
+     * with the calls the platform refused for now in this stretch, those of a busy service that named its retry time apart.
+     */
     public function buildCheckedStopBounceText(AIConversation $conversation, ?TaskPlan $currentTaskPlan): string
     {
         $currentTurn = $conversation->messages->buildCurrentTurn();
-        return AgentCheckedStopPolicy::buildCheckedStopBounceText($currentTaskPlan, $currentTurn->readsBackgroundWorkResults(), $currentTurn->getToolNamesOfStandingTemporaryRefusals());
+        return AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals(
+            $currentTaskPlan,
+            $currentTurn->readsBackgroundWorkResults(),
+            $currentTurn->getToolNamesOfStandingTemporaryRefusals(),
+            $currentTurn->getToolNamesOfStandingBusyServiceRefusals()
+        );
     }
 
     /**

@@ -641,7 +641,8 @@ class AIConversationToolCallHistory extends ValueObject
     }
 
     /**
-     * Identical calls of this turn that FAILED (tool error, not a gate refusal and not a refusal for now): a state-refreshing tool is exempt from the
+     * Identical calls of this turn that FAILED (tool error, not a gate refusal, not a refusal for now and not a repeat the
+     * loop answered without running it): a state-refreshing tool is exempt from the
      * repeat guard because identical arguments legitimately return new state — an ERROR refreshes nothing, so after
      * MAX identical failures the exemption ends (otherwise one failing call repeats with the same error without end).
      */
@@ -650,7 +651,10 @@ class AIConversationToolCallHistory extends ValueObject
         $count = 0;
         foreach ($this->rows as $message) {
             $toolCall = isset($message->toolCall) ? $message->toolCall : null;
-            if ($toolCall !== null && !$toolCall->wasRefusedByGate && !$toolCall->isRefusedTemporarily() && $toolCall->signature() === $signature && $toolCall->status === AIConversationMessage::STATUS_FAILED) {
+            // a repeat the loop answered without running it is no failure of the tool
+            if ($toolCall !== null && !$toolCall->wasRefusedByGate && !$toolCall->isRefusedTemporarily() && !$toolCall->wasRefusedAsDuplicate
+                && $toolCall->signature() === $signature && $toolCall->status === AIConversationMessage::STATUS_FAILED
+            ) {
                 $count++;
             }
         }

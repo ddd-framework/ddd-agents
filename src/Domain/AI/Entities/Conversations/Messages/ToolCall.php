@@ -533,6 +533,33 @@ class ToolCall extends ValueObject
     }
 
     /**
+     * @var int|null The seconds a temporary refusal named before the same call may run again (a busy service's
+     *               `Retry-After`, {@see ToolResult::$refusalRetryAfterSeconds}), counted from the end of the call's
+     *               execution ({@see findRetryNotBeforeUnixTime()}). Null otherwise; stored only when set.
+     */
+    public ?int $refusalRetryAfterSeconds = null;
+
+    /** Whether this call was refused for now by a busy service that named its retry time ({@see $refusalRetryAfterSeconds}). */
+    public function isRefusedByABusyServiceWithRetryTime(): bool
+    {
+        return $this->isRefusedTemporarily() && $this->refusalRetryAfterSeconds !== null;
+    }
+
+    /**
+     * The Unix time before which the identical call is not run again: the end of this call's execution
+     * ({@see $executionStartedAt} plus {@see $durationSeconds}) plus the retry time it was refused with. Null without a
+     * retry time or without a readable start.
+     */
+    public function findRetryNotBeforeUnixTime(): ?int
+    {
+        if (!$this->isRefusedByABusyServiceWithRetryTime() || ($this->executionStartedAt ?? null) === null) {
+            return null;
+        }
+        $startedAt = strtotime((string)preg_replace('/\.\d+$/', '', (string)$this->executionStartedAt));
+        return $startedAt === false ? null : $startedAt + (int)ceil((float)($this->durationSeconds ?? 0)) + (int)$this->refusalRetryAfterSeconds;
+    }
+
+    /**
      * @var bool True when the dispatch refused this call because the step HELD ITS TOOL BACK while the tool stayed on the
      *           wire (append-only loading keeps the cached `tools`, {@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentStepToolRestriction}).
      *           The call is FAILED, but it is no verdict on the call's content: the plan-tick brake's counters skip it, or
@@ -1403,6 +1430,7 @@ class ToolCall extends ValueObject
         $this->wasRefusedByGate = $outcomeToolCall->wasRefusedByGate;
         $this->wasRefusedAsFinal = $outcomeToolCall->wasRefusedAsFinal;
         $this->wasRefusedTemporarily = $outcomeToolCall->wasRefusedTemporarily;
+        $this->refusalRetryAfterSeconds = $outcomeToolCall->refusalRetryAfterSeconds;
         $this->executionLease = $outcomeToolCall->executionLease;
         // what the other execution booked (the search fee, the page readings) and the endpoints it called
         $this->executionCosts = $outcomeToolCall->executionCosts;
@@ -1441,6 +1469,7 @@ class ToolCall extends ValueObject
         $this->wasRefusedByGate = $toolResult->refusalKind !== null;
         $this->wasRefusedAsFinal = $toolResult->isError && $toolResult->refusalIsFinal ? true : null;
         $this->wasRefusedTemporarily = $toolResult->isError && $toolResult->refusalIsTemporary ? true : null;
+        $this->refusalRetryAfterSeconds = $this->wasRefusedTemporarily === true ? $toolResult->refusalRetryAfterSeconds : null;
         $this->bindableResult = $toolResult->isError ? null : $toolResult->bindableResult;
         $this->dictatedWidgetType = $toolResult->isError ? null : $toolResult->dictatedWidgetType;
         $this->galleryFileReferences = $toolResult->isError ? [] : $toolResult->galleryFileReferences;

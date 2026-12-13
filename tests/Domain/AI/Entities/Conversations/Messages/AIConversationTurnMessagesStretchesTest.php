@@ -67,6 +67,19 @@ class AIConversationTurnMessagesStretchesTest extends UnitTestCase
         self::assertSame([], $this->messages($this->ownerText('Start these three commands.', 0), $refusedCall, $sameCallCompleted)->buildCurrentTurn()->getToolNamesOfStandingTemporaryRefusals());
     }
 
+    public function testABusyServiceRefusalWithARetryTimeIsListedApart(): void
+    {
+        $shellRefusal = $this->modelCall('shell', AIConversationMessage::STATUS_FAILED, 1, ['command' => 'sleep 120 && echo c', 'background' => true]);
+        $shellRefusal->toolCall->wasRefusedTemporarily = true;
+        $busyServiceRefusal = $this->modelCall('editImage', AIConversationMessage::STATUS_FAILED, 2, ['page' => 3]);
+        $busyServiceRefusal->toolCall->wasRefusedTemporarily = true;
+        $busyServiceRefusal->toolCall->refusalRetryAfterSeconds = 24;
+
+        $turn = $this->messages($this->ownerText('Make the PDF.', 0), $shellRefusal, $busyServiceRefusal)->buildCurrentTurn();
+        self::assertSame(['shell', 'editImage'], $turn->getToolNamesOfStandingTemporaryRefusals());
+        self::assertSame(['editImage'], $turn->getToolNamesOfStandingBusyServiceRefusals());
+    }
+
     public function testARefusalOfAnEarlierStretchIsStale(): void
     {
         $refusedCall = $this->modelCall('shell', AIConversationMessage::STATUS_FAILED, 1, ['command' => 'sleep 120 && echo c', 'background' => true]);

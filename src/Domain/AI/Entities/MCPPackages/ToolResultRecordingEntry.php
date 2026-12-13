@@ -37,6 +37,9 @@ class ToolResultRecordingEntry extends ValueObject
     /** @var bool Whether the call was refused temporarily; false also for a recording written before the flag existed */
     public bool $refusalIsTemporary = false;
 
+    /** @var int|null The retry time a temporary refusal named; null also for a recording written before it existed */
+    public ?int $refusalRetryAfterSeconds = null;
+
     /** @var string|null The tool's platform note for the model; null also for a recording written before the note existed */
     public ?string $platformNoteForModel = null;
 
@@ -72,6 +75,7 @@ class ToolResultRecordingEntry extends ValueObject
         $toolResultRecordingEntry->refusalKind = $toolResult->refusalKind;
         $toolResultRecordingEntry->refusalIsFinal = $toolResult->refusalIsFinal;
         $toolResultRecordingEntry->refusalIsTemporary = $toolResult->refusalIsTemporary;
+        $toolResultRecordingEntry->refusalRetryAfterSeconds = $toolResult->refusalRetryAfterSeconds;
         $toolResultRecordingEntry->platformNoteForModel = $toolResult->platformNoteForModel;
         $toolResultRecordingEntry->dictatedWidgetType = $toolResult->dictatedWidgetType;
         $toolResultRecordingEntry->returnedUntrustedContent = $toolResult->returnedUntrustedContent;
@@ -95,6 +99,7 @@ class ToolResultRecordingEntry extends ValueObject
         $toolResultRecordingEntry->refusalKind = $storedEntry['refusalKind'] ?? null;
         $toolResultRecordingEntry->refusalIsFinal = (bool)($storedEntry['refusalIsFinal'] ?? false);
         $toolResultRecordingEntry->refusalIsTemporary = (bool)($storedEntry['refusalIsTemporary'] ?? false);
+        $toolResultRecordingEntry->refusalRetryAfterSeconds = isset($storedEntry['refusalRetryAfterSeconds']) ? (int)$storedEntry['refusalRetryAfterSeconds'] : null;
         $toolResultRecordingEntry->platformNoteForModel = $storedEntry['platformNoteForModel'] ?? null;
         $toolResultRecordingEntry->dictatedWidgetType = $storedEntry['dictatedWidgetType'] ?? null;
         $toolResultRecordingEntry->returnedUntrustedContent = is_bool($storedEntry['returnedUntrustedContent'] ?? null) ? $storedEntry['returnedUntrustedContent'] : null;
@@ -108,7 +113,7 @@ class ToolResultRecordingEntry extends ValueObject
      * The stored form inside a recording file (key order fixed; an entry without booked costs stores none, an entry
      * whose refusal is not final stores no `refusalIsFinal`, one whose refusal is not temporary no `refusalIsTemporary`).
      *
-     * @return array{toolName: string, arguments: string, content: string, isError: bool, refusalKind: string|null, refusalIsFinal?: true, refusalIsTemporary?: true, platformNoteForModel: string|null, dictatedWidgetType: string|null, bindableResult: array|null, returnedUntrustedContent?: bool, bookedCosts?: array|object}
+     * @return array{toolName: string, arguments: string, content: string, isError: bool, refusalKind: string|null, refusalIsFinal?: true, refusalIsTemporary?: true, refusalRetryAfterSeconds?: int, platformNoteForModel: string|null, dictatedWidgetType: string|null, bindableResult: array|null, returnedUntrustedContent?: bool, bookedCosts?: array|object}
      */
     public function toStoredEntry(): array
     {
@@ -124,6 +129,9 @@ class ToolResultRecordingEntry extends ValueObject
         }
         if ($this->refusalIsTemporary) {
             $storedEntry['refusalIsTemporary'] = true;
+        }
+        if ($this->refusalRetryAfterSeconds !== null) {
+            $storedEntry['refusalRetryAfterSeconds'] = $this->refusalRetryAfterSeconds;
         }
         $storedEntry += [
             'platformNoteForModel' => $this->platformNoteForModel,
@@ -151,6 +159,7 @@ class ToolResultRecordingEntry extends ValueObject
         $toolResult->refusalKind = $this->refusalKind;
         $toolResult->refusalIsFinal = $this->refusalIsFinal;
         $toolResult->refusalIsTemporary = $this->refusalIsTemporary;
+        $toolResult->refusalRetryAfterSeconds = $this->refusalRetryAfterSeconds;
         $toolResult->platformNoteForModel = $this->platformNoteForModel;
         $toolResult->dictatedWidgetType = $this->dictatedWidgetType;
         $toolResult->returnedUntrustedContent = $this->returnedUntrustedContent;

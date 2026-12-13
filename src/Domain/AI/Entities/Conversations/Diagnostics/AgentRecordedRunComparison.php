@@ -47,9 +47,10 @@ class AgentRecordedRunComparison extends ValueObject
     /**
      * Stored tool-call keys newer than the goldens; compared only when the recording holds them. `wasRefusedAsFinal` is
      * stored only when true, so a recording made before the key existed holds it nowhere, while its replay holds it on
-     * every call the executor refuses finally; `wasRefusedTemporarily` likewise for a temporary refusal.
+     * every call the executor refuses finally; `wasRefusedTemporarily` likewise for a temporary refusal, and
+     * `refusalRetryAfterSeconds` for one that names its retry time.
      */
-    protected const array TOOL_CALL_KEYS_ADDED_AFTER_RECORDINGS = ['effect', 'executionCosts', 'wasRefusedAsFinal', 'wasRefusedTemporarily'];
+    protected const array TOOL_CALL_KEYS_ADDED_AFTER_RECORDINGS = ['effect', 'executionCosts', 'wasRefusedAsFinal', 'wasRefusedTemporarily', 'refusalRetryAfterSeconds'];
 
     public const int MAX_REPORTED_DIFFERENCES = 40;
 

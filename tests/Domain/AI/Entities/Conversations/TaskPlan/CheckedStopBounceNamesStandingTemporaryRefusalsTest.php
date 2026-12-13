@@ -49,4 +49,16 @@ class CheckedStopBounceNamesStandingTemporaryRefusalsTest extends UnitTestCase
 
         self::assertStringContainsString(" Items you tick: 3 'Command 3'. For each, use set_task_status." . self::REFUSAL_SENTENCE . ' An item whose work you have not done yet', $bounceText);
     }
+
+    public function testABusyServiceRefusalIsToldToWaitAndRetryNotToStop(): void
+    {
+        $bounceText = AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals($this->buildTaskPlan(), false, ['shell', 'editImage'], ['editImage']);
+
+        self::assertStringContainsString(self::REFUSAL_SENTENCE, $bounceText, 'the other refusal keeps its sentence');
+        self::assertStringContainsString(
+            ' A call a busy service refused in this turn (editImage) was not run: wait the time its refusal named and call it again; once it is refused with "stop retrying it in this turn", mark its item',
+            $bounceText
+        );
+        self::assertStringNotContainsString('(shell, editImage)', $bounceText, 'a busy service\'s refusal is named apart');
+    }
 }

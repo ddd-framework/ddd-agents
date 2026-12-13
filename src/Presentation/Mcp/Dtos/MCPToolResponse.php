@@ -82,6 +82,18 @@ class MCPToolResponse extends ValueObject
     }
 
     /**
+     * The seconds a temporary refusal named before the same call may run again (a busy service's `Retry-After`); null
+     * for any other response. PROTECTED like {@see $refusalIsTemporary}: a platform fact for the loop.
+     */
+    protected ?int $refusalRetryAfterSeconds = null;
+
+    /** The retry time a temporary refusal named ({@see $refusalRetryAfterSeconds}); null without one. */
+    public function getRefusalRetryAfterSeconds(): ?int
+    {
+        return $this->refusalRetryAfterSeconds;
+    }
+
+    /**
      * @var array<string, int|float|string>|null The FACTS of a markdown-rendered result, extracted by the platform
      *      from the result's serialized shape: every number and state the result carries, keyed by path. PERSISTED
      *      with the result so the application's account record can preserve what a tool read, verbatim; NEVER on the
@@ -285,6 +297,17 @@ class MCPToolResponse extends ValueObject
     {
         $response = self::error($message);
         $response->refusalIsTemporary = true;
+        return $response;
+    }
+
+    /**
+     * A TEMPORARY refusal that names when the same call may run again ({@see getRefusalRetryAfterSeconds()}): the loop
+     * refuses an identical retry made sooner without running it.
+     */
+    public static function temporaryRefusalWithRetryAfter(string $message, int $retryAfterSeconds): self
+    {
+        $response = self::temporaryRefusal($message);
+        $response->refusalRetryAfterSeconds = max(1, $retryAfterSeconds);
         return $response;
     }
 

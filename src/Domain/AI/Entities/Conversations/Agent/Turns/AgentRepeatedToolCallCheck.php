@@ -11,6 +11,8 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallFailedReadStreak;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Libs\Config;
+use Throwable;
 
 /**
  * Whether one tool call repeats earlier work of the conversation (formerly asked separately
@@ -38,6 +40,35 @@ class AgentRepeatedToolCallCheck extends ValueObject
      * ({@see countUnproductiveSkillLoadsSinceLastProgressInTurn()}) make the next step answer without tools.
      */
     public const int MAX_UNPRODUCTIVE_SKILL_LOADS_PER_TURN = 3;
+
+    /**
+     * Identical calls (same tool, same arguments) of one turn that may be refused for now
+     * ({@see ToolCall::isRefusedTemporarily()}) before the next is refused without running
+     * ({@see findMaxTemporaryRefusalsPerTurn()}, setting {@see MAX_TEMPORARY_REFUSALS_PER_TURN_SETTING}): a refusal for now
+     * escapes {@see MAX_REPEATED_TOOL_CALLS}, and a cause that never heals (a configuration fault answered with a
+     * constant retry time) would otherwise be retried until the step budget ends.
+     */
+    public const int DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN = 4;
+
+    /** The setting of {@see DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN} (`config/app/AI/toolCallRepeats.php`). */
+    public const string MAX_TEMPORARY_REFUSALS_PER_TURN_SETTING = 'AI.toolCallRepeats.maxTemporaryRefusalsPerTurn';
+
+    /**
+     * The answer to an identical call past {@see findMaxTemporaryRefusalsPerTurn()} (`%1$s` the tool, `%2$d` the
+     * refusals): not run, nothing done, stop retrying — tell the owner or mark the item blocked.
+     */
+    public const string TEMPORARY_REFUSAL_CAP_REFUSAL = 'NOT executed: `%1$s` with these exact arguments was refused for now %2$d times in this turn — '
+        . 'what it needs stayed busy every time, so stop retrying it in this turn. Nothing of it ran and the work is NOT '
+        . 'done: tell the owner plainly what could not be done and why, or mark its plan item blocked with "retryable": '
+        . 'true and that reason as statusNote, and go on with the other open items.';
+
+    /**
+     * The answer to an identical call made before the retry time an earlier refusal named (`%1$s` the tool, `%2$d` the
+     * seconds left): not run, counted as a refusal for now; it carries the words of a busy service's refusal so no plan
+     * note asks to hold the call back.
+     */
+    public const string EARLY_RETRY_REFUSAL = 'NOT executed: `%1$s` — a service it needs is busy right now and named its retry time, which has '
+        . 'not passed: call it again in %2$d s, not sooner. Nothing ran and nothing changed; do other open work meanwhile.';
 
     public const string VERDICT_NONE = 'none';
     /** The identical call ran past the corrective: the turn aborts. */
@@ -179,6 +210,97 @@ class AgentRepeatedToolCallCheck extends ValueObject
             $this->getToolName(),
             $repeatCount
         );
+    }
+
+    /** The refusals for now an identical call may meet per turn ({@see DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN}); at least 1. */
+    public function findMaxTemporaryRefusalsPerTurn(): int
+    {
+        $settingValue = static::readSettingValue(static::MAX_TEMPORARY_REFUSALS_PER_TURN_SETTING);
+        return is_numeric($settingValue) ? max(1, (int)$settingValue) : static::DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN;
+    }
+
+    /** A setting's value; null when it is not set or cannot be read. */
+    protected static function readSettingValue(string $settingPath): mixed
+    {
+        try {
+            return Config::getSetting($settingPath);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Identical calls (same tool, same arguments) of the current turn refused for now ({@see ToolCall::isRefusedTemporarily()}), this call not included. */
+    public function countTemporaryRefusalsOfTheSameCallInTurn(): int
+    {
+        $temporaryRefusals = 0;
+        foreach ($this->findEarlierIdenticalCallsInTurn() as $earlierIdenticalCall) {
+            if ($earlierIdenticalCall->isRefusedTemporarily()) {
+                $temporaryRefusals++;
+            }
+        }
+        return $temporaryRefusals;
+    }
+
+    /** Whether the identical call met {@see findMaxTemporaryRefusalsPerTurn()} refusals for now in this turn: it is not run again. */
+    public function hasReachedTheTemporaryRefusalCap(): bool
+    {
+        return $this->countTemporaryRefusalsOfTheSameCallInTurn() >= $this->findMaxTemporaryRefusalsPerTurn();
+    }
+
+    public function buildTemporaryRefusalCapRefusal(): string
+    {
+        return sprintf(static::TEMPORARY_REFUSAL_CAP_REFUSAL, $this->getToolName(), $this->countTemporaryRefusalsOfTheSameCallInTurn());
+    }
+
+    /**
+     * The seconds left before the identical call may run again: the newest earlier identical call of the turn that a
+     * busy service refused with a retry time ({@see ToolCall::findRetryNotBeforeUnixTime()}), when no identical call
+     * completed after it. Null when the time has passed or none is named.
+     */
+    public function findSecondsUntilRetryOfTheSameCall(): ?int
+    {
+        $retryNotBeforeUnixTime = null;
+        foreach ($this->findEarlierIdenticalCallsInTurn() as $earlierIdenticalCall) {
+            if (($earlierIdenticalCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED && !$earlierIdenticalCall->wasRefusedAsDuplicate) {
+                $retryNotBeforeUnixTime = null;
+                continue;
+            }
+            $retryNotBeforeUnixTime = $earlierIdenticalCall->findRetryNotBeforeUnixTime() ?? $retryNotBeforeUnixTime;
+        }
+        $secondsLeft = $retryNotBeforeUnixTime === null ? 0 : $retryNotBeforeUnixTime - static::readCurrentUnixTime();
+        return $secondsLeft > 0 ? $secondsLeft : null;
+    }
+
+    public function buildEarlyRetryRefusal(int $secondsLeft): string
+    {
+        return sprintf(static::EARLY_RETRY_REFUSAL, $this->getToolName(), $secondsLeft);
+    }
+
+    /** The clock {@see findSecondsUntilRetryOfTheSameCall()} reads. */
+    protected static function readCurrentUnixTime(): int
+    {
+        return time();
+    }
+
+    /**
+     * The earlier calls of the current turn with this call's tool and arguments, in order, this call not included.
+     *
+     * @return ToolCall[]
+     */
+    protected function findEarlierIdenticalCallsInTurn(): array
+    {
+        if (!isset($this->conversation->messages)) {
+            return [];
+        }
+        $signature = $this->toolCall->signature();
+        $earlierIdenticalCalls = [];
+        foreach ($this->conversation->messages->buildCurrentTurn()->getRows() as $turnMessage) {
+            $priorCall = $turnMessage->toolCall ?? null;
+            if ($priorCall instanceof ToolCall && $priorCall !== $this->toolCall && $priorCall->signature() === $signature) {
+                $earlierIdenticalCalls[] = $priorCall;
+            }
+        }
+        return $earlierIdenticalCalls;
     }
 
     /** Calls of the current turn with this call's normalized arguments that the loop already refused as repeats. */
@@ -423,6 +545,9 @@ class AgentRepeatedToolCallCheck extends ValueObject
             return true;
         }
         if ($this->countIdenticalCallsInTurn() + 1 >= self::MAX_REPEATED_TOOL_CALLS) {
+            return true;
+        }
+        if ($this->hasReachedTheTemporaryRefusalCap() || $this->findSecondsUntilRetryOfTheSameCall() !== null) {
             return true;
         }
         if ($this->findEarlierIdenticalWriteIndex() !== null || $this->findEarlierUnsavedIdenticalCallInTurn() !== null

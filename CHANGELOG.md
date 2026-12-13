@@ -16,22 +16,45 @@
     asks for something different (`REPEAT_WITHOUT_SUCCESS_CORRECTIVE`, `buildRepeatGuardCorrective()`,
     `hasEarlierSucceededIdenticalCallInTurn()`);
   - the guarded call is stored FAILED with `wasRefusedAsDuplicate` (nothing ran), not COMPLETED.
+- **fix: retries of a refusal for now are bounded.** With the guard no longer counting them, only the step budget
+  stopped a cause that never heals (a configuration fault answered with a constant retry time). Now:
+  - an identical call refused for now `AI.toolCallRepeats.maxTemporaryRefusalsPerTurn` times in the turn (default 4,
+    `AgentRepeatedToolCallCheck::DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN`, new `config/app/AI/toolCallRepeats.php`) is
+    not run again: `AgentRepeatedToolCallCheck::TEMPORARY_REFUSAL_CAP_REFUSAL` says the work is not done, to stop
+    retrying, and to tell the owner or mark the item blocked (stored FAILED with `wasRefusedAsDuplicate`);
+  - an identical retry before the retry time the refusal named has passed is not run:
+    `AgentRepeatedToolCallCheck::EARLY_RETRY_REFUSAL` names the seconds left; it is stored as a refusal for now and
+    counts toward the cap. The retry time travels as `MCPToolResponse::getRefusalRetryAfterSeconds()`
+    (`MCPToolResponse::temporaryRefusalWithRetryAfter()`), `ToolResult::$refusalRetryAfterSeconds` and
+    `ToolCall::$refusalRetryAfterSeconds` (`ToolCall::findRetryNotBeforeUnixTime()`, from the end of the call's execution);
+  - the fork admission runs such a call inline (`AgentRepeatedToolCallCheck::wouldInterceptBeforeAppend()`).
+- **fix: the checked-stop bounce tells a busy service's refusal to wait and retry.** It listed it under "do not repeat
+  it — mark its item blocked" while the refusal said "retry … do not mark the work blocked". A refusal with a retry time
+  (`ToolCall::isRefusedByABusyServiceWithRetryTime()`, `AIConversationTurnMessages::getToolNamesOfStandingBusyServiceRefusals()`)
+  is named apart: wait the named time and call again, mark the item blocked once the cap refused it
+  (`AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals()`).
+- **fix: a guarded repeat is no failure of the tool.** `AIConversationToolCallHistory::countFailedCallsWithSignature()`
+  leaves out rows with `wasRefusedAsDuplicate`, so a guard row no longer ends a state-refreshing tool's exemption or
+  the failed-read streak one row early.
 
 ### Host / operator
 
 - No breaking change: no public or protected PHP signature changed since 2.18.0 (new: the constants
   `AgentRepeatedToolCallCheck::REPEAT_AFTER_SUCCESS_CORRECTIVE`, `REPEAT_WITHOUT_SUCCESS_CORRECTIVE` and
   `MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK`, the methods `buildRepeatGuardCorrective()` and
-  `hasEarlierSucceededIdenticalCallInTurn()` and the protected hook `isTransientServiceRefusalOfFailure()`); no setting,
-  wire field or schema change.
+  `hasEarlierSucceededIdenticalCallInTurn()` and the protected hook `isTransientServiceRefusalOfFailure()`; with the
+  bounded retries the cap, early-retry and retry-time members named above and the protected hooks
+  `findRetryAfterSecondsOfTransientRefusal()` and `AgentRepeatedToolCallCheck::readCurrentUnixTime()`); no wire field or
+  schema change. One new setting: `AI.toolCallRepeats.maxTemporaryRefusalsPerTurn` (default 4).
 - Stored rows change, which can move a host's dashboards and eval counts: a call the repeat guard answered at the cap
   is now FAILED with `wasRefusedAsDuplicate` (it was COMPLETED). A report that counts FAILED tool calls without
   excluding `wasRefusedAsDuplicate` now counts these rows, and one that counted COMPLETED calls no longer does (the
   eval failure classes read the status too). Rows stored before stay COMPLETED.
 - A busy service's refusal (a `ServiceUnavailableException` with a retry time anywhere in the chain) is now flagged
   temporary: still FAILED, now with `wasRefusedTemporarily` (`AgentTraceStep::$wasRefusedTemporarily` in a trace).
-  A report that shows refusals for now apart from failures now shows these calls there; the repeat guard no longer
-  bounds their retries (the turn's step and cost budgets do).
+  A report that shows refusals for now apart from failures now shows these calls there; their retries are bounded by
+  `AI.toolCallRepeats.maxTemporaryRefusalsPerTurn` (4 per turn and identical call), and a retry before the named time
+  is refused without running. A stored refusal with a retry time carries `refusalRetryAfterSeconds`.
 - A host whose `MCPToolExecutorService` subclass overrides `buildTransientServiceRefusalText()` keeps
   `MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK` in its text, else such a refusal gets the plan note again.
 

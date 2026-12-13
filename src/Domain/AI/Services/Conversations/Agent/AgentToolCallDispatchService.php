@@ -186,6 +186,20 @@ class AgentToolCallDispatchService extends Service
                 $toolCall->wasRefusedAsDuplicate = true;
                 $toolCall->wasRefusedAsFinal = true;
                 $forceToolLessAnswerStep = true;
+            } elseif ($repeatedCallCheck->hasReachedTheTemporaryRefusalCap()) {
+                // The identical call was refused for now as often as a turn allows (a refusal for now escapes the
+                // repeat guard): a cause that never heals would be retried until the step budget ends. Not run; the
+                // answer says the work is not done and to stop retrying — tell the owner or mark the item blocked.
+                $resultContent = $repeatedCallCheck->buildTemporaryRefusalCapRefusal();
+                $toolCall->markFailed();
+                $toolCall->wasRefusedAsDuplicate = true;
+            } elseif (($secondsUntilRetry = $repeatedCallCheck->findSecondsUntilRetryOfTheSameCall()) !== null) {
+                // The identical retry came before the retry time a busy service named: not run, recorded as a refusal
+                // for now (it counts toward the cap above) with the seconds left.
+                $resultContent = $repeatedCallCheck->buildEarlyRetryRefusal($secondsUntilRetry);
+                $toolCall->markFailed();
+                $toolCall->wasRefusedTemporarily = true;
+                $toolCall->refusalRetryAfterSeconds = $secondsUntilRetry;
             } elseif ($repeatGuardVerdict === AgentRepeatedToolCallCheck::VERDICT_ABORT) {
                 // The model ignored the corrective below and is STILL re-issuing the identical call → abort the
                 // loop gracefully instead of spending the remaining steps on it.
@@ -586,6 +600,7 @@ class AgentToolCallDispatchService extends Service
                     // the deletion is done: no refusal of this call stands
                     $toolCall->wasRefusedAsFinal = null;
                     $toolCall->wasRefusedTemporarily = null;
+                    $toolCall->refusalRetryAfterSeconds = null;
                 }
                 // What this call means for the plan is said by the loop AFTER the platform looked at the open items
                 // ({@see AIConversationTaskPlanRecordService::closeLeavesProvenByCompletedToolCallAndAppendPlanNote()}): said here, before that look, the tick instruction
