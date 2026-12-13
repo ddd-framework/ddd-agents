@@ -430,7 +430,7 @@ shows the icon `folder` and reads no picture):
 import { registerFilePreviewSource } from "@mgamadeus/ddd-agents";
 
 registerFilePreviewSource({
-  // variant: "THUMBNAIL" (a tile) or "PREVIEW" (the file viewer); context.agentSpaceKey: the conversation's agent space
+  // variant: "THUMBNAIL" (a small tile), "TILE" (a wider tile) or "PREVIEW" (the file viewer); context.agentSpaceKey: the conversation's agent space
   readPictureUrl: (reference, variant, signal, context) =>
     fetchPictureAsObjectUrl(`/api/agent-spaces/${context?.agentSpaceKey}/files/${reference}?variant=${variant}`, signal),
 });

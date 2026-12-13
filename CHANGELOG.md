@@ -11,6 +11,14 @@
   keeps working. A host's `FilePreviewSource` passes the variant through to `variant=`; a source that maps variants
   itself adds `TILE`.
 
+### Host / operator
+
+- **`TILE` is served by Core 4.6 and later:** a host on `mgamadeus/ddd` ≥ 4.6 answers `variant=TILE` (with
+  ddd-clouddrive 2.6, from the drive's READY derivatives). A host on an older Core refuses `TILE` with 400; the widgets
+  read that picture again as `PREVIEW` by themselves, once per picture, so nothing breaks and nothing is to do. A host
+  whose `FilePreviewSource` maps the variants to its own sizes adds `TILE` there (else it may keep rejecting it with a
+  400 and the `PREVIEW` is read).
+
 ## 2.16.0
 
 - **fix: `consultAdvisor` no longer fails with an internal error while the workspace is busy.** A check render named
