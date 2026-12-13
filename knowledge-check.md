@@ -1,46 +1,74 @@
-# Knowledge check 2.17.0
+# Knowledge check 2.18.0
 
-Version: 2.17.0
-Since: v2.16.0
+Version: 2.18.0
+Since: v2.17.0
 
 ## Changelog entries
 
-- **feat (web): gallery tiles read the 960 px `TILE` picture, small tiles the thumbnail.** `FilePreviewVariant` gains `TILE` (Core's file route from ddd 4.6.0, which serves a source's ready pictures such as the drive's WebP derivatives instead of rendering on every request). An `ImageGallery` tile up to 200 CSS pixels reads `THUMBNAIL`, a wider one `TILE` (`filePreviewVariantOfTileWidth()`, `FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH`); the attached-files block reads `TILE` where it read `PREVIEW`; the viewer stays on `PREVIEW`. `useFilePictureUrl` reads a `TILE` the host rejects with 400 or without a status again as `PREVIEW` (`isTileVariantRefusal()`), so a host on an older Core keeps working. A host's `FilePreviewSource` passes the variant through to `variant=`; a source that maps variants itself adds `TILE`. — web/README.md › "Pictures of files by reference (`ImageGallery`, `AttachedFiles`)" (the sizes paragraph: `THUMBNAIL` / `TILE` / `PREVIEW`, `FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH`, `filePreviewVariantOfTileWidth()`, the gallery's start size and growth, the attached-files block, `isTileVariantRefusal()` and the fallback to `PREVIEW`; this pass: the variant comment of the `registerFilePreviewSource` example still named only THUMBNAIL and PREVIEW, now TILE too); the viewer paragraph ("`PREVIEW` on the stage, `THUMBNAIL` in the row") still holds; routed by `ddd-module-agents-widgets-specialist` (`references/widget-classes-and-wire-names.md` › `ImageGallery`: pictures of any file source by reference); CHANGELOG › Unreleased › "Host / operator" (added in this pass: Core ≥ 4.6 serves TILE, older hosts fall back to PREVIEW by themselves)
+- **feat: under the cost or the speed goal the advisor answers once per turn.** The goals' advisor line alone did not steer a cheap model (one run under COST consulted four times, after each fix again). When the conversation's MOST IMPORTANT goal is COST or SPEED, the second `consultAdvisor` of the owner turn is now refused with `AgentAdvisorConsultationsService::GOAL_LIMIT_REFUSAL` ("The cost goal allows one consultation per turn and it is used: check the fix yourself …"): no model call, not counted (`MAX_CONSULTATIONS_PER_TURN_BY_GOAL`, `findGoalLimitingConsultations()`). QUALITY and no goal keep `AI.advisor.maxConsultationsPerTurn` (3). The advisor line (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`) now follows the most important goal, as the limit does, and names that a second call is refused; the Advisor skill and the tool description name the limit. — .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md › "The advisor" (Limits: the goal limit, `MAX_CONSULTATIONS_PER_TURN_BY_GOAL`, `findGoalLimitingConsultations()`, `GOAL_LIMIT_REFUSAL`; "How often follows the goals": the most important goal, a second call refused); .claude/skills/ddd-module-agents-autonomy-specialist/references/optimisation-goals.md (the advisor line follows the MOST IMPORTANT goal and the tool enforces it under COST and SPEED); the model-facing skill `config/app/AI/Skills/Agent/Advisor.md` (Limits) and the `consultAdvisor` tool description; routed by `ddd-module-agents-autonomy-specialist` ("ask a stronger model, optimise cost or speed"); CHANGELOG › Unreleased › "Host / operator"
+- **fix: the advisor cap counts over the owner turn and by the call's status.** The count ran over the turn of the loop, which a supervisor's correction (`SUPERVISOR_CORRECTION`, a turn initiator) starts anew: after a correction the model could consult three more times inside one owner turn. It now runs from the owner's newest message or form submit (`AgentAdvisorConsultationsService::findRowsOfCurrentOwnerTurn()`) and counts a completed `consultAdvisor` row as answered even when its result text was rewritten (only an answer completes the call); refused, failed and busy-workspace calls still do not count. A delegation child keeps its own count. — .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md › "The advisor" (Limits: counted over the OWNER turn, `findRowsOfCurrentOwnerTurn()`, a supervisor correction does not reset it, completed or marked rows count, refused / failed / busy do not, a child counts its own); `config/app/AI/advisor.php` ("consultations per owner turn"); .claude/skills/ddd-module-agents-specialist/references/config-map.md (`advisor.php` row: "consultations per owner turn"); CHANGELOG › Unreleased › "Host / operator" (added in this pass: one cap of 3 for a turn with supervisor corrections)
+- **fix (web): a refused goals change is told apart from a failed read.** `ConversationOptimisationGoalsState` gains `hasRefusedChange`, set only when `changeGoals` was refused or failed (cleared by the next change and by another conversation); `hasFailed` keeps its meaning (a failed read or change). After a failed read the started goals stay shown with `hasRefusedChange` false, so a "could not be saved" message no longer appears without a save. A change refused after a failed read now shows the started goals again instead of the refused ones. — web/README.md (the `useConversationOptimisationGoals` paragraph: the two flags); .claude/skills/ddd-module-agents-autonomy-specialist/references/optimisation-goals.md (web part, the `changeGoals` bullet: updated in this pass, it named only `hasFailed`); CHANGELOG › Unreleased › "Host / operator"
+- **test (web): the web suite runs with a 60 s test and hook timeout,** so a generator-heavy spec (`_i18n-keys.spec.ts` "is fresh", `_drive-files.spec.ts`) no longer fails a release on a loaded runner (the v2.16.0 publish failed that way and was never on npm). — test infrastructure only (`web/vitest.config.mjs`, its comment says why); no skill or README documents the web suite's settings, nothing to teach a host; CHANGELOG entry suffices
+- A host that shows "could not be saved" for the goals reads `hasRefusedChange` instead of `hasFailed`. — the Host / operator part, reworded in this pass ("Web: … the new flag `hasRefusedChange`"); web/README.md and .claude/skills/ddd-module-agents-autonomy-specialist/references/optimisation-goals.md
+- Under COST or SPEED the advisor is asked once per owner turn; a host that wants more consultations puts QUALITY first. — the Host / operator part, reworded in this pass (the limit of 1, a lower setting still applies, QUALITY or no goal); .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md › "The advisor"
 
 ## New symbols
 
-None: no public symbol is new since v2.16.0.
+| Symbol | Declared in | Knowledge |
+|---|---|---|
+| `AgentAdvisorConsultationsService::GOAL_LIMIT_REFUSAL` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentAdvisorConsultationsService::MAX_CONSULTATIONS_PER_TURN_BY_GOAL` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentAdvisorConsultationsService::findGoalLimitingConsultations()` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentAdvisorConsultationsService::findRowsOfCurrentOwnerTurn()` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the change, over `git diff v2.16.0..HEAD` (8868772b, ca875c04; web only),
-`## Unreleased`, web/README.md, the skills and their references, against `file-preview-source.ts`, `ImageGallery.tsx`,
-`attached-files-gallery-layout.ts` and `entries/widgets.ts`.
+Checked by a session that did not build the change, over `git diff v2.17.0..HEAD` (de036c0d, 18f44bfd, 10561c47),
+`## Unreleased`, the autonomy skill and its references, config-map.md, web/README.md, the model-facing skills
+(`Agent.Advisor`, `Agent.ImageGeneration`) and the facts texts, against `AgentAdvisorConsultationsService`,
+`AgentOptimisationGoalsService`, `AgentAdvisorMCPPackage`, `AIConversationMessages` (turn initiators) and
+`use-conversation-optimisation-goals.tsx`.
 
-- Skills new or updated, their `description` triggers: no new skill, no description change. The change is a size
-  choice inside existing widgets; `ddd-module-agents-widgets-specialist` already routes "a widget shows nothing" and the
-  file viewer, and its `ImageGallery` row points to the pictures-by-reference source. The new `/widgets` exports
-  (`FILE_PREVIEW_THUMBNAIL_MAX_TILE_WIDTH`, `filePreviewVariantOfTileWidth`, `isTileVariantRefusal`, the `TILE` member
-  of `FilePreviewVariant`) are named in web/README.md (the tool reports no new PHP symbol; the release is web only).
-- References and READMEs updated: web/README.md sizes paragraph (in the change); the `registerFilePreviewSource`
-  example's variant comment (this pass). CHANGELOG "Host / operator" added in this pass. The 2.16.0 section of the
-  CHANGELOG carries no gallery or `TILE` entry (ca875c04 moved it under Unreleased; checked against the tag's
-  CHANGELOG too).
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the example comment
-  above. No symbol renamed or removed; the viewer still reads `PREVIEW` on the stage and `THUMBNAIL` in its row, as the
-  README says. ddd-clouddrive's README already names the agents' `DriveFiles` cards and tiles as readers of
-  `tileUrl` / `previewUrl`: still true. `ddd-standards`: nothing concerned (no token, link, secret or setting).
+- Skills new or updated, their `description` triggers: no new skill, no description change.
+  `ddd-module-agents-autonomy-specialist` already routes "ask a stronger model, optimise cost or speed" and names
+  "the advisor consultAdvisor, optimisation goals"; its routing table sends the goals control to optimisation-goals.md.
+  The four new PHP symbols are named in delegation-and-sub-agents.md (tool: 4 of 4 named). `hasRefusedChange` is a
+  member of an exported interface, not an export: named in web/README.md and optimisation-goals.md.
+- References and READMEs updated: delegation-and-sub-agents.md, optimisation-goals.md (advisor part), Advisor.md,
+  `config/app/AI/advisor.php`, web/README.md (all in the change); optimisation-goals.md web part (this pass: the
+  `changeGoals` bullet named only `hasFailed`); CHANGELOG "Host / operator" (this pass: no breaking change with the
+  signature check, the one cap across supervisor corrections, the limit of 1, the web flag).
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no symbol renamed or
+  removed; no public or protected PHP signature changed (only additions). Searched for the old count ("counted from
+  the turn's ANSWERED rows", "from the turn start"), for an advisor line that is only guidance or picked by "the most
+  important goal that names one", and for "at most one consultation": the change already rewrote
+  delegation-and-sub-agents.md, optimisation-goals.md, Advisor.md and the tool text; config-map.md and advisor.php
+  already said "per owner turn"; `FINAL_CHECK_FACT` and ImageGeneration.md ("as often as the advisor line of your goals
+  says / allows") still hold. The only stale text left was the web bullet above. The `pickValueFromGoalMap()` table in
+  optimisation-goals.md is about the `AI.optimisationGoals` maps, which still use it: true. `ddd-standards`: nothing
+  concerned (no token, link, secret or setting).
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Gallery tiles in the chat are blurry / load the 2048 px picture; which size does a tile ask for?" →
-    `ddd-module-agents-widgets-specialist` (`ImageGallery`), then web/README.md › "Pictures of files by reference"
-    (THUMBNAIL up to 200 CSS pixels, else TILE).
-  - "Our host is still on an older Core; do the chat pictures break with variant=TILE?" →
-    `ddd-module-agents-widgets-specialist` / web/README.md (`isTileVariantRefusal()`: a 400 or no status reads
-    `PREVIEW` again); CHANGELOG › 2.17.0 › "Host / operator".
-- Review of the fallback (code, not knowledge): no retry loop. The `PREVIEW` read happens once inside the same effect
-  run, only for a `TILE` read, only when not aborted and the rejection is a 400 or names no status; a failing `PREVIEW`
-  ends in `failed` and is not read again; the fallback changes no state the effect depends on (`reference`, `variant`,
-  `agentSpaceKey`). The gallery's variant only grows (THUMBNAIL to TILE), so the resize observer cannot flip it back and
-  forth. Bounded costs on an older host: every TILE read costs one refused request before the PREVIEW (not remembered
-  per host), a tile grown from THUMBNAIL to TILE then shows the 2048 px PREVIEW, and a network error without a status
-  is retried once as PREVIEW. No bug found.
+  - "Under the cost goal the agent asked the advisor four times in one turn; how do I limit it?" →
+    `ddd-module-agents-autonomy-specialist` › delegation-and-sub-agents.md › "The advisor" (Limits: 1 under COST or
+    SPEED, `MAX_CONSULTATIONS_PER_TURN_BY_GOAL`).
+  - "Why is `consultAdvisor` refused with 'The speed goal allows one consultation per turn'?" →
+    `ddd-module-agents-autonomy-specialist` (the advisor; optimisation-goals.md: the most important goal decides).
+  - "After a supervisor correction the agent consulted the advisor three more times; is that the cap?" →
+    `ddd-module-agents-autonomy-specialist` › delegation-and-sub-agents.md (the count runs over the OWNER turn,
+    `findRowsOfCurrentOwnerTurn()`).
+  - "Our goals picker shows 'could not be saved' although the owner saved nothing; which flag do we read?" →
+    `ddd-module-agents-autonomy-specialist` › optimisation-goals.md (web part) / web/README.md (`hasRefusedChange`).
+  - (test timeout) no trigger question: a test-infrastructure change with nothing for a host or an agent to look up.
+- Review of the count (code, not knowledge): no off-by-one. The check is `count >= limit` before the call, the running
+  call has no completed row, so a limit of 1 allows one answered call and refuses the second, 3 refuses the fourth;
+  a refusal throws before the model call and leaves a failed row, which does not count. The owner turn start is the
+  owner row (`isOwnerOrLegacyUserRoleRow()`, the delegation child's seed included) or a form submit
+  (`AIConversationMessages::isOwnerFormSubmitInitiator()`, the predicate the other owner-message sites use: a source
+  with `startsAnOwnerTurn()` AND a registered `FormSubmitConversationWidget` that claims the row); no form-submit
+  case in the new test. Finding for the builders (not a knowledge gap): a turn opened by a WORK ORDER (a platform
+  signal with `startsATurn()`: `PURPOSE_KICKOFF`, `MODEL_SWITCH_CONTINUE`, a host's work order) is no owner-turn start,
+  so a work-order turn without an owner message in between inherits the earlier turn's consultations (probe: kickoff,
+  one completed consultation, a `MODEL_SWITCH_CONTINUE` turn counts 1). For the model switch that is one owner
+  request; for repeated work orders into an autonomous purpose's conversation the cap no longer resets per order as it
+  did in 2.17.0 (under COST or SPEED the second order gets no consultation). A fix would start the count at every turn
+  initiator except a supervisor's (`startsASupervisorTurn()`).

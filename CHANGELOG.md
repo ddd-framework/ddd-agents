@@ -27,8 +27,20 @@
 
 ### Host / operator
 
-- A host that shows "could not be saved" for the goals reads `hasRefusedChange` instead of `hasFailed`.
-- Under COST or SPEED the advisor is asked once per owner turn; a host that wants more consultations puts QUALITY first.
+- No breaking change: no public or protected PHP signature changed (new: the constants `GOAL_LIMIT_REFUSAL` and
+  `MAX_CONSULTATIONS_PER_TURN_BY_GOAL`, the methods `findGoalLimitingConsultations()` and
+  `findRowsOfCurrentOwnerTurn()` and the protected hook `findOptimisationGoalsService()` of
+  `AgentAdvisorConsultationsService`; the texts of `ADVISOR_USE_FACTS_BY_GOAL` changed), no setting, no wire field, no
+  schema change.
+- Behaviour change of the cap: a turn with supervisor corrections now has ONE cap of `AI.advisor.maxConsultationsPerTurn`
+  (3) for the whole owner turn, not 3 again after each correction. The count starts at the owner's newest message or
+  form submit.
+- Under COST or SPEED (the conversation's most important goal) the limit is 1 per owner turn (a lower
+  `maxConsultationsPerTurn` still applies); the second call is refused, not billed. A host that wants more consultations puts
+  QUALITY first (or sets no goal).
+- Web: `ConversationOptimisationGoalsState` has the new flag `hasRefusedChange`. A host that shows "could not be saved"
+  for the goals reads `hasRefusedChange` instead of `hasFailed` (`hasFailed` is also true after a failed read, when
+  nothing was saved); `hasFailed` keeps its meaning, so a host that does not change stays as before.
 
 ## 2.17.0
 

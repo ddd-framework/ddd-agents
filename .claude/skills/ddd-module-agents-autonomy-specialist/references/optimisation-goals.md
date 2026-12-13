@@ -49,7 +49,10 @@ helpers `toggleAgentOptimisationGoal`, `formatAgentOptimisationGoalLabel`): the 
 it beside its model picker and styles it; a visible default control waits for a design.
 
 - `changeGoals` shows the chosen goals at once, runs changes in a row one after the other, and on a failure shows the
-  stored goals again and rejects (`hasFailed`).
+  stored goals again and rejects (`hasRefusedChange` and `hasFailed` true). `hasRefusedChange` is the flag for a "could
+  not be saved" message: set only by a refused or failed change, cleared by the next change and by another
+  conversation; `hasFailed` is also true after a failed read, while the goals the start answered stay shown. A change
+  refused after a failed read shows those started goals again.
 - The picker takes `buttonProps` (more attributes per button) and `isSheetRow` (`data-agents-sheet-row`: the rows of an
   `AgentSheet`, reached by its arrow keys).
 - A goals chip beside the model chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
