@@ -278,7 +278,9 @@ marks its tool-run records `DelegationSubAgentRecord::$reportsRunEndInOneLine`. 
 <reason>. Nothing was saved by it.`, the reason cut to `DelegationRunEndNotification::SET_ITEM_FAILURE_MAX_LENGTH`), never the tool's whole result and no "Still
 running" list; the set's last end (`DelegationRunEndNotification::isLastEndOfSet()`) adds the summary
 (`DelegationRunEndNotification::buildSetSummary()`: made and failed counts, at most
-`DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, the results' folder read from the verdicts). Their synthetic `delegate` rows carry
+`DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the
+sandbox or a document tool, `DelegationRunEndNotification::buildCopyIntoWorkspaceLine()` — the results live in the
+drive, a search of the workspace does not find them). Their synthetic `delegate` rows carry
 only `{label, toolName, itemOf}` (`AgentSubAgentRequest::buildDelegateCallArguments()`: the producing call holds the
 arguments once, the record keeps the task) and answer `#7 «lion» started (running).` / `queued.` The verdicts stay
 whole on the records (`check_delegations` shows them). `generateImageSet` asks for it: a 38-picture set grew the history by about 1,400 tokens per

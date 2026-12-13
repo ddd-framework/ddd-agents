@@ -89,7 +89,8 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
 
         self::assertSame(
             "#2 «zebra» FAILED: The provider refused the prompt. Nothing else. Nothing was saved by it.\n"
-            . 'Set of `generateImageSet` ended: 1 of 2 made, 1 failed (#2 «zebra»), total $0.04, in the folder drive/640.',
+            . 'Set of `generateImageSet` ended: 1 of 2 made, 1 failed (#2 «zebra»), total $0.04, in the folder drive/640. '
+            . 'To use them in the sandbox or a document, copy them first: copyFiles {"paths": ["drive/640"], "to": "inbox/<task>"} — they are not in the workspace, do not search for them there.',
             $lastEnd->text
         );
         self::assertStringEndsWith(

@@ -201,6 +201,32 @@ class AIConversationTurnBudget extends ValueObject
     }
 
     /**
+     * {@see deriveInvocationStepLimit()} for a running worker invocation, with ONE step more when its chunk is used up
+     * while the task plan of the current turn has no open item: the work is done and the next call writes the final
+     * text — a yield there would only add a checkpoint signal and one model call before that text. Granted once per
+     * invocation (`$stepsTakenInInvocation` past the chunk ends it), and only while the turn budget has the step.
+     */
+    public function deriveInvocationStepLimitForFinishedPlan(AIConversation $conversation, int $stepsConsumedBeforeInvocation, bool $isWorkerInvocation, int $stepsTakenInInvocation): int
+    {
+        $invocationStepLimit = $this->deriveInvocationStepLimit($stepsConsumedBeforeInvocation, $isWorkerInvocation);
+        if (!$isWorkerInvocation
+            || $stepsTakenInInvocation < $invocationStepLimit
+            || $this->totalMaxSteps - $stepsConsumedBeforeInvocation <= $invocationStepLimit
+            || !static::isTaskPlanFinishedInCurrentTurn($conversation)
+        ) {
+            return $invocationStepLimit;
+        }
+        return $invocationStepLimit + 1;
+    }
+
+    /** Whether the current turn carries a task plan ({@see isTaskPlanTouchedInCurrentTurn()}) and none of its items is open. */
+    public static function isTaskPlanFinishedInCurrentTurn(AIConversation $conversation): bool
+    {
+        $taskPlan = $conversation->getTaskPlan();
+        return $taskPlan !== null && static::isTaskPlanTouchedInCurrentTurn($conversation) && !$taskPlan->hasOpenItems();
+    }
+
+    /**
      * Whether THIS step is the turn's BUDGET CLOSING STEP (moved from the agent loop): the
      * steps consumed in the owner turn are one short of this budget, the turn has no final text (the loop asks), and no
      * closing step was granted for this owner turn yet (the working-state stamp — chunk-proof). A budget of one has no

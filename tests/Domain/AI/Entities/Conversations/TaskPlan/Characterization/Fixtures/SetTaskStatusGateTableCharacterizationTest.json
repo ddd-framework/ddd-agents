@@ -10354,7 +10354,7 @@
     "updates key missing → early return, no stamp": {
         "reachedGate": "NONE",
         "feedback": [
-            "'updates' is missing or not an array — send updates: [{task, status}, …]."
+            "'updates' is missing or not an array — send updates as a JSON array, not as a string: [{task, status}, …]."
         ],
         "counters": {
             "updatedCount": 0,
@@ -10381,7 +10381,7 @@
     "updates not an array → early return": {
         "reachedGate": "NONE",
         "feedback": [
-            "'updates' is missing or not an array — send updates: [{task, status}, …]."
+            "'updates' is missing or not an array — send updates as a JSON array, not as a string: [{task, status}, …]."
         ],
         "counters": {
             "updatedCount": 0,

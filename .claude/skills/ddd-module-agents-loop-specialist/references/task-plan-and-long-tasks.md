@@ -114,6 +114,9 @@ Progress ticks addressed by key, strictly (`SetTaskStatusTool`, `SetTaskStatusAr
 names exactly one item addresses it; anything else rejects the whole call with the open keys listed
 (`SetTaskStatusAddressCheck`). Per update, in the order sent, `TaskPlan::applyStatusUpdates()` runs the echo check of
 this turn's platform closing, the cascade cap, then the item's gates and transition (`TaskPlanItemTickGate`).
+`updates` sent as the TEXT of a JSON list (a model that encoded the argument twice) is read as that list
+(`SetTaskStatusArguments::decodeUpdatesSentAsJsonText()`); another value is refused with
+`AgentTaskPlanTickOutcome::MISSING_UPDATES_FEEDBACK`, which says to send a JSON array, not a string.
 
 - **A deleting item closed without a removal (a hint, never a gate):** a `done` tick of an item whose text asks to
   delete or clean up (`TaskPlanItemTickGate::REMOVAL_ITEM_PATTERN`, English and German) while no completed call of the
@@ -229,7 +232,10 @@ usage-stamped rows.
 
 A worker invocation runs at most `AIConversationTurnBudget::MAX_STEPS` steps, then yields: a `TURN_CONTINUATION`
 signal, the handover marker, a re-fire. The next invocation re-claims, reloads the cover and the tail and continues
-the same turn. Sync paths run the remainder inline. One step before the budget, the last call runs without tools (the
+the same turn. Sync paths run the remainder inline. A chunk used up while the task plan of the turn has no open item
+takes ONE step more for the final text instead of yielding
+(`AIConversationTurnBudget::deriveInvocationStepLimitForFinishedPlan()`, `AIConversationTurnBudget::isTaskPlanFinishedInCurrentTurn()`):
+the yield only added a checkpoint signal and one call before that text. One step before the budget, the last call runs without tools (the
 budget closing step); its text becomes the owner's message with a pause footer when work remains
 (`AIConversation::closingTextNeedsPauseFooter()`). A stop without a closing text delivers the template report
 (`AgentRunReport::toChatMessageText()`): "I paused here", the progress and "reply continue" while the plan owes items or

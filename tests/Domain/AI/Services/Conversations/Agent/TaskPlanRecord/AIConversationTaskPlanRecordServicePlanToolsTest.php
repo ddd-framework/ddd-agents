@@ -313,7 +313,7 @@ class AIConversationTaskPlanRecordServicePlanToolsTest extends TaskPlanModuleIte
             $this->applySetTaskStatus($conversation, ['updates' => [['task' => '9', 'status' => 'done', 'statusNote' => 'x']]])
         );
         self::assertSame(
-            ["No item updated: 'updates' is missing or not an array — send updates: [{task, status}, …].", AIConversationMessage::STATUS_FAILED, ToolCall::TASK_PLAN_CALL_OUTCOME_REFUSED, false],
+            ["No item updated: 'updates' is missing or not an array — send updates as a JSON array, not as a string: [{task, status}, …].", AIConversationMessage::STATUS_FAILED, ToolCall::TASK_PLAN_CALL_OUTCOME_REFUSED, false],
             $this->applySetTaskStatus($conversation, [])
         );
         self::assertNull($taskPlan->updatedAtTurnInitiatorMessageIndex);

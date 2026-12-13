@@ -2260,7 +2260,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         $loopStartHighestIndex = $conversation->messages->getNextIndex() - 1;
 
         try {
-        for ($agentRun->invocationStep = 0; $agentRun->invocationStep < ($agentRun->invocationStepLimit = $this->buildTurnBudget($conversation)->deriveInvocationStepLimit($agentRun->stepsConsumedBeforeInvocation, $runToken !== null)); $agentRun->invocationStep++) {
+        for ($agentRun->invocationStep = 0; $agentRun->invocationStep < ($agentRun->invocationStepLimit = $this->buildTurnBudget($conversation)->deriveInvocationStepLimitForFinishedPlan($conversation, $agentRun->stepsConsumedBeforeInvocation, $runToken !== null, $agentRun->invocationStep)); $agentRun->invocationStep++) {
             // Step-boundary heartbeat (worker path only): refresh runHeartbeatAt so a multi-step turn is not
             // mis-read as hung by the reaper's staleness clause (a single model call rarely exceeds the hung
             // threshold, so a touch each step keeps it live). heartbeat() returns false iff we LOST the claim (token

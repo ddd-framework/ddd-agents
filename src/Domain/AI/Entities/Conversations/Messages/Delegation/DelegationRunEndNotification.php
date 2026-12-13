@@ -152,7 +152,7 @@ class DelegationRunEndNotification extends ValueObject
 
     /**
      * The summary of a set on its last end: how many items made and failed (the failed ones named), the total cost, the
-     * folder of the results, and whether the set's gallery is ALREADY shown to the owner (it is written before this
+     * folder of the results with the `copyFiles` call that brings them into the workspace ({@see buildCopyIntoWorkspaceLine()}), and whether the set's gallery is ALREADY shown to the owner (it is written before this
      * notification) — the last words the model reads about the set, so it never promises a gallery that is on screen.
      */
     public static function buildSetSummary(DelegationSubAgentRecord $delegationSubAgentRecord, DelegationSubAgentRecords $requesterSiblingRecords, ?int $setGalleryPictureCount): string
@@ -197,6 +197,9 @@ class DelegationRunEndNotification extends ValueObject
             $summary .= ', in the folder ' . $folderReference;
         }
         $summary .= '.';
+        if ($folderReference !== null && $madeCount > 0) {
+            $summary .= ' ' . static::buildCopyIntoWorkspaceLine($folderReference);
+        }
         if ($setGalleryPictureCount !== null && $setGalleryPictureCount > 0) {
             return $summary . ' The gallery with ' . $setGalleryPictureCount . ' picture' . ($setGalleryPictureCount === 1 ? '' : 's')
                 . ' is ALREADY shown to the owner: do not promise it, say in one short line what was made.';
@@ -205,6 +208,18 @@ class DelegationRunEndNotification extends ValueObject
             return $summary . ' No gallery could be shown here: name the folder if the owner asks where they are.';
         }
         return $summary;
+    }
+
+    /**
+     * How the results of a set reach the sandbox or a document tool: the exact `copyFiles` call over the set's folder —
+     * the results live in the drive, a search of the file system does not find them.
+     */
+    public static function buildCopyIntoWorkspaceLine(string $folderReference): string
+    {
+        return sprintf(
+            'To use them in the sandbox or a document, copy them first: copyFiles {"paths": [%s], "to": "inbox/<task>"} — they are not in the workspace, do not search for them there.',
+            (string)json_encode($folderReference, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+        );
     }
 
     protected static function buildRunEndText(DelegationSubAgentRecord $delegationSubAgentRecord, ?DelegationSubAgentRun $endedRun, DateTime $now): string

@@ -21,7 +21,7 @@ class AgentTaskPlanTickOutcome extends ValueObject
     public const int LOOPING_FAILED_TICKS_IN_A_TURN = 3;
 
     /** The feedback line of a call without a readable `updates` list. */
-    public const string MISSING_UPDATES_FEEDBACK = "'updates' is missing or not an array — send updates: [{task, status}, …].";
+    public const string MISSING_UPDATES_FEEDBACK = "'updates' is missing or not an array — send updates as a JSON array, not as a string: [{task, status}, …].";
 
     /** How many updates the call sent (objects or not) — the denominator of {@see isOnlyResolvedByPlatformInThisStep()}. */
     public int $updateCount = 0;

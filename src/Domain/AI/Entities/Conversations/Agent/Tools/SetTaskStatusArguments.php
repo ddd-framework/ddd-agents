@@ -18,7 +18,10 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class SetTaskStatusArguments extends ValueObject
 {
-    /** `updates` decoded as a PHP array (a JSON list or object); false = missing or another JSON type — nothing can apply. */
+    /**
+     * `updates` decoded as a PHP array (a JSON list or object, also when sent as the text of one,
+     * {@see decodeUpdatesSentAsJsonText()}); false = missing or another JSON type — nothing can apply.
+     */
     public bool $hasUpdatesList = false;
 
     /** The updates in the order sent; empty when {@see $hasUpdatesList} is false. */
@@ -28,7 +31,7 @@ class SetTaskStatusArguments extends ValueObject
     public static function fromToolArguments(array $arguments): static
     {
         $setTaskStatusArguments = new static();
-        $rawUpdates = $arguments['updates'] ?? null;
+        $rawUpdates = static::decodeUpdatesSentAsJsonText($arguments['updates'] ?? null);
         if (is_array($rawUpdates)) {
             $setTaskStatusArguments->hasUpdatesList = true;
             $setTaskStatusArguments->updates = SetTaskStatusArgumentsUpdates::fromRawUpdates($rawUpdates);
@@ -36,6 +39,24 @@ class SetTaskStatusArguments extends ValueObject
             $setTaskStatusArguments->updates = new SetTaskStatusArgumentsUpdates();
         }
         return $setTaskStatusArguments;
+    }
+
+    /**
+     * `updates` sent as the TEXT of a JSON list or object (`"[{\"task\":\"1\",...}]"` — a model that encoded the
+     * argument twice) decoded into that list; every other value as it came. The tick reads the decoded list as if it
+     * had been sent as one.
+     */
+    public static function decodeUpdatesSentAsJsonText(mixed $rawUpdates): mixed
+    {
+        if (!is_string($rawUpdates)) {
+            return $rawUpdates;
+        }
+        $trimmedUpdates = trim($rawUpdates);
+        if ($trimmedUpdates === '' || !in_array($trimmedUpdates[0], ['[', '{'], true)) {
+            return $rawUpdates;
+        }
+        $decodedUpdates = json_decode($trimmedUpdates, true);
+        return is_array($decodedUpdates) ? $decodedUpdates : $rawUpdates;
     }
 
     /**
