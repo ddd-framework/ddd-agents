@@ -1308,6 +1308,10 @@ import { registerFileSearchResultsWidget } from "@mgamadeus/ddd-agents/admin/cha
 registerFileSearchResultsWidget(); // optional: { hitLabels, readTimeoutMs }
 ```
 
+A host that shows the drive in the canvas (`registerCloudDriveCanvases` of `@mgamadeus/ddd-clouddrive/canvas`) needs
+no call: that registration brings the widget along (a later own call only replaces the options). It is not a package
+widget of `./widgets`: its rows are admin-ui's, which only the admin entries may load. A second call is harmless.
+
 The form follows the hits (`fileSearchResultsFormOf`): nothing found → where it searched, what it left out and why,
 "Search everywhere" / "Other words"; one file → its row with the reason; 2–5 → rows with reason, place and passage; 6
 or more → the best `FILE_SEARCH_TOP_ROWS` (3) without passage and "All n in the view" (delivered live, the canvas

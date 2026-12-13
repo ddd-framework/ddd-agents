@@ -24,14 +24,17 @@
   `./admin/chat-widgets`; web README › "File search results"): forms by the number of hits (empty with places and
   next steps, one, 2–5, best three + canvas, picture grid of 11 + "+N"), "As of HH:MM", "Search again", hidden hits as
   a number, choosing hits for the next message (`AttachedFiles`), listbox with one tab stop and a live region.
-  **Host notes:** call `registerFileSearchResultsWidget()` once beside the other chat widgets; needs
-  `@mgamadeus/ddd-admin-ui` ≥ 0.21.0.
+  **Host notes:** a host that calls `registerCloudDriveCanvases` of `@mgamadeus/ddd-clouddrive/canvas` gets the
+  widget with it (next ddd-clouddrive release; option `fileSearchResults: false` to leave it out); any other host
+  calls `registerFileSearchResultsWidget()` once beside its other chat widgets. The peer range of
+  `@mgamadeus/ddd-admin-ui` is now ≥ 0.21.0 (the rows of `./search-hit`); a hit opens at its page or line with
+  admin-ui ≥ 0.22.0 (`FileViewer` `openAt`).
 - **docs: the model-facing texts say "file widget", not "file card"** (`showFiles`, `findFiles`, `DriveFiles`, the
   files skill).
   **Host notes:** a host that mounts `AgentConversationReadsTrait` has both routes; a host with its own conversation
   client binding adds the two optional operations. The web widget itself (`registerFileSearchResultsWidget` of
   `./admin/chat-widgets`, rows of `@mgamadeus/ddd-admin-ui/search-hit`) needs `@mgamadeus/ddd-admin-ui` ≥ 0.21.0;
-  until a host registers it the block renders nothing.
+  `registerCloudDriveCanvases` of ddd-clouddrive registers it, else the host does.
 - **fix: an AI picture's description holds only what it shows.** The drive's search read the whole generation prompt
   from the description ("… precise, expressive hand-drawn artwork, vocabulary card …"), so style words made almost
   every AI picture match "hand" or a card word. The description is now the subject

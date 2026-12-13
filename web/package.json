@@ -235,7 +235,7 @@
     "node": ">=20"
   },
   "peerDependencies": {
-    "@mgamadeus/ddd-admin-ui": ">=0.7.0 <1",
+    "@mgamadeus/ddd-admin-ui": ">=0.21.0 <1",
     "@mgamadeus/ddd-web": ">=0.13.0 <1",
     "@types/google.maps": "^3.55.0",
     "apexcharts": "^3.41.0",
@@ -266,7 +266,7 @@
     }
   },
   "devDependencies": {
-    "@mgamadeus/ddd-admin-ui": "^0.9.2",
+    "@mgamadeus/ddd-admin-ui": "^0.21.0",
     "@mgamadeus/ddd-web": "^0.18.0",
     "@reduxjs/toolkit": "1.9.7",
     "@testing-library/dom": "10.4.0",

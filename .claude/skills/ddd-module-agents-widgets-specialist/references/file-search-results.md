@@ -92,4 +92,7 @@ trait has both routes; a host with its own conversation controller adds them by 
 
 The chat widget and its canvas come from `./admin/chat-widgets` of the web package (they draw the hits with the rows
 and tiles of `@mgamadeus/ddd-admin-ui/search-hit`, admin-ui 0.21.0 or later); the web README names the registration.
+A host with the drive canvases of ddd-clouddrive gets it registered by `registerCloudDriveCanvases`; another host
+registers it once itself. A hit opens in its store's canvas at its page, slide or line (`DriveFileCard.openAtLocation`;
+the drive's file viewer reads it).
 They read through the conversation client's optional `getConversationFileSearch` and `searchConversationFilesAgain`.
