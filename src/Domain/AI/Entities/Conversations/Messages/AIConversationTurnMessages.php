@@ -403,26 +403,48 @@ class AIConversationTurnMessages extends ValueObject
 
     /**
      * What the turn's calls of the named tools cost so far, in USD: what each such call booked while it ran
-     * ({@see ToolCall::$executionCosts}) plus the ended runs of the sub-agents such a call requested (a picture set's
-     * items, {@see DelegationSubAgentRecord::$requestedByToolName}). The picture total of a turn
+     * ({@see ToolCall::$executionCosts}) plus the ended runs of the sub-agents that ran them — the items of a picture
+     * set ({@see DelegationSubAgentRecord::$requestedByToolName}) and the tool-run items of a `delegate` call that
+     * run one of the tools ({@see DelegationSubAgentRecord::isToolRunOfToolNames()}). The picture total of a turn
      * ({@see \DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES}).
      *
      * @param string[] $toolNames
      */
     public function getCostInUSDOfToolNames(array $toolNames): float
     {
-        $toolNamesCostInUSD = 0.0;
+        return $this->buildPictureTotalsOfToolNames($toolNames)->costInUSD;
+    }
+
+    /**
+     * How many pictures the turn's calls of the named tools made and what they cost, from the rows' bookkeeping: per
+     * completed call its booked cost and the files its result lists ({@see ToolCall::countResultFileLines()}, the
+     * pictures of a call beside others: {@see ToolCall::$galleryFileReferences}); per ended run of a sub-agent that ran
+     * one of the tools its cost and the pictures its verdict names
+     * ({@see DelegationSubAgentRecord::findPictureReferencesOfCurrentRun()}, with the files still in the scan).
+     *
+     * @param string[] $toolNames
+     */
+    public function buildPictureTotalsOfToolNames(array $toolNames): AIConversationTurnPictureTotals
+    {
+        $pictureCount = 0;
+        $costInUSD = 0.0;
         foreach ($this->rows as $message) {
             if (isset($message->toolCall) && in_array($message->toolCall->name ?? null, $toolNames, true)) {
-                $toolNamesCostInUSD += $message->toolCall->getExecutionCostInUSD();
+                $costInUSD += $message->toolCall->getExecutionCostInUSD();
+                if ($message->toolCall->status === AIConversationMessage::STATUS_COMPLETED) {
+                    $pictureCount += max(count($message->toolCall->galleryFileReferences), $message->toolCall->countResultFileLines());
+                }
             }
             if (isset($message->delegationResults) && !$message->delegationResults->isLegacyMap()
-                && in_array($message->delegationResults->subAgent->requestedByToolName, $toolNames, true)
+                && ($message->delegationResults->subAgent->isToolRunOfToolNames($toolNames)
+                    || in_array($message->delegationResults->subAgent->requestedByToolName, $toolNames, true))
             ) {
-                $toolNamesCostInUSD += $message->delegationResults->getSubAgentRunsCostInUsd();
+                $costInUSD += $message->delegationResults->getSubAgentRunsCostInUsd();
+                $pictureCount += count($message->delegationResults->subAgent->findPictureReferencesOfCurrentRun())
+                    + count($message->delegationResults->subAgent->findFilesInTheScanOfCurrentRun());
             }
         }
-        return round($toolNamesCostInUSD, 6);
+        return AIConversationTurnPictureTotals::of($pictureCount, $costInUSD);
     }
 
     /**

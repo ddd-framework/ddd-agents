@@ -145,7 +145,21 @@ class AgentOptimisationGoalsServiceTest extends UnitTestCase
 
         $agentOptimisationGoalsService->picturePricesByQuality = [];
         self::assertNull($agentOptimisationGoalsService->buildPicturePricesFactLine(), 'no priced picture model, no price line');
-        self::assertStringEndsWith('never tell the owner about these goals unless asked.', (string)$agentOptimisationGoalsService->buildGoalsTailText(AgentOptimisationGoals::fromList(['COST'])));
+        self::assertStringEndsWith(AgentOptimisationGoalsService::COST_FIGURES_RULE, (string)$agentOptimisationGoalsService->buildGoalsTailText(AgentOptimisationGoals::fromList(['COST'])));
+    }
+
+    public function testUnderTheCostGoalTheModelNamesOnlyCostFiguresItRead(): void
+    {
+        $agentOptimisationGoalsService = new AgentOptimisationGoalsServiceDouble();
+        $agentOptimisationGoalsService->picturePricesByQuality = ['low' => 0.011];
+
+        $speedThenCostTail = (string)$agentOptimisationGoalsService->buildGoalsTailText(AgentOptimisationGoals::fromList(['SPEED', 'COST']));
+        self::assertStringContainsString(AgentOptimisationGoalsService::COST_FIGURES_RULE, $speedThenCostTail, 'cost at any rank');
+        self::assertLessThan(strpos($speedThenCostTail, 'A new picture costs about'), strpos($speedThenCostTail, 'Cost figures:'), 'the rule comes before the prices it fences');
+        self::assertStringContainsString('never add costs up', AgentOptimisationGoalsService::COST_FIGURES_RULE);
+
+        self::assertStringNotContainsString('Cost figures:', (string)$agentOptimisationGoalsService->buildGoalsTailText(AgentOptimisationGoals::fromList(['QUALITY', 'SPEED'])), 'no cost goal, no cost-figures rule');
+        self::assertNull($agentOptimisationGoalsService->buildCostFiguresRuleLine(AgentOptimisationGoals::fromList(['SPEED'])));
     }
 
     public function testTheAdvisorUseFollowsTheMostImportantGoal(): void

@@ -335,25 +335,39 @@ class AIConversationDelegationNotificationsService extends Service
     }
 
     /**
-     * Under the summary of a picture set: what the parent's turn spent on pictures so far, every set and single picture
-     * call ({@see AgentImageGenerationMCPPackage::buildTurnPictureCostLine()}), so the model reports a grounded sum. Nothing
-     * for another tool's set, without the summary or on a failed read.
+     * Under the end of a picture run: how many pictures the parent's turn made so far and what they cost, every picture
+     * call, set and picture run ({@see AgentImageGenerationMCPPackage::buildTurnPictureTotalsLine()}), so the model names
+     * figures the platform counted instead of adding single costs up. Where: {@see namesTurnPictureTotals()}. Nothing
+     * on a failed read or before any picture.
      */
     protected function appendTurnPictureCostToSetSummary(DelegationRunEndNotification $notification, DelegationSubAgentRecord $endedRecord, ?AIConversationMessages $parentMessages): void
     {
-        if (!$notification->carriesSetSummary || $parentMessages === null
-            || !in_array($endedRecord->requestedByToolName, AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES, true)
-        ) {
+        if ($parentMessages === null || !$this->namesTurnPictureTotals($notification, $endedRecord)) {
             return;
         }
         try {
-            $turnPictureCostInUSD = $parentMessages->buildCurrentTurn()->getCostInUSDOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
+            $turnPictureTotals = $parentMessages->buildCurrentTurn()->buildPictureTotalsOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
         } catch (Throwable) {
             return;
         }
-        if ($turnPictureCostInUSD > 0.0) {
-            $notification->appendLine(AgentImageGenerationMCPPackage::buildTurnPictureCostLine($turnPictureCostInUSD));
+        if ($turnPictureTotals->hasPictures()) {
+            $notification->appendLine(AgentImageGenerationMCPPackage::buildTurnPictureTotalsLine($turnPictureTotals));
         }
+    }
+
+    /**
+     * Whether a run end names the turn's picture totals: the summary of a picture set, and the end of every other run of
+     * a picture tool (a set's item that wakes the model per picture, a `delegate` tool run of `generateImages`). The
+     * one-line item of a set that wakes once names none: its set's summary does.
+     */
+    protected function namesTurnPictureTotals(DelegationRunEndNotification $notification, DelegationSubAgentRecord $endedRecord): bool
+    {
+        $isPictureRun = in_array($endedRecord->requestedByToolName, AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES, true)
+            || $endedRecord->isToolRunOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
+        if (!$isPictureRun) {
+            return false;
+        }
+        return $notification->carriesSetSummary || !$endedRecord->isItemOfSetThatWakesOnce();
     }
 
     /** The stored rows of the parent's current turn (the bare parent of the row writers loads none); null on a failed read. */
@@ -414,7 +428,7 @@ class AIConversationDelegationNotificationsService extends Service
             $this->writeGalleryBeforeTheSummaryOfASet($parentConversation, $recordsOfParent, $endedRecord, true)
         );
         $this->dropSetSummaryWhenItsClaimWasLost($notification, $parentConversation, $endedRecord, $recordsOfParent);
-        if ($notification->carriesSetSummary) {
+        if ($this->namesTurnPictureTotals($notification, $endedRecord)) {
             $this->appendTurnPictureCostToSetSummary($notification, $endedRecord, $this->findStoredCurrentTurnMessagesOfParent($parentConversation));
         }
         $notificationMessage = AIConversationMessage::newInstance();

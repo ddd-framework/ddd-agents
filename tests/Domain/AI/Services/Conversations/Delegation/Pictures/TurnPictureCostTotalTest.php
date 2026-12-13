@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Delegation\Pictures;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnPictureTotals;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationRunEndNotification;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
@@ -61,12 +62,14 @@ class TurnPictureCostTotalTest extends UnitTestCase
         $summaryNotification->text = 'Set of `generateImageSet` ended: 2 of 2 made, total $0.08.';
         $summaryNotification->carriesSetSummary = true;
         self::invokeMethod($aIConversationDelegationNotificationsService, 'appendTurnPictureCostToSetSummary', [$summaryNotification, $setRecord, $messages]);
-        self::assertStringEndsWith("\n" . AgentImageGenerationMCPPackage::buildTurnPictureCostLine(0.133), $summaryNotification->text);
+        self::assertStringEndsWith("\n" . AgentImageGenerationMCPPackage::buildTurnPictureTotalsLine(AIConversationTurnPictureTotals::of(0, 0.133)), $summaryNotification->text);
 
+        $setRecord->reportsRunEndInOneLine = true;
+        $setRecord->resumesParentOnlyWhenRequestEnded = true;
         $itemNotification = new DelegationRunEndNotification();
         $itemNotification->text = '#1 «card 1» done (31 s): drive/801 · $0.040';
         self::invokeMethod($aIConversationDelegationNotificationsService, 'appendTurnPictureCostToSetSummary', [$itemNotification, $setRecord, $messages]);
-        self::assertSame('#1 «card 1» done (31 s): drive/801 · $0.040', $itemNotification->text, 'only the set\'s summary carries the total');
+        self::assertSame('#1 «card 1» done (31 s): drive/801 · $0.040', $itemNotification->text, 'the one-line item of a set that wakes once: only the set\'s summary carries the totals');
 
         $summaryNotification->removeSetSummaryLine('Set of `generateImageSet` ended: 2 of 2 made, total $0.08.');
         self::assertFalse($summaryNotification->carriesSetSummary, 'a dropped summary takes the flag with it');

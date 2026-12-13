@@ -57,6 +57,16 @@ class AgentOptimisationGoalsService extends Service
         AgentOptimisationGoal::QUALITY => 'Advisor under quality: every produced document or picture set is checked by `consultAdvisor` before you call it done, and a hard decision may be asked too.',
     ];
 
+    /**
+     * How the model names a cost under the cost goal, read after the rule: the platform states the figures (every picture
+     * result ends with the turn's picture count and cost,
+     * {@see \DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage::TURN_PICTURE_TOTALS_LINE}); the
+     * model never totals costs itself, and the prices below are for choosing, not for a reported sum.
+     */
+    public const string COST_FIGURES_RULE = 'Cost figures: name only figures you read in a result or a fact (each picture '
+        . 'result ends with the pictures of this turn so far and what they cost); never add costs up or multiply a price '
+        . 'yourself, and when no figure you read covers what is asked, say that you have none instead of estimating.';
+
     /** @var string[] the picture qualities whose price the facts name, cheapest first */
     public const array PRICED_PICTURE_QUALITIES = ['low', 'medium', 'high'];
 
@@ -145,10 +155,18 @@ class AgentOptimisationGoalsService extends Service
             return null;
         }
         $advisorUseFactLine = $this->buildAdvisorUseFactLine($agentOptimisationGoals);
+        $costFiguresRuleLine = $this->buildCostFiguresRuleLine($agentOptimisationGoals);
         $picturePricesFactLine = $this->buildPicturePricesFactLine();
         return $factLine . ' ' . static::GOALS_RULE
             . ($advisorUseFactLine !== null ? ' ' . $advisorUseFactLine : '')
+            . ($costFiguresRuleLine !== null ? ' ' . $costFiguresRuleLine : '')
             . ($picturePricesFactLine !== null ? ' ' . $picturePricesFactLine : '');
+    }
+
+    /** {@see COST_FIGURES_RULE} when the goals name cost (at any rank); null otherwise. */
+    public function buildCostFiguresRuleLine(AgentOptimisationGoals $agentOptimisationGoals): ?string
+    {
+        return in_array(AgentOptimisationGoal::COST, $agentOptimisationGoals->goals, true) ? static::COST_FIGURES_RULE : null;
     }
 
     /**

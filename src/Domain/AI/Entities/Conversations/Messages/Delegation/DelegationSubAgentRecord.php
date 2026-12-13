@@ -310,6 +310,16 @@ class DelegationSubAgentRecord extends ValueObject
         return $this->task instanceof AgentDelegationToolRunTask;
     }
 
+    /**
+     * Whether this sub-agent is a tool run of one of `$toolNames` (a `delegate` tool-run item, a picture set's item).
+     *
+     * @param string[] $toolNames
+     */
+    public function isToolRunOfToolNames(array $toolNames): bool
+    {
+        return $this->task instanceof AgentDelegationToolRunTask && in_array($this->task->toolName, $toolNames, true);
+    }
+
     public function getCurrentRun(): ?DelegationSubAgentRun
     {
         return $this->runs->getRun($this->currentRunNumber);

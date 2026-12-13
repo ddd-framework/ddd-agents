@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **feat: every picture result names the turn's picture count and cost.** Under COST a model wrote a picture total of
+  its own and invented calls to explain it: eight results named single costs, none the sum. Now the last line of every
+  picture result is "Pictures of this turn so far: 8, $0.204 …" (`AgentImageGenerationMCPPackage::TURN_PICTURE_TOTALS_LINE`,
+  `AgentImageGenerationMCPPackage::buildTurnPictureTotalsLine()`): `generateImages`, `editImage`, `enhanceImage`,
+  `removeBackground`, the `generateImageSet` start, a set's summary, the end of an item that wakes the model per picture
+  and of a `delegate` tool run of a picture tool. The figures come from the turn's own rows, the bookkeeping the cost
+  brake reads (`AIConversationTurnMessages::buildPictureTotalsOfToolNames()` → `AIConversationTurnPictureTotals`): the
+  booked cost and the listed files of each picture call (`ToolCall::countResultFileLines()`), the cost and the named
+  pictures of each ended picture run, children included; `delegate` tool runs of `generateImages`
+  (`DelegationSubAgentRecord::isToolRunOfToolNames()`) now count toward `getCostInUSDOfToolNames()` too. Calls forked
+  beside each other get the line at the join (`AgentToolCallForkJoinService::addTurnPictureTotalsToForkedResult()`), a
+  running total whose last names the whole. The amount-only `buildTurnPictureCostLine()` stays; no result carries it.
+- **feat: under a cost goal the model names only cost figures it read.** When the goals name COST, the goals tail adds
+  `AgentOptimisationGoalsService::COST_FIGURES_RULE` (`buildCostFiguresRuleLine()`): name only figures read in a result
+  or a fact, never add costs up or multiply a price, say there is no figure instead of estimating. The picture prices
+  stay for choosing a quality.
+
 ## 2.20.0
 
 - **fix: under COST the picture tools keep the goal's quality.** The skill `Agent.ImageGeneration` and the

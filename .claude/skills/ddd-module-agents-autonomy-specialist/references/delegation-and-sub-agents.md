@@ -413,11 +413,7 @@ running" list; a picture still in the drive's malware scan is named by its id at
 `AgentStoredFile::SCAN_PENDING_LINE_SUFFIX`), never "nothing to show yet"; the set's last end (`DelegationRunEndNotification::isLastEndOfSet()`) adds the summary
 (`DelegationRunEndNotification::buildSetSummary()`: made and failed counts, at most
 `DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, under it the turn's
-picture total so far, every set and single picture call (`AgentImageGenerationMCPPackage::TURN_PICTURE_COST_LINE`,
-`AgentImageGenerationMCPPackage::buildTurnPictureCostLine()`; the fold `AIConversationTurnMessages::getCostInUSDOfToolNames()`
-over `AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES`: each call's `ToolCall::$executionCosts` and the ended runs of
-the sub-agents such a call requested; a single picture call's result carries the same line with its own cost on top;
-the notifier adds it with `DelegationRunEndNotification::appendLine()` when `DelegationRunEndNotification::$carriesSetSummary`), the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the work folder
+picture totals so far, count and cost (see "Picture totals of a turn" below), the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the work folder
 (`work/<task>/`) for the sandbox or a document tool, `DelegationRunEndNotification::buildCopyIntoWorkspaceLine()` — the
 results live in the drive, a search of the workspace does not find them, and only the finished document goes to
 `out/`; the picture tools' results say the same, `AgentImageGenerationMCPPackage::USE_IN_A_DOCUMENT_NOTE`; a set in a
@@ -622,3 +618,37 @@ seeded-plan purpose come from `agentApplicationWording.php`.
   path: `AIConversationDelegationResultsService::recordDelegationChildTerminal()` →
   `AIConversationDelegationBatchesService::claimParentResumeOnChildTerminal()` →
   `resumeParentAfterChildTerminal()`, without cancelling the losers of a quorum. Only that path uses the last two.
+
+## Picture totals of a turn
+
+Every picture result ends with the turn's picture count and cost so far, "Pictures of this turn so far: 8, $0.204 …"
+(`AgentImageGenerationMCPPackage::TURN_PICTURE_TOTALS_LINE`, `AgentImageGenerationMCPPackage::buildTurnPictureTotalsLine()`),
+so the model names a figure the platform counted and never adds single costs up. The figures come from the turn's own
+rows, the bookkeeping the cost brake reads, never from a counter of their own:
+`AIConversationTurnMessages::buildPictureTotalsOfToolNames()` over `AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES`
+returns an `AIConversationTurnPictureTotals` (`$pictureCount`, `$costInUSD`). Per completed picture call: its
+`ToolCall::$executionCosts` and the files its result lists (`ToolCall::countResultFileLines()`, lines starting with
+`ToolCall::RESULT_FILE_LINE_PREFIX`; a call beside others counts its `ToolCall::$galleryFileReferences`). Per ended run
+of a sub-agent that ran a picture tool (a set's item, or a `delegate` tool run of `generateImages`,
+`DelegationSubAgentRecord::isToolRunOfToolNames()`): the run's cost and the pictures its verdict names, those still in
+the scan included. `AIConversationTurnMessages::getCostInUSDOfToolNames()` is the same fold's cost.
+
+Where the line stands:
+
+- `generateImages`, `editImage`, `enhanceImage`, `removeBackground`: the last line of the result, the call's own files
+  and cost on top (`AgentImageGenerationMCPPackage::findTurnPictureTotalsWithCall()`,
+  `AgentImageGenerationMCPPackage::addTurnPictureTotalsLine()`); the `generateImageSet` start result names the totals
+  before the set's pictures.
+- A call forked beside others names none in its child (it sees no sibling): the join puts the line on it
+  (`AgentToolCallForkJoinService::addTurnPictureTotalsToForkedResult()`, via
+  `AgentImageGenerationMCPPackage::replaceTurnPictureTotalsLine()`, which drops a line starting with
+  `AgentImageGenerationMCPPackage::TURN_PICTURE_TOTALS_LINE_PREFIX`), counted over every call adopted so far, so the
+  calls of one response name a running total and the last the whole.
+- A picture run's end notification: the set's summary, an item of a set that wakes the model per picture, a `delegate`
+  tool run of a picture tool (`AIConversationDelegationNotificationsService::namesTurnPictureTotals()`); the one-line
+  item of a set that wakes once names none, its summary does.
+- A tool run of a set or of `delegate` names none in its own result: the run's end does.
+
+The older amount-only line (`AgentImageGenerationMCPPackage::TURN_PICTURE_COST_LINE`,
+`AgentImageGenerationMCPPackage::buildTurnPictureCostLine()`) stays for hosts that print it; no result carries it.
+Under a cost goal the tail says the same from the other side: `AgentOptimisationGoalsService::COST_FIGURES_RULE`.

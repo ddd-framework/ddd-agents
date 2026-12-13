@@ -64,8 +64,9 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
   (`medium` without goals). Name one only when the owner asks for a quality (print, a big screen: `high`, about twice
   as much; a draft: `low`) or the goals fact says so. Under a cost goal a named quality above the goal's is lowered
   unless the owner's message asks for it. Never guess a price: take it from `listImageModels` or the tool's result, which
-  names the real cost of each call. The last picture result of a turn (a picture call's result, a set's summary) names
-  the turn's picture total so far: report that sum, never your own addition.
+  names the real cost of each call. Every picture result (a picture call's result, a set's start and summary, a picture
+  run's end) ends with "Pictures of this turn so far: <count>, $<cost>": when you name how many pictures were made or
+  what they cost, name the newest of these figures, never your own addition.
 
 ## A good prompt
 

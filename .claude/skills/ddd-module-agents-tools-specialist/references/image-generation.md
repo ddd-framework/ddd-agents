@@ -45,6 +45,10 @@ one tool-run item per picture (`toolName` + `toolArguments`, no model; up to `AI
 same words in every prompt; variants of ONE picture stay one call with `count`. `quality` is left out (its default follows the
 conversation's goals, `medium` without goals) unless the owner asks for one.
 
+**Picture totals.** Every picture result ends with the turn's picture count and cost so far, counted by the platform
+from the turn's rows (`AgentImageGenerationMCPPackage::buildTurnPictureTotalsLine()`, `AIConversationTurnPictureTotals`);
+where it stands and how it is counted: skill `ddd-module-agents-autonomy-specialist`, reference delegation-and-sub-agents › "Picture totals of a turn".
+
 **The cost fence on quality.** The skill's text alone did not hold: under COST some models still named `medium`. When
 the conversation's MOST important goal is `COST`, `generateImages`, `editImage` and `generateImageSet` lower a named
 quality above the goals' pick (`AI.optimisationGoals.pictureQuality`) to that pick

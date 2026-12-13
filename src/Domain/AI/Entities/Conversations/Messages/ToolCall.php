@@ -913,6 +913,27 @@ class ToolCall extends ValueObject
         ];
     }
 
+    /** @var string The start of a line of a file-making tool's result that lists one file it made */
+    public const string RESULT_FILE_LINE_PREFIX = '- ';
+
+    /**
+     * How many files the result lists, one line each starting with {@see RESULT_FILE_LINE_PREFIX} (a picture tool lists
+     * every picture it made, saved or not); 0 for a failed call.
+     */
+    public function countResultFileLines(): int
+    {
+        if ($this->isError()) {
+            return 0;
+        }
+        $fileLineCount = 0;
+        foreach (preg_split('/\R/', (string)($this->result ?? '')) ?: [] as $resultLine) {
+            if (str_starts_with($resultLine, self::RESULT_FILE_LINE_PREFIX)) {
+                $fileLineCount++;
+            }
+        }
+        return $fileLineCount;
+    }
+
     /** Below this many characters a stored result is kept verbatim instead of stubbed — the stub is longer. */
     public const int MIN_RESULT_CHARS_TO_STUB = 256;
 

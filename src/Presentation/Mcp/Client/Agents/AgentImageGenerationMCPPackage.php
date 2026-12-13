@@ -26,6 +26,8 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnPictureTotals;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostEstimator;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallsWriteOwnRows;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCompactedAfterTurn;
@@ -135,11 +137,21 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     public const string RERENDER_NOTE = 'The model REDREW the picture (no pixel-faithful upscaler or cut-out model here): faces, text, logos and small details may have changed. '
         . 'Look at the result with viewImages before you call it faithful, and tell the owner when something changed.';
 
-    /** @var string[] The tools whose calls make pictures: the picture total of a turn sums them ({@see buildTurnPictureCostLine()}) */
+    /** @var string[] The tools whose calls make pictures: the picture totals of a turn sum them ({@see buildTurnPictureTotalsLine()}) */
     public const array PICTURE_TOOL_NAMES = ['generateImages', 'generateImageSet', 'editImage', 'enhanceImage', 'removeBackground'];
 
-    /** @var string The line of a picture result naming the turn's picture total (`%s`: the amount) */
+    /** @var string The line of a picture result naming the turn's picture total (`%s`: the amount); the line now: {@see TURN_PICTURE_TOTALS_LINE} */
     public const string TURN_PICTURE_COST_LINE = 'Pictures of this turn so far: $%s in all (every picture set and single picture call); when you report the cost, name this sum.';
+
+    /** @var string The start of the line naming the turn's picture totals: a later total replaces the line that starts so */
+    public const string TURN_PICTURE_TOTALS_LINE_PREFIX = 'Pictures of this turn so far: ';
+
+    /**
+     * @var string The last line of every picture result: the turn's picture count and cost so far, counted by the platform
+     * over the whole turn (`%1$d`: the pictures, `%2$s`: the amount)
+     */
+    public const string TURN_PICTURE_TOTALS_LINE = self::TURN_PICTURE_TOTALS_LINE_PREFIX . '%1$d, $%2$s (every picture call, set and picture run of this turn, counted by the platform). '
+        . 'When you name how many pictures were made or what they cost, name these figures; never add single costs up yourself.';
 
     /** @var string The platform note naming the results' folder (`%s`: its reference) */
     public const string FOLDER_NOTE = 'The pictures lie in the folder %1$s. When the owner asks where they are or in which folder: one short line and showFiles {"paths": ["%1$s"]} (the folder card), no search.';
@@ -205,11 +217,11 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $requestDto->folder,
             $callProvenance
         );
-        return $this->addQualityLoweredLine(
+        return $this->addTurnPictureTotalsLine($this->addQualityLoweredLine(
             $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance),
             $requestDto->quality,
             static::findLoweredQualityOfCall($requestDto->quality, $qualityOfCall)
-        );
+        ), $agentGeneratedImageFiles, $callProvenance);
     }
 
     /**
@@ -269,7 +281,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             static::buildImageSetStartText($pictureCount, $wakesModelPerPicture, static::buildPicturePathsOfSet($delegationTasks)),
             static::buildImageSetStructuredContent($delegationTasks, $wakesModelPerPicture)
         );
-        return $this->addQualityLoweredLine($mcpToolResponse, $requestedQuality, $qualityLoweredByCostGoal);
+        return $this->addTurnPictureTotalsLine($this->addQualityLoweredLine($mcpToolResponse, $requestedQuality, $qualityLoweredByCostGoal), null, $callProvenance);
     }
 
     /** @var string What the model does while a set is painted (the set's start result, the skill and the agent prompt say the same) */
@@ -340,16 +352,78 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         );
     }
 
-    /** The line naming the turn's picture total ({@see TURN_PICTURE_COST_LINE}). */
+    /** The line naming the turn's picture total ({@see TURN_PICTURE_COST_LINE}); the results name {@see buildTurnPictureTotalsLine()}. */
     public static function buildTurnPictureCostLine(float $turnPictureCostInUSD): string
     {
         return sprintf(static::TURN_PICTURE_COST_LINE, number_format($turnPictureCostInUSD, 3, '.', ''));
     }
 
+    /** The line naming the turn's picture count and cost so far ({@see TURN_PICTURE_TOTALS_LINE}). */
+    public static function buildTurnPictureTotalsLine(AIConversationTurnPictureTotals $turnPictureTotals): string
+    {
+        return sprintf(static::TURN_PICTURE_TOTALS_LINE, $turnPictureTotals->pictureCount, number_format($turnPictureTotals->costInUSD, 3, '.', ''));
+    }
+
+    /**
+     * The result text with the turn's picture totals as its last line: a totals line the text carries already is
+     * dropped (a forked call's result gets the totals once its siblings joined,
+     * {@see \DDD\Domain\AI\Services\Conversations\AgentToolCallForkJoinService::adoptForkedToolCallOutcome()}).
+     */
+    public static function replaceTurnPictureTotalsLine(string $resultText, AIConversationTurnPictureTotals $turnPictureTotals): string
+    {
+        $keptLines = [];
+        foreach (preg_split('/\R/', $resultText) ?: [] as $resultLine) {
+            if (!str_starts_with($resultLine, static::TURN_PICTURE_TOTALS_LINE_PREFIX)) {
+                $keptLines[] = $resultLine;
+            }
+        }
+        while ($keptLines !== [] && trim((string)end($keptLines)) === '') {
+            array_pop($keptLines);
+        }
+        $keptLines[] = static::buildTurnPictureTotalsLine($turnPictureTotals);
+        return implode("\n", $keptLines);
+    }
+
+    /**
+     * The turn's picture totals with this call's pictures (not on its row yet): the turn's picture calls and the runs
+     * that made pictures ({@see AIConversationTurnMessages::buildPictureTotalsOfToolNames()}) plus this call's files
+     * and cost. Null without a loaded conversation, in a tool run of a set or of `delegate` (the run's end names the
+     * totals) and in a call forked beside others (the join names them, with its siblings').
+     */
+    protected function findTurnPictureTotalsWithCall(?AgentGeneratedImageFiles $agentGeneratedImageFiles, AgentToolCallProvenance $callProvenance): ?AIConversationTurnPictureTotals
+    {
+        $conversation = $callProvenance->conversation;
+        if ($conversation === null || !isset($conversation->messages) || $conversation->isToolRunDelegationChild()
+            || ($callProvenance->isInParallelToolCallChild && !$callProvenance->isInDelegationChild())
+        ) {
+            return null;
+        }
+        try {
+            $earlierTurnPictureTotals = $conversation->messages->buildCurrentTurn()->buildPictureTotalsOfToolNames(static::PICTURE_TOOL_NAMES);
+        } catch (Throwable) {
+            return null;
+        }
+        if ($agentGeneratedImageFiles === null) {
+            return $earlierTurnPictureTotals;
+        }
+        return $earlierTurnPictureTotals->withCall($agentGeneratedImageFiles->storedFiles->count(), (float)($agentGeneratedImageFiles->costInUSD ?? 0.0));
+    }
+
+    /** The response with the turn's picture totals as its last line ({@see findTurnPictureTotalsWithCall()}); unchanged without them. */
+    protected function addTurnPictureTotalsLine(MCPToolResponse $mcpToolResponse, ?AgentGeneratedImageFiles $agentGeneratedImageFiles, AgentToolCallProvenance $callProvenance): MCPToolResponse
+    {
+        $turnPictureTotals = $this->findTurnPictureTotalsWithCall($agentGeneratedImageFiles, $callProvenance);
+        if ($turnPictureTotals === null) {
+            return $mcpToolResponse;
+        }
+        return $mcpToolResponse->addTextContent(static::buildTurnPictureTotalsLine($turnPictureTotals));
+    }
+
     /**
      * What the turn's pictures cost so far with this call's (not on its row yet): the turn's picture calls and the runs of
      * its picture sets ({@see AIConversationTurnMessages::getCostInUSDOfToolNames()}). Null without a loaded conversation
-     * and in a tool run of a set: there the set's end names the total.
+     * and in a tool run of a set: there the set's end names the total. The results name count and cost now
+     * ({@see findTurnPictureTotalsWithCall()}); this read stays for hosts that call it.
      */
     protected function findTurnPictureCostInUSDWithCall(AgentGeneratedImageFiles $agentGeneratedImageFiles, AgentToolCallProvenance $callProvenance): ?float
     {
@@ -603,11 +677,11 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $requestDto->model
         );
         $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall($aiImageGenerationRequest, $imageArguments, $requestDto->mask, $requestDto->fileName, $callProvenance);
-        return $this->addQualityLoweredLine(
+        return $this->addTurnPictureTotalsLine($this->addQualityLoweredLine(
             $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance),
             $requestDto->quality,
             static::findLoweredQualityOfCall($requestDto->quality, $qualityOfCall)
-        );
+        ), $agentGeneratedImageFiles, $callProvenance);
     }
 
     /**
@@ -645,7 +719,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         );
         $aiImageGenerationRequest->targetLongEdgePixels = $requestDto->longEdgePixels !== null && $requestDto->longEdgePixels > 0 ? $requestDto->longEdgePixels : null;
         $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall($aiImageGenerationRequest, [trim($requestDto->image)], null, $requestDto->fileName, $callProvenance);
-        return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
+        return $this->addTurnPictureTotalsLine($this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance), $agentGeneratedImageFiles, $callProvenance);
     }
 
     /**
@@ -682,7 +756,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $requestDto->model
         );
         $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall($aiImageGenerationRequest, [trim($requestDto->image)], null, $requestDto->fileName, $callProvenance);
-        return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
+        return $this->addTurnPictureTotalsLine($this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance), $agentGeneratedImageFiles, $callProvenance);
     }
 
     /**
@@ -1072,14 +1146,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
                 . '. The originals are unchanged.';
         }
         $lines[] = static::buildFolderLine($agentGeneratedImageFiles);
-        $turnPictureCostInUSD = $this->findTurnPictureCostInUSDWithCall($agentGeneratedImageFiles, $callProvenance);
-        if ($turnPictureCostInUSD !== null) {
-            $lines[] = static::buildTurnPictureCostLine($turnPictureCostInUSD);
-        }
         $imageGalleryWidget = new ImageGalleryConversationWidget();
         $notWrittenCount = 0;
         foreach ($agentGeneratedImageFiles->storedFiles->getElements() as $agentStoredFile) {
-            $lines[] = '- ' . $this->describeStoredFile($agentStoredFile);
+            $lines[] = ToolCall::RESULT_FILE_LINE_PREFIX . $this->describeStoredFile($agentStoredFile);
             if (!$agentStoredFile->isWritten()) {
                 $notWrittenCount++;
                 continue;

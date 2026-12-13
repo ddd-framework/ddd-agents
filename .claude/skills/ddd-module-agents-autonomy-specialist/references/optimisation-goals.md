@@ -90,7 +90,11 @@ Per call, in the tail of the input (the goals may change between turns, so never
 The rule is `AgentOptimisationGoalsService::GOALS_RULE`. For COST the pictures come first: in picture jobs they cost more
 than the model calls (dozens of pictures at medium cost more than the model of the whole job), then the tier. The price
 line (`buildPicturePricesFactLine()`, the default picture model's price per quality) also stands below the tier prices in
-`delegate`'s facts. When the goals pick a mapped delegation tier the tail adds "Under these goals a sub-agent without
+`delegate`'s facts. When the goals name COST (at any rank) the tail adds `AgentOptimisationGoalsService::COST_FIGURES_RULE`
+before the prices (`AgentOptimisationGoalsService::buildCostFiguresRuleLine()`): the model names only cost figures it read
+in a result or a fact (each picture result ends with the turn's picture count and cost, see
+`delegation-and-sub-agents.md` › "Picture totals of a turn"), never adds costs up or multiplies a price itself, and says
+it has no figure instead of estimating one. The prices are for choosing, not for a reported sum. When the goals pick a mapped delegation tier the tail adds "Under these goals a sub-agent without
 `tier` runs on FAST."
 
 ## What the goals pick in code

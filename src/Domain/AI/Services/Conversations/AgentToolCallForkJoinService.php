@@ -32,6 +32,7 @@ use DDD\DDDBundle;
 use LogicException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
+use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use Throwable;
 
 /**
@@ -798,6 +799,27 @@ class AgentToolCallForkJoinService extends Service
     }
 
     /**
+     * The turn's picture totals as the last line of a forked picture call's result
+     * ({@see AgentImageGenerationMCPPackage::replaceTurnPictureTotalsLine()}): its child saw none of its siblings, so the
+     * join counts them — the turn's rows with every call adopted so far, this one included. The calls of one response
+     * thus name a running total, the last joined the whole. Nothing for another tool, a failed call or on a failed read.
+     */
+    protected function addTurnPictureTotalsToForkedResult(ToolCall $toolCall, AIConversation $conversation): void
+    {
+        if (!in_array($toolCall->name ?? null, AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES, true)
+            || $toolCall->status !== AIConversationMessage::STATUS_COMPLETED || !isset($conversation->messages)
+        ) {
+            return;
+        }
+        try {
+            $turnPictureTotals = $conversation->messages->buildCurrentTurn()->buildPictureTotalsOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
+        } catch (Throwable) {
+            return;
+        }
+        $toolCall->result = AgentImageGenerationMCPPackage::replaceTurnPictureTotalsLine((string)($toolCall->result ?? ''), $turnPictureTotals);
+    }
+
+    /**
      * Start the children of the step's fork and write its inspector row (moved from the agent loop). A child must not inherit a live curl handle: the in-flight realtime signal is settled before the fork.
      */
     public function startChildrenOfFork(AgentToolCallFork $agentToolCallFork, AIConversation $conversation): void
@@ -857,6 +879,7 @@ class AgentToolCallForkJoinService extends Service
             $toolCall->refusalRetryAfterSeconds = null;
         }
         $callMessage->recordCapabilityUseOf($toolCall, $conversation);
+        $this->addTurnPictureTotalsToForkedResult($toolCall, $conversation);
         $this->aiTrace('turn.toolResult', ['conversationId' => $conversation->id ?? null, 'name' => $toolName, 'status' => $toolCall->status, 'forked' => true]);
     }
 
