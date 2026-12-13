@@ -2,7 +2,7 @@
 name: DriveFiles
 emitter: tool
 summary: Files of a drive store as cards in the chat — name, type, size, date, a thumbnail; open, download and a link to the file's place in the drive screen for people with the right.
-description: The file cards the tool showFiles writes. The block names a drive store and file references only (drive/812, at most 20) and an optional headline; the component reads the cards through the host's DriveFileCardsSource under the viewer's rights, so a block never carries a URL and a viewer without the right sees no file. Per file one row with a thumbnail or a type tile, the name, type · size · date (a folder shows its entries), a state chip when the store reports one, and the actions — open in a new tab (an office file opens its PDF twin of the same name, without one it only downloads), download, and "show in the drive" through the card's openLink or the host's href builder. Expired card URLs are read again. Without a registered source the card says the drive is not connected.
+description: The file cards the tool showFiles writes. The block names a drive store and file references only (drive/812, at most 20) and an optional headline; the component reads the cards through the host's DriveFileCardsSource under the viewer's rights, so a block never carries a URL and a viewer without the right sees no file. Per file one row with a thumbnail or a type tile, the name, type · size · date (a folder shows its entries), a state chip when the store reports one, and the actions — open in a new tab (an office file opens its PDF twin of the same name, without one it only downloads; a click on the thumbnail, name or facts opens the same), download, and "show in the drive" through the card's openLink or the host's href builder. Expired card URLs are read again. Without a registered source the card says the drive is not connected.
 ---
 
 # DriveFilesConversationWidget
@@ -24,6 +24,13 @@ blocked …) and the actions:
   same-origin URL, else the source's `buildDriveScreenHref(card)`; hidden when neither gives a link. A link with a
   control character (tab, line feed, carriage return) is refused: the browser drops it and could leave the app.
   Opened through the host's `onNavigate`.
+
+**The tile, name and facts line are the preview.** A click on them (or Enter / Space: they are ONE button, named
+"Preview <name>", test id `drive-files-widget-preview`) does exactly what the row's open button does — the store's
+canvas when it registered an opener, the file viewer for a picture without one, else the new tab. A row that opens
+nothing (a folder without a canvas, an office file without its PDF twin) has no preview button. Download and "show in
+the drive" stay their own buttons beside it, never inside. Any `WidgetListRow` can do the same with `primaryAction`
+(`{ onActivate, ariaLabel, testId }`).
 
 Card URLs are short-lived: the widget asks the source for a URL at every click and reads the block's cards again when
 they had expired (`urlsExpireAt`), so thumbnails renew too.

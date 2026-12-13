@@ -7,6 +7,7 @@ import { useConversationWidgetContext } from "../../renderer/ConversationWidgetC
 import { useFilePictureUrl, useFilePreviewAgentSpaceKey } from "../_shared/file-preview-source";
 import { driveFileCanvasTargetOf } from "../DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 import { FileViewer } from "../FileViewer/FileViewer";
+import { PrimaryActionButton } from "../_shared/primary-action/PrimaryActionButton";
 import { type AttachedFile, type AttachedFilesStatusLine, type AttachedFileUpload, attachedFileUploadProgressOf } from "./attached-files";
 import { splitAttachedFilesIntoPicturesAndFiles } from "./attached-files-gallery-layout";
 import { AttachedFilesComposerTiles, AttachedFilesStatusLineView, useUploadingStateText } from "./AttachedFilesComposerTiles";
@@ -54,12 +55,14 @@ export interface AttachedFilesStripProps {
   /** In the host's composer (`AgentChat`'s `inputTopSlot`) instead of the owner's message. */
   inComposer?: boolean;
   /**
-   * A picture of the message was clicked (under the design language): its place among the message's pictures. Default:
+   * A picture of the message was clicked (its tile under the design language, else the picture and name of its chip):
+   * its place among the message's pictures. Default:
    * the package's file viewer (`FileViewer`) over the page at that picture.
    */
   onOpenPicture?: (pictureIndex: number) => void;
   /**
-   * A file that is no picture was clicked (under the design language); only for a file `canOpenFile` accepts. Default:
+   * A file that is no picture was clicked (its tile, or the icon and name of its chip); only for a file `canOpenFile`
+   * accepts. Default:
    * the canvas of its store's opener (see `messageId`).
    */
   onOpenFile?: (file: AttachedFile) => void;
@@ -115,7 +118,9 @@ const useDefaultAttachedFileOpening = (files: AttachedFile[], messageId: string 
  * `inputTopSlot`) with a remove button per file and the uploads still running. Without the design language as chips;
  * under it (`data-agents-design-language` on the page or on an ancestor, an `AgentsDesignLanguageScope`;
  * `useScopedAgentsDesignLanguage`) the message shows the picture block
- * and file tiles (`AttachedFilesGallery`) and the composer 64 px tiles.
+ * and file tiles (`AttachedFilesGallery`) and the composer 64 px tiles. A chip of the message whose file has a preview
+ * (a picture, a file that opens) is a preview button on its picture and name ("Preview <name>"); the remove button stays
+ * its own.
  */
 export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
   const {
@@ -138,6 +143,19 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
   const defaultOpening = useDefaultAttachedFileOpening(files, messageId);
   const uploadingStateTextOf = useUploadingStateText();
   if (files.length === 0 && uploads.length === 0) return null;
+  const openPicture = onOpenPicture ?? defaultOpening.onOpenPicture;
+  const openFile = onOpenFile ?? defaultOpening.onOpenFile;
+  const fileOpens = canOpenFile ?? (onOpenFile ? () => true : defaultOpening.canOpenFile);
+  const pictures = splitAttachedFilesIntoPicturesAndFiles(files).pictures;
+  /**
+   * The preview of a file of the message, the same the picture block and file tiles open: a picture the viewer at it, a
+   * file what `onOpenFile` (default: its store's canvas) opens; `null` without one (the chip only shows the file).
+   */
+  const previewOf = (file: AttachedFile): (() => void) | null => {
+    const pictureIndex = pictures.indexOf(file);
+    if (pictureIndex >= 0) return () => openPicture(pictureIndex);
+    return fileOpens(file) ? () => openFile(file) : null;
+  };
   if (isDesignLanguage && inComposer) {
     return (
       <AttachedFilesComposerTiles
@@ -160,9 +178,9 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
         <AttachedFilesGallery
           files={files}
           uploads={uploads}
-          onOpenPicture={onOpenPicture ?? defaultOpening.onOpenPicture}
-          onOpenFile={onOpenFile ?? defaultOpening.onOpenFile}
-          canOpenFile={canOpenFile ?? (onOpenFile ? undefined : defaultOpening.canOpenFile)}
+          onOpenPicture={openPicture}
+          onOpenFile={openFile}
+          canOpenFile={fileOpens}
           testId={testId}
           rootRef={designLanguageRef}
         />
@@ -173,30 +191,49 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
   return (
     <>
       <div ref={designLanguageRef} className={classNames(styles.strip, inComposer && styles.stripInComposer)} data-testid={testId}>
-        {files.map((file) => (
-          <div
-            key={file.reference}
-            className={styles.chip}
-            title={file.reference}
-            data-testid={testIdOfFile?.(file) || `${testId}-file`}
-            data-key={file.reference}
-          >
-            <AttachedFileThumb file={file} />
-            <Text role="help" translate={false} ellipsis className={styles.name}>
-              {file.name}
-            </Text>
-            {onRemove && (
-              <button
-                type="button"
-                className={styles.remove}
-                aria-label={translateText("Remove %name%", { name: file.name })}
-                onClick={() => onRemove(file.reference)}
-              >
-                <Icon name="close" pixelSize={10} />
-              </button>
-            )}
-          </div>
-        ))}
+        {files.map((file) => {
+          const preview = inComposer ? null : previewOf(file);
+          const thumbAndName = (
+            <>
+              <AttachedFileThumb file={file} />
+              <Text role="help" translate={false} ellipsis className={styles.name}>
+                {file.name}
+              </Text>
+            </>
+          );
+          return (
+            <div
+              key={file.reference}
+              className={styles.chip}
+              title={file.reference}
+              data-testid={testIdOfFile?.(file) || `${testId}-file`}
+              data-key={file.reference}
+            >
+              {preview !== null ? (
+                <PrimaryActionButton
+                  onActivate={preview}
+                  ariaLabel={translateText("Preview %name%", { name: file.name })}
+                  className={styles.chipPreview}
+                  testId={`${testId}-preview`}
+                >
+                  {thumbAndName}
+                </PrimaryActionButton>
+              ) : (
+                thumbAndName
+              )}
+              {onRemove && (
+                <button
+                  type="button"
+                  className={styles.remove}
+                  aria-label={translateText("Remove %name%", { name: file.name })}
+                  onClick={() => onRemove(file.reference)}
+                >
+                  <Icon name="close" pixelSize={10} />
+                </button>
+              )}
+            </div>
+          );
+        })}
         {uploads.map((upload) => (
           <div key={upload.key} className={styles.chip} data-testid={upload.testId || `${testId}-upload`} data-key={upload.key}>
             <span className={styles.thumb} aria-hidden>
@@ -230,6 +267,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
         ))}
       </div>
       {inComposer && statusLine ? <AttachedFilesStatusLineView statusLine={statusLine} testId={`${testId}-status-line`} /> : null}
+      {inComposer || onOpenPicture ? null : defaultOpening.viewer}
     </>
   );
 };

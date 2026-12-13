@@ -70,3 +70,11 @@
     outline: 2px solid var(--agents-fg-cta);
   }
 }
+
+// The picture and name of a chip in the message as one preview button (a file with a preview); laid out as the chip.
+.chipPreview {
+  display: inline-flex;
+  align-items: center;
+  gap: $x1;
+  border-radius: $x1;
+}

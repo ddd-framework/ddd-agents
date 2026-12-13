@@ -9,6 +9,17 @@
   no `callCount` (`ToolCallMetric::$callCount` is null for one call, `ToolCallMetric::getCallCount()`; rows stored
   with `callCount: 1` read the same). Documented: steps run by an owner's click, eval-harness calls and direct console
   calls store no metrics (no tool row).
+- **feat(web): a click on a file card's picture or text opens its preview.** In `DriveFiles` the thumbnail (or type
+  tile), the name and the facts line of a row are ONE button ("Preview <name>", Enter and Space, test id
+  `drive-files-widget-preview`) that does exactly what the row's open button does: the store's canvas when it
+  registered an opener, the file viewer for a picture without one, else a new tab. A row that opens nothing has none.
+  Download and "show in the drive" stay separate buttons beside it. In `AttachedFiles` without the design language, a
+  chip of the owner's message whose file has a preview (a picture, a file that opens) is the same preview button on
+  its picture and name (`attached-files-widget-preview`); the design language's tiles were buttons already, composer
+  chips are unchanged. `WidgetListRow` gains the optional `primaryAction` (`{ onActivate, ariaLabel, testId }`) that
+  makes the leading and the text one button beside the trailing actions; the button is the shared
+  `PrimaryActionButton`. Package default, no host switch; nothing to adopt. Visible change: the pointer cursor, the
+  hover tint and the focus ring on that part.
 
 ## 2.22.0
 

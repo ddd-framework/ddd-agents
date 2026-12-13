@@ -1,0 +1,26 @@
+@import "../../../styles/spacings";
+@import "../../../styles/surfaces";
+
+// The picture and text of a row or chip as one button: no own look beyond the cursor, the hover tint and the inset
+// focus ring (the clickable row's tokens), so the row looks as before.
+.primaryAction {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: $card-radius-compact;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--agents-bg-var);
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta);
+    outline-offset: -$x0_25;
+  }
+}

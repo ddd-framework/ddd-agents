@@ -53,3 +53,18 @@
   align-items: center;
   gap: $x1;
 }
+
+// The leading picture and the text as one button (`primaryAction`): it spans their two columns and lays them out as
+// the row does, so the row looks the same; the trailing actions stay outside it.
+.primaryAction {
+  grid-column: 1 / span 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: $x1_5;
+}
+
+.primaryActionWithoutLeading {
+  grid-column: 1;
+  grid-template-columns: minmax(0, 1fr);
+}

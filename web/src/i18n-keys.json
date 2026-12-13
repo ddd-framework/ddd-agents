@@ -19036,6 +19036,18 @@
       ]
     },
     {
+      "key": "Preview %name%",
+      "defaultText": "Preview %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesStrip.tsx",
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Preview of a report",
       "defaultText": "Preview of a report",
       "placeholders": [],

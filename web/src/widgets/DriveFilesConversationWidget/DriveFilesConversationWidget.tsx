@@ -245,6 +245,22 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
     }
   };
 
+  /**
+   * The row's preview, the same for the eye (or the new-tab button) and for a click on the tile, name and facts: the
+   * store's canvas, else the file viewer (a picture), else a new tab; `null` when the entry opens nothing (a folder
+   * without a canvas, an office file without its PDF twin).
+   */
+  const preview: (() => void) | null =
+    canvasTarget !== null
+      ? openInCanvas
+      : onOpenPicture !== undefined
+        ? onOpenPicture
+        : !card.isFolder && openCard !== null
+          ? () => {
+              if (!busy) void openFile();
+            }
+          : null;
+
   const meta = (
     <span className={styles.meta}>
       {facts !== "" ? <span className={styles.facts}>{facts}</span> : null}
@@ -270,7 +286,7 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             size="small"
             icon="visibility"
             ariaLabel={translateText("Open %name%", { name })}
-            onClick={openInCanvas}
+            onClick={preview ?? undefined}
             testId={`${TEST_ID}-open-canvas`}
           />
         </Tooltip>
@@ -281,7 +297,7 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             size="small"
             icon="visibility"
             ariaLabel={translateText("Open %name%", { name })}
-            onClick={onOpenPicture}
+            onClick={preview ?? undefined}
             testId={`${TEST_ID}-open-viewer`}
           />
         </Tooltip>
@@ -293,7 +309,7 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             icon="newTab"
             ariaLabel={translateText("Open %name%", { name: openName })}
             disabled={busy}
-            onClick={() => void openFile()}
+            onClick={preview ?? undefined}
             testId={`${TEST_ID}-open`}
           />
         </Tooltip>
@@ -333,6 +349,11 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
         title={escapePlainTextForText(name)}
         meta={meta}
         trailing={actions}
+        primaryAction={
+          preview !== null
+            ? { onActivate: preview, ariaLabel: translateText("Preview %name%", { name }), testId: `${TEST_ID}-preview` }
+            : undefined
+        }
       />
     </div>
   );
@@ -494,7 +515,8 @@ const InvalidDriveFilesBlock = () => {
  * The file card widget `DriveFiles`: the files a block names, read under the viewer's rights through the host's
  * `DriveFileCardsSource`, each with type, size, date, a thumbnail, open (in the canvas of the store when it registered
  * an opener — `registerDriveFileCanvasOpener` — else in a new tab, where an office file opens its PDF twin or only
- * downloads), download and a link to its place in the host's drive screen. A block without a store or references
+ * downloads; a click on the thumbnail, name or facts opens the same), download and a link to its place in the host's
+ * drive screen. A block without a store or references
  * renders nothing and reports it.
  */
 export const DriveFilesConversationWidget = (props: PayloadConversationWidgetProps) => {
