@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+### Host / operator
+
+- **Floors raised:** `mgamadeus/ddd` `^4.4` (was `^4.2.0`; the busy-service refusal uses Core's
+  `ServiceUnavailableException` with its retry hint), `mgamadeus/ddd-ai` `^4.4` (the passage rerank
+  `AIPassageRerankService`; the picture set's concurrent calls `AIImageGenerationService::startImageCall()`). Update
+  the three together; a host on mgamadeus/ddd-agent-sandbox moves it with this release as usual.
+- **No schema step.** The new record fields ride existing JSON columns, the status value `REPLAYED` fits the existing
+  `status` column.
+- **No breaking change.** No public or protected signature changed. Behaviour a host may notice:
+  - the pictures of one `generateImageSet` call run inside ONE worker message: `AI.concurrency.maxConcurrentToolRuns`
+    is then the number of provider calls that one process runs at once, not the turn workers they take;
+  - a sub-agent may call `generateImageSet`; `delegate` with `toolName: generateImageSet` is refused (call it directly);
+  - `showFiles` no longer waits for a pending malware scan; a version above the drive's scan limit is named at once;
+  - the search's rerank runs through ddd-ai's `AIPassageRerankService`: an application that subclassed
+    `ArgusSearchRerank` (deprecated) or overrode `SemanticSearchService::findCachedRerankVerdict()`,
+    `storeRerankVerdict()` or `buildRerankVerdictCacheKey()` (deprecated, no longer called) subclasses
+    `AIPassageRerankService` instead (`createPassageRerank()`, `getRerankVerdictCache()`); the prompt file
+    `AI.Search.Rerank` now ships with ddd-ai, an application's own copy still overrides it; verdicts cached before the
+    update are not read (one model call more per search for 600 s).
+- **New settings (all optional; the defaults keep today's behaviour unless noted):**
+  - `config/app/AI/optimisationGoals.php` (`AI.optimisationGoals.*`): `default` `[]` (no goal: nothing changes),
+    `pictureQuality` `['COST' => 'low', 'SPEED' => 'medium', 'QUALITY' => 'high']`, `contactSheetAbove`
+    `['COST' => 2, 'SPEED' => 2, 'QUALITY' => 6]`, `delegationDefaultTier` `['COST' => 'FAST', 'SPEED' => 'FAST']`,
+    `fastMode` `['COST' => false, 'SPEED' => true]`, `oneHourPromptCache` `['COST' => false]`. A conversation under
+    COST no longer asks for the fast tier when a person is present; map `fastMode` to keep it.
+  - `config/app/AI/delegation.php` (`AI.delegation.*`): `modelTiers` `[]` (no tiers: every sub-agent on its parent's
+    model), `defaultTier` `null`, `subAgentStartSeconds` `8`.
+  - `config/app/AI/advisor.php` (`AI.advisor.*`): `modelName` `''` (the STRONG tier's model; neither set: the skill
+    Agent.Advisor and `consultAdvisor` are not offered), `maxPictures` `8`, `maxConsultationsPerTurn` `3`,
+    `maxBriefCharacters` `12000`. To offer the advisor: map the STRONG tier or set `modelName`.
+  - `AI.agentImageGeneration.showsContactSheetAtSetEnd` `true` (a contact sheet of the set opens the turn of its end).
+- **New right:** `setOptimisationGoals` (`AgentAccountRights::SET_OPTIMISATION_GOALS`), mapped to the superadmins in
+  the package's `config/app/AI/accountRights.php`. An application with its own `accountRights.php` (it replaces the
+  package's file whole) adds the right with the roles that may set goals; without it nobody sets goals per
+  conversation. The advisor needs no right.
+- **New route (optional):** mount `AgentConversationOptimisationGoalsTrait` on the chat controller (`GET` / `POST
+  …/{id}/optimisationGoals`, hook `throwForbiddenUnlessOptimisationGoalsChangeAllowed()`); web: pass
+  `hasOptimisationGoalsRoute: true` to the HTTP client and place `AgentOptimisationGoalsPicker` or an own control on
+  `useConversationOptimisationGoals`.
+- **Console:** `app:agent:chat --reasoning-effort low|medium|high|inherit`; `app:agent:run-report` gains the columns
+  `tool $` and `total $`; `app:agent:cache-diff` names the row of the first difference; `app:agent:check-installation`
+  gains the check `delegationModelTiers` (run it after mapping tiers).
+- **Evaluation:** `expect.performance` takes `maxToolCostUsd`, `maxTotalCostUsd`, `maxTopTierCostShare` and
+  `lowerThanCase`; a case takes `optimisationGoals`; the advisor's cost is its own part of a run
+  (`AgentEvalRunCosts::$advisorCostUsd`).
+
 - feat(agent): **the advisor — `consultAdvisor` asks a stronger model once.** New skill Agent.Advisor
   (`AISkill::AGENT_ADVISOR`, package `AgentAdvisorMCPPackage`): one synchronous call without tools on
   `AI.advisor.modelName`, else the STRONG tier of `AI.delegation.modelTiers`, with the agent's brief and up to 8
@@ -196,8 +242,6 @@
   - A host evaluation that copies the picture-job template keeps `maxTopTierCostShare` only with tiers mapped.
   No schema step: the record's new fields ride the existing JSON column and are stored only when set.
 
-No schema step: the new status value `REPLAYED` fits the existing `status` column.
-
 - fix(tools): **a busy service no longer reads as "an internal error … will most likely fail again".** A tool call
   that ends in a Core `ServiceUnavailableException` carrying a retry hint (`Retry-After`) — thrown or in its previous
   chain, e.g. ddd-clouddrive's "The drive is busy right now (no free slot …)" while a picture wave and the person's
@@ -211,7 +255,7 @@ No schema step: the new status value `REPLAYED` fits the existing `status` colum
   overrides `buildToolFailureText()` keeps its own text.
 - feat(web): **a drive file card's thumbnail that failed to load is tried again** after 2, 5 and 10 s, the type tile
   shown meanwhile (`DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS`); before, a 503 of a busy drive left the type tile for good.
-- Host steps: none.
+  Host steps: none.
 - fix(cache): **a signal that landed while a model call ran no longer rewrites the sent history after a reload.** A
   sub-agent run end is written by another process at the next free index — between the rows of the running step or
   after them — and the loop hands it to the model as ONE replay row at the tail. A process that loaded the rows later
@@ -224,7 +268,8 @@ No schema step: the new status value `REPLAYED` fits the existing `status` colum
   (`AIConversationMessage::isSignalHandedOverByAReplayRow()`). A signal is replayed exactly once: one that a replay
   row above it already carries is marked read without a second replay row
   (`AIConversationMessagesService::findSignalIdsAlreadyCarriedByAReplayRow()`; measured: one set end replayed after
-  each of three failed steps). Host steps: none.
+  each of three failed steps). Host steps: none; no schema step (the new status value `REPLAYED` fits the existing
+  `status` column).
 - fix(cache): **a picture result of the frozen Messages-API history keeps its picture.** The frozen rendering keeps a
   result whole although the token budget stubs it, but the picture resolution left its picture out (or brought it back
   a call later), which changed the sent history at that result
