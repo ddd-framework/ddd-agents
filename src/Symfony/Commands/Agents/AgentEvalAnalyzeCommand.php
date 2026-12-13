@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Evals\AgentEvalAnalyzeCase;
+use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
 use DDD\Infrastructure\Services\DDDService;
@@ -72,6 +73,7 @@ class AgentEvalAnalyzeCommand extends AgentEvalConsoleCommand
             $agentEvalCaseRows->countPassed(),
             $agentEvalCaseRows->count() - $agentEvalCaseRows->countPassed()
         ));
+        $this->printOptimisationGoalsMismatches($output, $agentEvalCaseRows);
         $output->writeln('');
         $caseCountsByClass = $this->analyseCases($runFile, $agentEvalCaseRows, $modelName, (bool)$input->getOption('all'), $input, $output);
         $this->printSummary($output, $caseCountsByClass);
@@ -105,6 +107,21 @@ class AgentEvalAnalyzeCommand extends AgentEvalConsoleCommand
         return $caseCountsByClass;
     }
 
+    /**
+     * Flags every case, passed or failed, whose conversation ran under other optimisation goals than the case names
+     * ({@see AgentEvalCaseRow::findOptimisationGoalsMismatch()}, rows of 2.18.2 and later): its figures do not measure
+     * the goals it asks for.
+     */
+    protected function printOptimisationGoalsMismatches(OutputInterface $output, AgentEvalCaseRows $agentEvalCaseRows): void
+    {
+        foreach ($agentEvalCaseRows->getElements() as $agentEvalCaseRow) {
+            $optimisationGoalsMismatch = $agentEvalCaseRow->findOptimisationGoalsMismatch();
+            if ($optimisationGoalsMismatch !== null) {
+                $output->writeln(sprintf('<error>GOALS</error> %s: %s', (string)($agentEvalCaseRow->getValue('case') ?? '?'), $optimisationGoalsMismatch));
+            }
+        }
+    }
+
     /** Prints the block of one failed case: class and case, want/got, error, failures, tool calls, final text, reproduce line. */
     protected function printFailedCase(OutputInterface $output, AgentEvalAnalyzeCase $agentEvalAnalyzeCase, string $failureClass, ?string $modelName, InputInterface $input): void
     {
@@ -117,6 +134,10 @@ class AgentEvalAnalyzeCommand extends AgentEvalConsoleCommand
             (string)($agentEvalCaseRow->getValue('tool') ?? '?'),
             is_array($calledTools) ? implode(', ', array_map('strval', $calledTools)) : ''
         ));
+        $optimisationGoals = $agentEvalCaseRow->getValue('optimisationGoals');
+        if (is_array($optimisationGoals) && $optimisationGoals !== []) {
+            $output->writeln(sprintf('  goals: [%s]', implode(', ', array_map('strval', $optimisationGoals))));
+        }
         if ($agentEvalCaseRow->hasError()) {
             $output->writeln(sprintf('  error: %s', (string)$agentEvalCaseRow->getError()));
         }

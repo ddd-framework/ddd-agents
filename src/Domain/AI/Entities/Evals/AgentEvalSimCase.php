@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Evals;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\CompactionSettings;
 use DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings;
@@ -213,6 +214,16 @@ class AgentEvalSimCase extends ValueObject
     public function isScheduledRun(): bool
     {
         return (bool)($this->caseFields['scheduledRun'] ?? false);
+    }
+
+    /**
+     * `optimisationGoals`: the goals the case's conversation runs under (the same key as the plain flavor's,
+     * {@see AgentEvalCase::getOptimisationGoals()}; a tools case keeps it through {@see fromEvaluatedCase()}); empty
+     * without the key = the host's default.
+     */
+    public function getOptimisationGoals(): AgentOptimisationGoals
+    {
+        return AgentOptimisationGoals::fromList($this->caseFields[AgentEvalCase::KEY_OPTIMISATION_GOALS] ?? []);
     }
 
     /**

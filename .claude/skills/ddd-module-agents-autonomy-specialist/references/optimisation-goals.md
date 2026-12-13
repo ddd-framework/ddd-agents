@@ -157,7 +157,8 @@ The check is the model's instruction plus a stronger reader, not a hard gate: th
 ## Evaluation
 
 A case sets the goals with `optimisationGoals` (`AgentEvalCase::KEY_OPTIMISATION_GOALS`,
-`AgentEvalCase::getOptimisationGoals()`). `expect.performance.lowerThanCase` (`AgentEvalPerformanceComparison`) compares
+`AgentEvalCase::getOptimisationGoals()`), in both flavors (the judged one since 2.18.2; the result row names the goals
+read back from the conversation row and flags a difference — evaluation-fixtures.md in the observability skill). `expect.performance.lowerThanCase` (`AgentEvalPerformanceComparison`) compares
 two cases of one run: each named figure must be lower than the other case's (repetitions by their mean), checked after
 every case ended — in `app:agent:eval-suite` once all rows of the run are in; the report prints each comparison, a
 figure not lower fails the case and the suite. The tools skill ships the pair Agent.ImageGeneration.OptimisationGoals.json (its templates/image-generation folder):

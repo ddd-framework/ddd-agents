@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **fix: a judged case runs under its `optimisationGoals`.** The case key applied only to the plain (`call`) flavor:
+  the judged run (`AgentEvalJudgedRunService::prepareConversationOfSimCase()`) set compaction, retention and run
+  settings but never the goals, so every judged goal case ran under the host's default. Both flavors now apply them
+  through one helper (`AgentEvalRunnerService::applyOptimisationGoalsOfCase()`, set by the evaluation: no account, a
+  set time) before the run identity is stored, so tool calls in child processes and workers read them from the row;
+  `AgentEvalSimCase::getOptimisationGoals()` reads the key (a tools case keeps it when run judged).
+- **feat: the result row names the goals the conversation ran under.** `optimisationGoals` in every tools row (both
+  flavors) is read back from the conversation row (`AgentEvalRunnerService::findOptimisationGoalsConversationRanUnder()`,
+  `DBAIConversation::findStoredRunSettingsDocument()`), not from the case; when it differs from the case's goals the
+  row adds `optimisationGoalsOfCase` and `optimisationGoalsMismatch` (`AgentEvalCaseRow::recordOptimisationGoalsOfRun()`),
+  printed as `GOALS` by the run and, for every case, by `app:agent:eval-analyze`.
 - **feat: the calls of outside services per turn.** The `turnEnd` event carries `outboundCalls`: per service (the
   drive, …) the calls the turn's run sent, the reads the package's memo answered, and the most called routes
   (`{"clouddrive": {"calls": 31, "memoHits": 14, "routes": {"GET /spaces/{id}/resolve": 6, …}}}`).
@@ -10,6 +21,11 @@
   process); `AgentRun` takes the reading at the run's start (`AIConversationTurnTimings::$outboundCallCountsAtRunStart`)
   and `AgentOutboundCallCountsService` stores the difference. ddd-clouddrive reports its drive routes beside this
   version. Telemetry only: a failing provider is logged and left out.
+
+### Host / operator
+
+- Judged goal runs before 2.18.2 ran WITHOUT their goals (on the host's default): their figures do not compare COST
+  against SPEED. Rerun them; older result rows carry no `optimisationGoals`.
 
 ## 2.18.1
 

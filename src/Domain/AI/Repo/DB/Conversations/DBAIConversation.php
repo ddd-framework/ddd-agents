@@ -203,18 +203,34 @@ class DBAIConversation extends DBEntity
         if (!isset($aIConversation->id, $aIConversation->runSettings)) {
             return;
         }
+        $storedRunSettings = $this->findStoredRunSettingsDocument((int)$aIConversation->id);
+        if ($storedRunSettings === null) {
+            return;
+        }
+        $aIConversation->runSettings->takeNewerOptimisationGoalsFrom($storedRunSettings);
+    }
+
+    /**
+     * The `runSettings` column of a conversation row, decoded, read past the entity (one query, no rights: the caller
+     * holds the conversation); null when the row has none or cannot be read.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findStoredRunSettingsDocument(int $aiConversationId): ?array
+    {
         try {
             $storedRunSettingsJson = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
                 'SELECT `runSettings` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` = :aiConversationId',
-                ['aiConversationId' => (int)$aIConversation->id]
+                ['aiConversationId' => $aiConversationId]
             );
         } catch (Throwable) {
-            return;
+            return null;
         }
         if (!is_string($storedRunSettingsJson) || $storedRunSettingsJson === '') {
-            return;
+            return null;
         }
-        $aIConversation->runSettings->takeNewerOptimisationGoalsFrom(json_decode($storedRunSettingsJson, true));
+        $storedRunSettings = json_decode($storedRunSettingsJson, true);
+        return is_array($storedRunSettings) ? $storedRunSettings : null;
     }
 
     /**

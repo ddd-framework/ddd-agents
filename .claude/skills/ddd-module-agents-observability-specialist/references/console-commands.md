@@ -960,7 +960,9 @@ rates the tree from the per-turn snapshots.
 ### `app:agent:eval-analyze` — `AgentEvalAnalyzeCommand`
 
 Offline failure analysis of a stored run in the results folder: classifies each failed case, prints its trace and a
-reproduce command, then the count per class. No live call.
+reproduce command, then the count per class. No live call. First it flags (`GOALS`) every case, passed or failed,
+whose conversation ran under other optimisation goals than the case names (`AgentEvalCaseRow::findOptimisationGoalsMismatch()`,
+`AgentEvalAnalyzeCommand::printOptimisationGoalsMismatches()`); a failed case's block names its goals.
 
 | Option / argument | Default | Meaning |
 |---|---|---|
