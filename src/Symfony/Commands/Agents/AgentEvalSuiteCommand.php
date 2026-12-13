@@ -11,8 +11,10 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalBaselineComparison;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
+use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRowsOfRun;
 use DDD\Domain\AI\Entities\Evals\AgentEvalFixtures;
+use DDD\Domain\AI\Entities\Evals\AgentEvalPerformanceComparison;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunSummary;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteDecisionLayerSettings;
@@ -98,6 +100,12 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
 
     /** @var string[] The SKIP lines of the cases the planning leaves out because their fixture's skill is not registered */
     protected array $skillNotRegisteredSkipLines = [];
+
+    /**
+     * @var AgentEvalFixtures|null The fixtures the planned tools suites run: the source of the comparisons between
+     * cases (`expect.performance.lowerThanCase`), applied once all rows of a run are in
+     */
+    protected ?AgentEvalFixtures $plannedToolsFixtures = null;
 
     /** @var string The child command of a skill-selection case */
     public const string CHILD_COMMAND_SELECTION_CASE = 'app:agent:eval-selection';
@@ -379,6 +387,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             $agentEvalSuitePlanOptions = $this->buildPlanOptions($input, $modelNames, $plannedFlavors, $visionCapabilityByModelName);
             if ($agentEvalSuiteDefinition->taskKind === AgentEvalSuiteTask::KIND_TOOLS_CASE) {
                 array_push($this->skillNotRegisteredSkipLines, ...$this->buildSkillNotRegisteredSkipLinesOfSuite($agentEvalSuiteDefinition->suiteName, $agentEvalFixtures, $agentEvalSuitePlanOptions));
+                $this->rememberFixturesOfToolsSuite($agentEvalFixtures);
             }
             $tasksOfSuite = $agentEvalSuitePlanService->buildTasksOfKind($agentEvalSuiteDefinition->taskKind, $agentEvalSuiteDefinition->suiteName, $agentEvalFixtures, $agentEvalSuitePlanOptions);
             $agentEvalSuiteTasks->addTasksOf($tasksOfSuite);
@@ -1069,13 +1078,40 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         $agentEvalResultFilesService = $this->getResultFilesService();
         $agentEvalSuiteRecordRuns = AgentEvalSuiteRecordRuns::newInstance();
         foreach ($agentEvalSuiteRunState->rowsByRun->getElements() as $agentEvalCaseRowsOfRun) {
+            // each case ran in a child of its own: the comparisons between cases need all rows of the run
+            $performanceComparisonLines = $this->applyPerformanceComparisonsOfRunRows($agentEvalCaseRowsOfRun->caseRows);
             $agentEvalRunSummary = AgentEvalRunSummary::buildForSuite($agentEvalCaseRowsOfRun->caseRows, $agentEvalCaseRowsOfRun->modelName, $agentEvalCaseRowsOfRun->flavor, $agentEvalSuiteRunState->arms);
             $agentEvalResultFilesService->writeRunSummaryOfSuiteRun($agentEvalSuiteRunState->suiteDirectory, $agentEvalCaseRowsOfRun->modelName, $agentEvalCaseRowsOfRun->flavor, $agentEvalRunSummary);
             $agentEvalBaselineComparison = $this->buildBaselineComparison($agentEvalBaselineChoice, $agentEvalCaseRowsOfRun, $agentEvalRunSummary, $tolerancePercent);
             $agentEvalSuiteRecordRun = AgentEvalSuiteRecordRun::forRun($agentEvalCaseRowsOfRun->runKey, $agentEvalRunSummary, $agentEvalBaselineComparison);
+            $agentEvalSuiteRecordRun->performanceComparisonLines = $performanceComparisonLines;
             $agentEvalSuiteRecordRuns->add($agentEvalSuiteRecordRun);
         }
         return $agentEvalSuiteRecordRuns;
+    }
+
+    /** Keeps the fixtures of a planned tools suite for the comparisons between its cases. */
+    protected function rememberFixturesOfToolsSuite(AgentEvalFixtures $agentEvalFixtures): void
+    {
+        $this->plannedToolsFixtures ??= AgentEvalFixtures::newInstance();
+        foreach ($agentEvalFixtures->getElements() as $agentEvalFixture) {
+            $this->plannedToolsFixtures->add($agentEvalFixture);
+        }
+    }
+
+    /**
+     * Applies the comparisons between cases (`expect.performance.lowerThanCase`, {@see AgentEvalPerformanceComparison})
+     * to all rows of one run (one model in one flavor), means over the repetitions of `--repeat`: a case whose figure is
+     * not lower fails (and with it the suite). Returns one line per compared figure for the report.
+     *
+     * @return string[]
+     */
+    protected function applyPerformanceComparisonsOfRunRows(AgentEvalCaseRows $agentEvalCaseRows): array
+    {
+        if ($this->plannedToolsFixtures === null) {
+            return [];
+        }
+        return AgentEvalPerformanceComparison::applyComparisonsOfFixturesToRows($this->plannedToolsFixtures, $agentEvalCaseRows);
     }
 
     /** The comparison of a run with the baseline run's summary of its folder; null without a baseline or such a summary. */
@@ -1115,6 +1151,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         foreach ($agentEvalSuiteRecord->runs->getElements() as $agentEvalSuiteRecordRun) {
             $this->writeRunReport($output, $agentEvalSuiteRecordRun);
             $this->writeBaselineComparisonLines($output, $agentEvalSuiteRecordRun->baselineComparison);
+            $this->writePerformanceComparisonLines($output, $agentEvalSuiteRecordRun);
             $this->writeCaseListLines($output, $agentEvalSuiteRecordRun);
         }
         $output->writeln('');
@@ -1195,6 +1232,19 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         }
         if ($agentEvalBaselineComparison->regressions->count() === 0 && $agentEvalBaselineComparison->improvements->count() === 0) {
             $output->writeln('      inside the tolerance');
+        }
+    }
+
+    /** The comparisons between cases of the run (`lowerThanCase`): one line per figure, a figure not lower in red. */
+    protected function writePerformanceComparisonLines(OutputInterface $output, AgentEvalSuiteRecordRun $agentEvalSuiteRecordRun): void
+    {
+        if ($agentEvalSuiteRecordRun->performanceComparisonLines === []) {
+            return;
+        }
+        $output->writeln('    comparisons between cases (lowerThanCase, means over the runs):');
+        foreach ($agentEvalSuiteRecordRun->performanceComparisonLines as $performanceComparisonLine) {
+            $escapedLine = OutputFormatter::escape($performanceComparisonLine);
+            $output->writeln(str_ends_with($performanceComparisonLine, 'NOT LOWER') ? '      <error>' . $escapedLine . '</error>' : '      ' . $escapedLine);
         }
     }
 

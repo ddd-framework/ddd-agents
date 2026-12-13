@@ -132,6 +132,7 @@ The check is the model's instruction plus a stronger reader, not a hard gate: th
 
 A case sets the goals with `optimisationGoals` (`AgentEvalCase::KEY_OPTIMISATION_GOALS`,
 `AgentEvalCase::getOptimisationGoals()`). `expect.performance.lowerThanCase` (`AgentEvalPerformanceComparison`) compares
-two cases of one run: each named figure must be lower than the other case's (repetitions by their average), checked after
-every case ended. The tools skill ships the pair Agent.ImageGeneration.OptimisationGoals.json (its templates/image-generation folder):
+two cases of one run: each named figure must be lower than the other case's (repetitions by their mean), checked after
+every case ended — in `app:agent:eval-suite` once all rows of the run are in; the report prints each comparison, a
+figure not lower fails the case and the suite. The tools skill ships the pair Agent.ImageGeneration.OptimisationGoals.json (its templates/image-generation folder):
 the picture job under COST (lower `modelCostUsd` and `topTierCostShare`) and under SPEED (lower `conversationWallSeconds`).

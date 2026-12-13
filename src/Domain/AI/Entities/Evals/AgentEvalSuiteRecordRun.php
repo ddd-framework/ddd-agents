@@ -32,6 +32,12 @@ class AgentEvalSuiteRecordRun extends ValueObject
     /** @var AgentEvalBaselineComparison|null The comparison with the baseline run; null without a baseline summary */
     public ?AgentEvalBaselineComparison $baselineComparison = null;
 
+    /**
+     * @var string[] The comparisons between cases of the run (`expect.performance.lowerThanCase`), one line per figure,
+     * applied once all rows of the run were in (means over repetitions); a failed one fails its case
+     */
+    public array $performanceComparisonLines = [];
+
     /** The record of the run `$runKey` (`<model>|<flavor>`) with its summary and its baseline comparison. */
     public static function forRun(string $runKey, AgentEvalRunSummary $agentEvalRunSummary, ?AgentEvalBaselineComparison $agentEvalBaselineComparison): static
     {
@@ -67,7 +73,8 @@ class AgentEvalSuiteRecordRun extends ValueObject
     }
 
     /**
-     * The run as a suite record stores it under `runs`: part of the stored document of `<suite run>/_suite.json`.
+     * The run as a suite record stores it under `runs`: part of the stored document of `<suite run>/_suite.json`
+     * (`performanceComparisons` only for a run with comparisons between cases).
      *
      * @return array
      */
@@ -90,7 +97,7 @@ class AgentEvalSuiteRecordRun extends ValueObject
             'performance' => $this->runSummary->performanceRollUp->toArray(),
             'costPerPassUsd' => $this->runSummary->costPerPassUsd,
             'baselineComparison' => $this->baselineComparison?->toArray(),
-        ];
+        ] + ($this->performanceComparisonLines !== [] ? ['performanceComparisons' => $this->performanceComparisonLines] : []);
     }
 
     /** The run key. */

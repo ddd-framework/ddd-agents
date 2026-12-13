@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Symfony\Commands\Agents\Eval;
 
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
+use DDD\Domain\AI\Entities\Evals\AgentEvalFixtures;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuitePlanSummary;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecord;
+use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecordRuns;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecordSettings;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
 use DDD\Symfony\Commands\Agents\AgentEvalSuiteCommand;
@@ -72,6 +74,16 @@ class AgentEvalSuiteProbeCommand extends AgentEvalSuiteCommand
     public function requestStopBeforeTheRun(): void
     {
         $this->stopSignalCount = 1;
+    }
+
+    public function exposeRememberFixturesOfToolsSuite(AgentEvalFixtures $agentEvalFixtures): void
+    {
+        $this->rememberFixturesOfToolsSuite($agentEvalFixtures);
+    }
+
+    public function exposeBuildRecordRuns(InputInterface $input, AgentEvalSuiteRunState $agentEvalSuiteRunState): AgentEvalSuiteRecordRuns
+    {
+        return $this->buildRecordRuns($input, $agentEvalSuiteRunState, null);
     }
 
     public function exposeDescribeStopRequest(int $droppedCaseCount): string

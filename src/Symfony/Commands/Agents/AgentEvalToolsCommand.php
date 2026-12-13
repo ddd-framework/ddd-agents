@@ -702,30 +702,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
      */
     protected function applyPerformanceComparisonsOfRun(AgentEvalFixtures $agentEvalFixtures, AgentEvalCaseRows $agentEvalCaseRows): void
     {
-        foreach ($agentEvalFixtures->getElements() as $agentEvalFixture) {
-            if (!$agentEvalFixture->hasCases()) {
-                continue;
-            }
-            foreach ($agentEvalFixture->getCases()->getElements() as $agentEvalCase) {
-                $performanceBudgetBlock = $agentEvalCase->getExpect()['performance'] ?? null;
-                $agentEvalPerformanceComparison = is_array($performanceBudgetBlock) ? AgentEvalPerformanceComparison::fromBudgetBlock($performanceBudgetBlock) : null;
-                if ($agentEvalPerformanceComparison === null) {
-                    continue;
-                }
-                $comparisonFailures = $agentEvalPerformanceComparison->evaluateRows($agentEvalCase->getId(), $agentEvalCaseRows);
-                if ($comparisonFailures === []) {
-                    continue;
-                }
-                foreach ($agentEvalCaseRows->getElements() as $agentEvalCaseRow) {
-                    if ($agentEvalCaseRow->getCaseId() !== $agentEvalCase->getId() || !$agentEvalCaseRow->hasPerformance()) {
-                        continue;
-                    }
-                    $rowFailures = $agentEvalCaseRow->getValue('failures');
-                    $agentEvalCaseRow->setValue('failures', [...(is_array($rowFailures) ? $rowFailures : []), ...$comparisonFailures]);
-                    $agentEvalCaseRow->setValue('passed', false);
-                }
-            }
-        }
+        AgentEvalPerformanceComparison::applyComparisonsOfFixturesToRows($agentEvalFixtures, $agentEvalCaseRows);
     }
 
     /**
