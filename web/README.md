@@ -381,6 +381,13 @@ you may not open it.", test id `drive-files-widget-removed`); none readable show
 download reads the block's cards again, so a deleted file does not stay as a live row. A card's `openLink` is followed only as a path of this app
 or a same-origin URL, through `onNavigate`. A cloud drive host uses the source of `@mgamadeus/ddd-clouddrive/agents`.
 
+A source that needs the page's store (a store bound only inside the agent window) implements the optional hook
+`useSourceBinding`: every place a card renders calls it first (`DriveFileCardsSourceBinding`, also the read-only view
+of a conversation). A read that has not settled after `DRIVE_FILE_CARDS_READ_TIMEOUT_MS` (20 s) fails with
+`DRIVE_FILE_CARDS_READ_TIMED_OUT` (`readFileCardsWithinTimeout`) and the card shows its error with a retry. A card may
+carry `openAtLocation` (`DriveFileLocation`: `page`, `slide`, `sheet` or `line`, 1-based): a store's canvas opener
+opens the file there (a hit of the file search does so).
+
 A row's thumbnail (or type tile), name and facts line are ONE button, "Preview <name>" (Enter and Space, test id
 `drive-files-widget-preview`), that does what the row's open button does: the store's canvas (below), else the file
 viewer for a picture, else the new tab. A row that opens nothing has no such button; download and "show in the drive"
@@ -1322,7 +1329,10 @@ mark, ⌘/Ctrl-click) chooses hits and "Use n in my next message" puts them into
 opens the hit in its store's canvas (`registerDriveFileCanvasOpener`) with `DriveFileCard.openAtLocation` (the
 passage's page, slide, sheet or line), else its `openLink` in a new tab. In a read-only transcript there is no "Search
 again" and no choosing. Also exported: `createFileSearchResultsConversationWidget`, `createFileSearchResultsCanvasBody`,
-`parseFileSearchResultsPayload`, `FILE_SEARCH_RESULTS_WIDGET_TYPE`, `FileSearchResultsWidgetOptions`.
+`parseFileSearchResultsPayload` (`FileSearchResultsPayload`), `fileSearchResultsFormOf` (`FileSearchResultsForm`),
+`FILE_SEARCH_RESULTS_WIDGET_TYPE`, `FileSearchResultsWidgetOptions`, `RegisterFileSearchResultsWidgetOptions`. The
+read's shape is the contract type `ConversationFileSearch` of `./contract` (`ConversationFileSearchHit`,
+`ConversationFileSearchPlace`, `ConversationFileSearchSkippedPlace`, `ConversationFileSearchTextRange`).
 
 **Background jobs of a conversation.** `AgentConversationDetailScreen` has the tab `backgroundJobs`
 (`AGENT_CONVERSATION_DETAIL_TABS`). With the runs read of the server (since 0.46.0, `useRunsQuery`, section "The
