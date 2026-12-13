@@ -39,7 +39,8 @@ class AgentDelegationModelTiersService extends Service
 
     /** The fact of a model below the highest tier while the advisor is offered: its final look at produced work goes to a stronger model. */
     public const string FINAL_CHECK_FACT = 'Before you call a produced document or picture set done, have its rendered pages or pictures checked by '
-        . '`consultAdvisor` (skill Agent.Advisor, a stronger model); fix every finding, never explain it away. A document '
+        . '`consultAdvisor` (skill Agent.Advisor, a stronger model), as often as the advisor line of your goals allows (under speed '
+        . 'your own look first); fix every finding, never explain it away. A document '
         . 'whose order asked for pictures is not done without generated ones (`generateImageSet`).';
 
     /** The host's tier settings ({@see AgentDelegationModelTierSettings::current()}). */

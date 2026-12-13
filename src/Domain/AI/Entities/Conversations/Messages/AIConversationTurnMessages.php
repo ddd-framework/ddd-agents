@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
@@ -398,6 +399,30 @@ class AIConversationTurnMessages extends ValueObject
             $turnCostInUSD += isset($message->delegationResults) ? $message->delegationResults->getSubAgentRunsCostInUsd() : 0.0;
         }
         return round($turnCostInUSD, 6);
+    }
+
+    /**
+     * What the turn's calls of the named tools cost so far, in USD: what each such call booked while it ran
+     * ({@see ToolCall::$executionCosts}) plus the ended runs of the sub-agents such a call requested (a picture set's
+     * items, {@see DelegationSubAgentRecord::$requestedByToolName}). The picture total of a turn
+     * ({@see \DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES}).
+     *
+     * @param string[] $toolNames
+     */
+    public function getCostInUSDOfToolNames(array $toolNames): float
+    {
+        $toolNamesCostInUSD = 0.0;
+        foreach ($this->rows as $message) {
+            if (isset($message->toolCall) && in_array($message->toolCall->name ?? null, $toolNames, true)) {
+                $toolNamesCostInUSD += $message->toolCall->getExecutionCostInUSD();
+            }
+            if (isset($message->delegationResults) && !$message->delegationResults->isLegacyMap()
+                && in_array($message->delegationResults->subAgent->requestedByToolName, $toolNames, true)
+            ) {
+                $toolNamesCostInUSD += $message->delegationResults->getSubAgentRunsCostInUsd();
+            }
+        }
+        return round($toolNamesCostInUSD, 6);
     }
 
     /**

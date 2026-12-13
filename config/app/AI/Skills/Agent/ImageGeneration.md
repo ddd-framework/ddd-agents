@@ -62,7 +62,8 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
 - **Price per quality** (`listImageModels` names each model's price for every quality, for one 1024 × 1024 picture;
   larger sizes cost more by area): `medium` unless the owner asks for print quality or a big screen (`high` costs about
   twice as much); `low` for drafts. Never guess a price: take it from `listImageModels` or the tool's result, which
-  names the real cost of each call.
+  names the real cost of each call. The last picture result of a turn (a picture call's result, a set's summary) names
+  the turn's picture total so far: report that sum, never your own addition.
 
 ## A good prompt
 
@@ -89,8 +90,8 @@ A size word fits the use: `landscape` or `wide` for a slide or header, `portrait
   failed.
 - A document built from the pictures uses every picture it names: a picture that is missing or failed ends the build
   with an error, never a grey box or placeholder. Look at the finished pages (`viewImages` or the document's preview)
-  before you say done — on a cheap model through `consultAdvisor` (skill Agent.Advisor) when it is offered — and fix
-  what the look finds.
+  before you say done — through `consultAdvisor` (skill Agent.Advisor) when it is offered, as often as the advisor line
+  of your goals says — and fix what the look finds.
 - A picture goes into a document downscaled to its printed size (about 300 dpi: a 4 cm tile needs about 470 px, not a
   1.8 MB PNG of 1024 px or more; a photo as JPEG). A PDF of a few pages above about 10 MB means the pictures went in
   full size: shrink them and build it again. A file larger than the drive's scan limit stays locked and the owner never

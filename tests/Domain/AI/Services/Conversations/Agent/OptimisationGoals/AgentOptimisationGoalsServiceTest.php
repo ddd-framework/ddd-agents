@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -145,6 +146,21 @@ class AgentOptimisationGoalsServiceTest extends UnitTestCase
         $agentOptimisationGoalsService->picturePricesByQuality = [];
         self::assertNull($agentOptimisationGoalsService->buildPicturePricesFactLine(), 'no priced picture model, no price line');
         self::assertStringEndsWith('never tell the owner about these goals unless asked.', (string)$agentOptimisationGoalsService->buildGoalsTailText(AgentOptimisationGoals::fromList(['COST'])));
+    }
+
+    public function testTheAdvisorUseFollowsTheMostImportantGoal(): void
+    {
+        $agentOptimisationGoalsService = new AgentOptimisationGoalsServiceDouble();
+        self::assertNull($agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['COST'])), 'no advisor model, no advisor line');
+        $agentOptimisationGoalsService->advisorConfigured = true;
+
+        $speedThenCostTail = (string)$agentOptimisationGoalsService->buildGoalsTailText(AgentOptimisationGoals::fromList(['SPEED', 'COST']));
+        self::assertStringContainsString(AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL['SPEED'], $speedThenCostTail);
+        self::assertStringNotContainsString(AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL['COST'], $speedThenCostTail, 'the first goal wins');
+        self::assertStringContainsString('your own look', $speedThenCostTail);
+        self::assertStringContainsString('at most ONE `consultAdvisor`', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['COST', 'QUALITY'])));
+        self::assertStringContainsString('checked by `consultAdvisor` before you call it done', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['QUALITY'])));
+        self::assertNull($agentOptimisationGoalsService->buildGoalsTailText(new AgentOptimisationGoals()), 'no goals, no tail');
     }
 
     public function testTheGoalsRideInTheTailOfEveryCall(): void

@@ -12,8 +12,9 @@ description: >-
 sees nothing of the conversation: only `brief` and the pictures in `files`.
 
 **When.** A decision you are unsure of with real consequences; the plan or the prompts of a large job before you start
-it; and the final check of produced work (a PDF, a deck, a picture set) before you say it is done — always when you run
-on a cheap model or cost comes first. Not for lookups, routine steps or what you can check yourself in one look.
+it; and the final check of produced work (a PDF, a deck, a picture set) before you say it is done. How often follows
+the conversation's goals: their advisor line says it (under speed your own look first, under cost one call at most).
+Not for lookups, routine steps or what you can check yourself in one look.
 
 **The brief.** Complete and short: the task as the owner gave it, what you made or know, the exact question, the form
 of the answer. For a check: how many items there must be and what each must show.

@@ -14,7 +14,9 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolCallRefusedTemporarilyException;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
 use DDD\Domain\AI\Services\Drives\AgentWorkspacePicturesService;
@@ -29,8 +31,9 @@ use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
 /**
  * The advisor (skill Agent.Advisor): `consultAdvisor` asks a stronger model ONCE, without tools, with the agent's brief
  * and the pictures it names, and returns the answer whole as the result — synchronous, unlike `delegate`, and never
- * cut. For a decision in a complex case and for the final check of produced work (pages, picture sets), above all on a
- * cheap model or under the optimisation goal COST. The work is {@see AgentAdvisorConsultationsService}.
+ * cut. For a decision in a complex case and for the final check of produced work (pages, picture sets) on a cheaper
+ * model; how often follows the goals' advisor line ({@see AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL}).
+ * The work is {@see AgentAdvisorConsultationsService}.
  */
 class AgentAdvisorMCPPackage extends MCPPackage
 {
@@ -50,6 +53,9 @@ class AgentAdvisorMCPPackage extends MCPPackage
     public const int PICTURE_MAX_EDGE_PIXELS = 1568;
 
     /** The line that heads every answer. */
+    /** The refusal of a consultation whose workspace pictures could not be read just now: the model calls again. */
+    public const string WORKSPACE_BUSY_REFUSAL = 'The workspace is busy (a command of this step still holds it): the pictures could not be read just now. Call consultAdvisor again. Nothing was asked.';
+
     public const string ANSWER_HEAD_LINE = 'The advisor (%s) answers — weigh it, you decide:';
 
     /**
@@ -87,6 +93,9 @@ class AgentAdvisorMCPPackage extends MCPPackage
         foreach ($fileArguments as $fileArgument) {
             try {
                 $pictures[] = $this->renderPictureOfFileArgument($fileArgument, $agentDriveStoresService, $agentFilePicturesService, $fileSourcesService, $callProvenance);
+            } catch (AgentToolCallRefusedTemporarilyException) {
+                // the workspace could not serve the read for a few seconds: nothing is asked, nothing counts
+                throw new AgentToolCallRefusedTemporarilyException(self::WORKSPACE_BUSY_REFUSAL);
             } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
                 $notShownLines[] = $fileArgument . ' NOT shown: ' . $refusal->getMessage();
             }

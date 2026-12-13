@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Evals;
 
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
+use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -104,6 +105,23 @@ class AgentEvalRunCosts extends ValueObject
             AgentAIUsageScope::AI_CONVERSATION_SEND_MESSAGE => $this->agentCostUsd += $costUsd,
             default => $this->otherCostUsd += $costUsd,
         };
+    }
+
+    /**
+     * Moves what the agent's tool calls booked under a usage scope of its own part out of the agent's cost: the advisor's
+     * consultations (`AI.AGENT.CONSULT.ADVISOR`) are booked on the `consultAdvisor` call
+     * (`ToolCall::$executionCosts`), so the row's `costUsd` holds them; they are counted as the advisor's. The agent's
+     * part never goes below 0.
+     */
+    public function moveToolCallCostsOfOwnPartsOutOfAgentCost(AIUsageBookedCosts $toolCallBookedCosts): void
+    {
+        foreach ($toolCallBookedCosts->scopeBookedCosts->getElements() as $aIUsageScopeBookedCost) {
+            if ($aIUsageScopeBookedCost->usageScope !== AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR || $aIUsageScopeBookedCost->costInUSD <= 0.0) {
+                continue;
+            }
+            $this->advisorCostUsd += $aIUsageScopeBookedCost->costInUSD;
+            $this->agentCostUsd = max(0.0, $this->agentCostUsd - $aIUsageScopeBookedCost->costInUSD);
+        }
     }
 
     /** Adds the figures of another run or case to these. */

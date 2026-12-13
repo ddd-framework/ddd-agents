@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+- **fix: `consultAdvisor` no longer fails with an internal error while the workspace is busy.** A check render named
+  in `files` right after a `shell` or `viewWorkspaceImages` of the same step met the sandbox's busy shell
+  (`SHELL_BUSY`, 409) and ended the call as an internal error. `AgentWorkspacePicturesService` now tries a failing
+  workspace read again a few times with a short pause (`WORKSPACE_BUSY_READ_ATTEMPTS`,
+  `WORKSPACE_BUSY_RETRY_PAUSE_MILLISECONDS`); still failing, the call is refused temporarily
+  (`AgentAdvisorMCPPackage::WORKSPACE_BUSY_REFUSAL`: "call consultAdvisor again"), asks nothing and does not count
+  against the turn's cap. A reader's 400 / 404 / 403 is final at once; a reader that keeps failing for another reason
+  is logged once.
+- **fix(eval): the advisor's cost is its own part.** The consultations are booked on the `consultAdvisor` call
+  (`ToolCall::$executionCosts`), so they sat in the agent's part and `toolCostUsd` beside the pictures and
+  `AgentEvalRunCosts::$advisorCostUsd` stayed 0. The case's costs now read the advisor scope off the tool calls of its
+  conversation tree and move it to the advisor's part (`AgentEvalRunCosts::moveToolCallCostsOfOwnPartsOutOfAgentCost()`),
+  counted once; the total is unchanged.
+- **feat: the goals steer how often the advisor is asked.** The goals' facts carry an advisor line while an advisor
+  model is configured (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`,
+  `AgentOptimisationGoalsService::buildAdvisorUseFactLine()`; the most important goal that names one): under SPEED the
+  final check is the model's own look, a consultation only when unsure; under COST at most one consultation; under
+  QUALITY as before. The skill Agent.Advisor and `FINAL_CHECK_FACT` point to that line instead of "always on a cheap
+  model or under cost".
+- **feat: the last picture result of a turn names the turn's picture total.** A picture call's result and a picture
+  set's summary carry "Pictures of this turn so far: $… in all" (`AgentImageGenerationMCPPackage::buildTurnPictureCostLine()`,
+  `AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES`, `AIConversationTurnMessages::getCostInUSDOfToolNames()`): every
+  single picture call and every set's ended runs of the turn, so the model reports a grounded sum.
+
+### Host / operator
+
+- Nothing to do. A host's own `AgentWorkspacePictureReader` may throw `AgentToolCallRefusedTemporarilyException` for a
+  passing state; any other exception is now tried again before the call is refused. Eval runs written before this
+  version keep the advisor's cost inside the agent's part. The sandbox's workspace reader and `viewWorkspaceImages`
+  still check a file through the shared files shell, so they can meet the same busy shell; this package now absorbs it
+  for the advisor.
+
 ## 2.15.1
 
 - **fix: the advisor is judged by the model the turn runs on.** A run on a named model (a per-turn pick,

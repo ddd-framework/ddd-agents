@@ -44,6 +44,9 @@ class DelegationRunEndNotification extends ValueObject
     /** The signal row's message. */
     public string $text = '';
 
+    /** Whether the text carries the summary of a set ({@see buildSetSummary()}): the last end of a set whose summary was not dropped. */
+    public bool $carriesSetSummary = false;
+
     /**
      * @param DelegationSubAgentRecord $delegationSubAgentRecord the record AFTER the run end was written
      * @param DelegationSubAgentRecords $otherUnfinishedRecords the parent's OTHER records with an unfinished run
@@ -78,6 +81,7 @@ class DelegationRunEndNotification extends ValueObject
             $notificationLines = [self::buildSetItemLine($delegationSubAgentRecord, $endedRun, $now)];
             if (self::isLastEndOfSet($delegationSubAgentRecord, $requesterSiblingRecords)) {
                 $notificationLines[] = self::buildSetSummary($delegationSubAgentRecord, $requesterSiblingRecords, $setGalleryPictureCount);
+                $delegationRunEndNotification->carriesSetSummary = true;
             }
             $requestEndedLine = self::buildRequestEndedLine($delegationSubAgentRecord, $requesterSiblingRecords);
             if ($requestEndedLine !== null) {
@@ -112,6 +116,13 @@ class DelegationRunEndNotification extends ValueObject
         }
         array_splice($textLines, (int)$summaryLinePosition, 1);
         $this->text = implode("\n", $textLines);
+        $this->carriesSetSummary = false;
+    }
+
+    /** Adds a line under the text (a fact the platform adds to a set's summary, such as the turn's picture total). */
+    public function appendLine(string $line): void
+    {
+        $this->text = $this->text === '' ? $line : $this->text . "\n" . $line;
     }
 
     /**

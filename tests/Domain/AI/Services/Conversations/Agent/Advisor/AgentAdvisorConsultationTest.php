@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Models\AIModel;
+use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\AI\Entities\Models\Settings\AILanguageModelSetting;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
 use DDD\Presentation\Mcp\Client\Agents\AgentAdvisorMCPPackage;
@@ -86,6 +87,22 @@ class AgentAdvisorConsultationTest extends UnitTestCase
         self::assertStringContainsString('+ advisor $0.1200', $agentEvalRunCosts->buildTotalCostLine());
         self::assertEqualsWithDelta(0.12, AgentEvalRunCosts::fromArray($agentEvalRunCosts->toArray())->advisorCostUsd, 0.000001);
         self::assertArrayNotHasKey('advisorCostUsd', AgentEvalRunCosts::newInstance()->toArray(), 'a run without the advisor keeps its stored shape');
+    }
+
+    public function testTheConsultationsBookedOnTheToolCallsMoveFromTheAgentsPartToTheAdvisors(): void
+    {
+        $agentEvalRunCosts = AgentEvalRunCosts::newInstance();
+        $agentEvalRunCosts->agentCostUsd = 1.0;
+        $toolCallBookedCosts = new AIUsageBookedCosts();
+        $toolCallBookedCosts->addBookedCost(AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR, 0.3);
+        $toolCallBookedCosts->addBookedCost('AI.IMAGE.GENERATE', 0.04);
+        $toolCallBookedCosts->addBookedCost(AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR, 0.2);
+
+        $agentEvalRunCosts->moveToolCallCostsOfOwnPartsOutOfAgentCost($toolCallBookedCosts);
+
+        self::assertEqualsWithDelta(0.5, $agentEvalRunCosts->advisorCostUsd, 1e-9);
+        self::assertEqualsWithDelta(0.5, $agentEvalRunCosts->agentCostUsd, 1e-9, 'the pictures stay the agent\'s tool costs');
+        self::assertEqualsWithDelta(1.0, $agentEvalRunCosts->getTotalCostUsd(), 1e-9, 'counted once');
     }
 
     public function testTheConsultationsOfTheTurnAreCounted(): void

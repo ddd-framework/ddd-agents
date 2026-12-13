@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoal;
 use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoalSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -40,8 +41,20 @@ class AgentOptimisationGoalsService extends Service
         . 'the goals need where you choose it. Cost never trades away completeness: every item is delivered, a missing input '
         . 'ends the build with an error, never a placeholder, pictures or illustrations the order asks for are generated '
         . '(`generateImageSet`, skill Agent.ImageGeneration), never shapes drawn in code, and a produced document or picture set gets its final check '
-        . 'before you call it done (`consultAdvisor` when it is offered, else you look at every page). '
+        . 'before you call it done (with the advisor as the advisor line of your goals says when `consultAdvisor` is offered, else you look at every page). '
         . 'The first goal wins a conflict; never tell the owner about these goals unless asked.';
+
+    /**
+     * How the advisor is used under each goal, read under the rule when an advisor model is configured; the most
+     * important goal that names one wins ({@see AgentOptimisationGoals::pickValueFromGoalMap()}).
+     *
+     * @var string[]
+     */
+    public const array ADVISOR_USE_FACTS_BY_GOAL = [
+        AgentOptimisationGoal::SPEED => 'Advisor under speed: the final check is your own look at the rendered pages (`viewImages`, a contact sheet); call `consultAdvisor` only when you are unsure of what you see.',
+        AgentOptimisationGoal::COST => 'Advisor under cost: at most ONE `consultAdvisor` call in the turn, the final check of the finished work; decide everything before it yourself.',
+        AgentOptimisationGoal::QUALITY => 'Advisor under quality: every produced document or picture set is checked by `consultAdvisor` before you call it done, and a hard decision may be asked too.',
+    ];
 
     /** @var string[] the picture qualities whose price the facts name, cheapest first */
     public const array PRICED_PICTURE_QUALITIES = ['low', 'medium', 'high'];
@@ -130,8 +143,36 @@ class AgentOptimisationGoalsService extends Service
         if ($factLine === null) {
             return null;
         }
+        $advisorUseFactLine = $this->buildAdvisorUseFactLine($agentOptimisationGoals);
         $picturePricesFactLine = $this->buildPicturePricesFactLine();
-        return $factLine . ' ' . static::GOALS_RULE . ($picturePricesFactLine !== null ? ' ' . $picturePricesFactLine : '');
+        return $factLine . ' ' . static::GOALS_RULE
+            . ($advisorUseFactLine !== null ? ' ' . $advisorUseFactLine : '')
+            . ($picturePricesFactLine !== null ? ' ' . $picturePricesFactLine : '');
+    }
+
+    /**
+     * How the advisor is used under the goals ({@see ADVISOR_USE_FACTS_BY_GOAL}): the own look under speed, at most one
+     * consultation under cost, the advisor's check under quality. Null without an advisor model or a goal that names one.
+     */
+    public function buildAdvisorUseFactLine(AgentOptimisationGoals $agentOptimisationGoals): ?string
+    {
+        if (!$this->isAdvisorConfigured()) {
+            return null;
+        }
+        $advisorUseFactLine = $agentOptimisationGoals->pickValueFromGoalMap(static::ADVISOR_USE_FACTS_BY_GOAL);
+        return is_string($advisorUseFactLine) ? $advisorUseFactLine : null;
+    }
+
+    /** Whether an advisor model is configured ({@see AgentAdvisorConsultationsService::findAdvisorModelName()}); false on a failed read. */
+    protected function isAdvisorConfigured(): bool
+    {
+        try {
+            /** @var AgentAdvisorConsultationsService $agentAdvisorConsultationsService */
+            $agentAdvisorConsultationsService = DDDService::instance()->getService(AgentAdvisorConsultationsService::class);
+            return $agentAdvisorConsultationsService->findAdvisorModelName() !== null;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

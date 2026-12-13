@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Drives;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolCallRefusedTemporarilyException;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
@@ -26,6 +27,8 @@ interface AgentWorkspacePictureReader
      * or the caller's own "not found" answers.
      *
      * @throws BadRequestException The file exists but cannot be shown (empty, too large, no raster picture)
+     * @throws AgentToolCallRefusedTemporarilyException The workspace cannot serve the read right now (its shell is busy):
+     *     the caller tries again a few times, then refuses the call for now
      */
     public function findWorkspacePictureForModel(AgentToolCallProvenance $callProvenance, string $path, int $maxEdgePixels): ?ToolResultImage;
 }

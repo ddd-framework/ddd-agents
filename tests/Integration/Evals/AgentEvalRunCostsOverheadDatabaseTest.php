@@ -84,6 +84,47 @@ class AgentEvalRunCostsOverheadDatabaseTest extends DatabaseTestCase
         self::assertGreaterThanOrEqual(0.08, $agentEvalRunCostsWithoutUsageLog->otherCostUsd, 'its messages carry their cost without the usage log too');
     }
 
+    public function testTheAdvisorsConsultationsBookedOnTheToolCallAreTheAdvisorsPart(): void
+    {
+        // the root's consultation in the object form, the child's in the keyed form, a picture call beside them, another tree's
+        $this->insertToolCallMessage(9101, 400, 0, 'consultAdvisor', ['bookingCount' => 1, 'totalCostInUSD' => 0.3, 'scopeBookedCosts' => ['elements' => [['usageScope' => AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR, 'costInUSD' => 0.3]]]]);
+        $this->insertToolCallMessage(9102, 401, 0, 'consultAdvisor', ['bookingCount' => 1, 'totalCostInUSD' => 0.2, 'costInUSDByUsageScope' => [AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR => 0.2]]);
+        $this->insertToolCallMessage(9103, 400, 1, 'generateImages', ['bookingCount' => 1, 'totalCostInUSD' => 0.04, 'costInUSDByUsageScope' => ['AI.IMAGE.GENERATE' => 0.04]]);
+        $this->insertToolCallMessage(9104, 500, 0, 'consultAdvisor', ['bookingCount' => 1, 'totalCostInUSD' => 5.0, 'costInUSDByUsageScope' => [AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR => 5.0]]);
+        $this->insertToolCallMessage(9105, 400, 2, 'readPage', null);
+        /** @var AgentEvalRunCostsService $agentEvalRunCostsService */
+        $agentEvalRunCostsService = DDDService::instance()->getService(AgentEvalRunCostsService::class);
+
+        $caseBookedCosts = $agentEvalRunCostsService->startMeasuringCaseCosts();
+        $agentEvalRunCosts = $agentEvalRunCostsService->finishMeasuringCaseCosts(
+            $caseBookedCosts,
+            AgentEvalCaseRow::fromArray(['case' => 'c', 'passed' => true, 'costUsd' => 1.0, 'conversationId' => 400])
+        );
+
+        self::assertEqualsWithDelta(0.5, $agentEvalRunCosts->advisorCostUsd, 1e-9, 'root and child; not the other tree, not the pictures');
+        self::assertEqualsWithDelta(0.5, $agentEvalRunCosts->agentCostUsd, 1e-9, 'moved out of the agent\'s part, counted once');
+        self::assertEqualsWithDelta(1.01, $agentEvalRunCosts->getTotalCostUsd(), 1e-9, 'the row, the tree\'s overhead; the advisor moved, not added');
+    }
+
+    /** @param array<string, mixed>|null $executionCosts */
+    protected function insertToolCallMessage(int $messageId, int $conversationId, int $indexInConversation, string $toolName, ?array $executionCosts): void
+    {
+        $toolCall = ['name' => $toolName, 'toolCallId' => 'call-' . $messageId, 'arguments' => [], 'result' => 'done'];
+        if ($executionCosts !== null) {
+            $toolCall['executionCosts'] = $executionCosts;
+        }
+        $this->insertRow(DBAIConversationMessageModel::getTableName(), [
+            'id' => $messageId,
+            'aiConversationId' => $conversationId,
+            'indexInConversation' => $indexInConversation,
+            'messageType' => AIConversationMessage::MESSAGE_TOOL_CALL,
+            'role' => AIConversationMessage::ROLE_ASSISTANT,
+            'message' => '',
+            'costInUSD' => 0.0,
+            'toolCall' => json_encode($toolCall),
+        ]);
+    }
+
     protected function insertMessage(int $messageId, int $conversationId, int $indexInConversation, float $costInUSD): void
     {
         $this->insertRow(DBAIConversationMessageModel::getTableName(), [

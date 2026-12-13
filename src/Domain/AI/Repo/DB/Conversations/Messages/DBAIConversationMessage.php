@@ -47,8 +47,11 @@ class DBAIConversationMessage extends DBEntity
      */
     public static bool $includeTruncated = false;
 
+    /** The key of a tool call's booked execution costs in its stored document ({@see ToolCall::$executionCosts}). */
+    public const string TOOL_CALL_EXECUTION_COSTS_JSON_KEY = 'executionCosts';
+
     /** @var string[] The keys of {@see ToolCall::$executionCosts}' total inside the `toolCall` column, outermost first */
-    public const array TOOL_CALL_EXECUTION_COST_JSON_KEYS = ['executionCosts', 'totalCostInUSD'];
+    public const array TOOL_CALL_EXECUTION_COST_JSON_KEYS = [self::TOOL_CALL_EXECUTION_COSTS_JSON_KEY, 'totalCostInUSD'];
 
     /**
      * The SQL of one row's contribution to its conversation's total cost — the SQL twin of

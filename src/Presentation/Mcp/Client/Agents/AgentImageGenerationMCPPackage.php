@@ -20,6 +20,7 @@ use DDD\Domain\AI\Entities\ImageGeneration\AIImageOperation;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostEstimator;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallsWriteOwnRows;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolCompactedAfterTurn;
@@ -128,6 +129,12 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     /** @var string The platform note of a redrawn result */
     public const string RERENDER_NOTE = 'The model REDREW the picture (no pixel-faithful upscaler or cut-out model here): faces, text, logos and small details may have changed. '
         . 'Look at the result with viewImages before you call it faithful, and tell the owner when something changed.';
+
+    /** @var string[] The tools whose calls make pictures: the picture total of a turn sums them ({@see buildTurnPictureCostLine()}) */
+    public const array PICTURE_TOOL_NAMES = ['generateImages', 'generateImageSet', 'editImage', 'enhanceImage', 'removeBackground'];
+
+    /** @var string The line of a picture result naming the turn's picture total (`%s`: the amount) */
+    public const string TURN_PICTURE_COST_LINE = 'Pictures of this turn so far: $%s in all (every picture set and single picture call); when you report the cost, name this sum.';
 
     /** @var string The platform note naming the results' folder (`%s`: its reference) */
     public const string FOLDER_NOTE = 'The pictures lie in the folder %1$s. When the owner asks where they are or in which folder: one short line and showFiles {"paths": ["%1$s"]} (the folder card), no search.';
@@ -314,6 +321,31 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
                 ? 'Send the most important ' . $picturesThatFit . ' now (or a lower quality) and tell the owner the rest follows in the next reply.'
                 : 'Tell the owner the set needs a new reply (or a lower quality) and ask whether to go on.'
         );
+    }
+
+    /** The line naming the turn's picture total ({@see TURN_PICTURE_COST_LINE}). */
+    public static function buildTurnPictureCostLine(float $turnPictureCostInUSD): string
+    {
+        return sprintf(static::TURN_PICTURE_COST_LINE, number_format($turnPictureCostInUSD, 3, '.', ''));
+    }
+
+    /**
+     * What the turn's pictures cost so far with this call's (not on its row yet): the turn's picture calls and the runs of
+     * its picture sets ({@see AIConversationTurnMessages::getCostInUSDOfToolNames()}). Null without a loaded conversation
+     * and in a tool run of a set: there the set's end names the total.
+     */
+    protected function findTurnPictureCostInUSDWithCall(AgentGeneratedImageFiles $agentGeneratedImageFiles, AgentToolCallProvenance $callProvenance): ?float
+    {
+        $conversation = $callProvenance->conversation;
+        if ($conversation === null || !isset($conversation->messages) || $conversation->isToolRunDelegationChild()) {
+            return null;
+        }
+        try {
+            $earlierPicturesCostInUSD = $conversation->messages->buildCurrentTurn()->getCostInUSDOfToolNames(static::PICTURE_TOOL_NAMES);
+        } catch (Throwable) {
+            return null;
+        }
+        return $earlierPicturesCostInUSD + max(0.0, (float)($agentGeneratedImageFiles->costInUSD ?? 0.0));
     }
 
     /** What the current turn has left of its cost brake once the set makes it a working turn; null without a conversation */
@@ -819,6 +851,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
                 . '. The originals are unchanged.';
         }
         $lines[] = static::buildFolderLine($agentGeneratedImageFiles);
+        $turnPictureCostInUSD = $this->findTurnPictureCostInUSDWithCall($agentGeneratedImageFiles, $callProvenance);
+        if ($turnPictureCostInUSD !== null) {
+            $lines[] = static::buildTurnPictureCostLine($turnPictureCostInUSD);
+        }
         $imageGalleryWidget = new ImageGalleryConversationWidget();
         $notWrittenCount = 0;
         foreach ($agentGeneratedImageFiles->storedFiles->getElements() as $agentStoredFile) {

@@ -235,7 +235,15 @@ its own root model; the advisor is how it reaches a stronger one.
   the drive yet) is read in the live workspace: `AgentWorkspacePicturesService` asks every `AgentWorkspacePictureReader`
   (tag `ai.agent_workspace_picture_reader`; the sandbox ships one) — first for `work/…`, `/workspace/…`,
   `drive/work/…` (`AgentWorkspacePicturesService::namesWorkspaceFileFirst()`), else when the drive does not hold the
-  path.
+  path. A read that fails for a passing reason (the workspace's shell still busy with a command of the same step: the
+  sandbox answers `SHELL_BUSY`) is tried again a few times with a short pause
+  (`AgentWorkspacePicturesService::WORKSPACE_BUSY_READ_ATTEMPTS`, `AgentWorkspacePicturesService::WORKSPACE_BUSY_RETRY_PAUSE_MILLISECONDS`,
+  `AgentWorkspacePicturesService::readWorkspacePictureRetryingWhileBusy()`); a reader's 400 / 404 / 403 is final at once.
+  Still failing: a temporary refusal (`AgentToolCallRefusedTemporarilyException`,
+  `AgentWorkspacePicturesService::WORKSPACE_BUSY_REFUSAL`; `consultAdvisor` answers
+  `AgentAdvisorMCPPackage::WORKSPACE_BUSY_REFUSAL`, "call consultAdvisor again"), never an internal error, and nothing
+  was asked, so it does not count against the cap; a reader that keeps failing for another reason is logged once
+  (`IssuesLogService`, warning). A reader may throw the temporary refusal itself for a known passing state.
 - **Who is offered it.** Only a model below the advisor: never the advisor's own model, never a tier at or above the
   advisor's (`AgentAdvisorConsultationsService::isAdvisorOfferedToModel()`, `AgentAdvisorConsultationsService::isAdvisorOfferedToConversation()`). The
   model judged is the one the turn runs on: the run's override (`AgentRun::$modelNameOverride`: a per-turn pick,
@@ -260,7 +268,12 @@ its own root model; the advisor is how it reaches a stronger one.
 - **Cost.** Booked under `AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR`, billed to the conversation's space payer.
   Inside the tool call the booking lands on `ToolCall::$executionCosts`, so it counts in the turn's cost and its cost
   brake; an evaluation run shows it as its own part (`AgentEvalRunCosts::$advisorCostUsd`, "+ advisor" in the total
-  line).
+  line): `AgentEvalRunCostsService` reads the advisor scope off the tool calls of the case's conversation tree (both
+  stored forms of `ToolCall::$executionCosts`) and moves it out of the agent's part
+  (`AgentEvalRunCosts::moveToolCallCostsOfOwnPartsOutOfAgentCost()`), counted once.
+- **How often follows the goals.** The goals' advisor line (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`,
+  optimisation-goals.md) says it: under SPEED the final check is the model's own look, a consultation only when unsure;
+  under COST at most one consultation; under QUALITY every produced document or picture set is checked.
 - **Not built:** a platform-forced consultation on objective trouble (a second stall, repeated failed calls, a final
   text with owed plan items); today the model decides when to ask.
 
@@ -388,7 +401,12 @@ running" list; a picture still in the drive's malware scan is named by its id at
 `DelegationSubAgentRecord::findFilesInTheScanOfCurrentRun()` reads the result lines ending in
 `AgentStoredFile::SCAN_PENDING_LINE_SUFFIX`), never "nothing to show yet"; the set's last end (`DelegationRunEndNotification::isLastEndOfSet()`) adds the summary
 (`DelegationRunEndNotification::buildSetSummary()`: made and failed counts, at most
-`DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the work folder
+`DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, under it the turn's
+picture total so far, every set and single picture call (`AgentImageGenerationMCPPackage::TURN_PICTURE_COST_LINE`,
+`AgentImageGenerationMCPPackage::buildTurnPictureCostLine()`; the fold `AIConversationTurnMessages::getCostInUSDOfToolNames()`
+over `AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES`: each call's `ToolCall::$executionCosts` and the ended runs of
+the sub-agents such a call requested; a single picture call's result carries the same line with its own cost on top;
+the notifier adds it with `DelegationRunEndNotification::appendLine()` when `DelegationRunEndNotification::$carriesSetSummary`), the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the work folder
 (`work/<task>/`) for the sandbox or a document tool, `DelegationRunEndNotification::buildCopyIntoWorkspaceLine()` — the
 results live in the drive, a search of the workspace does not find them, and only the finished document goes to
 `out/`; the picture tools' results say the same, `AgentImageGenerationMCPPackage::USE_IN_A_DOCUMENT_NOTE`; a set in a

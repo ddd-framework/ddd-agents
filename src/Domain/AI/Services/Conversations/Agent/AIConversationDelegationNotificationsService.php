@@ -31,6 +31,7 @@ use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\Service;
+use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use Throwable;
 
 /**
@@ -191,6 +192,7 @@ class AIConversationDelegationNotificationsService extends Service
                 $this->writeGalleryBeforeTheSummaryOfASet($parentConversation, $loadedRecords, $delegationSubAgentRecord, false)
             );
             $this->dropSetSummaryWhenItsClaimWasLost($notification, $parentConversation, $delegationSubAgentRecord, $loadedRecords);
+            $this->appendTurnPictureCostToSetSummary($notification, $delegationSubAgentRecord, $parentConversation->messages);
             $notificationMessage = $this->messagesService()->appendNewMessage(
                 $parentConversation,
                 $transientMessageIds,
@@ -332,6 +334,38 @@ class AIConversationDelegationNotificationsService extends Service
         $notification->removeSetSummaryLine(DelegationRunEndNotification::buildSetSummary($endedRecord, $recordsOfParent->getOfRequesterToolCallId((string)$endedRecord->requestedByToolCallId), null));
     }
 
+    /**
+     * Under the summary of a picture set: what the parent's turn spent on pictures so far, every set and single picture
+     * call ({@see AgentImageGenerationMCPPackage::buildTurnPictureCostLine()}), so the model reports a grounded sum. Nothing
+     * for another tool's set, without the summary or on a failed read.
+     */
+    protected function appendTurnPictureCostToSetSummary(DelegationRunEndNotification $notification, DelegationSubAgentRecord $endedRecord, ?AIConversationMessages $parentMessages): void
+    {
+        if (!$notification->carriesSetSummary || $parentMessages === null
+            || !in_array($endedRecord->requestedByToolName, AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES, true)
+        ) {
+            return;
+        }
+        try {
+            $turnPictureCostInUSD = $parentMessages->buildCurrentTurn()->getCostInUSDOfToolNames(AgentImageGenerationMCPPackage::PICTURE_TOOL_NAMES);
+        } catch (Throwable) {
+            return;
+        }
+        if ($turnPictureCostInUSD > 0.0) {
+            $notification->appendLine(AgentImageGenerationMCPPackage::buildTurnPictureCostLine($turnPictureCostInUSD));
+        }
+    }
+
+    /** The stored rows of the parent's current turn (the bare parent of the row writers loads none); null on a failed read. */
+    protected function findStoredCurrentTurnMessagesOfParent(AIConversation $parentConversation): ?AIConversationMessages
+    {
+        try {
+            return $this->messagesService()->findTurnMessages($parentConversation, null);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /** The pictures gallery of sub-agent runs — resolved inline (DI rule); a test double replaces it. */
     protected function picturesGalleryService(): AIConversationSubAgentPicturesGalleryService
     {
@@ -380,6 +414,9 @@ class AIConversationDelegationNotificationsService extends Service
             $this->writeGalleryBeforeTheSummaryOfASet($parentConversation, $recordsOfParent, $endedRecord, true)
         );
         $this->dropSetSummaryWhenItsClaimWasLost($notification, $parentConversation, $endedRecord, $recordsOfParent);
+        if ($notification->carriesSetSummary) {
+            $this->appendTurnPictureCostToSetSummary($notification, $endedRecord, $this->findStoredCurrentTurnMessagesOfParent($parentConversation));
+        }
         $notificationMessage = AIConversationMessage::newInstance();
         $parentConversation->appendMessage(
             $notificationMessage,

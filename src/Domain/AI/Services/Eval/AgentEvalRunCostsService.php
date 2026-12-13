@@ -17,6 +17,7 @@ use DDD\Domain\AI\Services\AIModelCallUsageRecorderService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
+use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
@@ -117,6 +118,7 @@ class AgentEvalRunCostsService extends Service
         if (is_numeric($conversationId) && (int)$conversationId > 0) {
             $this->addOverheadCostsOfConversationTree($agentEvalRunCosts, (int)$conversationId);
             $this->addSupervisorCostsOfConversation($agentEvalRunCosts, (int)$conversationId);
+            $agentEvalRunCosts->moveToolCallCostsOfOwnPartsOutOfAgentCost($this->findToolCallBookedCostsOfConversationTree((int)$conversationId));
         }
         $agentEvalRunCosts->measuredCases = 1;
         $agentEvalRunCosts->judgedCases = $agentEvalRunCosts->judgeCostUsd > 0.0 ? 1 : 0;
@@ -186,6 +188,37 @@ class AgentEvalRunCostsService extends Service
             return;
         }
         $agentEvalRunCosts->otherCostUsd += (float)$supervisorCostInUSD;
+    }
+
+    /**
+     * What the tool calls of a conversation tree (the root and its delegation children) booked, by usage scope
+     * (`ToolCall::$executionCosts` of every row that carries it; both stored forms). A failing read: nothing.
+     */
+    protected function findToolCallBookedCostsOfConversationTree(int $rootConversationId): AIUsageBookedCosts
+    {
+        $toolCallBookedCosts = new AIUsageBookedCosts();
+        try {
+            $sqlDialect = EntityManagerFactory::getDialect();
+            $executionCostsPath = JsonPath::fromKeys(DBAIConversationMessage::TOOL_CALL_EXECUTION_COSTS_JSON_KEY);
+            $storedExecutionCostsForms = EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+                'SELECT ' . $sqlDialect->jsonText('`m`.`toolCall`', $executionCostsPath)
+                . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
+                . ' INNER JOIN `' . DBAIConversationModel::getTableName() . '` `c` ON `c`.`id` = `m`.`aiConversationId`'
+                . ' WHERE (`c`.`id` = :rootConversationId OR `c`.`rootConversationId` = :rootConversationId)'
+                . ' AND ' . $sqlDialect->jsonType('`m`.`toolCall`', $executionCostsPath) . ' = \'object\'',
+                ['rootConversationId' => $rootConversationId]
+            );
+        } catch (Throwable) {
+            return $toolCallBookedCosts;
+        }
+        foreach ($storedExecutionCostsForms as $storedExecutionCostsForm) {
+            $decodedStoredForm = is_string($storedExecutionCostsForm) ? json_decode($storedExecutionCostsForm) : null;
+            $executionCosts = is_object($decodedStoredForm) ? AIUsageBookedCostsStoredForm::buildBookedCostsFromStoredForm($decodedStoredForm) : null;
+            if ($executionCosts !== null) {
+                $toolCallBookedCosts->addBookedCostsOf($executionCosts);
+            }
+        }
+        return $toolCallBookedCosts;
     }
 
     /** Adds the tree's overhead total (`overheadCostsInUSD`) as "other"; a failing read adds nothing. */

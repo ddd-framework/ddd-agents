@@ -47,6 +47,14 @@ class AgentOptimisationGoalsServiceDouble extends AgentOptimisationGoalsService
         $this->persistedGoals[] = [(int)$conversation->id, $conversation->runSettings->optimisationGoals];
     }
 
+    /** Whether an advisor model is configured here */
+    public bool $advisorConfigured = false;
+
+    protected function isAdvisorConfigured(): bool
+    {
+        return $this->advisorConfigured;
+    }
+
     protected function findPicturePriceInUSD(string $quality): ?float
     {
         return $this->picturePricesByQuality[$quality] ?? null;
