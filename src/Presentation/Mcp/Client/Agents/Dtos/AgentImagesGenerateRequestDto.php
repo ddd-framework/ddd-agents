@@ -42,6 +42,13 @@ class AgentImagesGenerateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $outputFormat = null;
 
+    /**
+     * @var string|null What the picture shows, in a few plain words without style or technique ("a lion cub sleeping
+     *     on a rock"): kept as the file's description, which the drive's search reads. Default: the fileName
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $subject = null;
+
     /** @var string|null A few words for the file name (default: the start of the prompt) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $fileName = null;

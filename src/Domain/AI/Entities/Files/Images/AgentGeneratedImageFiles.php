@@ -50,6 +50,13 @@ class AgentGeneratedImageFiles extends ValueObject
     /** @var string|null The mask's reference */
     public ?string $maskReference = null;
 
+    /**
+     * @var string|null What the pictures show, in the caller's few words without style (a set item's own text, a
+     *     `subject` argument): the files' description, which the drive's search reads; null: the file name hint, else
+     *     "AI image"
+     */
+    public ?string $subject = null;
+
     /** @var string The folder the files went to */
     public string $folderName = '';
 

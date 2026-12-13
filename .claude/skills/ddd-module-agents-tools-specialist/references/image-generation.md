@@ -208,8 +208,13 @@ setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`
    operator's account id hashed with the platform's secret salt (`Encrypt::hashWithSalt()`); none without the salt.
 4. Each image becomes an `AgentFileToStore` in the folder `AgentImageGenerationSettings::$folderName`: name
    `<date> <hint or prompt start> <operation word> <n>.<ext>` (`buildFileName()`), tags `ai-image` plus
-   `ai-generated` / `ai-edited` (`TAG_AI_IMAGE`, `TAG_AI_GENERATED`, `TAG_AI_EDITED`), a description naming operation,
-   model, size, prompt, sources and conversation, the AI mark: Core's IPTC digital source type XMP only when the bytes
+   `ai-generated` / `ai-edited` (`TAG_AI_IMAGE`, `TAG_AI_GENERATED`, `TAG_AI_EDITED`), a description holding only what
+   the picture shows (`AgentImageGenerationService::buildDescription()`: the subject — `generateImages`' `subject`
+   argument, a set item's own `prompt`, kept in `AgentGeneratedImageFiles::$subject` — else the file name hint, else
+   `AgentImageGenerationService::DESCRIPTION_WITHOUT_SUBJECT`; at most `AgentImageGenerationService::SUBJECT_MAX_CHARACTERS`: the drive's search reads the description, and a
+   prompt's style words made every picture match "hand-drawn"), the provenance (operation, model, size, the whole
+   prompt, sources, conversation; `AgentImageGenerationService::buildProvenance()`, at most `AgentImageGenerationService::PROVENANCE_MAX_CHARACTERS`) as the version comment,
+   which the drive keeps and does not index, the AI mark: Core's IPTC digital source type XMP only when the bytes
    carry neither C2PA nor XMP (OpenAI's PNGs carry C2PA, kept intact), `isContentUntrusted` false (the platform's own
    model call made it). The sink answers per file; the tool's result lists `drive/<id>` per file
    (`AgentGeneratedImageFiles`, its `storedFiles` an `AgentStoredFiles` of `AgentStoredFile`) and shows the released
@@ -217,7 +222,9 @@ setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`
 5. The results' folder by reference: once a file is written, `AgentImageGenerationService::findFolderReference()`
    reads the folder `folderName` of the own drive (`AgentDriveStoresService`) and keeps its `drive/<id>` in
    `AgentGeneratedImageFiles::$folderReference` (null when not found or the read fails, logged; the call never fails
-   for it). The result line names it (`AgentImageGenerationMCPPackage::buildFolderLine()`: `Saved as new files in AI
+   for it). A found reference is kept `AgentImageGenerationService::FOLDER_REFERENCE_MEMO_SECONDS` in the process per agent space, workspace and
+   folder (`AgentImageGenerationService::buildFolderReferenceKey()`; the items of a set skip the six drive calls of the lookup), forgotten on a
+   scope switch and per job (`AgentImageGenerationService::forgetFolderReferences()`). The result line names it (`AgentImageGenerationMCPPackage::buildFolderLine()`: `Saved as new files in AI
    images/ (folder drive/640) of the drive …`) and the platform note `AgentImageGenerationMCPPackage::FOLDER_NOTE` says: "where are the pictures" /
    "which folder" → one short line and `showFiles` on that reference (the folder card), no search. The skills
    `Agent.ImageGeneration` and `Agent.Files` carry the same rule.

@@ -45,7 +45,8 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
   few icons, three logo ideas) are one call each in ONE response — they run together and the owner sees them in ONE
   gallery once all ended. A longer list of pictures that share a look (a set of flashcards, one picture per slide) is
   ONE `generateImageSet` call: the shared look ONCE in `sharedDescription`, then one short item per picture
-  (`{"label": "lion", "prompt": "a lion cub sitting"}`, 2–36 items); they run side by side, a failed one is tried once
+  (`{"label": "lion", "prompt": "a lion cub sitting"}`, 2–36 items; the item's `prompt` says only what THAT picture
+  shows — it becomes the file's description, which the drive's search reads); they run side by side, a failed one is tried once
   more, and once the last one ended the owner sees all of them in ONE gallery and the set's end arrives once, with a
   contact sheet of its pictures. Plan the document and every picture's description in ONE first step; give the set a
   NEW `folder` of your own drive (`work/<task>/img`): each picture lands there as exactly `<label>.png` (a name the folder

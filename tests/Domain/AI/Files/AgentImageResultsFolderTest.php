@@ -18,6 +18,7 @@ use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
 use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use RuntimeException;
+use stdClass;
 
 /**
  * An owner asking "in which folder are the pictures?" got a text line only: the image tools' result now names the
@@ -26,6 +27,9 @@ use RuntimeException;
  */
 class AgentImageResultsFolderTest extends UnitTestCase
 {
+    /** @var stdClass The reads of the drive store the last built service made (`count`) */
+    protected stdClass $folderReadCounter;
+
     public function testTheFolderLineNamesTheFolderReferenceWhenTheDriveNamedIt(): void
     {
         $agentGeneratedImageFiles = new AgentGeneratedImageFiles();
@@ -46,6 +50,31 @@ class AgentImageResultsFolderTest extends UnitTestCase
         $agentDriveFolder->isFolder = true;
 
         self::assertSame('drive/640', $this->buildService($agentDriveFolder)->findFolderReference('AI images', new AgentToolCallProvenance()));
+    }
+
+    public function testTheItemsOfASetReadTheFolderReferenceOnce(): void
+    {
+        $agentDriveFolder = new AgentDriveFile();
+        $agentDriveFolder->reference = 'drive/640';
+        $agentDriveFolder->isFolder = true;
+        $agentImageGenerationService = $this->buildService($agentDriveFolder);
+        $readCounter = $this->folderReadCounter;
+        $callProvenance = new AgentToolCallProvenance();
+        $callProvenance->agentSpaceId = 5;
+
+        self::assertSame('drive/640', $agentImageGenerationService->findFolderReference('AI images', $callProvenance));
+        self::assertSame('drive/640', $agentImageGenerationService->findFolderReference('AI images', $callProvenance));
+        self::assertSame(1, $readCounter->count, 'the second item of the set takes the kept reference');
+
+        $otherSpaceProvenance = new AgentToolCallProvenance();
+        $otherSpaceProvenance->agentSpaceId = 6;
+        $agentImageGenerationService->findFolderReference('AI images', $otherSpaceProvenance);
+        $agentImageGenerationService->findFolderReference('Other', $callProvenance);
+        self::assertSame(3, $readCounter->count, 'another agent space or folder reads its own');
+
+        $agentImageGenerationService->reset();
+        $agentImageGenerationService->findFolderReference('AI images', $callProvenance);
+        self::assertSame(4, $readCounter->count, 'a new job reads again');
     }
 
     public function testAFileInsteadOfAFolderOrNothingFoundGivesNoReference(): void
@@ -93,6 +122,9 @@ class AgentImageResultsFolderTest extends UnitTestCase
 
     protected function buildService(?AgentDriveFile $foundDriveFile, ?RuntimeException $driveFailure = null): AgentImageGenerationService
     {
+        $readCounter = new stdClass();
+        $readCounter->count = 0;
+        $this->folderReadCounter = $readCounter;
         $agentDriveStore = $this->createMock(AgentDriveStore::class);
         $agentDriveFiles = new AgentDriveFiles();
         if ($foundDriveFile !== null) {
@@ -101,7 +133,10 @@ class AgentImageResultsFolderTest extends UnitTestCase
         if ($driveFailure !== null) {
             $agentDriveStore->method('findDriveFiles')->willThrowException($driveFailure);
         } else {
-            $agentDriveStore->method('findDriveFiles')->willReturn($agentDriveFiles);
+            $agentDriveStore->method('findDriveFiles')->willReturnCallback(static function () use ($agentDriveFiles, $readCounter): AgentDriveFiles {
+                $readCounter->count++;
+                return $agentDriveFiles;
+            });
         }
         $agentDriveStoresService = new class ($agentDriveStore) extends AgentDriveStoresService {
             public function __construct(protected AgentDriveStore $fixedAgentDriveStore)

@@ -215,7 +215,8 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             null,
             $requestDto->fileName,
             $requestDto->folder,
-            $callProvenance
+            $callProvenance,
+            $requestDto->subject
         );
         return $this->addTurnPictureTotalsLine($this->addQualityLoweredLine(
             $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance),
@@ -513,6 +514,8 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
                 'model' => $requestDto->model,
                 'fileName' => $fileNameOfItem,
                 'folder' => $folder,
+                // the item's own text is what its picture shows; the shared description is style (kept in the provenance)
+                'subject' => $itemPrompt,
             ], static fn(mixed $argumentValue): bool => $argumentValue !== null);
             $delegationTasks[] = ['toolName' => 'generateImages', 'toolArguments' => $toolArguments, 'label' => $itemLabel];
         }
