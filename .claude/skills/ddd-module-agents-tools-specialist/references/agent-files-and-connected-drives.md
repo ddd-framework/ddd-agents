@@ -116,6 +116,16 @@ file facts (`isContentUntrusted`) and the store, so relabelling a listed file ch
 read. A store sets an own state only for a file of the calling conversation's own tree; a file of another conversation
 keeps `written by a third party`.
 
+### How a content search found a file (`matchedBy`, `matchedPassage`, `matchedPage`)
+
+A store whose search reads the files' text (the drive service's content index: words and meaning) sets on each hit
+`AgentDriveFile::$matchedBy` (`AgentDriveFile::MATCHED_BY_MEANING`, `AgentDriveFile::MATCHED_BY_WORDS`,
+`AgentDriveFile::MATCHED_BY_NAME`), the passage around the hit (`AgentDriveFile::$matchedPassage`) and its page (`AgentDriveFile::$matchedPage`, PDF).
+`AgentDriveFile::buildMatchLine()` appends it to the hit's line, compact: `matched by meaning, p. 3: "…"` /
+`words found: "…"`, one line, at most `AgentDriveFile::MAX_MATCHED_PASSAGE_LINE_CHARACTERS`, double quotes turned
+single and text-direction characters escaped (`UnsafeNameCharacters`). The passage is foreign text read as data; a
+name hit or a hit without passage keeps its plain line. A store without a content index leaves the fields null.
+
 `showFiles` of a file still `pending scan` (a PDF the agent built a moment ago) gets the platform note
 `AgentFilesMCPPackage::SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE`: the card fills in by itself, it is the platform's
 business, the owner hears nothing of the scan (the drive store may wait for the scan itself). A file whose newest
@@ -825,7 +835,7 @@ Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\
 
 | Class | What |
 |---|---|
-| `AgentDriveFindRequest` | what `findFiles` asks one mount: name words (an external drive also searches content), a folder below which to look (`$pathInMount`), kinds, a change date, a page; one request object for every store's finder. `$pathInMount` is a path in the mount, OR the reference `in` named (`in: drive/<id>`: `findFiles` passes `AgentDrivePath::$reference` and gives a bare `drive/<id>` to the own drive's mount, else the first): a finder that supports `in` resolves a reference to its folder itself, and names one it does not know in `AgentDriveFindResult::$unappliedFilters` |
+| `AgentDriveFindRequest` | what `findFiles` asks one mount: name words (an external drive and a drive with a content index also search content), a folder below which to look (`$pathInMount`), kinds, a change date, a page; one request object for every store's finder. `$pathInMount` is a path in the mount, OR the reference `in` named (`in: drive/<id>`: `findFiles` passes `AgentDrivePath::$reference` and gives a bare `drive/<id>` to the own drive's mount, else the first): a finder that supports `in` resolves a reference to its folder itself, and names one it does not know in `AgentDriveFindResult::$unappliedFilters` |
 | `AgentDriveFindResult` | one mount's answer: hits (paths and references of the call's workspace), the place's identity (drive, connection, account), the store's continuation, the filters it could not apply (named, never dropped) |
 | `AgentDriveSkippedConnectionDrives` | the connected drives a `findFiles` over every place leaves out because the connection gate refuses them in the call (`AgentDriveSkippedConnectionDrive`: connection id and name, the reason as a fact, the gate's refusal); `buildResultLines()` for the result, `buildGuidanceLines()` for the platform note |
 | `AgentDriveMounts` | the mounts of a call (own drive first) and `$omissionNotes`, the places a store does not mount for it (`addOmissionNote()`); `buildStateLines()` is the mount list of `listFiles`, `buildOmissionNoteLines()` the notes for the platform note |

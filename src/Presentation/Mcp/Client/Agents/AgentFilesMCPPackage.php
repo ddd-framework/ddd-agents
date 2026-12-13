@@ -345,7 +345,9 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
 
     /**
      * Finds files and folders in every drive of the conversation at once: the own drive, the mounted spaces and the
-     * connected external drives (Google Drive: name and content). Each hit is a workspace path and a reference, under
+     * connected external drives (Google Drive: name and content). Words also search the files' text where the drive
+     * has a content index, by the words and by their meaning (`Kündigungsfrist` finds a contract that says "notice
+     * period"); such a hit shows the passage and its page. Each hit is a workspace path and a reference, under
      * the line that names its place (drive, connection, account). Filters work without words: `in` (a mount or a
      * folder of one; `drivespaces` alone = every place; the own drive also as `drivespaces/<its title>`), `kinds`,
      * `changedSince`; kinds without words list every such file there (`{"kinds": ["FILE"]}` = all files). `*.json`
@@ -363,7 +365,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive stores and the connected drives; the owner\'s button for a connected drive the gate skips is written only by a call on its own, a parallel call names the drive and says to ask again')]
-    #[MCPToolSummary('Finds files in every drive at once (own drive, mounted spaces, connected Google Drives: name and content); `*.json` searches by extension; filters in, kinds (alone: lists all such files), changedSince.')]
+    #[MCPToolSummary('Finds files in every drive at once (own drive, mounted spaces, connected Google Drives) by name and content (words and meaning, with the passage); `*.json` searches by extension; filters in, kinds (alone: lists all such files), changedSince.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,

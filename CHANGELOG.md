@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **feat: findFiles shows how a content search found a file.** A hit carries `AgentDriveFile::$matchedBy`,
+  `$matchedPassage` and `$matchedPage` (set by a store with a content index, ddd-clouddrive with the drive service's
+  content search); its line ends `matched by meaning, p. 3: "…"` / `words found: "…"`
+  (`AgentDriveFile::buildMatchLine()`, shortened, quoted as data). The tool's description says words also search the
+  text by meaning. Nothing for hosts to do.
 - **refactor: document text is read by Core where Core has it.** `AgentDocumentTextExtractionService` hands every
   document but a mail to Core's `DocumentTextExtractionService` (mgamadeus/ddd 4.5 on) with the limits of
   `AI.documents`; same result, same cache key, public and protected signatures unchanged. With an older Core, or a host

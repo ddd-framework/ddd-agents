@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Drives;
 
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 
 /**
  * One file or folder of a drive as the agent and a file card see it: facts only, never content and never a content URL.
@@ -59,6 +60,18 @@ class AgentDriveFile extends ValueObject
     public const string STATE_ABOVE_SCAN_LIMIT = 'above the scan limit';
 
     /** @var string The text the model reads for {@see STATE_ABOVE_SCAN_LIMIT} when the store wrote no {@see $stateNote} */
+    /** @var string {@see $matchedBy}: the meaning of the file's text matched the words (a content search) */
+    public const string MATCHED_BY_MEANING = 'MEANING';
+
+    /** @var string {@see $matchedBy}: the words were found in the file's text */
+    public const string MATCHED_BY_WORDS = 'WORDS';
+
+    /** @var string {@see $matchedBy}: the name matched (no passage) */
+    public const string MATCHED_BY_NAME = 'NAME';
+
+    /** @var int The characters of {@see $matchedPassage} the model line shows at most */
+    public const int MAX_MATCHED_PASSAGE_LINE_CHARACTERS = 240;
+
     public const string ABOVE_SCAN_LIMIT_STATE_TEXT = 'above the scan limit: this version stays locked, the owner does not see it; make the file smaller and save again';
 
     /** @var string The store that holds it */
@@ -113,6 +126,18 @@ class AgentDriveFile extends ValueObject
      *      a link; null otherwise. Never a content URL and never another origin: {@see isSafeOpenLink()}
      */
     public ?string $openLink = null;
+
+    /**
+     * @var string|null A content search's passage of the file's text around the hit (the store's content index);
+     *      foreign text: the model line quotes it as data, shortened. Null for a name hit and a store without one
+     */
+    public ?string $matchedPassage = null;
+
+    /** @var int|null The 1-based page of {@see $matchedPassage} in a document with pages (PDF); null otherwise */
+    public ?int $matchedPage = null;
+
+    /** @var string|null How a content search found the file: {@see MATCHED_BY_MEANING}, {@see MATCHED_BY_WORDS} or {@see MATCHED_BY_NAME}; null: not told */
+    public ?string $matchedBy = null;
 
     /**
      * Sets the open link when it is a path of the host (`/…`, not `//…`) or an absolute http(s) URL; anything else
@@ -170,7 +195,29 @@ class AgentDriveFile extends ValueObject
         }
         $lineParts[] = $this->reference;
         $line = implode(' · ', $lineParts);
-        return $this->description !== null && $this->description !== '' ? $line . ' — ' . $this->description : $line;
+        $line = $this->description !== null && $this->description !== '' ? $line . ' — ' . $this->description : $line;
+        $matchLine = $this->buildMatchLine();
+        return $matchLine !== null ? $line . ' · ' . $matchLine : $line;
+    }
+
+    /**
+     * How a content search found the file, compact: `matched by meaning, p. 3: "…"` / `words found, p. 3: "…"`; the
+     * passage on one line, its control, text-direction and invisible characters escaped, at most
+     * {@see MAX_MATCHED_PASSAGE_LINE_CHARACTERS}. Null for a name hit or without passage.
+     */
+    public function buildMatchLine(): ?string
+    {
+        $passage = trim((string)preg_replace('/\s+/u', ' ', (string)$this->matchedPassage));
+        if ($passage === '' || $this->matchedBy === self::MATCHED_BY_NAME) {
+            return null;
+        }
+        if (mb_strlen($passage) > static::MAX_MATCHED_PASSAGE_LINE_CHARACTERS) {
+            $passage = rtrim(mb_substr($passage, 0, static::MAX_MATCHED_PASSAGE_LINE_CHARACTERS - 1)) . '…';
+        }
+        $passage = UnsafeNameCharacters::escapeUnsafeNameCharacters(str_replace('"', "'", $passage));
+        $matchText = $this->matchedBy === self::MATCHED_BY_MEANING ? 'matched by meaning' : 'words found';
+        $pageText = $this->matchedPage !== null && $this->matchedPage > 0 ? ', p. ' . $this->matchedPage : '';
+        return sprintf('%s%s: "%s"', $matchText, $pageText, $passage);
     }
 
     /** Whether the newest version is above the drive's scan limit ({@see STATE_ABOVE_SCAN_LIMIT}): locked, the owner does not see it */
