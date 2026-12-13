@@ -115,6 +115,14 @@ class AgentRun
     public ?AgentWireConfiguration $agentWireConfiguration = null;
 
     /**
+     * The model this run's calls use instead of the conversation's own (a per-turn pick, `app:agent:chat --model`, the
+     * eval suite's `--models`); null = the conversation's model, else the agent default. Set at the loop start; the
+     * skill offer and the tier facts judge the model the run actually runs on by it
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService::findModelNameOfConversation()}).
+     */
+    public ?string $modelNameOverride = null;
+
+    /**
      * The offered tools the current step holds back while it keeps them on the wire (append-only
      * loading never narrows the cached `tools`); the dispatch refuses their calls. Set before every model call of the
      * loop; null = the step holds nothing back on the wire (the system-prompt swap narrows the array itself).

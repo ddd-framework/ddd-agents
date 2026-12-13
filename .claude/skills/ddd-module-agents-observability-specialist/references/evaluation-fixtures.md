@@ -513,6 +513,11 @@ Every case row of a measured run carries `runCosts` (`agentCostUsd`, `decisionMo
 own; a summary carries their sum as `metrics.runCosts` and, when the cost limit was reached,
 `metrics.notRunForBudget`. A case the limit left not run is a row with `notApplicableReason` `budgetReached`.
 
+`calledTools` lists the names of the case's tool-call rows, not what they made. Each item of a picture set
+(`generateImageSet`) appears as a `delegate` row (its arguments carry `itemOf: generateImageSet`) plus the item's own
+`generateImages` call: a set of 12 pictures adds 12 of each, so never count `generateImages` entries as single
+pictures; the set's figures are in its run-end summary (made and failed counts).
+
 The retention sweep deletes entries whose name starts with a date older than 28 days
 (`RUN_ENTRY_NAME_PATTERN`); it never touches a name it does not recognise or follows a symbolic link. An application
 adds its own dated folders through `getRetainedFolderNamePatterns()`.

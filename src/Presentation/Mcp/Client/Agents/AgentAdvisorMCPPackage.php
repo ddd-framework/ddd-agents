@@ -81,7 +81,7 @@ class AgentAdvisorMCPPackage extends MCPPackage
             }
         }
         $conversation = $callProvenance->conversation;
-        $agentAdvisorConsultationsService->refuseConsultationOutsideLimits($conversation, $requestDto->brief, count($fileArguments));
+        $agentAdvisorConsultationsService->refuseConsultationOutsideLimitsOfCallingModel($conversation, $requestDto->brief, count($fileArguments), $this->findCallingModelNameOfCall($callProvenance));
         $pictures = [];
         $notShownLines = [];
         foreach ($fileArguments as $fileArgument) {
@@ -106,6 +106,16 @@ class AgentAdvisorMCPPackage extends MCPPackage
             $mcpToolResponse->setPlatformNoteForModel('The advisor did not see: ' . implode('; ', $notShownLines));
         }
         return $mcpToolResponse;
+    }
+
+    /**
+     * The model of the step that called `consultAdvisor` (the model stamped on the row that carries the call); null when
+     * the call has no such row (a direct call): the conversation's model then decides.
+     */
+    protected function findCallingModelNameOfCall(AgentToolCallProvenance $callProvenance): ?string
+    {
+        $callingModelName = $callProvenance->toolCallOriginMessage?->aiModelName ?? null;
+        return is_string($callingModelName) && $callingModelName !== '' ? $callingModelName : null;
     }
 
     /**

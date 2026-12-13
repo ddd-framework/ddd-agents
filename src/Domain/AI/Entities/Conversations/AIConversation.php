@@ -1398,7 +1398,7 @@ class AIConversation extends Entity
             }
         }
         $aISkillOfferRestrictions->modelHasVision = $this->findEffectiveModelHasVision();
-        $aISkillOfferRestrictions->modelWithheldSkillNames = $this->findSkillNamesWithheldFromModel();
+        $aISkillOfferRestrictions->modelWithheldSkillNames = $this->findSkillNamesWithheldFromModelOfRun($agentRun);
         return $aISkillOfferRestrictions;
     }
 
@@ -1410,10 +1410,23 @@ class AIConversation extends Entity
      */
     protected function findSkillNamesWithheldFromModel(): array
     {
+        return $this->findSkillNamesWithheldFromModelOfRun(null);
+    }
+
+    /**
+     * {@see findSkillNamesWithheldFromModel()} for the model `$agentRun` runs on: its model override
+     * ({@see AgentRun::$modelNameOverride}: a per-turn pick, a console or eval run on a named model), else the
+     * conversation's model, else the agent default. A failed read withholds nothing.
+     *
+     * @return string[]
+     */
+    protected function findSkillNamesWithheldFromModelOfRun(?AgentRun $agentRun): array
+    {
         try {
             /** @var AgentAdvisorConsultationsService $agentAdvisorConsultationsService */
             $agentAdvisorConsultationsService = DDDService::instance()->getService(AgentAdvisorConsultationsService::class);
-            if ($agentAdvisorConsultationsService->findAdvisorModelName() !== null && !$agentAdvisorConsultationsService->isAdvisorOfferedToConversation($this)) {
+            if ($agentAdvisorConsultationsService->findAdvisorModelName() !== null
+                && !$agentAdvisorConsultationsService->isAdvisorOfferedToConversationOnModel($this, $agentRun?->modelNameOverride)) {
                 return [AISkill::AGENT_ADVISOR];
             }
         } catch (Throwable) {
@@ -1500,7 +1513,7 @@ class AIConversation extends Entity
         // the meta tool groups the host's or the purpose's options switch off (default: all offered)
         $agentOfferedToolsInputs->offersDelegationTools = $agentModelInputOptions->offersDelegationTools;
         if ($allowThreads && $agentModelInputOptions->offersDelegationTools && !$this->isDelegation()) {
-            $this->putDelegationModelTiersIntoOfferedToolsInputs($agentOfferedToolsInputs);
+            $this->putDelegationModelTiersOfRunIntoOfferedToolsInputs($agentOfferedToolsInputs, $agentRun);
         }
         $agentOfferedToolsInputs->offersTaskPlanTools = $agentModelInputOptions->offersTaskPlanTools;
         $agentOfferedToolsInputs->offersAskOwner = $agentModelInputOptions->offersAskOwner;
@@ -3535,6 +3548,15 @@ class AIConversation extends Entity
      */
     protected function putDelegationModelTiersIntoOfferedToolsInputs(AgentOfferedToolsInputs $agentOfferedToolsInputs): void
     {
+        $this->putDelegationModelTiersOfRunIntoOfferedToolsInputs($agentOfferedToolsInputs, null);
+    }
+
+    /**
+     * {@see putDelegationModelTiersIntoOfferedToolsInputs()} with the facts about the model `$agentRun` runs on (its
+     * {@see AgentRun::$modelNameOverride}, else the conversation's model, else the agent default).
+     */
+    protected function putDelegationModelTiersOfRunIntoOfferedToolsInputs(AgentOfferedToolsInputs $agentOfferedToolsInputs, ?AgentRun $agentRun): void
+    {
         try {
             /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
             $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
@@ -3544,7 +3566,7 @@ class AIConversation extends Entity
             }
             $agentOfferedToolsInputs->delegationModelTierNames = $agentDelegationModelTierSettings->getMappedTierNames();
             $agentOfferedToolsInputs->delegationModelTierFacts = $agentDelegationModelTiersService->buildModelTierFactsText(
-                $agentDelegationModelTiersService->findModelNameOfConversation($this, null)
+                $agentDelegationModelTiersService->findModelNameOfConversation($this, $agentRun?->modelNameOverride)
             );
         } catch (Throwable) {
             $agentOfferedToolsInputs->delegationModelTierNames = [];

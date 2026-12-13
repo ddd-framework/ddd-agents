@@ -238,8 +238,16 @@ its own root model; the advisor is how it reaches a stronger one.
   path.
 - **Who is offered it.** Only a model below the advisor: never the advisor's own model, never a tier at or above the
   advisor's (`AgentAdvisorConsultationsService::isAdvisorOfferedToModel()`, `AgentAdvisorConsultationsService::isAdvisorOfferedToConversation()`). The
+  model judged is the one the turn runs on: the run's override (`AgentRun::$modelNameOverride`: a per-turn pick,
+  `app:agent:chat --model`, the eval suite's `--models`), else the conversation's model, else the agent default
+  (`AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()`). The
   offer leaves Agent.Advisor out for such a model (`AISkillOfferRestrictions::$modelWithheldSkillNames`, offer step
-  `modelWithheld`), `FINAL_CHECK_FACT` follows the same rule, and a direct call is refused ("Nothing was asked").
+  `modelWithheld`) and `FINAL_CHECK_FACT` follows the same rule; the tier facts are those of the run's model too.
+- **The call checks the caller.** `consultAdvisor` called by the advisor's model or a stronger one (the model stamped
+  on the row that carries the call) is refused before anything else with
+  `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL` ("you are the strongest model here … decide yourself";
+  `AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()`): nothing is called and it does not
+  count against the turn's cap, so a stale offer costs no call.
 - **The model.** `AI.advisor.modelName`, else the STRONG tier of `AI.delegation.modelTiers`
   (`AgentAdvisorConsultationsService::findAdvisorModelName()`); neither: the package is not offered
   (`AgentAdvisorMCPPackage::isAvailable()`) and a direct call is refused.

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **fix: the advisor is judged by the model the turn runs on.** A run on a named model (a per-turn pick,
+  `app:agent:chat --model`, the eval suite's `--models`) was judged by the conversation's stored model or the agent
+  default, so the advisor's own model (or a stronger one) was offered Agent.Advisor and consulted itself, at about
+  double the cost and time. The run carries its model (`AgentRun::$modelNameOverride`); the offer
+  (`AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()`) and the tier facts in `delegate`'s
+  description read it.
+- **fix: `consultAdvisor` refuses the strongest model.** A call made by the advisor's model or a stronger one (the
+  model stamped on the calling row) is refused first with `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL`
+  (`AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()`): nothing is called and it does
+  not count against the turn's cap.
+- **docs: `calledTools` of an eval row.** An item of a picture set appears as `delegate` (`itemOf: generateImageSet`)
+  plus `generateImages`; they are not single pictures.
+
 ## 2.15.0
 
 - **feat: a start answers the whole goals state.** Beside `optimisationGoals` the start's answer carries

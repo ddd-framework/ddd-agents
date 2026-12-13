@@ -2070,6 +2070,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         $turnOverheadBookedCosts = $aIUsageEnvelopesService->startRecordingBookedCosts();
         // a turn boundary — the previous turn may have ended without its own pass (a lost claim)
         $this->resolvePendingComposedViewBindingsAtTurnBoundary($conversation);
+        // the model this run's calls use when it is not the conversation's own: the offer and the tier facts read it
+        $agentRun->modelNameOverride = $modelNameOverride !== null && $modelNameOverride !== '' ? $modelNameOverride : null;
         try {
             return $this->runConversationLoopSteps($agentRun, $conversation, $allowThreads, $transientMessageIds, $modelNameOverride, $consoleStream, $emitRealtimeSignal, $asyncDelegations, $runToken);
         } finally {

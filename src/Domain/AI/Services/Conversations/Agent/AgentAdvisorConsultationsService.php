@@ -49,6 +49,9 @@ class AgentAdvisorConsultationsService extends Service
     /** The words in the head line of an ANSWERED consultation (`consultAdvisor`'s result): only those count per turn. */
     public const string ANSWERED_CONSULTATION_MARK = 'answers — weigh it, you decide:';
 
+    /** The refusal of a call by the advisor's model or a stronger one: nothing is called, nothing counts. */
+    public const string STRONGEST_MODEL_REFUSAL = 'You are the strongest model here: you run on the advisor\'s model or a stronger one, so the advisor would add nothing. Decide yourself (for a final check, viewImages on the rendered pages) and go on. Nothing was asked.';
+
     /** The advisor's model: `AI.advisor.modelName`, else the model of the STRONG delegation tier; null = none configured. */
     public function findAdvisorModelName(): ?string
     {
@@ -114,8 +117,20 @@ class AgentAdvisorConsultationsService extends Service
     /** {@see isAdvisorOfferedToModel()} for the model the conversation runs on; false on a failed read. */
     public function isAdvisorOfferedToConversation(AIConversation $conversation): bool
     {
+        return $this->isAdvisorOfferedToConversationOnModel($conversation, null);
+    }
+
+    /**
+     * {@see isAdvisorOfferedToModel()} for the model a turn of the conversation runs on: `$turnModelName` (the run's
+     * model override, or the model that made the call), else the conversation's model, else the agent default. A run
+     * on a named model is judged by that model, never by the stored one. False on a failed read.
+     */
+    public function isAdvisorOfferedToConversationOnModel(AIConversation $conversation, ?string $turnModelName): bool
+    {
         try {
-            return $this->isAdvisorOfferedToModel($this->findModelNameOfConversation($conversation));
+            return $this->isAdvisorOfferedToModel(
+                $turnModelName !== null && $turnModelName !== '' ? $turnModelName : $this->findModelNameOfConversation($conversation)
+            );
         } catch (Throwable) {
             return false;
         }
@@ -148,13 +163,34 @@ class AgentAdvisorConsultationsService extends Service
     }
 
     /**
-     * Refuses a consultation the limits forbid: an empty or too long brief, too many pictures, the turn's consultations
-     * used up, no advisor model. Nothing is called.
+     * Refuses a consultation the limits forbid: no advisor model, a conversation on the advisor's model or a stronger
+     * one, an empty or too long brief, too many pictures, the turn's consultations used up. Nothing is called.
      *
      * @throws BadRequestException
      */
     public function refuseConsultationOutsideLimits(?AIConversation $conversation, string $brief, int $pictureCount): void
     {
+        $this->refuseConsultationOutsideLimitsOfCallingModel($conversation, $brief, $pictureCount, null);
+    }
+
+    /**
+     * {@see refuseConsultationOutsideLimits()} for a call made by `$callingModelName` (the model of the step that called
+     * `consultAdvisor`; null = the conversation's model): a calling model that is the advisor's model or of a tier at
+     * or above it is refused first ({@see isAdvisorOfferedToModel()}), whatever the offer said. A refusal calls nothing
+     * and does not count against the turn's consultations.
+     *
+     * @throws BadRequestException
+     */
+    public function refuseConsultationOutsideLimitsOfCallingModel(?AIConversation $conversation, string $brief, int $pictureCount, ?string $callingModelName): void
+    {
+        if ($this->findAdvisorModelName() === null) {
+            throw new BadRequestException('No advisor model is configured here. Decide yourself and go on. Nothing was asked.');
+        }
+        $callsOnNamedModel = $callingModelName !== null && $callingModelName !== '';
+        if (($callsOnNamedModel && !$this->isAdvisorOfferedToModel($callingModelName))
+            || (!$callsOnNamedModel && $conversation !== null && !$this->isAdvisorOfferedToConversation($conversation))) {
+            throw new BadRequestException(self::STRONGEST_MODEL_REFUSAL);
+        }
         if (trim($brief) === '') {
             throw new BadRequestException('consultAdvisor needs `brief`: the situation, what you ask and what you already know. The advisor sees nothing else. Nothing was asked.');
         }
@@ -167,12 +203,6 @@ class AgentAdvisorConsultationsService extends Service
         $consultationsOfTurn = $this->countConsultationsOfCurrentTurn($conversation);
         if ($consultationsOfTurn >= $this->findMaxConsultationsPerTurn()) {
             throw new BadRequestException(sprintf('The advisor was asked %d times in this turn, the most allowed. Decide yourself and go on. Nothing was asked.', $consultationsOfTurn));
-        }
-        if ($this->findAdvisorModelName() === null) {
-            throw new BadRequestException('No advisor model is configured here. Decide yourself and go on. Nothing was asked.');
-        }
-        if ($conversation !== null && !$this->isAdvisorOfferedToConversation($conversation)) {
-            throw new BadRequestException('You run on the advisor\'s model or a stronger one: the advisor would add nothing. Check it yourself (viewImages on the rendered pages) and go on. Nothing was asked.');
         }
     }
 

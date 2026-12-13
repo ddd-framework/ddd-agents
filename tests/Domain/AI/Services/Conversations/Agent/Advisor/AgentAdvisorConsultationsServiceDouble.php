@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\Advisor;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Advisor\AgentAdvisorConsultation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTierSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
+use LogicException;
 
 /** The advisor's service on a fixed model name and the default limits, without container. */
 class AgentAdvisorConsultationsServiceDouble extends AgentAdvisorConsultationsService
@@ -34,5 +36,14 @@ class AgentAdvisorConsultationsServiceDouble extends AgentAdvisorConsultationsSe
     protected function findModelNameOfConversation(AIConversation $conversation): ?string
     {
         return $this->conversationModelName;
+    }
+
+    /** The calls that reached the advisor's model */
+    public int $consultAdvisorCalls = 0;
+
+    public function consultAdvisor(?AIConversation $conversation, string $brief, array $pictures): AgentAdvisorConsultation
+    {
+        $this->consultAdvisorCalls++;
+        throw new LogicException('the advisor must not be called here');
     }
 }
