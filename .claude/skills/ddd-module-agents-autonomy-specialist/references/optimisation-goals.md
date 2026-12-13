@@ -57,8 +57,15 @@ it beside its model picker and styles it; a visible default control waits for a 
   row `findAgentComposerRowElement()` finds (the closest `AGENTS_COMPOSER_ROW_ATTRIBUTE` ancestor, else the parent).
 - A start under goals: the client request's `optimisationGoals`; `AgentChat` reads them through
   `startOptimisationGoalsSource` (its `readOptimisationGoalsForStart()`) when the
-  first send starts the conversation; `useStartOptimisationGoals` holds that choice for one start (reset when the shown
-  conversation changes) and hands the source over. The HTTP client maps the start's answer to
+  first send starts the conversation; `useStartOptimisationGoals` holds that choice for one start and hands the source
+  over. The start that reads the choice takes it but keeps it shown in `chosenGoals` until the start's conversation id
+  arrives; a failed start gives it back (`AgentChatStartOptimisationGoalsSource.reportStartFailed`, called by the chat).
+  Every change of the shown conversation id resets it; a "new conversation" from an empty chat (null → null) does not,
+  the host calls `resetGoals()` there.
+- After the start `useConversationOptimisationGoals` shows the start's goals at once: inside the chat store's provider
+  from `AgentsChatState.startedOptimisationGoals` (`AgentsChatStartedOptimisationGoals`, keyed by the conversation id),
+  outside it from the option `initialGoals`, which the host fills from `onNewConversation(conversationId, started)`
+  (`started.optimisationGoals`) for that conversation only; the goals read then refreshes them. The HTTP client maps the start's answer to
   `StartedConversation.optimisationGoals` (absent from a server before 2.14.0; a 2.14.0 server answers the goals only,
   so `conversationGoals` and `defaultGoals` are empty and `mayChange` is false).
 - `hasOptimisationGoalsRoute` concerns the package's HTTP client only: a host with its own client implements the two

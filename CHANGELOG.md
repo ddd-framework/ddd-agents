@@ -30,6 +30,35 @@
 - **docs: `calledTools` of an eval row.** An item of a picture set appears as `delegate` (`itemOf: generateImageSet`)
   plus `generateImages`; they are not single pictures.
 
+### Host / operator
+
+- **Floors unchanged; no schema step, no new setting, right, route, cron or command.**
+- **Behaviour change: a blind agent default makes a conversation without its own model blind.** The vision check used
+  to treat a conversation without a stored model as seeing; it now falls back to the agent default, so with a default
+  the catalog knows as blind (`hasVisionCapabilities` false) such a conversation is offered no vision skill load
+  (vision skills stay offered and their load is refused) and a delegation on the skill rail is cut to the skills that
+  model can use. An unknown or unresolvable model still counts as seeing. A host that wants pictures there sets a
+  seeing default or a model per conversation.
+- **Advisor:** a run on a named model (a per-turn pick, `app:agent:chat --model`, an eval `--models` run) on the
+  advisor's tier or above is no longer offered Agent.Advisor, and a `consultAdvisor` call from such a model is refused
+  with `STRONGEST_MODEL_REFUSAL` (no model call, no cost, not counted against the turn's cap).
+- **Web: a goals chip outside the chat store's provider** (beside `AgentChat`, not inside it) wires `initialGoals` of
+  `useConversationOptimisationGoals` from `onNewConversation(conversationId, started)` (`started.optimisationGoals`),
+  for that conversation only (web README, "Goals before the conversation exists"); without it the chip shows nothing
+  until the goals read answers, as before. A chip inside the provider needs nothing.
+- **Web: a "new conversation" from an empty chat** (the id stays null) resets nothing by itself: the host's
+  new-chat action calls `resetGoals()` of `useStartOptimisationGoals` there.
+- **No breaking change.** PHP: every changed public or protected method keeps its signature and now delegates to a new
+  `…OfRun()` / `…OnModel()` / `…OfCallingModel()` variant, which the package's own callers use; a subclass that
+  overrides one of the old methods (`AIConversation::findEffectiveModelHasVision()`,
+  `findVisionCapableSkillNames()` for the offer and the delegation rail, `findSkillNamesWithheldFromModel()`,
+  `putDelegationModelTiersIntoOfferedToolsInputs()`, `AgentAdvisorConsultationsService::isAdvisorOfferedToConversation()`
+  in the offer, `refuseConsultationOutsideLimits()` in `consultAdvisor`) is no longer reached on those paths and moves
+  its override to the new variant. Web: `onNewConversation`'s second argument is optional and a one-argument callback
+  still fits; `reportStartFailed` is optional on a host's own `AgentChatStartOptimisationGoalsSource`;
+  `AgentsChatState` gained the field `startedOptimisationGoals` (a host that builds a whole state object by hand, not
+  from `INITIAL_AGENTS_CHAT_STATE`, adds it).
+
 ## 2.15.0
 
 - **feat: a start answers the whole goals state.** Beside `optimisationGoals` the start's answer carries

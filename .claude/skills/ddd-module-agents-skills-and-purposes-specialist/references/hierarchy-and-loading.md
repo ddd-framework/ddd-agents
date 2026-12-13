@@ -67,7 +67,7 @@ Vision is not an offer filter: a vision skill stays offered on a blind model (it
 `OfferedSkillCatalog::$visionLockedSkillNames`) and its load is refused. The model judged is the one the run runs on
 (`AIConversation::findEffectiveModelHasVisionOfRun()`): the run's override (`AgentRun::$modelNameOverride`), else the
 conversation's model, else the agent default; a model the catalog does not know, or none, counts as seeing. A list of
-skill names is cut to what that model can use with `AIConversation::findVisionCapableSkillNamesOfRun()`. `OfferedSkillCatalog::getRejectionStep()`
+skill names is cut to what that model can use with `AIConversation::findVisionCapableSkillNamesOfRun()` (the offer and the rail check of a delegation); the structural preloads and the seed of a delegation child read `AIConversation::findVisionCapableSkillNames()`, without the run: the conversation's model, else the agent default. A blind agent default makes a conversation without its own model blind. `OfferedSkillCatalog::getRejectionStep()`
 answers "why was X not offered?"; `AIConversation::buildReachableSkillCatalog()` answers what the conversation could
 reach with every root loaded.
 

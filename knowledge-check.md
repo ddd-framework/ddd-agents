@@ -1,71 +1,79 @@
-# Knowledge check 2.15.0
+# Knowledge check 2.15.1
 
-Version: 2.15.0
-Since: v2.14.0
+Version: 2.15.1
+Since: v2.15.0
 
 ## Changelog entries
 
-- **feat: a start answers the whole goals state.** Beside `optimisationGoals` the start's answer carries `conversationOptimisationGoals`, `defaultOptimisationGoals` and `mayChangeOptimisationGoals` (`AIConversationStartWithMessagePostResponseDto`, filled by `AgentConversationStartTrait::addOptimisationGoalsStateToStartedResponse()`), what the goals route answers, so a client shows the new conversation's goals without a second read. — `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (the start-route row: `addOptimisationGoalsStateToStartedResponse()`); README.md › "Optimisation goals at a conversation's start" (this pass: the three state fields)
-- **feat(web): `StartedConversation.optimisationGoals`.** The answer of `startConversation` carries the goals that apply, mapped with `mapWireConversationOptimisationGoals` (absent from an older server or a binding that does not answer them). — web/README.md › "Goals with a client of your own" (`StartedConversation.optimisationGoals`; this pass: what a 2.14.0 server answers); `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (the web list; this pass: the same)
-- **feat(web): `useStartOptimisationGoals` holds the goals before a conversation exists.** It keeps the choice for one start (`chosenGoals`, `chooseGoals`, `resetGoals`), feeds `AgentChat`'s `startOptimisationGoalsSource`; the start that reads it takes the choice, and it goes back to the host's default when the shown conversation changes (a new conversation): a host needs no holder of its own. — web/README.md › "Goals with a client of your own" › "Goals before the conversation exists"; `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (the web list)
-- **feat(web): `findAgentComposerRowElement`.** The composer row an element sits in (the closest ancestor with `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else its parent), exported so a host anchors a layer of its own chip at the row. — web/README.md › "Goals with a client of your own" › "Goals before the conversation exists" (the composer row paragraph); `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (the web list; this pass)
-- **docs(web): `startConversation` no longer says 403.** A start never fails because of goals: the server ignores them for an account without the right and answers the goals that apply. — web/README.md › "Goals with a client of your own" (only the goals route answers 403); README.md › "Optimisation goals at a conversation's start"; the doc comment of `AgentsConversationClient.startConversation`
+- **fix: the advisor is judged by the model the turn runs on.** A run on a named model (a per-turn pick, `app:agent:chat --model`, the eval suite's `--models`) was judged by the conversation's stored model or the agent default, so the advisor's own model (or a stronger one) was offered Agent.Advisor and consulted itself, at about double the cost and time. The run carries its model (`AgentRun::$modelNameOverride`); the offer (`AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()`) and the tier facts in `delegate`'s description read it. — `ddd-module-agents-autonomy-specialist` › `references/delegation-and-sub-agents.md` › "The advisor" ("Who is offered it": the run's override, else the conversation's model, else the agent default; this pass: the tier facts read the run's model through `AIConversation::putDelegationModelTiersOfRunIntoOfferedToolsInputs()`, in "What the model reads")
+- **fix: whether the model can see is judged by the model the turn runs on.** `AIConversation::findEffectiveModelHasVision()` read only the conversation's stored model and treated a conversation without one as seeing; it now follows the advisor's order: the run's model (`AIConversation::findEffectiveModelHasVisionOfRun()`, `AgentRun::$modelNameOverride`), else the conversation's, else the agent default. The skill offer and the rail check of a delegation read the run's model (`AIConversation::findVisionCapableSkillNamesOfRun()`); an unknown or unresolvable model still counts as seeing. — `ddd-module-agents-skills-and-purposes-specialist` › `references/hierarchy-and-loading.md` (vision paragraph; this pass: which paths still read without the run, and that a blind agent default makes a conversation without its own model blind); CHANGELOG › Host / operator
+- **fix: `consultAdvisor` refuses the strongest model.** A call made by the advisor's model or a stronger one (the model stamped on the calling row) is refused first with `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL` (`AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()`): nothing is called and it does not count against the turn's cap. — `ddd-module-agents-autonomy-specialist` › `references/delegation-and-sub-agents.md` › "The advisor" ("The call checks the caller"; this pass: the stamp is `AIConversationMessage::$aiModelName` of the tool-call row, a direct call falls back to the conversation's model, and the refusal comes after the advisor-model check, not before everything)
+- **fix(web): the goals chip keeps the chosen goals through a start.** `useStartOptimisationGoals` no longer clears the choice when the start reads it: `chosenGoals` stays shown while the start runs and resets when the start's conversation id arrives; a failed start gives the choice back (`AgentChatStartOptimisationGoalsSource.reportStartFailed`, called by the chat), so the next send does not run on the default unseen. — web/README.md › "Goals before the conversation exists"; `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (this pass: the web list had "reset when the shown conversation changes" only; now keeps-through-start, `reportStartFailed`, `resetGoals()` on null → null)
+- **fix(web): a started conversation shows its goals at once.** `useConversationOptimisationGoals` is seeded from the start's answer instead of showing nothing until `GET …/optimisationGoals` answers: the chat store keeps the answer's goals (`AgentsChatState.startedOptimisationGoals`, `AgentsChatStartedOptimisationGoals`) for a hook inside its provider, and the option `initialGoals` takes them for a chip outside it; `onNewConversation` now also hands over the start's answer (`onNewConversation(conversationId, started)`). A "new conversation" from an empty chat (the id stays null) resets nothing by itself: the host calls `resetGoals()` there. — web/README.md › "Goals before the conversation exists" (this pass: the example keys `initialGoals` by conversation id); `ddd-module-agents-autonomy-specialist` › `references/optimisation-goals.md` (this pass: new bullet on seeding, `AgentsChatState.startedOptimisationGoals`, `initialGoals`, `onNewConversation(conversationId, started)`); CHANGELOG › Host / operator
+- **docs: `calledTools` of an eval row.** An item of a picture set appears as `delegate` (`itemOf: generateImageSet`) plus `generateImages`; they are not single pictures. — `ddd-module-agents-observability-specialist` › `references/evaluation-fixtures.md` (the `calledTools` paragraph beside `runCosts`)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AIConversationStartWithMessagePostResponseDto::$conversationOptimisationGoals` | src/Presentation/Api/Agents/Conversations/Dtos/AIConversationStartWithMessagePostResponseDto.php | left out: *ResponseDto |
-| `AIConversationStartWithMessagePostResponseDto::$defaultOptimisationGoals` | src/Presentation/Api/Agents/Conversations/Dtos/AIConversationStartWithMessagePostResponseDto.php | left out: *ResponseDto |
-| `AIConversationStartWithMessagePostResponseDto::$mayChangeOptimisationGoals` | src/Presentation/Api/Agents/Conversations/Dtos/AIConversationStartWithMessagePostResponseDto.php | left out: *ResponseDto |
-| `StartOptimisationGoalsState` | web/public-api.json | web/README.md |
-| `UseStartOptimisationGoalsOptions` | web/public-api.json | web/README.md |
-| `findAgentComposerRowElement` | web/public-api.json | web/README.md |
-| `useStartOptimisationGoals` | web/public-api.json | .claude/skills/ddd-module-agents-autonomy-specialist/references/optimisation-goals.md |
+| `AIConversation::findEffectiveModelHasVisionOfRun()` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md |
+| `AIConversation::findVisionCapableSkillNamesOfRun()` | src/Domain/AI/Entities/Conversations/AIConversation.php | .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md |
+| `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()` | src/Domain/AI/Services/Conversations/Agent/AgentAdvisorConsultationsService.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentRun::$modelNameOverride` | src/Domain/AI/Entities/Conversations/Agent/AgentRun.php | .claude/skills/ddd-module-agents-autonomy-specialist/references/delegation-and-sub-agents.md |
+| `AgentsChatStartedOptimisationGoals` | web/public-api.json | web/README.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the change, over `git diff v2.14.0..HEAD` (fb14b24b and this pass's commit),
-`## Unreleased`, the skills, their references, README.md and web/README.md, against the code of
-`AgentConversationStartTrait`, `AIConversationStartWithMessagePostResponseDto`, `createAgentsHttpConversationClient`
-(`startConversation`), the doc of `AgentsConversationClient.startConversation`, `use-start-optimisation-goals.tsx` and
-`findAgentComposerRowElement` in `AgentSpaceChip.tsx`.
+Checked by a session that did not build the change, over `git diff v2.15.0..HEAD` (4c1b210e, a2be8648, 2da31864),
+`## Unreleased`, the skills, their references, README.md and web/README.md, against the code of `AIConversation`
+(offer restrictions, vision, tier facts), `AgentRun`, `AIConversationAgentService::runConversationLoop()`,
+`AgentAdvisorConsultationsService`, `AgentAdvisorMCPPackage`, `AIConversationDelegationSpawnService`,
+`AgentSkillPreloadDecisionsService`, `AIConversationDelegationChildSeedService`, and in web/ `AgentChat`,
+`AgentChatController`, `use-start-optimisation-goals.tsx`, `use-conversation-optimisation-goals.tsx` and the chat store.
 
-- **Version:** 2.15.0, a minor: additive features only (three new fields on the start's answer, the optional
-  `StartedConversation.optimisationGoals`, the web exports `useStartOptimisationGoals`, `UseStartOptimisationGoalsOptions`,
-  `StartOptimisationGoalsState`, `findAgentComposerRowElement`) and a doc correction.
-- **No breaking change:** no public or protected signature removed or changed; the new response fields default to
-  empty / false, `StartedConversation.optimisationGoals` is optional, and the private `findAgentSpaceChipRowElement`
-  is now an alias of the exported function (same behaviour). A client against an older server keeps working (the field
-  is absent before 2.14.0; a 2.14.0 server answers the goals only).
-- **Code against docs (checked):** each changelog entry maps to the doc named above. The start answers
-  `conversationOptimisationGoals` (the conversation's own goals), `defaultOptimisationGoals` (`AI.optimisationGoals.default`)
-  and `mayChangeOptimisationGoals` (the access hook lets the caller through), all left empty / false when the goals cannot
-  be read; the hook's source hands the choice to ONE start and resets on every `conversationId` change after the first
-  render; `findAgentComposerRowElement` looks from the element's parent for the marked row, else answers the parent.
-  `ddd-knowledge-check`: 7 new symbols, 4 named, 3 left out by the `*ResponseDto` exception (documented anyway in
-  optimisation-goals.md and README.md).
-- Skills new or updated, their `description` triggers: no description changed; the entries route through the autonomy
-  skill's existing "optimisation goals" trigger and the web README. No new skill.
-- References and READMEs updated: before this pass optimisation-goals.md (start-route row, web list) and web/README.md
-  ("Goals before the conversation exists", the composer row). Fixed in this pass:
-  - README.md › "Optimisation goals at a conversation's start" named only `optimisationGoals` on the start's answer, not
-    the three new state fields;
-  - optimisation-goals.md: `findAgentComposerRowElement` was only in web/README.md, now in the web list beside
-    `useIsAgentComposerRowNarrow`; the mapping of the start's answer to `StartedConversation.optimisationGoals` added;
-  - web/README.md and optimisation-goals.md: "absent from an older server" was incomplete: a 2.14.0 server answers
-    `optimisationGoals` without the state fields, so the mapped object is present with empty `conversationGoals` /
-    `defaultGoals` and `mayChange` false (the wire comment in `agents-http-wire.ts` says "absent before 2.14.0" for
-    `optimisationGoals` only; code left unchanged).
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the 403 of the start
-  is gone from the `startConversation` doc comment and nowhere else in the knowledge (web/README.md and README.md give
-  the 403 to the goals route only); no symbol renamed or removed; no other package links these symbols.
+- **Version:** 2.15.1, a patch: fixes, one new public property, new public methods beside the old ones, one constant,
+  one web type export and docs.
+- **No breaking change** (CHANGELOG › Host / operator): no public or protected signature removed or changed. The old
+  methods delegate to the new `…OfRun()` / `…OnModel()` / `…OfCallingModel()` variants and the package's callers use
+  the new ones, so a subclass override of an old method is bypassed on those paths (named in the changelog). Web:
+  `onNewConversation`'s second argument and `reportStartFailed` are optional; `AgentsChatState` gained a required
+  field (only a host that builds a whole state by hand is touched).
+- **Behaviour change named for hosts:** the vision check falls back to the agent default; a blind default makes a
+  conversation without its own model blind.
+- **Code against docs (checked):** the run's override is assigned at every loop start (null when absent), so no stale
+  override carries over to a later run; the calling model of `consultAdvisor` is the `aiModelName` stamped on the
+  tool-call row of that step (the config model name of the response, `ModelResponse::$modelName`), so a later turn's
+  call carries its own stamp; a stamp the tier catalog does not know is offered (never wrongly refused); without a
+  stamp the conversation's model decides, not the run's override. `ddd-knowledge-check`: 7 new symbols, 7 named.
+- **Standards:** no own token, secret or setting format in the diff.
+- Skills new or updated, their `description` triggers: no description changed; the entries route through the
+  autonomy skill ("advisor consultAdvisor", "optimisation goals"), the skills-and-purposes skill ("vision") and the
+  observability skill ("eval fixtures"). No new skill.
+- References and READMEs updated: before this pass delegation-and-sub-agents.md, hierarchy-and-loading.md,
+  evaluation-fixtures.md and web/README.md. Fixed in this pass:
+  - delegation-and-sub-agents.md: the tier facts named `AIConversation::putDelegationModelTiersIntoOfferedToolsInputs()`,
+    which the loop no longer calls (now the run variant and its order); "refused before anything else" was wrong (the
+    missing advisor model comes first); the stamp and the direct-call fallback named;
+  - hierarchy-and-loading.md: the structural preloads and the child seed still read
+    `AIConversation::findVisionCapableSkillNames()` without the run; said so, with the blind-default consequence;
+  - optimisation-goals.md: the web bullet said only "reset when the shown conversation changes"; now the 2.15.1
+    behaviour and the seeding;
+  - web/README.md: the example passed `initialGoals` unkeyed, which shows a started conversation's goals (and its
+    `mayChange`) on a switch to another conversation until the read answers; keyed by conversation id now;
+  - CHANGELOG.md: Host / operator part added.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no doc still says the
+  advisor offer, the tier facts or the vision check read the conversation's stored model only (searched skills,
+  references, README.md, web/README.md and the agent skill `Agent/Advisor.md`); no symbol renamed or removed; no other
+  package links these symbols.
 
 ## Trigger questions
 
 | Question | Skill picked |
 |---|---|
-| "After starting a conversation with goals, how does the client know which goals apply and whether the user may change them?" | `ddd-module-agents-autonomy-specialist` ("optimisation goals" → optimisation-goals.md: the start-route row, `conversationOptimisationGoals` / `defaultOptimisationGoals` / `mayChangeOptimisationGoals`) |
-| "Where do I keep the goals a user picks before the first message is sent?" | `ddd-module-agents-autonomy-specialist` (optimisation-goals.md web list → web/README.md › Goals before the conversation exists: `useStartOptimisationGoals`) |
-| "Our goals chip opens a sheet; where do I anchor it so it lines up with the composer row?" | web/README.md (`findAgentComposerRowElement`); `ddd-module-agents-autonomy-specialist` › optimisation-goals.md web list |
-| "Does a start with goals answer 403 for an account without the right?" | `ddd-module-agents-autonomy-specialist` (optimisation-goals.md: never a failed start; only the goals route answers 403) |
+| "An eval run on the strong model keeps calling consultAdvisor; why is the advisor offered to the advisor's own model?" | `ddd-module-agents-autonomy-specialist` ("advisor consultAdvisor" → delegation-and-sub-agents.md › The advisor: the run's model, `AgentRun::$modelNameOverride`) |
+| "What does the agent get when it calls consultAdvisor while already on the strongest model, and does it count?" | `ddd-module-agents-autonomy-specialist` (`STRONGEST_MODEL_REFUSAL`, not counted) |
+| "Since the update our new conversations cannot load the vision skills; the conversation has no model set" | `ddd-module-agents-skills-and-purposes-specialist` ("vision" → hierarchy-and-loading.md: the agent default is blind) |
+| "Our goals chip forgets the picked goals when the first message is sent / shows nothing after the start" | `ddd-module-agents-autonomy-specialist` ("optimisation goals" → optimisation-goals.md web list → web/README.md: `initialGoals` from `onNewConversation`, `reportStartFailed`, `resetGoals()`) |
+| "The eval report lists 24 generateImages calls for a set of 12 pictures; did it draw twice?" | `ddd-module-agents-observability-specialist` ("eval fixtures" → evaluation-fixtures.md: `calledTools` of a picture set) |

@@ -206,7 +206,7 @@ The strong model keeps the judgement and hands execution to cheaper, faster mode
   the facts of `AgentDelegationModelTiersService::buildModelTierFactsText()`: its own tier, each tier's price and speed
   against its own model, the default, the cap and the start cost. Rule 5 of `Agentic.md` and the skill `Agent.Model`
   say the same: cost is a reason to delegate, never to switch the own model. The tier enum and the facts are built per
-  call from the configuration and the catalog (`AIConversation::putDelegationModelTiersIntoOfferedToolsInputs()`,
+  call from the configuration and the catalog, for the model the run runs on (`AIConversation::putDelegationModelTiersOfRunIntoOfferedToolsInputs()`: `AgentRun::$modelNameOverride`, else the conversation's model, else the agent default),
   `AgentOfferedToolsInputs::$delegationModelTierNames`, `AgentOfferedToolsInputs::$delegationModelTierFacts`,
   `DelegateTool::withModelTiers()`): stable bytes for a model.
 - **Evaluation:** `AgentEvalRunFigures::countModelCostPerModelAndTier()` fills
@@ -244,7 +244,9 @@ its own root model; the advisor is how it reaches a stronger one.
   offer leaves Agent.Advisor out for such a model (`AISkillOfferRestrictions::$modelWithheldSkillNames`, offer step
   `modelWithheld`) and `FINAL_CHECK_FACT` follows the same rule; the tier facts are those of the run's model too.
 - **The call checks the caller.** `consultAdvisor` called by the advisor's model or a stronger one (the model stamped
-  on the row that carries the call) is refused before anything else with
+  on the tool-call row that carries the call, `AIConversationMessage::$aiModelName`; a call without such a row, a
+  direct call, is judged by the conversation's model, else the agent default) is refused right after the check for a
+  configured advisor model, before the brief, picture and cap checks, with
   `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL` ("you are the strongest model here … decide yourself";
   `AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()`): nothing is called and it does not
   count against the turn's cap, so a stale offer costs no call.
