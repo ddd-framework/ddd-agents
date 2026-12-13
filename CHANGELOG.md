@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.14.0
 
 - **fix: a document with drawn pictures preloads Agent.ImageGeneration beside the document skill.** Each preload pass
   picks one skill, so an order for illustrations, a picture per card or a cover got the document skill only, and every
