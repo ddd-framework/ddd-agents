@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.24.0 (2026-12-13)
 
 - **feat(web): a text file's card shows its first lines.** `DriveFileCard.previewExcerpt` (optional, plain text: the
   first lines of a text, code, CSV or Markdown file the store read, at most 8 lines / 600 characters) is drawn in a
