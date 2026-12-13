@@ -162,7 +162,35 @@ describe("useConversationOptimisationGoals", () => {
     });
     expect(result.current.optimisationGoals?.goals).toEqual(["COST"]);
     expect(result.current.hasFailed).toBe(true);
+    expect(result.current.hasRefusedChange).toBe(true);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it("separates a failed read from a refused change: the started goals stay shown, nothing reads as not saved", async () => {
+    let refuseChange = true;
+    const client = {
+      getConversationOptimisationGoals: () => Promise.reject(new Error("403")),
+      changeConversationOptimisationGoals: (_conversationId: number, goals: ConversationOptimisationGoals["goals"]) =>
+        refuseChange ? Promise.reject(new Error("403")) : Promise.resolve(goalsOf(goals, true)),
+    } as unknown as AgentsConversationClient;
+    const { result } = renderHook(() => useConversationOptimisationGoals({ conversationId: 7, client, initialGoals: goalsOf(["COST"], true) }));
+    await waitFor(() => expect(result.current.hasFailed).toBe(true));
+    expect(result.current.hasRefusedChange).toBe(false);
+    expect(result.current.optimisationGoals?.goals).toEqual(["COST"]);
+
+    await act(async () => {
+      await expect(result.current.changeGoals?.(["SPEED"])).rejects.toThrow("403");
+    });
+    expect(result.current.hasRefusedChange).toBe(true);
+    expect(result.current.optimisationGoals?.goals).toEqual(["COST"]);
+
+    refuseChange = false;
+    await act(async () => {
+      await result.current.changeGoals?.(["QUALITY"]);
+    });
+    expect(result.current.hasRefusedChange).toBe(false);
+    expect(result.current.hasFailed).toBe(false);
+    expect(result.current.optimisationGoals?.goals).toEqual(["QUALITY"]);
   });
 
   it("is not available without the route", () => {

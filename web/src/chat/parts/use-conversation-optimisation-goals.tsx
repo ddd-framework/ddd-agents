@@ -25,11 +25,19 @@ export interface ConversationOptimisationGoalsState {
   optimisationGoals: ConversationOptimisationGoals | null;
   /** A read or a change is under way. */
   isLoading: boolean;
-  /** The last read or change failed (a 403 of an account without the right included). */
+  /**
+   * The last read or change failed (a 403 of an account without the right included). Also true after a failed READ,
+   * while the goals the start answered stay shown: a "could not be saved" message reads {@link hasRefusedChange}.
+   */
   hasFailed: boolean;
   /**
+   * The last CHANGE was refused or failed (`changeGoals` rejected; the stored goals are shown again). Never set by a
+   * read; cleared by the next change and by another conversation. The flag for "could not be saved".
+   */
+  hasRefusedChange: boolean;
+  /**
    * Stores the goals of the shown conversation (the first the most important; [] = the host's default). The chosen goals
-   * are shown at once; a failed change shows the stored goals again and rejects (`hasFailed` true). Changes in a row run
+   * are shown at once; a failed change shows the stored goals again and rejects (`hasRefusedChange` and `hasFailed` true). Changes in a row run
    * one after the other. Undefined unless a change is possible now.
    */
   changeGoals?: (goals: ConversationOptimisationGoal[]) => Promise<void>;
@@ -62,6 +70,7 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
   const [goalsConversationId, setGoalsConversationId] = useState<number | null>(conversationId);
   const [isLoading, setLoading] = useState(false);
   const [hasFailed, setFailed] = useState(false);
+  const [hasRefusedChange, setRefusedChange] = useState(false);
   // the conversation shown now: a change's answer that arrives after a switch belongs to another conversation
   const shownConversationIdRef = useRef<number | null>(conversationId);
   shownConversationIdRef.current = conversationId;
@@ -70,6 +79,7 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
     setOptimisationGoals(knownGoalsRef.current);
     setGoalsConversationId(conversationId);
     setFailed(false);
+    setRefusedChange(false);
     // a change still running for the conversation shown before no longer counts as loading
     setLoading(false);
     if (conversationId === null || !getConversationOptimisationGoals) return;
@@ -99,8 +109,9 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
     confirmedGoalsRef.current = optimisationGoals !== null && pendingChangeCountRef.current === 0 ? optimisationGoals : confirmedGoalsRef.current;
   }, [optimisationGoals]);
   useEffect(() => {
-    // another conversation: its own chain, nothing to roll back to
-    confirmedGoalsRef.current = null;
+    // another conversation: its own chain; the roll-back target is what the start answered (the server holds it), so a
+    // refused change after a failed read shows those goals again instead of the refused ones
+    confirmedGoalsRef.current = knownGoalsRef.current;
     changeChainRef.current = Promise.resolve();
     pendingChangeCountRef.current = 0;
   }, [conversationId]);
@@ -113,6 +124,7 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
       setOptimisationGoals((shownGoals) => (shownGoals === null ? shownGoals : { ...shownGoals, goals: [...goals], conversationGoals: [...goals] }));
       setLoading(true);
       setFailed(false);
+      setRefusedChange(false);
       const isFirstPendingChange = pendingChangeCountRef.current === 0;
       pendingChangeCountRef.current += 1;
       const runChange = async () => {
@@ -125,6 +137,7 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
       } catch (changeError) {
         if (isStillShown()) {
           setFailed(true);
+          setRefusedChange(true);
           // back to what the server holds, unless a later change is still waiting
           if (pendingChangeCountRef.current === 1 && confirmedGoalsRef.current !== null) setOptimisationGoals(confirmedGoalsRef.current);
         }
@@ -150,6 +163,7 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
     optimisationGoals: shownOptimisationGoals,
     isLoading,
     hasFailed,
+    hasRefusedChange,
     changeGoals: shownOptimisationGoals?.mayChange === true && changeConversationOptimisationGoals !== undefined ? changeGoals : undefined,
   };
 };

@@ -87,7 +87,10 @@ const hostConversationClient: AgentsConversationClient = {
 ```
 
 `useConversationOptimisationGoals` shows a change at once, runs changes in a row one after the other, and on a failure
-shows the stored goals again; its `changeGoals` rejects then. `AgentOptimisationGoalsPicker` takes `buttonProps` (more
+shows the stored goals again; its `changeGoals` rejects then. Two flags tell the failures apart: `hasRefusedChange`
+is set only by a refused or failed change (the flag for a "could not be saved" message; cleared by the next change and
+by another conversation), `hasFailed` by a failed read OR change, as before. After a failed read the goals the start
+answered stay shown with `hasFailed` true and `hasRefusedChange` false: nothing was saved, so nothing failed to save. `AgentOptimisationGoalsPicker` takes `buttonProps` (more
 attributes per button) and `isSheetRow` (the buttons become rows of an `AgentSheet`, reached by its arrow keys). Beside
 the model chip a goals chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
 `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640; the space chip's `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`
