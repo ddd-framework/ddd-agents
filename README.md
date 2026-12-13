@@ -337,7 +337,8 @@ may name them (`optimisationGoals` of the start request, `AgentConversationStart
 answer already runs under them. A start never fails because of them: for an account the access hook
 `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` refuses, they are ignored (the conversation runs on the host's
 default goals, nothing of them is stored), and a value that is no goal is dropped. The start's answer names the goals
-that apply (`optimisationGoals`). The goals route `POST …/{id}/optimisationGoals` keeps its 403. Details: the autonomy
+that apply (`optimisationGoals`) and the rest of what the goals route answers (`conversationOptimisationGoals`,
+`defaultOptimisationGoals`, `mayChangeOptimisationGoals`), so a client needs no second read. The goals route `POST …/{id}/optimisationGoals` keeps its 403. Details: the autonomy
 skill, reference "Optimisation goals of a conversation".
 
 ## Worked records: which records a run worked on

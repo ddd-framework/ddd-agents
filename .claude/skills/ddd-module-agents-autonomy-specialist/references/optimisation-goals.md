@@ -53,11 +53,14 @@ it beside its model picker and styles it; a visible default control waits for a 
 - The picker takes `buttonProps` (more attributes per button) and `isSheetRow` (`data-agents-sheet-row`: the rows of an
   `AgentSheet`, reached by its arrow keys).
 - A goals chip beside the model chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
-  `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640).
+  `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640); a layer of its own (a sheet, a popover) anchors at the
+  row `findAgentComposerRowElement()` finds (the closest `AGENTS_COMPOSER_ROW_ATTRIBUTE` ancestor, else the parent).
 - A start under goals: the client request's `optimisationGoals`; `AgentChat` reads them through
   `startOptimisationGoalsSource` (its `readOptimisationGoalsForStart()`) when the
   first send starts the conversation; `useStartOptimisationGoals` holds that choice for one start (reset when the shown
-  conversation changes) and hands the source over.
+  conversation changes) and hands the source over. The HTTP client maps the start's answer to
+  `StartedConversation.optimisationGoals` (absent from a server before 2.14.0; a 2.14.0 server answers the goals only,
+  so `conversationGoals` and `defaultGoals` are empty and `mayChange` is false).
 - `hasOptimisationGoalsRoute` concerns the package's HTTP client only: a host with its own client implements the two
   methods with `mapWireConversationOptimisationGoals` (web README, "Goals with a client of your own").
 - Translator hints of the goal texts: `web/src/provider/i18n-hints.json`, in the manifest as `hint`.
