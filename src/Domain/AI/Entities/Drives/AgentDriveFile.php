@@ -52,6 +52,15 @@ class AgentDriveFile extends ValueObject
     /** @var string The text the model reads for {@see STATE_PENDING_SCAN} */
     public const string PENDING_SCAN_STATE_TEXT = 'pending scan, still being checked';
 
+    /**
+     * @var string {@see $state}: the newest version is larger than the drive's malware scan takes: it stays locked (the
+     *      owner keeps seeing the version before) until a scan with a higher limit; known at once from its size
+     */
+    public const string STATE_ABOVE_SCAN_LIMIT = 'above the scan limit';
+
+    /** @var string The text the model reads for {@see STATE_ABOVE_SCAN_LIMIT} when the store wrote no {@see $stateNote} */
+    public const string ABOVE_SCAN_LIMIT_STATE_TEXT = 'above the scan limit: this version stays locked, the owner does not see it; make the file smaller and save again';
+
     /** @var string The store that holds it */
     public string $storeName = '';
 
@@ -90,6 +99,13 @@ class AgentDriveFile extends ValueObject
      *      {@see STATE_OWN_THIRD_PARTY_CONTENT}, {@see STATE_UNCOMMITTED}) or a short text of the store's own (`external, read-only`); null for a plain file
      */
     public ?string $state = null;
+
+    /**
+     * @var string|null The store's own sentence on the state, read instead of the state's text (e.g. for
+     *      {@see STATE_ABOVE_SCAN_LIMIT}: "66.6 MB is above the scan limit of 25 MB: this version stays locked and the
+     *      owner keeps seeing v1. Make the file smaller (downscale the pictures) and save again."); null: the state's text
+     */
+    public ?string $stateNote = null;
 
     /**
      * @var string|null Where the host's admin screen shows this file or folder (a path of the host, e.g.
@@ -157,6 +173,12 @@ class AgentDriveFile extends ValueObject
         return $this->description !== null && $this->description !== '' ? $line . ' — ' . $this->description : $line;
     }
 
+    /** Whether the newest version is above the drive's scan limit ({@see STATE_ABOVE_SCAN_LIMIT}): locked, the owner does not see it */
+    public function isAboveScanLimit(): bool
+    {
+        return $this->state === self::STATE_ABOVE_SCAN_LIMIT;
+    }
+
     /** Whether the scan refused the content for good ({@see STATES_REFUSED_BY_SCAN}) */
     public function isRefusedByScan(): bool
     {
@@ -172,6 +194,12 @@ class AgentDriveFile extends ValueObject
     {
         if ($this->state === null || $this->state === '') {
             return null;
+        }
+        if ($this->stateNote !== null && trim($this->stateNote) !== '') {
+            return trim($this->stateNote);
+        }
+        if ($this->state === self::STATE_ABOVE_SCAN_LIMIT) {
+            return self::ABOVE_SCAN_LIMIT_STATE_TEXT;
         }
         if ($this->isRefusedByScan()) {
             return sprintf(self::REFUSED_BY_SCAN_STATE_TEXT, $this->state);

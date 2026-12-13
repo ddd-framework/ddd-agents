@@ -132,8 +132,10 @@
 - fix(delegation): a picture still in the drive's malware scan is named by its id in the run-end line at once
   (`drive/29171 (in the scan, readable in a moment)`, `DelegationRunEndNotification::IN_THE_SCAN_NOTE`), never
   "nothing to show yet".
-- fix(files): `showFiles` of a file still `pending scan` reads it again for up to 5 s before writing the card; a file
-  still in the scan after that gets a platform note the model does not pass on to the owner.
+- fix(files): `showFiles` of a file still `pending scan` gets a platform note the model does not pass on to the owner.
+  A file whose newest version is above the drive's scan limit reads `above the scan limit` with the store's sentence
+  (`AgentDriveFile::STATE_ABOVE_SCAN_LIMIT`, `AgentDriveFile::$stateNote`): the version stays locked, the owner keeps
+  the one before, and showFiles says the task is not done until a smaller file is saved.
 - fix(cache): ends that landed during the turn's last model call (the call of an interim owner reply) are marked
   handed over when the release path replays them, so the next turn sends each sub-agent or background-job end once.
 - feat(observability): `app:agent:run-report` shows `tool $` (what tool calls booked: pictures, priced tools) and

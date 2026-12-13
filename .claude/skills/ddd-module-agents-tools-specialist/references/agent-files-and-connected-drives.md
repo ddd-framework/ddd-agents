@@ -116,11 +116,14 @@ file facts (`isContentUntrusted`) and the store, so relabelling a listed file ch
 read. A store sets an own state only for a file of the calling conversation's own tree; a file of another conversation
 keeps `written by a third party`.
 
-`showFiles` of a file still `pending scan` (a PDF the agent built a moment ago) reads it again for a few seconds before
-it writes the card (`AgentFilesMCPPackage::SHOW_FILES_SCAN_POLLS` reads, `AgentFilesMCPPackage::SHOW_FILES_SCAN_POLL_MICROSECONDS`
-apart, at most 5 s; the pause is `AgentFilesMCPPackage::pauseWhileTheScanRuns()`). A file still in the scan after
-that gets the platform note `AgentFilesMCPPackage::SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE`: the card fills in by itself,
-it is the platform's business, the owner hears nothing of the scan.
+`showFiles` of a file still `pending scan` (a PDF the agent built a moment ago) gets the platform note
+`AgentFilesMCPPackage::SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE`: the card fills in by itself, it is the platform's
+business, the owner hears nothing of the scan (the drive store may wait for the scan itself). A file whose newest
+version is above the drive's scan limit reads `AgentDriveFile::STATE_ABOVE_SCAN_LIMIT` with the store's sentence
+(`AgentDriveFile::$stateNote`, `AgentDriveFile::isAboveScanLimit()`, without a note
+`AgentDriveFile::ABOVE_SCAN_LIMIT_STATE_TEXT`): the version stays locked and the owner keeps the one before, so
+showFiles adds `AgentFilesMCPPackage::SHOW_FILES_ABOVE_SCAN_LIMIT_GUIDANCE_LINE` — the task is not done until a
+smaller file is saved.
 
 ## Named mounts (a space the call did not mount)
 

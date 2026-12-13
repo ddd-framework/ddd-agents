@@ -27,6 +27,9 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
     /** @var array<string, int> How many more reads a path answers as still in the malware scan */
     public array $pendingScanReadsByPath = [];
 
+    /** @var array<string, string> The paths whose newest version is above the scan limit, with the store's note */
+    public array $aboveScanLimitNotesByPath = [];
+
     public array $referencesByPath = [
         'reports/Plan.md' => 'drive/1',
         'drivespaces/library/Brand/Logo.svg' => 'drive/2',
@@ -145,6 +148,10 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
                     if (($this->pendingScanReadsByPath[$path] ?? 0) > 0) {
                         $this->pendingScanReadsByPath[$path]--;
                         $agentDriveFile->state = AgentDriveFile::STATE_PENDING_SCAN;
+                    }
+                    if (isset($this->aboveScanLimitNotesByPath[$path])) {
+                        $agentDriveFile->state = AgentDriveFile::STATE_ABOVE_SCAN_LIMIT;
+                        $agentDriveFile->stateNote = $this->aboveScanLimitNotesByPath[$path];
                     }
                     $agentDriveFiles->add($agentDriveFile);
                 }
