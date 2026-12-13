@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.22.0
 
 - **fix: the turn's picture count counts saved pictures on every path and every run.** The count of
   "Pictures of this turn so far" (`AIConversationTurnPictureTotals::$pictureCount`) is now the pictures that were
