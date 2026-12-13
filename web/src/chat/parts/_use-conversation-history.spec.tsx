@@ -148,6 +148,40 @@ describe("useConversationHistory", () => {
     expect(result.current.hasAnswered).toBe(true);
   });
 
+  it("keeps the rows of A when the filter goes A, B, A before B answered, and drops B's late answer", async () => {
+    let releasePage: (() => void) | null = null;
+    const client = createInMemoryAgentsConversationClient({
+      conversations: [
+        { conversation: conversation(1, 7), messages: [] },
+        { conversation: conversation(2, 8), messages: [] },
+      ],
+    });
+    const readPage = client.listConversationsPage.bind(client);
+    const heldClient = Object.assign(Object.create(client), {
+      listConversationsPage: async (...args: Parameters<typeof client.listConversationsPage>) => {
+        const page = await readPage(...args);
+        if (args[0] === 8) await new Promise<void>((resolve) => (releasePage = resolve));
+        return page;
+      },
+    });
+    const { result, rerender } = renderHook((props: { agentSpaceKey: number }) => useConversationHistory({ client: heldClient, agentSpaceKey: props.agentSpaceKey, includeCountsByAgentSpaceKind: false }), {
+      initialProps: { agentSpaceKey: 7 },
+    });
+    await waitFor(() => expect(result.current.conversations.map((listed) => listed.id)).toEqual([1]));
+
+    rerender({ agentSpaceKey: 8 });
+    expect(result.current.hasAnswered).toBe(false);
+    rerender({ agentSpaceKey: 7 });
+    expect(result.current.hasAnswered).toBe(true);
+    expect(result.current.conversations.map((listed) => listed.id)).toEqual([1]);
+
+    await waitFor(() => expect(releasePage).not.toBeNull());
+    act(() => releasePage?.());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.conversations.map((listed) => listed.id)).toEqual([1]);
+    expect(result.current.hasAnswered).toBe(true);
+  });
+
   it("changes and takes out listed conversations in place", async () => {
     const client = createInMemoryAgentsConversationClient({
       conversations: [1, 2, 3, 4].map((id) => ({ conversation: conversation(id, 7), messages: [] })),

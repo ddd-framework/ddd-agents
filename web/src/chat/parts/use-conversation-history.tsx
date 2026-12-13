@@ -115,21 +115,14 @@ export const useConversationHistory = (options: UseConversationHistoryOptions = 
   const [lastPageWasFull, setLastPageWasFull] = useState(false);
   /** Bumped by every first-page read: an older page of an earlier filter is dropped. */
   const listGenerationRef = useRef(0);
-  const answeredFilterKeyRef = useRef<string | null>(null);
-  answeredFilterKeyRef.current = answeredFilterKey;
   const isLoadingOlderRef = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a reload reads again
   useEffect(() => {
     if (!listConversationsPage) return undefined;
     let isCurrent = true;
-    if (answeredFilterKeyRef.current !== filterKey) {
-      // another filter: its rows start empty (a reload of the same filter keeps them until the answer)
-      setConversations([]);
-      setTotalCount(null);
-      setReadRowCount(0);
-      setLastPageWasFull(false);
-    }
+    // the rows stay those of the filter that answered last: shown only while it is the current filter (the result
+    // masks them), so a switch A → B → A before B answered shows A's rows at once, and B's late answer is dropped
     listGenerationRef.current += 1;
     isLoadingOlderRef.current = false;
     setLoadingOlder(false);

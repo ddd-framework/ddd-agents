@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
 import { useOptionalAgentsConversationClient } from "../../client/AgentsConversationClientContext";
 import type { ConversationOptimisationGoal, ConversationOptimisationGoals } from "../../contract/conversation";
@@ -37,6 +37,9 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
   const [optimisationGoals, setOptimisationGoals] = useState<ConversationOptimisationGoals | null>(null);
   const [isLoading, setLoading] = useState(false);
   const [hasFailed, setFailed] = useState(false);
+  // the conversation shown now: a change's answer that arrives after a switch belongs to another conversation
+  const shownConversationIdRef = useRef<number | null>(conversationId);
+  shownConversationIdRef.current = conversationId;
 
   useEffect(() => {
     setOptimisationGoals(null);
@@ -62,14 +65,16 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
   const changeGoals = useCallback(
     async (goals: ConversationOptimisationGoal[]) => {
       if (conversationId === null || !changeConversationOptimisationGoals) return;
+      const isStillShown = () => shownConversationIdRef.current === conversationId;
       setLoading(true);
       setFailed(false);
       try {
-        setOptimisationGoals(await changeConversationOptimisationGoals(conversationId, goals));
+        const storedGoals = await changeConversationOptimisationGoals(conversationId, goals);
+        if (isStillShown()) setOptimisationGoals(storedGoals);
       } catch {
-        setFailed(true);
+        if (isStillShown()) setFailed(true);
       } finally {
-        setLoading(false);
+        if (isStillShown()) setLoading(false);
       }
     },
     [conversationId, changeConversationOptimisationGoals],

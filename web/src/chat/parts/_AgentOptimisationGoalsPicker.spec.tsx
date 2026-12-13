@@ -58,6 +58,33 @@ describe("useConversationOptimisationGoals", () => {
     expect(readOnly.result.current.changeGoals).toBeUndefined();
   });
 
+  it("drops a change's answer that arrives after another conversation is shown", async () => {
+    let releaseChange: (() => void) | null = null;
+    const client = {
+      getConversationOptimisationGoals: async (conversationId: number) => ({ ...goalsOf(conversationId === 7 ? ["QUALITY"] : ["SPEED"], true), conversationId }),
+      changeConversationOptimisationGoals: async (conversationId: number, goals: ConversationOptimisationGoals["goals"]) => {
+        await new Promise<void>((resolve) => (releaseChange = resolve));
+        return { ...goalsOf(goals, true), conversationId };
+      },
+    } as unknown as AgentsConversationClient;
+    const { result, rerender } = renderHook((props: { conversationId: number }) => useConversationOptimisationGoals({ conversationId: props.conversationId, client }), {
+      initialProps: { conversationId: 7 },
+    });
+    await waitFor(() => expect(result.current.changeGoals).toBeDefined());
+    let change: Promise<void> | undefined;
+    act(() => {
+      change = result.current.changeGoals?.(["COST"]);
+    });
+    rerender({ conversationId: 8 });
+    await waitFor(() => expect(result.current.optimisationGoals?.conversationId).toBe(8));
+    await act(async () => {
+      releaseChange?.();
+      await change;
+    });
+    expect(result.current.optimisationGoals?.conversationId).toBe(8);
+    expect(result.current.optimisationGoals?.goals).toEqual(["SPEED"]);
+  });
+
   it("is not available without the route", () => {
     const { result } = renderHook(() => useConversationOptimisationGoals({ conversationId: 7, client: {} as AgentsConversationClient }));
     expect(result.current.isAvailable).toBe(false);
