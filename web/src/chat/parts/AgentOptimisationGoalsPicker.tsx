@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { CONVERSATION_OPTIMISATION_GOALS, type ConversationOptimisationGoal } from "../../contract/conversation";
 import { translateText } from "../../provider/environment";
 
@@ -17,6 +17,13 @@ export interface AgentOptimisationGoalsPickerProps {
   className?: string;
   /** The class of each button; the package sets none. */
   buttonClassName?: string;
+  /**
+   * More attributes of each button (data attributes, `title`, a `tabIndex`); the picker's own (`type`, `aria-pressed`,
+   * `data-goal`, `data-rank`, `disabled`, `onClick`) win.
+   */
+  buttonProps?: ButtonHTMLAttributes<HTMLButtonElement> & { [dataAttribute: `data-${string}`]: string | undefined };
+  /** The buttons are rows of an {@link AgentSheet} (`data-agents-sheet-row`): the sheet's arrow keys move through them. Default false. */
+  isSheetRow?: boolean;
 }
 
 /** The package text of a goal ("Cost", "Quality", "Speed"). */
@@ -43,9 +50,11 @@ export const AgentOptimisationGoalsPicker = (props: AgentOptimisationGoalsPicker
         const rank = goals.indexOf(goal) + 1;
         return (
           <button
+            {...props.buttonProps}
             key={goal}
             type="button"
-            className={props.buttonClassName}
+            className={props.buttonClassName ?? props.buttonProps?.className}
+            data-agents-sheet-row={props.isSheetRow ? "" : props.buttonProps?.["data-agents-sheet-row"]}
             aria-pressed={rank > 0}
             data-goal={goal}
             data-rank={rank > 0 ? rank : undefined}

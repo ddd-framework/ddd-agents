@@ -78,13 +78,23 @@ class AgentOptimisationGoalsService extends Service
     public function applyGoalsToConversation(AIConversation $conversation, AgentOptimisationGoals $agentOptimisationGoals, ?int $setByAccountId): void
     {
         $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : RunSettings::newInstance();
-        $runSettings->optimisationGoals = $agentOptimisationGoals->goals;
-        $runSettings->optimisationGoalsSetByAccountId = $setByAccountId;
-        $runSettings->optimisationGoalsSetAt = (new DateTime())->format('Y-m-d H:i:s.u');
+        $this->applyGoalsToRunSettings($runSettings, $agentOptimisationGoals, $setByAccountId);
         $conversation->runSettings = $runSettings;
         if (isset($conversation->id)) {
             $this->persistOptimisationGoalsOfConversation($conversation);
         }
+    }
+
+    /**
+     * Stamps the goals with who and when on run settings that are not stored yet: the run settings a new conversation is
+     * created with, so its first model call already runs under them (a start that names goals). The right is the
+     * caller's check ({@see mayCurrentAccountSetGoals()}).
+     */
+    public function applyGoalsToRunSettings(RunSettings $runSettings, AgentOptimisationGoals $agentOptimisationGoals, ?int $setByAccountId): void
+    {
+        $runSettings->optimisationGoals = $agentOptimisationGoals->goals;
+        $runSettings->optimisationGoalsSetByAccountId = $setByAccountId;
+        $runSettings->optimisationGoalsSetAt = (new DateTime())->format('Y-m-d H:i:s.u');
     }
 
     /**

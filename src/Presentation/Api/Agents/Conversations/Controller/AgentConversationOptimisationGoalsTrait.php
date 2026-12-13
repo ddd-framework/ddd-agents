@@ -29,10 +29,13 @@ use DDD\Presentation\Base\Router\Routes\Post;
  * of the conversation, the write its write rights and the access hook
  * {@see self::throwForbiddenUnlessOptimisationGoalsChangeAllowed()}, which by default lets through the accounts holding
  * the right `setOptimisationGoals` ({@see \DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights::SET_OPTIMISATION_GOALS},
- * mapped to roles in `AI.accountRights`). Everybody else runs under the host's default (`AI.optimisationGoals.default`).
+ * mapped to roles in `AI.accountRights`; the hook lives in {@see AgentConversationControllerHooksTrait}, the start route
+ * asks it too). Everybody else runs under the host's default (`AI.optimisationGoals.default`).
  */
 trait AgentConversationOptimisationGoalsTrait
 {
+    use AgentConversationControllerHooksTrait;
+
     /**
      * The goals the conversation runs under, its own, the host's default and whether the caller may change them. 404
      * for a conversation the caller does not see.
@@ -107,19 +110,6 @@ trait AgentConversationOptimisationGoalsTrait
             return true;
         } catch (ForbiddenException) {
             return false;
-        }
-    }
-
-    /**
-     * The access hook of the change, called after the application's gate and before anything is read. The default:
-     * the account holds the right `setOptimisationGoals`. An application overrides it for a rule of its own.
-     *
-     * @throws ForbiddenException
-     */
-    protected function throwForbiddenUnlessOptimisationGoalsChangeAllowed(AgentOptimisationGoalsService $agentOptimisationGoalsService): void
-    {
-        if (!$agentOptimisationGoalsService->mayCurrentAccountSetGoals()) {
-            throw new ForbiddenException('Setting the optimisation goals of a conversation is not available for this account.');
         }
     }
 }

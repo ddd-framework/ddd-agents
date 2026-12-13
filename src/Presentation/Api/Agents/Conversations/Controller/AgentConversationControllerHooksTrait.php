@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
+use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationsGetRequestDto;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
@@ -711,6 +712,20 @@ trait AgentConversationControllerHooksTrait
         }
         if ($conversation instanceof AIConversation) {
             $this->stampUIClientOfConversation($conversation, $clientId, $agentUIState, true);
+        }
+    }
+
+    /**
+     * The access hook of a change of the optimisation goals (`POST …/{id}/optimisationGoals` and a start that names
+     * `optimisationGoals`), called after the application's gate and before anything is read or stored. The default:
+     * the account holds the right `setOptimisationGoals`. An application overrides it for a rule of its own.
+     *
+     * @throws ForbiddenException
+     */
+    protected function throwForbiddenUnlessOptimisationGoalsChangeAllowed(AgentOptimisationGoalsService $agentOptimisationGoalsService): void
+    {
+        if (!$agentOptimisationGoalsService->mayCurrentAccountSetGoals()) {
+            throw new ForbiddenException('Setting the optimisation goals of a conversation is not available for this account.');
         }
     }
 }

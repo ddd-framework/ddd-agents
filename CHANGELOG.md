@@ -102,6 +102,19 @@
   reported 0). The executed call is now written as a completed tool-call row of the child before its verdict, with its
   `executionCosts` (both tries of a retried call), so each picture counts once everywhere the child's cost is read. The
   child shows one tool-call row more; its verdict is unchanged.
+- **feat: goals at conversation start.** The start route takes `optimisationGoals`
+  (`AIConversationStartWithMessagePostRequestDto::$optimisationGoals`): the new conversation is created with them, so
+  its first answer already runs under them. Same check as the goals route (403 without the right `setOptimisationGoals`,
+  400 for a value that is no goal); absent or empty keeps the host's default. The access hook
+  `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` moved into `AgentConversationControllerHooksTrait` (same
+  signature; an application's override keeps working), so the start and the goals route share it.
+- **feat(web): goals control primitives that fit a host.** `useConversationOptimisationGoals`: `changeGoals` shows the
+  chosen goals at once, serialises changes in a row, rolls back and rejects on failure. `AgentOptimisationGoalsPicker`:
+  `buttonProps` and `isSheetRow` (`data-agents-sheet-row`, AgentSheet's arrow keys). `useIsAgentComposerRowNarrow` and
+  `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640) for a goals chip beside the model chip. The start sends
+  `optimisationGoals` (`startConversation` request; `AgentChat`'s `startOptimisationGoalsSource`). The README shows a
+  host client of its own with `mapWireConversationOptimisationGoals`. Translator hints for the goal texts and the
+  DriveFiles removed line (`src/provider/i18n-hints.json`, manifest field `hint`).
 
 ## 2.12.0
 

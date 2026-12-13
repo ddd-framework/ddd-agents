@@ -34,6 +34,9 @@
 // of the options object beside it. Such a key is listed here like every other, with its contexts; `usedIn` tells which
 // store asks for it.
 //
+// `hint` is the translator's note on a key (where it shows, what it means), from `src/provider/i18n-hints.json` (key =>
+// note); a key without a note has none. The build fails when a note names a key the sources do not translate.
+//
 // Usage: node scripts/i18n-keys.mjs           (prints the manifest)
 //        node scripts/i18n-keys.mjs --write   (writes src/i18n-keys.json)
 //        node scripts/i18n-keys.mjs --check   (fails when src/i18n-keys.json is not what the sources give)
@@ -278,6 +281,19 @@ const readEnglishPluralTexts = (sourceDir) => {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf-8")) : {};
 };
 
+const readTranslatorHints = (sourceDir) => {
+  const file = path.join(sourceDir, "provider", "i18n-hints.json");
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf-8")) : {};
+};
+
+/** The translator notes that name a key the manifest does not hold (an empty list when every note has its key). */
+export const findTranslatorHintProblems = (manifest, translatorHints) => {
+  const manifestKeys = new Set(manifest.keys.map((entry) => entry.key));
+  return Object.keys(translatorHints)
+    .filter((key) => !manifestKeys.has(key))
+    .map((key) => `the translator hint of "${key}" names a key the sources do not translate`);
+};
+
 /** What is wrong with the English plurals against the manifest's keys (an empty list when nothing is). */
 export const findEnglishPluralProblems = (manifest, pluralTexts) => {
   const problems = [];
@@ -299,6 +315,7 @@ export const findEnglishPluralProblems = (manifest, pluralTexts) => {
 /** The manifest the sources give: one entry per key, sorted by key. */
 export const buildI18nKeysManifest = async (sourceDir = path.join(packageDir, "src")) => {
   const pluralTexts = readEnglishPluralTexts(sourceDir);
+  const translatorHints = readTranslatorHints(sourceDir);
   const entriesByKey = new Map();
   for (const file of readSourceFiles(sourceDir)) {
     const code = fs.readFileSync(path.join(sourceDir, file), "utf-8");
@@ -332,6 +349,7 @@ export const buildI18nKeysManifest = async (sourceDir = path.join(packageDir, "s
       // only without a context keeps `contexts: []`
       contexts: entry.contexts.size > 0 && entry.withoutContext ? ["", ...[...entry.contexts].sort()] : [...entry.contexts].sort(),
       usedIn: [...entry.usedIn].sort(),
+      ...(Object.hasOwn(translatorHints, key) ? { hint: translatorHints[key] } : {}),
     }));
   return { keys };
 };
@@ -341,7 +359,10 @@ export const serializeI18nKeysManifest = (manifest) => `${JSON.stringify(manifes
 const isRunDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isRunDirectly) {
   const manifest = await buildI18nKeysManifest();
-  const pluralProblems = findEnglishPluralProblems(manifest, readEnglishPluralTexts(path.join(packageDir, "src")));
+  const pluralProblems = [
+    ...findEnglishPluralProblems(manifest, readEnglishPluralTexts(path.join(packageDir, "src"))),
+    ...findTranslatorHintProblems(manifest, readTranslatorHints(path.join(packageDir, "src"))),
+  ];
   if (pluralProblems.length > 0) {
     for (const problem of pluralProblems) console.error(problem);
     process.exit(1);

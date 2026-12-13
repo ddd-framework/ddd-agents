@@ -69,6 +69,30 @@ const client = createAgentsHttpConversationClient({
 | `changeConversationModel` | `POST /{id}/model` (`AgentConversationModelChangeTrait`), only with `hasModelChangeRoute: true` |
 | `getConversationOptimisationGoals`, `changeConversationOptimisationGoals` | `GET` / `POST /{id}/optimisationGoals` (`AgentConversationOptimisationGoalsTrait`; the change needs the right `setOptimisationGoals`), only with `hasOptimisationGoalsRoute: true`; the hook `useConversationOptimisationGoals` and the unstyled `AgentOptimisationGoalsPicker` (mounted nowhere: the host places and styles it) |
 
+**Goals with a client of your own.** `hasOptimisationGoalsRoute` switches the goals on in the package's own HTTP client
+only. A host with its own conversation client (its own transport, an SDK of its own) implements the two optional
+methods itself and maps the answer with `mapWireConversationOptimisationGoals` (`@mgamadeus/ddd-agents/client`); the
+hook and the picker work with any client that has them:
+
+```ts
+import { mapWireConversationOptimisationGoals, type WireConversationOptimisationGoalsResponse } from "@mgamadeus/ddd-agents/client";
+
+const hostConversationClient: AgentsConversationClient = {
+  ...hostConversationClientBase,
+  getConversationOptimisationGoals: async (conversationId) =>
+    mapWireConversationOptimisationGoals(await hostApi.get<WireConversationOptimisationGoalsResponse>(`/ai/conversations/${conversationId}/optimisationGoals`), conversationId),
+  changeConversationOptimisationGoals: async (conversationId, goals) =>
+    mapWireConversationOptimisationGoals(await hostApi.post<WireConversationOptimisationGoalsResponse>(`/ai/conversations/${conversationId}/optimisationGoals`, { goals }), conversationId),
+};
+```
+
+`useConversationOptimisationGoals` shows a change at once, runs changes in a row one after the other, and on a failure
+shows the stored goals again; its `changeGoals` rejects then. `AgentOptimisationGoalsPicker` takes `buttonProps` (more
+attributes per button) and `isSheetRow` (the buttons become rows of an `AgentSheet`, reached by its arrow keys). Beside
+the model chip a goals chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
+`AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640; the space chip's `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`
+is 480, per chip `iconOnlyBelowRowWidth`). Goals a conversation starts under: the `optimisationGoals` of the `startConversation` request; `AgentChat` reads them from its `startOptimisationGoalsSource` (`AgentChatStartOptimisationGoalsSource`) when the first send starts the conversation.
+
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
 `polling` (the intervals of the live updates, or `false` for a host with its own push transport), `clientContext`
 (below). Attachments travel in
@@ -249,7 +273,8 @@ gives a word); a key asked only without a context has `contexts: []`, and a key 
 without one in another lists that use as the empty context `""` (first), so an export that keys a text with a context as
 `<text>__<context>` keeps the plain `<text>` too. A counted text of the trace blocks has one key per form, each asked with its category
 (`%count% step` with `one`, `%count% steps` with `other`), so the English default reads right as it is. A key written as its
-singular and asked in both `one` and `other` (`%count% contact`) lists its English plural as `defaultTextOther`; the
+singular and asked in both `one` and `other` (`%count% contact`) lists its English plural as `defaultTextOther`; a key with a translator's note (where it shows,
+what it means; `src/provider/i18n-hints.json`) carries it as `hint`; the
 package default shows it for `other`, and `readEnglishDefaultText(key, context)` (root and `/provider`) gives it to a
 host's `translate` that falls back to the key. Set `texts` app-wide (`setAgentsEnvironment`) or per subtree (`<AgentsProvider environment={{ texts }}>`).
 

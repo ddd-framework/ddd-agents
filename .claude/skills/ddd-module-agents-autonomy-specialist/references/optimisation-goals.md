@@ -33,9 +33,11 @@ under the host's default. The routes are their own trait, `AgentConversationOpti
 |---|---|
 | `GET …/{id}/optimisationGoals` | the goals the conversation runs under, its own, the default, the goals there are, `mayChange` |
 | `POST …/{id}/optimisationGoals` `{"goals": ["SPEED", "COST"]}` | sets them (an empty list: back to the default); 403 without the right, 400 for a value that is no goal |
+| the start route, body `optimisationGoals` (`AIConversationStartWithMessagePostRequestDto::$optimisationGoals`) | the goals a NEW conversation runs under from its first answer: stamped on the run settings it is created with (`AgentConversationStartTrait::buildRunSettingsWithStartOptimisationGoals()`, `AgentOptimisationGoalsService::applyGoalsToRunSettings()`); absent or empty: the default; same 403 / 400; a reopened entry-point conversation keeps its own |
 
-The access hook `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` checks the right
-(`AgentOptimisationGoalsService::mayCurrentAccountSetGoals()`); an application overrides it for a rule of its own.
+The access hook `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` (in `AgentConversationControllerHooksTrait`, so
+the goals route and the start share it) checks the right (`AgentOptimisationGoalsService::mayCurrentAccountSetGoals()`);
+an application overrides it for a rule of its own.
 
 Web (`@mgamadeus/ddd-agents`): the HTTP binding offers `getConversationOptimisationGoals` and
 `changeConversationOptimisationGoals` with `hasOptimisationGoalsRoute: true` (wire `WireConversationOptimisationGoalsResponse`,
@@ -45,6 +47,19 @@ mapper `mapWireConversationOptimisationGoals`; contract `ConversationOptimisatio
 unstyled primitive, `AgentOptimisationGoalsPicker` (toggle buttons with `aria-pressed`, `data-goal`, `data-rank`;
 helpers `toggleAgentOptimisationGoal`, `formatAgentOptimisationGoalLabel`): the package mounts it nowhere. A host places
 it beside its model picker and styles it; a visible default control waits for a design.
+
+- `changeGoals` shows the chosen goals at once, runs changes in a row one after the other, and on a failure shows the
+  stored goals again and rejects (`hasFailed`).
+- The picker takes `buttonProps` (more attributes per button) and `isSheetRow` (`data-agents-sheet-row`: the rows of an
+  `AgentSheet`, reached by its arrow keys).
+- A goals chip beside the model chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
+  `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640).
+- A start under goals: the client request's `optimisationGoals`; `AgentChat` reads them through
+  `startOptimisationGoalsSource` (its `readOptimisationGoalsForStart()`) when the
+  first send starts the conversation.
+- `hasOptimisationGoalsRoute` concerns the package's HTTP client only: a host with its own client implements the two
+  methods with `mapWireConversationOptimisationGoals` (web README, "Goals with a client of your own").
+- Translator hints of the goal texts: `web/src/provider/i18n-hints.json`, in the manifest as `hint`.
 
 ## What the model reads
 

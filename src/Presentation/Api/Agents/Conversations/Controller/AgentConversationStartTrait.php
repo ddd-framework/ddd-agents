@@ -11,6 +11,13 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\AttachedFilesConversationWidget
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoal;
+use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Services\AuthService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostResponseDto;
 
@@ -80,6 +87,8 @@ trait AgentConversationStartTrait
         if ($aIConversationSubject !== null) {
             $this->findReadableSubjectEntityOfConversationRequest($aIConversationSubject);
         }
+        // the goals the new conversation starts under: checked like the goals route, before anything is stored
+        $runSettings = $this->buildRunSettingsWithStartOptimisationGoals($requestDto, $runSettings);
         $responseDto = new AIConversationStartWithMessagePostResponseDto();
         if (($requestDto->entryPointKey ?? null) !== null) {
             $aIConversationEntryPointStart = $aiConversationAgentService->startOrReopenConversationAtEntryPoint(
@@ -123,5 +132,45 @@ trait AgentConversationStartTrait
         $this->stampUIClientOfConversation($responseDto->aiConversation, $requestDto->clientId ?? null, $requestDto->uiState ?? null, true);
         $this->hideParentConversationAndLoadedCapabilitiesOnEmbeddedMessages($responseDto->aiConversation);
         return $responseDto;
+    }
+
+    /**
+     * The run settings a new conversation starts with, carrying the goals the start names (`optimisationGoals`), so its
+     * first model call runs under them. Unchanged without goals or with an empty list (the host's default). The access
+     * hook of the goals route decides who may name them ({@see self::throwForbiddenUnlessOptimisationGoalsChangeAllowed()},
+     * HTTP 403); a value that is no goal answers 400.
+     *
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     */
+    protected function buildRunSettingsWithStartOptimisationGoals(AIConversationStartWithMessagePostRequestDto $requestDto, ?RunSettings $runSettings): ?RunSettings
+    {
+        $requestedGoalNames = $requestDto->optimisationGoals ?? null;
+        if ($requestedGoalNames === null || $requestedGoalNames === []) {
+            return $runSettings;
+        }
+        $agentOptimisationGoalsService = $this->findOptimisationGoalsServiceOfStart();
+        $this->throwForbiddenUnlessOptimisationGoalsChangeAllowed($agentOptimisationGoalsService);
+        $goalNames = [];
+        foreach ($requestedGoalNames as $requestedGoalName) {
+            $goalNames[] = is_scalar($requestedGoalName) ? (string)$requestedGoalName : '';
+        }
+        $requestedGoalNames = $goalNames;
+        $unknownGoalNames = AgentOptimisationGoals::findUnknownGoalNames($requestedGoalNames);
+        if ($unknownGoalNames !== []) {
+            throw new BadRequestException('No optimisation goal: ' . implode(', ', $unknownGoalNames) . ' (goals: ' . implode(', ', AgentOptimisationGoal::GOALS) . ').');
+        }
+        $startRunSettings = $runSettings ?? RunSettings::newInstance();
+        $setByAccountId = (int)(AuthService::instance()->getAccount()?->id ?? 0) ?: null;
+        $agentOptimisationGoalsService->applyGoalsToRunSettings($startRunSettings, AgentOptimisationGoals::fromList($requestedGoalNames), $setByAccountId);
+        return $startRunSettings;
+    }
+
+    /** The optimisation goals service of a start — resolved inline (DI rule); a test double replaces it. */
+    protected function findOptimisationGoalsServiceOfStart(): AgentOptimisationGoalsService
+    {
+        /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
+        $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
+        return $agentOptimisationGoalsService;
     }
 }

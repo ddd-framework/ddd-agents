@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AGENTS_COMPOSER_ROW_ATTRIBUTE, AgentSpaceChip, type AgentSpaceChoice, AgentSpaceSwitchNote, groupAgentSpaceChoices } from "./AgentSpaceChip";
+import {
+  AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH,
+  AGENTS_COMPOSER_ROW_ATTRIBUTE,
+  AgentSpaceChip,
+  type AgentSpaceChoice,
+  AgentSpaceSwitchNote,
+  groupAgentSpaceChoices,
+  useIsAgentComposerRowNarrow,
+} from "./AgentSpaceChip";
 import { installMarkingTexts } from "./chat-parts.spec-helper";
 
 const SPACES: AgentSpaceChoice[] = [
@@ -94,6 +102,39 @@ describe("AgentSpaceChip", () => {
     // a space without an icon keeps its name
     rerender(<AgentSpaceChip spaces={SPACES} chosenSpaceKey="personal" onChoose={() => undefined} isIconOnly />);
     expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
+  });
+
+  it("lets a goals chip measure the same row with its own threshold", () => {
+    const observers: { callback: ResizeObserverCallback }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+          observers.push(this);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const row = document.createElement("div");
+      row.setAttribute(AGENTS_COMPOSER_ROW_ATTRIBUTE, "");
+      const group = document.createElement("div");
+      const chip = document.createElement("span");
+      group.appendChild(chip);
+      row.appendChild(group);
+      const spaceChip = renderHook(() => useIsAgentComposerRowNarrow(chip, 480));
+      const goalsChip = renderHook(() => useIsAgentComposerRowNarrow(chip, AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH));
+      act(() => {
+        for (const observer of observers) observer.callback([{ contentRect: { width: 576 } } as ResizeObserverEntry], observer as unknown as ResizeObserver);
+      });
+      expect(spaceChip.result.current).toBe(false);
+      expect(goalsChip.result.current).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows the icon only while the row it sits in is narrow", () => {

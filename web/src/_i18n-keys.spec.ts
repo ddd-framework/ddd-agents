@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { describe, expect, test } from "vitest";
 import { DEFAULT_AGENTS_TEXTS } from "./provider/environment";
 import englishPluralTexts from "./provider/english-plural-texts.json";
+import translatorHints from "./provider/i18n-hints.json";
 
 /**
  * `i18n-keys.json`, the manifest of the package's text keys: it is what the sources give (`pnpm i18n-keys` rewrites it),
@@ -23,6 +24,7 @@ interface I18nKeyEntry {
   placeholders: string[];
   contexts: string[];
   usedIn: string[];
+  hint?: string;
 }
 
 describe("i18n-keys.json", () => {
@@ -80,5 +82,16 @@ describe("i18n-keys.json", () => {
     expect(DEFAULT_AGENTS_TEXTS.translate("%count% contact", { count: 3 }, "other")).toBe("3 contacts");
     expect(DEFAULT_AGENTS_TEXTS.translate("%count% files", { count: 3 }, "other")).toBe("3 files");
     expect(DEFAULT_AGENTS_TEXTS.translate("Ask anything")).toBe("Ask anything");
+  });
+
+  test("carries the translator hints of the optimisation goals and of the other new texts, each naming a key", () => {
+    const { keys } = JSON.parse(committedManifestText()) as { keys: I18nKeyEntry[] };
+    const entryOf = (key: string) => keys.find((entry) => entry.key === key);
+
+    for (const key of ["Optimise for", "Quality", "Speed", "Cost", "1 file shown here was removed, or you may not open it."]) {
+      expect(entryOf(key)?.hint, key).toMatch(/\w/);
+    }
+    expect(entryOf("Ask anything")?.hint).toBeUndefined();
+    for (const [key, hint] of Object.entries(translatorHints)) expect(entryOf(key)?.hint, key).toBe(hint);
   });
 });

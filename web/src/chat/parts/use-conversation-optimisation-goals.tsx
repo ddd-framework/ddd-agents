@@ -19,7 +19,11 @@ export interface ConversationOptimisationGoalsState {
   isLoading: boolean;
   /** The last read or change failed (a 403 of an account without the right included). */
   hasFailed: boolean;
-  /** Stores the goals of the shown conversation (the first the most important; [] = the host's default). Undefined unless a change is possible now. */
+  /**
+   * Stores the goals of the shown conversation (the first the most important; [] = the host's default). The chosen goals
+   * are shown at once; a failed change shows the stored goals again and rejects (`hasFailed` true). Changes in a row run
+   * one after the other. Undefined unless a change is possible now.
+   */
   changeGoals?: (goals: ConversationOptimisationGoal[]) => Promise<void>;
 }
 
@@ -64,20 +68,55 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
     };
   }, [conversationId, getConversationOptimisationGoals]);
 
+  // the goals the server confirmed last (the roll-back target), the chain the changes run in, the changes not answered yet
+  const confirmedGoalsRef = useRef<ConversationOptimisationGoals | null>(null);
+  const changeChainRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingChangeCountRef = useRef(0);
+  useEffect(() => {
+    confirmedGoalsRef.current = optimisationGoals !== null && pendingChangeCountRef.current === 0 ? optimisationGoals : confirmedGoalsRef.current;
+  }, [optimisationGoals]);
+  useEffect(() => {
+    // another conversation: its own chain, nothing to roll back to
+    confirmedGoalsRef.current = null;
+    changeChainRef.current = Promise.resolve();
+    pendingChangeCountRef.current = 0;
+  }, [conversationId]);
+
   const changeGoals = useCallback(
-    async (goals: ConversationOptimisationGoal[]) => {
-      if (conversationId === null || !changeConversationOptimisationGoals) return;
+    (goals: ConversationOptimisationGoal[]): Promise<void> => {
+      if (conversationId === null || !changeConversationOptimisationGoals) return Promise.resolve();
       const isStillShown = () => shownConversationIdRef.current === conversationId;
+      // shown at once: the goals chosen, until the answer
+      setOptimisationGoals((shownGoals) => (shownGoals === null ? shownGoals : { ...shownGoals, goals: [...goals], conversationGoals: [...goals] }));
       setLoading(true);
       setFailed(false);
+      const isFirstPendingChange = pendingChangeCountRef.current === 0;
+      pendingChangeCountRef.current += 1;
+      const runChange = async () => {
       try {
         const storedGoals = await changeConversationOptimisationGoals(conversationId, goals);
-        if (isStillShown()) setOptimisationGoals(storedGoals);
-      } catch {
-        if (isStillShown()) setFailed(true);
+        if (!isStillShown()) return;
+        confirmedGoalsRef.current = storedGoals;
+        // a later change still waiting keeps its own goals shown
+        if (pendingChangeCountRef.current === 1) setOptimisationGoals(storedGoals);
+      } catch (changeError) {
+        if (isStillShown()) {
+          setFailed(true);
+          // back to what the server holds, unless a later change is still waiting
+          if (pendingChangeCountRef.current === 1 && confirmedGoalsRef.current !== null) setOptimisationGoals(confirmedGoalsRef.current);
+        }
+        throw changeError;
       } finally {
-        if (isStillShown()) setLoading(false);
+        if (isStillShown()) {
+          pendingChangeCountRef.current -= 1;
+          if (pendingChangeCountRef.current === 0) setLoading(false);
+        }
       }
+      };
+      // one change after the other: the server stores them in the order they were made (the first starts at once)
+      const change = isFirstPendingChange ? runChange() : changeChainRef.current.catch(() => undefined).then(runChange);
+      changeChainRef.current = change;
+      return change;
     },
     [conversationId, changeConversationOptimisationGoals],
   );

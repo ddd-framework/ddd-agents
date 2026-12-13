@@ -115,6 +115,16 @@ class AIConversationStartWithMessagePostRequestDto extends RequestDto
     public ?AIConversationSubject $subject = null;
 
     /**
+     * @var string[]|null The goals the new conversation runs under from its first model call (`COST`, `QUALITY`,
+     * `SPEED`, each once, in the order of priority), as `POST …/{id}/optimisationGoals` sets them later. Absent or
+     * empty: the host's default. Naming them needs what the goals route needs (the right `setOptimisationGoals`, else
+     * HTTP 403); a value that is no goal answers 400. Ignored when the start reopens a conversation of its entry point
+     * (that conversation keeps its own goals).
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?array $optimisationGoals = null;
+
+    /**
      * @var AgentClientContext|null What the owner's client shows while the owner writes: the route path, its
      * parameters, the record on screen and the tab. Stored on the owner's row and read by the agent as one line
      * beside the newest owner input; refused with HTTP 400 when a field exceeds its cap

@@ -9,6 +9,7 @@ export {
   type AgentChatComposerHandle,
   type AgentChatControllerProps,
   type AgentChatSendModelSource,
+  type AgentChatStartOptimisationGoalsSource,
   type AgentChatTurnTraceProps,
 } from "../chat/controller/AgentChatController";
 // The turns of a conversation as the chat delimits them: which message can start a turn, which turn is in flight and
@@ -200,6 +201,7 @@ export {
   type UseConversationOptimisationGoalsOptions,
 } from "../chat/parts/use-conversation-optimisation-goals";
 export {
+  AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT,
   AGENTS_COMPOSER_ROW_ATTRIBUTE,
@@ -212,6 +214,7 @@ export {
   type AgentSpaceChoice,
   type AgentSpaceChoiceGroup,
   type AgentSpaceSwitchNoteProps,
+  useIsAgentComposerRowNarrow,
 } from "../chat/parts/AgentSpaceChip";
 export {
   mapListedAgentSpacesToChoices,

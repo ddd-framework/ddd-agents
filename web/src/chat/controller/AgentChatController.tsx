@@ -16,6 +16,7 @@ import type { AgentsConversationClient } from "../../client/AgentsConversationCl
 import {
   AgentsClientError,
   type ConversationAttachmentReference,
+  type ConversationOptimisationGoal,
   isAgentsClientError,
 } from "../../contract/conversation";
 import { useAgentsEnvironment } from "../../provider/AgentsProvider";
@@ -121,6 +122,14 @@ export interface AgentChatSendModelSource {
   readModelForNextSend: () => string | undefined;
 }
 
+/**
+ * The optimisation goals a new conversation starts under — read when the first send starts it (a host's goals control
+ * before the conversation exists). Undefined: the host's default.
+ */
+export interface AgentChatStartOptimisationGoalsSource {
+  readOptimisationGoalsForStart: () => ConversationOptimisationGoal[] | undefined;
+}
+
 export interface AgentChatControllerProps {
   /** The state handle of this chat instance (created and released by the app). */
   chatStore: AgentsChatStore;
@@ -156,6 +165,8 @@ export interface AgentChatControllerProps {
   isOnboardingSetupConversation?: boolean;
   /** The model of the next send; without it the conversation's own model drives. */
   sendModelSource?: AgentChatSendModelSource;
+  /** The goals a conversation the chat starts runs under from its first answer; without it the host's default. */
+  startOptimisationGoalsSource?: AgentChatStartOptimisationGoalsSource;
   /** Called after a send that carried attachments, so the host clears them from the composer. */
   onAttachmentsSent?: () => void;
   /**
@@ -298,6 +309,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     isPinnedToSingleConversation = false,
     isOnboardingSetupConversation = false,
     sendModelSource,
+    startOptimisationGoalsSource,
     onAttachmentsSent,
     onMessageSent,
     onComposerWidgetsSent,
@@ -572,7 +584,16 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
       chatStore.dispatch({ type: "startRequested", message: { message: sentMessageText, role: "USER" } });
       const startToken = chatStore.getState().pendingStartToken as number;
       client
-        .startConversation({ agentSpaceKey, text: message, startSignalText, entryPointKey, model, attachments, adminDriveOverrides })
+        .startConversation({
+          agentSpaceKey,
+          text: message,
+          startSignalText,
+          entryPointKey,
+          model,
+          attachments,
+          adminDriveOverrides,
+          optimisationGoals: startOptimisationGoalsSource?.readOptimisationGoalsForStart(),
+        })
         .then((started) => {
           const isAnswerOfPendingStart = chatStore.getState().pendingStartToken === startToken;
           chatStore.dispatch({ type: "startReceived", startToken, started });
@@ -596,6 +617,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
       client,
       agentSpaceKey,
       sendModelSource,
+      startOptimisationGoalsSource,
       onAttachmentsSent,
       onComposerWidgetsSent,
       onMessageSent,

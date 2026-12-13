@@ -1583,7 +1583,8 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line under a card of drive files in the chat (a count of 2 or more): files the card showed earlier were deleted since, or the reader may not open them."
     },
     {
       "key": "%count% in the scan",
@@ -3369,7 +3370,8 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line under a card of drive files in the chat: one file the card showed earlier was deleted since, or the reader may not open it."
     },
     {
       "key": "1 h",
@@ -8801,7 +8803,8 @@
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
         "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ]
+      ],
+      "hint": "Also one of the three optimisation goals of a conversation (beside Quality and Speed): the agent keeps the spend low. Elsewhere a column or fact of what something cost, in USD."
     },
     {
       "key": "Cost (USD)",
@@ -17830,7 +17833,8 @@
       "contexts": [],
       "usedIn": [
         "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ]
+      ],
+      "hint": "Accessible label of the group of goal buttons (Quality, Speed, Cost) beside the model chip: what the agent should favour in this conversation. Several may be on, the first the most important."
     },
     {
       "key": "Order",
@@ -19391,7 +19395,8 @@
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ]
+      ],
+      "hint": "Also one of the three optimisation goals of a conversation (beside Speed and Cost): the agent favours the best result. Elsewhere the title of the quality screen of the admin area."
     },
     {
       "key": "Query syntax",
@@ -23780,7 +23785,8 @@
       "contexts": [],
       "usedIn": [
         "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ]
+      ],
+      "hint": "One of the three optimisation goals of a conversation (beside Quality and Cost): the agent favours a fast answer. A short button label."
     },
     {
       "key": "Split",

@@ -36,6 +36,17 @@ describe("AgentOptimisationGoalsPicker", () => {
     fireEvent.click(buttons[1]);
     expect(onGoalsChange).toHaveBeenCalledWith(["SPEED", "COST", "QUALITY"]);
   });
+
+  it("passes extra attributes to its buttons and marks them as sheet rows", () => {
+    const { container } = render(
+      <AgentOptimisationGoalsPicker goals={["SPEED"]} onGoalsChange={vi.fn()} isSheetRow buttonProps={{ title: "goal", "data-host": "x", "aria-pressed": false }} />,
+    );
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons.every((button) => button.hasAttribute("data-agents-sheet-row") && button.title === "goal" && button.dataset.host === "x")).toBe(true);
+    expect(buttons.map((button) => button.getAttribute("aria-pressed"))).toEqual(["false", "false", "true"]);
+    const plain = render(<AgentOptimisationGoalsPicker goals={[]} onGoalsChange={vi.fn()} />);
+    expect(plain.container.querySelector("button")?.hasAttribute("data-agents-sheet-row")).toBe(false);
+  });
 });
 
 describe("useConversationOptimisationGoals", () => {
@@ -111,6 +122,47 @@ describe("useConversationOptimisationGoals", () => {
     });
     expect(result.current.isLoading).toBe(false);
     expect(result.current.optimisationGoals).toBeNull();
+  });
+
+  it("shows the chosen goals at once, runs changes in a row one after the other and rolls a failed one back", async () => {
+    const answers: Array<{ goals: ConversationOptimisationGoals["goals"]; resolve: () => void; reject: () => void }> = [];
+    const startedGoals: string[] = [];
+    const client = {
+      getConversationOptimisationGoals: async () => goalsOf(["QUALITY"], true),
+      changeConversationOptimisationGoals: (_conversationId: number, goals: ConversationOptimisationGoals["goals"]) => {
+        startedGoals.push(goals.join(","));
+        return new Promise<ConversationOptimisationGoals>((resolve, reject) =>
+          answers.push({ goals, resolve: () => resolve(goalsOf(goals, true)), reject: () => reject(new Error("403")) }),
+        );
+      },
+    } as unknown as AgentsConversationClient;
+    const { result } = renderHook(() => useConversationOptimisationGoals({ conversationId: 7, client }));
+    await waitFor(() => expect(result.current.changeGoals).toBeDefined());
+
+    let firstChange: Promise<void> | undefined;
+    let secondChange: Promise<void> | undefined;
+    act(() => {
+      firstChange = result.current.changeGoals?.(["COST"]);
+    });
+    expect(result.current.optimisationGoals?.goals).toEqual(["COST"]);
+    act(() => {
+      secondChange = result.current.changeGoals?.(["COST", "SPEED"]);
+    });
+    expect(result.current.optimisationGoals?.goals).toEqual(["COST", "SPEED"]);
+    await waitFor(() => expect(startedGoals).toEqual(["COST"]));
+    await act(async () => {
+      answers[0].resolve();
+      await firstChange;
+    });
+    expect(result.current.optimisationGoals?.goals).toEqual(["COST", "SPEED"]);
+    await waitFor(() => expect(startedGoals).toEqual(["COST", "COST,SPEED"]));
+    await act(async () => {
+      answers[1].reject();
+      await expect(secondChange).rejects.toThrow("403");
+    });
+    expect(result.current.optimisationGoals?.goals).toEqual(["COST"]);
+    expect(result.current.hasFailed).toBe(true);
+    expect(result.current.isLoading).toBe(false);
   });
 
   it("is not available without the route", () => {

@@ -49,4 +49,12 @@ describe("the optimisation goals of the HTTP binding", () => {
     expect(requests[0].url).toContain("/api/agents/conversations/7/optimisationGoals");
     expect(requests[1]).toMatchObject({ method: "POST", body: { goals: ["SPEED", "COST"] } });
   });
+
+  test("send the goals a conversation starts under with the start, and nothing without them", async () => {
+    const { client, requests } = buildClient([{ aiConversation: { id: 9 } }, { aiConversation: { id: 10 } }], false);
+    await client.startConversation({ agentSpaceKey: 0, text: "Make three cards", optimisationGoals: ["SPEED", "COST"] });
+    await client.startConversation({ agentSpaceKey: 0, text: "Hello" });
+    expect(requests[0]).toMatchObject({ method: "POST", body: { optimisationGoals: ["SPEED", "COST"] } });
+    expect(requests[1].body).not.toHaveProperty("optimisationGoals");
+  });
 });

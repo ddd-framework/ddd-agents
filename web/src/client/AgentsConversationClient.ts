@@ -98,7 +98,10 @@ export interface AgentsConversationClient {
    * identical one; `model` is a name from `getSelectableModels`; `subject` binds the NEW conversation to a record
    * (the agent then reads what the record is in every call; a reopened conversation keeps its own subject).
    * `adminDriveOverrides` are the admin settings of the side pane (`ConversationAdminDriveOverrides`); the server
-   * honours them only for an operating admin. A binding that cannot send them leaves them out.
+   * honours them only for an operating admin. A binding that cannot send them leaves them out. `optimisationGoals` are
+   * the goals the new conversation starts under, so its first answer already runs under them (the first the most
+   * important; naming them needs the right `setOptimisationGoals`, else the start answers 403 — send them only when the
+   * host's goals control is offered to the account); absent = the host's default.
    */
   startConversation: (request: {
     agentSpaceKey: number;
@@ -109,6 +112,7 @@ export interface AgentsConversationClient {
     attachments?: ConversationAttachmentReference[];
     subject?: ConversationSubject;
     adminDriveOverrides?: ConversationAdminDriveOverrides;
+    optimisationGoals?: ConversationOptimisationGoal[];
   }) => Promise<StartedConversation>;
 
   /**

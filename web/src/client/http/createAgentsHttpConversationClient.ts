@@ -551,6 +551,7 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
         aiConversationMessage: { message: composeAttachmentMessageText(request.text, request.attachments) },
         ...(request.startSignalText ? { signalText: request.startSignalText } : {}),
         ...(request.entryPointKey ? { entryPointKey: request.entryPointKey } : {}),
+        ...(request.optimisationGoals !== undefined ? { optimisationGoals: request.optimisationGoals } : {}),
         ...(request.subject
           ? { subject: { subjectEntityClass: request.subject.entityClass, subjectEntityId: request.subject.entityId } }
           : {}),
