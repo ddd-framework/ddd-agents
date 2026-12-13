@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerWordsAsEvidence;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolStartsToolRunsOfItsOwn;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Entities\Skills\AISkills;
 
@@ -181,6 +182,15 @@ class AgentDelegationToolRunTask extends AgentDelegationTask
     public function callsToolRequiringOwnerWords(): bool
     {
         return $this->toolName !== '' && MCPToolAttributeCatalog::hasAttributeOnToolName($this->toolName, MCPToolRequiresOwnerWordsAsEvidence::class);
+    }
+
+    /**
+     * Whether the tool of this run fans out by itself ({@see MCPToolStartsToolRunsOfItsOwn}): it is called directly,
+     * never as a tool run, so the spawn refuses such a run.
+     */
+    public function callsToolThatStartsToolRunsOfItsOwn(): bool
+    {
+        return $this->toolName !== '' && MCPToolAttributeCatalog::hasAttributeOnToolName($this->toolName, MCPToolStartsToolRunsOfItsOwn::class);
     }
 
     /**

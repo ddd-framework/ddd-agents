@@ -121,6 +121,23 @@ class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
         self::assertFalse($this->toolRunSetsService->isToolRunSetRunInThisProcess($agentToolRunSet));
     }
 
+    public function testTwelveLandingPicturesAreEachStoredThroughTheSinkNeverMoreAtOnceThanItsLimit(): void
+    {
+        $sinkWriteLimit = 4; // the drive's limit of concurrent sink writes across processes
+        $this->insertParentConversation();
+        $this->insertPictureSet(12);
+        $fakeAdapter = $this->toolRunSetsService->setRunAgentImageGenerationService->fakeProviderImageGenerationService->fakeAdapter;
+        $fakeAdapter->callSeconds = 0.2; // all twelve calls land within a few milliseconds of each other
+
+        $this->toolRunSetsService->runToolRunSet($this->findSetOfItem(1));
+
+        $countingAgentFileSinksService = $this->toolRunSetsService->setRunAgentImageGenerationService->countingAgentFileSinksService;
+        self::assertSame(12, $fakeAdapter->maxCallsInFlight, 'the provider calls run side by side');
+        self::assertSame(12, $countingAgentFileSinksService->storedFileCount, 'every picture is stored through the sink\'s storeFile()');
+        self::assertLessThanOrEqual($sinkWriteLimit, $countingAgentFileSinksService->maxWritesInFlight);
+        self::assertSame(1, $countingAgentFileSinksService->maxWritesInFlight, 'the set run stores one picture after the other');
+    }
+
     public function testAnItemAdmittedWhileTheSetRunsIsTakenInTheSameRunAndAQueuedOneIsNot(): void
     {
         $this->insertParentConversation();

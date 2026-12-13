@@ -987,6 +987,10 @@ class AIConversationDelegationSpawnService extends Service
             if ($task->callsToolRequiringOwnerWords()) {
                 return DelegationSubAgentRefusal::forToolRequiringOwnerWords($task->toolName, $parentConversation->isDelegation());
             }
+            // a tool that fans out by itself (the picture set) is called directly: as a tool run its fan-out is lost
+            if ($task->callsToolThatStartsToolRunsOfItsOwn()) {
+                return DelegationSubAgentRefusal::forToolThatStartsToolRunsOfItsOwn($task->toolName);
+            }
             if (!$parentConversation->buildOfferedTools(true, null, $agentRun)->offersToolForASubAgentToolRun($task->toolName)) {
                 return DelegationSubAgentRefusal::forFailureReasonAndCorrective(
                     DelegationSubAgentRun::FAILURE_REASON_REFUSED,

@@ -178,6 +178,7 @@ class DelegateTool extends ValueObject implements AgentSeededPlanRefusingMetaToo
                     . '`parallelTasks` holds one item per sub-agent. A sub-agent cannot see this conversation (put everything it '
                     . 'needs in its task), cannot delegate and returns only its result. It takes EITHER `task` + `skill_names` '
                     . '(agent work) OR `toolName` + `toolArguments` (one call of a tool offered to you, run in the background). '
+                    . 'A tool that fans out by itself (a picture set: `generateImageSet`) is called directly, never through delegate. '
                     . 'The call answers at once with each sub-agent\'s number (#N); each result arrives later as its own '
                     . 'notification. Meanwhile do the work that does not need them, or answer with what you have and say in one '
                     . 'sentence what is still running — never an empty answer, never a result that has not arrived. For parallel '

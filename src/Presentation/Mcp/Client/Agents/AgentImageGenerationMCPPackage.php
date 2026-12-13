@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRefusal;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolStartsToolRunsOfItsOwn;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
@@ -195,9 +197,14 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
     #[MCPToolCompactedAfterTurn(self::COMPACTED_AFTER_TURN_REASON)]
     #[MCPToolOwnerFacingSubject('AI images')]
+    #[MCPToolStartsToolRunsOfItsOwn('one picture set: one shared description, one wake at its end')]
     #[MCPToolSummary('Generate a set of 2–36 different pictures that share one look (flashcards, slides, icons) in ONE call: the shared description once, one short item per picture; they run side by side and show in one gallery.')]
     public function generateImageSet(AgentImageSetGenerateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): MCPToolResponse
     {
+        if ($callProvenance->conversation?->isToolRunDelegationChild() === true) {
+            // a tool run starts no tool runs: the set would be lost
+            throw new BadRequestException(DelegationSubAgentRefusal::forToolThatStartsToolRunsOfItsOwn('generateImageSet')->corrective);
+        }
         // a sub-agent may start a set too: its items run in ONE worker message without a model, the sub-agent is woken
         // at the set's end as a root is, the gallery shows in the owner's chat (the spawn's gate,
         // AIConversationDelegationSpawnService::allowsDelegationChildToStartToolRunSet())

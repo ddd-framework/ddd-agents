@@ -56,8 +56,9 @@ the gates before the send; `AgentImageCallAhead`), lets them progress together (
 and, as each settles, drives that item's normal turn under its claim
 (`AIConversationAgentService::resumeConversationUnderHeldClaim()`): the turn's `generateImages` takes the settled
 call (matched by `AgentImageCallAhead::buildRequestFingerprint()`) instead of calling the provider, so the file sink,
-the record's end, the one line, the cost, the gallery and the one wake stay as they were; the files are stored one
-after the other. A provider failure gets its one more try inside the run without holding the others
+the record's end, the one line, the cost, the gallery and the one wake stay as they were; every file goes through
+the sink's `AgentFileSinksService::storeFile()` (never a direct drive write), one after the other, so a sink's own
+limit of concurrent writes holds. A provider failure gets its one more try inside the run without holding the others
 (`isRetryOfToolRunSpentBySetRun()`: the turn then never pauses for a retry). The admission dispatches ONE resume per
 set and none while the set's run works in the process (it claims the next admitted item itself). After the last item
 the run drives the parent's turn in the same message (`resumeParentAfterTheSetEnded()`), so the wake never waits
@@ -71,7 +72,11 @@ it gets the set's end as a root does and the gallery shows in the owner's chat
 the notifier that finds the set ended claims it
 (`AIConversationMessagesService::claimSetEndReportOfRequest()`, `SET_END_REPORTED_AT_KEY` on the set's first
 `delegate` row, `AIConversationMessagesService::SET_END_REPORTED_AT_KEY`); a notifier that loses the claim writes its
-item line alone (`DelegationRunEndNotification::removeSetSummaryLine()`). The set is named by `AgentToolRunSet`
+item line alone (`DelegationRunEndNotification::removeSetSummaryLine()`). `generateImageSet` declares `#[MCPToolStartsToolRunsOfItsOwn]`: as the tool run of a `delegate` call it is refused
+with "call generateImageSet yourself, directly, not through delegate"
+(`AgentDelegationToolRunTask::callsToolThatStartsToolRunsOfItsOwn()`,
+`DelegationSubAgentRefusal::forToolThatStartsToolRunsOfItsOwn()`; also inside a tool run), and `delegate`'s
+description says a tool that fans out by itself is called directly. The set is named by `AgentToolRunSet`
 (parent, producing call, item tool). The calls started ahead, by conversation id:
 `AgentImageGenerationService::findImageCallStartedAhead()`, `AgentImageGenerationService::takeImageCallStartedAhead()`
 (the turn's own call), `AgentImageGenerationService::forgetImageCallStartedAhead()` (completed for its cost, never

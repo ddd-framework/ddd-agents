@@ -27,6 +27,12 @@
   (`AIConversationMessagesService::claimSetEndReportOfRequest()`, `SET_END_REPORTED_AT_KEY`); one that loses the claim
   writes its item line alone (`DelegationRunEndNotification::removeSetSummaryLine()`). Before, two last ends close
   together could both write it.
+- fix(delegation): **`delegate` with `toolName: generateImageSet` is refused with "call generateImageSet yourself,
+  directly, not through delegate … Nothing was generated."** — never again "call generateImages once per picture" (a
+  field run then started 25 single-picture delegations and lost the set's shared description and its one wake). A tool
+  that fans out by itself declares `#[MCPToolStartsToolRunsOfItsOwn]` (`AgentDelegationToolRunTask::callsToolThatStartsToolRunsOfItsOwn()`,
+  `DelegationSubAgentRefusal::forToolThatStartsToolRunsOfItsOwn()`); `delegate`'s description says such a tool is
+  called directly. A model-led sub-agent calls `generateImageSet` directly (see above).
 - prompts: `Agentic.md` "Many separate outputs" and the skill `Agent.ImageGeneration`: plan and picture descriptions
   first, then start the set AND the work that does not need it (the document builder, the texts) in ONE step — no idle
   waiting; after the set only put the pictures in, look once, answer. The set's start result says the same. The eval

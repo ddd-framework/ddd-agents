@@ -55,4 +55,17 @@ class DelegationSubAgentRefusal extends ValueObject
                 . 'Nothing was started.'
         );
     }
+
+    /**
+     * A tool run of a tool that fans out by itself (`generateImageSet`): it is called directly — never as a tool run,
+     * and never replaced by one tool run per item (that loses the shared description and the one wake)
+     */
+    public static function forToolThatStartsToolRunsOfItsOwn(string $toolName): static
+    {
+        return static::forFailureReasonAndCorrective(
+            DelegationSubAgentRun::FAILURE_REASON_REFUSED,
+            'delegate REJECTED — `' . $toolName . '` starts its own runs side by side: call ' . $toolName
+                . ' yourself, directly, not through delegate (in the same step as the other work). Nothing was generated.'
+        );
+    }
 }

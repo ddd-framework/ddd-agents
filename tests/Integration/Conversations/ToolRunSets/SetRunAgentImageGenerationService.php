@@ -7,7 +7,8 @@ namespace DDD\Tests\Agents\Integration\Conversations\ToolRunSets;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Files\AgentFileSinkContext;
 use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationRequest;
-use DDD\Domain\AI\Entities\ImageGeneration\AIImageGenerationResult;
+use DDD\Domain\AI\Entities\Files\Images\AgentGeneratedImageFiles;
+use DDD\Domain\AI\Services\Files\AgentFileSinksService;
 use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
 use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationService;
 
@@ -19,9 +20,22 @@ class SetRunAgentImageGenerationService extends AgentImageGenerationService
 {
     public FakeProviderImageGenerationService $fakeProviderImageGenerationService;
 
+    public CountingAgentFileSinksService $countingAgentFileSinksService;
+
     public function __construct()
     {
         $this->fakeProviderImageGenerationService = new FakeProviderImageGenerationService();
+        $this->countingAgentFileSinksService = new CountingAgentFileSinksService();
+    }
+
+    protected function getAgentFileSinksService(): AgentFileSinksService
+    {
+        return $this->countingAgentFileSinksService;
+    }
+
+    public function findFolderReference(string $folderName, AgentToolCallProvenance $callProvenance): ?string
+    {
+        return null;
     }
 
     protected function getAIImageGenerationService(): AIImageGenerationService
@@ -36,12 +50,11 @@ class SetRunAgentImageGenerationService extends AgentImageGenerationService
         return $agentFileSinkContext;
     }
 
-    /** The provider result a tool run's turn gets for its `generateImages` arguments */
-    public function runToolRunTurnCall(int $conversationId, array $toolArguments): AIImageGenerationResult
+    /** What a tool run's turn does with its `generateImages` arguments: the call (started ahead) and its files through the sink */
+    public function runToolRunTurnCall(int $conversationId, array $toolArguments): AgentGeneratedImageFiles
     {
         $aiImageGenerationRequest = $this->buildRequestOfGenerateImagesArguments($toolArguments);
-        $callProvenance = new AgentToolCallProvenance(null, null, $conversationId);
-        $aiImageGenerationRequest->safetyIdentifier ??= $this->buildSafetyIdentifier($this->buildSinkContext($callProvenance));
-        return $this->runProviderCallOfRequest($aiImageGenerationRequest, $callProvenance);
+        $fileNameHint = isset($toolArguments['fileName']) && is_string($toolArguments['fileName']) ? $toolArguments['fileName'] : null;
+        return $this->runImageCall($aiImageGenerationRequest, [], null, $fileNameHint, new AgentToolCallProvenance(null, null, $conversationId));
     }
 }
