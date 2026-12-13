@@ -147,7 +147,10 @@ chain (the picks before are assumed loaded) that has an offered companion that i
 companions, subject `companion:<pick>` (`AgentSkillPreloadDecisionsService::SKILL_PRELOAD_SUBJECT_COMPANION`); a pick
 loads the companion beside it. Never after a companion pass; a pick without a registered companion reads no inputs
 (`AISkillsService::getCompanionSkillNamesByHostName()`). `Agent.ImageGeneration` is the companion of
-`Agent.Sandbox.Documents`, `Agent.Sandbox.Pptx` and `Agent.Sandbox.Pdf`.
+`Agent.Sandbox.Documents`, `Agent.Sandbox.Pptx` and `Agent.Sandbox.Pdf`. The question of every pass and the follow-up
+request (a sub-skill pass, a companion pass) are separate override points of `AgentSkillPreloadDecisionsService`:
+`buildSkillPreloadQuestionOverSkillNames()` builds a pass's question over a list of skill names,
+`askAndApplySkillPreloadFollowUpQuestion()` asks a follow-up question and applies its pick.
 
 ## Delegation children
 

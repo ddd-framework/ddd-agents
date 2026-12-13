@@ -50,7 +50,9 @@ for print quality.
 `AIConversationDelegationSpawnService::isSetOfToolRunsThatRunInOneMessage()`;
 `AgentRun::$startedToolRunSetInThisTurn`): the next step is a model call. The start result
 (`AgentImageGenerationMCPPackage::buildImageSetStartText()`, `AgentImageGenerationMCPPackage::IMAGE_SET_WAVE_DIRECTION`) tells the model to write the
-work that does not need the pictures now, to view nothing of the set before its end, and to end the wave with
+work that does not need the pictures now (the document source or build script complete, one picture file per label, in
+the same step if it can), not to run the build, view, copy or check anything of the set before its end, never to poll
+for it, and to end the wave with
 `wait_for_sub_agents` (offered from that step on; on the owner's turn answered by
 `WaitForSubAgentsTool::answerCallWhileToolRunSetsRun()` while items of such a set run,
 `DelegationSubAgentRecords::getUnfinishedItemsOfSetsThatWake()`) or its answer. The set's end reaches a running turn
@@ -76,7 +78,9 @@ before anything is painted (`AgentImageGenerationMCPPackage::findTakenPictureNam
 `AgentImageGenerationMCPPackage::findPlannedPictureNamesAmongFiles()`,
 `AgentImageGenerationMCPPackage::buildTakenPictureNamesRefusal()`; at most
 `AgentImageGenerationMCPPackage::TAKEN_NAMES_MAX_PAGES` pages read; a folder that cannot be read is not checked, and the
-sink's ` (2)` may then still rename a picture). A picture never replaces a file of the folder. In a sandbox shell a large own drive keeps the files lazy: `drive get <folder>` before a program
+sink's ` (2)` may then still rename a picture). A picture never replaces a file of the folder. The set's end then
+says the pictures are at the paths its start named (`DelegationRunEndNotification::NAMED_FOLDER_PATHS_LINE`), with no
+`copyFiles` line: no copy and no read step. In a sandbox shell a large own drive keeps the files lazy: `drive get <folder>` before a program
 reads them.
 
 **The set run (one worker message per set).** The items of a set no longer take one turn-worker message each (4 turn

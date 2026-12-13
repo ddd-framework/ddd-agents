@@ -347,7 +347,10 @@ registerDriveFileCardsSource({
 });
 ```
 
-Without a source the card says the drive is not connected. A card's `openLink` is followed only as a path of this app
+Without a source the card says the drive is not connected. Files of the block the store no longer answers (removed
+since, or not open to the viewer) are counted in a line under the readable cards ("1 file shown here was removed, or
+you may not open it.", test id `drive-files-widget-removed`); none readable shows "No file to show". A failed open or
+download reads the block's cards again, so a deleted file does not stay as a live row. A card's `openLink` is followed only as a path of this app
 or a same-origin URL, through `onNavigate`. A cloud drive host uses the source of `@mgamadeus/ddd-clouddrive/agents`.
 
 A store can open its files and folders in the canvas beside the chat instead of a new tab. It registers a canvas kind

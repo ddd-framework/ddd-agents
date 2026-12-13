@@ -125,6 +125,11 @@ at produced work goes to a stronger model:
   looks at every page itself.
 - The prompt rule (`Agentic.md`, completion contract; `Agent.ImageGeneration`): a missing input (a picture, a font, a
   file) ends a build with an error, never a placeholder; the result is checked before "done".
+- Pictures the order asks for are generated pictures: `GOALS_RULE` and `FINAL_CHECK_FACT` say that illustrations,
+  a picture per card or a cover come from `generateImageSet` (skill Agent.ImageGeneration), never from shapes drawn in
+  code, and a document without the generated pictures it was asked for is not done. The preload loads
+  Agent.ImageGeneration beside a document skill for such an order (its `companionOf`; skills-and-purposes skill,
+  hierarchy-and-loading.md, "Companions").
 
 The check is the model's instruction plus a stronger reader, not a hard gate: the parent still writes the answer.
 

@@ -46,7 +46,7 @@ Basic questions — the enum overrides the ones that differ from the default of 
 | `getMetricsEntryPoint()`, `getAnalysisTranscriptLabel()` | null | stored and model-facing presentation |
 | `getBackgroundWorkEndRole()` | null | the role the source plays as the END of background work (`ConversationSignalBackgroundWorkEndRole`): `RESUMES` (wakes the conversation), `WITHOUT_RESUME` (waits for its next turn), `RESUMES_REPLAY` and `WITHOUT_RESUME_REPLAY` (the loop's replays of both); null for every other source |
 
-A source whose signals are separate facts (ddd-clouddrive's `DRIVE_VERSION_LOCKED`, one note per locked version)
+A source whose signals are separate facts (the locked-version source DRIVE_VERSION_LOCKED of mgamadeus/ddd-clouddrive, one note per locked version)
 answers `ConversationSignalSource::keepsEachTextWhileWaiting()` true (default false in
 `ConversationSignalSourceDefaultAnswers::keepsEachTextWhileWaiting()`): without it, a second signal written while a
 turn runs replaces the first one's text in the waiting row before the model reads it.
