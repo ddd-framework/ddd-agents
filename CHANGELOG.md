@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.23.0
 
 - **fix: tool call metrics (follow-ups of 2.22.0).** A call that throws or times out keeps the metrics it reported
   before (`ToolCall::applyReportedMetrics()` runs in the clean-up of the execution; the dispatch stores the row FAILED
