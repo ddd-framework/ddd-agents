@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\TurnEvents;
 
+use DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Diagnostics\AIConversationIntegrityPreloadDecision;
 use DDD\Domain\AI\Entities\Conversations\Diagnostics\AIConversationIntegrityRecords;
@@ -479,6 +480,8 @@ class AIConversationTurnEventsService extends EntitiesService
                 // the last tool call's result persist has no successor call to land on — it rides this write
                 'lastPersistAfterMs' => $agentRun->turnTimings->previousToolCallPersistAfterMs,
                 'lastPersistAfterBreakdownMs' => $agentRun->turnTimings->previousToolCallPersistAfterBreakdownMs,
+                // the calls of outside services (the drive, …) since the run started, by service and route
+                'outboundCalls' => $this->getAgentOutboundCallCountsService()->buildOutboundCallsSinceForEvent($agentRun->turnTimings->outboundCallCountsAtRunStart),
             ], $runToken, $elapsedMs, $arm);
         } catch (Throwable $turnEndError) {
             $this->aiTrace('turn.event.turnEndFailed', ['conversationId' => $conversation->id ?? null, 'message' => $turnEndError->getMessage()]);
@@ -519,5 +522,12 @@ class AIConversationTurnEventsService extends EntitiesService
         /** @var AIUsageEnvelopesService $aIUsageEnvelopesService */
         $aIUsageEnvelopesService = DDDService::instance()->getService(AIUsageEnvelopesService::class);
         return $aIUsageEnvelopesService->getCurrentEnvelopeId();
+    }
+
+    protected function getAgentOutboundCallCountsService(): AgentOutboundCallCountsService
+    {
+        /** @var AgentOutboundCallCountsService $agentOutboundCallCountsService */
+        $agentOutboundCallCountsService = DDDService::instance()->getService(AgentOutboundCallCountsService::class);
+        return $agentOutboundCallCountsService;
     }
 }

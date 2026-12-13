@@ -2,6 +2,15 @@
 
 ## 2.18.1
 
+- **feat: the calls of outside services per turn.** The `turnEnd` event carries `outboundCalls`: per service (the
+  drive, …) the calls the turn's run sent, the reads the package's memo answered, and the most called routes
+  (`{"clouddrive": {"calls": 31, "memoHits": 14, "routes": {"GET /spaces/{id}/resolve": 6, …}}}`).
+  `app:agent:inspect <id> --outbound-calls` prints one line per turn and service. A package reports with a service
+  tagged `AgentOutboundCallCountsProvider` (`ai.agent_outbound_call_counts_provider`, the cumulative counts of its
+  process); `AgentRun` takes the reading at the run's start (`AIConversationTurnTimings::$outboundCallCountsAtRunStart`)
+  and `AgentOutboundCallCountsService` stores the difference. ddd-clouddrive reports its drive routes beside this
+  version. Telemetry only: a failing provider is logged and left out.
+
 - **fix: the retry a busy service asks for is no longer blocked by the repeat guard.** A tool whose service refused
   with a retry time (a `ServiceUnavailableException` with `Retry-After` anywhere in the chain, e.g. a drive's 429) was
   answered "a service it needs is busy right now … retry the same call in about 24 s" but recorded as a plain failure,

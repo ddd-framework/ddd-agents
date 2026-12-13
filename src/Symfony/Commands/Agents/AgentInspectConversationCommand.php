@@ -10,6 +10,9 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCounts;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
+use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Services\Conversations\AgentMessagePrinterInterface;
@@ -45,7 +48,9 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   3. the full transcript ({@see AgentMessagePrinterInterface::renderTranscript()}, the printer the live loop uses),
  *   4. the request snapshots (`--snapshots`),
  *   5. the delegation children (recursive, ids only), the sub-agents (one per `delegate` row, every run with its
- *      deadline row) and the legacy delegation batches.
+ *      deadline row) and the legacy delegation batches,
+ *   6. the calls of outside services per turn (`--outbound-calls`: the drive's routes of each owner turn, from its
+ *      `turnEnd` event).
  *
  * What the header says about the space of the conversation comes from {@see self::describeAgentSpaceRow()}: an
  * application that knows its space by an entity of its own prints that entity there.
@@ -53,6 +58,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   php bin/console app:agent:inspect 48
  *   php bin/console app:agent:inspect 48 --include-truncated --full --debug
  *   php bin/console app:agent:inspect 48 --html=/tmp/conversation-48.html
+ *   php bin/console app:agent:inspect 48 --no-transcript --outbound-calls
  */
 #[AsCommand(
     name: 'app:agent:inspect',
@@ -80,7 +86,8 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
             ->addOption('collapse-threads', null, InputOption::VALUE_NONE, 'Collapse delegations in the transcript — show the delegate call + verdict, hide each child conversation\'s internal steps')
             ->addOption('no-transcript', null, InputOption::VALUE_NONE, 'Skip the full rendered transcript (metadata + table + children only)')
             ->addOption('snapshots', null, InputOption::VALUE_NONE, 'Dump the DEBUG request snapshots (the full sent payload incl. tool_choice + the raw model response) for messages that stored them — only present when the conversation ran with contextRetentionSettings.storeRequestSnapshot. Combine with --full for untruncated JSON.')
-            ->addOption('html', null, InputOption::VALUE_OPTIONAL, 'Also write a self-contained HTML transcript to this path');
+            ->addOption('html', null, InputOption::VALUE_OPTIONAL, 'Also write a self-contained HTML transcript to this path')
+            ->addOption('outbound-calls', null, InputOption::VALUE_NONE, 'Print the calls of outside services (the drive, …) of each owner turn by route, from its turnEnd event');
     }
 
     protected function liftsEntityRightsRestrictions(): bool
@@ -181,6 +188,9 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
             $this->printRequestSnapshots($messages, $output, (bool)$input->getOption('full'));
         }
         $this->printDelegationTree($conversation, $output);
+        if ((bool)$input->getOption('outbound-calls')) {
+            $this->printOutboundCalls($conversation, $output);
+        }
 
         $htmlPath = $input->getOption('html');
         if (is_string($htmlPath) && $htmlPath !== '') {
@@ -678,6 +688,34 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
             $table->addRow(array_values($legacyBatchRow));
         }
         $table->render();
+    }
+
+    /**
+     * Prints the calls of outside services of each owner turn (the `outboundCalls` of its newest `turnEnd` event, by
+     * service and route), or that no turn recorded any: a turn started by a signal, a sub-agent's turn and a run of an
+     * agents package without the counts carry none.
+     */
+    protected function printOutboundCalls(AIConversation $conversation, OutputInterface $output): void
+    {
+        /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
+        $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
+        $turnEvents = $aIConversationTurnEventsService->findForConversation((int)$conversation->id);
+        $linesByInitiatorIndex = [];
+        foreach ($turnEvents?->getElements() ?? [] as $turnEvent) {
+            if ($turnEvent->kind !== AIConversationTurnEvent::KIND_TURN_END) {
+                continue;
+            }
+            $payload = $turnEvent->getPayloadArray();
+            $serviceLines = AgentOutboundCallCounts::buildLinesOfEventPayload($payload['outboundCalls'] ?? null);
+            // the newest event of a turn wins (one row per attempt)
+            $linesByInitiatorIndex[(int)$turnEvent->initiatorMessageIndex] = array_map(
+                static fn(string $serviceLine): string => sprintf('turn @%d (%s): %s', (int)$turnEvent->initiatorMessageIndex, (string)($payload['outcome'] ?? '?'), $serviceLine),
+                $serviceLines
+            );
+        }
+        ksort($linesByInitiatorIndex);
+        $sectionLines = array_merge(...array_values($linesByInitiatorIndex ?: [[]]));
+        $this->printSectionLines('OUTBOUND CALLS (per owner turn)', $sectionLines !== [] ? $sectionLines : ['no turn recorded calls of outside services'], $output);
     }
 
     /**

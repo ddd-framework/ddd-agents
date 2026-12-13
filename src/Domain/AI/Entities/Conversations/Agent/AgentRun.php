@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentAppendOnlyToolSet;
 use DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentWireConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapabilities;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
+use DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsService;
 use DDD\Infrastructure\Services\DDDService;
 
 /**
@@ -163,6 +164,7 @@ class AgentRun
         $agentRun = new static();
         $agentRun->turnOptions = new AIConversationTurnOptions();
         $agentRun->turnTimings = new AIConversationTurnTimings();
+        $agentRun->turnTimings->outboundCallCountsAtRunStart = AgentOutboundCallCountsService::readCountsAtRunStart();
         $agentRun->pushConfigMemo = new AIConversationTaskPushNotificationConfigMemo();
         return $agentRun;
     }
@@ -193,6 +195,7 @@ class AgentRun
         $agentRun = new static();
         $agentRun->turnOptions = $parentRun->turnOptions;
         $agentRun->turnTimings = new AIConversationTurnTimings();
+        $agentRun->turnTimings->outboundCallCountsAtRunStart = AgentOutboundCallCountsService::readCountsAtRunStart();
         $agentRun->pushConfigMemo = new AIConversationTaskPushNotificationConfigMemo();
         return $agentRun;
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Turns;
 
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCounts;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -48,6 +49,13 @@ class AIConversationTurnTimings
 
     /** @var array<string, int|bool>|null The breakdown of that previous result persist, carried beside it. */
     public ?array $previousToolCallPersistAfterBreakdownMs = null;
+
+    /**
+     * @var AgentOutboundCallCounts|null The calls of outside services this process had made when the run started
+     *      ({@see \DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsService}); the turn-end
+     *      event carries the difference as `outboundCalls`. Null when no reading was taken.
+     */
+    public ?AgentOutboundCallCounts $outboundCallCountsAtRunStart = null;
 
     /** Turn start: no persist of a previous turn (or a previous chunk) may land on this turn's first call. */
     public function resetPersistAfterCarry(): void

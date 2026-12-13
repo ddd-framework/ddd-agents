@@ -177,6 +177,7 @@ The override points of every command and how a new command is added:
 | Talk to the agent, watch every tool call | `app:agent:chat --agentSpaceId=<id> -m "…"` (`--debug`, `--full`, `-i`) |
 | Why did this conversation not answer? | `app:agent:diagnose <id>`, then `app:agent:validate-conversation <id>` |
 | What is in this conversation? | `app:agent:inspect <id>` (`--snapshots --full` for the sent payloads) |
+| Which drive (or other outside service) routes did a turn call, how often? | `app:agent:inspect <id> --no-transcript --outbound-calls` (`turnEnd` payload `outboundCalls`, [trace-and-turn-events](references/trace-and-turn-events.md)) |
 | Why did the prompt cache miss? | `app:agent:cache-diff <id>` |
 | Which tool result is too large? Which skill costs most tokens? | `app:agent:tool-response-stats`, `app:agent:skill-token-map` |
 | Did a refactor of the loop change a run? | `app:agent:chat --turns-file=<f> --record-run-for-comparison=<run.json>` before, `--replay-run-and-compare=<run.json>` after |

@@ -80,6 +80,25 @@ received; database clock against worker clock, so about one second of bias), `ap
 the dispatching process's microsecond stamp `ownerRowToSend` and `ownerRowToJob`. The sites themselves:
 `ddd-module-agents-decisions-and-guards-specialist`.
 
+## The outbound calls of a turn
+
+The `turnEnd` payload carries `outboundCalls`: the calls of outside services (the drive, …) the turn's run made, per
+service `calls` (attempts sent), `memoHits` (reads the package's own memo answered) and `routes` (route template →
+calls, the most called first, at most `AgentOutboundCallCounts::MAX_ROUTES_PER_SERVICE_IN_PAYLOAD`):
+
+```json
+"outboundCalls": {"clouddrive": {"calls": 31, "memoHits": 14, "routes": {"GET /spaces/{id}/resolve": 6, "POST /spaces/{id}/children": 5}}}
+```
+
+Null when nothing was called or no reading was taken. Every service tagged `AgentOutboundCallCountsProvider`
+(`ai.agent_outbound_call_counts_provider`) reports the cumulative counts of its process by route;
+`AgentRun` reads them at the run's start (`AIConversationTurnTimings::$outboundCallCountsAtRunStart`, through
+`AgentOutboundCallCountsService::readCountsAtRunStart()`), and `recordTurnEndEventOfRun` stores the difference
+(`AgentOutboundCallCountsService::buildOutboundCallsSinceForEvent()`). A failing provider is logged and left out.
+Calls of another conversation running in the same process at the same time count too. A host's own outside service
+joins with a tagged service of its own. `app:agent:inspect <id> --outbound-calls` prints one line per turn and service
+(`AgentOutboundCallCounts::buildLinesOfEventPayload()`).
+
 ## Reading turn events
 
 | Question | Call |
@@ -150,4 +169,8 @@ The classes this reference names, with their namespace (for the `use` lines of a
 `DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEventSnapshot` ·
 `DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService` ·
 `DDD\Domain\AI\Traits\Conversations\AITraceLogTrait` ·
-`DDD\Domain\AI\Entities\Conversations\Agent\Turns\AIConversationTurnTimings`
+`DDD\Domain\AI\Entities\Conversations\Agent\Turns\AIConversationTurnTimings` ·
+`DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCount` ·
+`DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCounts` ·
+`DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsProvider` ·
+`DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsService`

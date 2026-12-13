@@ -63,6 +63,7 @@ src/Domain/AI/**/Metrics/**	observability
 src/Domain/AI/**/RunReports/**	observability
 src/Domain/AI/**/TraceEvents/**	observability
 src/Domain/AI/**/TurnEvents/**	observability
+src/Domain/AI/**/OutboundCalls/**	observability
 src/Domain/AI/**/Evals/**	observability
 src/Domain/AI/**/RecordedRuns/**	observability
 src/Domain/AI/Services/Eval/AgentScriptedUIClientService.php	tools
