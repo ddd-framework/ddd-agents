@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- **feat!: optimisation goals removed.** A conversation no longer runs under `COST`, `QUALITY` or `SPEED`: every
+  conversation runs as one without goals did. The picture quality default is `medium`, `viewImages` takes its contact
+  sheet threshold from the file source settings, a sub-agent without a tier runs on `AI.delegation.defaultTier`, the
+  advisor keeps its cap of 3 consultations per turn. The advisor is asked only when the model is unsure: no routine
+  final check of finished work any more (skills Agent.Advisor and Agent.ImageGeneration, the tool's description;
+  `AgentDelegationModelTiersService::FINAL_CHECK_FACT` is now `ADVISOR_WHEN_UNSURE_FACT`). Removed: the setting `AI.optimisationGoals` (`config/app/AI/optimisationGoals.php`),
+  the right `setOptimisationGoals` (`AgentAccountRights::SET_OPTIMISATION_GOALS`), `AgentConversationOptimisationGoalsTrait`
+  with its routes `GET`/`POST …/{aiConversationId}/optimisationGoals` and DTOs, `AgentOptimisationGoal(s)`,
+  `AgentOptimisationGoalSettings`, `AgentOptimisationGoalsService`, `MCPToolCallCostArgumentsResolver`, the goal fields
+  of `RunSettings` and of the start request and answer (`optimisationGoals`, `conversationOptimisationGoals`,
+  `defaultOptimisationGoals`, `mayChangeOptimisationGoals`), the hook
+  `throwForbiddenUnlessOptimisationGoalsChangeAllowed()`, the cost fence on picture quality of
+  `AgentImageGenerationMCPPackage` (`findPictureQualityLoweredByCostGoal()`, `doesOwnerTextAskForPictureQuality()`,
+  `OWNER_PICTURE_QUALITY_TERMS`, `PICTURE_QUALITY_RANKS`, `resolvePictureQualityOfCall()`,
+  `resolveArgumentsOfCostEstimate()`), `AgentToolCallFork::$conversation`, the goals tail entry of the model input
+  (`AgentModelInputTailEntry::KIND_OPTIMISATION_GOALS`), the eval key `optimisationGoals` with its `GOALS` mismatch
+  report, and the skill reference optimisation-goals.md with its eval template. Old data reads: stored run settings
+  that still carry goal fields load and the fields are ignored (the next write leaves them out); a start request of an
+  old client that sends `optimisationGoals` is read without it (no 400). Web: the goal control and its plumbing are gone: `./contract` `CONVERSATION_OPTIMISATION_GOALS`,
+  `ConversationOptimisationGoal(s)`, `StartedConversation.optimisationGoals`; `./client`
+  `mapWireConversationOptimisationGoals`, `WireConversationOptimisationGoalsResponse`, the option
+  `hasOptimisationGoalsRoute`, the port methods `getConversationOptimisationGoals` /
+  `changeConversationOptimisationGoals`, the goal fields of the start request and answer (a goal field an older server
+  still answers is ignored); `./chat` `AgentOptimisationGoalsPicker` (+ props, `formatAgentOptimisationGoalLabel`,
+  `toggleAgentOptimisationGoal`), `useConversationOptimisationGoals`, `useStartOptimisationGoals` (+ their state and
+  option types), `AgentChatStartOptimisationGoalsSource` and the prop `startOptimisationGoalsSource`,
+  `AgentsChatStartedOptimisationGoals` / `AgentsChatState.startedOptimisationGoals`,
+  `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH`. The chat controller no longer sends `optimisationGoals`
+  with a start. i18n keys removed: "Optimise for", "Speed" ("Cost" and "Quality" stay: other screens use them).
+
+  BREAKING CHANGE: a host drops its `use AgentConversationOptimisationGoalsTrait` in its chat controller; the line
+  `AgentAccountRights::SET_OPTIMISATION_GOALS` (`setOptimisationGoals`) in its own `config/app/AI/accountRights.php`
+  (the constant is gone: the file fails to load); its `config/app/AI/optimisationGoals.php`; an override of
+  `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` or of a removed protected method; its goal chips or picker
+  and the web parts named above; the key `optimisationGoals` in its eval cases (ignored if kept) and cases copied from
+  the template `Agent.ImageGeneration.OptimisationGoals.json`; and its own texts for the removed i18n keys.
 - **feat: the hits of `findFiles` as a widget bound to the call (`FileSearchResults`).** A `findFiles` answer with hits
   carries a ready block `{"type":"FileSearchResults","query":…,"hitsFromToolCallId":…}` and the platform note tells
   the model to copy it after one short sentence and never list the hits again (one clear file: `showFiles`; no block

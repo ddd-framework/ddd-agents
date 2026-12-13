@@ -232,8 +232,8 @@ describe("createAgentsHttpConversationClient", () => {
     expect(reopened).toMatchObject({ reopenedExisting: true, messages: [] });
   });
 
-  test("a start answers the goals that apply, mapped like the goals route; an older server answers none", async () => {
-    const { client } = buildClient([
+  test("a start answer that still carries goal fields of an older server is read without them", async () => {
+    const { client, requests } = buildClient([
       {
         body: {
           aiConversation: { id: 8, messages: { elements: [] } },
@@ -244,21 +244,14 @@ describe("createAgentsHttpConversationClient", () => {
           mayChangeOptimisationGoals: false,
         },
       },
-      { body: { aiConversation: { id: 9, messages: { elements: [] } }, reopenedExistingConversation: false } },
     ]);
 
-    const startedOnTheDefault = await client.startConversation({ agentSpaceKey: 0, text: "Hi", optimisationGoals: ["SPEED"] });
-    const startedOnAnOlderServer = await client.startConversation({ agentSpaceKey: 0, text: "Hi" });
+    const started = await client.startConversation({ agentSpaceKey: 0, text: "Hi" });
 
-    expect(startedOnTheDefault.optimisationGoals).toEqual({
-      conversationId: 8,
-      goals: ["QUALITY"],
-      conversationGoals: [],
-      defaultGoals: ["QUALITY"],
-      availableGoals: ["COST", "QUALITY", "SPEED"],
-      mayChange: false,
-    });
-    expect(startedOnAnOlderServer.optimisationGoals).toBeUndefined();
+    expect(requests[0].body).toEqual({ aiConversationMessage: { message: "Hi" } });
+    expect(started.conversation.id).toBe(8);
+    expect(started.reopenedExisting).toBe(false);
+    expect(started).not.toHaveProperty("optimisationGoals");
   });
 
   test("a purposed start sends the purpose, the space, the subject and the prefill and answers the conversation id", async () => {

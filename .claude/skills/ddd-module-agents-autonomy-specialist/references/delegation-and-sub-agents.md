@@ -193,7 +193,7 @@ The strong model keeps the judgement and hands execution to cheaper, faster mode
   (`delegationModelName`) wins over every tier. A tool run and an awaited run choose nothing.
 - **Up is the advisor, not a sub-agent.** A sub-agent never runs above its parent; a stronger model is asked through
   `consultAdvisor` (see "The advisor" below). A model below the highest mapped tier reads
-  `AgentDelegationModelTiersService::FINAL_CHECK_FACT` in the facts while the advisor has a model.
+  `AgentDelegationModelTiersService::ADVISOR_WHEN_UNSURE_FACT` in the facts while the advisor has a model.
 - **The record** (`DelegationSubAgentRecord::$modelName`, `DelegationSubAgentRecord::$modelTier`,
   `DelegationSubAgentRecord::$modelTierNote`, stored only when set) shows
   the model and tier the child runs on; the spawn answer ends with the note
@@ -204,7 +204,9 @@ The strong model keeps the judgement and hands execution to cheaper, faster mode
   stays with the model; execution with a clear, complete specification goes to a sub-agent, started with the slow
   parts, when the saved work outweighs a start; cost is a valid reason), with tiers also `DelegateTool::TIER_RULE` and
   the facts of `AgentDelegationModelTiersService::buildModelTierFactsText()`: its own tier, each tier's price and speed
-  against its own model, the default, the cap and the start cost. Rule 5 of `Agentic.md` and the skill `Agent.Model`
+  against its own model, the default, the cap and the start cost, and the price of one new picture per quality
+  (`AgentDelegationModelTiersService::buildPicturePricesFactLine()` over
+  `AgentDelegationModelTiersService::PRICED_PICTURE_QUALITIES`; at many pictures they outweigh the model). Rule 5 of `Agentic.md` and the skill `Agent.Model`
   say the same: cost is a reason to delegate, never to switch the own model. The tier enum and the facts are built per
   call from the configuration and the catalog, for the model the run runs on (`AIConversation::putDelegationModelTiersOfRunIntoOfferedToolsInputs()`: `AgentRun::$modelNameOverride`, else the conversation's model, else the agent default),
   `AgentOfferedToolsInputs::$delegationModelTierNames`, `AgentOfferedToolsInputs::$delegationModelTierFacts`,
@@ -222,8 +224,8 @@ model ONCE: no tools, a system text (`AgentAIPromptNames::APP_AI_AGENT_ADVISOR_C
 `config/app/AI/Prompts/AI/Agent/AdvisorConsultation.md`), one user message of the brief and up to 8 pictures as
 content parts. It is synchronous and its answer comes back whole as the tool's result, where `delegate` runs
 asynchronously and cuts a verdict at 8,000 characters. For a hard decision, the plan or prompts of a large job, and the
-final check of produced work (pages, picture sets) on a model below the advisor; how often follows the goals' advisor
-line (below, "How often follows the goals"). The model never switches
+produced work (pages, picture sets) a model below the advisor is unsure of (below, "How often"). The model never
+switches
 its own root model; the advisor is how it reaches a stronger one.
 
 - **Classes.** `AgentAdvisorConsultationsService` (limits, model, payer, the call: `consultAdvisor()`,
@@ -251,7 +253,7 @@ its own root model; the advisor is how it reaches a stronger one.
   `app:agent:chat --model`, the eval suite's `--models`), else the conversation's model, else the agent default
   (`AgentAdvisorConsultationsService::isAdvisorOfferedToConversationOnModel()`). The
   offer leaves Agent.Advisor out for such a model (`AISkillOfferRestrictions::$modelWithheldSkillNames`, offer step
-  `modelWithheld`) and `FINAL_CHECK_FACT` follows the same rule; the tier facts are those of the run's model too.
+  `modelWithheld`) and `ADVISOR_WHEN_UNSURE_FACT` follows the same rule; the tier facts are those of the run's model too.
 - **The call checks the caller.** `consultAdvisor` called by the advisor's model or a stronger one (the model stamped
   on the tool-call row that carries the call, `AIConversationMessage::$aiModelName`; a call without such a row, a
   direct call, is judged by the conversation's model, else the agent default) is refused right after the check for a
@@ -269,22 +271,15 @@ its own root model; the advisor is how it reaches a stronger one.
   a model switch, which carries on the owner's request that asked for the switch; both stay in the count they continue)
   and takes its ANSWERED `consultAdvisor` rows: completed (only an answer completes the call) or carrying
   `AgentAdvisorConsultationsService::ANSWERED_CONSULTATION_MARK`; a refused, failed or busy-workspace call does not
-  count. A delegation child counts its own consultations. When the conversation's MOST IMPORTANT goal is COST or SPEED
-  the turn allows one (`AgentAdvisorConsultationsService::MAX_CONSULTATIONS_PER_TURN_BY_GOAL`,
-  `AgentAdvisorConsultationsService::findGoalLimitingConsultations()`): the second call is refused with
-  `AgentAdvisorConsultationsService::GOAL_LIMIT_REFUSAL` ("The cost goal allows one consultation per turn … check the
-  fix yourself"), no model call, not counted; QUALITY and no goal keep the cap. A refusal names the limit and asks
-  nothing.
+  count. A delegation child counts its own consultations. A refusal names the limit and asks nothing.
 - **Cost.** Booked under `AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR`, billed to the conversation's space payer.
   Inside the tool call the booking lands on `ToolCall::$executionCosts`, so it counts in the turn's cost and its cost
   brake; an evaluation run shows it as its own part (`AgentEvalRunCosts::$advisorCostUsd`, "+ advisor" in the total
   line): `AgentEvalRunCostsService` reads the advisor scope off the tool calls of the case's conversation tree (both
   stored forms of `ToolCall::$executionCosts`) and moves it out of the agent's part
   (`AgentEvalRunCosts::moveToolCallCostsOfOwnPartsOutOfAgentCost()`), counted once.
-- **How often follows the goals.** The goals' advisor line (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`,
-  optimisation-goals.md; the most important goal, as for the limit) says it: under SPEED the final check is the model's
-  own look, one consultation only when unsure; under COST one consultation; both name that a second is refused. Under
-  QUALITY every produced document or picture set is checked.
+- **How often.** Only when the model is unsure: no routine check of finished work. `delegate`'s facts say so
+  (`AgentDelegationModelTiersService::ADVISOR_WHEN_UNSURE_FACT`), as does the skill Agent.Advisor.
 - **Not built:** a platform-forced consultation on objective trouble (a second stall, repeated failed calls, a final
   text with owed plan items); today the model decides when to ask.
 
@@ -660,4 +655,3 @@ Where the line stands:
 
 The older amount-only line (`AgentImageGenerationMCPPackage::TURN_PICTURE_COST_LINE`,
 `AgentImageGenerationMCPPackage::buildTurnPictureCostLine()`) stays for hosts that print it; no result carries it.
-Under a cost goal the tail says the same from the other side: `AgentOptimisationGoalsService::COST_FIGURES_RULE`.

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Evals;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentEvalResult;
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanSize;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
@@ -430,35 +429,6 @@ class AgentEvalCaseRow extends ValueObject
     public function setValue(string $key, mixed $value): void
     {
         $this->rowFields[$key] = $value;
-    }
-
-    /**
-     * Names the goals the conversation RAN under (`optimisationGoals`, read from its row by the caller,
-     * {@see \DDD\Domain\AI\Services\Eval\AgentEvalRunnerService::findOptimisationGoalsConversationRanUnder()}); when
-     * the case names goals that differ, also `optimisationGoalsOfCase` and `optimisationGoalsMismatch` (the sentence
-     * {@see OPTIMISATION_GOALS_MISMATCH}): the run did not measure what the case asked for.
-     */
-    public function recordOptimisationGoalsOfRun(AgentOptimisationGoals $goalsRanUnder, AgentOptimisationGoals $goalsOfCase): void
-    {
-        $this->rowFields['optimisationGoals'] = $goalsRanUnder->goals;
-        if (!$goalsOfCase->isEmpty() && $goalsOfCase->goals !== $goalsRanUnder->goals) {
-            $this->rowFields['optimisationGoalsOfCase'] = $goalsOfCase->goals;
-            $this->rowFields['optimisationGoalsMismatch'] = sprintf(
-                static::OPTIMISATION_GOALS_MISMATCH,
-                implode(', ', $goalsOfCase->goals),
-                $goalsRanUnder->isEmpty() ? 'none (the host\'s default)' : implode(', ', $goalsRanUnder->goals)
-            );
-        }
-    }
-
-    /** The flag of a run whose goals differ from its case's (`%1$s` the case's goals, `%2$s` the goals it ran under). */
-    public const string OPTIMISATION_GOALS_MISMATCH = 'the case names the optimisation goals [%1$s], but the conversation ran under %2$s';
-
-    /** The mismatch flag of {@see recordOptimisationGoalsOfRun()}; null when the goals match or the case names none. */
-    public function findOptimisationGoalsMismatch(): ?string
-    {
-        $mismatch = $this->rowFields['optimisationGoalsMismatch'] ?? null;
-        return is_string($mismatch) ? $mismatch : null;
     }
 
     /** Removes the key `$key` (a no-op when the row does not carry it). */

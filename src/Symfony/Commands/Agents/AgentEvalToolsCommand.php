@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentEvalResult;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -876,24 +875,10 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $this->evaluatePerformanceBudgetOfCase($agentEvalCase, $agentEvalCaseRunMeasurement->runFigures),
             $stateAfterRunFailures
         );
-        $this->recordOptimisationGoalsOfRun($agentEvalCaseRow, $agentEvalSimCase->getOptimisationGoals(), $agentEvalSimRunResult->getConversation(), $runSettings, $output);
         if (!$runSettings->jsonOutput) {
             $this->printJudgedCaseLines($runSettings, $agentEvalToolsCaseRun, $agentEvalCaseRow, $agentEvalSimRunResult, $agentEvalCaseRunMeasurement, $output);
         }
         return $agentEvalCaseRow;
-    }
-
-    /**
-     * Names in the row the goals the conversation ran under, read from its row
-     * ({@see AgentEvalCaseRow::recordOptimisationGoalsOfRun()}); a mismatch with the case's goals is also printed.
-     */
-    protected function recordOptimisationGoalsOfRun(AgentEvalCaseRow $agentEvalCaseRow, AgentOptimisationGoals $goalsOfCase, AIConversation $conversation, AgentEvalToolsRunSettings $runSettings, OutputInterface $output): void
-    {
-        $agentEvalCaseRow->recordOptimisationGoalsOfRun($this->getRunnerService()->findOptimisationGoalsConversationRanUnder($conversation), $goalsOfCase);
-        $optimisationGoalsMismatch = $agentEvalCaseRow->findOptimisationGoalsMismatch();
-        if ($optimisationGoalsMismatch !== null && !$runSettings->jsonOutput) {
-            $output->writeln('  <error>GOALS</error> ' . $optimisationGoalsMismatch);
-        }
     }
 
     /** The lines of a judged case: the verdict, the verdict's four flags, the skills and tools, the ungrounded claims, the reasons. */
@@ -994,7 +979,6 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $agentEvalSkillPreloadSummary,
             $agentEvalPlanDynamicsSummary
         );
-        $this->recordOptimisationGoalsOfRun($agentEvalCaseRow, $agentEvalCase->getOptimisationGoals(), $conversation, $runSettings, $output);
         if (!$runSettings->jsonOutput) {
             $this->printDeterministicCaseLines($runSettings, $agentEvalToolsCaseRun, $agentEvalResult, $agentEvalCaseRunMeasurement, $agentEvalRunOutcome, $output);
             $this->printDecisionSummaryLines($agentEvalSkillPreloadSummary, $agentEvalPlanDynamicsSummary, $agentEvalCaseRunMeasurement, $agentEvalRunOutcome, $output);

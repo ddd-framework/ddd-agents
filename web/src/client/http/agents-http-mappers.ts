@@ -4,9 +4,6 @@ import {
   AgentsClientError,
   CONVERSATION_BACKGROUND_JOB_LIVE_STATUSES,
   CONVERSATION_BACKGROUND_JOB_STATES,
-  CONVERSATION_OPTIMISATION_GOALS,
-  type ConversationOptimisationGoal,
-  type ConversationOptimisationGoals,
   type AgentsClientContext,
   type AgentsClientErrorKind,
   type AgentsConversation,
@@ -67,7 +64,6 @@ import type {
   WireAgentSpaceKindConversationCounts,
   WireSemanticSearchHit,
   WireSet,
-  WireConversationOptimisationGoalsResponse,
 } from "./agents-http-wire";
 
 // The vocabularies of the contract: a wire value outside one maps to null.
@@ -632,25 +628,3 @@ export const mapWireBoundConversationSubject = (wireSubject: WireBoundConversati
   };
 };
 
-/** The goals of a wire list that the client knows (`COST`, `QUALITY`, `SPEED`), in their order, each once. */
-const readWireOptimisationGoals = (goals: string[] | null | undefined): ConversationOptimisationGoal[] => {
-  const knownGoals: ConversationOptimisationGoal[] = [];
-  for (const goal of goals ?? []) {
-    const knownGoal = CONVERSATION_OPTIMISATION_GOALS.find((candidate) => candidate === goal);
-    if (knownGoal !== undefined && !knownGoals.includes(knownGoal)) knownGoals.push(knownGoal);
-  }
-  return knownGoals;
-};
-
-/** `AIConversationOptimisationGoalsResponseDto` → {@link ConversationOptimisationGoals}. */
-export const mapWireConversationOptimisationGoals = (
-  response: WireConversationOptimisationGoalsResponse,
-  conversationId: number,
-): ConversationOptimisationGoals => ({
-  conversationId: response.aiConversationId ?? conversationId,
-  goals: readWireOptimisationGoals(response.goals),
-  conversationGoals: readWireOptimisationGoals(response.conversationGoals),
-  defaultGoals: readWireOptimisationGoals(response.defaultGoals),
-  availableGoals: response.availableGoals ? readWireOptimisationGoals(response.availableGoals) : [...CONVERSATION_OPTIMISATION_GOALS],
-  mayChange: response.mayChange === true,
-});

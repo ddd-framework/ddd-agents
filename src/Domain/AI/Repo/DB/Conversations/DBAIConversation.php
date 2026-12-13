@@ -30,7 +30,6 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\DBAL\ParameterType;
-use Throwable;
 
 /**
  * @method AIConversation find(DoctrineQueryBuilder|string|int $idOrQueryBuilder, bool $useEntityRegistryCache = true, ?DoctrineModel &$loadedOrmInstance = null, bool $deferredCaching = false)
@@ -149,9 +148,6 @@ class DBAIConversation extends DBEntity
     {
         if ($entity instanceof AIConversation) {
             $this->deriveIndexedMarksFromDocuments($entity);
-            if ($restrictToPropertyNames === null || in_array('runSettings', $restrictToPropertyNames, true)) {
-                $this->keepNewerStoredOptimisationGoals($entity);
-            }
             if ($restrictToPropertyNames !== null) {
                 $restrictToPropertyNames = static::addIndexedMarkPropertyNames($restrictToPropertyNames);
             }
@@ -190,47 +186,6 @@ class DBAIConversation extends DBEntity
             $propertyNames[] = 'environment';
         }
         return $propertyNames;
-    }
-
-    /**
-     * A write of the whole run settings keeps optimisation goals stored after this copy was loaded
-     * ({@see RunSettings::takeNewerOptimisationGoalsFrom()}): the goals are written alone, atomically
-     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService::persistOptimisationGoalsOfConversation()}),
-     * while a running turn holds an older copy. One read of the column; a failed read changes nothing.
-     */
-    protected function keepNewerStoredOptimisationGoals(AIConversation $aIConversation): void
-    {
-        if (!isset($aIConversation->id, $aIConversation->runSettings)) {
-            return;
-        }
-        $storedRunSettings = $this->findStoredRunSettingsDocument((int)$aIConversation->id);
-        if ($storedRunSettings === null) {
-            return;
-        }
-        $aIConversation->runSettings->takeNewerOptimisationGoalsFrom($storedRunSettings);
-    }
-
-    /**
-     * The `runSettings` column of a conversation row, decoded, read past the entity (one query, no rights: the caller
-     * holds the conversation); null when the row has none or cannot be read.
-     *
-     * @return array<string, mixed>|null
-     */
-    public function findStoredRunSettingsDocument(int $aiConversationId): ?array
-    {
-        try {
-            $storedRunSettingsJson = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
-                'SELECT `runSettings` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` = :aiConversationId',
-                ['aiConversationId' => $aiConversationId]
-            );
-        } catch (Throwable) {
-            return null;
-        }
-        if (!is_string($storedRunSettingsJson) || $storedRunSettingsJson === '') {
-            return null;
-        }
-        $storedRunSettings = json_decode($storedRunSettingsJson, true);
-        return is_array($storedRunSettings) ? $storedRunSettings : null;
     }
 
     /**

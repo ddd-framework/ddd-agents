@@ -210,43 +210,6 @@ class RunSettings extends ValueObject
     public ?string $fixedReasoningEffort = null;
 
     /**
-     * @var string[] The goals this conversation is optimised for, the first the most important (`COST`, `QUALITY`,
-     *      `SPEED`, {@see \DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoal}); empty =
-     *      the host's default (`AI.optimisationGoals.default`). Set by an account with the right `setOptimisationGoals`
-     *      or by an evaluation case; inherited by delegation children. Read through
-     *      {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::getOptimisationGoals()}.
-     */
-    public array $optimisationGoals = [];
-
-    /** The account that set {@see $optimisationGoals} last; null = never set by an account. */
-    public ?int $optimisationGoalsSetByAccountId = null;
-
-    /** When {@see $optimisationGoals} were set last (server-local `Y-m-d H:i:s`, microseconds since 2.13.0); null = never. */
-    public ?string $optimisationGoalsSetAt = null;
-
-    /**
-     * Takes the goals (with who and when) of the STORED run settings when they were set later than the ones held here:
-     * a writer that loaded the conversation before a goals change (a turn start) writes the column whole and would
-     * otherwise put the old goals back. Returns whether it took them.
-     *
-     * @param object|array|null $storedRunSettings the decoded column
-     */
-    public function takeNewerOptimisationGoalsFrom(object|array|null $storedRunSettings): bool
-    {
-        $storedFields = is_object($storedRunSettings) ? get_object_vars($storedRunSettings) : ($storedRunSettings ?? []);
-        $storedSetAt = $storedFields['optimisationGoalsSetAt'] ?? null;
-        if (!is_string($storedSetAt) || $storedSetAt === '' || $storedSetAt <= (string)($this->optimisationGoalsSetAt ?? '')) {
-            return false;
-        }
-        $storedGoals = $storedFields['optimisationGoals'] ?? [];
-        $this->optimisationGoals = array_values(array_filter(is_array($storedGoals) ? $storedGoals : [], 'is_string'));
-        $storedSetByAccountId = $storedFields['optimisationGoalsSetByAccountId'] ?? null;
-        $this->optimisationGoalsSetByAccountId = is_numeric($storedSetByAccountId) ? (int)$storedSetByAccountId : null;
-        $this->optimisationGoalsSetAt = $storedSetAt;
-        return true;
-    }
-
-    /**
      * @var bool|null A MEASUREMENT setting (the eval arm `--store-snapshot`): every model call of this
      *      conversation stores its FULL sent payload and the raw response on its request snapshot, as
      *      {@see ContextRetentionSettings::$storeRequestSnapshot} does — carried on the run settings because they reach

@@ -16,7 +16,6 @@ import type { AgentsConversationClient } from "../../client/AgentsConversationCl
 import {
   AgentsClientError,
   type ConversationAttachmentReference,
-  type ConversationOptimisationGoal,
   isAgentsClientError,
   type StartedConversation,
 } from "../../contract/conversation";
@@ -123,19 +122,6 @@ export interface AgentChatSendModelSource {
   readModelForNextSend: () => string | undefined;
 }
 
-/**
- * The optimisation goals a new conversation starts under — read when the first send starts it (a host's goals control
- * before the conversation exists). Undefined: the host's default.
- */
-export interface AgentChatStartOptimisationGoalsSource {
-  readOptimisationGoalsForStart: () => ConversationOptimisationGoal[] | undefined;
-  /**
-   * The start that read the goals failed (no conversation was opened): the source gives the choice back, so the next
-   * send does not run on the host's default unseen. Optional.
-   */
-  reportStartFailed?: () => void;
-}
-
 export interface AgentChatControllerProps {
   /** The state handle of this chat instance (created and released by the app). */
   chatStore: AgentsChatStore;
@@ -145,10 +131,7 @@ export interface AgentChatControllerProps {
   agentSpaceKey: number;
   /** When set, load + resume this existing conversation. Absent = empty chat, lazy-starts on first send. */
   conversationId?: number;
-  /**
-   * A start opened a conversation: its id and the start's answer (`StartedConversation.optimisationGoals` are the goals
-   * that apply to it, for a host that seeds `useConversationOptimisationGoals`'s `initialGoals` itself).
-   */
+  /** A start opened a conversation: its id and the start's answer. */
   onNewConversation?: (conversationId: number, started?: StartedConversation) => void;
   /** The conversation could not be loaded (missing, deleted, not readable): the host drops to the empty chat. */
   onConversationNotFound?: () => void;
@@ -175,8 +158,6 @@ export interface AgentChatControllerProps {
   isOnboardingSetupConversation?: boolean;
   /** The model of the next send; without it the conversation's own model drives. */
   sendModelSource?: AgentChatSendModelSource;
-  /** The goals a conversation the chat starts runs under from its first answer; without it the host's default. */
-  startOptimisationGoalsSource?: AgentChatStartOptimisationGoalsSource;
   /** Called after a send that carried attachments, so the host clears them from the composer. */
   onAttachmentsSent?: () => void;
   /**
@@ -319,7 +300,6 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     isPinnedToSingleConversation = false,
     isOnboardingSetupConversation = false,
     sendModelSource,
-    startOptimisationGoalsSource,
     onAttachmentsSent,
     onMessageSent,
     onComposerWidgetsSent,
@@ -602,7 +582,6 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
           model,
           attachments,
           adminDriveOverrides,
-          optimisationGoals: startOptimisationGoalsSource?.readOptimisationGoalsForStart(),
         })
         .then((started) => {
           const isAnswerOfPendingStart = chatStore.getState().pendingStartToken === startToken;
@@ -615,10 +594,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
           onNewConversation?.(started.conversation.id, started);
         })
         .catch((failure: unknown) => {
-          const wasPendingStart = chatStore.getState().pendingStartToken === startToken;
           chatStore.dispatch({ type: "startFailed", error: toAgentsClientErrorOfPort(failure) });
-          // the goals the start took go back to the choice: the next send runs on them, not on the default
-          if (wasPendingStart) startOptimisationGoalsSource?.reportStartFailed?.();
         });
       reportAcceptedSend();
       return true;
@@ -630,7 +606,6 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
       client,
       agentSpaceKey,
       sendModelSource,
-      startOptimisationGoalsSource,
       onAttachmentsSent,
       onComposerWidgetsSent,
       onMessageSent,

@@ -245,12 +245,6 @@ class AgentModelInput extends ValueObject
     public ?string $clientContextTailText = null;
 
     /**
-     * The `[SIGNAL:optimisation-goal]` line of the conversation's goals and its rule, resolved by the loop's build phase
-     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService::buildGoalsTailText()}); null = no entry.
-     */
-    public ?string $optimisationGoalsTailText = null;
-
-    /**
      * The `[SIGNAL:ui]` note of the user's UI (`Agent.UI`, {@see \DDD\Domain\AI\Services\ClientTools\AgentUIStateNotesService}):
      * under a state delivery a note appended once when it changed, else a tail entry of every call. Resolved by the
      * loop's build phase; null = none.
@@ -1617,11 +1611,6 @@ class AgentModelInput extends ValueObject
             . 'tell the owner about steps, budgets or limits.';
     }
 
-    public function optimisationGoalsTailHint(): ?string
-    {
-        return $this->optimisationGoalsTailText !== null && trim($this->optimisationGoalsTailText) !== '' ? $this->optimisationGoalsTailText : null;
-    }
-
     public function clientContextTailHint(): ?string
     {
         return $this->clientContextTailText !== null && trim($this->clientContextTailText) !== '' ? $this->clientContextTailText : null;
@@ -1979,12 +1968,6 @@ class AgentModelInput extends ValueObject
         $clientContextTailHint = $this->clientContextTailHint();
         if ($clientContextTailHint !== null) {
             $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_CLIENT_CONTEXT, AgentContextSegmentType::SIGNAL, $clientContextTailHint);
-            $agentModelInputTailEntries->add($agentModelInputTailEntry);
-        }
-        // Optimisation goals: what the conversation is optimised for and what that steers — per call, since they may change.
-        $optimisationGoalsTailHint = $this->optimisationGoalsTailHint();
-        if ($optimisationGoalsTailHint !== null) {
-            $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_OPTIMISATION_GOALS, AgentContextSegmentType::SIGNAL, $optimisationGoalsTailHint);
             $agentModelInputTailEntries->add($agentModelInputTailEntry);
         }
         // The user's UI (`Agent.UI`): under a state delivery it rides as a note instead.

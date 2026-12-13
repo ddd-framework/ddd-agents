@@ -16,7 +16,6 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolCallRefusedTemporarilyException;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
-use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
 use DDD\Domain\AI\Services\Drives\AgentWorkspacePicturesService;
@@ -31,8 +30,7 @@ use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
 /**
  * The advisor (skill Agent.Advisor): `consultAdvisor` asks a stronger model ONCE, without tools, with the agent's brief
  * and the pictures it names, and returns the answer whole as the result — synchronous, unlike `delegate`, and never
- * cut. For a decision in a complex case and for the final check of produced work (pages, picture sets) on a cheaper
- * model; how often follows the goals' advisor line ({@see AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL}).
+ * cut. For a decision in a complex case and for produced work (pages, picture sets) a cheaper model is unsure of.
  * The work is {@see AgentAdvisorConsultationsService}.
  */
 class AgentAdvisorMCPPackage extends MCPPackage
@@ -60,18 +58,19 @@ class AgentAdvisorMCPPackage extends MCPPackage
 
     /**
      * Asks a stronger model ONE question and returns its whole answer: a decision in a complex case, a plan or the
-     * prompts for a large job, or the final check of produced work (pass its rendered pages or pictures in `files`).
+     * prompts for a large job, or produced work you are unsure of (pass its rendered pages or pictures in `files`).
+     * Only when unsure: no routine check of finished work.
      * The advisor has no tools and sees only `brief` and `files`: write the brief complete. It costs one call of a
-     * stronger model; at most 3 per turn, 1 when the conversation's first goal is cost or speed.
+     * stronger model; at most 3 per turn.
      *
-     * @example {"brief": "Final check: a 24-card flashcard PDF, one picture per card, front and back. Is every card complete?", "files": ["drive/out/cards-overview-1.png", "drive/out/cards-overview-2.png"]}
+     * @example {"brief": "Unsure whether every card is complete: a 24-card flashcard PDF, one picture per card, front and back. Is every card complete?", "files": ["drive/out/cards-overview-1.png", "drive/out/cards-overview-2.png"]}
      * @example {"brief": "I must choose between rebuilding the report from the raw export or patching last month's file. Facts: … Which and why?"}
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('the advisor model\'s answer, which may quote text from the pictures')]
     #[MCPToolExecutionTimeout(180, 'one call of a strong model that may read up to 8 pages (≤ 150 s)')]
-    #[MCPToolSummary('Ask a stronger model once (no tools) with a complete brief and up to 8 pictures; its whole answer comes back. For complex decisions and the final check of produced pages or pictures.')]
+    #[MCPToolSummary('Ask a stronger model once (no tools) with a complete brief and up to 8 pictures; its whole answer comes back. Only when unsure: complex decisions, or produced pages or pictures you cannot judge yourself.')]
     public function consultAdvisor(
         AgentAdvisorConsultRequestDto $requestDto,
         AgentAdvisorConsultationsService $agentAdvisorConsultationsService,

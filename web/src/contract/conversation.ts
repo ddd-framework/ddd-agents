@@ -351,12 +351,6 @@ export interface StartedConversation {
   messages: AgentsConversationMessage[];
   /** generic — the start returned the recent conversation of its entry point; nothing was appended, no turn started */
   reopenedExisting: boolean;
-  /**
-   * generic — the goals the conversation runs under, as the goals route answers them (the start's goals, else the host's
-   * default; ignored goals of an account without the right leave the default); absent when the server or the binding
-   * does not answer them
-   */
-  optimisationGoals?: ConversationOptimisationGoals;
 }
 
 /**
@@ -882,31 +876,6 @@ export interface ConversationModelChange {
   conversationId: number;
   /** generic — the model name now stored on the conversation */
   modelName: string;
-}
-
-/** generic — a goal a conversation can be optimised for (`AgentOptimisationGoal` of the server). */
-export type ConversationOptimisationGoal = "COST" | "QUALITY" | "SPEED";
-
-/** generic — every optimisation goal, in the order a picker lists them. */
-export const CONVERSATION_OPTIMISATION_GOALS: readonly ConversationOptimisationGoal[] = ["COST", "QUALITY", "SPEED"];
-
-/**
- * The optimisation goals of a conversation (`GET` / `POST …/{id}/optimisationGoals` of
- * `AgentConversationOptimisationGoalsTrait`): the goals it runs under, the first the most important.
- */
-export interface ConversationOptimisationGoals {
-  /** generic */
-  conversationId: number;
-  /** generic — the goals the conversation runs under: its own, else the host's default; empty = none */
-  goals: ConversationOptimisationGoal[];
-  /** generic — the goals set on the conversation itself; empty = the host's default applies */
-  conversationGoals: ConversationOptimisationGoal[];
-  /** generic — the host's default goals */
-  defaultGoals: ConversationOptimisationGoal[];
-  /** generic — every goal the server knows */
-  availableGoals: ConversationOptimisationGoal[];
-  /** generic — the caller may change the goals (the account right `setOptimisationGoals`) */
-  mayChange: boolean;
 }
 
 // ── Agent spaces (anchored) ───────────────────────────────────────────────────────────────────────────────────────

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Eval;
 
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
-use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTurnEndFollowUpsService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
@@ -442,7 +440,6 @@ class AgentEvalRunnerService extends Service
             $runSettings->maxStepsPerTurn = $maxStepsPerTurn;
             $conversation->runSettings = $runSettings;
         }
-        $this->applyOptimisationGoalsOfCase($conversation, $agentEvalCase->getOptimisationGoals());
         if ($reportChannel !== null) {
             $conversation->reportChannel = $reportChannel;
             $conversation->initiatorType = AIConversation::INITIATOR_TYPE_ADMIN_TASK;
@@ -2140,52 +2137,6 @@ class AgentEvalRunnerService extends Service
     public function isConsoleBudgetBypassGranted(): bool
     {
         return $this->getUsageEnvelopesService()->getBudgetBypassGrantForTheProcess()?->reason === AIBudgetBypassGrant::REASON_CONSOLE_OPTION;
-    }
-
-    /**
-     * The case's optimisation goals (`optimisationGoals`, both flavors: {@see AgentEvalCase::getOptimisationGoals()},
-     * {@see AgentEvalSimCase::getOptimisationGoals()}): the conversation runs under them as if an account with the right
-     * had set them — stamped as the evaluation's (no account, now), so a writer that holds an older copy keeps them
-     * ({@see RunSettings::takeNewerOptimisationGoalsFrom()}). Called before the run identity is stored, so the row
-     * carries them and tool calls in child processes and workers read them. Nothing happens without goals.
-     */
-    protected function applyOptimisationGoalsOfCase(AIConversation $conversation, AgentOptimisationGoals $agentOptimisationGoals): void
-    {
-        if ($agentOptimisationGoals->isEmpty()) {
-            return;
-        }
-        $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : RunSettings::newInstance();
-        $runSettings->optimisationGoals = $agentOptimisationGoals->goals;
-        $runSettings->optimisationGoalsSetByAccountId = null;
-        $runSettings->optimisationGoalsSetAt = (new DateTime())->format('Y-m-d H:i:s.u');
-        $conversation->runSettings = $runSettings;
-    }
-
-    /**
-     * The goals the conversation ran under as its ROW holds them (a stored run), else as the conversation holds them:
-     * the result row names these, never the case's ({@see \DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow::recordOptimisationGoalsOfRun()}).
-     */
-    public function findOptimisationGoalsConversationRanUnder(AIConversation $conversation): AgentOptimisationGoals
-    {
-        if (isset($conversation->id)) {
-            $storedRunSettings = $this->findStoredRunSettingsOfConversation((int)$conversation->id);
-            if ($storedRunSettings !== null) {
-                $storedGoals = $storedRunSettings['optimisationGoals'] ?? [];
-                return AgentOptimisationGoals::fromList(is_array($storedGoals) ? $storedGoals : []);
-            }
-        }
-        return $conversation->getOwnOptimisationGoals();
-    }
-
-    /**
-     * The stored run settings of a conversation row, decoded; null when the row cannot be read.
-     *
-     * @return array<string, mixed>|null
-     */
-    protected function findStoredRunSettingsOfConversation(int $aiConversationId): ?array
-    {
-        $conversationRepository = AIConversation::getRepoClassInstance();
-        return $conversationRepository instanceof DBAIConversation ? $conversationRepository->findStoredRunSettingsDocument($aiConversationId) : null;
     }
 
     /**

@@ -353,8 +353,6 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         $agentEvalSimCase->applyCompactionSettingsTo($conversation);
         $agentEvalSimCase->applyContextRetentionSettingsTo($conversation);
         $agentEvalSimCase->applyRunSettingsTo($conversation);
-        // the case's goals, as the plain flavor applies them: the row carries them, so child processes read them too
-        $this->applyOptimisationGoalsOfCase($conversation, $agentEvalSimCase->getOptimisationGoals());
         // after the case's settings, so the row carries them; the replay of a schedule firing stays transient
         if (!$agentEvalSimCase->isScheduledRun()) {
             $this->persistConversationIfRequested($conversation, $agentEvalScope, $agentEvalRunOptions);

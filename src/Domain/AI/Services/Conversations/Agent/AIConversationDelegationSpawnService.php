@@ -877,7 +877,7 @@ class AIConversationDelegationSpawnService extends Service
         }
         $parentModelName = $agentDelegationModelTiersService->findModelNameOfConversation($parentConversation, $modelNameOverride);
         $agentDelegationModelChoice = $agentDelegationModelTiersService->chooseModelOfSubAgent(
-            $agentSubAgentRequest->requestedModelTier ?? $this->findOptimisationGoalTierOfConversation($parentConversation),
+            $agentSubAgentRequest->requestedModelTier,
             $parentModelName,
             $task->skillNames
         );
@@ -891,22 +891,6 @@ class AIConversationDelegationSpawnService extends Service
                 'modelName' => $agentDelegationModelChoice->modelName,
                 'note' => $agentDelegationModelChoice->note,
             ]);
-        }
-    }
-
-    /**
-     * The tier the parent's optimisation goals pick for a sub-agent whose request names none, when the host mapped it
-     * ({@see AgentOptimisationGoalsService::findMappedDelegationDefaultTierOfConversation()}); null = the host's default
-     * tier. A failed read gives null.
-     */
-    protected function findOptimisationGoalTierOfConversation(AIConversation $parentConversation): ?string
-    {
-        try {
-            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
-            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
-            return $agentOptimisationGoalsService->findMappedDelegationDefaultTierOfConversation($parentConversation);
-        } catch (Throwable) {
-            return null;
         }
     }
 

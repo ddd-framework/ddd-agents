@@ -18,7 +18,7 @@ class TurnTakesTheCallStartedAheadOnceTest extends TestCase
 
     public function testAPictureOfANamedFolderIsCalledAndBookedOnce(): void
     {
-        $imageGenerationService = new GoalQualitySetRunImageGenerationService();
+        $imageGenerationService = new FingerprintingSetRunImageGenerationService();
         $toolArguments = ['prompt' => 'a red bicycle', 'fileName' => 'bicycle', 'folder' => 'work/flashcards/img'];
 
         $this->startAheadAndSettle($imageGenerationService, $toolArguments);
@@ -33,10 +33,10 @@ class TurnTakesTheCallStartedAheadOnceTest extends TestCase
 
     public function testARequestTheTurnBuildsOtherwiseStillTakesTheStartedCall(): void
     {
-        $imageGenerationService = new GoalQualitySetRunImageGenerationService();
+        $imageGenerationService = new FingerprintingSetRunImageGenerationService();
 
         $this->startAheadAndSettle($imageGenerationService, ['prompt' => 'a red bicycle', 'quality' => 'high']);
-        // the turn resolves another quality than the start did (e.g. a cost goal the start did not see)
+        // the turn resolves another quality than the start did (e.g. a quality the start did not see)
         $imageGenerationService->runToolRunTurnCall(self::TOOL_RUN_CONVERSATION_ID, ['prompt' => 'a red bicycle', 'quality' => 'low']);
 
         $fakeProviderImageGenerationService = $imageGenerationService->fakeProviderImageGenerationService;
@@ -48,7 +48,7 @@ class TurnTakesTheCallStartedAheadOnceTest extends TestCase
 
     public function testWithoutACallStartedAheadTheTurnCallsTheProviderItself(): void
     {
-        $imageGenerationService = new GoalQualitySetRunImageGenerationService();
+        $imageGenerationService = new FingerprintingSetRunImageGenerationService();
 
         $imageGenerationService->runToolRunTurnCall(self::TOOL_RUN_CONVERSATION_ID, ['prompt' => 'a red bicycle']);
 
@@ -56,7 +56,7 @@ class TurnTakesTheCallStartedAheadOnceTest extends TestCase
         self::assertSame(0, $imageGenerationService->fakeProviderImageGenerationService->fakeAdapter->startedCallCount);
     }
 
-    protected function startAheadAndSettle(GoalQualitySetRunImageGenerationService $imageGenerationService, array $toolArguments): void
+    protected function startAheadAndSettle(FingerprintingSetRunImageGenerationService $imageGenerationService, array $toolArguments): void
     {
         $toolRunConversation = new AIConversation();
         $toolRunConversation->id = self::TOOL_RUN_CONVERSATION_ID;

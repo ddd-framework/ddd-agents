@@ -8857,10 +8857,8 @@
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
-        "src/chat/parts/AgentAdminSettingsPane.tsx",
-        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ],
-      "hint": "Also one of the three optimisation goals of a conversation (beside Quality and Speed): the agent keeps the spend low. Elsewhere a column or fact of what something cost, in USD."
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
     },
     {
       "key": "Cost (USD)",
@@ -17944,16 +17942,6 @@
       ]
     },
     {
-      "key": "Optimise for",
-      "defaultText": "Optimise for",
-      "placeholders": [],
-      "contexts": [],
-      "usedIn": [
-        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ],
-      "hint": "Accessible label of the group of goal buttons (Quality, Speed, Cost) beside the model chip: what the agent should favour in this conversation. Several may be on, the first the most important."
-    },
-    {
       "key": "Order",
       "defaultText": "Order",
       "placeholders": [],
@@ -19529,14 +19517,11 @@
       "defaultText": "Quality",
       "placeholders": [],
       "contexts": [
-        "",
         "agent-quality"
       ],
       "usedIn": [
-        "src/admin/quality/AgentQualityScreen.tsx",
-        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ],
-      "hint": "Also one of the three optimisation goals of a conversation (beside Speed and Cost): the agent favours the best result. Elsewhere the title of the quality screen of the admin area."
+        "src/admin/quality/AgentQualityScreen.tsx"
+      ]
     },
     {
       "key": "Query syntax",
@@ -23997,16 +23982,6 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
-    },
-    {
-      "key": "Speed",
-      "defaultText": "Speed",
-      "placeholders": [],
-      "contexts": [],
-      "usedIn": [
-        "src/chat/parts/AgentOptimisationGoalsPicker.tsx"
-      ],
-      "hint": "One of the three optimisation goals of a conversation (beside Quality and Cost): the agent favours a fast answer. A short button label."
     },
     {
       "key": "Split",

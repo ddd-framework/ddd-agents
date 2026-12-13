@@ -17,6 +17,7 @@ use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use Throwable;
 
 /**
@@ -37,11 +38,14 @@ class AgentDelegationModelTiersService extends Service
     /** A price or speed within this factor of the own model's counts as the same. */
     public const float SAME_FACTOR_TOLERANCE = 1.25;
 
-    /** The fact of a model below the highest tier while the advisor is offered: its final look at produced work goes to a stronger model. */
-    public const string FINAL_CHECK_FACT = 'Before you call a produced document or picture set done, have its rendered pages or pictures checked by '
-        . '`consultAdvisor` (skill Agent.Advisor, a stronger model), as often as the advisor line of your goals allows (under speed '
-        . 'your own look first); fix every finding, never explain it away. A document '
-        . 'whose order asked for pictures is not done without generated ones (`generateImageSet`).';
+    /** The fact of a model below the highest tier while the advisor is offered: when unsure of produced work, a stronger model can look at it. */
+    public const string ADVISOR_WHEN_UNSURE_FACT = 'When you are unsure whether a produced document or picture set is right, pass its rendered pages or '
+        . 'pictures to `consultAdvisor` (skill Agent.Advisor, a stronger model); fix every finding, never explain it away. '
+        . 'No routine check: a result you can judge in one look needs none. A document whose order asked for pictures is '
+        . 'not done without generated ones (`generateImageSet`).';
+
+    /** @var string[] the picture qualities whose price the facts name, cheapest first */
+    public const array PRICED_PICTURE_QUALITIES = ['low', 'medium', 'high'];
 
     /** The host's tier settings ({@see AgentDelegationModelTierSettings::current()}). */
     public function getModelTierSettings(): AgentDelegationModelTierSettings
@@ -192,7 +196,7 @@ class AgentDelegationModelTiersService extends Service
             . $agentDelegationModelTierSettings->subAgentStartSeconds . ' s before its first step.';
         $mappedTierNames = $agentDelegationModelTierSettings->getMappedTierNames();
         if ($ownTier !== $mappedTierNames[count($mappedTierNames) - 1] && $this->isAdvisorOfferedToModel($ownModelName)) {
-            $factLines[] = static::FINAL_CHECK_FACT;
+            $factLines[] = static::ADVISOR_WHEN_UNSURE_FACT;
         }
         $picturePricesFactLine = $this->findPicturePricesFactLine();
         if ($picturePricesFactLine !== null) {
@@ -228,19 +232,46 @@ class AgentDelegationModelTiersService extends Service
         }
     }
 
-    /**
-     * The price of a new picture per quality beside the tier prices
-     * ({@see AgentOptimisationGoalsService::buildPicturePricesFactLine()}); null without a priced picture model or on a failed read.
-     */
+    /** The price of a new picture per quality beside the tier prices ({@see buildPicturePricesFactLine()}); null on a failed read. */
     protected function findPicturePricesFactLine(): ?string
     {
         try {
-            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
-            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
-            return $agentOptimisationGoalsService->buildPicturePricesFactLine();
+            return $this->buildPicturePricesFactLine();
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * The price of one new picture per quality at the default picture model ("A new picture costs about $0.011 (low),
+     * $0.042 (medium), $0.167 (high)."), the cost fact beside the tier prices: at many pictures they outweigh the model.
+     * Null when no picture model is configured or no price is known.
+     */
+    public function buildPicturePricesFactLine(): ?string
+    {
+        $priceTexts = [];
+        foreach (static::PRICED_PICTURE_QUALITIES as $quality) {
+            $priceInUSD = $this->findPicturePriceInUSD($quality);
+            if ($priceInUSD !== null) {
+                $priceTexts[] = '$' . static::formatPicturePrice($priceInUSD) . ' (' . $quality . ')';
+            }
+        }
+        return $priceTexts === [] ? null : 'A new picture costs about ' . implode(', ', $priceTexts) . '; at many pictures this outweighs the model.';
+    }
+
+    /** The price of one new picture of `$quality` at the default picture model; null when none is configured or priced. */
+    protected function findPicturePriceInUSD(string $quality): ?float
+    {
+        try {
+            return AgentImageGenerationMCPPackage::estimateToolCallCostInUSD('generateImages', ['quality' => $quality]);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    protected static function formatPicturePrice(float $priceInUSD): string
+    {
+        return rtrim(rtrim(number_format($priceInUSD, 3, '.', ''), '0'), '.');
     }
 
     /** One tier's line of {@see buildModelTierFactsText()}: its price and speed against the own model, or why it runs on the own model. */

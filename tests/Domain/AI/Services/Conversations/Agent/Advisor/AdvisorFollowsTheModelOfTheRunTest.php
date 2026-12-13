@@ -65,7 +65,7 @@ class AdvisorFollowsTheModelOfTheRunTest extends IntegrationTestCase
         $agentOfferedToolsInputs = new AgentOfferedToolsInputs();
         $this->invokeProtectedMethod($conversation, 'putDelegationModelTiersOfRunIntoOfferedToolsInputs', [$agentOfferedToolsInputs, $this->runOnModel('TEST.STRONG')]);
         self::assertStringContainsString('Your tier: STRONG.', (string)$agentOfferedToolsInputs->delegationModelTierFacts);
-        self::assertStringNotContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentOfferedToolsInputs->delegationModelTierFacts);
+        self::assertStringNotContainsString(AgentDelegationModelTiersService::ADVISOR_WHEN_UNSURE_FACT, (string)$agentOfferedToolsInputs->delegationModelTierFacts);
 
         $agentOfferedToolsInputs = new AgentOfferedToolsInputs();
         $this->invokeProtectedMethod($conversation, 'putDelegationModelTiersOfRunIntoOfferedToolsInputs', [$agentOfferedToolsInputs, null]);

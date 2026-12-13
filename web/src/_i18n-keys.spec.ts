@@ -84,11 +84,11 @@ describe("i18n-keys.json", () => {
     expect(DEFAULT_AGENTS_TEXTS.translate("Ask anything")).toBe("Ask anything");
   });
 
-  test("carries the translator hints of the optimisation goals and of the other new texts, each naming a key", () => {
+  test("carries the translator hints of the new texts, each naming a key", () => {
     const { keys } = JSON.parse(committedManifestText()) as { keys: I18nKeyEntry[] };
     const entryOf = (key: string) => keys.find((entry) => entry.key === key);
 
-    for (const key of ["Optimise for", "Quality", "Speed", "Cost", "1 file shown here was removed, or you may not open it."]) {
+    for (const key of ["1 file shown here was removed, or you may not open it."]) {
       expect(entryOf(key)?.hint, key).toMatch(/\w/);
     }
     expect(entryOf("Ask anything")?.hint).toBeUndefined();

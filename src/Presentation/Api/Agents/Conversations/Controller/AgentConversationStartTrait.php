@@ -5,21 +5,15 @@ declare(strict_types=1);
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
-use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveScope;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\Widgets\AttachedFilesConversationWidget;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
-use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
-use DDD\Infrastructure\Services\AuthService;
-use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostResponseDto;
-use Throwable;
 
 /**
  * The start of a conversation with a first message, for an application's conversations controller. It declares NO
@@ -87,8 +81,6 @@ trait AgentConversationStartTrait
         if ($aIConversationSubject !== null) {
             $this->findReadableSubjectEntityOfConversationRequest($aIConversationSubject);
         }
-        // the goals the new conversation starts under: ignored for an account the goals route refuses (never a failed start)
-        $runSettings = $this->buildRunSettingsWithStartOptimisationGoals($requestDto, $runSettings);
         $responseDto = new AIConversationStartWithMessagePostResponseDto();
         if (($requestDto->entryPointKey ?? null) !== null) {
             $aIConversationEntryPointStart = $aiConversationAgentService->startOrReopenConversationAtEntryPoint(
@@ -131,92 +123,7 @@ trait AgentConversationStartTrait
         // the turn of a new conversation usually runs on a worker: the client's run-state reads stamp it again
         $this->stampUIClientOfConversation($responseDto->aiConversation, $requestDto->clientId ?? null, $requestDto->uiState ?? null, true);
         $this->hideParentConversationAndLoadedCapabilitiesOnEmbeddedMessages($responseDto->aiConversation);
-        $responseDto->optimisationGoals = $this->findOptimisationGoalNamesOfStartedConversation($responseDto->aiConversation);
-        $this->addOptimisationGoalsStateToStartedResponse($responseDto);
         return $responseDto;
     }
 
-    /**
-     * The run settings a new conversation starts with, carrying the goals the start names (`optimisationGoals`), so its
-     * first model call runs under them. A start never fails because of goals: they are ignored (the conversation runs on
-     * the host's default, nothing of them is stored) without goals, with an empty list, or when the access hook of the
-     * goals route refuses the account ({@see self::throwForbiddenUnlessOptimisationGoalsChangeAllowed()}; the goals route
-     * itself keeps its 403); a value that is no goal is dropped. The response names the goals that apply
-     * ({@see self::findOptimisationGoalNamesOfStartedConversation()}).
-     */
-    protected function buildRunSettingsWithStartOptimisationGoals(AIConversationStartWithMessagePostRequestDto $requestDto, ?RunSettings $runSettings): ?RunSettings
-    {
-        $requestedGoalNames = $requestDto->optimisationGoals ?? null;
-        if ($requestedGoalNames === null || $requestedGoalNames === []) {
-            return $runSettings;
-        }
-        $agentOptimisationGoalsService = $this->findOptimisationGoalsServiceOfStart();
-        try {
-            $this->throwForbiddenUnlessOptimisationGoalsChangeAllowed($agentOptimisationGoalsService);
-        } catch (ForbiddenException) {
-            return $runSettings;
-        }
-        $goalNames = [];
-        foreach ($requestedGoalNames as $requestedGoalName) {
-            $goalName = is_scalar($requestedGoalName) ? (string)$requestedGoalName : '';
-            if (AgentOptimisationGoals::findUnknownGoalNames([$goalName]) === []) {
-                $goalNames[] = $goalName;
-            }
-        }
-        if ($goalNames === []) {
-            return $runSettings;
-        }
-        $startRunSettings = $runSettings ?? RunSettings::newInstance();
-        $setByAccountId = (int)(AuthService::instance()->getAccount()?->id ?? 0) ?: null;
-        $agentOptimisationGoalsService->applyGoalsToRunSettings($startRunSettings, AgentOptimisationGoals::fromList($goalNames), $setByAccountId);
-        return $startRunSettings;
-    }
-
-    /**
-     * The goals the started (or reopened) conversation runs under: its own, else the host's default; empty when the
-     * goals cannot be read (a start never fails because of goals).
-     *
-     * @return string[]
-     */
-    protected function findOptimisationGoalNamesOfStartedConversation(AIConversation $aiConversation): array
-    {
-        try {
-            return $this->findOptimisationGoalsServiceOfStart()->findGoalsOfConversation($aiConversation)->goals;
-        } catch (Throwable) {
-            return [];
-        }
-    }
-
-    /**
-     * The rest of the goals state the goals route answers, on the start's answer, so a client shows the goals of the new
-     * conversation without a second read: its own goals, the host's default and whether the caller may change them (the
-     * access hook lets it through). Left at their empty values when the goals cannot be read (a start never fails
-     * because of goals).
-     */
-    protected function addOptimisationGoalsStateToStartedResponse(AIConversationStartWithMessagePostResponseDto $responseDto): void
-    {
-        try {
-            $agentOptimisationGoalsService = $this->findOptimisationGoalsServiceOfStart();
-            $responseDto->conversationOptimisationGoals = $responseDto->aiConversation->getOwnOptimisationGoals()->goals;
-            $responseDto->defaultOptimisationGoals = $agentOptimisationGoalsService->getGoalSettings()->defaultGoals->goals;
-            try {
-                $this->throwForbiddenUnlessOptimisationGoalsChangeAllowed($agentOptimisationGoalsService);
-                $responseDto->mayChangeOptimisationGoals = true;
-            } catch (ForbiddenException) {
-                $responseDto->mayChangeOptimisationGoals = false;
-            }
-        } catch (Throwable) {
-            $responseDto->conversationOptimisationGoals = [];
-            $responseDto->defaultOptimisationGoals = [];
-            $responseDto->mayChangeOptimisationGoals = false;
-        }
-    }
-
-    /** The optimisation goals service of a start — resolved inline (DI rule); a test double replaces it. */
-    protected function findOptimisationGoalsServiceOfStart(): AgentOptimisationGoalsService
-    {
-        /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
-        $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
-        return $agentOptimisationGoalsService;
-    }
 }

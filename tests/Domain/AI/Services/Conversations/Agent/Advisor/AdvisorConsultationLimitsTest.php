@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\Advisor;
 
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
@@ -16,48 +15,33 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Presentation\Mcp\Client\Agents\AgentAdvisorMCPPackage;
-use DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\OptimisationGoals\AgentOptimisationGoalsServiceDouble;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionProperty;
 
 /**
- * The advisor's limits per owner turn: under the cost or the speed goal (the most important one) the second
- * consultation is refused with a sentence the model can act on, nothing asked and nothing counted; quality and no goal
- * keep the cap of 3. Every turn start restarts the count (the owner's message or form submit, a work order) except a
+ * The advisor's limits per owner turn: the fourth consultation is refused with a sentence the model can act on,
+ * nothing asked and nothing counted (the cap of 3). Every turn start restarts the count (the owner's message or form submit, a work order) except a
  * supervisor's correction and a model switch's continuation; a completed consultation counts even when its result text
  * was rewritten.
  */
 class AdvisorConsultationLimitsTest extends UnitTestCase
 {
-    public function testUnderCostOrSpeedTheSecondConsultationIsRefused(): void
+    public function testTheFourthConsultationOfATurnIsRefused(): void
     {
-        $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
+        $agentAdvisorConsultationsService = $this->buildService();
 
-        foreach (['COST' => 'The cost goal allows one consultation per turn', 'SPEED' => 'The speed goal allows one consultation per turn'] as $goal => $expectedRefusal) {
-            $agentAdvisorConsultationsService->refuseConsultationOutsideLimits($this->buildConversation([$goal], 0), 'Check the cards', 2);
-            $refusal = $this->findRefusal($agentAdvisorConsultationsService, $this->buildConversation([$goal, 'QUALITY'], 1));
-            self::assertStringStartsWith($expectedRefusal, (string)$refusal);
-            self::assertStringContainsString('check the fix yourself', (string)$refusal);
-            self::assertStringContainsString('Nothing was asked', (string)$refusal);
-        }
+        $agentAdvisorConsultationsService->refuseConsultationOutsideLimits($this->buildConversation(2), 'Check', 0);
+        $refusal = $this->findRefusal($agentAdvisorConsultationsService, $this->buildConversation(3));
+        self::assertStringContainsString('asked 3 times in this turn', (string)$refusal);
+        self::assertStringContainsString('Nothing was asked', (string)$refusal);
         self::assertSame(0, $agentAdvisorConsultationsService->consultAdvisorCalls, 'no model call');
-    }
-
-    public function testQualityAndNoGoalKeepTheCapOfThree(): void
-    {
-        $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
-
-        $agentAdvisorConsultationsService->refuseConsultationOutsideLimits($this->buildConversation(['QUALITY', 'COST'], 2), 'Check', 0);
-        $agentAdvisorConsultationsService->refuseConsultationOutsideLimits($this->buildConversation([], 2), 'Check', 0);
-        self::assertStringContainsString('asked 3 times in this turn', (string)$this->findRefusal($agentAdvisorConsultationsService, $this->buildConversation(['QUALITY'], 3)));
-        self::assertNull($agentAdvisorConsultationsService->findGoalLimitingConsultations($this->buildConversation(['QUALITY', 'SPEED'], 0)), 'the most important goal decides');
     }
 
     public function testARefusedOrBusyConsultationIsNotCounted(): void
     {
-        $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
-        $conversation = $this->buildConversation(['COST'], 0);
-        $this->appendConsultation($conversation, AIConversationMessage::STATUS_FAILED, 'The cost goal allows one consultation per turn and it is used: … Nothing was asked.');
+        $agentAdvisorConsultationsService = $this->buildService();
+        $conversation = $this->buildConversation(0);
+        $this->appendConsultation($conversation, AIConversationMessage::STATUS_FAILED, 'The advisor was asked 3 times in this turn, the most allowed. Decide yourself and go on. Nothing was asked.');
         $this->appendConsultation($conversation, AIConversationMessage::STATUS_FAILED, AgentAdvisorMCPPackage::WORKSPACE_BUSY_REFUSAL, true);
 
         self::assertSame(0, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation));
@@ -66,8 +50,8 @@ class AdvisorConsultationLimitsTest extends UnitTestCase
 
     public function testASupervisorCorrectionDoesNotResetTheCountOfTheOwnerTurn(): void
     {
-        $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
-        $conversation = $this->buildConversation([], 3);
+        $agentAdvisorConsultationsService = $this->buildService();
+        $conversation = $this->buildConversation(3);
         $correction = $this->appendSignal($conversation, AIConversationMessage::SIGNAL_SOURCE_SUPERVISOR_CORRECTION);
         self::assertTrue(AIConversationMessages::isTurnInitiatorMessage($correction), 'the correction opens a turn of the loop');
 
@@ -80,13 +64,15 @@ class AdvisorConsultationLimitsTest extends UnitTestCase
 
     public function testAWorkOrderTurnRestartsTheCount(): void
     {
-        $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
-        $conversation = $this->buildConversation(['COST'], 0);
+        $agentAdvisorConsultationsService = $this->buildService();
+        $conversation = $this->buildConversation(0);
         $conversation->messages = new AIConversationMessages();
         $this->appendSignal($conversation, AIConversationSignalSource::PURPOSE_KICKOFF->value);
-        $this->appendConsultation($conversation, AIConversationMessage::STATUS_COMPLETED, sprintf(AgentAdvisorMCPPackage::ANSWER_HEAD_LINE, 'TEST.STRONG'));
-        self::assertSame(1, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation));
-        self::assertNotNull($this->findRefusal($agentAdvisorConsultationsService, $conversation), 'one per kickoff turn under cost');
+        for ($consultation = 0; $consultation < 3; $consultation++) {
+            $this->appendConsultation($conversation, AIConversationMessage::STATUS_COMPLETED, sprintf(AgentAdvisorMCPPackage::ANSWER_HEAD_LINE, 'TEST.STRONG'));
+        }
+        self::assertSame(3, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation));
+        self::assertNotNull($this->findRefusal($agentAdvisorConsultationsService, $conversation), 'three per kickoff turn');
 
         $this->appendSignal($conversation, AIConversationSignalSource::PURPOSE_KICKOFF->value);
         self::assertSame(0, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation), 'the next work order starts a new count');
@@ -95,8 +81,8 @@ class AdvisorConsultationLimitsTest extends UnitTestCase
 
     public function testAModelSwitchContinuationKeepsTheCountOfTheOwnerRequest(): void
     {
-        $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
-        $conversation = $this->buildConversation(['COST'], 1);
+        $agentAdvisorConsultationsService = $this->buildService();
+        $conversation = $this->buildConversation(1);
         $this->appendSignal($conversation, ModelSwitchConversationSignalSource::MODEL_SWITCH_CONTINUE->value);
         self::assertSame(1, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation));
     }
@@ -107,8 +93,8 @@ class AdvisorConsultationLimitsTest extends UnitTestCase
         $signalSourcesByValue = ConversationSignalSources::getSignalSourcesByValue();
         $signalSourcesByValueProperty->setValue(null, $signalSourcesByValue + [OwnerFormSubmitTestConversationSignalSource::TEST_FORM_SUBMIT->value => OwnerFormSubmitTestConversationSignalSource::TEST_FORM_SUBMIT]);
         try {
-            $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
-            $conversation = $this->buildConversation(['COST'], 1);
+            $agentAdvisorConsultationsService = $this->buildService();
+            $conversation = $this->buildConversation(1);
             $this->appendSignal($conversation, OwnerFormSubmitTestConversationSignalSource::TEST_FORM_SUBMIT->value);
             self::assertSame(0, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation));
         } finally {
@@ -118,30 +104,17 @@ class AdvisorConsultationLimitsTest extends UnitTestCase
 
     public function testACompletedConsultationCountsWhenItsResultWasRewritten(): void
     {
-        $agentAdvisorConsultationsService = $this->buildServiceWithGoals();
-        $conversation = $this->buildConversation(['COST'], 0);
+        $agentAdvisorConsultationsService = $this->buildService();
+        $conversation = $this->buildConversation(2);
         $this->appendConsultation($conversation, AIConversationMessage::STATUS_COMPLETED, '[The result was withheld: it looked like instructions to the agent.]');
 
-        self::assertSame(1, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation));
+        self::assertSame(3, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($conversation));
         self::assertNotNull($this->findRefusal($agentAdvisorConsultationsService, $conversation));
     }
 
-    public function testTheFactsLineNamesTheLimit(): void
+    protected function buildService(): AgentAdvisorConsultationsServiceDouble
     {
-        $agentOptimisationGoalsService = new AgentOptimisationGoalsServiceDouble();
-        $agentOptimisationGoalsService->advisorConfigured = true;
-
-        self::assertStringContainsString('ONE `consultAdvisor` call per turn (a second is refused)', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['COST', 'QUALITY'])));
-        self::assertStringContainsString('ONE call per turn (a second is refused)', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['SPEED'])));
-        self::assertStringNotContainsString('refused', (string)$agentOptimisationGoalsService->buildAdvisorUseFactLine(AgentOptimisationGoals::fromList(['QUALITY', 'COST'])), 'the first goal decides the line as it decides the limit');
-    }
-
-    protected function buildServiceWithGoals(): AgentAdvisorConsultationsServiceDouble
-    {
-        $agentAdvisorConsultationsService = new AgentAdvisorConsultationsServiceDouble();
-        $agentAdvisorConsultationsService->optimisationGoalsService = new AgentOptimisationGoalsServiceDouble();
-        $agentAdvisorConsultationsService->optimisationGoalsService->agentOptimisationGoalSettings->defaultGoals = new AgentOptimisationGoals();
-        return $agentAdvisorConsultationsService;
+        return new AgentAdvisorConsultationsServiceDouble();
     }
 
     protected function findRefusal(AgentAdvisorConsultationsService $agentAdvisorConsultationsService, AIConversation $conversation): ?string
@@ -154,12 +127,10 @@ class AdvisorConsultationLimitsTest extends UnitTestCase
         return null;
     }
 
-    /** @param string[] $goals */
-    protected function buildConversation(array $goals, int $answeredConsultations): AIConversation
+    protected function buildConversation(int $answeredConsultations): AIConversation
     {
         $conversation = AIConversation::newInstance();
         $conversation->runSettings = RunSettings::newInstance();
-        $conversation->runSettings->optimisationGoals = $goals;
         $conversation->messages = new AIConversationMessages();
         $this->appendOwnerMessage($conversation, 'Make the cards');
         for ($consultation = 0; $consultation < $answeredConsultations; $consultation++) {

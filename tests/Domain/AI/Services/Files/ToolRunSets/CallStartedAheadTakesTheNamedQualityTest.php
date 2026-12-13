@@ -9,29 +9,14 @@ use DDD\Domain\AI\Entities\Files\Images\AgentImageCallAhead;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A set item's call started ahead asks for the quality the tool run's `generateImages` will ask for: without a named
- * quality the conversation's goals pick it on both sides, so the fingerprints match and the picture is paid once.
+ * A set item's call started ahead asks for the quality the tool run's `generateImages` will ask for: the named one, or
+ * none when the call names none (the provider's default), so the fingerprints match and the picture is paid once.
  */
-class CallStartedAheadTakesTheGoalQualityTest extends TestCase
+class CallStartedAheadTakesTheNamedQualityTest extends TestCase
 {
-    public function testACallWithoutQualityTakesTheQualityTheGoalsPick(): void
+    public function testANamedQualityIsTakenAsTheToolRunTakesIt(): void
     {
-        $imageGenerationService = new GoalQualitySetRunImageGenerationService();
-        $imageGenerationService->pictureQualityOfGoals = 'low';
-
-        $agentImageCallAhead = $this->startAhead($imageGenerationService, ['prompt' => 'a red bicycle']);
-
-        self::assertNull($agentImageCallAhead->startRefusal);
-        self::assertSame(
-            $this->buildFingerprintOfToolRun($imageGenerationService, ['prompt' => 'a red bicycle', 'quality' => 'low']),
-            $agentImageCallAhead->requestFingerprint
-        );
-    }
-
-    public function testANamedQualityWinsOverTheGoals(): void
-    {
-        $imageGenerationService = new GoalQualitySetRunImageGenerationService();
-        $imageGenerationService->pictureQualityOfGoals = 'low';
+        $imageGenerationService = new FingerprintingSetRunImageGenerationService();
 
         $agentImageCallAhead = $this->startAhead($imageGenerationService, ['prompt' => 'a red bicycle', 'quality' => 'High']);
 
@@ -41,19 +26,20 @@ class CallStartedAheadTakesTheGoalQualityTest extends TestCase
         );
     }
 
-    public function testWithoutGoalsTheQualityStaysOpen(): void
+    public function testWithoutANamedQualityTheQualityStaysOpen(): void
     {
-        $imageGenerationService = new GoalQualitySetRunImageGenerationService();
+        $imageGenerationService = new FingerprintingSetRunImageGenerationService();
 
         $agentImageCallAhead = $this->startAhead($imageGenerationService, ['prompt' => 'a red bicycle']);
 
+        self::assertNull($agentImageCallAhead->startRefusal);
         self::assertSame(
             $this->buildFingerprintOfToolRun($imageGenerationService, ['prompt' => 'a red bicycle']),
             $agentImageCallAhead->requestFingerprint
         );
     }
 
-    protected function startAhead(GoalQualitySetRunImageGenerationService $imageGenerationService, array $toolArguments): AgentImageCallAhead
+    protected function startAhead(FingerprintingSetRunImageGenerationService $imageGenerationService, array $toolArguments): AgentImageCallAhead
     {
         $toolRunConversation = new AIConversation();
         $toolRunConversation->id = 7;
@@ -63,7 +49,7 @@ class CallStartedAheadTakesTheGoalQualityTest extends TestCase
     }
 
     /** The fingerprint of the request the tool run's own `generateImages` builds from the arguments it passes */
-    protected function buildFingerprintOfToolRun(GoalQualitySetRunImageGenerationService $imageGenerationService, array $toolArguments): string
+    protected function buildFingerprintOfToolRun(FingerprintingSetRunImageGenerationService $imageGenerationService, array $toolArguments): string
     {
         $aiImageGenerationRequest = $imageGenerationService->buildRequestOfGenerateImagesArguments($toolArguments);
         $aiImageGenerationRequest->safetyIdentifier = $imageGenerationService->buildSafetyIdentifierOfConversation(7);

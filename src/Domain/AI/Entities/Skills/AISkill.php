@@ -86,7 +86,7 @@ class AISkill extends Entity
     public const string AGENT_IMAGE_GENERATION = 'Agent.ImageGeneration';
 
     // A stronger model asked once, without tools, with a brief and pictures (`consultAdvisor`): complex decisions and
-    // the final check of produced work. Offered only while an advisor model is configured.
+    // produced work the agent is unsure of. Offered only while an advisor model is configured.
     public const string AGENT_ADVISOR = 'Agent.Advisor';
 
     // The language model of the conversation, switched in words when the owner asks ("nimm Opus"):

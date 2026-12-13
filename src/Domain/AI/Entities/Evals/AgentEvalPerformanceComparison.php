@@ -10,7 +10,7 @@ use DDD\Domain\Base\Entities\ValueObject;
  * A comparison of two cases of one run (`expect.performance.lowerThanCase` of a case): each named figure of the case
  * ({@see AgentEvalRunFigures::toArray()}, e.g. `modelCostUsd`, `topTierCostShare`, `conversationWallSeconds`) must be
  * LOWER than the same figure of the other case — the directional check of two runs of one job under different settings
- * (the same picture job under the optimisation goal COST and under SPEED). Repetitions count by their mean. Checked
+ * (e.g. the same picture job under two run settings). Repetitions count by their mean. Checked
  * after every case of the run ended ({@see applyComparisonsOfFixturesToRows()}): by `app:agent:eval-tools` at the end of
  * its run, by `app:agent:eval-suite` once all rows of a run (one model in one flavor) are in, since each of its cases
  * runs in a child process of its own; when either case has no measured value of a figure, that figure is not compared.

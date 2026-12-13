@@ -160,16 +160,6 @@ export interface WireConversationModelChangeResponse {
   aiModelName?: string | null;
 }
 
-/** `AIConversationOptimisationGoalsResponseDto`. */
-export interface WireConversationOptimisationGoalsResponse {
-  aiConversationId?: number | null;
-  goals?: string[] | null;
-  conversationGoals?: string[] | null;
-  defaultGoals?: string[] | null;
-  availableGoals?: string[] | null;
-  mayChange?: boolean | null;
-}
-
 /** `AgentSpaceChoice` (an anchored space the caller may choose). */
 export interface WireAgentSpaceChoice {
   agentSpaceKey?: string | null;
@@ -213,12 +203,6 @@ export interface WireConversationResponse {
 /** `AIConversationStartWithMessagePostResponseDto`. */
 export interface WireConversationStartResponse extends WireConversationResponse {
   reopenedExistingConversation?: boolean | null;
-  /** the goals the conversation runs under (the start's, else the host's default); absent before 2.14.0 */
-  optimisationGoals?: string[] | null;
-  /** the three goals-state fields below: absent before 2.15.0 */
-  conversationOptimisationGoals?: string[] | null;
-  defaultOptimisationGoals?: string[] | null;
-  mayChangeOptimisationGoals?: boolean | null;
 }
 
 /** `AIConversationStartPurposePostResponseDto`. */

@@ -330,17 +330,6 @@ The standard goal tree is a port without content: a same-path subclass of `Agent
 the write with a same-path subclass of `AgentGoalsMCPPackage` (`findReasonToRefuseGoal()`). Details: the context skill,
 reference "The goal register".
 
-## Optimisation goals at a conversation's start
-
-The goal register above is not the optimisation goals (`COST`, `QUALITY`, `SPEED`) a conversation runs under. A start
-may name them (`optimisationGoals` of the start request, `AgentConversationStartTrait`); the new conversation's first
-answer already runs under them. A start never fails because of them: for an account the access hook
-`throwForbiddenUnlessOptimisationGoalsChangeAllowed()` refuses, they are ignored (the conversation runs on the host's
-default goals, nothing of them is stored), and a value that is no goal is dropped. The start's answer names the goals
-that apply (`optimisationGoals`) and the rest of what the goals route answers (`conversationOptimisationGoals`,
-`defaultOptimisationGoals`, `mayChangeOptimisationGoals`), so a client needs no second read. The goals route `POST …/{id}/optimisationGoals` keeps its 403. Details: the autonomy
-skill, reference "Optimisation goals of a conversation".
-
 ## Worked records: which records a run worked on
 
 Next to the one subject a conversation is about, every WRITE or DELETE tool call binds the records it changed (or

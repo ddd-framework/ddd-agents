@@ -42,38 +42,12 @@ Several pictures: one call takes about 30 s (a field case before parallel calls:
 calls took 14 minutes). A list of different pictures goes through `generateImageSet` (the skill `Agent.ImageGeneration`
 sends picture lists there), which builds the wave itself; otherwise ONE `delegate` call whose `parallelTasks` holds
 one tool-run item per picture (`toolName` + `toolArguments`, no model; up to `AI.concurrency.maxConcurrentToolRuns` (12) side by side, a pool apart from the model sub-agents), the shared look in the
-same words in every prompt; variants of ONE picture stay one call with `count`. `quality` is left out (its default follows the
-conversation's goals, `medium` without goals) unless the owner asks for one.
+same words in every prompt; variants of ONE picture stay one call with `count`. `quality` is left out (its default is
+`medium`) unless the owner asks for one.
 
 **Picture totals.** Every picture result ends with the turn's picture count and cost so far, counted by the platform
 from the turn's rows (`AgentImageGenerationMCPPackage::buildTurnPictureTotalsLine()`, `AIConversationTurnPictureTotals`);
 where it stands and how it is counted: skill `ddd-module-agents-autonomy-specialist`, reference delegation-and-sub-agents › "Picture totals of a turn".
-
-**The cost fence on quality.** The skill's text alone did not hold: under COST some models still named `medium`. When
-the conversation's MOST important goal is `COST`, `generateImages`, `editImage` and `generateImageSet` lower a named
-quality above the goals' pick (`AI.optimisationGoals.pictureQuality`) to that pick
-(`AgentImageGenerationMCPPackage::findPictureQualityLoweredByCostGoal()`, ranks
-`AgentImageGenerationMCPPackage::PICTURE_QUALITY_RANKS`; a quality not ranked stays), unless the text of the row that
-opened the owner's turn (their message or form submit) asks for a quality. A sub-agent of any kind — a `delegate`
-tool-run item as much as a model sub-agent — reads the owner turn of its ROOT conversation
-(`AIConversationMessagesService::findTextOfNewestOwnerTurnStart()` on the tree root,
-`AIConversationMessages::findTextOfNewestOwnerTurnStart()` in a loaded root), never its own seed or task: a tool-run
-item's seed holds its tool arguments as JSON (a named `quality` would read as asked for), a task is the parent
-model's words. That check is the hook
-`AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()` — by default a word check over the protected
-constant `OWNER_PICTURE_QUALITY_TERMS` (terms by language: EN, DE, FR, ES, IT, NL, PT, PL, RO, TR; the quality words,
-high-resolution, print, poster and big-screen terms, 4k / hd / hq, and "high / best / maximum quality" phrases — never
-a bare "high", "best", "sharp" or "detailed", which name content more often than a quality), compared case- and
-accent-insensitive (`AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms()`: lowercase, accents removed,
-ł → l, ı → i, ß → ss). A term matches as a whole word; a trailing `*` takes any ending. A host adds its languages in a
-subclass (`[...parent::OWNER_PICTURE_QUALITY_TERMS, 'sv' => ['kvalitet*', …]]`) or overrides the method. The result carries one line
-(`AgentImageGenerationMCPPackage::QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set lowers once for every picture and prices
-the lowered quality against the budget. Execution and reservation share ONE resolution of the quality a call runs
-with: `AgentImageGenerationMCPPackage::resolvePictureQualityOfCall()` (the lowered quality, else the named one, else the
-goals' pick); `AgentImageGenerationMCPPackage::findLoweredQualityOfCall()` tells the result line whether it differs
-from the named one. The loop's reservation of calls run side by side prices the same quality through
-`AgentImageGenerationMCPPackage::resolveArgumentsOfCostEstimate()` (time-limits-and-parallel-calls.md › "Cost
-reservation").
 
 **The turn goes on while a set runs.** A root's step that starts a set of model-less tool runs does not park
 (`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`,
@@ -124,7 +98,7 @@ the gates before the send; `AgentImageCallAhead`), lets them progress together (
 and, as each settles, drives that item's normal turn under its claim
 (`AIConversationAgentService::resumeConversationUnderHeldClaim()`): the turn's `generateImages` takes the settled
 call instead of calling the provider — the item's ONE provider call and ONE booking: the start builds the request
-as the tool does (the goals' quality, the png type of a named folder,
+as the tool does (the named quality, the png type of a named folder,
 `AgentImageGenerationService::applyPictureTypeOfNamedFolder()`), and a request the turn builds otherwise (a
 different `AgentImageCallAhead::buildRequestFingerprint()`) still takes the started call, logged as a warning, never a
 second provider call (that paid every picture twice and ran the second calls one after the other), so the file sink,
@@ -279,12 +253,6 @@ plan, ~30 pictures through one `generateImageSet` call, the PDF shown as a file 
 of the model cost on the conversation's own model: the execution after the plan runs on a cheaper delegation tier;
 `AgentEvalPerformanceBudget`). The host adds its document tool and its space key, and maps its delegation tiers
 (`AI.delegation.modelTiers`) or drops the share limit.
-
-`templates/image-generation/Agent.ImageGeneration.OptimisationGoals.json`: the same job (12 pictures) under the
-optimisation goal COST and under SPEED, run together; `expect.performance.lowerThanCase` checks the direction — under
-COST a lower `modelCostUsd` and `topTierCostShare`, under SPEED a lower `conversationWallSeconds`. Under a goal the
-picture quality of a call without one follows `AI.optimisationGoals.pictureQuality` (COST `low`: in picture jobs the
-pictures usually cost more than the model).
 
 ## Host steps
 

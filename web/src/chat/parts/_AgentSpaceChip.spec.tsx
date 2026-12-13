@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH,
   AGENTS_COMPOSER_ROW_ATTRIBUTE,
   AgentSpaceChip,
   type AgentSpaceChoice,
@@ -105,7 +104,7 @@ describe("AgentSpaceChip", () => {
     expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBeNull();
   });
 
-  it("lets a goals chip measure the same row with its own threshold", () => {
+  it("lets another chip measure the same row with its own threshold", () => {
     const observers: { callback: ResizeObserverCallback }[] = [];
     vi.stubGlobal(
       "ResizeObserver",
@@ -127,12 +126,12 @@ describe("AgentSpaceChip", () => {
       group.appendChild(chip);
       row.appendChild(group);
       const spaceChip = renderHook(() => useIsAgentComposerRowNarrow(chip, 480));
-      const goalsChip = renderHook(() => useIsAgentComposerRowNarrow(chip, AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH));
+      const widerChip = renderHook(() => useIsAgentComposerRowNarrow(chip, 640));
       act(() => {
         for (const observer of observers) observer.callback([{ contentRect: { width: 576 } } as ResizeObserverEntry], observer as unknown as ResizeObserver);
       });
       expect(spaceChip.result.current).toBe(false);
-      expect(goalsChip.result.current).toBe(true);
+      expect(widerChip.result.current).toBe(true);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents;
 
-use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallCostArgumentsResolver;
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
-use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
-use DDD\Domain\AI\Entities\Conversations\AIConversation;
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoal;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRefusal;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolStartsToolRunsOfItsOwn;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
@@ -39,7 +34,6 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolRetriedOnceInToolRun;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
-use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
@@ -76,7 +70,7 @@ use Throwable;
  * (OpenAI's guide: complex prompts up to two minutes; measured 7–25 s for one image). Not parallel-safe (a widget).
  */
 #[MCPRequiresAccountRights(AgentAccountRights::USE_IMAGE_GENERATION)]
-class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCostEstimator, MCPToolCallCostArgumentsResolver
+class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCostEstimator
 {
     public static ?string $name = 'agent.imageGeneration';
 
@@ -176,7 +170,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
      * owner wants a choice. One call takes about 30 s; the calls of one response run side by side and show in ONE gallery: two
      * or more DIFFERENT pictures are one call each in one response (the shared style in the same words); a long list for
      * a document goes through ONE `delegate` call whose `parallelTasks` holds one tool-run item per picture. Leave `quality`
-     * out (its default follows the conversation's goals, `medium` without goals) unless the owner asks for a quality;
+     * out (the model's default, `medium`) unless the owner asks for a quality;
      * `listImageModels` names the price of each quality.
      *
      * @example {"prompt": "A cyclist in a yellow rain jacket riding along a wet city street at dusk, reflections of shop lights, cinematic photo, low angle", "size": "landscape"}
@@ -198,7 +192,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         AIConversationMessagesService $aIConversationMessagesService,
         AgentToolCallProvenance $callProvenance
     ): MCPToolResponse {
-        $qualityOfCall = $this->resolvePictureQualityOfCall($requestDto->quality, $callProvenance);
+        $qualityOfCall = $this->findQualityOfCall($requestDto->quality);
         $aiImageGenerationRequest = $this->buildRequest(
             AIImageOperation::GENERATE,
             $requestDto->prompt,
@@ -218,11 +212,11 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $callProvenance,
             $requestDto->subject
         );
-        return $this->addTurnPictureTotalsLine($this->addQualityLoweredLine(
+        return $this->addTurnPictureTotalsLine(
             $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance),
-            $requestDto->quality,
-            static::findLoweredQualityOfCall($requestDto->quality, $qualityOfCall)
-        ), $agentGeneratedImageFiles, $callProvenance);
+            $agentGeneratedImageFiles,
+            $callProvenance
+        );
     }
 
     /**
@@ -253,12 +247,6 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         // a sub-agent may start a set too: its items run in ONE worker message without a model, the sub-agent is woken
         // at the set's end as a root is, the gallery shows in the owner's chat (the spawn's gate,
         // AIConversationDelegationSpawnService::allowsDelegationChildToStartToolRunSet())
-        $requestedQuality = $requestDto->quality;
-        $qualityLoweredByCostGoal = $this->findPictureQualityLoweredByCostGoal($requestedQuality, $callProvenance);
-        if ($qualityLoweredByCostGoal !== null) {
-            // every picture of the set runs at the goal's quality, and the budget check below prices that
-            $requestDto->quality = $qualityLoweredByCostGoal;
-        }
         $delegationTasks = static::buildToolRunTasksOfImageSet($requestDto);
         $pictureCount = count($delegationTasks);
         // the whole set against the turn's budget left, before any picture runs
@@ -282,7 +270,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             static::buildImageSetStartText($pictureCount, $wakesModelPerPicture, static::buildPicturePathsOfSet($delegationTasks)),
             static::buildImageSetStructuredContent($delegationTasks, $wakesModelPerPicture)
         );
-        return $this->addTurnPictureTotalsLine($this->addQualityLoweredLine($mcpToolResponse, $requestedQuality, $qualityLoweredByCostGoal), null, $callProvenance);
+        return $this->addTurnPictureTotalsLine($mcpToolResponse, null, $callProvenance);
     }
 
     /** @var string What the model does while a set is painted (the set's start result, the skill and the agent prompt say the same) */
@@ -672,7 +660,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         if ($imageArguments === []) {
             throw new BadRequestException('editImage needs `images`: the picture to change first (drive/<id>, media/<id> or a drive path). Nothing was generated.');
         }
-        $qualityOfCall = $this->resolvePictureQualityOfCall($requestDto->quality, $callProvenance);
+        $qualityOfCall = $this->findQualityOfCall($requestDto->quality);
         $aiImageGenerationRequest = $this->buildRequest(
             AIImageOperation::EDIT,
             $requestDto->instructions,
@@ -684,11 +672,11 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $requestDto->model
         );
         $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall($aiImageGenerationRequest, $imageArguments, $requestDto->mask, $requestDto->fileName, $callProvenance);
-        return $this->addTurnPictureTotalsLine($this->addQualityLoweredLine(
+        return $this->addTurnPictureTotalsLine(
             $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance),
-            $requestDto->quality,
-            static::findLoweredQualityOfCall($requestDto->quality, $qualityOfCall)
-        ), $agentGeneratedImageFiles, $callProvenance);
+            $agentGeneratedImageFiles,
+            $callProvenance
+        );
     }
 
     /**
@@ -804,7 +792,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
                 $pricesText
             );
         }
-        $lines[] = 'Leave `quality` out: its default follows the optimisation goals of the conversation (`medium` without goals); name one only when the owner asks for a quality (print, a big screen) or the goals fact says so. A larger size costs more by area. One call takes about 30 s: for several different pictures put one call each into ONE response — they run side by side and show in one gallery; a long list of pictures for a document goes through ONE delegate call with one tool-run item each.';
+        $lines[] = 'Leave `quality` out (the default, `medium`); name one only when the owner asks for a quality (print, a big screen). A larger size costs more by area. One call takes about 30 s: for several different pictures put one call each into ONE response — they run side by side and show in one gallery; a long list of pictures for a document goes through ONE delegate call with one tool-run item each.';
         return MCPToolResponse::success(implode("\n", $lines));
     }
 
@@ -873,221 +861,10 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         return $aiImageGenerationService->estimateCosts($aiImageModelOffer, $aiImageGenerationRequest, $size, $quality ?? $capabilities->defaultQuality)?->amount;
     }
 
-    /**
-     * The quality of a generate or edit call: the one it names, else the one the conversation's optimisation goals pick
-     * (`AI.optimisationGoals.pictureQuality`), else null (the model's default). A failed read keeps null.
-     */
-    protected function findQualityOfCall(?string $requestedQuality, AgentToolCallProvenance $callProvenance): ?string
+    /** The quality a generate or edit call runs with: the one it names; null = the model's default. */
+    protected function findQualityOfCall(?string $requestedQuality): ?string
     {
-        if ($requestedQuality !== null && trim($requestedQuality) !== '') {
-            return $requestedQuality;
-        }
-        try {
-            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
-            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
-            return $agentOptimisationGoalsService->findPictureQualityOfConversation($callProvenance->conversation);
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    /** @var array<string, int> The order of the picture qualities the cost fence compares (a quality not listed is never lowered) */
-    public const array PICTURE_QUALITY_RANKS = ['low' => 1, 'medium' => 2, 'high' => 3];
-
-    /**
-     * @var array<string, string[]> Owner words that ask for a picture quality, by language: any of them in the owner's
-     *      message of the turn keeps the quality the call names ({@see doesOwnerTextAskForPictureQuality()}). Written
-     *      lowercase without accents (the owner's text is compared folded the same way,
-     *      {@see foldTextForPictureQualityTerms()}); a term matches as a whole word, a trailing `*` (also inside a
-     *      phrase) takes any word ending. Only words that ask for a quality: the quality words, high-resolution, print,
-     *      poster and big-screen terms, 4k / hd / hq, and the high / best / maximum forms only together with a quality or
-     *      resolution word (a bare "high", "best", "sharp" or "detailed" names content, not a quality). A host extends it in a subclass: `[...parent::OWNER_PICTURE_QUALITY_TERMS, 'sv' => [...]]`.
-     */
-    protected const array OWNER_PICTURE_QUALITY_TERMS = [
-        'any' => ['4k', '8k', 'hd', 'uhd', 'hq', 'full hd', 'hi-res', 'hires', 'high-res*', 'highres*', 'poster*', 'print*'],
-        'en' => ['quality', 'qualities', 'high quality', 'best quality', 'top quality', 'maximum quality', 'high resolution', 'full resolution', 'resolution', 'billboard*', 'big screen*', 'large screen*'],
-        'de' => ['qualitat*', 'hochste qualitat', 'beste qualitat', 'hohe auflosung', 'auflosung*', 'hochauflos*', 'druck*', 'plakat*', 'gross* bildschirm*', 'gross* leinwand*'],
-        'fr' => ['qualite*', 'haute qualite', 'meilleure qualite', 'haute resolution', 'resolution*', 'imprim*', 'affiche*', 'grand* ecran*'],
-        'es' => ['calidad*', 'alta calidad', 'mejor calidad', 'alta resolucion', 'resolucion*', 'imprim*', 'cartel*', 'pantalla* grande*', 'gran pantalla*'],
-        'it' => ['qualita', 'alta qualita', 'massima qualita', 'alta risoluzione', 'risoluzion*', 'stamp*', 'manifesto', 'grande schermo', 'schermo grande', 'maxischermo'],
-        'nl' => ['kwaliteit*', 'hoge kwaliteit', 'beste kwaliteit', 'hoge resolutie', 'resolutie*', 'afdruk*', 'drukwerk*', 'groot scherm*', 'grote scherm*'],
-        'pt' => ['qualidade*', 'alta qualidade', 'melhor qualidade', 'alta resolucao', 'resolucao*', 'resolucoes', 'imprim*', 'cartaz*', 'tela grande', 'ecra grande', 'telao'],
-        'pl' => ['jakosc*', 'wysokiej jakosci', 'najlepszej jakosci', 'wysoka rozdzielczosc', 'rozdzielczos*', 'druk*', 'wydruk*', 'plakat*', 'duz* ekran*'],
-        'ro' => ['calitat*', 'calitate inalta', 'cea mai buna calitate', 'rezolutie inalta', 'rezolut*', 'tipar*', 'imprimat*', 'afis', 'afise', 'afisul', 'ecran mare', 'ecran* mari'],
-        'tr' => ['kalite*', 'yuksek kalite*', 'en iyi kalite*', 'yuksek cozunurluk*', 'cozunurluk*', 'baski*', 'afis', 'afisi', 'afisler', 'buyuk ekran*'],
-    ];
-
-    /** @var string The line of a result whose quality the cost fence lowered (`%1$s` the named quality, `%2$s` the goal's) */
-    public const string QUALITY_LOWERED_BY_COST_GOAL_LINE = 'Quality lowered from %1$s to %2$s: this conversation is optimised for cost first and the owner named no quality.';
-
-    /**
-     * The cost fence of the picture tools: when the conversation's MOST important goal is `COST` and the call names a
-     * quality above the one the goals pick (`AI.optimisationGoals.pictureQuality`), the goals' quality; null otherwise
-     * (no goal, another goal first, no quality named, the named one not above, an unknown quality) and whenever the
-     * owner's message of the turn asks for a quality ({@see doesOwnerTextAskForPictureQuality()}). A failed read keeps
-     * the named quality (null).
-     */
-    protected function findPictureQualityLoweredByCostGoal(?string $requestedQuality, AgentToolCallProvenance $callProvenance): ?string
-    {
-        $requestedQuality = $requestedQuality !== null ? strtolower(trim($requestedQuality)) : '';
-        if ($requestedQuality === '' || !isset(static::PICTURE_QUALITY_RANKS[$requestedQuality])) {
-            return null;
-        }
-        $agentOptimisationGoals = $this->findOptimisationGoalsOfCall($callProvenance);
-        if (($agentOptimisationGoals?->goals[0] ?? null) !== AgentOptimisationGoal::COST) {
-            return null;
-        }
-        // the quality the goals pick for a call that names none
-        $goalQuality = $this->findQualityOfCall(null, $callProvenance);
-        $goalQuality = $goalQuality !== null ? strtolower(trim($goalQuality)) : null;
-        if ($goalQuality === null || !isset(static::PICTURE_QUALITY_RANKS[$goalQuality])
-            || static::PICTURE_QUALITY_RANKS[$requestedQuality] <= static::PICTURE_QUALITY_RANKS[$goalQuality]) {
-            return null;
-        }
-        $ownerTextOfTurn = $this->findOwnerTextOfCurrentTurn($callProvenance->conversation);
-        if ($ownerTextOfTurn !== null && $this->doesOwnerTextAskForPictureQuality($ownerTextOfTurn)) {
-            return null;
-        }
-        return $goalQuality;
-    }
-
-    /**
-     * The quality a generate or edit call RUNS with — the ONE resolution the execution and the budget reservation of a
-     * call run side by side share ({@see resolveArgumentsOfCostEstimate()}): the cost fence's lowered quality
-     * ({@see findPictureQualityLoweredByCostGoal()}), else the named one, else the goals' pick
-     * ({@see findQualityOfCall()}); null = the model's default.
-     */
-    public function resolvePictureQualityOfCall(?string $requestedQuality, AgentToolCallProvenance $callProvenance): ?string
-    {
-        return $this->findPictureQualityLoweredByCostGoal($requestedQuality, $callProvenance) ?? $this->findQualityOfCall($requestedQuality, $callProvenance);
-    }
-
-    /** The quality the call runs with when it is not the named one (the fence lowered it); null when the call names none or runs with it. */
-    public static function findLoweredQualityOfCall(?string $requestedQuality, ?string $qualityOfCall): ?string
-    {
-        $requestedQuality = $requestedQuality !== null ? strtolower(trim($requestedQuality)) : '';
-        if ($requestedQuality === '' || $qualityOfCall === null || strtolower(trim($qualityOfCall)) === $requestedQuality) {
-            return null;
-        }
-        return $qualityOfCall;
-    }
-
-    /**
-     * The arguments a `generateImages` or `editImage` call runs with in `$conversation`: its `quality` as
-     * {@see resolvePictureQualityOfCall()} decides it, so the reservation of a call run side by side prices the
-     * executed quality (the lowered one under COST, the goals' pick when none is named). Other tools unchanged.
-     */
-    public function resolveArgumentsOfCostEstimate(string $toolName, array $arguments, ?AIConversation $conversation): array
-    {
-        if (($toolName !== 'generateImages' && $toolName !== 'editImage') || $conversation === null) {
-            return $arguments;
-        }
-        $requestedQuality = is_string($arguments['quality'] ?? null) ? $arguments['quality'] : null;
-        $callProvenance = new AgentToolCallProvenance(
-            conversationId: isset($conversation->id) ? (int)$conversation->id : null,
-            conversationMessages: isset($conversation->messages) ? $conversation->messages : null,
-            toolName: $toolName,
-            conversation: $conversation,
-        );
-        $qualityOfCall = $this->resolvePictureQualityOfCall($requestedQuality, $callProvenance);
-        if ($qualityOfCall !== null) {
-            $arguments['quality'] = $qualityOfCall;
-        }
-        return $arguments;
-    }
-
-    /** The goals the call's conversation runs under; null when they cannot be read. */
-    protected function findOptimisationGoalsOfCall(AgentToolCallProvenance $callProvenance): ?AgentOptimisationGoals
-    {
-        try {
-            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
-            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
-            return $agentOptimisationGoalsService->findGoalsOfConversation($callProvenance->conversation);
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    /**
-     * The hook of the cost fence: whether the owner's text asks for a picture quality, so the quality the call names
-     * stands. Default: a cheap word check over {@see OWNER_PICTURE_QUALITY_TERMS} (quality words, high-resolution,
-     * print, poster and big-screen terms, 4k / hd / hq, "high / best / maximum quality" phrases in EN, DE, FR, ES, IT,
-     * NL, PT, PL, RO, TR), case- and accent-insensitive. A host extends the constant or overrides this method for a stricter rule.
-     */
-    protected function doesOwnerTextAskForPictureQuality(string $ownerText): bool
-    {
-        $foldedOwnerText = static::foldTextForPictureQualityTerms($ownerText);
-        $termPatterns = [];
-        foreach (static::OWNER_PICTURE_QUALITY_TERMS as $termsOfLanguage) {
-            foreach ($termsOfLanguage as $term) {
-                $termPatterns[] = str_replace(['\\*', ' '], ['\\w*', '\\s+'], preg_quote(static::foldTextForPictureQualityTerms($term), '/'));
-            }
-        }
-        return $termPatterns !== [] && preg_match('/(?<![\\w])(?:' . implode('|', $termPatterns) . ')(?![\\w])/u', $foldedOwnerText) === 1;
-    }
-
-    /**
-     * A text as the quality terms are compared: lowercase, accents removed (é → e, ą → a, ș → s, ç → c), the letters
-     * without a decomposition mapped (ł → l, ı → i, ß → ss, ø → o, æ → ae, œ → oe, đ → d).
-     */
-    public static function foldTextForPictureQualityTerms(string $text): string
-    {
-        $foldedText = mb_strtolower($text, 'UTF-8');
-        $foldedText = strtr($foldedText, ['ł' => 'l', 'ı' => 'i', 'ß' => 'ss', 'ø' => 'o', 'æ' => 'ae', 'œ' => 'oe', 'đ' => 'd']);
-        if (class_exists(\Normalizer::class)) {
-            $decomposedText = \Normalizer::normalize($foldedText, \Normalizer::FORM_D);
-            if (is_string($decomposedText)) {
-                $foldedText = (string)preg_replace('/\\p{Mn}+/u', '', $decomposedText);
-            }
-        } else {
-            $foldedText = strtr($foldedText, [
-                'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'ą' => 'a', 'ă' => 'a', 'ç' => 'c', 'ć' => 'c', 'č' => 'c',
-                'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e', 'ę' => 'e', 'ğ' => 'g', 'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i',
-                'ñ' => 'n', 'ń' => 'n', 'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ś' => 's', 'ş' => 's', 'ș' => 's',
-                'ț' => 't', 'ţ' => 't', 'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u', 'ź' => 'z', 'ż' => 'z', 'ž' => 'z',
-            ]);
-        }
-        return $foldedText;
-    }
-
-    /**
-     * The owner's words the cost fence reads: the text of the row that opened the current owner turn (the owner's
-     * message or form submit, {@see AIConversationMessages::findTextOfNewestOwnerTurnStart()}). A sub-agent of any kind
-     * (a tool-run child, a model sub-agent) reads the owner turn of its ROOT conversation
-     * ({@see findOwnerTextOfRootConversation()}), never its own seed or task: a tool-run child's seed holds the tool
-     * arguments as JSON (a named `quality` would read as asked for), a sub-agent's task is the parent model's words.
-     * Null when there is none.
-     */
-    protected function findOwnerTextOfCurrentTurn(?AIConversation $conversation): ?string
-    {
-        if ($conversation === null) {
-            return null;
-        }
-        if ($conversation->isDelegation()) {
-            return $this->findOwnerTextOfRootConversation($conversation->getTreeRootConversationId());
-        }
-        return isset($conversation->messages) ? $conversation->messages->findTextOfNewestOwnerTurnStart() : null;
-    }
-
-    /** The text of the row that opened the current owner turn of the root conversation `$rootConversationId`; null on a failed read. */
-    protected function findOwnerTextOfRootConversation(int $rootConversationId): ?string
-    {
-        try {
-            /** @var AIConversationMessagesService $aIConversationMessagesService */
-            $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
-            return $aIConversationMessagesService->findTextOfNewestOwnerTurnStart($rootConversationId);
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    /** The result with the one line of a quality the cost fence lowered ({@see QUALITY_LOWERED_BY_COST_GOAL_LINE}); unchanged otherwise. */
-    protected function addQualityLoweredLine(MCPToolResponse $mcpToolResponse, ?string $requestedQuality, ?string $qualityLoweredByCostGoal): MCPToolResponse
-    {
-        if ($qualityLoweredByCostGoal === null) {
-            return $mcpToolResponse;
-        }
-        return $mcpToolResponse->addTextContent(sprintf(static::QUALITY_LOWERED_BY_COST_GOAL_LINE, strtolower(trim((string)$requestedQuality)), $qualityLoweredByCostGoal));
+        return $requestedQuality !== null && trim($requestedQuality) !== '' ? $requestedQuality : null;
     }
 
     /**

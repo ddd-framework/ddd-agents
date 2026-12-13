@@ -9,7 +9,6 @@ export {
   type AgentChatComposerHandle,
   type AgentChatControllerProps,
   type AgentChatSendModelSource,
-  type AgentChatStartOptimisationGoalsSource,
   type AgentChatTurnTraceProps,
 } from "../chat/controller/AgentChatController";
 // The turns of a conversation as the chat delimits them: which message can start a turn, which turn is in flight and
@@ -190,23 +189,6 @@ export { formatElapsedClock, isStepStillRunning, type ActivityTickerLine } from 
 // `AgentContextReads`); `./admin` keeps `AgentContextDialog` / `AgentContextPanels` for admin hosts.
 export { AgentModelPicker, formatAgentModelListPrice, type AgentModelPickerProps } from "../chat/parts/AgentModelPicker";
 export {
-  AgentOptimisationGoalsPicker,
-  formatAgentOptimisationGoalLabel,
-  toggleAgentOptimisationGoal,
-  type AgentOptimisationGoalsPickerProps,
-} from "../chat/parts/AgentOptimisationGoalsPicker";
-export {
-  useConversationOptimisationGoals,
-  type ConversationOptimisationGoalsState,
-  type UseConversationOptimisationGoalsOptions,
-} from "../chat/parts/use-conversation-optimisation-goals";
-export {
-  useStartOptimisationGoals,
-  type StartOptimisationGoalsState,
-  type UseStartOptimisationGoalsOptions,
-} from "../chat/parts/use-start-optimisation-goals";
-export {
-  AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
   AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT,
   AGENTS_COMPOSER_ROW_ATTRIBUTE,

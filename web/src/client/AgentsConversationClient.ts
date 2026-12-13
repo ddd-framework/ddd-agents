@@ -28,8 +28,6 @@ import type {
   PurposeStartRequest,
   SelectableModel,
   ConversationModelChange,
-  ConversationOptimisationGoal,
-  ConversationOptimisationGoals,
   AgentSpacesQuery,
   ConversationAgentSpaceMove,
   ListedAgentSpacesPage,
@@ -99,11 +97,7 @@ export interface AgentsConversationClient {
    * identical one; `model` is a name from `getSelectableModels`; `subject` binds the NEW conversation to a record
    * (the agent then reads what the record is in every call; a reopened conversation keeps its own subject).
    * `adminDriveOverrides` are the admin settings of the side pane (`ConversationAdminDriveOverrides`); the server
-   * honours them only for an operating admin. A binding that cannot send them leaves them out. `optimisationGoals` are
-   * the goals the new conversation starts under, so its first answer already runs under them (the first the most
-   * important); absent = the host's default. A start never fails because of them: for an account without the right
-   * `setOptimisationGoals` the server ignores them and the conversation runs on the host's default, a value that is no
-   * goal is dropped. The answer's `optimisationGoals` names the goals that apply (`StartedConversation`).
+   * honours them only for an operating admin. A binding that cannot send them leaves them out.
    */
   startConversation: (request: {
     agentSpaceKey: number;
@@ -114,7 +108,6 @@ export interface AgentsConversationClient {
     attachments?: ConversationAttachmentReference[];
     subject?: ConversationSubject;
     adminDriveOverrides?: ConversationAdminDriveOverrides;
-    optimisationGoals?: ConversationOptimisationGoal[];
   }) => Promise<StartedConversation>;
 
   /**
@@ -206,19 +199,6 @@ export interface AgentsConversationClient {
    * model picker changes only the model of a new conversation.
    */
   changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
-
-  /**
-   * The optimisation goals of an existing conversation and whether the caller may change them (`GET …/{id}/optimisationGoals`
-   * of `AgentConversationOptimisationGoalsTrait`). Optional: without it a host shows no goals control.
-   */
-  getConversationOptimisationGoals?: (conversationId: number) => Promise<ConversationOptimisationGoals>;
-
-  /**
-   * Sets the goals an existing conversation runs under from its next model call on, the first the most important (`POST
-   * …/{id}/optimisationGoals`; an empty list: back to the host's default). The server refuses (403) an account without
-   * the right `setOptimisationGoals`.
-   */
-  changeConversationOptimisationGoals?: (conversationId: number, goals: ConversationOptimisationGoal[]) => Promise<ConversationOptimisationGoals>;
 
   /**
    * The anchored spaces the caller may choose (`GET …/agentSpaces` of `AgentConversationAgentSpacesTrait`), grouped,

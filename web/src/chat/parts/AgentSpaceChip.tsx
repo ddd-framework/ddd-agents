@@ -37,12 +37,6 @@ export type AgentSpaceChipListSide = "above" | "below";
 export const AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH = 480;
 
 /**
- * The row width below which a host's optimisation goals chip beside the model chip shows its short form: the goals
- * chip needs more room than the space chip, so its threshold is its own (`useIsAgentComposerRowNarrow`).
- */
-export const AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH = 640;
-
-/**
  * The attribute that marks the composer's whole row (`ConversationMessageInput` sets it on its bottom action row and
  * on its root): the automatic icon-only mode of `AgentSpaceChip` measures the closest ancestor carrying it, never the
  * group of chips it sits in. A host with a composer of its own sets it on its toolbar.
@@ -116,8 +110,7 @@ export interface AgentSpaceChipProps {
 /**
  * Whether the composer row an element sits in (the closest ancestor with `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else its
  * parent) is narrower than `belowWidth` px, measured while `isActive` (false: always false). The measure
- * `AgentSpaceChip` uses for its icon-only mode; a host chip of its own (a goals chip with
- * `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH`) takes its own threshold.
+ * `AgentSpaceChip` uses for its icon-only mode; a host chip of its own takes its own threshold.
  */
 export const useIsAgentComposerRowNarrow = (boxElement: HTMLElement | null, belowWidth: number, isActive = true): boolean => {
   const [isRowNarrow, setRowNarrow] = useState(false);

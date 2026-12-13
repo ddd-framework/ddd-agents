@@ -76,10 +76,6 @@ The list prices and the factor against the default are application fields of a p
 `AgentCustomerSelectableModels::fromAgentEligibleModels()`; the picker shows the prices when input and output are
 present, and "≈ 6× <default>" beside every other model when an entry is the default and the factor is present.
 
-Beside the picker a host may place the optimisation goals of the conversation (cost, quality, speed): the unstyled
-primitive `AgentOptimisationGoalsPicker` fed by `useConversationOptimisationGoals` — the package mounts no visible
-control (autonomy skill, optimisation-goals.md).
-
 The route: `AgentConversationModelChangeTrait` brings `AgentSelectableModelsTrait` along. Its access hook
 `throwForbiddenUnlessConversationModelChangeAllowed()` refuses by default (403); the host overrides it for the accounts
 that may pick. Then 404 for a conversation the caller may not write (`findWritableByCustomer()`: also a colleague's shared conversation the caller reads), 400 for a model off the

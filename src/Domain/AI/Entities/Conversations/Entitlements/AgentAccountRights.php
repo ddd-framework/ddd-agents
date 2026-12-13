@@ -20,9 +20,6 @@ class AgentAccountRights
     /** @var string Read and change the platform itself: health, workers, crons, error groups (`System.*`) */
     public const string OPERATE_PLATFORM = 'operatePlatform';
 
-    /** @var string Set what a conversation is optimised for (cost, quality, speed; `POST …/{id}/optimisationGoals`); without it the host's default applies */
-    public const string SET_OPTIMISATION_GOALS = 'setOptimisationGoals';
-
     /** @var string Schedule tasks the agent runs on its own (`Agent.Tasks`) */
     public const string SCHEDULE_AGENT_TASKS = 'scheduleAgentTasks';
 
@@ -51,7 +48,7 @@ class AgentAccountRights
     public const string USE_BROWSER = 'useBrowser';
 
     /** @var string[] The rights of this package's tools that read or change the platform: operators only */
-    public const array OPERATOR_RIGHTS = [self::OPERATE_PLATFORM, self::SET_OPTIMISATION_GOALS];
+    public const array OPERATOR_RIGHTS = [self::OPERATE_PLATFORM];
 
     /** @var string[] The rights of this package's everyday tools: every account that may talk to the agent */
     public const array EVERYDAY_RIGHTS = [self::SCHEDULE_AGENT_TASKS, self::USE_AGENT_MEMORY, self::USE_AGENT_GOALS, self::USE_WEB, self::USE_UI];

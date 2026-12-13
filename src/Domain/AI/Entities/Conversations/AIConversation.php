@@ -111,8 +111,6 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService;
 use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService;
-use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
-use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Services\AIPromptsService;
 use DDD\Domain\Base\Entities\ChangeHistory\ChangeHistoryTrait;
 use DDD\Domain\Base\Entities\Entity;
@@ -966,7 +964,6 @@ class AIConversation extends Entity
                 || $parentConversation->runSettings->previousReasoningKeptStepsAtCut !== null
                 || $parentConversation->runSettings->previousReasoningHeadroomTokensAfterCut !== null
                 || $parentConversation->runSettings->workspaceKey !== null
-                || $parentConversation->runSettings->optimisationGoals !== []
                 || $parentConversation->runSettings->runtimeSettingsStamp !== null)
         ) {
             $childRunSettings = RunSettings::newInstance();
@@ -981,8 +978,6 @@ class AIConversation extends Entity
             // one run tree works in one workspace (an evaluation's case workspace reaches the sub-agents)
             $childRunSettings->workspaceKey = $parentConversation->runSettings->workspaceKey;
             $childRunSettings->writableMountNamePatterns = $parentConversation->runSettings->writableMountNamePatterns;
-            // the goals the tree is optimised for: a sub-agent works for the same goals as its parent
-            $childRunSettings->optimisationGoals = $parentConversation->runSettings->optimisationGoals;
             // the runtime settings the tree was created under: a child takes its parent's stamp, the settings are
             // not read again for it
             $childRunSettings->runtimeSettingsStamp = $parentConversation->runSettings->runtimeSettingsStamp?->buildCopy();
@@ -2836,7 +2831,6 @@ class AIConversation extends Entity
         $this->putHistoryIntoContext($agentContext, $agentModelInputHistory);
         $this->putOwnerPresenceAndVariantsIntoContext($agentContext);
         $this->putClientContextIntoContext($agentContext);
-        $this->putOptimisationGoalsIntoContext($agentContext);
         $this->putUIStateNoteIntoContext($agentContext);
         $this->putRunningBackgroundJobsNoteIntoContext($agentContext, $agentRun);
         $this->putTurnEndFactsIntoContext($agentContext, $agentRun);
@@ -3454,31 +3448,6 @@ class AIConversation extends Entity
         /** @var AgentClientContextService $agentClientContextService */
         $agentClientContextService = DDDService::instance()->getService(AgentClientContextService::class);
         $agentContext->clientContextTailText = $agentClientContextService->findClientContextTailText($this, $agentClientContext);
-    }
-
-    /**
-     * The conversation's own optimisation goals (its run settings; inherited by delegation children); empty = none set
-     * here, the host's default applies ({@see AgentOptimisationGoalsService::findGoalsOfConversation()}).
-     */
-    public function getOwnOptimisationGoals(): AgentOptimisationGoals
-    {
-        return AgentOptimisationGoals::fromList(isset($this->runSettings) ? $this->runSettings->optimisationGoals : []);
-    }
-
-    /**
-     * The `[SIGNAL:optimisation-goal]` line and its rule ({@see AgentOptimisationGoalsService::buildGoalsTailText()}):
-     * per call in the tail, since an account with the right may change the goals between turns. Roots and children (a
-     * child inherits the goals). Without goals, or when the read fails, no entry.
-     */
-    protected function putOptimisationGoalsIntoContext(AgentModelInput $agentContext): void
-    {
-        try {
-            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
-            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
-            $agentContext->optimisationGoalsTailText = $agentOptimisationGoalsService->buildGoalsTailTextOfConversation($this);
-        } catch (Throwable) {
-            $agentContext->optimisationGoalsTailText = null;
-        }
     }
 
     /**

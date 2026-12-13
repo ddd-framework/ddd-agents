@@ -67,59 +67,9 @@ const client = createAgentsHttpConversationClient({
 | `getConversationConnections` | `GET /{id}/connections?connectionIds=…` (`AgentConversationConnectionsTrait`, which the application mounts for the `ConnectionStatus` widget and the stored connection lists) |
 | `getSelectableModels` | `GET /selectable-models`, only with `hasSelectableModelsRoute: true` |
 | `changeConversationModel` | `POST /{id}/model` (`AgentConversationModelChangeTrait`), only with `hasModelChangeRoute: true` |
-| `getConversationOptimisationGoals`, `changeConversationOptimisationGoals` | `GET` / `POST /{id}/optimisationGoals` (`AgentConversationOptimisationGoalsTrait`; the change needs the right `setOptimisationGoals`), only with `hasOptimisationGoalsRoute: true`; the hook `useConversationOptimisationGoals` and the unstyled `AgentOptimisationGoalsPicker` (mounted nowhere: the host places and styles it) |
 
-**Goals with a client of your own.** `hasOptimisationGoalsRoute` switches the goals on in the package's own HTTP client
-only. A host with its own conversation client (its own transport, an SDK of its own) implements the two optional
-methods itself and maps the answer with `mapWireConversationOptimisationGoals` (`@mgamadeus/ddd-agents/client`); the
-hook and the picker work with any client that has them:
-
-```ts
-import { mapWireConversationOptimisationGoals, type WireConversationOptimisationGoalsResponse } from "@mgamadeus/ddd-agents/client";
-
-const hostConversationClient: AgentsConversationClient = {
-  ...hostConversationClientBase,
-  getConversationOptimisationGoals: async (conversationId) =>
-    mapWireConversationOptimisationGoals(await hostApi.get<WireConversationOptimisationGoalsResponse>(`/ai/conversations/${conversationId}/optimisationGoals`), conversationId),
-  changeConversationOptimisationGoals: async (conversationId, goals) =>
-    mapWireConversationOptimisationGoals(await hostApi.post<WireConversationOptimisationGoalsResponse>(`/ai/conversations/${conversationId}/optimisationGoals`, { goals }), conversationId),
-};
-```
-
-`useConversationOptimisationGoals` shows a change at once, runs changes in a row one after the other, and on a failure
-shows the stored goals again; its `changeGoals` rejects then. Two flags tell the failures apart: `hasRefusedChange`
-is set only by a refused or failed change (the flag for a "could not be saved" message; cleared by the next change and
-by another conversation), `hasFailed` by a failed read OR change, as before. After a failed read the goals the start
-answered stay shown with `hasFailed` true and `hasRefusedChange` false: nothing was saved, so nothing failed to save. `AgentOptimisationGoalsPicker` takes `buttonProps` (more
-attributes per button) and `isSheetRow` (the buttons become rows of an `AgentSheet`, reached by its arrow keys). Beside
-the model chip a goals chip measures the composer row with `useIsAgentComposerRowNarrow` and its own threshold
-`AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640; the space chip's `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`
-is 480, per chip `iconOnlyBelowRowWidth`). Goals a conversation starts under: the `optimisationGoals` of the `startConversation` request; `AgentChat` reads them from its `startOptimisationGoalsSource` (`AgentChatStartOptimisationGoalsSource`) when the first send starts the conversation. A start never fails because of goals: for an account without the right to set goals the server ignores them (the conversation runs on the default goals, nothing of the request is stored) and the start's answer names the goals that apply (`StartedConversation.optimisationGoals`, the same shape as the goals route answers; absent from a server before 2.14.0, and a 2.14.0 server answers the goals only, so `conversationGoals` and `defaultGoals` are empty and `mayChange` is false); only the goals route answers 403.
-
-**Goals before the conversation exists.** `useStartOptimisationGoals({ conversationId })` (options `UseStartOptimisationGoalsOptions`, state `StartOptimisationGoalsState`) holds the choice for one start: `chosenGoals` (null = the host's default), `chooseGoals`, `resetGoals` and `startOptimisationGoalsSource`, which goes straight to `AgentChat`. The start that reads the choice takes it: a second start does not read it again, the goals stay shown in `chosenGoals` while the start runs, and a start that fails gives them back (`AgentChatStartOptimisationGoalsSource.reportStartFailed`, which `AgentChat` calls), so the next send runs on what the owner sees. The choice goes back to the default when `conversationId` changes (the start's new id, or a new conversation: an id → null). A "new conversation" from an empty chat (null → null) resets nothing by itself: the host calls `resetGoals()` there. From the start's new id on `useConversationOptimisationGoals` holds the goals of the conversation, seeded at once from the start's answer, so the chip never falls back to nothing while the goals read runs: inside the chat store's provider (`AgentsChatStoreProvider`) the hook finds them itself (`AgentsChatState.startedOptimisationGoals`, `AgentsChatStartedOptimisationGoals`); a chip outside it passes `initialGoals`, which `onNewConversation(conversationId, started)` hands over as `started.optimisationGoals`. `initialGoals` is not keyed by conversation: pass it for the started conversation only, else a switch to another conversation shows the started one's goals (and its `mayChange`) until the read answers. The read may still refresh them:
-
-```tsx
-const [startedGoals, setStartedGoals] = useState<{ conversationId: number; goals: ConversationOptimisationGoals } | null>(null);
-const startGoals = useStartOptimisationGoals({ conversationId });
-const conversationGoals = useConversationOptimisationGoals({
-  conversationId,
-  initialGoals: startedGoals?.conversationId === conversationId ? startedGoals.goals : null,
-});
-<AgentChat
-  conversationId={conversationId}
-  startOptimisationGoalsSource={startGoals.startOptimisationGoalsSource}
-  onNewConversation={(newConversationId, started) => {
-    setStartedGoals(started?.optimisationGoals ? { conversationId: newConversationId, goals: started.optimisationGoals } : null);
-    setConversationId(newConversationId);
-  }}
-/>
-<AgentOptimisationGoalsPicker
-  goals={conversationId === null ? startGoals.chosenGoals ?? [] : conversationGoals.optimisationGoals?.goals ?? []}
-  onGoalsChange={conversationId === null ? startGoals.chooseGoals : (goals) => void conversationGoals.changeGoals?.(goals)}
-/>
-```
-
-A host chip that opens a layer (a sheet, a popover) anchors it at the composer row with `findAgentComposerRowElement(chipElement)`: the closest ancestor carrying `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else the chip's parent, the row `useIsAgentComposerRowNarrow` measures.
+A host chip of its own beside the model chip measures the composer row with `useIsAgentComposerRowNarrow` and its own
+threshold (the space chip's `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` is 480, per chip `iconOnlyBelowRowWidth`). A host chip that opens a layer (a sheet, a popover) anchors it at the composer row with `findAgentComposerRowElement(chipElement)`: the closest ancestor carrying `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else the chip's parent, the row `useIsAgentComposerRowNarrow` measures.
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
 `polling` (the intervals of the live updates, or `false` for a host with its own push transport), `clientContext`

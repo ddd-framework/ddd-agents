@@ -53,7 +53,8 @@ class AgentImageGenerationGuidanceTest extends UnitTestCase
         $text = json_encode($mcpToolResponse->toObject(forPersistence: false), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         self::assertIsString($text);
         self::assertStringContainsString('low $0.030, medium $0.050 (default), high $0.100', $text);
-        self::assertStringContainsString('Leave `quality` out: its default follows the optimisation goals of the conversation', $text);
+        self::assertStringContainsString('Leave `quality` out (the default, `medium`)', $text);
+        self::assertStringNotContainsString('goal', $text);
         self::assertStringNotContainsString('Pick `medium`', $text);
         self::assertStringContainsString('ONE delegate call with one tool-run item each', $text);
     }

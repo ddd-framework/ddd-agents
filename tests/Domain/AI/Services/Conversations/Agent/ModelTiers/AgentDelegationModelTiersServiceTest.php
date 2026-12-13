@@ -160,15 +160,15 @@ class AgentDelegationModelTiersServiceTest extends UnitTestCase
         );
     }
 
-    public function testAModelBelowTheHighestTierIsToldToHandItsFinalCheckUp(): void
+    public function testAModelBelowTheHighestTierIsToldTheAdvisorIsThereWhenUnsure(): void
     {
         $agentDelegationModelTiersService = new AgentDelegationModelTiersServiceDouble();
 
-        self::assertStringContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.FAST'));
-        self::assertStringNotContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.STRONG'));
+        self::assertStringContainsString(AgentDelegationModelTiersService::ADVISOR_WHEN_UNSURE_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.FAST'));
+        self::assertStringNotContainsString(AgentDelegationModelTiersService::ADVISOR_WHEN_UNSURE_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.STRONG'));
         self::assertSame('TEST.FAST', $agentDelegationModelTiersService->chooseModelOfSubAgent('STRONG', 'TEST.FAST', [])->modelName, 'a sub-agent stays capped: up is the advisor');
         $agentDelegationModelTiersService->advisorAvailable = false;
-        self::assertStringNotContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.FAST'), 'no advisor, no pointer to it');
+        self::assertStringNotContainsString(AgentDelegationModelTiersService::ADVISOR_WHEN_UNSURE_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.FAST'), 'no advisor, no pointer to it');
     }
 
     public function testTheFactsNameThePicturePricesBesideTheTierPrices(): void
