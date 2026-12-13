@@ -159,6 +159,20 @@ class AgentOptimisationGoalsService extends Service
         return is_int($contactSheetAbove) ? $contactSheetAbove : $defaultContactSheetAbove;
     }
 
+    /** Whether the goals ask for the provider's fast tier (true), forbid it (false) or leave it as without goals (null). */
+    public function findFastModeOfConversation(?AIConversation $conversation): ?bool
+    {
+        $fastMode = $this->findGoalsOfConversation($conversation)->pickValueFromGoalMap($this->getGoalSettings()->fastModeByGoal);
+        return is_bool($fastMode) ? $fastMode : null;
+    }
+
+    /** Whether the goals allow the one-hour prompt cache (true), forbid it (false: 5 minutes) or leave it as without goals (null). */
+    public function findOneHourPromptCacheOfConversation(?AIConversation $conversation): ?bool
+    {
+        $oneHourPromptCache = $this->findGoalsOfConversation($conversation)->pickValueFromGoalMap($this->getGoalSettings()->oneHourPromptCacheByGoal);
+        return is_bool($oneHourPromptCache) ? $oneHourPromptCache : null;
+    }
+
     /** The delegation tier the goals pick for a sub-agent whose request names none; null = `AI.delegation.defaultTier`. */
     public function findDelegationDefaultTierOfConversation(?AIConversation $conversation): ?string
     {

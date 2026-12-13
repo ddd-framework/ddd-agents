@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals;
 
+use DDD\Domain\AI\Entities\Models\Selection\ModelObjective;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -24,6 +25,12 @@ class AgentOptimisationGoal extends ValueObject
     /** The result as soon as possible. */
     public const string SPEED = 'SPEED';
 
+    /**
+     * @var string[] The objective of model selection of ddd-ai each goal stands for (`ModelObjective`): one vocabulary,
+     *      QUALITY is its CAPABILITY. A goal written as an objective is read as its goal.
+     */
+    public const array MODEL_OBJECTIVE_BY_GOAL = [self::COST => ModelObjective::COST, self::QUALITY => ModelObjective::CAPABILITY, self::SPEED => ModelObjective::SPEED];
+
     /** @var string[] every goal */
     public const array GOALS = [self::COST, self::QUALITY, self::SPEED];
 
@@ -34,6 +41,8 @@ class AgentOptimisationGoal extends ValueObject
             return null;
         }
         $normalizedGoalName = strtoupper(trim($goalName));
+        $goalOfObjective = array_search($normalizedGoalName, self::MODEL_OBJECTIVE_BY_GOAL, true);
+        $normalizedGoalName = is_string($goalOfObjective) ? $goalOfObjective : $normalizedGoalName;
         return in_array($normalizedGoalName, self::GOALS, true) ? $normalizedGoalName : null;
     }
 }

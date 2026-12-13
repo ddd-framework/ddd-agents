@@ -49,6 +49,7 @@ use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService;
+use Throwable;
 
 /**
  * The model call of one loop step: the per-call context composed on the loop side and
@@ -102,7 +103,8 @@ class AIConversationModelCallsService extends Service
             $conversation,
             !$conversation->isDelegation() && $aIConversationPurposeRunsService->conversationPurposeWorksAutonomously($conversation)
         );
-        $modelCallSettings->fastModeRequested = $aIConversationPurposeRunsService->conversationPurposeAsksForFastMode($conversation) || $conversation->runsWithCustomerPresent();
+        $modelCallSettings->fastModeRequested = static::findFastModeOfGoals($conversation)
+            ?? ($aIConversationPurposeRunsService->conversationPurposeAsksForFastMode($conversation) || $conversation->runsWithCustomerPresent());
         $modelCallSettings->preCallMs = $agentRun?->turnTimings->currentStepPreCallMs;
         $modelCallSettings->schemasMs = $agentRun?->turnTimings->currentStepSchemasMs;
         return $this->performModelCall($conversation, $toolSchemas, $forceToolChoice, $modelNameOverride, $baseSystemPrompt, $modelCallSettings, $agentRun);
@@ -336,10 +338,43 @@ class AIConversationModelCallsService extends Service
             return null;
         }
         $recordedPromptCacheWriteTtl = static::findPromptCacheWriteTtlRecordedInCurrentTurn($conversation);
+        if ($recordedPromptCacheWriteTtl === null && static::findOneHourPromptCacheOfGoals($conversation) === false) {
+            return null; // the goals (COST) keep the 5-minute lifetime; decided at the turn's first call like the rest
+        }
         if ($recordedPromptCacheWriteTtl !== null) {
             return $recordedPromptCacheWriteTtl === AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR ? AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR : null;
         }
         return in_array(DelegateTool::NAME, $offeredToolNames, true) ? AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR : null;
+    }
+
+    /**
+     * The fast tier the conversation's optimisation goals decide (`AI.optimisationGoals.fastMode`: COST off, SPEED on
+     * by default); null = as without goals (the purpose or a person present). A failed read gives null.
+     */
+    protected static function findFastModeOfGoals(AIConversation $conversation): ?bool
+    {
+        try {
+            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
+            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
+            return $agentOptimisationGoalsService->findFastModeOfConversation($conversation);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the conversation's optimisation goals allow the one-hour prompt cache (`AI.optimisationGoals.oneHourPromptCache`:
+     * COST false by default); null = as without goals. A failed read gives null.
+     */
+    protected static function findOneHourPromptCacheOfGoals(AIConversation $conversation): ?bool
+    {
+        try {
+            /** @var AgentOptimisationGoalsService $agentOptimisationGoalsService */
+            $agentOptimisationGoalsService = DDDService::instance()->getService(AgentOptimisationGoalsService::class);
+            return $agentOptimisationGoalsService->findOneHourPromptCacheOfConversation($conversation);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -18,6 +18,10 @@ declare(strict_types=1);
  *   more than the model calls of the whole job), so COST picks `low` before any tier choice matters.
  * `contactSheetAbove`: `viewImages` shows more pictures than this as ONE contact sheet (instead of
  *   `AI.fileSources.viewImages.contactSheetAbove`).
+ * `fastMode`: whether a call asks for the provider's fast tier (billed above the list price, e.g. 2×) — instead of
+ *   "a person is present or the purpose asks"; COST off, SPEED on, so the goal that ranks first decides.
+ * `oneHourPromptCache`: false keeps the 5-minute prompt cache for a turn that offers `delegate` (instead of
+ *   `AI.contextRetention.oneHourPromptCacheForWaitingTurns`; the one-hour write costs 2× the input rate).
  * `delegationDefaultTier`: the delegation tier of a sub-agent whose request names none (instead of
  *   `AI.delegation.defaultTier`; only a tier the host mapped in `AI.delegation.modelTiers` applies).
  */
@@ -26,4 +30,6 @@ return [
     'pictureQuality' => ['COST' => 'low', 'SPEED' => 'medium', 'QUALITY' => 'high'],
     'contactSheetAbove' => ['COST' => 2, 'SPEED' => 2, 'QUALITY' => 6],
     'delegationDefaultTier' => ['COST' => 'FAST', 'SPEED' => 'FAST'],
+    'fastMode' => ['COST' => false, 'SPEED' => true],
+    'oneHourPromptCache' => ['COST' => false],
 ];

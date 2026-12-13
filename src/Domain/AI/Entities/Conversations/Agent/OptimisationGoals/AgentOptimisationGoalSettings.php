@@ -26,6 +26,10 @@ class AgentOptimisationGoalSettings extends ValueObject
 
     public const string SETTING_DELEGATION_DEFAULT_TIER = 'AI.optimisationGoals.delegationDefaultTier';
 
+    public const string SETTING_FAST_MODE = 'AI.optimisationGoals.fastMode';
+
+    public const string SETTING_ONE_HOUR_PROMPT_CACHE = 'AI.optimisationGoals.oneHourPromptCache';
+
     /** The goals of a conversation nobody set goals for; empty = none (no fact, today's behaviour). */
     public AgentOptimisationGoals $defaultGoals;
 
@@ -37,6 +41,12 @@ class AgentOptimisationGoalSettings extends ValueObject
 
     /** @var string[] the delegation tier of a sub-agent whose request names none, per goal */
     public array $delegationDefaultTierByGoal = [];
+
+    /** @var bool[] whether a call asks for the provider's fast tier (billed above list price), per goal; a goal left out: as without goals */
+    public array $fastModeByGoal = [];
+
+    /** @var bool[] whether a turn that offers `delegate` may write the one-hour prompt cache, per goal; a goal left out: as without goals */
+    public array $oneHourPromptCacheByGoal = [];
 
     public function __construct()
     {
@@ -52,7 +62,31 @@ class AgentOptimisationGoalSettings extends ValueObject
             static::readSettingValue(self::SETTING_PICTURE_QUALITY),
             static::readSettingValue(self::SETTING_CONTACT_SHEET_ABOVE),
             static::readSettingValue(self::SETTING_DELEGATION_DEFAULT_TIER)
+        )->withSwitchValues(
+            static::readSettingValue(self::SETTING_FAST_MODE),
+            static::readSettingValue(self::SETTING_ONE_HOUR_PROMPT_CACHE)
         );
+    }
+
+    /** These settings with the switch maps of the raw values (pure); an entry of an unknown goal or no bool is left out. */
+    public function withSwitchValues(mixed $fastModeValue, mixed $oneHourPromptCacheValue): static
+    {
+        $this->fastModeByGoal = static::readBoolMap($fastModeValue);
+        $this->oneHourPromptCacheByGoal = static::readBoolMap($oneHourPromptCacheValue);
+        return $this;
+    }
+
+    /** @return bool[] goal => bool of a raw map */
+    protected static function readBoolMap(mixed $mapValue): array
+    {
+        $boolsByGoal = [];
+        foreach (is_array($mapValue) ? $mapValue : [] as $goal => $value) {
+            $normalizedGoal = AgentOptimisationGoal::normalizeGoalName($goal);
+            if ($normalizedGoal !== null && is_bool($value)) {
+                $boolsByGoal[$normalizedGoal] = $value;
+            }
+        }
+        return $boolsByGoal;
     }
 
     /** The settings of the raw values (pure); a map entry of an unknown goal or of no usable value is left out. */

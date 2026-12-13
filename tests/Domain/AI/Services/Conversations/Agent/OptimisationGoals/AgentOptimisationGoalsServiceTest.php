@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\OptimisationGo
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\AgentModelInputTailEntry;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTier;
 use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoal;
 use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoals;
 use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisationGoalSettings;
@@ -88,6 +89,31 @@ class AgentOptimisationGoalsServiceTest extends UnitTestCase
 
         $agentOptimisationGoalsService->applyGoalsToConversation($conversation, AgentOptimisationGoals::fromList([]), 42);
         self::assertSame(['QUALITY'], $agentOptimisationGoalsService->findGoalsOfConversation($conversation)->goals, 'an empty list goes back to the default');
+    }
+
+    public function testTheGoalsDecideTheFastTierAndTheCacheLifetime(): void
+    {
+        $agentOptimisationGoalsService = new AgentOptimisationGoalsServiceDouble();
+        $conversation = AIConversation::newInstance();
+
+        self::assertNull($agentOptimisationGoalsService->findFastModeOfConversation($conversation), 'QUALITY maps no bool: as without goals');
+        self::assertNull($agentOptimisationGoalsService->findOneHourPromptCacheOfConversation($conversation));
+
+        $agentOptimisationGoalsService->applyGoalsToConversation($conversation, AgentOptimisationGoals::fromList(['COST', 'SPEED']), 42);
+        self::assertFalse($agentOptimisationGoalsService->findFastModeOfConversation($conversation), 'cost first: no fast tier');
+        self::assertFalse($agentOptimisationGoalsService->findOneHourPromptCacheOfConversation($conversation), 'cost first: 5-minute cache');
+
+        $agentOptimisationGoalsService->applyGoalsToConversation($conversation, AgentOptimisationGoals::fromList(['SPEED', 'COST']), 42);
+        self::assertTrue($agentOptimisationGoalsService->findFastModeOfConversation($conversation));
+        self::assertFalse($agentOptimisationGoalsService->findOneHourPromptCacheOfConversation($conversation), 'speed maps no cache value, cost below it does');
+    }
+
+    public function testTheGoalsAndTiersShareTheVocabularyOfModelSelection(): void
+    {
+        self::assertSame(['QUALITY', 'COST'], AgentOptimisationGoals::fromList(['capability', 'COST'])->goals);
+        self::assertSame('FAST', AgentDelegationModelTier::normalizeTierName('cheap'));
+        self::assertSame('STRONG', AgentDelegationModelTier::normalizeTierName('PREMIUM'));
+        self::assertSame('BALANCED', AgentDelegationModelTier::normalizeTierName('Balanced'));
     }
 
     public function testTheModelReadsTheGoalsTheRuleAndThePicturePrices(): void

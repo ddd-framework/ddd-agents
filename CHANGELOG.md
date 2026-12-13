@@ -11,6 +11,15 @@
   `buildRerankVerdictCacheKey()` are deprecated and no longer read). `ArgusSearchRerank` is deprecated (kept for the
   raw-verdict probe of `app:ai:search:inspect`): an application that subclassed it to change the search's rerank
   subclasses `AIPassageRerankService` and overrides `createPassageRerank()` instead.
+
+- feat(agent): **the optimisation goals steer the fast tier and the cache lifetime.** New goal maps
+  `AI.optimisationGoals.fastMode` (default COST false, SPEED true; replaces "a person is present or the purpose asks"
+  where a goal decides) and `AI.optimisationGoals.oneHourPromptCache` (default COST false: a Claude turn that offers
+  `delegate` keeps the 5-minute write instead of the one-hour one at 2× the input rate). Both decide at a turn's or
+  call's start only. The goal and tier names share ddd-ai's vocabulary (`AgentOptimisationGoal::MODEL_OBJECTIVE_BY_GOAL`,
+  `AgentDelegationModelTier::AGENT_TIER_BY_TIER`: CAPABILITY, CHEAP, STANDARD and PREMIUM are read as QUALITY, FAST,
+  BALANCED and STRONG). **Host:** a conversation under COST no longer asks for the fast tier when a person is present;
+  map `fastMode` to keep it.
 - feat(images): **the pictures of a set run in ONE worker message, up to `maxConcurrentToolRuns` provider calls at
   once.** Before, each item of `generateImageSet` was its own message on the turn transport: with 4 turn workers 4
   pictures ran at once (35 pictures took 186 s) and the parent's wake queued behind them. Now the resume of an item

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Delegation;
 
+use DDD\Domain\AI\Entities\Models\Selection\ModelTier;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -27,13 +28,21 @@ class AgentDelegationModelTier extends ValueObject
     /** @var string[] the tiers from the lowest to the highest */
     public const array TIERS_FROM_LOWEST = [self::FAST, self::BALANCED, self::STRONG];
 
+    /**
+     * @var string[] The catalog's agent tier of ddd-ai each tier stands for (`AIModel::$agentTier`, `ModelTier`): one
+     *      vocabulary — a tier written as CHEAP, STANDARD or PREMIUM is read as FAST, BALANCED or STRONG.
+     */
+    public const array AGENT_TIER_BY_TIER = [self::FAST => ModelTier::CHEAP, self::BALANCED => ModelTier::STANDARD, self::STRONG => ModelTier::PREMIUM];
+
     /** The tier name as written by the model or a config (trimmed, upper case); null for a blank or non-string value. */
     public static function normalizeTierName(mixed $tierName): ?string
     {
         if (!is_string($tierName) || trim($tierName) === '') {
             return null;
         }
-        return strtoupper(trim($tierName));
+        $normalizedTierName = strtoupper(trim($tierName));
+        $tierOfAgentTier = array_search($normalizedTierName, self::AGENT_TIER_BY_TIER, true);
+        return is_string($tierOfAgentTier) ? $tierOfAgentTier : $normalizedTierName;
     }
 
     /** Whether the name is one of {@see TIERS_FROM_LOWEST}. */

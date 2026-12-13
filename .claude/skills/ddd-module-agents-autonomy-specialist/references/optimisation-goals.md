@@ -70,6 +70,19 @@ Maps in `AI.optimisationGoals` (goal => value; the most important goal a map cov
 | `pictureQuality` | `generateImages`, `editImage` (and every picture of `generateImageSet`) when the call names no quality | COST low, SPEED medium, QUALITY high |
 | `contactSheetAbove` | `viewImages`: more pictures than this go on one contact sheet | COST 2, SPEED 2, QUALITY 6 |
 | `delegationDefaultTier` | a sub-agent whose request names no `tier` (only a tier mapped in `AI.delegation.modelTiers`) | COST FAST, SPEED FAST |
+| `fastMode` | every model call: the provider's fast tier (billed above list price, e.g. 2×) instead of "a person is present or the purpose asks" (`AIConversationModelCallsService::findFastModeOfGoals()`) | COST false, SPEED true |
+| `oneHourPromptCache` | false keeps the 5-minute prompt cache for a Claude turn that offers `delegate` (instead of `AI.contextRetention.oneHourPromptCacheForWaitingTurns`; decided at the turn's first call, `AIConversationModelCallsService::findOneHourPromptCacheOfGoals()`) | COST false |
+
+A goal a switch map leaves out decides nothing there: the most important goal the map covers does, else the behaviour
+without goals (`AgentOptimisationGoalsService::findFastModeOfConversation()`,
+`AgentOptimisationGoalsService::findOneHourPromptCacheOfConversation()`; settings `AgentOptimisationGoalSettings::$fastModeByGoal`,
+`AgentOptimisationGoalSettings::$oneHourPromptCacheByGoal`, read by `AgentOptimisationGoalSettings::withSwitchValues()`).
+Both act only at a turn's or call's start, never mid-turn: a cache lifetime or fast-tier change rewrites the cached
+prefix. The root model and the reasoning effort are not changed by the goals.
+
+**One vocabulary.** The goals are ddd-ai's model-selection objectives (`AgentOptimisationGoal::MODEL_OBJECTIVE_BY_GOAL`:
+QUALITY is CAPABILITY; an objective name is read as its goal) and the delegation tiers its catalog tiers
+(`AgentDelegationModelTier::AGENT_TIER_BY_TIER`: FAST CHEAP, BALANCED STANDARD, STRONG PREMIUM; read either way).
 
 ## Completeness and the final check
 

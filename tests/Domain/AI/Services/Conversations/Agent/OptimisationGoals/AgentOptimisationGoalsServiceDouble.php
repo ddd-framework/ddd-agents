@@ -26,7 +26,7 @@ class AgentOptimisationGoalsServiceDouble extends AgentOptimisationGoalsService
             ['COST' => 'low', 'SPEED' => 'medium', 'QUALITY' => 'high'],
             ['COST' => 2, 'SPEED' => 2],
             ['COST' => 'FAST', 'SPEED' => 'FAST']
-        );
+        )->withSwitchValues(['COST' => false, 'SPEED' => true, 'QUALITY' => 'yes'], ['COST' => false]);
     }
 
     public function getGoalSettings(): AgentOptimisationGoalSettings
