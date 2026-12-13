@@ -11,6 +11,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisati
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSource;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ModelSwitchConversationSignalSource;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Repo\Argus\Conversations\Agent\ArgusAgentAdvisorConsultation;
@@ -49,10 +51,12 @@ class AgentAdvisorConsultationsService extends Service
     /** The tool's wire name, counted per turn. */
     public const string TOOL_NAME = 'consultAdvisor';
 
-    /** The words in the head line of an ANSWERED consultation (`consultAdvisor`'s result): only those count per turn. */
+    /**
+     * The words in the head line of an ANSWERED consultation (`consultAdvisor`'s result). A row carrying them counts per
+     * turn, and so does a completed row whose result text was rewritten ({@see countConsultationsOfCurrentTurn()}).
+     */
     public const string ANSWERED_CONSULTATION_MARK = 'answers — weigh it, you decide:';
 
-    /** The refusal of a call by the advisor's model or a stronger one: nothing is called, nothing counts. */
     /**
      * The answered consultations a turn allows when its most important goal is the key (COST, SPEED); a goal not named
      * here (QUALITY) and no goal keep {@see findMaxConsultationsPerTurn()}.
@@ -67,6 +71,7 @@ class AgentAdvisorConsultationsService extends Service
     /** The refusal of a consultation beyond the limit of the turn's most important goal (`%s`: the goal in words). */
     public const string GOAL_LIMIT_REFUSAL = 'The %s goal allows one consultation per turn and it is used: check the fix yourself (viewImages on the rendered pages) and go on. Nothing was asked.';
 
+    /** The refusal of a call by the advisor's model or a stronger one: nothing is called, nothing counts. */
     public const string STRONGEST_MODEL_REFUSAL = 'You are the strongest model here: you run on the advisor\'s model or a stronger one, so the advisor would add nothing. Decide yourself (for a final check, viewImages on the rendered pages) and go on. Nothing was asked.';
 
     /** The advisor's model: `AI.advisor.modelName`, else the model of the STRONG delegation tier; null = none configured. */
@@ -167,7 +172,7 @@ class AgentAdvisorConsultationsService extends Service
         return static::readPositiveIntSetting(self::SETTING_MAX_PICTURES, self::DEFAULT_MAX_PICTURES);
     }
 
-    /** The consultations one owner turn may make. */
+    /** The consultations one turn may make (a supervisor's correction opens no new count). */
     public function findMaxConsultationsPerTurn(): int
     {
         return static::readPositiveIntSetting(self::SETTING_MAX_CONSULTATIONS_PER_TURN, self::DEFAULT_MAX_CONSULTATIONS_PER_TURN);
@@ -250,12 +255,12 @@ class AgentAdvisorConsultationsService extends Service
     }
 
     /**
-     * The earlier ANSWERED consultations of the current OWNER turn — from the owner's newest message (or form submit)
-     * on, so a supervisor's correction or another machine signal that opens a turn of the loop does not reset the
-     * count: its tool-call rows of `consultAdvisor` that completed (only an answer completes the call) or whose result
-     * carries the answer's head line ({@see ANSWERED_CONSULTATION_MARK}; kept for rows whose status a screening
-     * rewrote). A refused or failed one ("Nothing was asked", pictures that could not be read, a busy workspace, no
-     * answer) does not count. The running call has no completed row yet. 0 without a conversation or messages.
+     * The earlier ANSWERED consultations of the current turn ({@see findRowsOfCurrentConsultationTurn()}: a
+     * supervisor's correction and the continuation of a model switch do not restart the count): its tool-call rows of
+     * `consultAdvisor` that completed (only an answer completes the call) or whose result carries the answer's head line
+     * ({@see ANSWERED_CONSULTATION_MARK}). A refused or failed one ("Nothing was asked", pictures that could not be
+     * read, a busy workspace, no answer) does not count. The running call has no completed row yet. 0 without a
+     * conversation or messages.
      */
     public function countConsultationsOfCurrentTurn(?AIConversation $conversation): int
     {
@@ -263,7 +268,7 @@ class AgentAdvisorConsultationsService extends Service
             return 0;
         }
         $consultations = 0;
-        foreach (static::findRowsOfCurrentOwnerTurn($conversation->messages) as $turnMessage) {
+        foreach (static::findRowsOfCurrentConsultationTurn($conversation->messages) as $turnMessage) {
             if (isset($turnMessage->toolCall) && ($turnMessage->toolCall->name ?? null) === self::TOOL_NAME
                 && (($turnMessage->toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED
                     || str_contains((string)($turnMessage->toolCall->result ?? ''), self::ANSWERED_CONSULTATION_MARK))
@@ -275,21 +280,41 @@ class AgentAdvisorConsultationsService extends Service
     }
 
     /**
-     * The loaded rows from the owner's newest message or form submit on (the whole loaded set without one: a
-     * delegation child, a purpose run); in set order.
+     * The loaded rows the consultations are counted over, in set order: from the newest row that restarts the count
+     * ({@see restartsConsultationCount()}) on; the whole loaded set without one (a delegation child).
      *
      * @return AIConversationMessage[]
      */
-    public static function findRowsOfCurrentOwnerTurn(AIConversationMessages $aIConversationMessages): array
+    public static function findRowsOfCurrentConsultationTurn(AIConversationMessages $aIConversationMessages): array
     {
         $rows = array_values($aIConversationMessages->getElements());
-        $ownerTurnStart = 0;
+        $countStart = 0;
         foreach ($rows as $position => $message) {
-            if ($message->isOwnerOrLegacyUserRoleRow() || AIConversationMessages::isOwnerFormSubmitInitiator($message)) {
-                $ownerTurnStart = $position;
+            if (static::restartsConsultationCount($message)) {
+                $countStart = $position;
             }
         }
-        return array_slice($rows, $ownerTurnStart);
+        return array_slice($rows, $countStart);
+    }
+
+    /**
+     * Whether a row restarts the consultation count: every turn start ({@see AIConversationMessages::isTurnInitiatorMessage()}:
+     * the owner's message or form submit, a work order such as a purpose kickoff) except a supervisor's correction
+     * ({@see ConversationSignalSource::startsASupervisorTurn()}), which corrects the running work, and the continuation
+     * of a model switch ({@see ModelSwitchConversationSignalSource::MODEL_SWITCH_CONTINUE}), which carries on the
+     * owner's request that asked for the switch: both stay counted with the turn they continue.
+     */
+    public static function restartsConsultationCount(AIConversationMessage $message): bool
+    {
+        if (AIConversationMessages::isOwnerFormSubmitInitiator($message)) {
+            return true;
+        }
+        if (!AIConversationMessages::isTurnInitiatorMessage($message)) {
+            return false;
+        }
+        $signalSource = $message->getSignalSource();
+        return $signalSource === null
+            || (!$signalSource->startsASupervisorTurn() && $signalSource !== ModelSwitchConversationSignalSource::MODEL_SWITCH_CONTINUE);
     }
 
     /**

@@ -263,8 +263,10 @@ its own root model; the advisor is how it reaches a stronger one.
   (`AgentAdvisorConsultationsService::findAdvisorModelName()`); neither: the package is not offered
   (`AgentAdvisorMCPPackage::isAvailable()`) and a direct call is refused.
 - **Limits** (`config/app/AI/advisor.php`): `maxPictures` 8, `maxConsultationsPerTurn` 3, `maxBriefCharacters` 12000.
-  The count runs over the OWNER turn (`AgentAdvisorConsultationsService::findRowsOfCurrentOwnerTurn()`: from the
-  owner's newest message or form submit; a supervisor's correction, which opens a turn of the loop, does not reset it)
+  The count restarts at every turn start (`AgentAdvisorConsultationsService::findRowsOfCurrentConsultationTurn()`,
+  `AgentAdvisorConsultationsService::restartsConsultationCount()`: the owner's message or form submit, a work order
+  such as a purpose kickoff) EXCEPT a supervisor's correction, which corrects the running work, and the continuation of
+  a model switch, which carries on the owner's request that asked for the switch; both stay in the count they continue)
   and takes its ANSWERED `consultAdvisor` rows: completed (only an answer completes the call) or carrying
   `AgentAdvisorConsultationsService::ANSWERED_CONSULTATION_MARK`; a refused, failed or busy-workspace call does not
   count. A delegation child counts its own consultations. When the conversation's MOST IMPORTANT goal is COST or SPEED

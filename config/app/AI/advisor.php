@@ -9,7 +9,7 @@ declare(strict_types=1);
  * `modelName`: the advisor's model (a catalog name); empty = the model of the STRONG tier of `AI.delegation.modelTiers`.
  *   Neither set: the tool refuses ("no advisor model").
  * `maxPictures`: pictures per consultation (pages, a contact sheet counts as one).
- * `maxConsultationsPerTurn`: consultations per owner turn; the next is refused with the count.
+ * `maxConsultationsPerTurn`: consultations per turn (a supervisor's correction and a model switch's continuation start no new count); the next is refused with the count.
  * `maxBriefCharacters`: the longest brief.
  */
 return [

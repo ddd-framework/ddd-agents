@@ -4,16 +4,19 @@
 
 - **feat: under the cost or the speed goal the advisor answers once per turn.** The goals' advisor line alone did not
   steer a cheap model (one run under COST consulted four times, after each fix again). When the conversation's MOST
-  IMPORTANT goal is COST or SPEED, the second `consultAdvisor` of the owner turn is now refused with
+  IMPORTANT goal is COST or SPEED, the second `consultAdvisor` of the turn is now refused with
   `AgentAdvisorConsultationsService::GOAL_LIMIT_REFUSAL` ("The cost goal allows one consultation per turn and it is
   used: check the fix yourself …"): no model call, not counted (`MAX_CONSULTATIONS_PER_TURN_BY_GOAL`,
   `findGoalLimitingConsultations()`). QUALITY and no goal keep `AI.advisor.maxConsultationsPerTurn` (3). The advisor
   line (`AgentOptimisationGoalsService::ADVISOR_USE_FACTS_BY_GOAL`) now follows the most important goal, as the limit
   does, and names that a second call is refused; the Advisor skill and the tool description name the limit.
-- **fix: the advisor cap counts over the owner turn and by the call's status.** The count ran over the turn of the
-  loop, which a supervisor's correction (`SUPERVISOR_CORRECTION`, a turn initiator) starts anew: after a correction
-  the model could consult three more times inside one owner turn. It now runs from the owner's newest message or form
-  submit (`AgentAdvisorConsultationsService::findRowsOfCurrentOwnerTurn()`) and counts a completed `consultAdvisor`
+- **fix: a supervisor's correction no longer restarts the advisor cap; the count goes by the call's status.** The
+  count ran over the turn of the loop, which a supervisor's correction (`SUPERVISOR_CORRECTION`, a turn initiator)
+  starts anew: after a correction the model could consult three more times inside one owner turn. It now restarts at
+  every turn start except a supervisor's correction and a model switch's continuation (which carries on the owner's
+  request): the owner's message or form submit and every work order (a purpose kickoff, an application's work order)
+  still start a new count (`AgentAdvisorConsultationsService::findRowsOfCurrentConsultationTurn()`,
+  `restartsConsultationCount()`). It counts a completed `consultAdvisor`
   row as answered even when its result text was rewritten (only an answer completes the call); refused, failed and
   busy-workspace calls still do not count. A delegation child keeps its own count.
 - **fix (web): a refused goals change is told apart from a failed read.** `ConversationOptimisationGoalsState` gains
@@ -28,16 +31,19 @@
 ### Host / operator
 
 - No breaking change: no public or protected PHP signature changed (new: the constants `GOAL_LIMIT_REFUSAL` and
-  `MAX_CONSULTATIONS_PER_TURN_BY_GOAL`, the methods `findGoalLimitingConsultations()` and
-  `findRowsOfCurrentOwnerTurn()` and the protected hook `findOptimisationGoalsService()` of
+  `MAX_CONSULTATIONS_PER_TURN_BY_GOAL`, the methods `findGoalLimitingConsultations()`,
+  `findRowsOfCurrentConsultationTurn()` and `restartsConsultationCount()` and the protected hook `findOptimisationGoalsService()` of
   `AgentAdvisorConsultationsService`; the texts of `ADVISOR_USE_FACTS_BY_GOAL` changed), no setting, no wire field, no
   schema change.
 - Behaviour change of the cap: a turn with supervisor corrections now has ONE cap of `AI.advisor.maxConsultationsPerTurn`
-  (3) for the whole owner turn, not 3 again after each correction. The count starts at the owner's newest message or
-  form submit.
-- Under COST or SPEED (the conversation's most important goal) the limit is 1 per owner turn (a lower
+  (3), not 3 again after each correction, and the continuation of a model switch shares the count of the owner's
+  request. Every other turn start (the owner's message or form submit, each work order) still starts a new count.
+- Under COST or SPEED (the conversation's most important goal) the limit is 1 per turn (a lower
   `maxConsultationsPerTurn` still applies); the second call is refused, not billed. A host that wants more consultations puts
   QUALITY first (or sets no goal).
+- Since 2.17.0 (`FilePreviewVariant` gained `TILE`): a host whose `FilePreviewSource` passes the variant into a
+  call of its generated SDK regenerates that SDK, else the generated `variant` type lacks `TILE` and the call fails the
+  typecheck.
 - Web: `ConversationOptimisationGoalsState` has the new flag `hasRefusedChange`. A host that shows "could not be saved"
   for the goals reads `hasRefusedChange` instead of `hasFailed` (`hasFailed` is also true after a failed read, when
   nothing was saved); `hasFailed` keeps its meaning, so a host that does not change stays as before.

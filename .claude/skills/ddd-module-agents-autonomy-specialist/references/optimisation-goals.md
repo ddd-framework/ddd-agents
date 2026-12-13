@@ -140,7 +140,7 @@ at produced work goes to a stronger model:
   `AgentOptimisationGoalsService::buildAdvisorUseFactLine()`; only while an advisor model is configured): under SPEED
   the final check is the model's own look at the rendered pages, `consultAdvisor` once only when it is unsure; under
   COST one consultation in the turn, the final check; under QUALITY every produced document or picture set is checked
-  by the advisor. Under COST and SPEED the tool enforces it: the second consultation of the owner turn is refused
+  by the advisor. Under COST and SPEED the tool enforces it: the second consultation of the turn is refused
   (`AgentAdvisorConsultationsService::MAX_CONSULTATIONS_PER_TURN_BY_GOAL`, delegation-and-sub-agents.md, "The
   advisor"), because the sentence alone did not stop a cheap model from asking after every fix. Without an advisor the
   model looks at every page itself.
