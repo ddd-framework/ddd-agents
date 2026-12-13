@@ -74,7 +74,12 @@ markdown-rendered result keeps its words only.
 and the model gets a corrective, one more aborts the turn. It is per turn (an owner who asks again next turn runs it
 again) and distinct from the read reuse: the reuse answers a repeat, the guard stops a loop. It also reports a read
 that already failed twice and a write already persisted. A call refused for now (`ToolCall::$wasRefusedTemporarily`)
-counts in neither `countCallsWithSignature()` nor `countFailedCallsWithSignature()`, like a gate refusal.
+counts in neither `countCallsWithSignature()` nor `countFailedCallsWithSignature()`, like a gate refusal — this includes a
+busy service that names its retry time (a `ServiceUnavailableException` with `Retry-After`), so the retry its answer
+asks for always runs. The call at the cap is stored FAILED with `wasRefusedAsDuplicate` (nothing ran); its answer says
+"the work IS done" only when an identical call of the turn completed earlier, else that nothing is done
+(`AgentRepeatedToolCallCheck::buildRepeatGuardCorrective()`; details: `ddd-module-agents-loop-specialist` ›
+stall-and-final-text.md).
 
 **Unproductive loads** (`load_skills` with VARYING names, which the identical-call count never catches): a call that
 ran and loaded nothing (`ToolCall::$loadSkillsCallLoadedNothing`: loaded already, a name that is no skill) or whose

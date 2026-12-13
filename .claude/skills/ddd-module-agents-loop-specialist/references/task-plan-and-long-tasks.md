@@ -174,7 +174,9 @@ answered without running it (a refused repeat, a read answered from an earlier r
 notes (`AIConversationTaskPlanRecordService::appendPlanNoteToTemporarilyRefusedToolCall()`,
 `TaskPlan::buildNoteAfterTemporarilyRefusedToolCall()`): `NOTE_AFTER_TEMPORARY_REFUSAL_WHILE_WORK_WAKES` while work that
 wakes the conversation runs (do not retry now, the end wakes you), else `NOTE_AFTER_TEMPORARY_REFUSAL`. Written by
-`AgentCompletedToolCallFollowUpsService` before the row is persisted.
+`AgentCompletedToolCallFollowUpsService` before the row is persisted. A busy service that named its retry time (its
+result carries `MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK`) gets no note: its own answer says to retry
+the same call after that time and not to mark the work blocked.
 
 ## 6. Openness and the item states
 
