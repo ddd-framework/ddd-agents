@@ -260,6 +260,8 @@ class AgentToolCallExecutionService extends Service
         $toolCall->applyExecutionOutcome($toolResult);
         // what the call did as facts for a reader, with the phases it reported
         $toolCall->applyOutcome($toolResult->outcome, $provenance->reportedOutcome, $provenance->reportedPhases);
+        // the measured facts it reported (counts, milliseconds, flags), summed per turn by the turnEnd event
+        $toolCall->applyReportedMetrics($provenance->reportedMetrics);
         $toolCall->wasHeldForOwnerConsent = $provenance->isWriteHeldForOwnerConsent;
         $toolCall->wasHeldForOwnerClick = $provenance->isWriteAwaitingOwnerClick;
         // the records the call worked on: stamped on the call, one row per conversation and record (fail-open)

@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
+use DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetrics;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhases;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindablePathListing;
@@ -662,6 +663,14 @@ class ToolCall extends ValueObject
      * JSON; no DDL. Null for a tool that reports nothing and a call stored before the outcome existed. Never on the wire.
      */
     public ?ToolCallOutcome $outcome = null;
+
+    /**
+     * The measured facts the tool reported for this call ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance::reportMetric()}):
+     * whole numbers by `<package>.<name>` key (counts, milliseconds, flags as 0 / 1), stored when the call ends
+     * ({@see applyReportedMetrics()}) inside the message's `toolCall` JSON; no DDL. Summed over a turn by
+     * {@see AIConversationTurnMessages::sumToolCallMetrics()}. Null for a tool that reports none. Never on the wire.
+     */
+    public ?ToolCallMetrics $metrics = null;
 
     /**
      * The background job of this call (`tool.call`): on the turn's row of a call that ran as a background job, and on
@@ -1488,6 +1497,16 @@ class ToolCall extends ValueObject
         $this->workedSubjects = $outcomeToolCall->workedSubjects;
         $this->workedSubjectsOmittedCount = $outcomeToolCall->workedSubjectsOmittedCount;
         $this->outcome = $outcomeToolCall->outcome;
+        $this->metrics = $outcomeToolCall->metrics;
+    }
+
+    /** Stores the metrics the tool reported through its call context; none (or an empty set) leaves the call without. */
+    public function applyReportedMetrics(?ToolCallMetrics $reportedMetrics): void
+    {
+        if ($reportedMetrics === null || $reportedMetrics->count() === 0) {
+            return;
+        }
+        $this->metrics = $reportedMetrics;
     }
 
     /**

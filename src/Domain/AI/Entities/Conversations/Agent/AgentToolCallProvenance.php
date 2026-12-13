@@ -10,6 +10,8 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcome;
+use DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetric;
+use DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetrics;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhase;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhases;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallLivePhasesService;
@@ -345,6 +347,26 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public function reportOutcome(ToolCallOutcome $toolCallOutcome): void
     {
         $this->reportedOutcome = $toolCallOutcome;
+    }
+
+    /** The metrics the tool reported through {@see reportMetric()}; the loop stores them on the call when it ends. */
+    #[HideProperty]
+    public ?ToolCallMetrics $reportedMetrics = null;
+
+    /**
+     * Reports a measured fact of the call as a whole number (`<package>.<name>`: a count, milliseconds, a flag as 0 / 1),
+     * stored on the call ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$metrics}) and summed over
+     * the turn (the `turnEnd` event's `toolCallMetrics`, `app:agent:inspect <id> --tool-metrics`). A second report of a
+     * key replaces the first; an invalid key is dropped. Telemetry only: nothing decides on it, never shown to the model.
+     */
+    public function reportMetric(string $metricKey, int $value): void
+    {
+        $toolCallMetric = ToolCallMetric::of($metricKey, $value);
+        if ($toolCallMetric === null) {
+            return;
+        }
+        $this->reportedMetrics ??= new ToolCallMetrics();
+        $this->reportedMetrics->setMetric($toolCallMetric);
     }
 
     /**

@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Diagnostics\AIConversationDelegationTreeReport;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetrics;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCounts;
@@ -50,7 +51,9 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   5. the delegation children (recursive, ids only), the sub-agents (one per `delegate` row, every run with its
  *      deadline row) and the legacy delegation batches,
  *   6. the calls of outside services per turn (`--outbound-calls`: the drive's routes of each turn, from its
- *      `turnEnd` event, or for a turn driven inline from its `outboundCalls` event).
+ *      `turnEnd` event, or for a turn driven inline from its `outboundCalls` event),
+ *   7. the metrics the tool calls reported per turn (`--tool-metrics`: the sums of each turn and the calls that
+ *      reported them, from the stored tool rows, so a turn driven inline and a call run in a child process count too).
  *
  * What the header says about the space of the conversation comes from {@see self::describeAgentSpaceRow()}: an
  * application that knows its space by an entity of its own prints that entity there.
@@ -59,6 +62,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   php bin/console app:agent:inspect 48 --include-truncated --full --debug
  *   php bin/console app:agent:inspect 48 --html=/tmp/conversation-48.html
  *   php bin/console app:agent:inspect 48 --no-transcript --outbound-calls
+ *   php bin/console app:agent:inspect 48 --no-transcript --tool-metrics
  */
 #[AsCommand(
     name: 'app:agent:inspect',
@@ -87,7 +91,8 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
             ->addOption('no-transcript', null, InputOption::VALUE_NONE, 'Skip the full rendered transcript (metadata + table + children only)')
             ->addOption('snapshots', null, InputOption::VALUE_NONE, 'Dump the DEBUG request snapshots (the full sent payload incl. tool_choice + the raw model response) for messages that stored them — only present when the conversation ran with contextRetentionSettings.storeRequestSnapshot. Combine with --full for untruncated JSON.')
             ->addOption('html', null, InputOption::VALUE_OPTIONAL, 'Also write a self-contained HTML transcript to this path')
-            ->addOption('outbound-calls', null, InputOption::VALUE_NONE, 'Print the calls of outside services (the drive, …) of each turn by route: a worker turn from its turnEnd event, a turn driven inline (app:agent:chat, an evaluation, the HTTP sync drive) from its outboundCalls event');
+            ->addOption('outbound-calls', null, InputOption::VALUE_NONE, 'Print the calls of outside services (the drive, …) of each turn by route: a worker turn from its turnEnd event, a turn driven inline (app:agent:chat, an evaluation, the HTTP sync drive) from its outboundCalls event')
+            ->addOption('tool-metrics', null, InputOption::VALUE_NONE, 'Print the metrics the tool calls reported (counts, milliseconds, flags as 0/1) per owner turn: the turn\'s sums, then one line per call that reported any');
     }
 
     protected function liftsEntityRightsRestrictions(): bool
@@ -190,6 +195,10 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
         $this->printDelegationTree($conversation, $output);
         if ((bool)$input->getOption('outbound-calls')) {
             $this->printOutboundCalls($conversation, $output);
+        }
+        if ((bool)$input->getOption('tool-metrics')) {
+            $lines = static::buildToolCallMetricLines($messages);
+            $this->printSectionLines('TOOL CALL METRICS (per turn)', $lines !== [] ? $lines : ['no tool call reported metrics'], $output);
         }
 
         $htmlPath = $input->getOption('html');
@@ -720,6 +729,56 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
         ksort($linesByInitiatorIndex);
         $sectionLines = array_merge(...array_values($linesByInitiatorIndex ?: [[]]));
         $this->printSectionLines('OUTBOUND CALLS (per owner turn)', $sectionLines !== [] ? $sectionLines : ['no turn recorded calls of outside services'], $output);
+    }
+
+    /**
+     * The lines of `--tool-metrics`: per turn (by its initiator's index; rows before the first initiator under `@-`)
+     * the sums of the metrics its tool calls reported, then one indented line per call that reported any, in order.
+     * Turns without a reporting call are left out.
+     *
+     * @param AIConversationMessages $messages
+     * @return string[]
+     */
+    public static function buildToolCallMetricLines(AIConversationMessages $messages): array
+    {
+        $lines = [];
+        $turnLabel = '@-';
+        $turnSums = new ToolCallMetrics();
+        $turnCallLines = [];
+        foreach ($messages->getElements() as $message) {
+            if (AIConversationMessages::isTurnInitiatorMessage($message)) {
+                array_push($lines, ...static::buildToolCallMetricLinesOfTurn($turnLabel, $turnSums, $turnCallLines));
+                $turnLabel = '@' . ($message->indexInConversation ?? '?');
+                $turnSums = new ToolCallMetrics();
+                $turnCallLines = [];
+            }
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($toolCall === null || $toolCall->metrics === null || $toolCall->metrics->count() === 0) {
+                continue;
+            }
+            foreach ($toolCall->metrics->getElements() as $toolCallMetric) {
+                $turnSums->addSummed($toolCallMetric);
+            }
+            $turnCallLines[] = sprintf('  #%s %s: %s', (string)($message->indexInConversation ?? '?'), (string)($toolCall->name ?? '?'), $toolCall->metrics->buildSummaryLine());
+        }
+        array_push($lines, ...static::buildToolCallMetricLinesOfTurn($turnLabel, $turnSums, $turnCallLines));
+        return $lines;
+    }
+
+    /**
+     * The lines of one turn for {@see buildToolCallMetricLines()}: its sums, then its call lines; none without a call line.
+     *
+     * @param string $turnLabel
+     * @param ToolCallMetrics $turnSums
+     * @param string[] $turnCallLines
+     * @return string[]
+     */
+    protected static function buildToolCallMetricLinesOfTurn(string $turnLabel, ToolCallMetrics $turnSums, array $turnCallLines): array
+    {
+        if ($turnCallLines === []) {
+            return [];
+        }
+        return [sprintf('turn %s: %s', $turnLabel, $turnSums->buildSummaryLine()), ...$turnCallLines];
     }
 
     /**

@@ -104,6 +104,28 @@ evaluation, the HTTP sync drive) writes no `turnEnd`; its counts land in an `out
 held). `app:agent:inspect <id> --outbound-calls` prints one line per turn and service from either
 (`AgentOutboundCallCounts::buildLinesOfEventPayload()`; an inline turn shows as `(inline)`).
 
+## Tool call metrics
+
+A tool stores measured facts of one call on the call's row: whole numbers by key `<package>.<name>` (a count,
+milliseconds, a flag as 0 / 1), reported through the call context with `AgentToolCallProvenance::reportMetric()`
+(kept in `AgentToolCallProvenance::$reportedMetrics`; a second report of a key replaces the first, an invalid key —
+`ToolCallOutcomeText::normalizeKey()` — is dropped, at most `ToolCallMetrics::MAX_METRICS` keys). When the call ends
+`ToolCall::applyReportedMetrics()` stores them on `ToolCall::$metrics` (`ToolCallMetrics` of `ToolCallMetric`: `metricKey`,
+`value`, `callCount`; inside the `toolCall` JSON column, no DDL; never on the wire). A forked child and a background
+job's result carry them like the outcome (`ToolCall::adoptOutcomeOf()`), so every call counts whatever process ran it.
+
+The `turnEnd` payload carries their sums (`AIConversationTurnMessages::sumToolCallMetrics()`, `ToolCallMetrics::addSummed()`,
+`ToolCallMetrics::toEventPayload()`): per key the total and the calls that reported it, null when no call did:
+
+```json
+"toolCallMetrics": {"demo.loadMs": {"value": 1840, "calls": 6}, "demo.cacheMiss": {"value": 2, "calls": 6}}
+```
+
+`app:agent:inspect <id> --tool-metrics` prints them per owner turn from the stored rows (also a turn driven inline,
+which writes no `turnEnd`): the turn's sums (`ToolCallMetrics::buildSummaryLine()`), then one line per reporting call.
+Telemetry only: nothing in the loop decides on a metric, the model never reads one. A package documents its own keys
+in its skill.
+
 ## Read caches of the process
 
 A package that keeps answers of an outside service in the turn's process for a few seconds (ddd-clouddrive's read
@@ -191,6 +213,8 @@ The classes this reference names, with their namespace (for the `use` lines of a
 `DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCount` ·
 `DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCounts` ·
 `DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsProvider` ·
+`DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetric` ·
+`DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetrics` ·
 `DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsService` ·
 `DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesInvalidator` ·
 `DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesService`

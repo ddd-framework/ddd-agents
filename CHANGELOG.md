@@ -13,6 +13,14 @@
   Pictures made by a `delegate` agent task (not a tool run) stay outside the totals: the run's cost holds model and
   pictures as one sum and the picture rows live in the child's conversation (documented limit).
   `ToolCall::countResultFileLines()` is unchanged and no longer read by the totals.
+- **feat: tool calls store measured facts, summed per turn.** A tool reports whole numbers of its call (a count,
+  milliseconds, a flag as 0 / 1, key `<package>.<name>`) with `AgentToolCallProvenance::reportMetric()`; the loop stores
+  them on `ToolCall::$metrics` (`ToolCallMetrics` of `ToolCallMetric`, inside the `toolCall` JSON column, no DDL, never
+  on the wire; forked children and background job results carry them through `ToolCall::adoptOutcomeOf()`). The
+  `turnEnd` payload gains `toolCallMetrics` (per key the sum and the reporting calls,
+  `AIConversationTurnMessages::sumToolCallMetrics()`), and `app:agent:inspect <id> --tool-metrics` prints the sums per
+  turn and one line per reporting call (`AgentInspectConversationCommand::buildToolCallMetricLines()`). Nothing to adopt;
+  a package that reports none changes nothing.
 
 ## 2.21.0
 

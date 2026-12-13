@@ -482,6 +482,8 @@ class AIConversationTurnEventsService extends EntitiesService
                 'lastPersistAfterBreakdownMs' => $agentRun->turnTimings->previousToolCallPersistAfterBreakdownMs,
                 // the calls of outside services (the drive, …) since the run started, by service and route
                 'outboundCalls' => $this->getAgentOutboundCallCountsService()->buildOutboundCallsSinceForEvent($agentRun->turnTimings->outboundCallCountsAtRunStart),
+                // the metrics the turn's tool calls reported (ToolCall::$metrics), summed per key
+                'toolCallMetrics' => $messages->buildCurrentTurn()->sumToolCallMetrics()->toEventPayload(),
             ], $runToken, $elapsedMs, $arm);
         } catch (Throwable $turnEndError) {
             $this->aiTrace('turn.event.turnEndFailed', ['conversationId' => $conversation->id ?? null, 'message' => $turnEndError->getMessage()]);

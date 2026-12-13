@@ -386,7 +386,8 @@ every address through `ToolCallOutcomeText::shortenAddress()`: host and path, ne
 
 A tool reports it through its result DTO (`MCPToolResponseOutcomeProvider::buildToolCallOutcome()`, or
 `MCPToolResponse::setToolCallOutcome()` / `MCPToolResponse::getToolCallOutcome()`; the executor copies it to `ToolResult::$outcome`) or
-on the call (`AgentToolCallProvenance::reportOutcome()`, kept in `AgentToolCallProvenance::$reportedOutcome`); a long
+on the call (`AgentToolCallProvenance::reportOutcome()`, kept in `AgentToolCallProvenance::$reportedOutcome`; measured
+facts beside it with `AgentToolCallProvenance::reportMetric()`, trace-and-turn-events.md › "Tool call metrics"); a long
 tool reports phases with `AgentToolCallProvenance::startPhase()` / `AgentToolCallProvenance::endPhase()`
 (`AgentToolCallProvenance::$reportedPhases`). While the call runs `AgentToolCallLivePhasesService` holds its phase in
 the cache (`holdLivePhase()`, `forgetLivePhase()`, `LIVE_PHASE_TTL_SECONDS`; `findLivePhases()` answers

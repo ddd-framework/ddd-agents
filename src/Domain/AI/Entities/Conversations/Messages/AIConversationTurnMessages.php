@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
+use DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetrics;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
@@ -104,6 +105,26 @@ class AIConversationTurnMessages extends ValueObject
     public function hasInitiatorMessage(): bool
     {
         return $this->getInitiatorMessage() !== null;
+    }
+
+    /**
+     * The metrics the tool calls of this turn reported ({@see ToolCall::$metrics}), summed per key with the calls that
+     * reported each (the `turnEnd` event's `toolCallMetrics`); an empty set when none did. Every call row of the turn
+     * counts once, whatever process ran it.
+     */
+    public function sumToolCallMetrics(): ToolCallMetrics
+    {
+        $summedMetrics = new ToolCallMetrics();
+        foreach ($this->rows as $message) {
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($toolCall === null || $toolCall->metrics === null) {
+                continue;
+            }
+            foreach ($toolCall->metrics->getElements() as $toolCallMetric) {
+                $summedMetrics->addSummed($toolCallMetric);
+            }
+        }
+        return $summedMetrics;
     }
 
     /** How many calls of the named tool the CURRENT turn carries (the `turnEnd` counts); COMPLETED-only when asked. */
