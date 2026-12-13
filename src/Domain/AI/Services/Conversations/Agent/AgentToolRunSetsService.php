@@ -170,6 +170,7 @@ class AgentToolRunSetsService extends Service
         /** @var array<int, AgentToolRunSetItem> $heldItems the items this run holds, by conversation id (method-local) */
         $heldItems = [];
         $drivenItemCount = 0;
+        $itemsLoopEnded = false;
         $setRunStartedAt = microtime(true);
         $lastHeartbeatAt = $setRunStartedAt;
         $this->aiTrace('toolRunSet.started', ['parentConversationId' => $agentToolRunSet->parentConversationId, 'producingToolCallId' => $agentToolRunSet->producingToolCallId]);
@@ -204,11 +205,16 @@ class AgentToolRunSetsService extends Service
                 $this->driveItemTurn($readyItem, $agentWorkerJobReceipt);
                 $drivenItemCount++;
             }
+            $itemsLoopEnded = true;
         } finally {
             foreach ($heldItems as $heldItem) {
                 $this->handBackItemNotDriven($heldItem);
             }
             unset($this->toolRunSetKeysRunInThisProcess[$toolRunSetKey]);
+            if (!$itemsLoopEnded) {
+                // a set run that broke off opens no turn of the parent: its tiles never wait in this process
+                $this->dropContactSheetOfSet($agentToolRunSet);
+            }
         }
         $this->aiTrace('toolRunSet.ended', [
             'parentConversationId' => $agentToolRunSet->parentConversationId,
@@ -218,7 +224,15 @@ class AgentToolRunSetsService extends Service
         ]);
         if ($drivenItemCount > 0) {
             $this->keepContactSheetForTheParentWhenTheSetEnded($agentToolRunSet);
-            $this->resumeParentAfterTheSetEnded($agentToolRunSet);
+            try {
+                $this->resumeParentAfterTheSetEnded($agentToolRunSet);
+            } finally {
+                // the sheet is bound to the parent's turn the set's end opens right here: a sheet that turn did not
+                // take (no turn opened, the parent ran elsewhere, the set did not end here) never opens a later turn
+                $this->dropContactSheetOfSet($agentToolRunSet);
+            }
+        } else {
+            $this->dropContactSheetOfSet($agentToolRunSet);
         }
     }
 
@@ -252,7 +266,11 @@ class AgentToolRunSetsService extends Service
         }
     }
 
-    /** Once no item of the set is unfinished, its tiles wait for the parent's next turn ({@see appendContactSheetOfEndedSets()}) */
+    /**
+     * Once no item of the set is unfinished, its tiles wait for the parent's turn the set's end opens in this process
+     * ({@see resumeParentAfterTheSetEnded()}, which takes them with {@see appendContactSheetOfEndedSets()}); whatever that
+     * turn did not take is dropped right after it ({@see dropContactSheetOfSet()})
+     */
     protected function keepContactSheetForTheParentWhenTheSetEnded(AgentToolRunSet $agentToolRunSet): void
     {
         $setKey = $agentToolRunSet->buildKey();
@@ -270,7 +288,8 @@ class AgentToolRunSetsService extends Service
     }
 
     /**
-     * The head of the parent's turn after a set ended in this process: ONE platform `viewImages` row per ended set with
+     * The head of the parent's turn a set's end opens in this process (driven by {@see resumeParentAfterTheSetEnded()}
+     * inside the set run; a sheet no such turn took is dropped, never shown by a later turn): ONE platform `viewImages` row per ended set with
      * the contact sheet of its pictures (tile k = the set's k-th picture that delivered, labels in the result text), so
      * the model checks the set without a call of its own. Written under the parent's run; the tiles are taken (a sheet
      * is shown once). Nothing for a set another process ran (its tiles are not here) or with the setting off. Returns

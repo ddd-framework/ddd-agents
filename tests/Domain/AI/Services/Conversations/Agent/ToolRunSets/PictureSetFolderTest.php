@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\ToolRunSets;
 
+use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Files\Images\AgentImageSetItem;
 use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -72,5 +74,34 @@ class PictureSetFolderTest extends TestCase
     {
         $this->expectException(BadRequestException::class);
         AgentImageGenerationService::normalizeFolderOfPictures($folder);
+    }
+
+    public function testNamesTheFolderAlreadyHoldsAreRefusedBeforeAnythingIsPainted(): void
+    {
+        $delegationTasks = AgentImageGenerationMCPPackage::buildToolRunTasksOfImageSet($this->buildSetRequest(['lion', 'zebra', 'tiger'], 'work/cards'));
+        $folderFiles = new AgentDriveFiles();
+        foreach ([['LION.png', false], ['zebra.jpg', false], ['tiger.png', true], ['notes.md', false]] as [$name, $isFolder]) {
+            $agentDriveFile = new AgentDriveFile();
+            $agentDriveFile->name = $name;
+            $agentDriveFile->path = 'work/cards/' . $name;
+            $agentDriveFile->isFolder = $isFolder;
+            $folderFiles->add($agentDriveFile);
+        }
+
+        $takenNames = AgentImageGenerationMCPPackage::findPlannedPictureNamesAmongFiles($delegationTasks, $folderFiles);
+
+        self::assertSame(['lion.png'], $takenNames, 'case ignored as the drive makes names free; another type or a folder takes no name');
+        self::assertSame(
+            'The folder work/cards already holds lion.png: give those items other labels or name another folder (a picture never replaces a file there). Nothing was generated.',
+            AgentImageGenerationMCPPackage::buildTakenPictureNamesRefusal($delegationTasks, $takenNames)
+        );
+    }
+
+    public function testTheAnnouncedTypeIsTheTypeOfTheFolderPictures(): void
+    {
+        $delegationTasks = AgentImageGenerationMCPPackage::buildToolRunTasksOfImageSet($this->buildSetRequest(['lion', 'zebra'], 'img'));
+
+        self::assertSame('img/lion.' . AgentImageGenerationService::PICTURE_EXTENSION_IN_NAMED_FOLDER, AgentImageGenerationMCPPackage::buildPicturePathsOfSet($delegationTasks)[0]);
+        self::assertSame('png', AgentImageGenerationService::PICTURE_EXTENSION_IN_NAMED_FOLDER, 'the image call asks for this type when a folder is named');
     }
 }

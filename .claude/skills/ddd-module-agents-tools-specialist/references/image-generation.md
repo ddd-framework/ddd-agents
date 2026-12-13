@@ -57,7 +57,10 @@ work that does not need the pictures now, to view nothing of the set before its 
 as a waiting signal at its next model call (exactly once, the existing hand-over); an ended turn is woken once. Two
 sets started together wake once, when both ended (`DelegationSubAgentRecord::holdsItsWakeForUnfinishedWork()`, `DelegationSubAgentRecord::isItemOfSetThatWakesOnce()`).
 Model-led sub-agents and a sub-agent's own set park as before. The contact sheet is shown only when the set's end
-opens the parent's turn in the set run's process; a turn still running elsewhere gets the summary only.
+opens the parent's turn in the set run's process; a turn still running elsewhere gets the summary only. The sheet is
+bound to that one turn: whatever the turn the set's end opens does not take (no turn opened, the parent ran elsewhere,
+the set run broke off) is dropped right after the resume (`AgentToolRunSetsService::dropContactSheetOfSet()`), so no
+later turn of the parent in that worker opens with a stale sheet.
 
 **A set's folder.** `generateImageSet` and `generateImages` take an optional `folder` of the own drive
 (`AgentImageGenerationService::normalizeFolderOfPictures()`: no `.`/`..`, no `external/`, names checked with
@@ -66,8 +69,14 @@ opens the parent's turn in the set run's process; a turn still running elsewhere
 (`AgentImageGenerationService::buildExactFileBaseName()`, at most `AgentImageGenerationService::EXACT_FILE_NAME_MAX_CHARACTERS`;
 in a set a label used twice gets ` (2)`, `AgentImageGenerationMCPPackage::buildFreeFileNameOfSet()`; in a batch ` 2`,
 ` 3`), stored through the sink like every picture (`AgentImageGenerationService::runImageCallIntoFolder()`); the start
-result names every path (`AgentImageGenerationMCPPackage::buildPicturePathsOfSet()`). A name already taken in the folder gets ` (2)` from the sink, so a new
-folder is the rule. In a sandbox shell a large own drive keeps the files lazy: `drive get <folder>` before a program
+result names every path (`AgentImageGenerationMCPPackage::buildPicturePathsOfSet()`). The paths hold: a named folder's
+picture is asked for in the type its path names (`AgentImageGenerationService::PICTURE_EXTENSION_IN_NAMED_FOLDER`, when
+the call names no output format), and a set whose names the folder already holds (case ignored, files only) is refused
+before anything is painted (`AgentImageGenerationMCPPackage::findTakenPictureNamesOfSet()`,
+`AgentImageGenerationMCPPackage::findPlannedPictureNamesAmongFiles()`,
+`AgentImageGenerationMCPPackage::buildTakenPictureNamesRefusal()`; at most
+`AgentImageGenerationMCPPackage::TAKEN_NAMES_MAX_PAGES` pages read; a folder that cannot be read is not checked, and the
+sink's ` (2)` may then still rename a picture). A picture never replaces a file of the folder. In a sandbox shell a large own drive keeps the files lazy: `drive get <folder>` before a program
 reads them.
 
 **The set run (one worker message per set).** The items of a set no longer take one turn-worker message each (4 turn

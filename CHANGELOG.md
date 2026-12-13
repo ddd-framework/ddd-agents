@@ -2,11 +2,19 @@
 
 ## Unreleased
 
+- **fix: a picture set's contact sheet is bound to the turn its end opens.** The tiles stayed in the worker when the
+  resume of the set's end opened no turn there and could open a much later turn of the parent. Whatever the turn the
+  set's end opens does not take is dropped right after the resume, and a set run that breaks off keeps no tiles
+  (`AgentToolRunSetsService::dropContactSheetOfSet()`).
 - **fix: the release path marks a replayed signal only while its text is the one it replayed.**
   `AIConversationMessagesService::markSignalHandedOverByAReplayRowUnlessItsTextChanged()` (compare and set on the loaded
   text and on the row still waiting) replaces the unconditional mark in
   `AIConversationTurnSignalsService::replaySignalsThatArrivedAfterTheLastModelCall()`: a text an injection merged in
   after the load is no longer lost; the row stays waiting and the turn re-fires for it.
+- **fix: the paths a picture set announces at its start hold.** A named folder's pictures are asked for as
+  `AgentImageGenerationService::PICTURE_EXTENSION_IN_NAMED_FOLDER` (png) when the call names no format, and a set whose
+  folder already holds one of its names is refused before anything is painted, naming those files
+  (`AgentImageGenerationMCPPackage::findTakenPictureNamesOfSet()`); no picture gets ` (2)` silently any more.
 
 ## 2.12.0
 

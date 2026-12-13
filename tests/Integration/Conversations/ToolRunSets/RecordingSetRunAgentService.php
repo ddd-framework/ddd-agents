@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Integration\Conversations\ToolRunSets;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkerJobReceipt;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolRunSetsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
@@ -32,6 +35,12 @@ class RecordingSetRunAgentService extends AIConversationAgentService
     public array $resumedConversationIds = [];
 
     public ?int $conversationIdAdmittedAfterTheFirstEnd = null;
+
+    /** The set run whose ended sets the parent's turn opened by a resume shows (null: a resume opens no turn here) */
+    public ?AgentToolRunSetsService $toolRunSetsServiceOfTheOpenedTurn = null;
+
+    /** @var int[] The contact sheets each turn opened by a resume wrote at its head */
+    public array $contactSheetsWrittenByOpenedTurns = [];
 
     public function resumeConversationUnderHeldClaim(AIConversation $conversation, string $runToken, ?AgentWorkerJobReceipt $agentWorkerJobReceipt = null): void
     {
@@ -64,5 +73,10 @@ class RecordingSetRunAgentService extends AIConversationAgentService
     public function resumeConversationIfReady(AIConversation $conversation, bool $async = false, ?AgentWorkerJobReceipt $agentWorkerJobReceipt = null, ?float $ownerRowSavedWallUs = null): void
     {
         $this->resumedConversationIds[] = (int)$conversation->id;
+        if ($this->toolRunSetsServiceOfTheOpenedTurn !== null) {
+            // the head of the turn the resume opens (AIConversationAgentService's turn entry)
+            $conversation->messages = AIConversationMessages::newInstance();
+            $this->contactSheetsWrittenByOpenedTurns[] = $this->toolRunSetsServiceOfTheOpenedTurn->appendContactSheetOfEndedSets(AgentRun::forTurnEntry(), $conversation);
+        }
     }
 }

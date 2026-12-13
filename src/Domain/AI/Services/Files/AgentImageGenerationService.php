@@ -62,6 +62,9 @@ use Throwable;
  */
 class AgentImageGenerationService extends Service
 {
+    /** @var string The type of the pictures of a named folder: their paths are announced before they are painted */
+    public const string PICTURE_EXTENSION_IN_NAMED_FOLDER = 'png';
+
     /** @var string The tag every result carries */
     public const string TAG_AI_IMAGE = 'ai-image';
 
@@ -162,6 +165,10 @@ class AgentImageGenerationService extends Service
         AgentToolCallProvenance $callProvenance
     ): AgentGeneratedImageFiles {
         $folder = static::normalizeFolderOfPictures($folder);
+        if ($folder !== null && ($aiImageGenerationRequest->outputFormat === null || trim($aiImageGenerationRequest->outputFormat) === '')) {
+            // a named folder's pictures carry the type their announced paths name (a picture set lists them at its start)
+            $aiImageGenerationRequest->outputFormat = static::PICTURE_EXTENSION_IN_NAMED_FOLDER;
+        }
         $agentFileSinkContext = $this->buildSinkContext($callProvenance);
         $settings = $this->getSettings();
         foreach ($inputArguments as $inputArgument) {

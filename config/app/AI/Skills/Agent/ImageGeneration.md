@@ -47,8 +47,8 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
   (`{"label": "lion", "prompt": "a lion cub sitting"}`, 2–36 items); they run side by side, a failed one is tried once
   more, and once the last one ended the owner sees all of them in ONE gallery and the set's end arrives once, with a
   contact sheet of its pictures. Plan the document and every picture's description in ONE first step; give the set a
-  `folder` of your own drive (`work/<task>/img`): each picture lands there as exactly `<label>.png` and the result names
-  every path at once, so the document or build script refers to them before they exist (no `copyFiles` afterwards; in a shell
+  NEW `folder` of your own drive (`work/<task>/img`): each picture lands there as exactly `<label>.png` (a name the folder
+  already holds is refused) and the result names every path at once, so the document or build script refers to them before they exist (no `copyFiles` afterwards; in a shell
   `drive get <folder>` fetches them before a program reads them).
   Your turn goes on while the set is painted. Use that minute: do now every part of the work that does not need the
   finished pictures (write the document source or build script completely, with one picture file per label). Do not

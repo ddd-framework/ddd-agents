@@ -154,11 +154,12 @@ class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
     {
         $this->insertParentConversation();
         $this->insertPictureSet(3);
+        $this->toolRunSetsService->recordingSetRunAgentService->toolRunSetsServiceOfTheOpenedTurn = $this->toolRunSetsService;
         $this->toolRunSetsService->runToolRunSet($this->findSetOfItem(1));
 
+        self::assertSame([1], $this->toolRunSetsService->recordingSetRunAgentService->contactSheetsWrittenByOpenedTurns, 'the turn the set\'s end opens shows the sheet');
         $parentConversation = AIConversation::getService()->find(self::PARENT_CONVERSATION_ID, useEntityRegistrCache: false);
         $parentConversation->messages = \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages::newInstance();
-        self::assertSame(1, $this->toolRunSetsService->appendContactSheetOfEndedSets(\DDD\Domain\AI\Entities\Conversations\Agent\AgentRun::forTurnEntry(), $parentConversation));
         self::assertSame(0, $this->toolRunSetsService->appendContactSheetOfEndedSets(\DDD\Domain\AI\Entities\Conversations\Agent\AgentRun::forTurnEntry(), $parentConversation), 'a sheet is shown once');
 
         $sheetRows = $this->getDatabaseConnection()->fetchAllAssociative(
@@ -170,6 +171,19 @@ class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
         self::assertStringContainsString('Contact sheet of the set (3 pictures, tile k = picture k: 1 picture 1 · 2 picture 2 · 3 picture 3)', (string)$sheetToolCalls[0]['result']);
         self::assertCount(1, $sheetToolCalls[0]['imageReferences'], 'one sheet picture, re-read at every later model call');
         self::assertSame('image/jpeg', $sheetToolCalls[0]['imageReferences'][0]['mimeType'] ?? null);
+    }
+
+    public function testASheetTheSetsEndDidNotShowNeverOpensALaterTurn(): void
+    {
+        $this->insertParentConversation();
+        $this->insertPictureSet(3);
+        // the resume of the set's end opens no turn in this process (the parent was taken elsewhere)
+        $this->toolRunSetsService->runToolRunSet($this->findSetOfItem(1));
+
+        self::assertSame([self::PARENT_CONVERSATION_ID], $this->toolRunSetsService->recordingSetRunAgentService->resumedConversationIds);
+        $parentConversation = AIConversation::getService()->find(self::PARENT_CONVERSATION_ID, useEntityRegistrCache: false);
+        $parentConversation->messages = \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages::newInstance();
+        self::assertSame(0, $this->toolRunSetsService->appendContactSheetOfEndedSets(\DDD\Domain\AI\Entities\Conversations\Agent\AgentRun::forTurnEntry(), $parentConversation), 'a later turn of the parent in this worker shows no stale sheet');
     }
 
     public function testAnItemAdmittedWhileTheSetRunsIsTakenInTheSameRunAndAQueuedOneIsNot(): void

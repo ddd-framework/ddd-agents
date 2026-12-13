@@ -32,6 +32,8 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
+use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Files\AgentImageGenerationService;
 use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -232,6 +234,12 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         if ($costRefusal !== null) {
             throw new BadRequestException($costRefusal);
         }
+        // the start result names every picture's path: a name the folder already holds would get ` (2)` from the
+        // drive and no longer be that path, so it is refused before anything is painted
+        $takenPictureNames = $this->findTakenPictureNamesOfSet($delegationTasks, $callProvenance);
+        if ($takenPictureNames !== []) {
+            throw new BadRequestException(static::buildTakenPictureNamesRefusal($delegationTasks, $takenPictureNames));
+        }
         $wakesModelPerPicture = AgentImageGenerationSettings::fromConfig()->wakesModelPerPictureOfSet;
         $mcpToolResponse = MCPToolResponse::success(
             static::buildImageSetStartText($pictureCount, $wakesModelPerPicture, static::buildPicturePathsOfSet($delegationTasks)),
@@ -402,6 +410,93 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         return $freeName;
     }
 
+    /** @var int Pages of the folder read to find taken names (a page holds at most {@see AgentFilesMCPPackage::MAX_LIST_LIMIT} entries) */
+    public const int TAKEN_NAMES_MAX_PAGES = 10;
+
+    /**
+     * The file names of a set's pictures (`<name>.png`, lower case) that its folder in the own drive already holds;
+     * empty without a folder, for a folder that does not exist yet, and when the folder cannot be read (then the drive's
+     * ` (2)` may still rename a picture, the set's summary names the real paths)
+     *
+     * @param array<int, array<string, mixed>> $delegationTasks
+     * @return string[]
+     */
+    public function findTakenPictureNamesOfSet(array $delegationTasks, AgentToolCallProvenance $callProvenance): array
+    {
+        $picturePaths = static::buildPicturePathsOfSet($delegationTasks);
+        if ($picturePaths === []) {
+            return [];
+        }
+        $folder = (string)($delegationTasks[0]['toolArguments']['folder'] ?? '');
+        try {
+            /** @var AgentDriveStoresService $agentDriveStoresService */
+            $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
+            $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveStoresService->findMountsOfCall($callProvenance), $folder, $callProvenance);
+            $agentDriveStore = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath);
+            $takenNames = [];
+            $cursor = null;
+            for ($page = 0; $page < static::TAKEN_NAMES_MAX_PAGES; $page++) {
+                $agentDriveListing = $agentDriveStore->listDriveFiles($callProvenance, $agentDrivePath, $cursor, AgentFilesMCPPackage::MAX_LIST_LIMIT);
+                if ($agentDriveListing->agentDriveFiles !== null) {
+                    $takenNames = array_merge($takenNames, static::findPlannedPictureNamesAmongFiles($delegationTasks, $agentDriveListing->agentDriveFiles));
+                }
+                $cursor = $agentDriveListing->nextCursor;
+                if ($cursor === null) {
+                    break;
+                }
+            }
+            return $takenNames;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * The file names of a set's pictures (lower case) among files of its folder, names compared case ignored (as the
+     * drive makes a name free)
+     *
+     * @param array<int, array<string, mixed>> $delegationTasks
+     * @return string[]
+     */
+    public static function findPlannedPictureNamesAmongFiles(array $delegationTasks, AgentDriveFiles $folderFiles): array
+    {
+        $plannedNames = [];
+        foreach (static::buildPicturePathsOfSet($delegationTasks) as $picturePath) {
+            $plannedNames[mb_strtolower(basename($picturePath))] = true;
+        }
+        $takenNames = [];
+        foreach ($folderFiles->getElements() as $agentDriveFile) {
+            $lowerCasedName = mb_strtolower((string)$agentDriveFile->name);
+            if (!$agentDriveFile->isFolder && isset($plannedNames[$lowerCasedName])) {
+                $takenNames[] = $lowerCasedName;
+            }
+        }
+        return $takenNames;
+    }
+
+    /**
+     * The refusal of a set whose folder already holds some of its names: which ones, and what to do
+     *
+     * @param array<int, array<string, mixed>> $delegationTasks
+     * @param string[] $takenPictureNames lower case, as {@see findTakenPictureNamesOfSet()} answers them
+     */
+    public static function buildTakenPictureNamesRefusal(array $delegationTasks, array $takenPictureNames): string
+    {
+        $folder = (string)($delegationTasks[0]['toolArguments']['folder'] ?? '');
+        $takenLookup = array_flip($takenPictureNames);
+        $takenWrittenNames = [];
+        foreach (static::buildPicturePathsOfSet($delegationTasks) as $picturePath) {
+            if (isset($takenLookup[mb_strtolower(basename($picturePath))])) {
+                $takenWrittenNames[] = basename($picturePath);
+            }
+        }
+        return sprintf(
+            'The folder %s already holds %s: give those items other labels or name another folder (a picture never replaces a file there). Nothing was generated.',
+            $folder,
+            implode(', ', $takenWrittenNames)
+        );
+    }
+
     /**
      * The paths a set's pictures land at when it names a folder (`<folder>/<name>.png`, item order); empty without one
      *
@@ -414,7 +509,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         foreach ($delegationTasks as $delegationTask) {
             $folder = $delegationTask['toolArguments']['folder'] ?? null;
             if (is_string($folder) && $folder !== '') {
-                $picturePaths[] = $folder . '/' . (string)($delegationTask['toolArguments']['fileName'] ?? '') . '.png';
+                $picturePaths[] = $folder . '/' . (string)($delegationTask['toolArguments']['fileName'] ?? '') . '.' . AgentImageGenerationService::PICTURE_EXTENSION_IN_NAMED_FOLDER;
             }
         }
         return $picturePaths;
