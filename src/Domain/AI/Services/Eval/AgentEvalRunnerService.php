@@ -2143,15 +2143,6 @@ class AgentEvalRunnerService extends Service
     }
 
     /**
-     * The case's run identity reaches the row of a STORED conversation — `purposeName`, `reportChannel`,
-     * `initiatorType` and the run settings with the case's step cap — not only the object the drive works on: the
-     * inspector, the owed-report stamp and every later reload read the row. Only the fields the case set; a transient
-     * conversation keeps them in memory.
-     *
-     * @param AIConversation $conversation
-     * @return void
-     */
-    /**
      * The case's optimisation goals (`optimisationGoals`, both flavors: {@see AgentEvalCase::getOptimisationGoals()},
      * {@see AgentEvalSimCase::getOptimisationGoals()}): the conversation runs under them as if an account with the right
      * had set them — stamped as the evaluation's (no account, now), so a writer that holds an older copy keeps them
@@ -2197,6 +2188,15 @@ class AgentEvalRunnerService extends Service
         return $conversationRepository instanceof DBAIConversation ? $conversationRepository->findStoredRunSettingsDocument($aiConversationId) : null;
     }
 
+    /**
+     * The case's run identity reaches the row of a STORED conversation — `purposeName`, `reportChannel`,
+     * `initiatorType` and the run settings with the case's step cap — not only the object the drive works on: the
+     * inspector, the owed-report stamp and every later reload read the row. Only the fields the case set; a transient
+     * conversation keeps them in memory.
+     *
+     * @param AIConversation $conversation
+     * @return void
+     */
     protected function persistRunIdentityIfPersisted(AIConversation $conversation): void
     {
         if (!isset($conversation->id)) {

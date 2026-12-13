@@ -94,10 +94,24 @@ Null when nothing was called or no reading was taken. Every service tagged `Agen
 (`ai.agent_outbound_call_counts_provider`) reports the cumulative counts of its process by route;
 `AgentRun` reads them at the run's start (`AIConversationTurnTimings::$outboundCallCountsAtRunStart`, through
 `AgentOutboundCallCountsService::readCountsAtRunStart()`), and `recordTurnEndEventOfRun` stores the difference
-(`AgentOutboundCallCountsService::buildOutboundCallsSinceForEvent()`). A failing provider is logged and left out.
+(`AgentOutboundCallCountsService::buildOutboundCallsSinceForEvent()`). A failing provider is logged and left out;
+providers that report the same service name add up per route (`AgentOutboundCallCounts::addCounting()`).
 Calls of another conversation running in the same process at the same time count too; calls of tool calls the turn ran in child processes (fork-join, `AI.agentToolCallChildProcess`) or that another worker ran are not counted (each process has its own counts). A host's own outside service
 joins with a tagged service of its own. `app:agent:inspect <id> --outbound-calls` prints one line per turn and service
 (`AgentOutboundCallCounts::buildLinesOfEventPayload()`).
+
+## Read caches of the process
+
+A package that keeps answers of an outside service in the turn's process for a few seconds (ddd-clouddrive's read
+memo) cannot see writes made elsewhere: the parallel tool calls of a step run in child processes (fork-join), and
+sub-agents, background jobs and tool runs write from other workers. It implements `AgentProcessReadCachesInvalidator`
+(tag `ai.agent_process_read_caches_invalidator`, autoconfigured by the interface): `AgentProcessReadCachesService`
+calls `forgetProcessReadCaches($reason)` at the start of every step (`AgentProcessReadCachesService::REASON_STEP_START`,
+in the step loop of `AIConversationAgentService`) and once after the forked tool calls of a step joined
+(`AgentProcessReadCachesService::REASON_FORKED_TOOL_CALLS_JOINED`, in `AgentToolCallForkJoinService::waitForAllChildrenOfFork()`),
+before the first forked outcome is adopted. A failing invalidator is logged; the others still run, the turn never
+fails on it (`AgentProcessReadCachesService::forgetProcessReadCachesWithoutThrowing()`). Keep the method cheap: empty
+in-memory caches, no call.
 
 ## Reading turn events
 
@@ -173,4 +187,6 @@ The classes this reference names, with their namespace (for the `use` lines of a
 `DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCount` ·
 `DDD\Domain\AI\Entities\Conversations\OutboundCalls\AgentOutboundCallCounts` ·
 `DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsProvider` ·
-`DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsService`
+`DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentOutboundCallCountsService` ·
+`DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesInvalidator` ·
+`DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesService`

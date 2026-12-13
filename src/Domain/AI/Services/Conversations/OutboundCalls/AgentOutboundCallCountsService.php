@@ -31,14 +31,14 @@ class AgentOutboundCallCountsService extends Service
         $this->agentOutboundCallCountsProviders = $agentOutboundCallCountsProviders;
     }
 
-    /** The calls of this process since it started, of every provider */
+    /** The calls of this process since it started, of every provider (providers of one service name add up per route) */
     public function findOutboundCallCountsOfProcess(): AgentOutboundCallCounts
     {
         $agentOutboundCallCounts = new AgentOutboundCallCounts();
         foreach ($this->agentOutboundCallCountsProviders as $agentOutboundCallCountsProvider) {
             try {
                 foreach ($agentOutboundCallCountsProvider->findOutboundCallCountsOfProcess()->getElements() as $agentOutboundCallCount) {
-                    $agentOutboundCallCounts->add($agentOutboundCallCount);
+                    $agentOutboundCallCounts->addCounting($agentOutboundCallCount);
                 }
             } catch (Throwable $throwable) {
                 DDDService::instance()->getLogger()->warning('[AgentOutboundCalls] counts of a provider failed', ['provider' => $agentOutboundCallCountsProvider::class, 'reason' => $throwable->getMessage()]);

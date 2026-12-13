@@ -109,7 +109,7 @@ class AgentEvalAnalyzeCommand extends AgentEvalConsoleCommand
 
     /**
      * Flags every case, passed or failed, whose conversation ran under other optimisation goals than the case names
-     * ({@see AgentEvalCaseRow::findOptimisationGoalsMismatch()}, rows of 2.18.2 and later): its figures do not measure
+     * ({@see AgentEvalCaseRow::findOptimisationGoalsMismatch()}, rows of 2.19.0 and later): its figures do not measure
      * the goals it asks for.
      */
     protected function printOptimisationGoalsMismatches(OutputInterface $output, AgentEvalCaseRows $agentEvalCaseRows): void

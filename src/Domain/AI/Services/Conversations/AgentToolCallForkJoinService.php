@@ -23,6 +23,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolWritesAgentMemoryOnly;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallDispatchService;
+use DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\Service;
@@ -469,7 +470,8 @@ class AgentToolCallForkJoinService extends Service
      * adopts and persists the first forked outcome: a parent persist re-encodes the capability column
      * of the step's later rows, which a child still writing its own row made fail with 1020. The failure text of a
      * timed-out or failed wait is kept for that call's adoption ({@see waitForOutcome()}). Costs no wall time: the step
-     * waited for its slowest child anyway.
+     * waited for its slowest child anyway. The children wrote outside this process: the answers of outside services
+     * kept here are forgotten ({@see AgentProcessReadCachesService::REASON_FORKED_TOOL_CALLS_JOINED}).
      */
     public function waitForAllChildrenOfFork(AgentToolCallFork $agentToolCallFork, AIConversation $conversation): void
     {
@@ -484,6 +486,7 @@ class AgentToolCallForkJoinService extends Service
             }
         }
         $agentToolCallFork->allChildrenExited = true;
+        AgentProcessReadCachesService::forgetProcessReadCachesWithoutThrowing(AgentProcessReadCachesService::REASON_FORKED_TOOL_CALLS_JOINED);
     }
 
     /**

@@ -20,7 +20,14 @@
   tagged `AgentOutboundCallCountsProvider` (`ai.agent_outbound_call_counts_provider`, the cumulative counts of its
   process); `AgentRun` takes the reading at the run's start (`AIConversationTurnTimings::$outboundCallCountsAtRunStart`)
   and `AgentOutboundCallCountsService` stores the difference. ddd-clouddrive reports its drive routes beside this
-  version. Telemetry only: a failing provider is logged and left out.
+  version. Telemetry only: a failing provider is logged and left out; providers that report the same service name add
+  up per route (`AgentOutboundCallCounts::addCounting()`).
+- **feat: read caches of the process are emptied when other processes may have written.** A package that keeps answers
+  of an outside service in the turn's process (ddd-clouddrive's read memo) implements `AgentProcessReadCachesInvalidator`
+  (tag `ai.agent_process_read_caches_invalidator`); `AgentProcessReadCachesService` tells every one at the start of each
+  step (`REASON_STEP_START`: sub-agents, background jobs, tool runs and the last step's children wrote elsewhere) and
+  once after the forked tool calls of a step joined (`REASON_FORKED_TOOL_CALLS_JOINED`), so the model never reads its
+  own write of a parallel tool call stale. A failing invalidator is logged, the turn goes on.
 
 ### Host / operator
 

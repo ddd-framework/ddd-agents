@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesService;
 use DDD\Domain\AI\Entities\Conversations\Agent\RunReportTexts\AgentRunReportTexts;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
@@ -2343,6 +2344,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // before the model's next call — bounded by the purpose's grace, never a turn of its own; its notification
             // waits for the hand-over right below.
             $aIConversationPurposeBackgroundWorkService->awaitSubAgentRunsOwedBeforeThisStepWithoutThrowing($agentRun, $conversation, $consoleStream);
+            // what other processes (sub-agents, background jobs, tool runs, the children of the last step) wrote is
+            // read fresh by this step: the answers of outside services kept in this process are forgotten
+            AgentProcessReadCachesService::forgetProcessReadCachesWithoutThrowing(AgentProcessReadCachesService::REASON_STEP_START);
             // A work signal that arrived while this turn ran is handed to
             // the model NOW, before its next call — its injection dispatched no resume.
             $aIConversationTurnSignalsService->appendSignalsThatArrivedDuringTheTurn($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal);

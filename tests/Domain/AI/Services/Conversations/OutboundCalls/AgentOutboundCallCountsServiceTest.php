@@ -58,4 +58,18 @@ class AgentOutboundCallCountsServiceTest extends UnitTestCase
         self::assertSame($agentOutboundCallCounts->countCalls(), $payload['clouddrive']['calls']);
         self::assertSame('GET /route15', array_key_first($payload['clouddrive']['routes']));
     }
+
+    public function testProvidersOfOneServiceAddUpPerRoute(): void
+    {
+        $firstProvider = new FixedAgentOutboundCallCountsProvider();
+        $firstProvider->callCountsByRoute = ['GET /nodes/{id}' => 2];
+        $secondProvider = new FixedAgentOutboundCallCountsProvider();
+        $secondProvider->callCountsByRoute = ['GET /nodes/{id}' => 5, 'GET /spaces/{id}' => 1];
+        $agentOutboundCallCountsService = new AgentOutboundCallCountsService();
+        $agentOutboundCallCountsService->setAgentOutboundCallCountsProviders([$firstProvider, $secondProvider]);
+        $agentOutboundCallCounts = $agentOutboundCallCountsService->findOutboundCallCountsOfProcess();
+        self::assertSame(7, $agentOutboundCallCounts->findByServiceAndRoute('clouddrive', 'GET /nodes/{id}')?->callCount);
+        self::assertSame(2, $agentOutboundCallCounts->findByServiceAndRoute('clouddrive', 'GET /nodes/{id}')?->memoHitCount);
+        self::assertSame(8, $agentOutboundCallCounts->countCalls());
+    }
 }

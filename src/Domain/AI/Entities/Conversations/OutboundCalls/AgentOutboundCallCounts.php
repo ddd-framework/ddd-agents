@@ -24,6 +24,22 @@ class AgentOutboundCallCounts extends ObjectSet
     }
 
     /**
+     * Adds the calls of a route; a route already in the set (the same service and route, e.g. two providers of one
+     * service) adds its calls and memo hits to it instead of replacing it
+     */
+    public function addCounting(AgentOutboundCallCount $agentOutboundCallCount): void
+    {
+        $existingCount = $this->findByServiceAndRoute($agentOutboundCallCount->serviceName, $agentOutboundCallCount->routeTemplate);
+        if ($existingCount === null) {
+            $countCopy = AgentOutboundCallCount::create($agentOutboundCallCount->serviceName, $agentOutboundCallCount->routeTemplate, $agentOutboundCallCount->callCount, $agentOutboundCallCount->memoHitCount);
+            $this->add($countCopy);
+            return;
+        }
+        $existingCount->callCount += $agentOutboundCallCount->callCount;
+        $existingCount->memoHitCount += $agentOutboundCallCount->memoHitCount;
+    }
+
+    /**
      * The calls made since `$earlierCounts` was read in the same process: per route this reading minus the earlier
      * one; routes without a new call or memo hit are left out
      */
