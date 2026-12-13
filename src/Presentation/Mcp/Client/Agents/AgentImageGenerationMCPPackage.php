@@ -813,10 +813,25 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     public const array PICTURE_QUALITY_RANKS = ['low' => 1, 'medium' => 2, 'high' => 3];
 
     /**
-     * @var string Owner words that ask for a picture quality: any of them in the owner's message of the turn keeps the
-     *      quality the call names ({@see doesOwnerTextAskForPictureQuality()})
+     * @var array<string, string[]> Owner words that ask for a picture quality, by language: any of them in the owner's
+     *      message of the turn keeps the quality the call names ({@see doesOwnerTextAskForPictureQuality()}). Written
+     *      lowercase without accents (the owner's text is compared folded the same way,
+     *      {@see foldTextForPictureQualityTerms()}); a term matches as a whole word, a trailing `*` (also inside a
+     *      phrase) takes any word ending. A host extends it in a subclass: `[...parent::OWNER_PICTURE_QUALITY_TERMS, 'sv' => [...]]`.
      */
-    public const string OWNER_PICTURE_QUALITY_TERMS_PATTERN = '/\b(quality|qualit[äa]t|print|printed|printing|druck\w*|poster|plakat\w*|banner|billboard|big screen|large screen|gro(ß|ss)e[nr]? (bildschirm|leinwand)|4k|8k|hd|hi-?res|high-?res\w*|resolution|aufl[öo]sung|hochaufl[öo]send|detailed|crisp|sharp)\b/iu';
+    protected const array OWNER_PICTURE_QUALITY_TERMS = [
+        'any' => ['4k', '8k', 'hd', 'uhd', 'hq', 'full hd', 'hi-res', 'hires', 'high-res*', 'highres*', 'poster*', 'print*', 'banner*'],
+        'en' => ['quality', 'qualities', 'high', 'higher', 'highest', 'best', 'max', 'maximum', 'resolution', 'billboard*', 'big screen*', 'large screen*', 'detailed', 'crisp', 'sharp'],
+        'de' => ['qualitat*', 'hoch', 'hohe*', 'hoher', 'hochste*', 'beste*', 'maximal*', 'auflosung*', 'hochauflos*', 'druck*', 'plakat*', 'gross* bildschirm*', 'gross* leinwand*'],
+        'fr' => ['qualite*', 'haute*', 'haut', 'eleve*', 'meilleur*', 'maximum', 'maximale*', 'resolution*', 'imprim*', 'impression*', 'affiche*', 'grand* ecran*'],
+        'es' => ['calidad*', 'alta', 'alto', 'mejor*', 'maxima', 'maximo', 'resolucion*', 'imprim*', 'impresion*', 'cartel*', 'pantalla* grande*', 'gran pantalla*'],
+        'it' => ['qualita', 'alta', 'alto', 'miglior*', 'massima', 'massimo', 'risoluzion*', 'stamp*', 'manifest*', 'grande schermo', 'schermo grande', 'maxischermo'],
+        'nl' => ['kwaliteit*', 'hoge', 'hoog', 'hoogste', 'beste', 'maximale', 'resolutie*', 'afdruk*', 'drukwerk*', 'groot scherm*', 'grote scherm*'],
+        'pt' => ['qualidade*', 'alta', 'alto', 'melhor*', 'maxima', 'maximo', 'resolucao*', 'resolucoes', 'imprim*', 'impressao*', 'cartaz*', 'tela grande', 'ecra grande', 'telao'],
+        'pl' => ['jakosc*', 'wysok*', 'najlepsz*', 'maksymaln*', 'rozdzielczos*', 'druk*', 'wydruk*', 'plakat*', 'duz* ekran*'],
+        'ro' => ['calitat*', 'inalt*', 'ridicat*', 'cea mai buna', 'cel mai bun', 'maxim*', 'rezolut*', 'tipar*', 'imprimat*', 'afis*', 'ecran mare', 'ecran* mari'],
+        'tr' => ['kalite*', 'yuksek', 'en iyi', 'maksimum', 'cozunurluk*', 'baski*', 'basil*', 'afis*', 'buyuk ekran*'],
+    ];
 
     /** @var string The line of a result whose quality the cost fence lowered (`%1$s` the named quality, `%2$s` the goal's) */
     public const string QUALITY_LOWERED_BY_COST_GOAL_LINE = 'Quality lowered from %1$s to %2$s: this conversation is optimised for cost first and the owner named no quality.';
@@ -866,12 +881,44 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
 
     /**
      * The hook of the cost fence: whether the owner's text asks for a picture quality, so the quality the call names
-     * stands. Default: a cheap word check ({@see OWNER_PICTURE_QUALITY_TERMS_PATTERN}: quality, print, poster, big screen,
-     * resolution, 4k, …, English and German). A host overrides it for its languages or a stricter rule.
+     * stands. Default: a cheap word check over {@see OWNER_PICTURE_QUALITY_TERMS} (quality words, high-resolution,
+     * print, poster and big-screen terms, 4k / hd / hq, the high / best / maximum forms in EN, DE, FR, ES, IT, NL, PT,
+     * PL, RO, TR), case- and accent-insensitive. A host extends the constant or overrides this method for a stricter rule.
      */
     protected function doesOwnerTextAskForPictureQuality(string $ownerText): bool
     {
-        return preg_match(static::OWNER_PICTURE_QUALITY_TERMS_PATTERN, $ownerText) === 1;
+        $foldedOwnerText = static::foldTextForPictureQualityTerms($ownerText);
+        $termPatterns = [];
+        foreach (static::OWNER_PICTURE_QUALITY_TERMS as $termsOfLanguage) {
+            foreach ($termsOfLanguage as $term) {
+                $termPatterns[] = str_replace(['\\*', ' '], ['\\w*', '\\s+'], preg_quote(static::foldTextForPictureQualityTerms($term), '/'));
+            }
+        }
+        return $termPatterns !== [] && preg_match('/(?<![\\w])(?:' . implode('|', $termPatterns) . ')(?![\\w])/u', $foldedOwnerText) === 1;
+    }
+
+    /**
+     * A text as the quality terms are compared: lowercase, accents removed (é → e, ą → a, ș → s, ç → c), the letters
+     * without a decomposition mapped (ł → l, ı → i, ß → ss, ø → o, æ → ae, œ → oe, đ → d).
+     */
+    public static function foldTextForPictureQualityTerms(string $text): string
+    {
+        $foldedText = mb_strtolower($text, 'UTF-8');
+        $foldedText = strtr($foldedText, ['ł' => 'l', 'ı' => 'i', 'ß' => 'ss', 'ø' => 'o', 'æ' => 'ae', 'œ' => 'oe', 'đ' => 'd']);
+        if (class_exists(\Normalizer::class)) {
+            $decomposedText = \Normalizer::normalize($foldedText, \Normalizer::FORM_D);
+            if (is_string($decomposedText)) {
+                $foldedText = (string)preg_replace('/\\p{Mn}+/u', '', $decomposedText);
+            }
+        } else {
+            $foldedText = strtr($foldedText, [
+                'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'ą' => 'a', 'ă' => 'a', 'ç' => 'c', 'ć' => 'c', 'č' => 'c',
+                'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e', 'ę' => 'e', 'ğ' => 'g', 'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i',
+                'ñ' => 'n', 'ń' => 'n', 'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ś' => 's', 'ş' => 's', 'ș' => 's',
+                'ț' => 't', 'ţ' => 't', 'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u', 'ź' => 'z', 'ż' => 'z', 'ž' => 'z',
+            ]);
+        }
+        return $foldedText;
     }
 
     /**

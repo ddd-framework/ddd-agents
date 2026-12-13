@@ -51,9 +51,12 @@ quality above the goals' pick (`AI.optimisationGoals.pictureQuality`) to that pi
 (`AgentImageGenerationMCPPackage::findPictureQualityLoweredByCostGoal()`, ranks
 `AgentImageGenerationMCPPackage::PICTURE_QUALITY_RANKS`; a quality not ranked stays), unless the text of the row that
 opened the owner's turn (their message or form submit; a sub-agent's task) asks for a quality. That check is the hook
-`AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()` — by default a word check
-(`AgentImageGenerationMCPPackage::OWNER_PICTURE_QUALITY_TERMS_PATTERN`: quality, print, poster, big screen,
-resolution, 4k, …, English and German); a host overrides it for its languages. The result carries one line
+`AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()` — by default a word check over the protected
+constant `OWNER_PICTURE_QUALITY_TERMS` (terms by language: EN, DE, FR, ES, IT, NL, PT, PL, RO, TR; the quality words,
+high-resolution, print, poster and big-screen terms, 4k / hd / hq, the high / best / maximum forms), compared case- and
+accent-insensitive (`AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms()`: lowercase, accents removed,
+ł → l, ı → i, ß → ss). A term matches as a whole word; a trailing `*` takes any ending. A host adds its languages in a
+subclass (`[...parent::OWNER_PICTURE_QUALITY_TERMS, 'sv' => ['kvalitet*', …]]`) or overrides the method. The result carries one line
 (`AgentImageGenerationMCPPackage::QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set lowers once for every picture and prices
 the lowered quality against the budget.
 

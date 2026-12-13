@@ -11,7 +11,10 @@
   (`AgentImageGenerationMCPPackage::findPictureQualityLoweredByCostGoal()`), unless the row that opened the owner's
   turn (message or form submit) asks for a quality — the overridable hook
   `AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()`, by default a word check
-  (`OWNER_PICTURE_QUALITY_TERMS_PATTERN`: quality, print, poster, big screen, resolution, 4k, …, English and German).
+  over the protected constant `OWNER_PICTURE_QUALITY_TERMS` (by language: EN, DE, FR, ES, IT, NL, PT, PL, RO, TR —
+  the quality words such as qualité, calidad, qualità, kwaliteit, qualidade, jakość, calitate, kalite; high-resolution,
+  print, poster and big-screen terms; 4k / hd / hq; the high / best / maximum forms), case- and accent-insensitive
+  (`AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms()`); a host adds languages by extending the constant.
   The result says so in one line (`QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set prices and runs every picture at the
   lowered quality.
 - **fix: the outside calls of a turn driven inline are recorded.** `app:agent:chat`, evaluations and the HTTP sync
@@ -24,9 +27,9 @@
 
 ### Host / operator
 
-- A host whose owners write in other languages than English or German overrides
-  `AgentImageGenerationMCPPackage::doesOwnerTextAskForPictureQuality()`, else an owner's own quality request in that
-  language is lowered under COST.
+- A host whose owners write in a language the default terms do not cover (other than EN, DE, FR, ES, IT, NL, PT, PL,
+  RO, TR) extends `OWNER_PICTURE_QUALITY_TERMS` in a subclass of `AgentImageGenerationMCPPackage` (or overrides
+  `doesOwnerTextAskForPictureQuality()`), else an owner's own quality request in that language is lowered under COST.
 
 ## 2.19.0
 

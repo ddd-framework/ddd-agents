@@ -36,6 +36,42 @@ class AgentImageQualityCostFenceTest extends UnitTestCase
         self::assertNull($this->findLoweredQuality($package, 'high', 'for the big screen at the fair'));
     }
 
+    /** @return array<string, array{0: string}> */
+    public static function ownerQualityRequestsByLanguage(): array
+    {
+        return [
+            'en' => ['Use the best quality, it goes on a billboard'],
+            'de' => ['Bitte HÖCHSTE Auflösung, das wird gedruckt'],
+            'fr' => ['Je veux une qualité maximale pour une affiche'],
+            'es' => ['En alta resolución, por favor: es para imprimir'],
+            'it' => ['Mi serve la massima qualità per la stampa'],
+            'nl' => ['Graag in hoge kwaliteit voor een groot scherm'],
+            'pt' => ['Preciso de alta qualidade para impressão'],
+            'pl' => ['Proszę w wysokiej jakości, do druku'],
+            'ro' => ['Vreau calitate înaltă pentru un afiș'],
+            'tr' => ['Yüksek çözünürlük lütfen, baskı için'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('ownerQualityRequestsByLanguage')]
+    public function testAQualityRequestInTheOwnersLanguageKeepsTheNamedQuality(string $ownerText): void
+    {
+        self::assertNull($this->findLoweredQuality($this->buildPackage(['COST'], 'low'), 'high', $ownerText), $ownerText);
+    }
+
+    public function testAMessageWithoutAQualityWordIsLoweredInEveryLanguage(): void
+    {
+        $package = $this->buildPackage(['COST'], 'low');
+        foreach (['Fais-moi trois icônes de vélo', 'Haz tres iconos de bicicleta', 'Tre icone di bicicletta', 'Drie fietsiconen graag', 'Três ícones de bicicleta', 'Trzy ikony roweru', 'Trei pictograme de bicicletă', 'Üç bisiklet simgesi'] as $ownerText) {
+            self::assertSame('low', $this->findLoweredQuality($package, 'medium', $ownerText), $ownerText);
+        }
+    }
+
+    public function testTheFoldingIgnoresCaseAndAccents(): void
+    {
+        self::assertSame('qualite jakosc calitate kalite qualitat', AgentImageGenerationMCPPackage::foldTextForPictureQualityTerms('QUALITÉ jakość calitate KALİTE Qualität'));
+    }
+
     public function testNothingIsLoweredOutsideTheFence(): void
     {
         self::assertNull($this->findLoweredQuality($this->buildPackage(['SPEED', 'COST'], 'medium'), 'high', 'cards'), 'COST not first');
