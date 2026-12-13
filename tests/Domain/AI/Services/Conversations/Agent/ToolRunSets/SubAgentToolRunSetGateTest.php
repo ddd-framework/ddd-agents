@@ -64,4 +64,18 @@ class SubAgentToolRunSetGateTest extends TestCase
         self::assertTrue($modelTasksRequest->declaresTasks);
         self::assertFalse($toolRunSetGateSpawnService->allowsSubAgentToStartToolRunSet($this->buildSubAgent(), $modelTasksRequest, true), 'sub-agents with a model stay one level');
     }
+
+    public function testARootsPictureSetDoesNotParkTheTurnAndEverythingElseDoes(): void
+    {
+        $toolRunSetGateSpawnService = new ToolRunSetGateSpawnService();
+        $rootConversation = new AIConversation();
+        $rootConversation->id = 100;
+        self::assertFalse($rootConversation->isDelegation());
+
+        self::assertTrue($toolRunSetGateSpawnService->runsToolRunSetWithoutParking($rootConversation, $this->buildPictureSetRequest(), true), 'the root keeps its steps while the set runs');
+        self::assertFalse($toolRunSetGateSpawnService->runsToolRunSetWithoutParking($rootConversation, $this->buildPictureSetRequest(), false), 'the sync path runs the set inline');
+        self::assertFalse($toolRunSetGateSpawnService->runsToolRunSetWithoutParking($this->buildSubAgent(), $this->buildPictureSetRequest(), true), 'a sub-agent parks: its answer would end its run');
+        $modelTasksRequest = AgentDelegationRequestFromToolResult::fromStructuredContent(['delegationTasks' => [['task' => 'write a page'], ['task' => 'write another page']], 'delegationReportsRunEndsInOneLine' => true], 100);
+        self::assertFalse($toolRunSetGateSpawnService->runsToolRunSetWithoutParking($rootConversation, $modelTasksRequest, true), 'model-led sub-agents park as before');
+    }
 }

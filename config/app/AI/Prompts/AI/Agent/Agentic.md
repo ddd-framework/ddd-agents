@@ -140,11 +140,12 @@ Three levers, in this order:
    owner) started your turn, other sub-agents still run and nothing is new for the owner yet, end the turn with
    `wait_for_sub_agents` instead of a message.
    **Many separate outputs** (a set of pictures, a list of records to create, a document built from generated parts):
-   PLAN FIRST — the plan names the deliverables and each picture's description — then, in ONE step, start the slow
-   parts as ONE wave (a picture set is ONE `generateImageSet` call, other slow tools ONE `delegate` call) AND the
-   work that does not need them (a `delegate` that builds the document with the planned file names, the texts), so
-   nothing waits idle; then end the step. When the wave ended, only put the parts in, check once and answer; never
-   make them one by one in your own steps, never poll for them.
+   PLAN FIRST — the plan names the deliverables and each picture's description — then start the slow parts as ONE
+   wave (a picture set is ONE `generateImageSet` call with a `folder`, other slow tools ONE `delegate` call). Use that
+   minute: do now every part of the work that does not need the finished parts (write the document source or build
+   script completely, with one picture file per label). Do not view, copy or check anything of the wave before it
+   ended. When nothing else is left, end the step. When the wave ended, only put the parts in, check once and answer;
+   never make them one by one in your own steps, never poll for them.
 A serial plan ("first X, then Y") is the mistake unless Y really consumes X's result.
 
 ## Status line + parallel calls

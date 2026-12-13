@@ -30,6 +30,15 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
+use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Files\Images\AgentImageGenerationSettings;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
+use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
+use DDD\Domain\AI\Services\Drives\AgentContactSheetService;
+use DDD\Infrastructure\Untrusted\RasterImageDecoder;
 use Throwable;
 
 /**
@@ -73,6 +82,12 @@ class AgentToolRunSetsService extends Service
     /** @var int Seconds between two heartbeats of the held claims (below {@see AIConversationRunClaimsService::RUN_HUNG_AFTER_SECONDS}) */
     public const int HEARTBEAT_EVERY_SECONDS = 60;
 
+    /** @var int The pictures one contact sheet shows at most (a set has at most 36) */
+    public const int CONTACT_SHEET_MAX_PICTURES = 36;
+
+    /** @var string The tool the platform's contact-sheet row is written as: the model's own picture-viewing tool */
+    public const string CONTACT_SHEET_TOOL_NAME = 'viewImages';
+
     /**
      * @var array<string, true> The sets a run works on in this process, by {@see AgentToolRunSet::buildKey()}: state of
      *      the process (the run removes its key when it ends), never serialized or returned
@@ -84,6 +99,19 @@ class AgentToolRunSetsService extends Service
      *      run's; state of the process, never serialized or returned
      */
     protected array $retrySpentConversationIds = [];
+
+    /**
+     * @var array<string, array<int, string>> The contact-sheet tiles of the sets this process ran (JPEG base64 of each
+     *      item's first picture, scaled to a tile), by {@see AgentToolRunSet::buildKey()} then item conversation id:
+     *      process state, taken by {@see appendContactSheetOfEndedSets()}, never serialized or returned
+     */
+    protected array $contactSheetTilesBySetKey = [];
+
+    /** @var array<string, array<int, string>> the item labels beside {@see $contactSheetTilesBySetKey}, same keys */
+    protected array $contactSheetLabelsBySetKey = [];
+
+    /** @var array<int, array<string, AgentToolRunSet>> the ended sets whose sheet waits for the parent's next turn, by parent id then set key */
+    protected array $endedSetsWithContactSheetByParentId = [];
 
     /**
      * The set a tool run belongs to; null when it is no item of a set this service runs (not a tool run, no one-line
@@ -172,6 +200,7 @@ class AgentToolRunSetsService extends Service
                     continue;
                 }
                 unset($heldItems[$readyItem->getConversationId()]);
+                $this->keepContactSheetTileOfItem($agentToolRunSet, $readyItem);
                 $this->driveItemTurn($readyItem, $agentWorkerJobReceipt);
                 $drivenItemCount++;
             }
@@ -188,8 +217,150 @@ class AgentToolRunSetsService extends Service
             'seconds' => round(microtime(true) - $setRunStartedAt, 1),
         ]);
         if ($drivenItemCount > 0) {
+            $this->keepContactSheetForTheParentWhenTheSetEnded($agentToolRunSet);
             $this->resumeParentAfterTheSetEnded($agentToolRunSet);
         }
+    }
+
+    /**
+     * The tile of an item whose call delivered: its first picture scaled to a contact-sheet tile (the bytes are at hand
+     * here; no drive read later). Nothing when the setting is off, the call failed or the picture cannot be decoded.
+     */
+    protected function keepContactSheetTileOfItem(AgentToolRunSet $agentToolRunSet, AgentToolRunSetItem $agentToolRunSetItem): void
+    {
+        $aiImageCallInFlight = $agentToolRunSetItem->agentImageCallAhead?->aiImageCallInFlight;
+        if ($aiImageCallInFlight === null || !$aiImageCallInFlight->providerCall->isSettled() || $aiImageCallInFlight->providerCall->hasFailed()
+            || !AgentImageGenerationSettings::fromConfig()->showsContactSheetAtSetEnd) {
+            return;
+        }
+        try {
+            $deliveredPictures = $aiImageCallInFlight->providerCall->getResult()->images->getElements();
+            $firstPicture = $deliveredPictures !== [] ? reset($deliveredPictures) : null;
+            if ($firstPicture === null || $firstPicture->bytes === '') {
+                return;
+            }
+            $tile = RasterImageDecoder::readBlob($firstPicture->bytes);
+            $tile->thumbnailImage(AgentContactSheetService::TILE_MAX_EDGE_PIXELS, AgentContactSheetService::TILE_MAX_EDGE_PIXELS, true);
+            RasterImageDecoder::setOutputFormat($tile, 'jpeg');
+            $tile->setImageCompressionQuality(AgentContactSheetService::SHEET_JPEG_QUALITY);
+            $setKey = $agentToolRunSet->buildKey();
+            $this->contactSheetTilesBySetKey[$setKey][$agentToolRunSetItem->getConversationId()] = base64_encode($tile->getImageBlob());
+            $this->contactSheetLabelsBySetKey[$setKey][$agentToolRunSetItem->getConversationId()] = (string)($agentToolRunSetItem->toolArguments['fileName'] ?? '');
+            $tile->clear();
+        } catch (Throwable $tileFailure) {
+            $this->aiTrace('toolRunSet.contactSheetTileFailed', ['conversationId' => $agentToolRunSetItem->getConversationId(), 'error' => mb_substr($tileFailure->getMessage(), 0, 300)]);
+        }
+    }
+
+    /** Once no item of the set is unfinished, its tiles wait for the parent's next turn ({@see appendContactSheetOfEndedSets()}) */
+    protected function keepContactSheetForTheParentWhenTheSetEnded(AgentToolRunSet $agentToolRunSet): void
+    {
+        $setKey = $agentToolRunSet->buildKey();
+        if (($this->contactSheetTilesBySetKey[$setKey] ?? []) === []) {
+            return;
+        }
+        try {
+            if ($this->hasUnfinishedItemOfSet($agentToolRunSet)) {
+                return;
+            }
+        } catch (Throwable) {
+            return;
+        }
+        $this->endedSetsWithContactSheetByParentId[$agentToolRunSet->parentConversationId][$setKey] = $agentToolRunSet;
+    }
+
+    /**
+     * The head of the parent's turn after a set ended in this process: ONE platform `viewImages` row per ended set with
+     * the contact sheet of its pictures (tile k = the set's k-th picture that delivered, labels in the result text), so
+     * the model checks the set without a call of its own. Written under the parent's run; the tiles are taken (a sheet
+     * is shown once). Nothing for a set another process ran (its tiles are not here) or with the setting off. Returns
+     * how many sheets were written.
+     */
+    public function appendContactSheetOfEndedSets(AgentRun $agentRun, AIConversation $parentConversation): int
+    {
+        $parentConversationId = (int)($parentConversation->id ?? 0);
+        $endedSets = $this->endedSetsWithContactSheetByParentId[$parentConversationId] ?? [];
+        unset($this->endedSetsWithContactSheetByParentId[$parentConversationId]);
+        $writtenCount = 0;
+        foreach ($endedSets as $setKey => $agentToolRunSet) {
+            $tilesByConversationId = $this->contactSheetTilesBySetKey[$setKey] ?? [];
+            $labelsByConversationId = $this->contactSheetLabelsBySetKey[$setKey] ?? [];
+            unset($this->contactSheetTilesBySetKey[$setKey], $this->contactSheetLabelsBySetKey[$setKey]);
+            if ($tilesByConversationId === []) {
+                continue;
+            }
+            ksort($tilesByConversationId);
+            try {
+                $this->writeContactSheetRow($agentRun, $parentConversation, $agentToolRunSet, array_values($tilesByConversationId), $this->orderLabelsLikeTiles($labelsByConversationId, $tilesByConversationId));
+                $writtenCount++;
+            } catch (Throwable $sheetFailure) {
+                // a lost claim or a sheet that cannot be drawn: the turn runs without it (the model can view the set)
+                $this->aiTrace('toolRunSet.contactSheetFailed', ['parentConversationId' => $parentConversationId, 'error' => mb_substr($sheetFailure->getMessage(), 0, 300)]);
+            }
+        }
+        return $writtenCount;
+    }
+
+    /**
+     * The labels in the order of the tiles (by item conversation id)
+     *
+     * @param array<int, string> $labelsByConversationId
+     * @param array<int, string> $tilesByConversationId already ordered
+     * @return string[]
+     */
+    protected function orderLabelsLikeTiles(array $labelsByConversationId, array $tilesByConversationId): array
+    {
+        $orderedLabels = [];
+        foreach (array_keys($tilesByConversationId) as $itemConversationId) {
+            $orderedLabels[] = $labelsByConversationId[$itemConversationId] ?? '';
+        }
+        return $orderedLabels;
+    }
+
+    /**
+     * One platform `viewImages` row (COMPLETED) carrying the sheet: the picture is stored like a tool's picture
+     * ({@see AgentToolCallImageStoreService::storeInlineToolResultImages()}), so every later model call re-reads it
+     *
+     * @param string[] $tilesBase64 in item order
+     * @param string[] $labels in item order
+     */
+    protected function writeContactSheetRow(AgentRun $agentRun, AIConversation $parentConversation, AgentToolRunSet $agentToolRunSet, array $tilesBase64, array $labels): void
+    {
+        /** @var AgentContactSheetService $agentContactSheetService */
+        $agentContactSheetService = DDDService::instance()->getService(AgentContactSheetService::class);
+        $contactSheet = $agentContactSheetService->composeContactSheet(array_slice($tilesBase64, 0, static::CONTACT_SHEET_MAX_PICTURES));
+        $labelLines = [];
+        foreach (array_slice(array_values($labels), 0, static::CONTACT_SHEET_MAX_PICTURES) as $position => $label) {
+            $labelLines[] = ($position + 1) . ' ' . ($label !== '' ? $label : '—');
+        }
+        $toolResult = new ToolResult(sprintf(
+            'Contact sheet of the set (%d pictures, tile k = picture k: %s). The platform showed it at the set\'s end: check it here, never view the set again.',
+            count($labelLines),
+            implode(' · ', $labelLines)
+        ));
+        $toolResult->images = [$contactSheet];
+        /** @var AgentToolCallImageStoreService $agentToolCallImageStoreService */
+        $agentToolCallImageStoreService = DDDService::instance()->getService(AgentToolCallImageStoreService::class);
+        $agentToolCallImageStoreService->storeInlineToolResultImages($toolResult, $parentConversation);
+        $aIConversationMessagesService = $this->messagesService();
+        $sheetCallMessage = $aIConversationMessagesService->appendNewMessage(
+            $parentConversation,
+            AgentTransientMessageIds::startingAt($parentConversation->messages->getHighestMessageId()),
+            AIConversationMessage::MESSAGE_TOOL_CALL,
+            '',
+            authorType: AIConversationMessage::AUTHOR_ASSISTANT
+        );
+        $sheetToolCall = new ToolCall();
+        $sheetToolCall->toolCallId = 'call_sheet_' . RecordedRunClockAndIdSources::mintHexToken(8);
+        $sheetToolCall->name = static::CONTACT_SHEET_TOOL_NAME;
+        $sheetToolCall->arguments = ['set' => $agentToolRunSet->producingToolCallId];
+        $sheetToolCall->stampEffect(MCPToolEffectCatalog::getEffectForToolName(static::CONTACT_SHEET_TOOL_NAME));
+        $sheetToolCall->result = $toolResult->content;
+        $sheetToolCall->applyResultImages($toolResult);
+        $sheetToolCall->markCompleted();
+        $sheetCallMessage->toolCall = $sheetToolCall;
+        $aIConversationMessagesService->persistMessageUnderRun($agentRun, $sheetCallMessage);
+        $this->aiTrace('toolRunSet.contactSheetShown', ['parentConversationId' => $parentConversation->id ?? null, 'pictures' => count($labelLines)]);
     }
 
     /**
@@ -464,6 +635,9 @@ class AgentToolRunSetsService extends Service
             }
             $parentConversation = $this->conversationsService()->find($agentToolRunSet->parentConversationId, useEntityRegistrCache: false);
             if (!$parentConversation instanceof AIConversation || $this->runClaimsService()->hasLiveRunClaim($parentConversation)) {
+                // the parent's turn still runs (it went on while the set ran) or is gone: the set's end reaches it as a
+                // waiting signal; the contact sheet is shown only by a turn this process opens, so it is dropped
+                $this->dropContactSheetOfSet($agentToolRunSet);
                 return;
             }
             $this->aiTrace('toolRunSet.parentResumedInTheSameMessage', ['parentConversationId' => $agentToolRunSet->parentConversationId]);
@@ -472,6 +646,13 @@ class AgentToolRunSetsService extends Service
             // the dispatched resume of the set's end still wakes the parent
             $this->aiTrace('toolRunSet.parentResumeFailed', ['parentConversationId' => $agentToolRunSet->parentConversationId, 'error' => mb_substr($parentResumeFailure->getMessage(), 0, 300)]);
         }
+    }
+
+    /** The tiles of a set whose end no turn of this process opens: never shown later, never kept */
+    protected function dropContactSheetOfSet(AgentToolRunSet $agentToolRunSet): void
+    {
+        $setKey = $agentToolRunSet->buildKey();
+        unset($this->contactSheetTilesBySetKey[$setKey], $this->contactSheetLabelsBySetKey[$setKey], $this->endedSetsWithContactSheetByParentId[$agentToolRunSet->parentConversationId][$setKey]);
     }
 
     protected function agentService(): AIConversationAgentService

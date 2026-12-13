@@ -36,6 +36,9 @@ use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseRunCl
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseWakingWorkServiceDouble;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseBackgroundJobsServiceDouble;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
+use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentImageSetGenerateRequestDto;
+use DDD\Domain\AI\Entities\Files\Images\AgentImageSetItem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
@@ -91,7 +94,8 @@ EOT;
         $this->replaceService(AIConversationRunClaimsService::class, $this->runClaimsService);
         $this->replaceService(AIConversationsService::class, new LoopExitConversationsServiceDouble($this->eventLog));
         $this->replaceService(AIConversationRealtimeSignalService::class, new LoopExitRealtimeSignalServiceDouble($this->eventLog));
-        $this->replaceService(AIConversationDelegationSpawnService::class, new LoopExitDelegationSpawnServiceDouble($this->eventLog));
+        // the spawn of a tool result's tasks decides with the real rule whether the turn parks (no child is written)
+        $this->replaceService(AIConversationDelegationSpawnService::class, new LoopExitToolRunSetSpawnServiceDouble($this->eventLog));
         $this->replaceService(AIConversationOwnerReportDeliveryService::class, new RunReleaseOwnerReportDeliveryServiceDouble($this->eventLog));
         $this->wakingWorkService = new RunReleaseWakingWorkServiceDouble();
         $this->replaceService(AgentWakingWorkService::class, $this->wakingWorkService);
@@ -289,6 +293,62 @@ EOT;
         self::assertSame($expectedReply, $reply, 'the reply: text, completed, yielded');
         self::assertSame($expectedPersistedRows, $this->findPersistedRowsOtherThanToolCalls(), 'the persisted rows other than tool calls, with their bytes');
         self::assertSame($expectedEvents, $this->findEventsOtherThanToolCallPersists(), 'the persists, report stamps and claim events, in order');
+    }
+
+    /**
+     * A picture set (model-less tool runs that run on their own) started in a step does not park the root's turn: the
+     * step after it is a model call (no platform wait row), the wave's end is the model's own decision. A request of
+     * model-led sub-agents parks as before.
+     */
+    public function testTheStepAfterAPictureSetStartIsAModelCallNotAPlatformWaitRow(): void
+    {
+        $this->toolCallExecutionService->resultTextByToolName['generateImageSet'] = (string)json_encode([
+            'content' => [['type' => 'text', 'text' => '2 pictures started side by side.']],
+            'structuredContent' => self::buildPictureSetStructuredContent(),
+        ]);
+        $conversation = $this->arrangeScenario([
+            'modelResponses' => [['toolCalls' => [['generateImageSet', ['sharedDescription' => 'watercolour']]]], ['toolCalls' => [['probeWriteDocument', []]]], ['text' => 'The document is written; the pictures follow.']],
+            'maxStepsPerTurn' => 6,
+        ]);
+
+        $agentReply = $this->agentService->runLoop($conversation, null, true);
+
+        self::assertSame(3, $this->modelCallsService->modelCallCount, 'the model kept its steps while the set ran');
+        self::assertSame(['generateImageSet', 'probeWriteDocument'], $this->toolCallExecutionService->executedToolNames);
+        self::assertContains('tool run set started, the turn goes on', $this->eventLog->events);
+        self::assertNotContains('platform wait row', $this->eventLog->events);
+        self::assertSame('The document is written; the pictures follow.', $agentReply->text);
+    }
+
+    public function testASubAgentRequestWithAModelStillParksTheTurn(): void
+    {
+        $this->toolCallExecutionService->resultTextByToolName['startResearch'] = (string)json_encode([
+            'content' => [['type' => 'text', 'text' => 'Research started.']],
+            'structuredContent' => ['delegationTasks' => [['task' => 'research A'], ['task' => 'research B']]],
+        ]);
+        $conversation = $this->arrangeScenario([
+            'modelResponses' => [['toolCalls' => [['startResearch', []]]], ['text' => 'never']],
+            'maxStepsPerTurn' => 6,
+        ]);
+
+        $this->agentService->runLoop($conversation, null, true);
+
+        self::assertSame(1, $this->modelCallsService->modelCallCount, 'the turn parked after the step');
+        self::assertContains('platform wait row', $this->eventLog->events);
+    }
+
+    /** @return array<string, mixed> the structured content of a started picture set of two pictures */
+    protected static function buildPictureSetStructuredContent(): array
+    {
+        $agentImageSetGenerateRequestDto = new AgentImageSetGenerateRequestDto();
+        $agentImageSetGenerateRequestDto->sharedDescription = 'Flat watercolour, soft pastel background';
+        foreach (['lion', 'zebra'] as $label) {
+            $agentImageSetItem = new AgentImageSetItem();
+            $agentImageSetItem->label = $label;
+            $agentImageSetItem->prompt = 'a ' . $label;
+            $agentImageSetGenerateRequestDto->items[] = $agentImageSetItem;
+        }
+        return AgentImageGenerationMCPPackage::buildImageSetStructuredContent(AgentImageGenerationMCPPackage::buildToolRunTasksOfImageSet($agentImageSetGenerateRequestDto), false);
     }
 
     /**

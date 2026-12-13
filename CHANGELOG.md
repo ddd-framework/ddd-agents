@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- feat(images): **the model keeps its steps while a picture set runs.** A root's step that starts a set of model-less
+  tool runs no longer parks the turn behind a platform `wait_for_sub_agents` row
+  (`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`, `isSetOfToolRunsThatRunInOneMessage()`,
+  `AgentRun::$startedToolRunSetInThisTurn`): the next step is a model call, the model writes the work that does not
+  need the pictures and ends the wave with `wait_for_sub_agents` (now offered after such a step and accepted on the
+  owner's turn while the set runs: `WaitForSubAgentsTool::answerCallWhileToolRunSetsRun()`,
+  `DelegationSubAgentRecords::getUnfinishedItemsOfSetsThatWake()`) or with its answer. The set's end reaches a running
+  turn as a waiting signal (once); an ended turn is woken once. Two sets started together wake once, when both ended
+  (`DelegationSubAgentRecord::holdsItsWakeForUnfinishedWork()`, `isItemOfSetThatWakesOnce()`). Model-led sub-agents and
+  a sub-agent's own set park as before.
+- feat(images): **`generateImageSet` and `generateImages` take a `folder`** of the own drive: each picture lands there as
+  exactly `<label>.png` (a label used twice in a set gets ` (2)`), the start result names every path, so no copy is
+  needed afterwards (`AgentImageGenerationService::runImageCallIntoFolder()`, `normalizeFolderOfPictures()`,
+  `buildExactFileBaseName()`; `AgentImageGenerationMCPPackage::buildFreeFileNameOfSet()`, `buildPicturePathsOfSet()`).
+  `runImageCall()` keeps its signature and naming.
+- feat(images): **the set's end shows a contact sheet.** The turn a set's end opens in the set run's process starts
+  with ONE platform `viewImages` row carrying the sheet of the set's pictures (tiles cut from the bytes at hand,
+  `AgentContactSheetService`, at most 36; `AgentToolRunSetsService::appendContactSheetOfEndedSets()`); setting
+  `AI.agentImageGeneration.showsContactSheetAtSetEnd` (true).
+- fix(images): **the set's start result, `Agent.ImageGeneration` and the agent prompt no longer say "end this step"
+  first**: "Use that minute: do now every part of the work that does not need the finished pictures … Do not view,
+  copy or check anything of the set before it ended. When nothing else is left, end the step."
+  (`AgentImageGenerationMCPPackage::buildImageSetStartText()`, `IMAGE_SET_WAVE_DIRECTION`).
+- feat(console): **`app:agent:chat --reasoning-effort low|medium|high`**: a fixed effort for every model call of the
+  run, as the eval arm `--reasoning-effort`, stored as the run-settings row `fixedReasoningEffort` (`inherit` clears it;
+  `AgentChatCommand::readFixedReasoningEffortOption()`).
 - refactor(search): **`SemanticSearchService::rerankTextIndices()` delegates to ddd-ai's
   `AIPassageRerankService::rerankPassageIndices()`** (op `ArgusPassageRerank`): same model, effort, provider routing,
   budget exemption, 40 candidates of 400 characters, verdict cache of 600 s and failure fallback; the signature and the

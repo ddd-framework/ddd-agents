@@ -45,4 +45,11 @@ class AgentImagesGenerateRequestDto extends RequestDto
     /** @var string|null A few words for the file name (default: the start of the prompt) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $fileName = null;
+
+    /**
+     * @var string|null A folder of your own drive (`work/report/img`): the pictures land there named exactly
+     *     `<fileName>.<ext>` (no date). Default: the images folder, `<date> <words>.<ext>`
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $folder = null;
 }

@@ -383,6 +383,10 @@ the sub-agent run ends and the four `BACKGROUND_JOB_ENDED*` sources. The predica
   `AIConversationMessage::isTurnEndWithoutTextCall()` makes the walks over owed work read it as the turn's end.
 - When a tool started sub-agents that resume the parent, the platform writes a completed `wait_for_sub_agents` row
   itself (`appendPlatformWaitForSubAgentsRow()`), and each later run end opens a notification turn of its own.
+  Not for a root's set of model-less tool runs (a picture set,
+  `AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`): the turn goes on, the model ends the wave
+  with `wait_for_sub_agents` (offered from that step, `AgentRun::$startedToolRunSetInThisTurn`; accepted on the
+  owner's turn while such a set runs) or with its answer; the set's end reaches the running turn as a waiting signal.
 
 ## Pictures of a wave of tool runs: one gallery
 

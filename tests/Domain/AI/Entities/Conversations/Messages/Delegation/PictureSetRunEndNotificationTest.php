@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Domain\AI\Entities\Conversations\Messages\Delegation;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationRequestFromToolResult;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentSubAgentRequest;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationRunEndNotification;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
@@ -50,6 +51,41 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
 
         $storedRecord = DelegationSubAgentRecord::fromStoredArray($firstPicture->mapToRepository());
         self::assertTrue($storedRecord->resumesParentOnlyWhenRequestEnded, 'the flag survives the record column');
+    }
+
+    public function testTwoSetsStartedInOneResponseWakeTheModelOnceWhenBothEnded(): void
+    {
+        $now = new DateTime('2026-12-12 10:01:00');
+        $structuredContent = AgentImageGenerationMCPPackage::buildImageSetStructuredContent(self::buildTwoPictureTasks(), false);
+        $records = self::buildSetRecords($structuredContent);
+        $records = self::buildSetRecords($structuredContent, 'call_set02', 3, $records);
+        self::assertCount(4, $records->getUnfinishedItemsOfSetsThatWake()->getElements());
+
+        foreach ([1, 2] as $numberOfFirstSet) {
+            $records = self::replaceRecord($records, $records->getByNumber($numberOfFirstSet)->withRunEnded(DelegationSubAgentRun::STATUS_COMPLETED, 'Generated 1 image.', null, null, 0.04, $now));
+        }
+        $lastEndOfFirstSet = DelegationRunEndNotification::buildFor($records->getByNumber(2), 1, $records->getUnfinished(), $records, new AgentBackgroundJobs(), $now);
+        self::assertFalse($lastEndOfFirstSet->resumesParent, 'the other set still runs: its end holds the wake');
+
+        $records = self::replaceRecord($records, $records->getByNumber(3)->withRunEnded(DelegationSubAgentRun::STATUS_COMPLETED, 'Generated 1 image.', null, null, 0.04, $now));
+        self::assertFalse(DelegationRunEndNotification::buildFor($records->getByNumber(3), 1, $records->getUnfinished(), $records, new AgentBackgroundJobs(), $now)->resumesParent);
+        $records = self::replaceRecord($records, $records->getByNumber(4)->withRunEnded(DelegationSubAgentRun::STATUS_COMPLETED, 'Generated 1 image.', null, null, 0.04, $now));
+        self::assertTrue(DelegationRunEndNotification::buildFor($records->getByNumber(4), 1, $records->getUnfinished(), $records, new AgentBackgroundJobs(), $now)->resumesParent, 'the last end of both sets wakes once');
+    }
+
+    public function testWaitForSubAgentsEndsAnOwnersTurnWhileASetRuns(): void
+    {
+        $records = self::buildSetRecords(AgentImageGenerationMCPPackage::buildImageSetStructuredContent(self::buildTwoPictureTasks(), false));
+        $waitAnswer = WaitForSubAgentsTool::answerCallWhileToolRunSetsRun($records->getUnfinishedItemsOfSetsThatWake());
+        $waitToolCall = new ToolCall();
+        $waitToolCall->name = WaitForSubAgentsTool::NAME;
+        $waitToolCall->result = $waitAnswer->text;
+        $waitToolCall->markCompleted();
+        self::assertStringStartsWith('Waiting for the set: 2 items are still running', $waitAnswer->text);
+        self::assertNotNull(WaitForSubAgentsTool::afterStep($waitToolCall), 'the completed call ends the turn without a text');
+
+        $refusal = WaitForSubAgentsTool::answerCallWhileToolRunSetsRun($records->getUnfinishedItemsOfSetsThatWake(), 'The owner wrote: "stop".');
+        self::assertStringStartsWith(WaitForSubAgentsTool::REFUSAL_TEXT_OWNER_WROTE_DURING_TURN, $refusal->text, 'the owner is never waited past');
     }
 
     public function testTheSettingRestoresOneWakePerPicture(): void
@@ -134,16 +170,16 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
     }
 
     /** @param array<string, mixed> $structuredContent */
-    protected static function buildSetRecords(array $structuredContent): DelegationSubAgentRecords
+    protected static function buildSetRecords(array $structuredContent, string $producingToolCallId = 'call_set01', int $firstNumber = 1, ?DelegationSubAgentRecords $setRecords = null): DelegationSubAgentRecords
     {
         $producingToolCall = new ToolCall();
-        $producingToolCall->toolCallId = 'call_set01';
+        $producingToolCall->toolCallId = $producingToolCallId;
         $producingToolCall->name = 'generateImageSet';
         $agentDelegationRequestFromToolResult = AgentDelegationRequestFromToolResult::fromStructuredContent($structuredContent, 1);
-        $setRecords = new DelegationSubAgentRecords();
+        $setRecords ??= new DelegationSubAgentRecords();
         foreach ($agentDelegationRequestFromToolResult->buildSubAgentRequests($producingToolCall)->getElements() as $position => $agentSubAgentRequest) {
             /** @var AgentSubAgentRequest $agentSubAgentRequest */
-            $queuedRecord = DelegationSubAgentRecord::queued($position + 1, $agentSubAgentRequest, 900 + $position, new DateTime('2026-12-12 10:00:00'));
+            $queuedRecord = DelegationSubAgentRecord::queued($firstNumber + $position, $agentSubAgentRequest, 900 + $firstNumber + $position, new DateTime('2026-12-12 10:00:00'));
             $setRecords->add($queuedRecord);
         }
         return $setRecords;

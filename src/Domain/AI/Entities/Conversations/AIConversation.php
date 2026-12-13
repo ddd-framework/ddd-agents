@@ -1457,6 +1457,9 @@ class AIConversation extends Entity
         $agentOfferedToolsInputs->offersWaitForSubAgents = $allowThreads && !$this->isDelegation()
             && ($agentRun?->hasUnfinishedWorkThatWakes ?? false)
             && $this->messages->buildCurrentTurn()->isOpenedByBackgroundWorkEndsOnly();
+        // a turn that started a set of model-less tool runs (a picture set) went on: it may end the wave with the call
+        $agentOfferedToolsInputs->offersWaitForSubAgents = $agentOfferedToolsInputs->offersWaitForSubAgents
+            || ($allowThreads && !$this->isDelegation() && ($agentRun?->startedToolRunSetInThisTurn ?? false) && $agentRun->hasUnfinishedWorkThatWakes);
         // a host that offers the follow-ups from the start keeps the end of a turn without a text top-level too
         $agentOfferedToolsInputs->offersWaitForSubAgents = $agentOfferedToolsInputs->offersWaitForSubAgents
             || ($agentOfferedToolsInputs->hasDelegateCall && !$this->isDelegation() && $this->offersMetaToolFollowUpsFromTheStart(AgentMetaToolFollowUps::GROUP_DELEGATION))

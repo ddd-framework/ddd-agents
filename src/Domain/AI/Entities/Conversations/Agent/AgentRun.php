@@ -102,6 +102,13 @@ class AgentRun
     public bool $hasUnfinishedWorkThatWakes = false;
 
     /**
+     * A step of this run started a set of model-less tool runs that runs on its own (a picture set): the turn did not
+     * park for it, the model keeps its steps while the set runs and may end the wave with `wait_for_sub_agents`
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()})
+     */
+    public bool $startedToolRunSetInThisTurn = false;
+
+    /**
      * How this run's model calls talk to the model: resolved and validated once at the loop start;
      * null before the loop resolved it (a collaborator's call resolves its own).
      */

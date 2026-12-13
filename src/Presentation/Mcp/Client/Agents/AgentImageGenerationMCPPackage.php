@@ -173,11 +173,12 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
             $requestDto->outputFormat,
             $requestDto->model
         );
-        $agentGeneratedImageFiles = $agentImageGenerationService->runImageCall(
+        $agentGeneratedImageFiles = $agentImageGenerationService->runImageCallIntoFolder(
             $aiImageGenerationRequest,
             $this->findNonEmptyArguments($requestDto->references),
             null,
             $requestDto->fileName,
+            $requestDto->folder,
             $callProvenance
         );
         return $this->buildResponse($agentGeneratedImageFiles, $aIConversationMessagesService, $callProvenance);
@@ -188,11 +189,13 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
      * menu) in ONE call: the shared description (style, colours, light, background) ONCE, then one short item per
      * picture (`label` and only what THAT picture shows). The pictures are made side by side (a few at a time), a
      * failed one is tried once more, and the owner sees all of them in ONE gallery once the last one ended; you are woken
-     * ONCE, when the whole set ended. In the SAME step start the work that does not need
-     * the pictures (the document builder, the texts); never poll, never wake_me, never wait idle. A sub-agent may call it
-     * too. Costs one image per item.
+     * ONCE, when the whole set ended, with a contact sheet. With `folder` (a folder of your own drive) each picture lands
+     * there as exactly `<label>.png` and the result names every path. Your turn goes on while the set is painted: do the
+     * work that does not need the pictures (write the document source or build script completely), view nothing of the
+     * set before it ended, then end the step with wait_for_sub_agents. A sub-agent may call it too. Costs one image per
+     * item.
      *
-     * @example {"sharedDescription": "Children's flashcard, flat watercolour, soft pastel background, the animal centred, no text", "items": [{"label": "lion", "prompt": "a lion cub sitting"}, {"label": "zebra", "prompt": "a zebra foal grazing"}], "size": "portrait"}
+     * @example {"sharedDescription": "Children's flashcard, flat watercolour, soft pastel background, the animal centred, no text", "items": [{"label": "lion", "prompt": "a lion cub sitting"}, {"label": "zebra", "prompt": "a zebra foal grazing"}], "size": "portrait", "folder": "work/flashcards/img"}
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, resultIsReusedWithinTurn: false)]
@@ -223,14 +226,33 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
         }
         $wakesModelPerPicture = AgentImageGenerationSettings::fromConfig()->wakesModelPerPictureOfSet;
         $mcpToolResponse = MCPToolResponse::success(
-            sprintf(
-                '%d pictures started side by side; the owner sees them in one gallery once the last one ended. Work that does not need them (the document, the texts) starts now if it has not, then end this step: %s',
-                $pictureCount,
-                $wakesModelPerPicture ? 'each end arrives as a notification.' : 'you are woken once, when the whole set ended.'
-            ),
+            static::buildImageSetStartText($pictureCount, $wakesModelPerPicture, static::buildPicturePathsOfSet($delegationTasks)),
             static::buildImageSetStructuredContent($delegationTasks, $wakesModelPerPicture)
         );
         return $mcpToolResponse;
+    }
+
+    /** @var string What the model does while a set is painted (the set's start result, the skill and the agent prompt say the same) */
+    public const string IMAGE_SET_WAVE_DIRECTION = 'Use that minute: do now every part of the work that does not need the finished pictures (write the document source or build script completely, with one picture file per label). Do not view, copy or check anything of the set before it ended. When nothing else is left, end the step with wait_for_sub_agents (or your answer).';
+
+    /**
+     * The start result of a picture set: how many run, what the model does meanwhile ({@see IMAGE_SET_WAVE_DIRECTION}),
+     * how the end arrives and, with a named folder, every picture's path
+     *
+     * @param string[] $picturePaths
+     */
+    public static function buildImageSetStartText(int $pictureCount, bool $wakesModelPerPicture, array $picturePaths): string
+    {
+        $startText = sprintf(
+            '%d pictures started side by side (about a minute); the owner sees them in one gallery once the last one ended. %s %s',
+            $pictureCount,
+            static::IMAGE_SET_WAVE_DIRECTION,
+            $wakesModelPerPicture ? 'Each end arrives as a notification.' : 'The set\'s end arrives once, with its summary.'
+        );
+        if ($picturePaths !== []) {
+            $startText .= "\nThe pictures land at (your own drive; no copy needed): " . implode(', ', $picturePaths);
+        }
+        return $startText;
     }
 
     /**
@@ -319,6 +341,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
                 count($items)
             ));
         }
+        $folder = AgentImageGenerationService::normalizeFolderOfPictures($requestDto->folder);
+        /** @var string[] $takenFileNames the exact names of the set's pictures so far */
+        $takenFileNames = [];
         $delegationTasks = [];
         foreach ($items as $itemPosition => $item) {
             $itemLabel = $item instanceof AgentImageSetItem ? $item->label : (is_array($item) ? ($item['label'] ?? null) : null);
@@ -332,17 +357,59 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
                 ));
             }
             $itemLabel = is_string($itemLabel) && trim($itemLabel) !== '' ? mb_substr(trim($itemLabel), 0, AgentImageSetItem::LABEL_MAX_LENGTH) : 'picture ' . ($itemPosition + 1);
+            $fileNameOfItem = $itemLabel;
+            if ($folder !== null) {
+                $fileNameOfItem = static::buildFreeFileNameOfSet($itemLabel, $takenFileNames);
+                $takenFileNames[] = $fileNameOfItem;
+            }
             $toolArguments = array_filter([
                 'prompt' => $sharedDescription . "\n\n" . $itemPrompt,
                 'size' => $requestDto->size,
                 'quality' => $requestDto->quality,
                 'transparentBackground' => $requestDto->transparentBackground,
                 'model' => $requestDto->model,
-                'fileName' => $itemLabel,
+                'fileName' => $fileNameOfItem,
+                'folder' => $folder,
             ], static fn(mixed $argumentValue): bool => $argumentValue !== null);
             $delegationTasks[] = ['toolName' => 'generateImages', 'toolArguments' => $toolArguments, 'label' => $itemLabel];
         }
         return $delegationTasks;
+    }
+
+    /**
+     * The exact file name (without extension) of a set's picture in a named folder: the label as a name
+     * ({@see AgentImageGenerationService::buildExactFileBaseName()}), ` (2)`, ` (3)` … when one of `$takenFileNames`
+     * (the names given before in the set) has it already, case ignored
+     *
+     * @param string[] $takenFileNames
+     */
+    public static function buildFreeFileNameOfSet(string $itemLabel, array $takenFileNames): string
+    {
+        $takenLowerCased = array_flip(array_map('mb_strtolower', $takenFileNames));
+        $baseName = AgentImageGenerationService::buildExactFileBaseName($itemLabel);
+        $freeName = $baseName;
+        for ($copyNumber = 2; isset($takenLowerCased[mb_strtolower($freeName)]); $copyNumber++) {
+            $freeName = $baseName . ' (' . $copyNumber . ')';
+        }
+        return $freeName;
+    }
+
+    /**
+     * The paths a set's pictures land at when it names a folder (`<folder>/<name>.png`, item order); empty without one
+     *
+     * @param array<int, array<string, mixed>> $delegationTasks
+     * @return string[]
+     */
+    public static function buildPicturePathsOfSet(array $delegationTasks): array
+    {
+        $picturePaths = [];
+        foreach ($delegationTasks as $delegationTask) {
+            $folder = $delegationTask['toolArguments']['folder'] ?? null;
+            if (is_string($folder) && $folder !== '') {
+                $picturePaths[] = $folder . '/' . (string)($delegationTask['toolArguments']['fileName'] ?? '') . '.png';
+            }
+        }
+        return $picturePaths;
     }
 
     /**

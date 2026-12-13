@@ -50,14 +50,14 @@ class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
      *
      * @param array<int, string> $childRunStateByNumber run state per item number; IDLE when not named
      */
-    protected function insertPictureSet(int $itemCount, array $childRunStateByNumber = [], string $producingCallId = self::PRODUCING_CALL_ID, int $firstNumber = 1): void
+    protected function insertPictureSet(int $itemCount, array $childRunStateByNumber = [], string $producingCallId = self::PRODUCING_CALL_ID, int $firstNumber = 1, ?string $folder = null): void
     {
         for ($number = $firstNumber; $number < $firstNumber + $itemCount; $number++) {
             $childRunState = $childRunStateByNumber[$number] ?? AIConversationRunState::IDLE;
             $this->insertDelegateRow(700 + $number, $number, AIConversationMessage::STATUS_RUNNING, ['subAgent' => [
                 'number' => $number,
                 'label' => 'picture ' . $number,
-                'task' => ['kind' => AgentDelegationToolRunTask::KIND_TOOL_RUN, 'toolName' => 'generateImages', 'toolArguments' => ['prompt' => "Flat watercolour.\n\npicture {$number}", 'fileName' => 'picture ' . $number]],
+                'task' => ['kind' => AgentDelegationToolRunTask::KIND_TOOL_RUN, 'toolName' => 'generateImages', 'toolArguments' => ['prompt' => "Flat watercolour.\n\npicture {$number}", 'fileName' => 'picture ' . $number] + ($folder !== null ? ['folder' => $folder] : [])],
                 'childConversationId' => 800 + $number,
                 'requestedBy' => 'TOOL_RESULT',
                 'requestedByToolCallId' => $producingCallId,
@@ -121,6 +121,18 @@ class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
         self::assertFalse($this->toolRunSetsService->isToolRunSetRunInThisProcess($agentToolRunSet));
     }
 
+    public function testTheSetsPicturesLandInItsFolderUnderTheirExactNames(): void
+    {
+        $this->insertParentConversation();
+        $this->insertPictureSet(3, folder: 'work/flashcards/img');
+
+        $this->toolRunSetsService->runToolRunSet($this->findSetOfItem(1));
+
+        $storedPaths = $this->toolRunSetsService->setRunAgentImageGenerationService->countingAgentFileSinksService->storedPaths;
+        sort($storedPaths);
+        self::assertSame(['work/flashcards/img/picture 1.png', 'work/flashcards/img/picture 2.png', 'work/flashcards/img/picture 3.png'], $storedPaths, 'no date, no copy: the paths the start result named');
+    }
+
     public function testTwelveLandingPicturesAreEachStoredThroughTheSinkNeverMoreAtOnceThanItsLimit(): void
     {
         $sinkWriteLimit = 4; // the drive's limit of concurrent sink writes across processes
@@ -136,6 +148,28 @@ class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
         self::assertSame(12, $countingAgentFileSinksService->storedFileCount, 'every picture is stored through the sink\'s storeFile()');
         self::assertLessThanOrEqual($sinkWriteLimit, $countingAgentFileSinksService->maxWritesInFlight);
         self::assertSame(1, $countingAgentFileSinksService->maxWritesInFlight, 'the set run stores one picture after the other');
+    }
+
+    public function testTheParentsTurnAfterTheSetStartsWithOneContactSheetOfItsPictures(): void
+    {
+        $this->insertParentConversation();
+        $this->insertPictureSet(3);
+        $this->toolRunSetsService->runToolRunSet($this->findSetOfItem(1));
+
+        $parentConversation = AIConversation::getService()->find(self::PARENT_CONVERSATION_ID, useEntityRegistrCache: false);
+        $parentConversation->messages = \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages::newInstance();
+        self::assertSame(1, $this->toolRunSetsService->appendContactSheetOfEndedSets(\DDD\Domain\AI\Entities\Conversations\Agent\AgentRun::forTurnEntry(), $parentConversation));
+        self::assertSame(0, $this->toolRunSetsService->appendContactSheetOfEndedSets(\DDD\Domain\AI\Entities\Conversations\Agent\AgentRun::forTurnEntry(), $parentConversation), 'a sheet is shown once');
+
+        $sheetRows = $this->getDatabaseConnection()->fetchAllAssociative(
+            'SELECT * FROM `' . \DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel::getTableName() . '` WHERE `aiConversationId` = ? AND `messageType` = ?',
+            [self::PARENT_CONVERSATION_ID, AIConversationMessage::MESSAGE_TOOL_CALL]
+        );
+        $sheetToolCalls = array_values(array_filter(array_map(static fn(array $row): array => json_decode((string)$row['toolCall'], true), $sheetRows), static fn(array $toolCall): bool => ($toolCall['name'] ?? '') === 'viewImages'));
+        self::assertCount(1, $sheetToolCalls);
+        self::assertStringContainsString('Contact sheet of the set (3 pictures, tile k = picture k: 1 picture 1 · 2 picture 2 · 3 picture 3)', (string)$sheetToolCalls[0]['result']);
+        self::assertCount(1, $sheetToolCalls[0]['imageReferences'], 'one sheet picture, re-read at every later model call');
+        self::assertSame('image/jpeg', $sheetToolCalls[0]['imageReferences'][0]['mimeType'] ?? null);
     }
 
     public function testAnItemAdmittedWhileTheSetRunsIsTakenInTheSameRunAndAQueuedOneIsNot(): void

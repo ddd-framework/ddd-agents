@@ -50,11 +50,12 @@ class SetRunAgentImageGenerationService extends AgentImageGenerationService
         return $agentFileSinkContext;
     }
 
-    /** What a tool run's turn does with its `generateImages` arguments: the call (started ahead) and its files through the sink */
+    /** What a tool run's turn does with its `generateImages` arguments (as the tool passes them): the call (started ahead) and its files through the sink */
     public function runToolRunTurnCall(int $conversationId, array $toolArguments): AgentGeneratedImageFiles
     {
         $aiImageGenerationRequest = $this->buildRequestOfGenerateImagesArguments($toolArguments);
         $fileNameHint = isset($toolArguments['fileName']) && is_string($toolArguments['fileName']) ? $toolArguments['fileName'] : null;
-        return $this->runImageCall($aiImageGenerationRequest, [], null, $fileNameHint, new AgentToolCallProvenance(null, null, $conversationId));
+        $folder = isset($toolArguments['folder']) && is_string($toolArguments['folder']) ? $toolArguments['folder'] : null;
+        return $this->runImageCallIntoFolder($aiImageGenerationRequest, [], null, $fileNameHint, $folder, new AgentToolCallProvenance(null, null, $conversationId));
     }
 }

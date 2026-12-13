@@ -56,6 +56,21 @@ class DelegationSubAgentRecords extends ObjectSet
         return $unfinishedRecords;
     }
 
+    /**
+     * The unfinished items of sets that wake their requester once all ended (a picture set: one line per end, one wake
+     * at the end) — the work a `wait_for_sub_agents` of a turn that started such a set waits for
+     */
+    public function getUnfinishedItemsOfSetsThatWake(): static
+    {
+        $unfinishedItems = new static();
+        foreach ($this->getElements() as $delegationSubAgentRecord) {
+            if ($delegationSubAgentRecord->isItemOfSetThatWakesOnce() && $delegationSubAgentRecord->hasUnfinishedRun()) {
+                $unfinishedItems->add($delegationSubAgentRecord);
+            }
+        }
+        return $unfinishedItems;
+    }
+
     /** The first record that makes a new tool run of `$toolRunTask` redundant ({@see DelegationSubAgentRecord::makesToolRunRedundant()}); null = none. */
     public function findRecordMakingToolRunRedundant(AgentDelegationToolRunTask $toolRunTask): ?DelegationSubAgentRecord
     {

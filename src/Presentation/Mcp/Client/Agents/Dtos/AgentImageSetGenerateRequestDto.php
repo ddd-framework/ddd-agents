@@ -34,4 +34,12 @@ class AgentImageSetGenerateRequestDto extends RequestDto
     /** @var string|null A model of listImageModels; leave it out for the default */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $model = null;
+
+    /**
+     * @var string|null A folder of your own drive for the set (`work/report/img`): every picture lands there named exactly
+     *     `<label>.png` (a label used twice gets ` (2)`); the result names every path at once. Use a new folder: a name
+     *     already taken there gets ` (2)`. Default: the images folder, `<date> <label>.png`
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $folder = null;
 }

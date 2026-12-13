@@ -69,10 +69,10 @@ class DelegationRunEndNotification extends ValueObject
         // a run the platform cancelled because newer work replaced it (a superseded edit) never resumes the
         // parent for the replaced work — its end rides the parent's next genuine turn. A request that resumes only when
         // all its runs ended (a picture set) does not resume for an end while another of its runs is unfinished: the
-        // last end resumes and the turn it opens reads every end at once
+        // last end resumes and the turn it opens reads every end at once; two picture sets wake once, when both ended
         $delegationRunEndNotification->resumesParent = !$delegationSubAgentRecord->notifiesParentWithoutResuming
             && $endedRun?->failureReason !== DelegationSubAgentRun::FAILURE_REASON_SUPERSEDED
-            && !($delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded && $delegationSubAgentRecord->hasUnfinishedSiblingOfRequest($requesterSiblingRecords));
+            && !($delegationSubAgentRecord->resumesParentOnlyWhenRequestEnded && $delegationSubAgentRecord->holdsItsWakeForUnfinishedWork($requesterSiblingRecords));
         if ($delegationSubAgentRecord->reportsRunEndInOneLine) {
             // an item of a set: one line, and on the set's last end its summary — no verdict, no "Still running" list
             $notificationLines = [self::buildSetItemLine($delegationSubAgentRecord, $endedRun, $now)];

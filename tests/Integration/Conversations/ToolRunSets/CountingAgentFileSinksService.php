@@ -24,6 +24,9 @@ class CountingAgentFileSinksService extends AgentFileSinksService
 
     public int $maxWritesInFlight = 0;
 
+    /** @var string[] the wished paths of the stored files (`<folder>/<name>`), in order */
+    public array $storedPaths = [];
+
     public function storeFile(AgentFileToStore $agentFileToStore, AgentFileSinkContext $agentFileSinkContext): AgentStoredFile
     {
         $this->writesInFlight++;
@@ -31,6 +34,7 @@ class CountingAgentFileSinksService extends AgentFileSinksService
         try {
             usleep((int)($this->writeSeconds * 1_000_000));
             $this->storedFileCount++;
+            $this->storedPaths[] = $agentFileToStore->folderPath . '/' . $agentFileToStore->fileName;
             $agentStoredFile = new AgentStoredFile();
             $agentStoredFile->state = AgentStoredFile::STATE_STORED;
             $agentStoredFile->reference = 'drive/' . (900 + $this->storedFileCount);

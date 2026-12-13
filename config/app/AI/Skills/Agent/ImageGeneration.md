@@ -45,13 +45,16 @@ picture of a connected drive (`external/<id>`) goes into the own drive first (`c
   gallery once all ended. A longer list of pictures that share a look (a set of flashcards, one picture per slide) is
   ONE `generateImageSet` call: the shared look ONCE in `sharedDescription`, then one short item per picture
   (`{"label": "lion", "prompt": "a lion cub sitting"}`, 2–36 items); they run side by side, a failed one is tried once
-  more, and once the last one ended the owner sees all of them in ONE gallery and you are woken once. Plan the
-  document and every picture's description in ONE first step; in the step of the `generateImageSet` call also start
-  the work that does not need the pictures (a `delegate` that builds the document, the texts): the file names are
-  known before the pictures exist (`<date> <label>.png`, today's date, in the images folder the tool's result names),
-  so the document refers to them while the set is painted. Then end the step: never poll with `check_delegations`,
-  never set a `wake_me`, never wait idle. After the set's end only put the pictures in, look once and answer. A
-  sub-agent may call `generateImageSet` too. Write the shared look (style, colours, light) into
+  more, and once the last one ended the owner sees all of them in ONE gallery and the set's end arrives once, with a
+  contact sheet of its pictures. Plan the document and every picture's description in ONE first step; give the set a
+  `folder` of your own drive (`work/<task>/img`): each picture lands there as exactly `<label>.png` and the result names
+  every path at once, so the document or build script refers to them before they exist (no `copyFiles` afterwards; in a shell
+  `drive get <folder>` fetches them before a program reads them).
+  Your turn goes on while the set is painted. Use that minute: do now every part of the work that does not need the
+  finished pictures (write the document source or build script completely, with one picture file per label). Do not
+  view, copy or check anything of the set before it ended. When nothing else is left, end the step with
+  `wait_for_sub_agents` (or your answer); never poll with `check_delegations`, never set a `wake_me`. After the set's
+  end put the pictures in, check the contact sheet once and answer. A sub-agent may call `generateImageSet` too. Write the shared look (style, colours, light) into
   every prompt in the same words, so the pictures match. Variants of ONE picture stay one call with `count`. Each
   call side by side reserves its price from the reply's budget before it runs: a call the rest of the budget does not
   cover is refused and spends nothing.

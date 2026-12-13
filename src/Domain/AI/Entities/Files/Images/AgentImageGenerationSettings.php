@@ -40,6 +40,12 @@ class AgentImageGenerationSettings extends ValueObject
     public bool $wakesModelPerPictureOfSet = false;
 
     /**
+     * @var bool At a set's end the parent's turn starts with ONE contact sheet of the set's pictures (a platform
+     *      `viewImages` row): the model sees them without a call of its own (true, the default)
+     */
+    public bool $showsContactSheetAtSetEnd = true;
+
+    /**
      * The settings of the live configuration, read per key ({@see Config::getSetting()}: the application's value, else
      * the package default); a missing key keeps its default
      */
@@ -52,6 +58,7 @@ class AgentImageGenerationSettings extends ValueObject
         $agentImageGenerationSettings->scanWaitSeconds = max(0, min(60, (int)(Config::getSetting(static::SETTINGS_PATH . '.scanWaitSeconds') ?? 30)));
         $agentImageGenerationSettings->inputMaxEdgePixels = max(256, min(static::MAX_INPUT_EDGE_PIXELS, (int)(Config::getSetting(static::SETTINGS_PATH . '.inputMaxEdgePixels') ?? static::MAX_INPUT_EDGE_PIXELS)));
         $agentImageGenerationSettings->wakesModelPerPictureOfSet = (bool)(Config::getSetting(static::SETTINGS_PATH . '.wakesModelPerPictureOfSet') ?? false);
+        $agentImageGenerationSettings->showsContactSheetAtSetEnd = (bool)(Config::getSetting(static::SETTINGS_PATH . '.showsContactSheetAtSetEnd') ?? true);
         return $agentImageGenerationSettings;
     }
 

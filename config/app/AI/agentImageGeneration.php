@@ -21,4 +21,7 @@ return [
     // false: a `generateImageSet` wave wakes the model ONCE, when its last picture run ended (the runs' progress stays
     // in the chat's sub-agent view); true: every picture run's end wakes it, as a `delegate` wave does
     'wakesModelPerPictureOfSet' => false,
+    // true: the turn a set's end opens starts with ONE contact sheet of the set's pictures (a platform `viewImages`
+    // row, numbered tiles in item order): the model checks the set without a call of its own
+    'showsContactSheetAtSetEnd' => true,
 ];

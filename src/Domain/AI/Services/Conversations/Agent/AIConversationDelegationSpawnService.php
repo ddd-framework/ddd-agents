@@ -141,12 +141,20 @@ class AIConversationDelegationSpawnService extends Service
         if ($runsAsync) {
             $this->admitAndAnswerPlatformDelegateRows($agentRun, $parentConversation, $rowsWaitingForAdmission, $consoleStream);
         }
+        if ($parksForTheRunEnds && $this->runsToolRunSetWithoutParking($parentConversation, $delegationRequest, $runsAsync)) {
+            // a set of model-less tool runs runs on its own (one worker message): the model keeps its steps meanwhile,
+            // does the work that does not need the set and ends the wave itself (`wait_for_sub_agents` or its answer);
+            // the set's end reaches the running turn as a waiting signal, or wakes the ended turn once
+            $parksForTheRunEnds = false;
+            $agentRun->startedToolRunSetInThisTurn = true;
+        }
         $this->aiTrace('turn.subAgents.requestedByToolResult', [
             'conversationId' => $parentConversation->id ?? null,
             'sourceTool' => $completedToolCall->name ?? null,
             'subAgentCount' => $startedCount,
             'async' => $runsAsync,
             'parks' => $parksForTheRunEnds,
+            'toolRunSetRunsOnItsOwn' => $agentRun->startedToolRunSetInThisTurn,
         ]);
         return $parksForTheRunEnds;
     }
@@ -160,8 +168,30 @@ class AIConversationDelegationSpawnService extends Service
      */
     protected function allowsDelegationChildToStartToolRunSet(AIConversation $parentConversation, AgentDelegationRequestFromToolResult $delegationRequest, bool $asyncDelegations): bool
     {
-        if (!$asyncDelegations || !isset($parentConversation->id) || $parentConversation->isToolRunDelegationChild()
-            || !$delegationRequest->reportsRunEndsInOneLine || $delegationRequest->notifiesParentWithoutResuming || $delegationRequest->tasks === []
+        if (!$asyncDelegations || !isset($parentConversation->id) || $parentConversation->isToolRunDelegationChild()) {
+            return false;
+        }
+        return $this->isSetOfToolRunsThatRunInOneMessage($delegationRequest);
+    }
+
+    /**
+     * Whether the turn of a root that started a set of model-less tool runs goes on instead of parking for the set's
+     * end: async, a root (a sub-agent that started a set parks as before: its answer would end its run), and a request
+     * that is such a set ({@see isSetOfToolRunsThatRunInOneMessage()}). Model-led sub-agents (`delegate`) park as before.
+     */
+    public function runsToolRunSetWithoutParking(AIConversation $parentConversation, AgentDelegationRequestFromToolResult $delegationRequest, bool $runsAsync): bool
+    {
+        return $runsAsync && isset($parentConversation->id) && !$parentConversation->isDelegation()
+            && $this->isSetOfToolRunsThatRunInOneMessage($delegationRequest);
+    }
+
+    /**
+     * A request whose every task is a model-less tool run that starts its call ahead ({@see AgentToolRunSetsService}),
+     * reported in one line per end, waking its requester (no platform work), awaiting no other conversation
+     */
+    public function isSetOfToolRunsThatRunInOneMessage(AgentDelegationRequestFromToolResult $delegationRequest): bool
+    {
+        if (!$delegationRequest->reportsRunEndsInOneLine || $delegationRequest->notifiesParentWithoutResuming || $delegationRequest->tasks === []
             || $delegationRequest->awaitedConversationIds !== []) {
             return false;
         }

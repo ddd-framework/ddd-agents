@@ -1275,6 +1275,13 @@ class AgentToolCallDispatchService extends Service
     {
         $turnOpenedBySubAgentNotificationsOnly = !$conversation->isDelegation()
             && $conversation->messages->buildCurrentTurn()->isOpenedByBackgroundWorkEndsOnly();
+        if (!$turnOpenedBySubAgentNotificationsOnly && !$conversation->isDelegation() && isset($conversation->id)) {
+            // a turn that started a picture set went on while it runs: it ends the wave with this call
+            $setWaitAnswer = $this->answerWaitForSubAgentsCallWhileToolRunSetsRun($conversation);
+            if ($setWaitAnswer !== null) {
+                return $setWaitAnswer;
+            }
+        }
         $agentWakingWork = AgentWakingWork::create(false, AgentBackgroundJobs::newInstance());
         $unfinishedSubAgentRecords = new DelegationSubAgentRecords();
         $freshOwnerInboundNoteText = null;
@@ -1294,6 +1301,27 @@ class AgentToolCallDispatchService extends Service
             $declaredNextStep = $subAgentRecords->findNewestDeclaredNextStep();
         }
         return WaitForSubAgentsTool::answerCall($turnOpenedBySubAgentNotificationsOnly, $agentWakingWork, $unfinishedSubAgentRecords, $freshOwnerInboundNoteText, $declaredNextStep ?? null);
+    }
+
+    /**
+     * The `wait_for_sub_agents` answer on a turn the owner (or another inbound) started, while items of a set that wakes
+     * once still run (a picture set the turn started and went on with): COMPLETED — the turn ends without a text and the
+     * set's end wakes the conversation once. Refused first when the owner wrote while the turn ran (as on a notification
+     * turn). Null when no such set runs: the call is answered as before.
+     */
+    protected function answerWaitForSubAgentsCallWhileToolRunSetsRun(AIConversation $conversation): ?AgentMetaToolCallAnswer
+    {
+        $unfinishedSetItems = $this->findSubAgentRecordsOfConversation($conversation)->getUnfinishedItemsOfSetsThatWake();
+        if ($unfinishedSetItems->count() === 0) {
+            return null;
+        }
+        /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
+        $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
+        $agentFreshOwnerInbound = $aIConversationTurnSignalsService->probeFreshOwnerInboundBeforeFinalText($conversation, $conversation->messages->getNewestInitiatorMessageIndex() ?? -1);
+        $freshOwnerInboundNoteText = $agentFreshOwnerInbound->hasFreshOwnerInbound() && $agentFreshOwnerInbound->freshMessages !== null
+            ? AIConversationMessage::buildMidTurnOwnerInboundNoteText($agentFreshOwnerInbound->freshMessages, $agentFreshOwnerInbound->ownerInboundIndexes)
+            : null;
+        return WaitForSubAgentsTool::answerCallWhileToolRunSetsRun($unfinishedSetItems, $freshOwnerInboundNoteText);
     }
 
     /**

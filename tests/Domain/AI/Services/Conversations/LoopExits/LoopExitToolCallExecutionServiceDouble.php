@@ -23,6 +23,9 @@ class LoopExitToolCallExecutionServiceDouble extends AgentToolCallExecutionServi
     /** The tool whose execution starts a background job of the conversation (the step flag a provider's start sets). */
     public ?string $startBackgroundJobOnToolName = null;
 
+    /** @var array<string, string> the result text of a tool by its name (default `result:<name>`) */
+    public array $resultTextByToolName = [];
+
     /** @var string[] the executed tool names, in order */
     public array $executedToolNames = [];
 
@@ -42,6 +45,6 @@ class LoopExitToolCallExecutionServiceDouble extends AgentToolCallExecutionServi
             $conversation->noteBackgroundJobStarted();
         }
         $toolCall->markCompleted();
-        return new ToolResult('result:' . $toolName);
+        return new ToolResult($this->resultTextByToolName[$toolName] ?? 'result:' . $toolName);
     }
 }

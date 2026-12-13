@@ -127,6 +127,25 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
     }
 
     /**
+     * The answer on a turn the owner started that went on while a set that wakes once still runs (a picture set): the
+     * call ends the turn without a text (COMPLETED), the set's end opens the next turn with its summary. Refused with a
+     * tool-less answer step when the owner wrote while the turn ran.
+     */
+    public static function answerCallWhileToolRunSetsRun(DelegationSubAgentRecords $unfinishedSetItems, ?string $freshOwnerInboundNoteText = null): AgentMetaToolCallAnswer
+    {
+        if ($freshOwnerInboundNoteText !== null) {
+            return AgentMetaToolCallAnswer::failed(
+                self::REFUSAL_TEXT_OWNER_WROTE_DURING_TURN . " — this turn answers them now.\n" . $freshOwnerInboundNoteText
+            )->withToolLessAnswerStep();
+        }
+        return AgentMetaToolCallAnswer::completed(sprintf(
+            'Waiting for the set: %d %s still running — the set\'s end opens your next step with its summary.',
+            $unfinishedSetItems->count(),
+            $unfinishedSetItems->count() === 1 ? 'item is' : 'items are'
+        ));
+    }
+
+    /**
      * Why a call was refused, read from its stored answer: one of the REFUSAL_REASON_* constants. A refused call is no
      * failure of the tool: the tool only ever answers FAILED to say that the turn must go on or answer
      * ({@see answerCall()}). Null for an answer that is no refusal (a completed call, an empty answer). Pure.

@@ -685,6 +685,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             return;
         }
 
+        // A picture set that ended in this process: its contact sheet opens the turn (a platform `viewImages` row), so
+        // the model checks the set without a call of its own
+        $this->agentToolRunSetsService()->appendContactSheetOfEndedSets($agentRun, $conversation);
+
         // The conversation's persisted bypass lifts the cap for THIS turn: granted on the turn worker's envelope (opened by
         // AIEnvelopeMiddleware, or by the resume handler's own fallback envelope — the only caller of this inline path),
         // so every envelope a tool or Argus call opens inside the turn inherits it; restored in the `finally`.
@@ -3374,7 +3378,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         // The offer of `wait_for_sub_agents` reads whether waking work runs: re-read after a step that started some (a
         // `delegate` call, a background job this process noted, or a forked tool call — a job a child process started
         // never reaches this process's step flag)
-        if ($this->stepStartedWorkThatWakes($conversation, $toolCalls, $agentToolCallFork !== null)) {
+        if ($this->stepStartedWorkThatWakes($conversation, $toolCalls, $agentToolCallFork !== null) || $agentRun->startedToolRunSetInThisTurn) {
             $agentRun->hasUnfinishedWorkThatWakes = $allowThreads && $this->wakingWorkService()->hasUnfinishedWorkThatWakesWithoutThrowing($conversation);
         }
         // The step is over — every call ran (inline and forked): the PURPOSE may now declare background warm-ups that
@@ -3413,7 +3417,6 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         return false;
     }
 
-    /** The shared question "does work whose end wakes the conversation still run" — resolved inline (DI rule). */
     /** The set run of model-less tool runs — resolved inline (DI rule); a test double replaces it. */
     protected function agentToolRunSetsService(): AgentToolRunSetsService
     {
@@ -3422,6 +3425,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         return $agentToolRunSetsService;
     }
 
+    /** The shared question "does work whose end wakes the conversation still run" — resolved inline (DI rule). */
     protected function wakingWorkService(): AgentWakingWorkService
     {
         /** @var AgentWakingWorkService $agentWakingWorkService */

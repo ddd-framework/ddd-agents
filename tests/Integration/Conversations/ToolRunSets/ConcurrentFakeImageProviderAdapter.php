@@ -18,6 +18,9 @@ use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationProviderAdapter;
  */
 class ConcurrentFakeImageProviderAdapter extends AIImageGenerationProviderAdapter
 {
+    /** @var string A 1 × 1 PNG (a real picture: the contact sheet decodes it) */
+    public const string ONE_PIXEL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
     public float $callSeconds = 0.3;
 
     public ?string $failingPromptPart = null;
@@ -95,7 +98,8 @@ class ConcurrentFakeImageProviderAdapter extends AIImageGenerationProviderAdapte
         $aiImageGenerationResult->providerName = 'fake';
         $aiImageGenerationResult->size = $size;
         $aiGeneratedImage = new AIGeneratedImage();
-        $aiGeneratedImage->bytes = 'png';
+        $aiGeneratedImage->bytes = (string)base64_decode(self::ONE_PIXEL_PNG_BASE64);
+        $aiGeneratedImage->contentType = 'image/png';
         $aiImageGenerationResult->images->add($aiGeneratedImage);
         return $aiImageGenerationResult;
     }

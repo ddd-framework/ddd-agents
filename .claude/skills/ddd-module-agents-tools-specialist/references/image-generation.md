@@ -45,6 +45,31 @@ one tool-run item per picture (`toolName` + `toolArguments`, no model; up to `AI
 same words in every prompt; variants of ONE picture stay one call with `count`. Quality `medium` unless the owner asks
 for print quality.
 
+**The turn goes on while a set runs.** A root's step that starts a set of model-less tool runs does not park
+(`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`,
+`AIConversationDelegationSpawnService::isSetOfToolRunsThatRunInOneMessage()`;
+`AgentRun::$startedToolRunSetInThisTurn`): the next step is a model call. The start result
+(`AgentImageGenerationMCPPackage::buildImageSetStartText()`, `AgentImageGenerationMCPPackage::IMAGE_SET_WAVE_DIRECTION`) tells the model to write the
+work that does not need the pictures now, to view nothing of the set before its end, and to end the wave with
+`wait_for_sub_agents` (offered from that step on; on the owner's turn answered by
+`WaitForSubAgentsTool::answerCallWhileToolRunSetsRun()` while items of such a set run,
+`DelegationSubAgentRecords::getUnfinishedItemsOfSetsThatWake()`) or its answer. The set's end reaches a running turn
+as a waiting signal at its next model call (exactly once, the existing hand-over); an ended turn is woken once. Two
+sets started together wake once, when both ended (`DelegationSubAgentRecord::holdsItsWakeForUnfinishedWork()`, `DelegationSubAgentRecord::isItemOfSetThatWakesOnce()`).
+Model-led sub-agents and a sub-agent's own set park as before. The contact sheet is shown only when the set's end
+opens the parent's turn in the set run's process; a turn still running elsewhere gets the summary only.
+
+**A set's folder.** `generateImageSet` and `generateImages` take an optional `folder` of the own drive
+(`AgentImageGenerationService::normalizeFolderOfPictures()`: no `.`/`..`, no `external/`, names checked with
+`UnsafeNameCharacters`, at most `AgentImageGenerationService::FOLDER_MAX_SEGMENTS` levels of
+`AgentImageGenerationService::FOLDER_SEGMENT_MAX_CHARACTERS`): each picture lands there as exactly `<label>.png`
+(`AgentImageGenerationService::buildExactFileBaseName()`, at most `AgentImageGenerationService::EXACT_FILE_NAME_MAX_CHARACTERS`;
+in a set a label used twice gets ` (2)`, `AgentImageGenerationMCPPackage::buildFreeFileNameOfSet()`; in a batch ` 2`,
+` 3`), stored through the sink like every picture (`AgentImageGenerationService::runImageCallIntoFolder()`); the start
+result names every path (`AgentImageGenerationMCPPackage::buildPicturePathsOfSet()`). A name already taken in the folder gets ` (2)` from the sink, so a new
+folder is the rule. In a sandbox shell a large own drive keeps the files lazy: `drive get <folder>` before a program
+reads them.
+
 **The set run (one worker message per set).** The items of a set no longer take one turn-worker message each (4 turn
 workers made 4 pictures at once: 35 pictures took 186 s and the parent's wake queued behind them).
 `AgentToolRunSetsService::runToolRunSet()` runs them in ONE message: the resume of any item finds its set
@@ -126,7 +151,10 @@ setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`
 `DEFAULT_FOLDER_NAME`; one name for every language — a host sets its own in its `config/app/AI/agentImageGeneration.php`),
 `scanWaitSeconds` (30, at most 60: how long a write waits for the drive's malware scan), `inputMaxEdgePixels` (2048,
 256–2048), `wakesModelPerPictureOfSet` (false: a `generateImageSet` wave wakes the model once, when its last picture
-ended; true: once per picture, `AgentImageGenerationSettings::$wakesModelPerPictureOfSet`).
+ended; true: once per picture, `AgentImageGenerationSettings::$wakesModelPerPictureOfSet`), `showsContactSheetAtSetEnd`
+(true: the turn a set's end opens in the set run's process starts with ONE platform `viewImages` row carrying the
+contact sheet of the set's pictures, `AgentToolRunSetsService::appendContactSheetOfEndedSets()`;
+`AgentImageGenerationSettings::$showsContactSheetAtSetEnd`).
 
 ## The file sink port
 

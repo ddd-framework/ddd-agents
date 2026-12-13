@@ -251,6 +251,33 @@ class DelegationSubAgentRecord extends ValueObject
         return false;
     }
 
+    /** An item of a set that reports each end in one line and wakes its requester once, when the set ended */
+    public function isItemOfSetThatWakesOnce(): bool
+    {
+        return $this->reportsRunEndInOneLine && $this->resumesParentOnlyWhenRequestEnded && !$this->notifiesParentWithoutResuming;
+    }
+
+    /**
+     * Whether the end of this record's run waits with its wake for other work: a sibling of its request
+     * ({@see hasUnfinishedSiblingOfRequest()}) or, for an item of a set that wakes once, an item of ANOTHER such set
+     * of the parent (two sets started in one response wake the model once, when both ended)
+     */
+    public function holdsItsWakeForUnfinishedWork(DelegationSubAgentRecords $recordsOfParent): bool
+    {
+        if ($this->hasUnfinishedSiblingOfRequest($recordsOfParent)) {
+            return true;
+        }
+        if (!$this->isItemOfSetThatWakesOnce()) {
+            return false;
+        }
+        foreach ($recordsOfParent->getUnfinishedItemsOfSetsThatWake()->getElements() as $unfinishedItem) {
+            if ($unfinishedItem->number === null || $unfinishedItem->number !== $this->number) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function isLegacy(): bool
     {
         return $this->number === null;

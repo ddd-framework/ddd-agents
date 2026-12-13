@@ -35,6 +35,7 @@ use DDD\Infrastructure\Libs\Encrypt;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use Throwable;
 
 /**
@@ -89,6 +90,15 @@ class AgentImageGenerationService extends Service
     /** @var string The tool whose calls a set run starts ahead */
     public const string GENERATE_IMAGES_TOOL_NAME = 'generateImages';
 
+    /** @var int The longest exact file name (without the extension) a picture of a named folder gets */
+    public const int EXACT_FILE_NAME_MAX_CHARACTERS = 80;
+
+    /** @var int The most segments of a named picture folder */
+    public const int FOLDER_MAX_SEGMENTS = 8;
+
+    /** @var int The longest segment of a named picture folder */
+    public const int FOLDER_SEGMENT_MAX_CHARACTERS = 120;
+
     /**
      * @var array<int, AgentImageCallAhead> The provider calls started ahead of their tool run's turn, by the tool run's
      *      conversation id: state of the process (the set run that started them drives their transfers), never
@@ -128,6 +138,29 @@ class AgentImageGenerationService extends Service
         ?string $fileNameHint,
         AgentToolCallProvenance $callProvenance
     ): AgentGeneratedImageFiles {
+        return $this->runImageCallIntoFolder($aiImageGenerationRequest, $inputArguments, $maskArgument, $fileNameHint, null, $callProvenance);
+    }
+
+    /**
+     * {@see runImageCall()} into a folder the caller named: with `$folder` (a folder of the own drive, normalized by
+     * {@see normalizeFolderOfPictures()}) each picture lands there named exactly `<file name>.<ext>`
+     * ({@see buildExactFileBaseName()}, ` 2`, ` 3` … after the name in a batch; a name taken in the folder gets ` (2)`
+     * from the sink); without it in the images folder as `<date> <words>.<ext>`.
+     *
+     * @param string[] $inputArguments
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws NotFoundException
+     */
+    public function runImageCallIntoFolder(
+        AIImageGenerationRequest $aiImageGenerationRequest,
+        array $inputArguments,
+        ?string $maskArgument,
+        ?string $fileNameHint,
+        ?string $folder,
+        AgentToolCallProvenance $callProvenance
+    ): AgentGeneratedImageFiles {
+        $folder = static::normalizeFolderOfPictures($folder);
         $agentFileSinkContext = $this->buildSinkContext($callProvenance);
         $settings = $this->getSettings();
         foreach ($inputArguments as $inputArgument) {
@@ -157,7 +190,7 @@ class AgentImageGenerationService extends Service
         $agentGeneratedImageFiles->isRerender = $aiImageGenerationResult->isRerender;
         $agentGeneratedImageFiles->sourceReferences = $aiImageGenerationRequest->inputImages->getSourceReferences();
         $agentGeneratedImageFiles->maskReference = $aiImageGenerationRequest->mask?->sourceReference;
-        $agentGeneratedImageFiles->folderName = $settings->folderName;
+        $agentGeneratedImageFiles->folderName = $folder ?? $settings->folderName;
         $imageCount = $aiImageGenerationResult->images->count();
         foreach ($aiImageGenerationResult->images->getElements() as $position => $aiGeneratedImage) {
             $agentFileToStore = $this->buildFileToStore(
@@ -169,6 +202,9 @@ class AgentImageGenerationService extends Service
                 $callProvenance,
                 $settings
             );
+            if ($folder !== null) {
+                $this->placeFileInNamedFolder($agentFileToStore, $folder, $fileNameHint ?? $instructionsOfCaller, $imageCount > 1 ? $position + 1 : null, $aiGeneratedImage->getFileExtension());
+            }
             $agentGeneratedImageFiles->addStoredFile($this->getAgentFileSinksService()->storeFile($agentFileToStore, $agentFileSinkContext));
         }
         if ($agentGeneratedImageFiles->getWrittenReferences() !== []) {
@@ -547,6 +583,73 @@ class AgentImageGenerationService extends Service
         $agentFileToStore->isContentUntrusted = false;
         $agentFileToStore->scanWaitSeconds = $settings->scanWaitSeconds;
         return $agentFileToStore;
+    }
+
+    /** A picture of a named folder: there, named exactly `<file name>[ <n>].<ext>` (no date, no operation word) */
+    protected function placeFileInNamedFolder(AgentFileToStore $agentFileToStore, string $folder, string $fileName, ?int $numberInBatch, string $extension): void
+    {
+        $agentFileToStore->folderPath = $folder;
+        $agentFileToStore->fileName = static::buildExactFileBaseName($fileName) . ($numberInBatch !== null ? ' ' . $numberInBatch : '') . '.' . $extension;
+    }
+
+    /**
+     * The exact file name (without extension) of a picture in a named folder: the label as written, without the
+     * characters a name may not hold ({@see UnsafeNameCharacters}, slash, backslash, `:*?"<>|`), blanks collapsed, at most
+     * {@see EXACT_FILE_NAME_MAX_CHARACTERS}; `image` when nothing is left. The same label always gives the same name.
+     */
+    public static function buildExactFileBaseName(string $fileName): string
+    {
+        $baseName = preg_replace(UnsafeNameCharacters::ESCAPED_NAME_CHARACTERS_PATTERN, '', $fileName) ?? '';
+        $baseName = preg_replace('#[/\\\\:*?"<>|]+#u', ' ', $baseName) ?? '';
+        $baseName = trim(preg_replace('/\s+/u', ' ', $baseName) ?? '', ' .');
+        if (mb_strlen($baseName) > static::EXACT_FILE_NAME_MAX_CHARACTERS) {
+            $baseName = rtrim(mb_substr($baseName, 0, static::EXACT_FILE_NAME_MAX_CHARACTERS), ' .');
+        }
+        return $baseName !== '' ? $baseName : 'image';
+    }
+
+    /**
+     * A folder of the own drive for pictures, as the model wrote it (`work/report/img/`): plain segments without the
+     * leading and trailing slash; null for none. Refused: `.` / `..` segments, a connected drive (`external/…`), a
+     * character a name may not hold, more than {@see FOLDER_MAX_SEGMENTS} segments or a segment over
+     * {@see FOLDER_SEGMENT_MAX_CHARACTERS}.
+     *
+     * @throws BadRequestException
+     */
+    public static function normalizeFolderOfPictures(?string $folder): ?string
+    {
+        $folder = trim((string)$folder);
+        if ($folder === '') {
+            return null;
+        }
+        $segments = [];
+        foreach (explode('/', str_replace('\\', '/', $folder)) as $writtenSegment) {
+            if (trim($writtenSegment) !== '') {
+                $segments[] = $writtenSegment;
+            }
+        }
+        if ($segments === []) {
+            return null;
+        }
+        if (strtolower(trim($segments[0])) === 'external') {
+            throw new BadRequestException(sprintf('`folder` "%s" is in a connected drive: pictures land in your own drive only (e.g. work/<task>/img). Nothing was generated.', $folder));
+        }
+        if (count($segments) > static::FOLDER_MAX_SEGMENTS) {
+            throw new BadRequestException(sprintf('`folder` "%s" has more than %d levels. Nothing was generated.', $folder, static::FOLDER_MAX_SEGMENTS));
+        }
+        foreach ($segments as $position => $segment) {
+            $segment = trim($segment);
+            $unsafeReason = UnsafeNameCharacters::findUnsafeNameCharactersReason($segment);
+            if ($segment === '.' || $segment === '..' || $unsafeReason !== null || mb_strlen($segment) > static::FOLDER_SEGMENT_MAX_CHARACTERS) {
+                throw new BadRequestException(sprintf(
+                    '`folder` "%s" is no folder of your own drive (%s): plain names joined by "/", e.g. work/<task>/img. Nothing was generated.',
+                    UnsafeNameCharacters::escapeUnsafeNameCharacters($folder),
+                    $unsafeReason ?? ($segment === '.' || $segment === '..' ? 'no "." or ".." levels' : 'a level is too long')
+                ));
+            }
+            $segments[$position] = $segment;
+        }
+        return implode('/', $segments);
     }
 
     /**
