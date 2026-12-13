@@ -4,17 +4,10 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Integration\Conversations\ToolRunSets;
 
-use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationToolRunTask;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
-use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
-use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolRunSetsService;
-use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
-use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
-use DDD\Infrastructure\Services\DDDService;
-use DDD\Tests\Agents\Integration\Conversations\DelegationTreeDatabaseTestCase;
 
 /**
  * The set run of a picture set against the database, on both engines ({@see AgentToolRunSetsService}): ONE run claims
@@ -23,74 +16,8 @@ use DDD\Tests\Agents\Integration\Conversations\DelegationTreeDatabaseTestCase;
  * once more without holding the others; a run after a crash takes the items whose claim went stale; once the set
  * ended the parent is resumed in the same message. The provider is a fake whose calls take 0.3 s each.
  */
-class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
+class AgentToolRunSetDatabaseTest extends PictureSetDatabaseTestCase
 {
-    protected const string PRODUCING_CALL_ID = 'call_set01';
-
-    protected ToolRunSetsServiceWithDoubles $toolRunSetsService;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        DDDService::instance()->deactivateEntityRightsRestrictions();
-        AIConversationRunClaimsService::forgetRunTokensClaimedInThisProcess();
-        $this->toolRunSetsService = new ToolRunSetsServiceWithDoubles();
-    }
-
-    protected function onTearDown(): void
-    {
-        AIConversationRunClaimsService::forgetRunTokensClaimedInThisProcess();
-        AIConversationMessagesService::forgetClaimFencedWriteStateForNewJob();
-        DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
-    }
-
-    /**
-     * The parent and `$itemCount` items of one picture set: `delegate` row 700 + n, child 800 + n in `$childRunState`
-     * (IDLE = admitted, QUEUED = waiting for a slot)
-     *
-     * @param array<int, string> $childRunStateByNumber run state per item number; IDLE when not named
-     */
-    protected function insertPictureSet(int $itemCount, array $childRunStateByNumber = [], string $producingCallId = self::PRODUCING_CALL_ID, int $firstNumber = 1, ?string $folder = null): void
-    {
-        for ($number = $firstNumber; $number < $firstNumber + $itemCount; $number++) {
-            $childRunState = $childRunStateByNumber[$number] ?? AIConversationRunState::IDLE;
-            $this->insertDelegateRow(700 + $number, $number, AIConversationMessage::STATUS_RUNNING, ['subAgent' => [
-                'number' => $number,
-                'label' => 'picture ' . $number,
-                'task' => ['kind' => AgentDelegationToolRunTask::KIND_TOOL_RUN, 'toolName' => 'generateImages', 'toolArguments' => ['prompt' => "Flat watercolour.\n\npicture {$number}", 'fileName' => 'picture ' . $number] + ($folder !== null ? ['folder' => $folder] : [])],
-                'childConversationId' => 800 + $number,
-                'requestedBy' => 'TOOL_RESULT',
-                'requestedByToolCallId' => $producingCallId,
-                'requestedByToolName' => 'generateImageSet',
-                'resumesParentOnlyWhenRequestEnded' => true,
-                'reportsRunEndInOneLine' => true,
-                'currentRunNumber' => 1,
-                'runs' => [1 => [
-                    'runNumber' => 1,
-                    'status' => $childRunState === AIConversationRunState::QUEUED ? DelegationSubAgentRun::STATUS_QUEUED : DelegationSubAgentRun::STATUS_RUNNING,
-                    'queuedAt' => $this->formatMomentSecondsAgo(10),
-                ]],
-            ]]);
-            $this->insertConversationOfThisEnvironment([
-                'id' => 800 + $number,
-                'runState' => $childRunState,
-                'runToken' => $childRunState === AIConversationRunState::RUNNING ? 'token-of-a-dead-worker-' . $number : null,
-                'runHeartbeatAt' => $childRunState === AIConversationRunState::RUNNING ? $this->formatMomentSecondsAgo(AIConversationRunClaimsService::RUN_HUNG_AFTER_SECONDS + 60) : null,
-                'purposeName' => AIConversationPurpose::BACKGROUND_MECHANICAL_OPERATION,
-                'delegatedFromMessageId' => 700 + $number,
-                'rootConversationId' => self::PARENT_CONVERSATION_ID,
-            ]);
-        }
-    }
-
-    protected function findSetOfItem(int $number): \DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentToolRunSet
-    {
-        $itemConversation = AIConversation::getService()->find(800 + $number, useEntityRegistrCache: false);
-        $agentToolRunSet = $this->toolRunSetsService->findToolRunSetOfChild($itemConversation);
-        self::assertNotNull($agentToolRunSet, 'item ' . $number . ' belongs to a set');
-        return $agentToolRunSet;
-    }
-
     public function testOneRunStartsEveryAdmittedItemsCallAtOnceAndDrivesEachTurnOnceUnderItsClaim(): void
     {
         $this->insertParentConversation();

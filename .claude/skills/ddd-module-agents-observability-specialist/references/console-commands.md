@@ -179,6 +179,29 @@ list.
 - **Override points:** none beyond the base. An application that replaces it under another name sets `commandName` in
   `AI.agentToolCallChildProcess`.
 
+### `app:agent:run-tool-run-set` — `AgentRunToolRunSetCommand` (hidden)
+
+A helper runner of a picture set: claims items of the set, starts their provider calls and drives their turns beside
+the set run's worker, then writes how many turns it drove and the contact-sheet tiles of its pictures to the result
+file the set run reads (`AgentToolRunSetsService::runToolRunSetAsHelperRunner()`). Started by the set run with the
+`consoleScript` of `AI.agentToolCallChildProcess` (`AI.concurrency.maxConcurrentToolRunSetRunners` − 1 at most);
+never by a person; not in the command list.
+
+| Option / argument | Default | Meaning |
+|---|---|---|
+| `parentConversationId` (argument, required) | — | the conversation that holds the set's `delegate` rows |
+| `producingToolCallId` (argument, required) | — | the call that started the set |
+| `itemToolName` (argument, required) | — | the tool every item runs |
+| `--max-held-items` | `'1'` | the items this runner holds at once (its share of the tool-run pool) |
+| `--result-file` | none (required) | the result file, in the system's temporary directory (another path is not written) |
+| `--account` | none | the account of the set run's worker message; the runner works as it |
+
+- **Writes:** what the items' turns write (records, files through the sink, the item lines), the result file.
+- **Envelope:** `ENVELOPE.AI.CONVERSATION.TURN`, initiator Messenger, for `--account`.
+- **Exit codes:** `0` it ran (also with nothing left to claim); `1` arguments missing.
+- **Budget:** no option; each item's conversation brings its budget bypass.
+- **Override points:** none beyond the base.
+
 ## Inspect and diagnose
 
 ### `app:agent:inspect` — `AgentInspectConversationCommand`
@@ -1323,6 +1346,7 @@ command's own name, so an application's subclass runs its own class in its child
 | `app:agent:eval-suite` | the command of the task's kind | same |
 | `app:agent:eval-guard` | itself per chunk of cells | 1200 s |
 | a turn worker (`AI.agentToolCallChildProcess.consoleScript`, default `bin/console`) | `app:agent:execute-tool-call` | the tool's own `--timeout` (SIGALRM) |
+| a set run (same console script) | `app:agent:run-tool-run-set` | `AgentToolRunSetsService::HELPER_RUNNER_TIMEOUT_SECONDS` (1800 s; its items' claims then age and the reaper resumes them) |
 
 A child that runs past its ceiling is ended and its case counts as failed.
 
