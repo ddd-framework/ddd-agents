@@ -24,6 +24,18 @@
   client binding adds the two optional operations. The web widget itself (`registerFileSearchResultsWidget` of
   `./admin/chat-widgets`, rows of `@mgamadeus/ddd-admin-ui/search-hit`) needs `@mgamadeus/ddd-admin-ui` ≥ 0.21.0;
   until a host registers it the block renders nothing.
+- **fix: an AI picture's description holds only what it shows.** The drive's search read the whole generation prompt
+  from the description ("… precise, expressive hand-drawn artwork, vocabulary card …"), so style words made almost
+  every AI picture match "hand" or a card word. The description is now the subject
+  (`AgentImageGenerationService::buildDescription()`): a set item's own `prompt` (`generateImageSet` passes it as
+  `subject`), the new optional `subject` argument of `generateImages`, else the file name hint, else "AI image". The
+  operation, model, size, the whole prompt, sources and conversation are the version comment
+  (`buildProvenance()`, up to 2000 characters), which the drive keeps and does not index. Files written before stay as
+  they are. Needs ddd-clouddrive with the 2000-character comment for the full prompt (an older one cuts it at 500).
+- **perf: the items of a picture set read the results' folder reference once.** `findFolderReference()` keeps a found
+  reference `FOLDER_REFERENCE_MEMO_SECONDS` (30) per agent space, workspace and folder; the lookup was six drive calls
+  per picture. Forgotten on a scope switch and per job (`kernel.reset`).
+
 - **fix(web): a `DriveFiles` card in the read-only view of a conversation no longer stays loading for ever.** The
   agent inspect view ("View only, you are watching live") renders rows without the agent window, so a card source
   that needs the host's store (ddd-clouddrive's, bound only in the agent window) waited without a request and the

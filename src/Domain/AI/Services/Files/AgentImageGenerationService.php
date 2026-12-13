@@ -24,6 +24,7 @@ use DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
 use DDD\Domain\AI\Services\ImageGeneration\AIImageGenerationService;
+use DDD\Domain\Base\Repo\DB\Doctrine\Scopes\ScopeBoundServiceStateInterface;
 use DDD\Domain\Common\Entities\Files\Sources\FileReference;
 use DDD\Domain\Common\Entities\MediaItems\AIImageIptcTag;
 use DDD\Domain\Common\Entities\MediaItems\AIImageKind;
@@ -37,6 +38,7 @@ use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
+use Symfony\Contracts\Service\ResetInterface;
 use Throwable;
 
 /**
@@ -49,8 +51,11 @@ use Throwable;
  *
  * Each result carries the AI mark: `AIImageKind::GENERATED` for a new image, `EDITED` for an edit, an enhancement and a
  * background removal (Core's XMP packet in the bytes where the provider wrote neither C2PA nor XMP; a provider's C2PA
- * manifest is kept intact), the tags `ai-image` and `ai-generated` / `ai-edited`, and a description naming the
- * operation, the model, the prompt, the sources and the conversation.
+ * manifest is kept intact) and the tags `ai-image` and `ai-generated` / `ai-edited`. The description holds only what
+ * the picture shows (the subject: a set item's own text, a `subject` argument, else the file name hint, else "AI
+ * image"; the drive's search reads it, so style words of a prompt never make every picture match "hand-drawn"); the
+ * provenance (operation, model, size, the whole prompt, sources, conversation) is the version comment, which the
+ * drive keeps but does not index ({@see buildProvenance()}).
  *
  * A conversation without an agent space (and outside an eval case's workspace) has no drive to keep the result in:
  * every call is refused before anything is paid, never kept elsewhere.
@@ -59,8 +64,12 @@ use Throwable;
  * turn ({@see startImageCallAheadOfToolRun()}), all at once, and drives an item's turn once its call settled; the turn's
  * {@see runImageCall()} takes that call ({@see takeImageCallStartedAhead()}) instead of calling the provider. The calls
  * started ahead are state of this process, kept by conversation id until their turn takes them.
+ *
+ * The folder reference of the results ({@see findFolderReference()}) is read once per folder and kept
+ * {@see FOLDER_REFERENCE_MEMO_SECONDS} in the process: the items of a set write into one folder, and its lookup is
+ * six drive calls. Forgotten on a database scope switch and per worker job or request (`kernel.reset`).
  */
-class AgentImageGenerationService extends Service
+class AgentImageGenerationService extends Service implements ScopeBoundServiceStateInterface, ResetInterface
 {
     /** @var string The type of the pictures of a named folder: their paths are announced before they are painted */
     public const string PICTURE_EXTENSION_IN_NAMED_FOLDER = 'png';
@@ -77,8 +86,17 @@ class AgentImageGenerationService extends Service
     /** @var int Characters of the prompt in a file name */
     public const int FILE_NAME_PROMPT_CHARACTERS = 48;
 
-    /** @var int Characters of the prompt in the description */
+    /** @var int Characters of the prompt in the provenance (the version comment) */
     public const int DESCRIPTION_PROMPT_CHARACTERS = 1500;
+
+    /** @var int Characters of the subject in the description */
+    public const int SUBJECT_MAX_CHARACTERS = 300;
+
+    /** @var int Characters of the provenance (the version comment the drive keeps, not word-indexed) */
+    public const int PROVENANCE_MAX_CHARACTERS = 2000;
+
+    /** @var string The description of a picture whose subject is not known */
+    public const string DESCRIPTION_WITHOUT_SUBJECT = 'AI image';
 
     /** @var string The refusal of a call without an agent space */
     public const string NO_AGENT_SPACE_REFUSAL = 'This conversation has no agent space, so there is no drive to keep images in. Nothing was generated.';
@@ -110,6 +128,15 @@ class AgentImageGenerationService extends Service
      */
     protected array $imageCallsStartedAheadByConversationId = [];
 
+    /** @var int Seconds a found folder reference of the results is kept in the process (the items of a set share the folder) */
+    public const int FOLDER_REFERENCE_MEMO_SECONDS = 30;
+
+    /** @var array<string, string> Found folder references by `<agentSpaceId>:<workspaceKey>:<folderName>` */
+    protected array $folderReferencesByFolderKey = [];
+
+    /** @var array<string, float> When a folder reference was found, by the same key */
+    protected array $folderReferenceFoundAtByFolderKey = [];
+
     public function getSettings(): AgentImageGenerationSettings
     {
         return AgentImageGenerationSettings::fromConfig();
@@ -140,16 +167,18 @@ class AgentImageGenerationService extends Service
         array $inputArguments,
         ?string $maskArgument,
         ?string $fileNameHint,
-        AgentToolCallProvenance $callProvenance
+        AgentToolCallProvenance $callProvenance,
+        ?string $subject = null
     ): AgentGeneratedImageFiles {
-        return $this->runImageCallIntoFolder($aiImageGenerationRequest, $inputArguments, $maskArgument, $fileNameHint, null, $callProvenance);
+        return $this->runImageCallIntoFolder($aiImageGenerationRequest, $inputArguments, $maskArgument, $fileNameHint, null, $callProvenance, $subject);
     }
 
     /**
      * {@see runImageCall()} into a folder the caller named: with `$folder` (a folder of the own drive, normalized by
      * {@see normalizeFolderOfPictures()}) each picture lands there named exactly `<file name>.<ext>`
      * ({@see buildExactFileBaseName()}, ` 2`, ` 3` … after the name in a batch; a name taken in the folder gets ` (2)`
-     * from the sink); without it in the images folder as `<date> <words>.<ext>`.
+     * from the sink); without it in the images folder as `<date> <words>.<ext>`. `$subject` (what the picture shows,
+     * without style) becomes the files' description.
      *
      * @param string[] $inputArguments
      * @throws BadRequestException
@@ -162,7 +191,8 @@ class AgentImageGenerationService extends Service
         ?string $maskArgument,
         ?string $fileNameHint,
         ?string $folder,
-        AgentToolCallProvenance $callProvenance
+        AgentToolCallProvenance $callProvenance,
+        ?string $subject = null
     ): AgentGeneratedImageFiles {
         $folder = static::normalizeFolderOfPictures($folder);
         static::applyPictureTypeOfNamedFolder($aiImageGenerationRequest, $folder);
@@ -196,6 +226,7 @@ class AgentImageGenerationService extends Service
         $agentGeneratedImageFiles->sourceReferences = $aiImageGenerationRequest->inputImages->getSourceReferences();
         $agentGeneratedImageFiles->maskReference = $aiImageGenerationRequest->mask?->sourceReference;
         $agentGeneratedImageFiles->folderName = $folder ?? $settings->folderName;
+        $agentGeneratedImageFiles->subject = $subject !== null && trim($subject) !== '' ? trim($subject) : null;
         $imageCount = $aiImageGenerationResult->images->count();
         foreach ($aiImageGenerationResult->images->getElements() as $position => $aiGeneratedImage) {
             $agentFileToStore = $this->buildFileToStore(
@@ -451,13 +482,53 @@ class AgentImageGenerationService extends Service
     /**
      * The reference (`drive/<id>`) of the folder the results went to, read from the conversation's own drive, so a
      * question "where are the pictures" is answered with `showFiles` on it without a search. Null when the folder is
-     * not found there or the read fails (logged); the result then names the folder by its path only.
+     * not found there or the read fails (logged); the result then names the folder by its path only. A found reference
+     * is kept {@see FOLDER_REFERENCE_MEMO_SECONDS} for the agent space, workspace and folder (the next items of a set).
      */
     public function findFolderReference(string $folderName, AgentToolCallProvenance $callProvenance): ?string
     {
         if (trim($folderName) === '') {
             return null;
         }
+        $folderKey = static::buildFolderReferenceKey($folderName, $callProvenance);
+        $memoizedFolderReference = $this->folderReferencesByFolderKey[$folderKey] ?? null;
+        if ($memoizedFolderReference !== null && microtime(true) - ($this->folderReferenceFoundAtByFolderKey[$folderKey] ?? 0.0) < static::FOLDER_REFERENCE_MEMO_SECONDS) {
+            return $memoizedFolderReference;
+        }
+        $folderReference = $this->readFolderReference($folderName, $callProvenance);
+        if ($folderReference !== null) {
+            $this->folderReferencesByFolderKey[$folderKey] = $folderReference;
+            $this->folderReferenceFoundAtByFolderKey[$folderKey] = microtime(true);
+        }
+        return $folderReference;
+    }
+
+    /** The memo key of a folder reference: `<agentSpaceId>:<workspaceKey>:<folderName>` */
+    public static function buildFolderReferenceKey(string $folderName, AgentToolCallProvenance $callProvenance): string
+    {
+        return (int)($callProvenance->agentSpaceId ?? $callProvenance->agentSpace?->id ?? 0) . ':' . trim((string)($callProvenance->workspaceKey ?? '')) . ':' . trim($folderName, " /");
+    }
+
+    /** Forgets the kept folder references (the calls started ahead stay: their set run drives them) */
+    public function forgetFolderReferences(): void
+    {
+        $this->folderReferencesByFolderKey = [];
+        $this->folderReferenceFoundAtByFolderKey = [];
+    }
+
+    public function resetStateForScopeChange(): void
+    {
+        $this->forgetFolderReferences();
+    }
+
+    public function reset(): void
+    {
+        $this->forgetFolderReferences();
+    }
+
+    /** {@see findFolderReference()} without the memo: the folder read from the conversation's own drive */
+    protected function readFolderReference(string $folderName, AgentToolCallProvenance $callProvenance): ?string
+    {
         try {
             $agentDriveStoresService = $this->getAgentDriveStoresService();
             $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveStoresService->findMountsOfCall($callProvenance), $folderName, $callProvenance);
@@ -617,13 +688,8 @@ class AgentImageGenerationService extends Service
         $agentFileToStore->fileName = $this->buildFileName($agentGeneratedImageFiles, $instructionsOfCaller, $fileNameHint, $numberInBatch, $aiGeneratedImage->getFileExtension());
         $agentFileToStore->aiImageKind = $aiImageKind;
         $agentFileToStore->tags = [static::TAG_AI_IMAGE, $aiImageKind === AIImageKind::GENERATED ? static::TAG_AI_GENERATED : static::TAG_AI_EDITED];
-        $agentFileToStore->description = $this->buildDescription($agentGeneratedImageFiles, $instructionsOfCaller, $aiGeneratedImage, $callProvenance);
-        $agentFileToStore->comment = mb_substr(sprintf(
-            'AI image (%s) by %s%s',
-            strtolower(str_replace('_', ' ', $agentGeneratedImageFiles->operation)),
-            $agentGeneratedImageFiles->modelExternalId,
-            $agentGeneratedImageFiles->sourceReferences !== [] ? ' from ' . implode(', ', $agentGeneratedImageFiles->sourceReferences) : ''
-        ), 0, 500);
+        $agentFileToStore->description = static::buildDescription($agentGeneratedImageFiles->subject, $fileNameHint);
+        $agentFileToStore->comment = $this->buildProvenance($agentGeneratedImageFiles, $instructionsOfCaller, $aiGeneratedImage, $callProvenance);
         $agentFileToStore->isContentUntrusted = false;
         $agentFileToStore->scanWaitSeconds = $settings->scanWaitSeconds;
         return $agentFileToStore;
@@ -720,8 +786,28 @@ class AgentImageGenerationService extends Service
         return implode(' ', $nameParts) . '.' . $extension;
     }
 
-    /** The description of a result: operation, model, size, prompt, sources, conversation */
-    protected function buildDescription(AgentGeneratedImageFiles $agentGeneratedImageFiles, string $instructionsOfCaller, AIGeneratedImage $aiGeneratedImage, AgentToolCallProvenance $callProvenance): string
+    /**
+     * The description of a result: only what it shows (the subject, else the file name hint, else
+     * {@see DESCRIPTION_WITHOUT_SUBJECT}), blanks collapsed, at most {@see SUBJECT_MAX_CHARACTERS}. The drive's search
+     * reads it: the prompt's style words stay out ({@see buildProvenance()}).
+     */
+    public static function buildDescription(?string $subject, ?string $fileNameHint): string
+    {
+        foreach ([$subject, $fileNameHint] as $subjectText) {
+            $subjectText = trim((string)preg_replace('/\s+/u', ' ', (string)$subjectText));
+            if ($subjectText !== '') {
+                return mb_substr($subjectText, 0, static::SUBJECT_MAX_CHARACTERS);
+            }
+        }
+        return static::DESCRIPTION_WITHOUT_SUBJECT;
+    }
+
+    /**
+     * The provenance of a result, kept as its version comment (the drive keeps it with the version and shows it in the
+     * history, its search does not read it): operation, model, size, the whole prompt, sources, conversation; at most
+     * {@see PROVENANCE_MAX_CHARACTERS}
+     */
+    public function buildProvenance(AgentGeneratedImageFiles $agentGeneratedImageFiles, string $instructionsOfCaller, AIGeneratedImage $aiGeneratedImage, AgentToolCallProvenance $callProvenance): string
     {
         $lines = [
             sprintf(
@@ -742,7 +828,7 @@ class AgentImageGenerationService extends Service
         if ($callProvenance->conversationId !== null) {
             $lines[] = 'Conversation ' . $callProvenance->conversationId;
         }
-        return implode("\n", $lines);
+        return mb_substr(implode("\n", $lines), 0, static::PROVENANCE_MAX_CHARACTERS);
     }
 
     protected function getAIImageGenerationService(): AIImageGenerationService
