@@ -21,8 +21,11 @@ The model never writes it from memory: a `findFiles` answer with hits carries th
 (`AgentDriveFindMcpResponseDto::$fileSearchResultsWidget`, built by `setFileSearch($result, $toolCallId)`) and the
 platform note's `FILE_SEARCH_WIDGET_GUIDANCE_LINE`: copy the block as it stands, one short sentence before it, never list
 the hits again; one clear file goes through `showFiles` (`DriveFiles`) instead; no block when the owner only asked a
-question the hits answer, nor on the phone line or in Slack. A search without hits gets no block (the agent says where
-it searched and what to try). Skill `Agent.Files` lists it in `providesWidgetTypes`.
+question the hits answer. Where no block renders the call names none (`AgentFilesMCPPackage::isFileSearchBlockRenderedForCall()`:
+the owner on the phone line, a conversation that answers in a running chat thread of a connection,
+`AgentConnectionsService::isAnsweredInChatThread()`); the platform note then asks for the best hits in words
+(`AgentDriveFindMcpResponseDto::FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE`). A host with more surfaces without blocks
+overrides the predicate. A search without hits gets no block (the agent says where it searched and what to try). Skill `Agent.Files` lists it in `providesWidgetTypes`.
 
 ## What the call stores
 

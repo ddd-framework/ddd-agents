@@ -7,6 +7,7 @@ namespace DDD\Presentation\Mcp\Client\Agents;
 use DDD\Domain\AI\Services\Drives\AgentContactSheetService;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeTarget;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentReservation;
@@ -481,8 +482,32 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         // the whole search for the file search widget: stored with the call, read by the widget under the viewer's rights
         $agentFileSearchResult = AgentFileSearchResult::fromFindAnswer($agentDriveFindAnswer, $this->buildFileSearchArguments($requestDto));
         $agentFileSearchResult->addSkippedPlacesOfNotes($agentDriveMounts->omissionNotes, $skippedConnectionDrives);
-        $agentDriveFindMcpResponseDto->setFileSearch($agentFileSearchResult, $agentDriveFindAnswer->hits->isEmpty() ? null : $callProvenance->toolCallId);
+        $agentDriveFindMcpResponseDto->setFileSearch(
+            $agentFileSearchResult,
+            $agentDriveFindAnswer->hits->isEmpty() ? null : $callProvenance->toolCallId,
+            $this->isFileSearchBlockRenderedForCall($callProvenance)
+        );
         return $agentDriveFindMcpResponseDto;
+    }
+
+    /**
+     * Whether a `FileSearchResults` block of this call renders where the owner reads the answer: not on the phone line
+     * (a call shows no screen), not in a conversation that answers in a chat app's thread (a running thread of a
+     * connection: the answer is posted there, where no block renders). A host with more surfaces without blocks
+     * overrides it.
+     */
+    protected function isFileSearchBlockRenderedForCall(AgentToolCallProvenance $callProvenance): bool
+    {
+        if ($callProvenance->isOwnerOnThePhoneLine()) {
+            return false;
+        }
+        $conversation = $callProvenance->getConversationToWriteInto();
+        if ($conversation === null || !isset($conversation->id)) {
+            return true;
+        }
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        return !$agentConnectionsService->isAnsweredInChatThread((int)$conversation->id);
     }
 
     /** The arguments of a `findFiles` call as the file search widget keeps them for "Search again" */
