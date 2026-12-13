@@ -21,7 +21,8 @@ class AgentToolRunSetRunnersDatabaseTest extends PictureSetDatabaseTestCase
 {
     protected const float SINK_WRITE_SECONDS = 0.5;
 
-    protected string $turnLogFilePath;
+    /** @var string|null The turn log of this test; null while setUp did not get to the service (a skipped test) */
+    protected ?string $turnLogFilePath = null;
 
     protected function createToolRunSetsService(): ToolRunSetsServiceWithDoubles
     {
@@ -35,7 +36,10 @@ class AgentToolRunSetRunnersDatabaseTest extends PictureSetDatabaseTestCase
 
     protected function onTearDown(): void
     {
-        @unlink($this->turnLogFilePath);
+        if ($this->turnLogFilePath !== null) {
+            @unlink($this->turnLogFilePath);
+            $this->turnLogFilePath = null;
+        }
         parent::onTearDown();
     }
 
@@ -46,7 +50,7 @@ class AgentToolRunSetRunnersDatabaseTest extends PictureSetDatabaseTestCase
      */
     protected function readTurnLog(): array
     {
-        $turnLogLines = array_filter(explode("\n", (string)file_get_contents($this->turnLogFilePath)));
+        $turnLogLines = array_filter(explode("\n", (string)file_get_contents((string)$this->turnLogFilePath)));
         return array_values(array_map(static fn(string $turnLogLine): array => json_decode($turnLogLine, true), $turnLogLines));
     }
 

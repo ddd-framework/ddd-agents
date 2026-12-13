@@ -44,7 +44,10 @@ abstract class PictureSetDatabaseTestCase extends DelegationTreeDatabaseTestCase
     {
         AIConversationRunClaimsService::forgetRunTokensClaimedInThisProcess();
         AIConversationMessagesService::forgetClaimFencedWriteStateForNewJob();
-        DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        // only what setUp did: a skipped test (no database) never switched the rights off
+        if (isset($this->toolRunSetsService)) {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
     }
 
     /**
