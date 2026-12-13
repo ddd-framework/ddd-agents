@@ -50,9 +50,10 @@ turn), `evaluationMessageIndex`, `kind`, `site`, `subject`, `requestId`, `runTok
 | `delegationAdmission` | at a spawn's admission of its queued sub-agents, on the parent; subject `children:<ids>` | `lockOutcome` (`obtained`, `obtainedAfterRetry`, `timedOut`, `refused`), `lockAttempts`, `occupiedSlotCount` (before admitting), `queuedChildIds` (read), `admittedChildIds`, `retried`, `spawnedChildIds`, `concurrencyCap` |
 | `echoedToolCallText` | per step whose text held a tool call written as text (`AIConversationAgentService::removeToolCallsEchoedInText()`); subject `step:<n>:<run token>` (`sync` without a token) | `removedCharacterCount` (the stored text is that much shorter), `textEmptied`, `warning` (an echo was kept: no call of its name in the response, or other arguments — nothing of it ran), `echoes`: per echo `toolName`, `outcome` (`removed`, `keptNotCalled`, `keptArgumentsDiffer`), `removedCharacterCount`, `removedWithFence`, `removedWithCommentary`. What is removed: `ddd-module-agents-loop-specialist` › stall-and-final-text, section 6a |
 | `doneCriterionRecheck` | after a completed tool re-read the open done criteria (and at the turn start of an owner's typed message); subject `after:<tool>`, or `after:` followed by `turnStart` without a tool | `completedToolName`, `resolvedLeafCount`, `criteria`: per criterion leaf `itemKey`, `doneCriterion`, `statusBefore`, `statusAfter` — a leaf still open after the tool's write is a re-check that did not see it |
+| `outboundCalls` | at the end of a turn driven inline without a worker claim (`app:agent:chat`, an evaluation, the HTTP sync drive), only when it called an outside service; subject `sync` (`AIConversationTurnEventsService::recordOutboundCallsEventOfSyncRun()`, `AIConversationTurnEvent::KIND_OUTBOUND_CALLS`) | `outboundCalls` as the `turnEnd` carries it. Such turns write no `turnEnd`: that terminal is the worker release's (token-fenced, one row per attempt) and its readers — the decision statistics by outcome and arm, the quality failure groups, the A2A failed-turn read, the voice trace, the preload outcomes — count worker turns only |
 
 `ALWAYS_ON_KINDS` (`eviction`, `forcedReDrive`, `turnEnd`, `chunk`, `delegationAdmission`, `doneCriterionRecheck`,
-`echoedToolCallText`) are written with every decision site off. A
+`echoedToolCallText`, `outboundCalls`) are written with every decision site off. A
 `turnEnd` row exists only for a turn started by the owner's text or a submitted form in a root conversation — a turn
 started by a signal, a sub-agent's turn and a supervisor turn have none. One row per attempt (the subject is the run
 token); the newest wins.
@@ -97,8 +98,11 @@ Null when nothing was called or no reading was taken. Every service tagged `Agen
 (`AgentOutboundCallCountsService::buildOutboundCallsSinceForEvent()`). A failing provider is logged and left out;
 providers that report the same service name add up per route (`AgentOutboundCallCounts::addCounting()`).
 Calls of another conversation running in the same process at the same time count too; calls of tool calls the turn ran in child processes (fork-join, `AI.agentToolCallChildProcess`) or that another worker ran are not counted (each process has its own counts). A host's own outside service
-joins with a tagged service of its own. `app:agent:inspect <id> --outbound-calls` prints one line per turn and service
-(`AgentOutboundCallCounts::buildLinesOfEventPayload()`).
+joins with a tagged service of its own. A turn driven inline without a worker claim (`app:agent:chat`, an
+evaluation, the HTTP sync drive) writes no `turnEnd`; its counts land in an `outboundCalls` event instead
+(`AIConversationTurnEventsService::recordOutboundCallsEventOfSyncRun()`, from `generateAgentReply()` when no run token is
+held). `app:agent:inspect <id> --outbound-calls` prints one line per turn and service from either
+(`AgentOutboundCallCounts::buildLinesOfEventPayload()`; an inline turn shows as `(inline)`).
 
 ## Read caches of the process
 

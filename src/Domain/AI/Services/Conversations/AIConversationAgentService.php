@@ -367,6 +367,26 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             if (isset($conversation->id)) {
                 $aIConversationsService->addOverheadCostsToConversation((int)$conversation->id, $replyOverheadBookedCosts);
             }
+            if ($runToken === null && $agentRun !== null) {
+                // a turn without a worker claim (CLI, eval, HTTP sync) writes no turnEnd: its outside calls get their own row
+                $this->recordOutboundCallsOfSyncRun($agentRun, $conversation);
+            }
+        }
+    }
+
+    /**
+     * The calls of outside services of a turn driven without a worker claim
+     * ({@see AIConversationTurnEventsService::recordOutboundCallsEventOfSyncRun()}); the worker's turn carries them in
+     * its `turnEnd`.
+     */
+    protected function recordOutboundCallsOfSyncRun(AgentRun $agentRun, AIConversation $conversation): void
+    {
+        /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
+        $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
+        try {
+            $aIConversationTurnEventsService->recordOutboundCallsEventOfSyncRun($agentRun, $conversation);
+        } catch (Throwable) {
+            // telemetry only: never the error of the turn it describes
         }
     }
 

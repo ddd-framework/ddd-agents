@@ -14,6 +14,13 @@
   (`OWNER_PICTURE_QUALITY_TERMS_PATTERN`: quality, print, poster, big screen, resolution, 4k, …, English and German).
   The result says so in one line (`QUALITY_LOWERED_BY_COST_GOAL_LINE`); a set prices and runs every picture at the
   lowered quality.
+- **fix: the outside calls of a turn driven inline are recorded.** `app:agent:chat`, evaluations and the HTTP sync
+  drive write no `turnEnd` (that terminal is the worker release's; its readers — decision statistics by outcome and
+  arm, quality failure groups, the A2A failed-turn read, the voice trace — count worker turns only, so these turns
+  keep writing none), so `app:agent:inspect --outbound-calls` found nothing there. Such a turn now writes an
+  `outboundCalls` turn event (`AIConversationTurnEvent::KIND_OUTBOUND_CALLS`, always on, subject `sync`) with the same
+  payload when it called an outside service (`AIConversationTurnEventsService::recordOutboundCallsEventOfSyncRun()`);
+  inspect prints it as `(inline)` beside the worker turns' `turnEnd`.
 
 ### Host / operator
 

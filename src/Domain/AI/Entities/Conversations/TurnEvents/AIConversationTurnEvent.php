@@ -75,16 +75,25 @@ class AIConversationTurnEvent extends Entity
      */
     public const string KIND_ACTIVITY_LINE = 'activityLine';
 
+    /**
+     * The calls of outside services (the drive, …) of a turn driven inline without a worker claim — `app:agent:chat`,
+     * an evaluation, the HTTP sync drive — which write no `turnEnd` (that terminal is the worker release's: its
+     * consumers count outcomes and arms). Subject `sync`, payload `outboundCalls` as the `turnEnd` carries it; written
+     * only when the turn called an outside service. Read by `app:agent:inspect --outbound-calls`.
+     */
+    public const string KIND_OUTBOUND_CALLS = 'outboundCalls';
+
     public const array KINDS = [
         self::KIND_DECISION, self::KIND_PRELOAD_OUTCOME, self::KIND_EVICTION, self::KIND_FORCED_RE_DRIVE,
         self::KIND_TURN_END, self::KIND_CHUNK, self::KIND_REQUEST, self::KIND_DELEGATION_ADMISSION, self::KIND_DONE_CRITERION_RECHECK,
-        self::KIND_ACTIVITY_LINE, self::KIND_ECHOED_TOOL_CALL_TEXT,
+        self::KIND_ACTIVITY_LINE, self::KIND_ECHOED_TOOL_CALL_TEXT, self::KIND_OUTBOUND_CALLS,
     ];
 
     /** The always-on telemetry kinds — written with every decision site off, exempt from the byte-identical gate. */
     public const array ALWAYS_ON_KINDS = [
         self::KIND_EVICTION, self::KIND_FORCED_RE_DRIVE, self::KIND_TURN_END, self::KIND_CHUNK,
         self::KIND_DELEGATION_ADMISSION, self::KIND_DONE_CRITERION_RECHECK, self::KIND_ECHOED_TOOL_CALL_TEXT,
+        self::KIND_OUTBOUND_CALLS,
     ];
 
     public const string OUTCOME_ANSWERED = 'answered';

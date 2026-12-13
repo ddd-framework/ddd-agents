@@ -491,6 +491,30 @@ class AIConversationTurnEventsService extends EntitiesService
         }
     }
 
+    /**
+     * The calls of outside services of a turn driven inline without a worker claim ({@see AIConversationTurnEvent::KIND_OUTBOUND_CALLS}):
+     * the `outboundCalls` the `turnEnd` of a worker turn carries, since the run's start, keyed on the turn's initiator.
+     * Nothing for a transient conversation, a sub-agent, or a turn that called no outside service. Fail-open.
+     */
+    public function recordOutboundCallsEventOfSyncRun(AgentRun $agentRun, AIConversation $conversation): void
+    {
+        try {
+            if (!isset($conversation->id) || $conversation->isDelegation()) {
+                return;
+            }
+            $outboundCalls = $this->getAgentOutboundCallCountsService()->buildOutboundCallsSinceForEvent($agentRun->turnTimings->outboundCallCountsAtRunStart);
+            if ($outboundCalls === null || $outboundCalls === []) {
+                return;
+            }
+            $initiatorIndex = isset($conversation->messages) ? $conversation->messages->getNewestInitiatorMessageIndex() : null;
+            $this->recordEventOfConversation($conversation, AIConversationTurnEvent::KIND_OUTBOUND_CALLS, 'turn', $initiatorIndex, 'sync', null, [
+                'outboundCalls' => $outboundCalls,
+            ]);
+        } catch (Throwable $outboundCallsError) {
+            $this->aiTrace('turn.event.outboundCallsFailed', ['conversationId' => $conversation->id ?? null, 'message' => $outboundCallsError->getMessage()]);
+        }
+    }
+
     /** The always-on `chunk` row: one per invocation, subject = the run token (or the envelope id on the claim-less sync path). */
     public function recordChunkEventOfConversation(AIConversation $conversation, ?string $runToken): void
     {

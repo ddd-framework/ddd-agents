@@ -49,8 +49,8 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   4. the request snapshots (`--snapshots`),
  *   5. the delegation children (recursive, ids only), the sub-agents (one per `delegate` row, every run with its
  *      deadline row) and the legacy delegation batches,
- *   6. the calls of outside services per turn (`--outbound-calls`: the drive's routes of each owner turn, from its
- *      `turnEnd` event).
+ *   6. the calls of outside services per turn (`--outbound-calls`: the drive's routes of each turn, from its
+ *      `turnEnd` event, or for a turn driven inline from its `outboundCalls` event).
  *
  * What the header says about the space of the conversation comes from {@see self::describeAgentSpaceRow()}: an
  * application that knows its space by an entity of its own prints that entity there.
@@ -87,7 +87,7 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
             ->addOption('no-transcript', null, InputOption::VALUE_NONE, 'Skip the full rendered transcript (metadata + table + children only)')
             ->addOption('snapshots', null, InputOption::VALUE_NONE, 'Dump the DEBUG request snapshots (the full sent payload incl. tool_choice + the raw model response) for messages that stored them — only present when the conversation ran with contextRetentionSettings.storeRequestSnapshot. Combine with --full for untruncated JSON.')
             ->addOption('html', null, InputOption::VALUE_OPTIONAL, 'Also write a self-contained HTML transcript to this path')
-            ->addOption('outbound-calls', null, InputOption::VALUE_NONE, 'Print the calls of outside services (the drive, …) of each owner turn by route, from its turnEnd event');
+            ->addOption('outbound-calls', null, InputOption::VALUE_NONE, 'Print the calls of outside services (the drive, …) of each turn by route: a worker turn from its turnEnd event, a turn driven inline (app:agent:chat, an evaluation, the HTTP sync drive) from its outboundCalls event');
     }
 
     protected function liftsEntityRightsRestrictions(): bool
@@ -691,9 +691,10 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
     }
 
     /**
-     * Prints the calls of outside services of each owner turn (the `outboundCalls` of its newest `turnEnd` event, by
-     * service and route), or that no turn recorded any: a turn started by a signal, a sub-agent's turn and a run of an
-     * agents package without the counts carry none.
+     * Prints the calls of outside services of each turn (the `outboundCalls` of its newest `turnEnd` event — a worker
+     * turn — or of its `outboundCalls` event — a turn driven inline: `app:agent:chat`, an evaluation, the HTTP sync drive
+     * — by service and route), or that no turn recorded any: a worker turn started by a signal, a sub-agent's turn, an
+     * inline turn without an outside call and a run of an agents package without the counts carry none.
      */
     protected function printOutboundCalls(AIConversation $conversation, OutputInterface $output): void
     {
@@ -702,10 +703,13 @@ class AgentInspectConversationCommand extends AgentConsoleCommand
         $turnEvents = $aIConversationTurnEventsService->findForConversation((int)$conversation->id);
         $linesByInitiatorIndex = [];
         foreach ($turnEvents?->getElements() ?? [] as $turnEvent) {
-            if ($turnEvent->kind !== AIConversationTurnEvent::KIND_TURN_END) {
+            if ($turnEvent->kind !== AIConversationTurnEvent::KIND_TURN_END && $turnEvent->kind !== AIConversationTurnEvent::KIND_OUTBOUND_CALLS) {
                 continue;
             }
             $payload = $turnEvent->getPayloadArray();
+            if ($turnEvent->kind === AIConversationTurnEvent::KIND_OUTBOUND_CALLS) {
+                $payload['outcome'] = 'inline';
+            }
             $serviceLines = AgentOutboundCallCounts::buildLinesOfEventPayload($payload['outboundCalls'] ?? null);
             // the newest event of a turn wins (one row per attempt)
             $linesByInitiatorIndex[(int)$turnEvent->initiatorMessageIndex] = array_map(
