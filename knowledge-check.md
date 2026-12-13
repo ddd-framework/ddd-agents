@@ -1,97 +1,73 @@
-# Knowledge check 2.18.1
+# Knowledge check 2.19.0
 
-Version: 2.18.1
-Since: v2.18.0
+Version: 2.19.0
+Since: v2.18.1
 
 ## Changelog entries
 
-- **fix: the retry a busy service asks for is no longer blocked by the repeat guard.** A tool whose service refused with a retry time (a `ServiceUnavailableException` with `Retry-After` anywhere in the chain, e.g. a drive's 429) was answered "a service it needs is busy right now … retry the same call in about 24 s" but recorded as a plain failure, so its retries counted as identical calls: the third was refused with "the work IS done" and stored COMPLETED, and the model told the owner a PDF did not exist. Now: - such a failure is a TEMPORARY refusal (`MCPToolResponse::temporaryRefusal()`, `MCPToolExecutorService::isTransientServiceRefusalOfFailure()`), stored with `ToolCall::$wasRefusedTemporarily`, which the repeat guard never counts (as for `AgentToolCallRefusedTemporarilyException` and a busy shell); no plan note asks to hold it back, since its answer names the retry (`MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK`); - the repeat guard says "the work IS done" only when an identical call of the turn completed earlier (`AgentRepeatedToolCallCheck::REPEAT_AFTER_SUCCESS_CORRECTIVE`); otherwise it says none succeeded, nothing is done, and asks for something different (`REPEAT_WITHOUT_SUCCESS_CORRECTIVE`, `buildRepeatGuardCorrective()`, `hasEarlierSucceededIdenticalCallInTurn()`); - the guarded call is stored FAILED with `wasRefusedAsDuplicate` (nothing ran), not COMPLETED. — .claude/skills/ddd-module-agents-tools-specialist/references/results-and-their-size.md (Failures and refusals: the busy-service row is a temporary refusal, `isTransientServiceRefusalOfFailure()`, `TRANSIENT_SERVICE_REFUSAL_MARK`; the refusal-for-now row: no plan note for it, added in this pass); .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md (the third identical call FAILED with `wasRefusedAsDuplicate`, the two correctives, `buildRepeatGuardCorrective()`, `hasEarlierSucceededIdenticalCallInTurn()`, refusals for now never counted); .claude/skills/ddd-module-agents-loop-specialist/references/task-plan-and-long-tasks.md (the plan note after a call refused for now: none for a busy service that named its retry, added in this pass); .claude/skills/ddd-module-agents-context-specialist/references/tool-call-efficiency.md › "The repeat guard" (busy service not counted, FAILED at the cap, the corrective only says done after a success: added in this pass); .claude/skills/ddd-module-agents-specialist/references/override-points.md (`MCPToolExecutorService` row: the new hook and keeping the mark in an own text, added in this pass)
-- No setting, wire field or schema change. A host that reads stored rows: a call the repeat guard answered at the cap is now FAILED (with `wasRefusedAsDuplicate`), and a busy service's refusal carries `wasRefusedTemporarily`. — the Host / operator part, rewritten in this pass: no public or protected signature changed (checked with `git diff v2.18.0..HEAD -- src web`: additions only), guard rows FAILED move dashboards and eval counts (`AgentEvalAnalyzeCase` reads the status), busy refusals flagged temporary and no longer bounded by the guard, an override of `buildTransientServiceRefusalText()` keeps the mark; .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md
-- **fix: retries of a refusal for now are bounded.** With the guard no longer counting them, only the step budget stopped a cause that never heals (a configuration fault answered with a constant retry time). Now: - an identical call refused for now `AI.toolCallRepeats.maxTemporaryRefusalsPerTurn` times in the turn (default 4, `AgentRepeatedToolCallCheck::DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN`, new `config/app/AI/toolCallRepeats.php`) is not run again: `AgentRepeatedToolCallCheck::TEMPORARY_REFUSAL_CAP_REFUSAL` says the work is not done, to stop retrying, and to tell the owner or mark the item blocked (stored FAILED with `wasRefusedAsDuplicate`); - an identical retry before the retry time the refusal named has passed is not run: `AgentRepeatedToolCallCheck::EARLY_RETRY_REFUSAL` names the seconds left; it is stored as a refusal for now and counts toward the cap. The retry time travels as `MCPToolResponse::getRefusalRetryAfterSeconds()` (`MCPToolResponse::temporaryRefusalWithRetryAfter()`), `ToolResult::$refusalRetryAfterSeconds` and `ToolCall::$refusalRetryAfterSeconds` (`ToolCall::findRetryNotBeforeUnixTime()`, from the end of the call's execution); - the fork admission runs such a call inline (`AgentRepeatedToolCallCheck::wouldInterceptBeforeAppend()`). — .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md (built with the fix after the knowledge pass)
-- **fix: the checked-stop bounce tells a busy service's refusal to wait and retry.** It listed it under "do not repeat it — mark its item blocked" while the refusal said "retry … do not mark the work blocked". A refusal with a retry time (`ToolCall::isRefusedByABusyServiceWithRetryTime()`, `AIConversationTurnMessages::getToolNamesOfStandingBusyServiceRefusals()`) is named apart: wait the named time and call again, mark the item blocked once the cap refused it (`AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals()`). — .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md (built with the fix after the knowledge pass)
-- **fix: a guarded repeat is no failure of the tool.** `AIConversationToolCallHistory::countFailedCallsWithSignature()` leaves out rows with `wasRefusedAsDuplicate`, so a guard row no longer ends a state-refreshing tool's exemption or the failed-read streak one row early. — .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md (built with the fix after the knowledge pass)
+- **fix: a judged case runs under its `optimisationGoals`.** The case key applied only to the plain (`call`) flavor: the judged run (`AgentEvalJudgedRunService::prepareConversationOfSimCase()`) set compaction, retention and run settings but never the goals, so every judged goal case ran under the host's default. Both flavors now apply them through one helper (`AgentEvalRunnerService::applyOptimisationGoalsOfCase()`, set by the evaluation: no account, a set time) before the run identity is stored, so tool calls in child processes and workers read them from the row; `AgentEvalSimCase::getOptimisationGoals()` reads the key (a tools case keeps it when run judged). — .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md (case key `optimisationGoals`: both flavors, `AgentEvalSimCase::getOptimisationGoals()`, `AgentEvalRunnerService::applyOptimisationGoalsOfCase()`, stored before the first turn); .claude/skills/ddd-module-agents-autonomy-specialist/references/optimisation-goals.md (eval cases: both flavors, the judged one since 2.19.0, version corrected in this pass)
+- **feat: the result row names the goals the conversation ran under.** `optimisationGoals` in every tools row (both flavors) is read back from the conversation row (`AgentEvalRunnerService::findOptimisationGoalsConversationRanUnder()`, `DBAIConversation::findStoredRunSettingsDocument()`), not from the case; when it differs from the case's goals the row adds `optimisationGoalsOfCase` and `optimisationGoalsMismatch` (`AgentEvalCaseRow::recordOptimisationGoalsOfRun()`), printed as `GOALS` by the run and, for every case, by `app:agent:eval-analyze`. — .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md (`findOptimisationGoalsConversationRanUnder()`, `recordOptimisationGoalsOfRun()`, `DBAIConversation::findStoredRunSettingsDocument()`, `OPTIMISATION_GOALS_MISMATCH`, `GOALS`); .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md › `app:agent:eval-analyze` (`GOALS` lines, `findOptimisationGoalsMismatch()`, `printOptimisationGoalsMismatches()`)
+- **feat: the calls of outside services per turn.** The `turnEnd` event carries `outboundCalls`: per service (the drive, …) the calls the turn's run sent, the reads the package's memo answered, and the most called routes (`{"clouddrive": {"calls": 31, "memoHits": 14, "routes": {"GET /spaces/{id}/resolve": 6, …}}}`). `app:agent:inspect <id> --outbound-calls` prints one line per turn and service. A package reports with a service tagged `AgentOutboundCallCountsProvider` (`ai.agent_outbound_call_counts_provider`, the cumulative counts of its process); `AgentRun` takes the reading at the run's start (`AIConversationTurnTimings::$outboundCallCountsAtRunStart`) and `AgentOutboundCallCountsService` stores the difference. ddd-clouddrive reports its drive routes beside this version. Telemetry only: a failing provider is logged and left out. — .claude/skills/ddd-module-agents-observability-specialist/references/trace-and-turn-events.md › "The outbound calls of a turn" (payload, provider tag, `AgentRun` reading, difference; child processes not counted: added in this pass); .claude/skills/ddd-module-agents-observability-specialist/SKILL.md (question table row → `app:agent:inspect --outbound-calls`); .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md › `app:agent:inspect` (option row `--outbound-calls`, added in this pass); source-ownership.tsv (`OutboundCalls/**` → observability)
+- Judged goal runs before 2.19.0 ran WITHOUT their goals (on the host's default): their figures do not compare COST against SPEED. Rerun them; older result rows carry no `optimisationGoals`. A plain (`call`) goal case now stamps `optimisationGoalsSetAt` (by no account) as the judged one does. — CHANGELOG › Unreleased › Host / operator (version corrected from 2.18.2 in this pass; the plain flavor now stamps `optimisationGoalsSetAt`); evaluation-fixtures.md ("Judged runs before 2.19.0 ran without the goals")
+- No public or protected signature changed (`git diff v2.18.1..HEAD -- src web`: additions only). New: the `turnEnd` payload key `outboundCalls` (additive; null when nothing was counted), the result-row keys `optimisationGoalsOfCase` / `optimisationGoalsMismatch`, the option `app:agent:inspect --outbound-calls`. No setting, no schema change. — CHANGELOG › Unreleased › Host / operator (written in this pass, checked with `git diff v2.18.1..HEAD -- src web`: no removed or changed `function` / property / constant line)
+- `outboundCalls` counts the calls of the turn worker's own process: tool calls the turn ran in child processes (fork-join, `AI.agentToolCallChildProcess`) and in other workers are not in it, and calls of another conversation running in the same process at the same time are. A host's own outside service reports with a service implementing `AgentOutboundCallCountsProvider` (autoconfigured by the interface). — CHANGELOG › Unreleased › Host / operator (written in this pass); trace-and-turn-events.md › "The outbound calls of a turn"
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentRepeatedToolCallCheck::REPEAT_AFTER_SUCCESS_CORRECTIVE` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::REPEAT_WITHOUT_SUCCESS_CORRECTIVE` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::buildRepeatGuardCorrective()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::hasEarlierSucceededIdenticalCallInTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `MCPToolExecutorService::TRANSIENT_SERVICE_REFUSAL_MARK` | src/Presentation/Mcp/Services/MCPToolExecutorService.php | .claude/skills/ddd-module-agents-tools-specialist/references/results-and-their-size.md |
-| `AgentRepeatedToolCallCheck::DEFAULT_MAX_TEMPORARY_REFUSALS_PER_TURN` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::MAX_TEMPORARY_REFUSALS_PER_TURN_SETTING` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::TEMPORARY_REFUSAL_CAP_REFUSAL` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::EARLY_RETRY_REFUSAL` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::findMaxTemporaryRefusalsPerTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::countTemporaryRefusalsOfTheSameCallInTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::hasReachedTheTemporaryRefusalCap()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::buildTemporaryRefusalCapRefusal()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::findSecondsUntilRetryOfTheSameCall()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentRepeatedToolCallCheck::buildEarlyRetryRefusal()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `ToolCall::$refusalRetryAfterSeconds` | src/Domain/AI/Entities/Conversations/Messages/ToolCall.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `ToolCall::isRefusedByABusyServiceWithRetryTime()` | src/Domain/AI/Entities/Conversations/Messages/ToolCall.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `ToolCall::findRetryNotBeforeUnixTime()` | src/Domain/AI/Entities/Conversations/Messages/ToolCall.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AIConversationTurnMessages::getToolNamesOfStandingBusyServiceRefusals()` | src/Domain/AI/Entities/Conversations/Messages/AIConversationTurnMessages.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals()` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentCheckedStopPolicy.php | .claude/skills/ddd-module-agents-loop-specialist/references/stall-and-final-text.md |
-| `MCPToolResponse::temporaryRefusalWithRetryAfter()` | src/Presentation/Mcp/Dtos/MCPToolResponse.php | .claude/skills/ddd-module-agents-tools-specialist/references/results-and-their-size.md |
-| `MCPToolResponse::getRefusalRetryAfterSeconds()` | src/Presentation/Mcp/Dtos/MCPToolResponse.php | .claude/skills/ddd-module-agents-tools-specialist/references/results-and-their-size.md |
-| `ToolResult::$refusalRetryAfterSeconds` | src/Domain/AI/Entities/MCPPackages/ToolResult.php | .claude/skills/ddd-module-agents-tools-specialist/references/results-and-their-size.md |
-| `ToolResultRecordingEntry::$refusalRetryAfterSeconds` | src/Domain/AI/Entities/MCPPackages/ToolResultRecordingEntry.php | .claude/skills/ddd-module-agents-tools-specialist/references/results-and-their-size.md |
+| `AIConversationTurnTimings::$outboundCallCountsAtRunStart` | src/Domain/AI/Entities/Conversations/Agent/Turns/AIConversationTurnTimings.php | .claude/skills/ddd-module-agents-observability-specialist/references/trace-and-turn-events.md |
+| `AgentEvalCaseRow::OPTIMISATION_GOALS_MISMATCH` | src/Domain/AI/Entities/Evals/AgentEvalCaseRow.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalCaseRow::findOptimisationGoalsMismatch()` | src/Domain/AI/Entities/Evals/AgentEvalCaseRow.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `AgentEvalCaseRow::recordOptimisationGoalsOfRun()` | src/Domain/AI/Entities/Evals/AgentEvalCaseRow.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalRunnerService::findOptimisationGoalsConversationRanUnder()` | src/Domain/AI/Services/Eval/AgentEvalRunnerService.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentEvalSimCase::getOptimisationGoals()` | src/Domain/AI/Entities/Evals/AgentEvalSimCase.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
+| `AgentOutboundCallCount` | src/Domain/AI/Entities/Conversations/OutboundCalls/AgentOutboundCallCount.php | .claude/skills/ddd-module-agents-observability-specialist/references/trace-and-turn-events.md |
+| `AgentOutboundCallCounts` | src/Domain/AI/Entities/Conversations/OutboundCalls/AgentOutboundCallCounts.php | .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md |
+| `AgentOutboundCallCountsProvider` | src/Domain/AI/Services/Conversations/OutboundCalls/AgentOutboundCallCountsProvider.php | .claude/skills/ddd-module-agents-observability-specialist/references/trace-and-turn-events.md |
+| `AgentOutboundCallCountsService` | src/Domain/AI/Services/Conversations/OutboundCalls/AgentOutboundCallCountsService.php | .claude/skills/ddd-module-agents-observability-specialist/references/trace-and-turn-events.md |
+| `DBAIConversation::findStoredRunSettingsDocument()` | src/Domain/AI/Repo/DB/Conversations/DBAIConversation.php | .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the change, over `git diff v2.18.0..HEAD` (7133a168), `## Unreleased`, the
-loop, tools, context and agents skills and their references, against `AgentRepeatedToolCallCheck`,
-`AgentToolCallDispatchService`, `MCPToolExecutorService`, `AIConversationTaskPlanRecordService`,
-`AIConversationToolCallHistory`, `AIConversationTurnMessages`, `AgentCheckedStopPolicy` and the eval and quality readers.
+Checked by a session that did not build the change, over `git diff v2.18.1..HEAD` (a3d6ca4c), `## Unreleased`, the
+observability and autonomy skills and their references, against `AgentRun`, `AIConversationTurnEventsService`,
+`AgentOutboundCallCountsService`, `AgentOutboundCallCounts`, `AgentEvalRunnerService`, `AgentEvalJudgedRunService`,
+`AgentEvalToolsCommand`, `AgentEvalAnalyzeCommand`, `AgentInspectConversationCommand` and `DBAIConversation`, and
+against ddd-clouddrive's provider (`CloudDriveOutboundCallCountsProviderService`).
 
-- Skills new or updated, their `description` triggers: no new skill, no description change (the three descriptions
-  are at the length limit). Routing holds: the context skill's table sends "calls a tool three times" to
-  tool-call-efficiency.md, which now points to stall-and-final-text.md; the tools skill routes "failures and refusal
-  texts" to results-and-their-size.md; the loop skill routes stall shapes and the checked stop to
-  stall-and-final-text.md. The five new public symbols are named (tool: 5 of 5).
-- References and READMEs updated: stall-and-final-text.md and results-and-their-size.md (in the change);
-  tool-call-efficiency.md, task-plan-and-long-tasks.md, results-and-their-size.md (refusal-for-now row),
-  override-points.md and the CHANGELOG Host / operator part (this pass).
+- Skills new or updated, their `description` triggers: no new skill, no description change (the observability
+  description is at 1015 of 1024 characters; it already routes "what a run changed or cost", turn/trace events and the
+  command reference). Routing holds: the observability SKILL.md question table sends "which drive routes did a turn
+  call" to `app:agent:inspect --outbound-calls` and trace-and-turn-events.md; eval case keys route to
+  evaluation-fixtures.md; the autonomy skill's optimisation-goals.md links there. All 11 new public symbols are named.
+- References and READMEs updated: trace-and-turn-events.md, evaluation-fixtures.md, console-commands.md
+  (`app:agent:eval-analyze`), optimisation-goals.md, the observability SKILL.md and source-ownership.tsv (in the
+  change); console-commands.md › `app:agent:inspect` (the `--outbound-calls` row was missing from the option table),
+  trace-and-turn-events.md (calls of fork-join child processes and other workers are not counted) and the CHANGELOG
+  Host / operator part (signature check, additive payload and row keys, what the counts cover) in this pass.
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no symbol renamed or
-  removed. Searched the docs for a guard row stored COMPLETED, for "the work IS done" said unconditionally, for the old
-  corrective ("the result has not changed", "Do NOT call it again"), and for "a plan note says not to retry now"
-  without the exception: the change rewrote stall-and-final-text.md; the refusal-for-now row of
-  results-and-their-size.md and the plan-note paragraph of task-plan-and-long-tasks.md lacked the busy-service
-  exception (fixed); tool-call-efficiency.md did not say what the guard answers or how the row is stored (added).
-  `MCPToolRefreshesState`'s docblock quotes "the result has not changed" as the history of that attribute: true as
-  history, left. The integration fixture with a COMPLETED guard row stands for a row stored before 2.18.1: true.
-  `ddd-standards`: nothing concerned (no token, link, secret or setting).
+  removed. The change named the release "2.18.2" in three places (CHANGELOG Host / operator, evaluation-fixtures.md,
+  optimisation-goals.md); the release is 2.19.0, corrected. The docblock of
+  `AgentEvalAnalyzeCommand::printOptimisationGoalsMismatches()` still says "rows of 2.18.2 and later" (code, left for
+  the builders). ddd-clouddrive (links here) names "the next ddd-agents release" for the provider; its own pass names
+  2.19.0. `ddd-standards`: nothing concerned (no token, link, secret or setting).
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "The drive answered 429, the agent retried twice and then told the owner the file does not exist; why?" →
-    `ddd-module-agents-tools-specialist` › results-and-their-size.md (busy service = temporary refusal, never counted)
-    and `ddd-module-agents-loop-specialist` › stall-and-final-text.md (the guard's two correctives).
-  - "Since the update our dashboard shows more failed tool calls with wasRefusedAsDuplicate; what changed?" →
-    `ddd-module-agents-loop-specialist` › stall-and-final-text.md (guard rows stored FAILED); CHANGELOG › Host / operator.
+  - "How many drive calls did turn 3 of conversation 812 make, and which routes?" →
+    `ddd-module-agents-observability-specialist` › SKILL.md question table → `app:agent:inspect 812 --no-transcript
+    --outbound-calls`, trace-and-turn-events.md › "The outbound calls of a turn".
+  - "Our judged eval case asks for COST but the figures look like the default; did it run under its goals?" →
+    `ddd-module-agents-observability-specialist` › evaluation-fixtures.md (`optimisationGoals` key, `GOALS` /
+    `optimisationGoalsMismatch` in the row, judged runs before 2.19.0 ran without them); `app:agent:eval-analyze` in
+    console-commands.md.
 - Review of the change (code, not knowledge), findings for the builders:
-  - Nothing but the step and cost budgets bounds the retries of a refusal with a retry time: the guard, the failed-read
-    streak (`countFailedCallsWithSignature()`) and the owner-visible failure count all skip temporary refusals, and the
-    loop does not wait the `Retry-After` (the model is told "about N s" and calls again at once). A refusal that always
-    carries a retry time while the cause is permanent is retried up to the working turn's step budget (80, ceiling 120)
-    or cost brake: e.g. the drive server's `DriveTenantUnavailableException` (always `Retry-After` 10, also for "its
-    secrets do not match its entry yet", a configuration fault), a rate-limit or quota refusal whose window outlasts
-    the turn (the text caps the hint at 300 s). Before 2.18.1 the guard stopped such a call at the third. A cap on
-    identical temporary refusals per turn (or per stretch) would bound it. **Fixed before release:** the cap
-    `AI.toolCallRepeats.maxTemporaryRefusalsPerTurn` (4) and the refusal of a retry before its named time
-    (`AgentRepeatedToolCallCheck::hasReachedTheTemporaryRefusalCap()`, `AgentRepeatedToolCallCheck::findSecondsUntilRetryOfTheSameCall()`); tests in `DispatchRepeatGuardTableTest`.
-  - The plan-note skip applies only when a retry time was named: the mark is written only by
-    `buildTransientServiceRefusalText()`, reached only through `findTransientServiceRefusal()` (retry-after set), and
-    the skip also requires `isRefusedTemporarily()`. Other refusals for now keep their note. A subclass whose
-    `buildToolFailureText()` / `buildTransientServiceRefusalText()` drops the mark gets the note back (documented).
-  - The checked-stop bounce still names a busy-service refusal among the standing temporary refusals
-    (`getToolNamesOfStandingTemporaryRefusals()`) and tells the model "do not repeat it — mark its item blocked",
-    while the refusal's own answer said "retry … do not mark the work blocked for it". Only when the model tries to end
-    with open items; contradictory wording, not a loop. **Fixed before release:** a busy service's refusal is named
-    apart (wait and retry; blocked after the cap), `AgentCheckedStopPolicy::buildCheckedStopBounceTextWithBusyServiceRefusals()`;
-    tests in `CheckedStopBounceNamesStandingTemporaryRefusalsTest`, `AIConversationTurnMessagesStretchesTest`.
-  - A guard row is now FAILED, so it counts in `countFailedCallsWithSignature()` (no `wasRefusedAsDuplicate`
-    exclusion): a state-refreshing tool's exemption and the failed-read streak end one row earlier after a guarded
-    repeat. Stricter, not looser. **Fixed before release:** `countFailedCallsWithSignature()` leaves out
-    `wasRefusedAsDuplicate` rows; test in `DispatchRepeatGuardTableTest`.
+  - `outboundCalls` undercounts whenever fork-join is on (the default where `bin/console` exists): a parallel batch's
+    tool calls run in child console processes whose drive calls land in the child's counters, never in the turn
+    worker's difference. Documented as a limit in this pass; a child could report its counts with the outcome it writes.
+  - `AgentEvalRunnerService::applyOptimisationGoalsOfCase()` was inserted between the docblock of
+    `persistRunIdentityIfPersisted()` and that method: the old docblock now sits orphaned above the new one (cosmetic).
+  - `AgentOutboundCallCounts` is content-keyed by service and route: two providers that report the same service name
+    overwrite each other's route instead of adding (only a concern for a host provider that reuses `clouddrive`).
+  - No break found: the reading at run start and the `turnEnd` value are both wrapped (a failing provider or service
+    yields null / is logged), the goals helper keeps the plain flavor's behaviour and adds the stamp, and the row read
+    falls back to the conversation's own goals when the row cannot be read.

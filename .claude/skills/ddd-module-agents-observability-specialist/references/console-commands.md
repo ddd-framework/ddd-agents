@@ -196,6 +196,7 @@ live printer, the request snapshots (`--snapshots`), the delegation children and
 | `--no-transcript` | flag | skip the transcript |
 | `--snapshots` | flag | dump the stored debug payloads (only present with `storeRequestSnapshot` on); a call on the Messages API adds the line `messages wire: frozen from msg #… · thinking from msg #… · answer stored … · thinking tokens …` and one red line per thinking block the provider dropped (type, path, reason), then the steps that go without thinking from the next call on (`steps without thinking from the next call on: #…`, or the note that the thinking floor moves to this call); its answer is summarised with `stop_reason`, the output and thinking tokens and the thinking block count |
 | `--html` | none | also write the HTML transcript to this path |
+| `--outbound-calls` | flag | print the calls of outside services (the drive, …) of each owner turn by service and route, from the `outboundCalls` of its newest `turnEnd` event (`AgentOutboundCallCounts::buildLinesOfEventPayload()`; trace-and-turn-events.md › "The outbound calls of a turn"); a turn without counts prints none |
 
 - **Writes:** only the `--html` file.
 - **Envelope:** no model call.

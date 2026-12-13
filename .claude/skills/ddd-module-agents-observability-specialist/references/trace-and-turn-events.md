@@ -95,7 +95,7 @@ Null when nothing was called or no reading was taken. Every service tagged `Agen
 `AgentRun` reads them at the run's start (`AIConversationTurnTimings::$outboundCallCountsAtRunStart`, through
 `AgentOutboundCallCountsService::readCountsAtRunStart()`), and `recordTurnEndEventOfRun` stores the difference
 (`AgentOutboundCallCountsService::buildOutboundCallsSinceForEvent()`). A failing provider is logged and left out.
-Calls of another conversation running in the same process at the same time count too. A host's own outside service
+Calls of another conversation running in the same process at the same time count too; calls of tool calls the turn ran in child processes (fork-join, `AI.agentToolCallChildProcess`) or that another worker ran are not counted (each process has its own counts). A host's own outside service
 joins with a tagged service of its own. `app:agent:inspect <id> --outbound-calls` prints one line per turn and service
 (`AgentOutboundCallCounts::buildLinesOfEventPayload()`).
 

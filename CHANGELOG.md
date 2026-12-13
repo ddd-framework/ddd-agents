@@ -24,8 +24,16 @@
 
 ### Host / operator
 
-- Judged goal runs before 2.18.2 ran WITHOUT their goals (on the host's default): their figures do not compare COST
-  against SPEED. Rerun them; older result rows carry no `optimisationGoals`.
+- Judged goal runs before 2.19.0 ran WITHOUT their goals (on the host's default): their figures do not compare COST
+  against SPEED. Rerun them; older result rows carry no `optimisationGoals`. A plain (`call`) goal case now stamps
+  `optimisationGoalsSetAt` (by no account) as the judged one does.
+- No public or protected signature changed (`git diff v2.18.1..HEAD -- src web`: additions only). New: the `turnEnd`
+  payload key `outboundCalls` (additive; null when nothing was counted), the result-row keys `optimisationGoalsOfCase` / `optimisationGoalsMismatch`, the option
+  `app:agent:inspect --outbound-calls`. No setting, no schema change.
+- `outboundCalls` counts the calls of the turn worker's own process: tool calls the turn ran in child processes
+  (fork-join, `AI.agentToolCallChildProcess`) and in other workers are not in it, and calls of another conversation
+  running in the same process at the same time are. A host's own outside service reports with a service implementing
+  `AgentOutboundCallCountsProvider` (autoconfigured by the interface).
 
 ## 2.18.1
 
