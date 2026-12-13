@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Messages\Delegation;
 
+use DDD\Domain\AI\Entities\Files\AgentStoredFile;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAdmission;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAgentTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAwaitedRunTask;
@@ -61,6 +62,27 @@ class DelegationSubAgentRecord extends ValueObject
             }
         }
         return $pictureReferences;
+    }
+
+    /**
+     * The files of the current run's result that are still in the malware scan (`drive/29171 "<path>" · in the malware
+     * scan, readable in a moment`, {@see \DDD\Domain\AI\Entities\Files\AgentStoredFile::SCAN_PENDING_LINE_SUFFIX}): stored
+     * with their id already, readable in a moment — the pictures line names only the files the gallery can show.
+     *
+     * @return string[]
+     */
+    public function findFilesInTheScanOfCurrentRun(): array
+    {
+        $verdict = (string)($this->getCurrentRun()?->verdict ?? '');
+        $scanningReferences = [];
+        foreach (preg_split('/\R/', $verdict) ?: [] as $verdictLine) {
+            if (str_ends_with(rtrim($verdictLine), AgentStoredFile::SCAN_PENDING_LINE_SUFFIX)
+                && preg_match('#^\s*(?:-\s*)?([A-Za-z][\w.-]*/\d+)\b#', $verdictLine, $referenceMatch) === 1
+            ) {
+                $scanningReferences[] = $referenceMatch[1];
+            }
+        }
+        return array_values(array_unique($scanningReferences));
     }
 
     /** The conversation-unique number (`#3`); null on a legacy record. */

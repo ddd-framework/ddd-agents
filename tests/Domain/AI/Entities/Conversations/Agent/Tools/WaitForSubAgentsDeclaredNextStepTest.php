@@ -25,10 +25,13 @@ class WaitForSubAgentsDeclaredNextStepTest extends UnitTestCase
         self::assertFalse($answer->forcesToolLessAnswerStep);
     }
 
-    public function testWithoutADeclaredNextStepTheTurnAnswers(): void
+    public function testWithoutADeclaredNextStepTheTurnGoesOnWithTheTask(): void
     {
         $answer = WaitForSubAgentsTool::answerCall(true, AgentWakingWork::create(false, AgentBackgroundJobs::newInstance()), new DelegationSubAgentRecords());
-        self::assertStringContainsString('answer the owner now', $answer->text);
+        self::assertStringEndsWith(WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_NEXT_STEP_TEXT, $answer->text);
+        self::assertStringContainsString('Go on with the task with them; answer the owner when the task is done or when you need a decision.', $answer->text);
+        self::assertStringNotContainsString('answer the owner now', $answer->text, 'never "reply now" while the task may be unfinished');
+        self::assertFalse($answer->forcesToolLessAnswerStep, 'the next step keeps its tools');
         self::assertFalse($answer->failed, 'the sub-agents ended while the call was made: no refusal');
     }
 

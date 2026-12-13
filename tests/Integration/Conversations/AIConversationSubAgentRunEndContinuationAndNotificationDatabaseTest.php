@@ -380,7 +380,7 @@ class AIConversationSubAgentRunEndContinuationAndNotificationDatabaseTest extend
         self::assertSame(AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, $storedNotificationRows[1]['signalSource']);
         self::assertGreaterThan((int)$storedGalleryRows[0]['indexInConversation'], (int)$storedNotificationRows[1]['indexInConversation'], 'the gallery is written before the summary');
         self::assertStringContainsString('Set of `generateImageSet` ended: 2 of 2 made, total $0.08.', (string)$storedNotificationRows[1]['message']);
-        self::assertStringEndsWith('The gallery with 2 pictures is ALREADY shown to the owner: do not promise it, say in one short line what was made.', (string)$storedNotificationRows[1]['message']);
+        self::assertStringEndsWith('The gallery with 2 pictures is ALREADY shown to the owner: do not promise it. Go on with the task; when you report, one short line on what was made is enough.', (string)$storedNotificationRows[1]['message']);
         self::assertSame([self::PARENT_CONVERSATION_ID], $this->notificationsService->resumedParentConversationIds, 'one wake for the set');
         self::assertFalse($this->getDatabaseConnection()->isTransactionActive());
     }

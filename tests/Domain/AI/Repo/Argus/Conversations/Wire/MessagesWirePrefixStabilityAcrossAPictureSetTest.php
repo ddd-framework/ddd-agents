@@ -110,6 +110,36 @@ class MessagesWirePrefixStabilityAcrossAPictureSetTest extends UnitTestCase
         self::assertSame(1, substr_count((string)json_encode($callAfterTheResume['messages']), 'Set of 3 ended'), 'the set end once');
     }
 
+    public function testEndsThatLandedDuringAnInterimReplyReachTheNextTurnOnceEach(): void
+    {
+        // two sub-agent ends and a background job's end land while the call that writes an interim owner reply runs;
+        // the release path replays them after the reply and marks the originals; the next turn sends each end once
+        $rowsAfterTheReply = [
+            $this->ownerTextRow(0, 'make a PDF of picture cards'),
+            $this->callRow(1, 'delegate', '{"label":"head"}', '#1 «head» started (running).', true),
+            $this->callRow(2, 'delegate', '{"label":"face"}', '#2 «face» started (running).', false),
+            $this->signalRow(3, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, 'Sub-agent #1 «head» COMPLETED', AIConversationMessage::STATUS_REPLAYED),
+            $this->signalRow(4, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED, 'Background job build SUCCEEDED (ran 51 s)', AIConversationMessage::STATUS_REPLAYED),
+            $this->signalRow(5, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, 'Sub-agent #2 «face» COMPLETED', AIConversationMessage::STATUS_REPLAYED),
+            $this->assistantTextRow(6, 'Both pictures are being drawn; I build the PDF once they are in.'),
+            $this->signalRow(7, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_REPLAY, 'Sub-agent #1 «head» COMPLETED', null),
+            $this->signalRow(8, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_REPLAY, 'Background job build SUCCEEDED (ran 51 s)', null),
+            $this->signalRow(9, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_REPLAY, 'Sub-agent #2 «face» COMPLETED', null),
+        ];
+
+        $sentHistory = (string)json_encode($this->composeCallOverRows($rowsAfterTheReply)['messages'], JSON_UNESCAPED_UNICODE);
+
+        foreach (['Sub-agent #1 «head» COMPLETED', 'Sub-agent #2 «face» COMPLETED', 'Background job build SUCCEEDED (ran 51 s)'] as $endText) {
+            self::assertSame(1, substr_count($sentHistory, $endText), $endText . ' is sent once');
+        }
+        // before the release path marked the originals, each end went out twice: at its index and as its replay
+        foreach ([3, 4, 5] as $originalPosition) {
+            $rowsAfterTheReply[$originalPosition]->status = AIConversationMessage::STATUS_COMPLETED;
+        }
+        $historyWithTheOldMarks = (string)json_encode($this->composeCallOverRows($rowsAfterTheReply)['messages'], JSON_UNESCAPED_UNICODE);
+        self::assertSame(2, substr_count($historyWithTheOldMarks, 'Background job build SUCCEEDED (ran 51 s)'));
+    }
+
     public function testAStepWhoseCallsAnEndLandedBetweenStaysOneStepWithItsStoredAnswer(): void
     {
         $body = $this->composeCallOverRows($this->buildStoredRows(26, AIConversationMessage::STATUS_REPLAYED));
@@ -297,6 +327,22 @@ class MessagesWirePrefixStabilityAcrossAPictureSetTest extends UnitTestCase
             $requestSnapshot->messagesWireTailJson = (string)json_encode(['note of the call after row ' . ($messageIndex - 1)]);
             $message->requestSnapshot = $requestSnapshot;
         }
+        return $message;
+    }
+
+    protected function assistantTextRow(int $messageIndex, string $text): AIConversationMessage
+    {
+        /** @var AIConversationMessage $message */
+        $message = self::instantiateWithoutConstructor(AIConversationMessage::class);
+        $message->messageType = AIConversationMessage::MESSAGE_TEXT;
+        $message->role = AIConversationMessage::ROLE_ASSISTANT;
+        $message->authorType = AIConversationMessage::AUTHOR_ASSISTANT;
+        $message->message = $text;
+        $message->indexInConversation = $messageIndex;
+        $message->inputTokens = 1000 + $messageIndex;
+        $requestSnapshot = new RequestSnapshot();
+        $requestSnapshot->modelName = 'ANTHROPIC.TEST';
+        $message->requestSnapshot = $requestSnapshot;
         return $message;
     }
 

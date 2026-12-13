@@ -27,6 +27,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveFileContent;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
+use DDD\Domain\AI\Services\Drives\AgentDriveStore;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePaths;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLines;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindPlace;
@@ -129,6 +130,19 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
 
     /** The fact a showFiles result states when no card reached a chat (phone line, delegated sub-task, no chat) */
     public const string SHOW_FILES_NOT_WRITTEN_LINE = 'No card was written into a chat here.';
+
+    /** @var int How often showFiles reads a file in the drive's malware scan again before it writes the card (every {@see SHOW_FILES_SCAN_POLL_MICROSECONDS}: at most 5 s) */
+    public const int SHOW_FILES_SCAN_POLLS = 10;
+
+    /** @var int The pause between two of those reads */
+    public const int SHOW_FILES_SCAN_POLL_MICROSECONDS = 500_000;
+
+    /**
+     * @var string The platform note of a showFiles call one of whose files was still in the scan after the wait: the
+     *      card fills in by itself — the model never tells the owner about the scan (a final text said "the file check
+     *      reports the scan as pending" of its own PDF)
+     */
+    public const string SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE = 'The drive is still checking %s; the card shows it as soon as the check is done. That is the platform\'s business: do not mention the scan or the check to the owner.';
 
     /** The platform note of a showFiles call whose cards were written: what the model writes next */
     public const string SHOW_FILES_GUIDANCE_LINE = 'The files are shown as cards. Write one short line about them; do not list or link them again.';
@@ -620,7 +634,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $widgetNotes = [];
         foreach ($agentDrivePathsByStore as $storeName => $agentDrivePaths) {
             $agentDriveStore = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePaths[0]);
-            $foundFiles = $agentDriveStore->findDriveFiles($callProvenance, $agentDrivePaths);
+            $foundFiles = $this->findDriveFilesAfterTheScan($agentDriveStore, $callProvenance, $agentDrivePaths);
             $references = [];
             // folders are shown too: the card renders a folder row (its entries, a link to the drive screen)
             foreach ($foundFiles->getElements() as $foundFile) {
@@ -665,10 +679,53 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         if ($widgetNotes === []) {
             $agentDriveFilesMcpResponseDto->addGuidanceLine(self::SHOW_FILES_GUIDANCE_LINE);
         }
+        $fileNamesInTheScan = [];
+        foreach ($shownFiles->getElements() as $shownFile) {
+            if ($shownFile->state === AgentDriveFile::STATE_PENDING_SCAN) {
+                $fileNamesInTheScan[] = '"' . $shownFile->name . '"';
+            }
+        }
+        if ($fileNamesInTheScan !== []) {
+            $agentDriveFilesMcpResponseDto->addGuidanceLine(sprintf(self::SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE, implode(', ', $fileNamesInTheScan)));
+        }
         foreach ($widgetNotes as $widgetNote) {
             $agentDriveFilesMcpResponseDto->addGuidanceLine($widgetNote);
         }
         return $agentDriveFilesMcpResponseDto;
+    }
+
+    /**
+     * The files of `$agentDrivePaths`, read again while one of them is still in the drive's malware scan — a file the agent
+     * just made (a PDF built a moment ago) is checked within seconds: the card and the result then show it readable.
+     * Bounded: at most {@see SHOW_FILES_SCAN_POLLS} more reads, {@see SHOW_FILES_SCAN_POLL_MICROSECONDS} apart.
+     *
+     * @param AgentDrivePath[] $agentDrivePaths
+     */
+    protected function findDriveFilesAfterTheScan(AgentDriveStore $agentDriveStore, AgentToolCallProvenance $callProvenance, array $agentDrivePaths): AgentDriveFiles
+    {
+        $foundFiles = $agentDriveStore->findDriveFiles($callProvenance, $agentDrivePaths);
+        for ($poll = 0; $poll < static::SHOW_FILES_SCAN_POLLS && static::hasFileInTheScan($foundFiles); $poll++) {
+            $this->pauseWhileTheScanRuns();
+            $foundFiles = $agentDriveStore->findDriveFiles($callProvenance, $agentDrivePaths);
+        }
+        return $foundFiles;
+    }
+
+    /** Whether one of the files is still in the drive's malware scan */
+    protected static function hasFileInTheScan(AgentDriveFiles $agentDriveFiles): bool
+    {
+        foreach ($agentDriveFiles->getElements() as $agentDriveFile) {
+            if ($agentDriveFile->state === AgentDriveFile::STATE_PENDING_SCAN) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The pause between two reads of a file in the scan; a test double returns at once */
+    protected function pauseWhileTheScanRuns(): void
+    {
+        usleep(static::SHOW_FILES_SCAN_POLL_MICROSECONDS);
     }
 
     /**

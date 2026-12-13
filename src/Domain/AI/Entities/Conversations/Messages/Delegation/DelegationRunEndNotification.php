@@ -136,6 +136,9 @@ class DelegationRunEndNotification extends ValueObject
         return true;
     }
 
+    /** What follows the id of an item's file that is still in the drive's scan */
+    public const string IN_THE_SCAN_NOTE = '(in the scan, readable in a moment)';
+
     /**
      * The one line of a set item's run end: `#7 «lion» done (31 s): drive/812 · $0.042`, or
      * `#7 «lion» FAILED: <reason>. Nothing was saved by it.` — the item's files by reference, never the tool's whole result
@@ -158,6 +161,12 @@ class DelegationRunEndNotification extends ValueObject
         $runSeconds = $endedRun->getRunSeconds($now);
         $itemHead = $itemName . ' done' . ($runSeconds === null ? '' : ' (' . DelegationSubAgentRun::formatDuration($runSeconds) . ')');
         $pictureReferences = $delegationSubAgentRecord->findPictureReferencesOfCurrentRun();
+        // a file still in the drive's scan has its id already: named now, never "nothing to show yet"
+        foreach ($delegationSubAgentRecord->findFilesInTheScanOfCurrentRun() as $scanningReference) {
+            if (!in_array($scanningReference, $pictureReferences, true)) {
+                $pictureReferences[] = $scanningReference . ' ' . self::IN_THE_SCAN_NOTE;
+            }
+        }
         $itemFacts = $pictureReferences === [] ? 'nothing to show yet' : implode(', ', $pictureReferences);
         if ($endedRun->costInUsd !== null && $endedRun->costInUsd > 0.0) {
             $itemFacts .= ' · $' . number_format($endedRun->costInUsd, 3, '.', '');
@@ -217,7 +226,7 @@ class DelegationRunEndNotification extends ValueObject
         }
         if ($setGalleryPictureCount !== null && $setGalleryPictureCount > 0) {
             return $summary . ' The gallery with ' . $setGalleryPictureCount . ' picture' . ($setGalleryPictureCount === 1 ? '' : 's')
-                . ' is ALREADY shown to the owner: do not promise it, say in one short line what was made.';
+                . ' is ALREADY shown to the owner: do not promise it. Go on with the task; when you report, one short line on what was made is enough.';
         }
         if ($setGalleryPictureCount === 0 && $madeCount > 0) {
             return $summary . ' No gallery could be shown here: name the folder if the owner asks where they are.';
@@ -226,13 +235,14 @@ class DelegationRunEndNotification extends ValueObject
     }
 
     /**
-     * How the results of a set reach the sandbox or a document tool: the exact `copyFiles` call over the set's folder —
-     * the results live in the drive, a search of the file system does not find them.
+     * How the results of a set reach the sandbox or a document tool: the exact `copyFiles` call over the set's folder into
+     * the work folder (`work/<task>/`) — the results live in the drive, a search of the file system does not find them,
+     * and only the finished document goes to `out/` (every file there is delivered to the owner).
      */
     public static function buildCopyIntoWorkspaceLine(string $folderReference): string
     {
         return sprintf(
-            'To use them in the sandbox or a document, copy them first: copyFiles {"paths": [%s], "to": "inbox/<task>"} — they are not in the workspace, do not search for them there.',
+            'To use them in the sandbox or a document, copy them into the work folder first: copyFiles {"paths": [%s], "to": "work/<task>/"} — they are not in the workspace, do not search for them there; only the finished document goes to out/.',
             (string)json_encode($folderReference, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
         );
     }

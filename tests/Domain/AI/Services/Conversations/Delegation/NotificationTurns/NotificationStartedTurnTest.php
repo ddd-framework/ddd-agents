@@ -406,7 +406,7 @@ class NotificationStartedTurnTest extends UnitTestCase
         $nothingRuns = WaitForSubAgentsTool::answerCall(true, self::wakingWork(false), new DelegationSubAgentRecords());
         self::assertFalse($nothingRuns->failed, 'the call was right when it was made');
         self::assertStringStartsWith(WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_TEXT, $nothingRuns->text);
-        self::assertTrue($nothingRuns->forcesToolLessAnswerStep, 'no notification will come: the turn answers now');
+        self::assertFalse($nothingRuns->forcesToolLessAnswerStep, 'no notification will come: the turn goes on with the task, its tools kept');
         $allEndedCall = $this->call(WaitForSubAgentsTool::NAME, AIConversationMessage::STATUS_COMPLETED, 0);
         $allEndedCall->toolCall->result = $nothingRuns->text;
         self::assertNull(AgentMetaTools::findAfterStepRequest($allEndedCall->toolCall), 'it does not end the turn');

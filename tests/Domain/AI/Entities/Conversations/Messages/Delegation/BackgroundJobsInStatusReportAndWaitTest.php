@@ -175,7 +175,7 @@ class BackgroundJobsInStatusReportAndWaitTest extends UnitTestCase
     {
         $allEnded = WaitForSubAgentsTool::answerCall(true, AgentWakingWork::create(false, new AgentBackgroundJobs()), new DelegationSubAgentRecords());
         self::assertFalse($allEnded->failed);
-        self::assertTrue($allEnded->forcesToolLessAnswerStep);
+        self::assertFalse($allEnded->forcesToolLessAnswerStep, 'the task goes on with its tools');
         self::assertStringStartsWith(WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_TEXT . ' and no background job runs any more', $allEnded->text);
         self::assertFalse(WaitForSubAgentsTool::isTurnEndAnswer($allEnded->text), 'it does not end the turn');
 

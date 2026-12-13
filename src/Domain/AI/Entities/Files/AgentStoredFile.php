@@ -19,6 +19,9 @@ class AgentStoredFile extends ValueObject
     /** @var string Stored, the malware scan has not decided yet: nobody reads it until it does */
     public const string STATE_SCAN_PENDING = 'scanPending';
 
+    /** The words a result line of a file in the malware scan ends with: `drive/29171 "<path>" · in the malware scan, readable in a moment` */
+    public const string SCAN_PENDING_LINE_SUFFIX = ' · in the malware scan, readable in a moment';
+
     /** @var string The scan found malware: nobody can read the file */
     public const string STATE_QUARANTINED = 'quarantined';
 

@@ -24,6 +24,9 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
     /** @var string[] Paths of referencesByPath that are folders */
     public array $folderPaths = [];
 
+    /** @var array<string, int> How many more reads a path answers as still in the malware scan */
+    public array $pendingScanReadsByPath = [];
+
     public array $referencesByPath = [
         'reports/Plan.md' => 'drive/1',
         'drivespaces/library/Brand/Logo.svg' => 'drive/2',
@@ -139,6 +142,10 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
             foreach ($this->referencesByPath as $path => $reference) {
                 if ($path === $agentDrivePath->getWorkspacePath() || $reference === $agentDrivePath->reference) {
                     $agentDriveFile = $this->buildFile($path, $reference);
+                    if (($this->pendingScanReadsByPath[$path] ?? 0) > 0) {
+                        $this->pendingScanReadsByPath[$path]--;
+                        $agentDriveFile->state = AgentDriveFile::STATE_PENDING_SCAN;
+                    }
                     $agentDriveFiles->add($agentDriveFile);
                 }
             }

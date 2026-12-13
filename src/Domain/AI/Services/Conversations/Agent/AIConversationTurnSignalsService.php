@@ -447,6 +447,17 @@ class AIConversationTurnSignalsService extends Service
                         );
                         $this->messagesService()->persistMessageUnderRun($agentRun, $replayMessage, null, true);
                     }
+                    // no model call sent the originals (they landed after the last one): their replay rows carry them,
+                    // and only those — the next turn would otherwise send each end twice, at its index and as its replay
+                    $replayedSignalIds = [];
+                    foreach ($unconsumedSignals as $unconsumedSignal) {
+                        if (isset($unconsumedSignal->id)) {
+                            $replayedSignalIds[] = (int)$unconsumedSignal->id;
+                            $this->messagesService()->undoOnRollback(AIConversationMessageStatusAndTextUndo::ofMessage($unconsumedSignal));
+                            $unconsumedSignal->status = AIConversationMessage::STATUS_REPLAYED;
+                        }
+                    }
+                    $this->messagesService()->markSignalsHandedOverByAReplayRow($replayedSignalIds);
                     $this->aiTrace('turn.midTurnSignal.replayed', ['conversationId' => $conversation->id ?? null, 'count' => count($unconsumedSignals)]);
                     $newInboundArrivedMidTurn = true;
                 }

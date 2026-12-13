@@ -89,7 +89,7 @@ class PictureSetGalleryTest extends UnitTestCase
         $summary = DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $setRecords, new AgentBackgroundJobs(), $now, $shownCount);
 
         self::assertCount(1, $this->findGalleryRows($parentConversation), 'the gallery is written before the summary is built');
-        self::assertStringEndsWith('The gallery with 2 pictures is ALREADY shown to the owner: do not promise it, say in one short line what was made.', $summary->text);
+        self::assertStringEndsWith('The gallery with 2 pictures is ALREADY shown to the owner: do not promise it. Go on with the task; when you report, one short line on what was made is enough.', $summary->text);
         self::assertStringNotContainsString('once every picture run ended', $summary->text, 'the per-picture gallery note never reaches the model through a set');
         self::assertStringNotContainsString('will', $summary->text);
     }

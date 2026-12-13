@@ -109,11 +109,19 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     public const string OWN_ROWS_REASON = 'each call writes new files of its own, never a row another call writes';
 
     /** The note of a call that ran beside others: its pictures are in the response's one gallery */
-    public const string GALLERY_OF_RESPONSE_NOTE = 'These pictures are shown to the owner together with those of the other calls of this response, in ONE gallery once every call ended: say in one short line what was made, never paste references or file paths.';
+    public const string GALLERY_OF_RESPONSE_NOTE = 'These pictures are shown to the owner together with those of the other calls of this response, in ONE gallery once every call ended. Go on with the task; when you report, say in one short line what was made, never paste references or file paths. '
+        . self::USE_IN_A_DOCUMENT_NOTE;
+
+    /**
+     * @var string How pictures reach a document built in the sandbox: copied into the work folder, never searched for;
+     *      only the finished document goes to `out/` (every file there is delivered to the owner)
+     */
+    public const string USE_IN_A_DOCUMENT_NOTE = 'To build a document with them in the sandbox, copyFiles them into work/<task>/ first (they are in the drive, not in the workspace); only the finished document goes to out/.';
 
     /** @var string The platform note after written results */
-    public const string RESULT_NOTE = 'The released pictures are already shown to the owner as a gallery: say in one short line what was made, never paste references or file paths. '
-        . 'To look at a result yourself use viewImages; to use one elsewhere (a presentation, a record, a post) pass its drive reference to that tool.';
+    public const string RESULT_NOTE = 'The released pictures are already shown to the owner as a gallery. Go on with the task; when you report, say in one short line what was made, never paste references or file paths. '
+        . 'To look at a result yourself use viewImages; to use one elsewhere (a presentation, a record, a post) pass its drive reference to that tool. '
+        . self::USE_IN_A_DOCUMENT_NOTE;
 
     /** @var string The platform note of a redrawn result */
     public const string RERENDER_NOTE = 'The model REDREW the picture (no pixel-faithful upscaler or cut-out model here): faces, text, logos and small details may have changed. '
@@ -796,7 +804,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     {
         return match ($agentStoredFile->state) {
             AgentStoredFile::STATE_STORED => sprintf('%s "%s" · %s', (string)$agentStoredFile->reference, (string)$agentStoredFile->path, $this->formatSize($agentStoredFile->sizeBytes)),
-            AgentStoredFile::STATE_SCAN_PENDING => sprintf('%s "%s" · in the malware scan, readable in a moment', (string)$agentStoredFile->reference, (string)$agentStoredFile->path),
+            AgentStoredFile::STATE_SCAN_PENDING => sprintf('%s "%s"', (string)$agentStoredFile->reference, (string)$agentStoredFile->path) . AgentStoredFile::SCAN_PENDING_LINE_SUFFIX,
             AgentStoredFile::STATE_QUARANTINED => sprintf('NOT readable ("%s"): %s', (string)$agentStoredFile->path, (string)$agentStoredFile->reason),
             default => 'NOT saved: ' . (string)$agentStoredFile->reason,
         };

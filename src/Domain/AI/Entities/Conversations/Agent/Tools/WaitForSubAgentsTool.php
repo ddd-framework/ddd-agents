@@ -60,6 +60,12 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
      */
     public const string ALL_ENDED_MEANWHILE_TEXT = 'Every sub-agent has ended meanwhile';
 
+    /**
+     * The step after every run ended meanwhile: go on with the TASK with the results — never "answer now", which ended
+     * a turn after a picture set without the document the task asked for.
+     */
+    public const string ALL_ENDED_MEANWHILE_NEXT_STEP_TEXT = 'Do not wait any longer: every result is in the notifications. Go on with the task with them; answer the owner when the task is done or when you need a decision.';
+
     /** What follows {@see ALL_ENDED_MEANWHILE_TEXT} in the answer (the start stays: it is read back). */
     public const string ALL_ENDED_MEANWHILE_REST_TEXT = ' and no background job runs any more — every result is in the notifications (the newest follow this call).';
 
@@ -119,9 +125,10 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
             return AgentMetaToolCallAnswer::completed(self::ALL_ENDED_MEANWHILE_TEXT . self::ALL_ENDED_MEANWHILE_REST_TEXT . ' ' . $declaredNextStep);
         }
         if (!$hasUnfinishedWorkThatWakes) {
+            // the next step keeps its tools: the task may need them (a document built from the results)
             return AgentMetaToolCallAnswer::completed(
-                self::ALL_ENDED_MEANWHILE_TEXT . self::ALL_ENDED_MEANWHILE_REST_TEXT . ' Do not wait: answer the owner now with every result.'
-            )->withToolLessAnswerStep();
+                self::ALL_ENDED_MEANWHILE_TEXT . self::ALL_ENDED_MEANWHILE_REST_TEXT . ' ' . self::ALL_ENDED_MEANWHILE_NEXT_STEP_TEXT
+            );
         }
         return AgentMetaToolCallAnswer::completed(self::buildWaitingText($unfinishedSubAgentRecords, $agentWakingWork->unreportedBackgroundJobs));
     }

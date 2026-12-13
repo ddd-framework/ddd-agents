@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Entities\Conversations\Messages\Delegation;
 
+use DDD\Domain\AI\Entities\Files\AgentStoredFile;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationRequestFromToolResult;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentSubAgentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
@@ -126,13 +127,30 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
         self::assertSame(
             "#2 «zebra» FAILED: The provider refused the prompt. Nothing else. Nothing was saved by it.\n"
             . 'Set of `generateImageSet` ended: 1 of 2 made, 1 failed (#2 «zebra»), total $0.04, in the folder drive/640. '
-            . 'To use them in the sandbox or a document, copy them first: copyFiles {"paths": ["drive/640"], "to": "inbox/<task>"} — they are not in the workspace, do not search for them there.',
+            . 'To use them in the sandbox or a document, copy them into the work folder first: copyFiles {"paths": ["drive/640"], "to": "work/<task>/"} — they are not in the workspace, do not search for them there; only the finished document goes to out/.',
             $lastEnd->text
         );
         self::assertStringEndsWith(
-            'The gallery with 1 picture is ALREADY shown to the owner: do not promise it, say in one short line what was made.',
+            'The gallery with 1 picture is ALREADY shown to the owner: do not promise it. Go on with the task; when you report, one short line on what was made is enough.',
             DelegationRunEndNotification::buildFor($secondPicture, 1, $setRecords->getUnfinished(), $setRecords, new AgentBackgroundJobs(), $now, 1)->text
         );
+    }
+
+    public function testAPictureStillInTheScanIsNamedByItsIdAtOnce(): void
+    {
+        $now = new DateTime('2026-12-12 10:00:26');
+        $setRecords = self::buildSetRecords(AgentImageGenerationMCPPackage::buildImageSetStructuredContent(self::buildTwoPictureTasks(), false));
+        $verdictInTheScan = "Generated 1 image with gpt-image-2 (OpenAI) · 1024x1536 · quality medium · cost $0.042.\n"
+            . "Saved as new files in AI images/ (folder drive/640) of the drive (kept until someone deletes them):\n"
+            . 'drive/29171 "AI images/2026-12-12 lion Generated 1.png"' . AgentStoredFile::SCAN_PENDING_LINE_SUFFIX . "\n"
+            . AgentImageGenerationMCPPackage::GALLERY_OF_WAVE_NOTE;
+        $firstPicture = $setRecords->getByNumber(1)->withRunEnded(DelegationSubAgentRun::STATUS_COMPLETED, $verdictInTheScan, null, null, 0.042, $now);
+        $setRecords = self::replaceRecord($setRecords, $firstPicture);
+
+        $firstEnd = DelegationRunEndNotification::buildFor($firstPicture, 1, $setRecords->getUnfinished(), $setRecords, new AgentBackgroundJobs(), $now);
+
+        self::assertSame('#1 «lion» done (26 s): drive/29171 (in the scan, readable in a moment) · $0.042', $firstEnd->text);
+        self::assertStringNotContainsString('nothing to show yet', $firstEnd->text);
     }
 
     public function testTheDelegateRowsOfASetCarryNoArgumentsOfTheirOwn(): void

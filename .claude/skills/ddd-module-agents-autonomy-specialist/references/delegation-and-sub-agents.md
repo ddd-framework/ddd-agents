@@ -50,8 +50,12 @@ the first call sets `offersMetaToolFollowUpsFromTheStart: true` (`config/app/AI/
 
 A call on a notification turn whose other sub-agents ended while the call was made is no refusal: it is COMPLETED
 with `WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_TEXT` ("every result is in the notifications, the newest follow this
-call — answer the owner now"), does not end the turn (`isTurnEndAnswer()`, `AIConversationMessage::isTurnEndWithoutTextCall()`)
-and forces the tool-less answer step (or names a declared next step).
+call") and `WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_NEXT_STEP_TEXT` (go on with the task with them; answer the owner
+when the task is done or a decision is needed), does not end the turn (`isTurnEndAnswer()`,
+`AIConversationMessage::isTurnEndWithoutTextCall()`) and keeps the next step's tools (or names a declared next step):
+an "answer now" ended a turn after a picture set without the document the task asked for. No text the model reads at a
+run or set end says "reply now" while the task may be unfinished: the set summary and the picture notes say to go on
+with the task and how to report once it is done.
 
 `wait_for_sub_agents` refuses when the owner wrote during the turn (forcing a step without tools) or when the turn was
 not opened by notifications alone (the answer names the next move: answer, saying what still runs).
@@ -331,11 +335,15 @@ their records (the chat's sub-agent view, `check_delegations`).
 marks its tool-run records `DelegationSubAgentRecord::$reportsRunEndInOneLine`. Their notification is ONE line
 (`DelegationRunEndNotification::buildSetItemLine()`: `#7 «lion» done (31 s): drive/812 · $0.042`, or `#7 «lion» FAILED:
 <reason>. Nothing was saved by it.`, the reason cut to `DelegationRunEndNotification::SET_ITEM_FAILURE_MAX_LENGTH`), never the tool's whole result and no "Still
-running" list; the set's last end (`DelegationRunEndNotification::isLastEndOfSet()`) adds the summary
+running" list; a picture still in the drive's malware scan is named by its id at once,
+`drive/29171 (in the scan, readable in a moment)` (`DelegationRunEndNotification::IN_THE_SCAN_NOTE`,
+`DelegationSubAgentRecord::findFilesInTheScanOfCurrentRun()` reads the result lines ending in
+`AgentStoredFile::SCAN_PENDING_LINE_SUFFIX`), never "nothing to show yet"; the set's last end (`DelegationRunEndNotification::isLastEndOfSet()`) adds the summary
 (`DelegationRunEndNotification::buildSetSummary()`: made and failed counts, at most
-`DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the
-sandbox or a document tool, `DelegationRunEndNotification::buildCopyIntoWorkspaceLine()` — the results live in the
-drive, a search of the workspace does not find them). Their synthetic `delegate` rows carry
+`DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the work folder
+(`work/<task>/`) for the sandbox or a document tool, `DelegationRunEndNotification::buildCopyIntoWorkspaceLine()` — the
+results live in the drive, a search of the workspace does not find them, and only the finished document goes to
+`out/`; the picture tools' results say the same, `AgentImageGenerationMCPPackage::USE_IN_A_DOCUMENT_NOTE`). Their synthetic `delegate` rows carry
 only `{label, toolName, itemOf}` (`AgentSubAgentRequest::buildDelegateCallArguments()`: the producing call holds the
 arguments once, the record keeps the task) and answer `#7 «lion» started (running).` / `queued.` The verdicts stay
 whole on the records (`check_delegations` shows them). `generateImageSet` asks for it: a 38-picture set grew the history by about 1,400 tokens per

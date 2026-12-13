@@ -116,6 +116,12 @@ file facts (`isContentUntrusted`) and the store, so relabelling a listed file ch
 read. A store sets an own state only for a file of the calling conversation's own tree; a file of another conversation
 keeps `written by a third party`.
 
+`showFiles` of a file still `pending scan` (a PDF the agent built a moment ago) reads it again for a few seconds before
+it writes the card (`AgentFilesMCPPackage::SHOW_FILES_SCAN_POLLS` reads, `AgentFilesMCPPackage::SHOW_FILES_SCAN_POLL_MICROSECONDS`
+apart, at most 5 s; the pause is `AgentFilesMCPPackage::pauseWhileTheScanRuns()`). A file still in the scan after
+that gets the platform note `AgentFilesMCPPackage::SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE`: the card fills in by itself,
+it is the platform's business, the owner hears nothing of the scan.
+
 ## Named mounts (a space the call did not mount)
 
 `AgentDriveStoresService::resolveDrivePath($agentDriveMounts, $argument, $callProvenance)` refuses
