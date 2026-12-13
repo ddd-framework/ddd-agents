@@ -129,13 +129,43 @@ as the tool does (the goals' quality, the png type of a named folder,
 different `AgentImageCallAhead::buildRequestFingerprint()`) still takes the started call, logged as a warning, never a
 second provider call (that paid every picture twice and ran the second calls one after the other), so the file sink,
 the record's end, the one line, the cost, the gallery and the one wake stay as they were; every file goes through
-the sink's `AgentFileSinksService::storeFile()` (never a direct drive write), one after the other, so a sink's own
-limit of concurrent writes holds. A provider failure gets its one more try inside the run without holding the others
+the sink's `AgentFileSinksService::storeFile()` (never a direct drive write), one after the other within a runner, so
+a sink's own limit of concurrent writes holds. A provider failure gets its one more try inside the run without holding the others
 (`isRetryOfToolRunSpentBySetRun()`: the turn then never pauses for a retry). The admission dispatches ONE resume per
 set and none while the set's run works in the process (it claims the next admitted item itself). After the last item
 the run drives the parent's turn in the same message (`resumeParentAfterTheSetEnded()`), so the wake never waits
 behind other conversations' pictures. Crash: the items stay RUNNING, their heartbeat ages; the reaper's stale-claim
-pass resumes one, which is a set run again and claims every stale item. Why not fibers: the envelope stack, the
+pass resumes one, which is a set run again and claims every stale item.
+
+**Several runners per set.** An item's turn after its call is mostly the file store: with the drive sink about 3 s
+per picture (find the folder and a free name, reserve, the bytes, complete, tags, then a wait for the drive's scan
+polled every second, the sandbox's pull mark, the folder's reference). One process drives the turns one after the
+other, so a wave of 27 took 27 × ~3.2 s however fast the provider was. The set run therefore starts helper runners
+(`AgentToolRunSetsService::startHelperRunnersOfSet()`): console processes of the hidden command
+`app:agent:run-tool-run-set` (`AgentRunToolRunSetCommand`, `AgentToolRunSetsService::HELPER_RUNNER_COMMAND_NAME`; the
+set, `--max-held-items`, `--result-file`, `--account` of the worker's message; a turn envelope of its own) that run
+the SAME loop (`AgentToolRunSetsService::driveItemsOfSet()` through
+`AgentToolRunSetsService::runToolRunSetAsHelperRunner()`). Setting `AI.concurrency.maxConcurrentToolRunSetRunners`
+(`AgentToolRunSetsService::MAX_RUNNERS_OF_SET_SETTING`, default `AgentToolRunSetsService::DEFAULT_MAX_RUNNERS_OF_SET`
+= 4 runners in all, the set run's worker included; 1 = every turn in the worker; `AgentToolRunSetsService::getMaxRunnersOfSet()`).
+No more helpers start than the set has unfinished items besides one
+(`AgentToolRunSetsService::countUnfinishedItemsOfSet()`); each runner holds at most its share of the tool-run pool,
+or of the set when it is smaller (`AgentToolRunSetsService::findMaxHeldItemsOfRunner()`: 12 over 4 runners = 3), and
+the set run takes a larger share once a helper ended; while it holds nothing and helpers still run it looks for items
+none of them took every `AgentToolRunSetsService::HELPER_RUNNERS_POLL_SECONDS`. Correctness is the claim's: an item is claimed by exactly one
+runner, which starts its call, books it in its own item turn (one call, one booking per picture) and retries it; an
+item's end admits the next queued item, which the same runner claims (no dispatch while a run of the set works in that
+process). The set run waits for every helper (`AgentToolRunSetHelperRunner`, stopped after
+`AgentToolRunSetsService::HELPER_RUNNER_TIMEOUT_SECONDS`), adds the driven turns and the contact-sheet tiles each
+wrote to its result file (`AgentToolRunSetsService::HELPER_RUNNER_RESULT_FILE_PREFIX` in the system's temporary
+directory, removed after the read), and only then shows ONE sheet (tiles in item order) and resumes the parent. A
+helper never resumes the parent. Helpers start only where the parallel tool calls can
+(`AgentToolRunSetsService::canStartHelperRunners()`: the console script of `agentToolCallChildProcess.php`, not in a
+recorded-run comparison) and on the default database scope; else, or when a helper does not start, the set run takes
+its items. A helper that dies leaves its items RUNNING: the reaper resumes them as after a worker crash. Bounds: each
+helper boots a kernel (about 100–200 MB), and up to that many pictures are stored at once (the drive sink's own write
+slots still hold). A set of 27 with the pool of 12 is then bound by the provider: about 27 / 12 provider rounds plus
+the last turns (raise `maxConcurrentToolRuns` for more calls at once, within the provider's rate limits). Why not fibers: the envelope stack, the
 booked-cost recordings, the budget-bypass grants, the tool time-limit alarm and the journal are process state an
 interleaved turn would mix; only the HTTP runs side by side. No new transport, no host step. A sub-agent may start a
 set (`AIConversationDelegationSpawnService::allowsDelegationChildToStartToolRunSet()`: a set of tool runs only, async);

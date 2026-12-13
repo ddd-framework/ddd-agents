@@ -36,11 +36,20 @@ class RecordingSetRunAgentService extends AIConversationAgentService
 
     public ?int $conversationIdAdmittedAfterTheFirstEnd = null;
 
+    /** Whether each item's end admits the oldest QUEUED item of the delegation tree (what the tool-run pool's admission does) */
+    public bool $admitsNextQueuedItemAfterEachEnd = false;
+
     /** The set run whose ended sets the parent's turn opened by a resume shows (null: a resume opens no turn here) */
     public ?AgentToolRunSetsService $toolRunSetsServiceOfTheOpenedTurn = null;
 
     /** @var int[] The contact sheets each turn opened by a resume wrote at its head */
     public array $contactSheetsWrittenByOpenedTurns = [];
+
+    /**
+     * The file every driven turn appends one JSON line to (conversation id, process id, start and end, the bookings of
+     * its conversation in this process): the turns of several runner processes in one log; null = no log
+     */
+    public ?string $turnLogFilePath = null;
 
     public function resumeConversationUnderHeldClaim(AIConversation $conversation, string $runToken, ?AgentWorkerJobReceipt $agentWorkerJobReceipt = null): void
     {
@@ -51,10 +60,21 @@ class RecordingSetRunAgentService extends AIConversationAgentService
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         $toolArguments = $aIConversationMessagesService->findStoredDelegateCallRow((int)$conversation->delegatedFromMessageId)->delegationResults->subAgent->task->toolArguments;
         $failure = null;
+        $turnStartedAt = microtime(true);
         try {
             $this->setRunAgentImageGenerationService->runToolRunTurnCall((int)$conversation->id, $toolArguments);
         } catch (Throwable $turnFailure) {
             $failure = $turnFailure->getMessage();
+        }
+        if ($this->turnLogFilePath !== null) {
+            file_put_contents($this->turnLogFilePath, json_encode([
+                'conversationId' => (int)$conversation->id,
+                'pid' => getmypid(),
+                'startedAt' => $turnStartedAt,
+                'endedAt' => microtime(true),
+                'bookings' => $this->setRunAgentImageGenerationService->fakeProviderImageGenerationService->recordingLedger->bookingCountByConversationId[(int)$conversation->id] ?? 0,
+                'failed' => $failure !== null,
+            ]) . "\n", FILE_APPEND | LOCK_EX);
         }
         $this->drivenItemTurns[] = ['conversationId' => (int)$conversation->id, 'heldClaim' => $heldClaim, 'failed' => $failure !== null, 'error' => $failure];
         $connection = EntityManagerFactory::getInstance()->getConnection();
@@ -62,11 +82,32 @@ class RecordingSetRunAgentService extends AIConversationAgentService
             'UPDATE `' . DBAIConversationModel::getTableName() . '` SET `runState` = ?, `runToken` = NULL WHERE `id` = ? AND `runToken` = ?',
             [$failure === null ? AIConversationRunState::COMPLETED : AIConversationRunState::FAILED, (int)$conversation->id, $runToken]
         );
+        if ($this->admitsNextQueuedItemAfterEachEnd) {
+            $this->admitOldestQueuedItemOfTree($conversation);
+        }
         if ($this->conversationIdAdmittedAfterTheFirstEnd !== null && count($this->drivenItemTurns) === 1) {
             $connection->executeStatement(
                 'UPDATE `' . DBAIConversationModel::getTableName() . '` SET `runState` = ? WHERE `id` = ?',
                 [AIConversationRunState::IDLE, $this->conversationIdAdmittedAfterTheFirstEnd]
             );
+        }
+    }
+
+    /** Admits the oldest QUEUED tool run of the item's tree (compare-and-set: two runners never admit the same one) */
+    protected function admitOldestQueuedItemOfTree(AIConversation $conversation): void
+    {
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $queuedItemIds = $connection->fetchFirstColumn(
+            'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `rootConversationId` = ? AND `runState` = ? ORDER BY `id` ASC',
+            [(int)$conversation->rootConversationId, AIConversationRunState::QUEUED]
+        );
+        foreach ($queuedItemIds as $queuedItemId) {
+            if ($connection->executeStatement(
+                'UPDATE `' . DBAIConversationModel::getTableName() . '` SET `runState` = ? WHERE `id` = ? AND `runState` = ?',
+                [AIConversationRunState::IDLE, (int)$queuedItemId, AIConversationRunState::QUEUED]
+            ) === 1) {
+                return;
+            }
         }
     }
 

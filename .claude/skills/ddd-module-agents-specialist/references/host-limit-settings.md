@@ -66,6 +66,7 @@ Defaults changed in 0.41.0 are marked with the old value.
 | `AI.concurrency.maxConcurrentSubAgents` | 5 | ≥ 1 | `AIConversationRunClaimsService::getDelegationConcurrencyCap()` (the sub-agents with a model) |
 | `AI.concurrency.maxConcurrentToolRuns` | 12 | ≥ 1 | `AIConversationRunClaimsService::getToolRunConcurrencyCap()` (the model-less tool runs, a pool of their own) |
 | `AI.concurrency.maxConcurrentToolCallChildProcesses` | 6 | ≥ 1 | `AgentToolCallForkJoinService::getMaxConcurrentChildProcesses()` |
+| `AI.concurrency.maxConcurrentToolRunSetRunners` | 4 | ≥ 1 | `AgentToolRunSetsService::getMaxRunnersOfSet()` (the processes that drive the item turns of one picture set at once, the set run's worker included; 1 = in the worker only) |
 
 The constants the getters fall back to keep their names (`AgentFileTransfersService::MAXIMUM_INLINE_PARTS`,
 `AgentConnectionChatPostFilesService::MAXIMUM_FILES`, `ImapClient::MAXIMUM_MESSAGE_BYTES`,

@@ -12,6 +12,23 @@
   `DriveFileCardsSourceBinding`, `readFileCardsWithinTimeout`, both constants.
   **Host notes:** with ddd-clouddrive's source pass `useStoreDispatch` to `createCloudDriveCardsSource` (the next
   ddd-clouddrive release); an own source that needs the page's store implements `useSourceBinding`.
+- **perf: the item turns of a picture set run in several processes.** An item's turn after its provider call is mostly
+  the file store (the drive sink: folder, free name, reserve, the bytes, complete, tags, then the wait for the drive's
+  scan polled every second, the sandbox's pull mark, the folder's reference; about 3 s per picture in the field), and
+  the set run drove those turns one after the other in its one worker: a wave of 27 took 27 × ~3.2 s however fast the
+  provider was. The set run now starts helper runners (`AgentToolRunSetsService::startHelperRunnersOfSet()`): console
+  processes of the new hidden command `app:agent:run-tool-run-set` (`AgentRunToolRunSetCommand`) that run the same
+  loop over their share of the items (`AgentToolRunSetsService::findMaxHeldItemsOfRunner()`): each claims its items,
+  starts their calls, books each picture once in its own item turn and drives the turn. The set run waits for them,
+  adds their contact-sheet tiles (a result file each) and then shows ONE sheet in item order and resumes the parent
+  once, as before. New setting `AI.concurrency.maxConcurrentToolRunSetRunners` (default 4 runners in all, the
+  worker included; 1 = the old behaviour). Helpers start only where the parallel tool calls start child processes
+  (the console script of `agentToolCallChildProcess.php`) and on the default database scope; otherwise every turn runs
+  in the worker. Host: nothing to change; each helper boots a kernel (plan about 100–200 MB per helper), and up to that
+  many pictures are stored at once (the drive sink's write slots still apply).
+  Measured with a fake provider (15 s per call) and a sink of 3.2 s per picture, 27 pictures with the pool of 12:
+  one runner 102.6 s (ends 3.2 s apart, as in the field), four runners 55.5 s — then the pool bounds it (three
+  provider rounds); with `maxConcurrentToolRuns` 27, four runners 38.1 s and six runners 31.6 s.
 
 ## 2.24.0 (2026-12-13)
 

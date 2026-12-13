@@ -513,8 +513,9 @@ shared description + the item's text; `AgentImageGenerationMCPPackage::IMAGE_SET
 `AgentImageGenerationMCPPackage::IMAGE_SET_MAX_ITEMS`, `AgentImageGenerationMCPPackage::IMAGE_SET_SHARED_DESCRIPTION_MAX_LENGTH`,
 `AgentImageGenerationMCPPackage::IMAGE_SET_ITEM_PROMPT_MAX_LENGTH`). The wave above does the rest: the
 tool-run cap (`maxConcurrentToolRuns`), one model wake when the whole set ended, the one gallery. The model's row holds the shared
-text once and short items. The set's items run in ONE worker message, their provider calls side by side
-(`AgentToolRunSetsService`, tools skill › image-generation.md "The set run"); a sub-agent may start a set (the one
+text once and short items. The set's items run in ONE worker message and its helper runners (several processes
+drive the item turns at once, `AI.concurrency.maxConcurrentToolRunSetRunners`), their provider calls side by side
+(`AgentToolRunSetsService`, tools skill › image-generation.md "The set run", "Several runners per set"); a sub-agent may start a set (the one
 exception to one level: model-less tool runs only, `AIConversationDelegationSpawnService::allowsDelegationChildToStartToolRunSet()`),
 it gets the set's end as a root does, the gallery shows in the owner's chat. Before the wave starts the whole set is
 priced against what the turn has left (`AgentImageGenerationMCPPackage::findRefusalOfImageSetCost()`: pictures × the
