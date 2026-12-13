@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindResult;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedPlace;
 use DDD\Domain\AI\Services\Drives\AgentDriveFileFinder;
 use DDD\Domain\AI\Services\Drives\AgentDriveFindService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
@@ -81,6 +82,24 @@ class AgentDriveFindServiceTest extends UnitTestCase
         foreach ($agentDriveFindAnswer->notes as $note) {
             self::assertStringNotContainsString('listFiles', $note);
         }
+    }
+
+    public function testTheAnswerNamesThePlacesSearchedAndSkippedWithDurationAndTime(): void
+    {
+        [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 2, 'refusing' => 0]);
+        $silentMount = $this->buildMount('silent');
+        $silentMount->storeName = 'nosearch';
+        $mounts[] = $silentMount;
+
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(20), null);
+
+        self::assertSame(1, $agentDriveFindAnswer->searchedPlaces->count());
+        self::assertSame(2, $agentDriveFindAnswer->searchedPlaces->first()->hitCount);
+        $reasonKinds = array_map(static fn ($agentDriveSkippedPlace): string => $agentDriveSkippedPlace->reasonKind, $agentDriveFindAnswer->skippedPlaces->getElements());
+        sort($reasonKinds);
+        self::assertSame([AgentDriveSkippedPlace::REASON_KIND_NOT_SEARCHABLE, AgentDriveSkippedPlace::REASON_KIND_REFUSED], $reasonKinds);
+        self::assertNotNull($agentDriveFindAnswer->searchedAt);
+        self::assertGreaterThanOrEqual(0, $agentDriveFindAnswer->durationMilliseconds);
     }
 
     public function testAForeignContinuationIsRefused(): void

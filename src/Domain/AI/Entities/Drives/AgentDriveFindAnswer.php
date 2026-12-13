@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Drives;
 
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /** The merged answer of `findFiles` over the mounts of a call ({@see \DDD\Domain\AI\Services\Drives\AgentDriveFindService}) */
 class AgentDriveFindAnswer extends ValueObject
@@ -33,9 +34,27 @@ class AgentDriveFindAnswer extends ValueObject
     /** The hits in the order of the lines (for what the tool adds to act in one round) */
     public AgentDriveFiles $hits;
 
+    /** The places searched, each with its hits and weaker hits below the cut (the file search widget's head) */
+    public AgentDriveSearchedPlaces $searchedPlaces;
+
+    /** The places not searched, each with its reason (also the places the call does not mount) */
+    public AgentDriveSkippedPlaces $skippedPlaces;
+
+    /** @var int Weaker hits below the stores' quality cut over every place (not in the answer) */
+    public int $belowCutCount = 0;
+
+    /** @var int How long the search over every place took, in milliseconds */
+    public int $durationMilliseconds = 0;
+
+    /** @var DateTime|null When the search ran (UTC): the widget's "as of" */
+    public ?DateTime $searchedAt = null;
+
     public function __construct()
     {
         $this->hits = new AgentDriveFiles();
         $this->placeLines = new AgentDrivePlaceLines();
+        $this->searchedPlaces = new AgentDriveSearchedPlaces();
+        $this->skippedPlaces = new AgentDriveSkippedPlaces();
+        parent::__construct();
     }
 }

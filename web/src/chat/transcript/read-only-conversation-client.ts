@@ -7,6 +7,7 @@ export type ReadOnlyConversationReads = Partial<
     AgentsConversationClient,
     | "getStepConfirmation"
     | "getConversationConnections"
+    | "getConversationFileSearch"
     | "getTurnTraces"
     | "getMessageContextComposition"
     | "getFileChangeDiff"
@@ -42,6 +43,7 @@ export const createReadOnlyConversationClient = (reads: ReadOnlyConversationRead
   getConversationActivity: reads.getConversationActivity ?? (() => refuse("getConversationActivity")),
   ...(reads.getStepConfirmation ? { getStepConfirmation: reads.getStepConfirmation } : {}),
   ...(reads.getConversationConnections ? { getConversationConnections: reads.getConversationConnections } : {}),
+  ...(reads.getConversationFileSearch ? { getConversationFileSearch: reads.getConversationFileSearch } : {}),
   ...(reads.getTurnTraces ? { getTurnTraces: reads.getTurnTraces } : {}),
   ...(reads.getMessageContextComposition ? { getMessageContextComposition: reads.getMessageContextComposition } : {}),
   ...(reads.getFileChangeDiff ? { getFileChangeDiff: reads.getFileChangeDiff } : {}),

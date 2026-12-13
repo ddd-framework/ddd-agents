@@ -17,6 +17,7 @@ use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\AgentActivityLinesService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentReasoningEffortDecisionsService;
 use DDD\Domain\AI\Services\Conversations\SemanticSearchService;
+use DDD\Domain\AI\Services\Drives\AgentFileSearchResultsService;
 use DDD\Domain\Base\Entities\QueryOptions\FiltersOptions;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
@@ -27,6 +28,8 @@ use DDD\Presentation\Api\Agents\Conversations\Dtos\AgentAccountRealtimeMessagesG
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AgentAccountRealtimeMessagesGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationActivityGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationActivityGetResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileSearchGetRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileSearchGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationMessageContextGetRequestDto;
@@ -43,12 +46,14 @@ use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationsGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationsGetResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Summary;
 use DDD\Presentation\Base\Router\Routes\Get;
+use DDD\Presentation\Base\Router\Routes\Post;
 
 /**
  * The read routes of the agent chat for an application's conversations controller (routes relative to the
  * controller's `#[Route]`): the conversation, its run state (the polling read), its messages page, the activity lines
  * of a turn, the in-conversation search, the context around one message, the search across conversations, the list
- * of the caller's conversations and the account-level realtime read (a client that shows no conversation). Every body is a protected `build…Response()` an application calls from its own
+ * of the caller's conversations, the account-level realtime read (a client that shows no conversation) and the file
+ * search widget's reads (the stored `findFiles` search of a call, and the same search run again). Every body is a protected `build…Response()` an application calls from its own
  * redeclared route. Error outcomes: an unknown, foreign or hidden id is NotFoundException (HTTP 404, the web client's
  * `notFound`); a refusal of the application's gate ({@see self::authorizeConversationAccess()}) is ForbiddenException
  * (HTTP 403, `forbidden`).
@@ -585,6 +590,83 @@ trait AgentConversationReadsTrait
         $responseDto = new AgentAccountRealtimeMessagesGetResponseDto();
         $responseDto->realtimeMessages = $this->findRealtimeMessageDeliveriesOfAccountClient($accountId, $requestDto->clientId ?? null);
         $responseDto->realtimeListenerCredential = $this->findRealtimeListenerCredentialOfAccount($accountId);
+        return $responseDto;
+    }
+
+    /**
+     * The `findFiles` search of one tool call of the conversation, for the file search widget (`FileSearchResults`):
+     * read under the rights of the CALLER (the person viewing the widget), never those of the agent or of the call —
+     * a hit the caller may not open is left out and counted. An unknown, foreign or hidden conversation, and a call
+     * that stored no search, answer 404.
+     *
+     * @param AIConversationFileSearchGetRequestDto $requestDto
+     * @param AIConversationsService $aiConversationsService
+     * @param AgentFileSearchResultsService $agentFileSearchResultsService
+     * @return AIConversationFileSearchGetResponseDto
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \DDD\Infrastructure\Exceptions\NotFoundException
+     * @throws \ReflectionException
+     */
+    #[Get('/{aiConversationId}/fileSearches/{toolCallId}', requirements: ['aiConversationId' => '\d+', 'toolCallId' => '[A-Za-z0-9_.:-]{1,128}'])]
+    #[Summary('AIConversation File Search')]
+    public function getAIConversationFileSearch(
+        AIConversationFileSearchGetRequestDto $requestDto,
+        AIConversationsService $aiConversationsService,
+        AgentFileSearchResultsService $agentFileSearchResultsService
+    ): AIConversationFileSearchGetResponseDto {
+        $this->authorizeConversationAccess();
+        $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
+        return $this->buildConversationFileSearchResponse($requestDto, $aiConversationsService, $agentFileSearchResultsService, false);
+    }
+
+    /**
+     * The same `findFiles` search run again fresh (its arguments, no continuation), under the caller's rights; nothing
+     * is written into the conversation. A search refused now (a place no longer mounted) answers 400.
+     *
+     * @param AIConversationFileSearchGetRequestDto $requestDto
+     * @param AIConversationsService $aiConversationsService
+     * @param AgentFileSearchResultsService $agentFileSearchResultsService
+     * @return AIConversationFileSearchGetResponseDto
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \DDD\Infrastructure\Exceptions\NotFoundException
+     * @throws \ReflectionException
+     */
+    #[Post('/{aiConversationId}/fileSearches/{toolCallId}/searchAgain', requirements: ['aiConversationId' => '\d+', 'toolCallId' => '[A-Za-z0-9_.:-]{1,128}'])]
+    #[Summary('AIConversation File Search Again')]
+    public function searchAIConversationFilesAgain(
+        AIConversationFileSearchGetRequestDto $requestDto,
+        AIConversationsService $aiConversationsService,
+        AgentFileSearchResultsService $agentFileSearchResultsService
+    ): AIConversationFileSearchGetResponseDto {
+        $this->authorizeConversationAccess();
+        $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
+        return $this->buildConversationFileSearchResponse($requestDto, $aiConversationsService, $agentFileSearchResultsService, true);
+    }
+
+    /**
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \DDD\Infrastructure\Exceptions\NotFoundException
+     * @throws \ReflectionException
+     */
+    protected function buildConversationFileSearchResponse(
+        AIConversationFileSearchGetRequestDto $requestDto,
+        AIConversationsService $aiConversationsService,
+        AgentFileSearchResultsService $agentFileSearchResultsService,
+        bool $searchAgain
+    ): AIConversationFileSearchGetResponseDto {
+        $throwErrorsBefore = $aiConversationsService->enableThrowErrors();
+        try {
+            $conversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        } finally {
+            $aiConversationsService->restoreThrowErrors($throwErrorsBefore);
+        }
+        $responseDto = new AIConversationFileSearchGetResponseDto();
+        $responseDto->fileSearch = $searchAgain
+            ? $agentFileSearchResultsService->searchFilesAgain($conversation, $requestDto->toolCallId)
+            : $agentFileSearchResultsService->findFileSearchResultOfToolCall($conversation, $requestDto->toolCallId);
         return $responseDto;
     }
 }

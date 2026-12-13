@@ -31,6 +31,8 @@ use DDD\Domain\AI\Entities\Drives\AgentDrivePaths;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLines;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindPlace;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
+use DDD\Domain\AI\Entities\Drives\AgentFileSearchArguments;
+use DDD\Domain\AI\Entities\Drives\AgentFileSearchResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
@@ -92,7 +94,7 @@ use Throwable;
 
 /**
  * The file tools every drive store and every file source share: browse a mount without a download, copy files into
- * a drive space (on the server, with the owner's consent where the mount asks for it), show files as cards in the
+ * a drive space (on the server, with the owner's consent where the mount asks for it), show files in a file widget in the
  * chat, read a document's text or look at its pages, and look at pictures. The store behind a mount is a module's
  * {@see \DDD\Domain\AI\Services\Drives\AgentDriveStore}. A file that is no drive file is named by its reference
  * `<source>/<id>` (`images/901`) and reached through the application's file sources
@@ -106,7 +108,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
 {
     public static ?string $name = 'agent.files';
 
-    public static ?string $description = 'Find files in every drive at once — own drive, mounted spaces, connected Google Drives — by words and filters (findFiles), browse the drive mounts without a download (listFiles), copy files — of a drive or of another file source by its reference, e.g. images/901 — into a drive space on the server (copyFiles), show files to the owner as cards (showFiles), show pictures to the owner as a gallery to look at or pick from (showImages), read the text of a document — PDF, Word, Excel, PowerPoint, OpenDocument, plain text — page by page (readDocument), read several documents in one call — e.g. many files of a connected drive (readDocuments) —, look at PDF pages as images (viewDocumentPages) and look at pictures of any file source yourself — the owner sees nothing of them (viewImages).';
+    public static ?string $description = 'Find files in every drive at once — own drive, mounted spaces, connected Google Drives — by words and filters (findFiles), browse the drive mounts without a download (listFiles), copy files — of a drive or of another file source by its reference, e.g. images/901 — into a drive space on the server (copyFiles), show files to the owner in a file widget (showFiles), show pictures to the owner as a gallery to look at or pick from (showImages), read the text of a document — PDF, Word, Excel, PowerPoint, OpenDocument, plain text — page by page (readDocument), read several documents in one call — e.g. many files of a connected drive (readDocuments) —, look at PDF pages as images (viewDocumentPages) and look at pictures of any file source yourself — the owner sees nothing of them (viewImages).';
 
     public const int DEFAULT_LIST_LIMIT = 100;
     public const int MAX_LIST_LIMIT = 500;
@@ -124,11 +126,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     /** The audience of a place that describes none (`AgentDriveMount::$audienceDescription` empty) in that list */
     public const string COPY_FILES_DEFAULT_AUDIENCE = 'the people of that space';
 
-    /** The fact a showFiles result states when its cards were written into the chat */
-    public const string SHOW_FILES_SHOWN_LINE = 'Shown to the owner as cards in the chat.';
+    /** The fact a showFiles result states when its file widget was written into the chat */
+    public const string SHOW_FILES_SHOWN_LINE = 'Shown to the owner in a file widget in the chat.';
 
-    /** The fact a showFiles result states when no card reached a chat (phone line, delegated sub-task, no chat) */
-    public const string SHOW_FILES_NOT_WRITTEN_LINE = 'No card was written into a chat here.';
+    /** The fact a showFiles result states when no file widget reached a chat (phone line, delegated sub-task, no chat) */
+    public const string SHOW_FILES_NOT_WRITTEN_LINE = 'No file widget was written into a chat here.';
 
     /**
      * @var string The platform note of a showFiles call one of whose files was still in the scan after the wait: the
@@ -141,10 +143,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      */
     public const string SHOW_FILES_ABOVE_SCAN_LIMIT_GUIDANCE_LINE = 'Not visible to the owner: %s. The task is not done: make the file smaller (downscale the pictures to their printed size) and save it again, then show it; if that is not possible, tell the owner why.';
 
-    public const string SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE = 'The drive is still checking %s; the card shows it as soon as the check is done. That is the platform\'s business: do not mention the scan or the check to the owner.';
+    public const string SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE = 'The drive is still checking %s; the file widget shows it as soon as the check is done. That is the platform\'s business: do not mention the scan or the check to the owner.';
 
-    /** The platform note of a showFiles call whose cards were written: what the model writes next */
-    public const string SHOW_FILES_GUIDANCE_LINE = 'The files are shown as cards. Write one short line about them; do not list or link them again.';
+    /** The platform note of a showFiles call whose file widget was written: what the model writes next */
+    public const string SHOW_FILES_GUIDANCE_LINE = 'The files are shown in a file widget. Write one short line about them; do not list or link them again.';
 
     /** @var string The line of a contact sheet (`%1$d` pictures, `%2$d` columns): tile k is the picture of line k */
     public const string VIEW_IMAGES_CONTACT_SHEET_LINE = 'The %1$d pictures are ONE contact sheet, %2$d per row, each numbered under its tile; tile k is the picture of line k. To see one in detail call viewImages with it and layout SEPARATE.';
@@ -165,7 +167,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     public const string SHOW_IMAGES_PICK_GUIDANCE_LINE = 'The owner picks %s in the gallery: ask for it in one short line and end your turn; never pick yourself. The pick arrives as a message naming the letter and the reference (`ImageGallery: the operator picked A (drive/812)`): use the reference.';
 
     /** @var string The refusal line of a showImages file that is a picture the gallery shows no preview of (SVG, TIFF, …) */
-    public const string SHOW_IMAGES_NO_PREVIEW_LINE = '%s: the gallery shows no preview of this kind of picture (%s); show it with showFiles, whose card offers it.';
+    public const string SHOW_IMAGES_NO_PREVIEW_LINE = '%s: the gallery shows no preview of this kind of picture (%s); show it with showFiles, whose file widget offers it.';
 
     /** @var string[] The picture types the gallery's file route renders (Core's raster decoder); a file without a type is judged by its extension */
     public const array GALLERY_PREVIEW_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'];
@@ -476,7 +478,27 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             array_push($guidanceLines, ...$agentDriveMounts->buildOmissionNoteLines());
         }
         $agentDriveFindMcpResponseDto->setGuidanceLines($guidanceLines);
+        // the whole search for the file search widget: stored with the call, read by the widget under the viewer's rights
+        $agentFileSearchResult = AgentFileSearchResult::fromFindAnswer($agentDriveFindAnswer, $this->buildFileSearchArguments($requestDto));
+        $agentFileSearchResult->addSkippedPlacesOfNotes($agentDriveMounts->omissionNotes, $skippedConnectionDrives);
+        $agentDriveFindMcpResponseDto->setFileSearch($agentFileSearchResult, $agentDriveFindAnswer->hits->isEmpty() ? null : $callProvenance->toolCallId);
         return $agentDriveFindMcpResponseDto;
+    }
+
+    /** The arguments of a `findFiles` call as the file search widget keeps them for "Search again" */
+    protected function buildFileSearchArguments(AgentDriveFilesFindRequestDto $requestDto): AgentFileSearchArguments
+    {
+        $agentFileSearchArguments = new AgentFileSearchArguments();
+        $agentFileSearchArguments->query = $requestDto->query !== null && trim($requestDto->query) !== '' ? trim($requestDto->query) : null;
+        $agentFileSearchArguments->in = $requestDto->in !== null && trim($requestDto->in) !== '' ? trim($requestDto->in) : null;
+        $agentFileSearchArguments->kinds = $this->findNonEmptyArguments($requestDto->kinds ?? []);
+        $agentFileSearchArguments->changedSince = $requestDto->changedSince;
+        $agentFileSearchArguments->changedUntil = $requestDto->changedUntil;
+        $agentFileSearchArguments->minSizeBytes = $requestDto->minSizeBytes;
+        $agentFileSearchArguments->maxSizeBytes = $requestDto->maxSizeBytes;
+        $agentFileSearchArguments->tags = $this->findNonEmptyArguments($requestDto->tags ?? []);
+        $agentFileSearchArguments->limit = $requestDto->limit;
+        return $agentFileSearchArguments;
     }
 
     /**
@@ -597,7 +619,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     }
 
     /**
-     * Shows files and folders to the owner as cards in the chat (name, type, size, date; open and download for people
+     * Shows files and folders to the owner in a file widget in the chat (name, type, size, date; open and download for people
      * with the right; a folder row shows its entries). Use it instead of pasting a link or the content. Uncommitted files are committed first by the drive;
      * name files by workspace path or reference (also of another source: `images/901`). "Where are the files / in which
      * folder": show the folder itself (its reference or path), beside one short line.
@@ -608,7 +630,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
-    #[MCPToolSummary('Shows drive files to the owner as cards in the chat (open, download); never paste links or content instead.')]
+    #[MCPToolSummary('Shows drive files to the owner in a file widget in the chat (open, download); never paste links or content instead.')]
     #[MCPToolNotParallelSafe(MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION, 'writes the file list widget into the chat')]
     public function showFiles(
         AgentDriveFilesShowRequestDto $requestDto,
@@ -622,7 +644,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         }
         $maxFilesPerCard = DriveFilesConversationWidget::getMaxFilesPerCard();
         if (count($fileArguments) > $maxFilesPerCard) {
-            throw new BadRequestException(sprintf('showFiles shows at most %d files per card.', $maxFilesPerCard));
+            throw new BadRequestException(sprintf('showFiles shows at most %d files per file widget.', $maxFilesPerCard));
         }
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
         $agentDrivePathsByStore = [];

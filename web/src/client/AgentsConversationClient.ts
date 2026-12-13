@@ -43,6 +43,7 @@ import type {
   ConversationTurnTraces,
   ConversationTurnTracesOptions,
 } from "../contract/conversation-trace";
+import type { ConversationFileSearch } from "../contract/conversation-file-search";
 
 /**
  * The conversation client port (one function per row of the table, derived from the chat
@@ -298,6 +299,20 @@ export interface AgentsConversationClient {
    * reach is left out. Optional: without it the widget shows only that the state cannot be read here.
    */
   getConversationConnections?: (conversationId: number, connectionIds: readonly number[]) => Promise<ConversationConnectionStatus[]>;
+
+  /**
+   * The stored search of a `findFiles` call as the viewer may see it (`GET …/{id}/fileSearches/{toolCallId}`,
+   * `AgentConversationReadsTrait`): the hits the viewer may open, the others counted, the places searched and left out,
+   * when it ran. What the `FileSearchResults` widget draws. Optional: without it the widget says the hits cannot be
+   * read here.
+   */
+  getConversationFileSearch?: (conversationId: number, toolCallId: string) => Promise<ConversationFileSearch>;
+
+  /**
+   * Runs the search of a `findFiles` call again under the viewer (`POST …/{id}/fileSearches/{toolCallId}/searchAgain`):
+   * the widget's "Search again", no new message, nothing stored. Optional: without it the widget offers no "Search again".
+   */
+  searchConversationFilesAgain?: (conversationId: number, toolCallId: string) => Promise<ConversationFileSearch>;
 
   /**
    * What the agent did, turn by turn (`GET …/{id}/trace`): the newest turns without options, a window of turns, or the

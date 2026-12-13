@@ -34,6 +34,7 @@ import {
   type StartedConversation,
 } from "../../contract/conversation";
 import { composeAttachmentMessageText } from "../compose-attachment-message-text";
+import type { ConversationFileSearch } from "../../contract/conversation-file-search";
 
 /** One recorded conversation handed to the in-memory client: plain data, as a fixture file holds it. */
 export interface RecordedConversation {
@@ -45,6 +46,11 @@ export interface RecordedConversation {
   stepConfirmations?: ConversationStepConfirmation[];
   /** The connections the viewer reaches in this conversation (`getConversationConnections`), as the live read answers them. */
   connections?: ConversationConnectionStatus[];
+  /**
+   * The stored searches of `findFiles` calls by tool call id (`getConversationFileSearch`); a second entry under
+   * `<toolCallId>#again` is what `searchConversationFilesAgain` answers (else the stored one again).
+   */
+  fileSearches?: Record<string, ConversationFileSearch>;
 }
 
 export interface InMemoryAgentsConversationClientData {
@@ -368,6 +374,25 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     }
     return copyOf(namedConnections);
   };
+
+  /** The recorded search of a `findFiles` call, or `notFound` like the server. */
+  getConversationFileSearch = async (conversationId: number, toolCallId: string): Promise<ConversationFileSearch> => {
+    this.countRequest("getConversationFileSearch");
+    return copyOf(this.readFileSearch(conversationId, toolCallId));
+  };
+
+  /** The recorded search again: `<toolCallId>#again` when recorded, else the same search. */
+  searchConversationFilesAgain = async (conversationId: number, toolCallId: string): Promise<ConversationFileSearch> => {
+    this.countRequest("searchConversationFilesAgain");
+    const searchedAgain = this.readRecord(conversationId).fileSearches?.[`${toolCallId}#again`];
+    return copyOf(searchedAgain ?? this.readFileSearch(conversationId, toolCallId));
+  };
+
+  protected readFileSearch(conversationId: number, toolCallId: string): ConversationFileSearch {
+    const fileSearch = this.readRecord(conversationId).fileSearches?.[toolCallId];
+    if (!fileSearch) throw new AgentsClientError("notFound", { message: `No file search of the call ${toolCallId}.` });
+    return fileSearch;
+  }
 
   /** A recorded step of the conversation, or `notFound` like the server. */
   protected readStepConfirmation(conversationId: number, stepConfirmationId: number): ConversationStepConfirmation {

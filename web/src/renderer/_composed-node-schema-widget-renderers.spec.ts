@@ -11,6 +11,8 @@ import composedNodeSchema from "./widget-tree/composed-node-schema.json";
 const WIDGET_TYPES_REGISTERED_BY_THE_HOST: Readonly<Record<string, string>> = {
   // `@mgamadeus/ddd-agents/admin/chat-widgets`: the approval reads and writes through the host's `createAgentSchedulesApi(…)`
   ScheduleOrderApproval: "registerScheduleOrderApprovalWidget",
+  // `@mgamadeus/ddd-agents/admin/chat-widgets`: the hits draw with the rows of `@mgamadeus/ddd-admin-ui/search-hit`
+  FileSearchResults: "registerFileSearchResultsWidget",
 };
 
 describe("a renderer for every widget type of the backend", () => {

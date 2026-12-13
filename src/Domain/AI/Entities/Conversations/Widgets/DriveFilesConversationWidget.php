@@ -16,7 +16,7 @@ class DriveFilesConversationWidget extends ConversationWidget
 {
     public const string WIDGET_TYPE = 'DriveFiles';
 
-    public const string SUMMARY = 'Files of the drive as cards in the chat (name, type, size, date; open and download for people with the right).';
+    public const string SUMMARY = 'Files of the drive in a file widget in the chat (name, type, size, date; open and download for people with the right).';
 
     public const string WHEN_TO_USE = 'The owner should open or download files you made or found: call showFiles with their paths; never paste a link or the content instead.';
 
@@ -45,7 +45,7 @@ class DriveFilesConversationWidget extends ConversationWidget
     /** @var string[] The file references, e.g. `drive/812`, at most {@see MAX_FILES} */
     public array $references = [];
 
-    /** @var string|null A headline above the cards (at most 160 characters) */
+    /** @var string|null A headline above the files (at most 160 characters) */
     public ?string $title = null;
 
     protected function getWidgetFields(): array

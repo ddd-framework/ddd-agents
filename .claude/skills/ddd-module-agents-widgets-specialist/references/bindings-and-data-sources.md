@@ -68,6 +68,9 @@ as `$from` (loaded call rows, then stored rows). The search tool must return a s
 ended (a call of the same step), an error result, a result without `groups`. The tool's text tells the model to name
 its call id; the model then copies no JSON.
 
+`FileSearchResults` binds its call the same way (`hitsFromToolCallId`), but nothing is written into the block: the
+web reads the stored search of the call through a route, with the viewer's rights ([file search results](file-search-results.md)).
+
 ## Making a result bindable
 
 The executor stores a result's structured shape next to the markdown the model reads

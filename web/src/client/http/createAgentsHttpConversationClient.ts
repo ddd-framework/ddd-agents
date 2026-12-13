@@ -55,6 +55,8 @@ import {
   type AgentRealtimeMessageDelivery,
 } from "../../ui/realtime-arrival";
 import { composeAttachmentMessageText } from "../compose-attachment-message-text";
+import type { ConversationFileSearch } from "../../contract/conversation-file-search";
+import { mapWireConversationFileSearch, type WireConversationFileSearchResponse } from "./agents-http-file-search";
 import type { PollingConversationChangeSubscriptionOptions } from "../polling/createPollingConversationChangeSubscription";
 import { withPollingChangeSubscription } from "../polling/withPollingChangeSubscription";
 import {
@@ -707,6 +709,26 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       }),
     );
   };
+
+  /** The stored search of a `findFiles` call as the viewer may see it (`AgentConversationReadsTrait`). */
+  getConversationFileSearch = async (conversationId: number, toolCallId: string): Promise<ConversationFileSearch> =>
+    mapWireConversationFileSearch(
+      await this.request<WireConversationFileSearchResponse>({
+        operation: "getConversationFileSearch",
+        method: "GET",
+        path: `/${conversationId}/fileSearches/${encodeURIComponent(toolCallId)}`,
+      }),
+    );
+
+  /** Runs the search of a `findFiles` call again under the viewer; nothing is stored. */
+  searchConversationFilesAgain = async (conversationId: number, toolCallId: string): Promise<ConversationFileSearch> =>
+    mapWireConversationFileSearch(
+      await this.request<WireConversationFileSearchResponse>({
+        operation: "searchConversationFilesAgain",
+        method: "POST",
+        path: `/${conversationId}/fileSearches/${encodeURIComponent(toolCallId)}/searchAgain`,
+      }),
+    );
 
   /** The step of an answer; an answer without one is a failure of the route. */
   protected readStepConfirmationAnswer(response: WireStepConfirmationResponse): ConversationStepConfirmation {

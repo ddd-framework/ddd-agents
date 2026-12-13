@@ -13,6 +13,18 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class AgentDriveFindResult extends ValueObject
 {
+    /** @var string The store searched one folder with its subfolders */
+    public const string SCOPE_FOLDER = 'FOLDER';
+
+    /** @var string The store searched one space */
+    public const string SCOPE_SPACE = 'SPACE';
+
+    /** @var string The store searched every space it holds for the caller */
+    public const string SCOPE_ALL_SPACES = 'ALL_SPACES';
+
+    /** @var string The store searched a connected drive (another provider's drive) */
+    public const string SCOPE_CONNECTED_DRIVE = 'CONNECTED_DRIVE';
+
     public ?AgentDriveMount $agentDriveMount = null;
 
     public AgentDriveFiles $agentDriveFiles;
@@ -25,6 +37,15 @@ class AgentDriveFindResult extends ValueObject
 
     /** @var string[] Filter names this store did not apply */
     public array $unappliedFilters = [];
+
+    /** @var int Weaker hits the store left below its quality cut in this place (not in the answer); 0: none or not told */
+    public int $belowCutCount = 0;
+
+    /**
+     * @var string|null What the store searched in this place: {@see AgentDriveFindResult::SCOPE_FOLDER},
+     *      {@see SCOPE_SPACE}, {@see SCOPE_ALL_SPACES}, {@see SCOPE_CONNECTED_DRIVE}; null: not told
+     */
+    public ?string $scope = null;
 
     public function __construct()
     {

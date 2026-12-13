@@ -324,6 +324,24 @@ class ComposedViewBindingResolutionService extends Service
      *
      * @param string[] $toolCallIds
      */
+    /**
+     * The stored result of one tool call of the conversation (its status and its structured shape), null when the
+     * conversation has no such call or several rows carry its id. For a reader that shows a call's stored shape later
+     * (the file search widget): the caller checks the conversation's rights first.
+     */
+    public function findToolCallResultOfConversation(AIConversation $conversation, string $toolCallId): ?ComposedViewToolCallResult
+    {
+        $toolCallId = trim($toolCallId);
+        if ($toolCallId === '') {
+            return null;
+        }
+        $composedViewToolCallResults = $this->findToolCallResults($conversation, [$toolCallId]);
+        if ($composedViewToolCallResults->isAmbiguous($toolCallId)) {
+            return null;
+        }
+        return $composedViewToolCallResults->findToolCallResult($toolCallId);
+    }
+
     protected function findToolCallResults(?AIConversation $conversation, array $toolCallIds): ComposedViewToolCallResults
     {
         $composedViewToolCallResults = new ComposedViewToolCallResults();

@@ -286,6 +286,11 @@ stays when the search found nothing, and always for a connection the request nam
 brackets, or its address in the owner's message or the search words). `findFiles` is the only broad reader over
 every drive; the connection tools take one connection each and keep their cards.
 
+Showing the hits: a `findFiles` answer with hits carries the ready `FileSearchResults` block bound to its call, and
+its structured result (`AgentFileSearchResult`: places searched and skipped, duration, time, the ranked hit fields) is
+stored with the call; the widget reads it with the viewer's rights and "Search again" runs the call's arguments anew
+(`AgentFileSearchResultsService`; widgets skill › references/file-search-results.md).
+
 Folder questions: "where are the files", "which folder", "show me the folder" are answered with one short line AND the
 folder card, `showFiles` with the folder's reference or path (a folder row of `DriveFiles` shows its entries); skill
 `Agent.Files`. An evaluation template with two phrasings: `templates/files/Agent.Files.json` of this skill.

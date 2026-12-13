@@ -39,6 +39,8 @@ class AgentConversationControllerTraitsTest extends TestCase
         'getAIConversation' => ['GET', '/{aiConversationId}'],
         'getAIConversationRunState' => ['GET', '/{aiConversationId}/runState'],
         'getAccountRealtimeMessages' => ['GET', '/realtimeMessages'],
+        'getAIConversationFileSearch' => ['GET', '/{aiConversationId}/fileSearches/{toolCallId}'],
+        'searchAIConversationFilesAgain' => ['POST', '/{aiConversationId}/fileSearches/{toolCallId}/searchAgain'],
         'postMessage' => ['POST', '/{aiConversationId}/postMessage'],
         'startPurpose' => ['POST', '/startPurpose'],
         'listConversationsOfSubject' => ['GET', '/listConversationsOfSubject'],

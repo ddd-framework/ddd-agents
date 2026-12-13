@@ -71,6 +71,49 @@ class AgentDriveFile extends ValueObject
     /** @var int The characters of {@see $matchedPassage} the model line shows at most */
     public const int MAX_MATCHED_PASSAGE_LINE_CHARACTERS = 240;
 
+    /** @var string Rank class of a search hit: the name is exactly the query */
+    public const string RANK_CLASS_EXACT_NAME = 'EXACT_NAME';
+
+    /** @var string Rank class: the name starts with the query */
+    public const string RANK_CLASS_NAME_PREFIX = 'NAME_PREFIX';
+
+    /** @var string Rank class: the words of the query in this order */
+    public const string RANK_CLASS_PHRASE = 'PHRASE';
+
+    /** @var string Rank class: every word of the query, in any order */
+    public const string RANK_CLASS_ALL_WORDS = 'ALL_WORDS';
+
+    /** @var string Rank class: found by meaning, not by the words */
+    public const string RANK_CLASS_MEANING = 'MEANING';
+
+    /** @var string Rank class: some of the words */
+    public const string RANK_CLASS_SOME_WORDS = 'SOME_WORDS';
+
+    /** @var string[] The rank classes, best first */
+    public const array RANK_CLASSES = [
+        self::RANK_CLASS_EXACT_NAME,
+        self::RANK_CLASS_NAME_PREFIX,
+        self::RANK_CLASS_PHRASE,
+        self::RANK_CLASS_ALL_WORDS,
+        self::RANK_CLASS_MEANING,
+        self::RANK_CLASS_SOME_WORDS,
+    ];
+
+    /** @var string The hit's passage comes from the file's text */
+    public const string MATCHED_PART_PASSAGE = 'PASSAGE';
+
+    /** @var string The hit's passage comes from the file's description (a caption of a picture included) */
+    public const string MATCHED_PART_DESCRIPTION = 'DESCRIPTION';
+
+    /** @var string The passage's page is a page of a document */
+    public const string PAGE_KIND_PAGE = 'PAGE';
+
+    /** @var string The passage's page is a slide of a presentation */
+    public const string PAGE_KIND_SLIDE = 'SLIDE';
+
+    /** @var string The passage's page is a sheet of a spreadsheet */
+    public const string PAGE_KIND_SHEET = 'SHEET';
+
     /** @var string The text the model reads for {@see STATE_ABOVE_SCAN_LIMIT} when the store wrote no {@see $stateNote} */
     public const string ABOVE_SCAN_LIMIT_STATE_TEXT = 'above the scan limit: this version stays locked, the owner does not see it; make the file smaller and save again';
 
@@ -138,6 +181,39 @@ class AgentDriveFile extends ValueObject
 
     /** @var string|null How a content search found the file: {@see MATCHED_BY_MEANING}, {@see MATCHED_BY_WORDS} or {@see MATCHED_BY_NAME}; null: not told */
     public ?string $matchedBy = null;
+
+    /**
+     * @var string|null Why the store ranked the hit where it is, one of {@see RANK_CLASSES}; null: the store does not
+     *      tell (a store without ranked search, a listing)
+     */
+    public ?string $rankClass = null;
+
+    /** @var float|null The store's score of the hit within its rank class (higher is better); null: not told */
+    public ?float $searchScore = null;
+
+    /** @var string|null Which part of the file {@see $matchedPassage} comes from: {@see MATCHED_PART_PASSAGE} or {@see MATCHED_PART_DESCRIPTION}; null: not told */
+    public ?string $matchedPart = null;
+
+    /** @var string|null What {@see $matchedPage} counts: {@see PAGE_KIND_PAGE}, {@see PAGE_KIND_SLIDE} or {@see PAGE_KIND_SHEET}; null: a page or not told */
+    public ?string $matchedPageKind = null;
+
+    /** @var int|null The 1-based line of {@see $matchedPassage} in a text file (code, CSV, Markdown); null otherwise */
+    public ?int $matchedLine = null;
+
+    /** @var AgentDriveTextRanges|null The marked parts of {@see $name} (UTF-16 ranges); null: none told */
+    public ?AgentDriveTextRanges $nameHighlights = null;
+
+    /** @var AgentDriveTextRanges|null The marked parts of {@see $matchedPassage} (UTF-16 ranges); null: none told */
+    public ?AgentDriveTextRanges $passageHighlights = null;
+
+    /** @var bool A weaker hit the store keeps below its quality cut (shown only on request); false for every other file */
+    public bool $isBelowCut = false;
+
+    /**
+     * @var string|null The text the meaning matched when it is not the passage (a caption of a picture); reserved, null
+     *      until the store tells it
+     */
+    public ?string $meaningMatchText = null;
 
     /**
      * Sets the open link when it is a path of the host (`/…`, not `//…`) or an absolute http(s) URL; anything else

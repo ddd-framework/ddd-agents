@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **feat: the hits of `findFiles` as a widget bound to the call (`FileSearchResults`).** A `findFiles` answer with hits
+  carries a ready block `{"type":"FileSearchResults","query":…,"hitsFromToolCallId":…}` and the platform note tells
+  the model to copy it after one short sentence and never list the hits again (one clear file: `showFiles`; no block
+  for a plain answer, the phone line or Slack). The call stores its search (`AgentDriveFindMcpResponseDto` is a
+  `ComposedViewBindableResult`): `AgentFileSearchResult` with the arguments, the places searched and left out with
+  their reason (`AgentDriveSearchedPlace(s)`, `AgentDriveSkippedPlace(s)`), duration, time, the below-cut count and the
+  ranked hit fields of ddd-clouddrive ≥ 2.9.0 (`AgentDriveFile::$rankClass`, `$searchScore`, `$matchedPart`,
+  `$matchedPageKind`, `$matchedLine`, `$nameHighlights`, `$passageHighlights` as `AgentDriveTextRanges`, `$isBelowCut`,
+  `$meaningMatchText`; `AgentDriveFindResult::$belowCutCount`, `$scope`). `AgentFileSearchResultsService` reads it with
+  the VIEWER's rights (a hit the viewer may not open is counted in `hiddenHitCount`, never shown) and runs it again
+  without a new message. Routes of `AgentConversationReadsTrait`: `GET /{aiConversationId}/fileSearches/{toolCallId}`,
+  `POST /{aiConversationId}/fileSearches/{toolCallId}/searchAgain`. Web: the contract type `ConversationFileSearch`
+  (`./contract`), the optional client operations `getConversationFileSearch` / `searchConversationFilesAgain` (HTTP and
+  in-memory bindings, the polling wrapper; the read-only transcript client takes `getConversationFileSearch`),
+  `DriveFileCard.openAtLocation` (`DriveFileLocation`: a store's canvas opener may open a file at a page, slide, sheet
+  or line). Skill `Agent.Files` provides the widget type. Widgets skill › references/file-search-results.md.
+- **docs: the model-facing texts say "file widget", not "file card"** (`showFiles`, `findFiles`, `DriveFiles`, the
+  files skill).
+  **Host notes:** a host that mounts `AgentConversationReadsTrait` has both routes; a host with its own conversation
+  client binding adds the two optional operations. The web widget itself (`registerFileSearchResultsWidget` of
+  `./admin/chat-widgets`, rows of `@mgamadeus/ddd-admin-ui/search-hit`) needs `@mgamadeus/ddd-admin-ui` ≥ 0.21.0;
+  until a host registers it the block renders nothing.
 - **fix(web): a `DriveFiles` card in the read-only view of a conversation no longer stays loading for ever.** The
   agent inspect view ("View only, you are watching live") renders rows without the agent window, so a card source
   that needs the host's store (ddd-clouddrive's, bound only in the agent window) waited without a request and the
