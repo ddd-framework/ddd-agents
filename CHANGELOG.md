@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.19.0
 
 - **fix: a judged case runs under its `optimisationGoals`.** The case key applied only to the plain (`call`) flavor:
   the judged run (`AgentEvalJudgedRunService::prepareConversationOfSimCase()`) set compaction, retention and run
