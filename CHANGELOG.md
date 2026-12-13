@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+No schema step: the new status value `REPLAYED` fits the existing `status` column.
+
 - fix(tools): **a busy service no longer reads as "an internal error … will most likely fail again".** A tool call
   that ends in a Core `ServiceUnavailableException` carrying a retry hint (`Retry-After`) — thrown or in its previous
   chain, e.g. ddd-clouddrive's "The drive is busy right now (no free slot …)" while a picture wave and the person's
@@ -16,6 +18,40 @@
 - feat(web): **a drive file card's thumbnail that failed to load is tried again** after 2, 5 and 10 s, the type tile
   shown meanwhile (`DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS`); before, a 503 of a busy drive left the type tile for good.
 - Host steps: none.
+- fix(cache): **a signal that landed while a model call ran no longer rewrites the sent history after a reload.** A
+  sub-agent run end is written by another process at the next free index — between the rows of the running step or
+  after them — and the loop hands it to the model as ONE replay row at the tail. A process that loaded the rows later
+  (a resumed or continued turn) rendered the original at its own index as well and split the step whose call rows it
+  sat between: the history changed from that step on, the call read only the system prefix from the cache and the
+  provider dropped the thinking blocks after it (measured in a picture-set turn: four calls re-wrote 46–55k tokens each,
+  every one right after a FAILED `shell` call or a long one while run ends arrived). The hand-over now marks the
+  originals it replayed `AIConversationMessage::STATUS_REPLAYED`
+  (`AIConversationMessagesService::markSignalsHandedOverByAReplayRow()`), and the wire skips them
+  (`AIConversationMessage::isSignalHandedOverByAReplayRow()`). Host steps: none.
+- fix(cache): **a picture result of the frozen Messages-API history keeps its picture.** The frozen rendering keeps a
+  result whole although the token budget stubs it, but the picture resolution left its picture out (or brought it back
+  a call later), which changed the sent history at that result
+  (`AgentModelInput::$frozenToolResultsFromMessageIndex`, `AgentModelInput::keepsFullToolResultAt()`). Host steps: none.
+- feat(observability): **`app:agent:cache-diff` names the row of the first difference** beside its wire position
+  (`msg<position> (row <index>)`; `PromptCacheMessageDifference::$rowIndex`,
+  `PromptCacheDiffReport::findRowIndexOfDifference()`): on the Messages API one message holds the blocks of many rows.
+- fix(files): **the turn-end card leaves out the working files of a shown result.** When a card or a gallery of the
+  turn showed a file inside `out/<folder>/`, every other file of that `out/<folder>/` subtree (resized pictures, the
+  source beside the document) gets no card (`AgentTurnDeliverablesService::findReferencesInOutFoldersOfShownFiles()`).
+  Host steps: none.
+- fix(plan): **`set_task_status` reads `updates` sent as the text of a JSON list** (a model that encoded the argument
+  twice; `SetTaskStatusArguments::decodeUpdatesSentAsJsonText()`); the refusal of another value says to send a JSON
+  array, not a string.
+- fix(images): **the end of a picture set names how its pictures reach the workspace:** the exact `copyFiles` call over
+  the set's folder (`DelegationRunEndNotification::buildCopyIntoWorkspaceLine()`), so the model no longer searches the
+  sandbox's file system for them.
+- fix(loop): **no checkpoint before the final text of a finished plan.** A worker chunk used up while the task plan of
+  the turn has no open item takes one step more for the final text instead of yielding with a `TURN_CONTINUATION`
+  signal (`AIConversationTurnBudget::deriveInvocationStepLimitForFinishedPlan()`); one model call less per such turn.
+- feat(web): **`useConversationHistory()` changes rows in place and tells "not read" from "empty":**
+  `updateConversation(id, patch)`, `removeConversations(ids)` (total and next page follow) and `hasAnswered`; after a
+  change of `agentSpaceKey` or `agentSpaceKind` the rows of the earlier filter are never shown as the new filter's
+  (`conversations` is empty until its first page answers). Backward compatible.
 
 ## 2.11.0
 
