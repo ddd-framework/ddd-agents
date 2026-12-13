@@ -11,7 +11,8 @@ description: The file cards the tool showFiles writes. The block names a drive s
 Files the agent made or found, as cards the owner opens and downloads. The block is written by the tool
 `showFiles` (backend `DriveFilesConversationWidget`); the component reads the cards through the
 `DriveFileCardsSource` the host registers (`registerDriveFileCardsSource()`), under the viewer's rights. A reference the
-viewer may not read is left out by the store; none readable shows "No file to show" (render report `empty`).
+viewer may not read is left out by the store; none readable shows "No file to show" (render report `empty`). Some of them not readable (removed since the card was shown, or not open to the viewer): the readable cards and a
+line that counts the others (`drive-files-widget-removed`). A failed open or download reads the card again.
 
 Per row: a thumbnail (images; the card's `thumbnailUrl`, else its `tileUrl`, so a HEIC or SVG picture with the store's pictures shows one; a failed thumbnail shows the type tile and is tried again after 2, 5 and 10 s — a busy drive answers 503 for a while —, `DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS`; then the tile stays) or a tile with the file type, a folder tile for folders,
 the name, type · size · date (a folder: its number of entries), the store's state as a chip (still being checked,

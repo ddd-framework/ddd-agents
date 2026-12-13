@@ -1575,6 +1575,17 @@
       ]
     },
     {
+      "key": "%count% files shown here were removed, or you may not open them.",
+      "defaultText": "%count% files shown here were removed, or you may not open them.",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "%count% in the scan",
       "defaultText": "%count% in the scan",
       "placeholders": [
@@ -3345,6 +3356,15 @@
     {
       "key": "1 file from the drive",
       "defaultText": "1 file from the drive",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "1 file shown here was removed, or you may not open it.",
+      "defaultText": "1 file shown here was removed, or you may not open it.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [

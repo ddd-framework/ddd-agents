@@ -109,6 +109,24 @@ describe("DriveFilesConversationWidget", () => {
     await waitFor(() => expect(screen.getByText("No file to show")).toBeTruthy());
   });
 
+  it("marks the shown files the store no longer answers as removed, and reads the block again after a failed open", async () => {
+    const source = buildSource(CARDS.slice(0, 2));
+    source.readFileContent = vi.fn(() => Promise.reject(new Error("gone")));
+    registerDriveFileCardsSource(source);
+    render(<DriveFilesConversationWidget payload={PAYLOAD} />);
+    await waitFor(() => expect(screen.getAllByTestId("drive-files-widget-card")).toHaveLength(2));
+    expect(screen.getByTestId("drive-files-widget-removed").textContent).toContain("1 file shown here was removed");
+
+    const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const readsBefore = vi.mocked(source.readFileCards).mock.calls.length;
+    await act(async () => {
+      fireEvent.click(screen.getAllByTestId("drive-files-widget-open")[0]);
+    });
+    await waitFor(() => expect(vi.mocked(source.readFileCards).mock.calls.length).toBeGreaterThan(readsBefore));
+    openSpy.mockRestore();
+  });
+
   /** A store's opener: files open the example canvas by their reference, folders have none. */
   const registerExampleOpener = () => {
     registerCanvasKind({

@@ -218,6 +218,8 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
     } catch {
       tab?.close();
       setFailure(translateText("%name% could not be opened.", { name: openName }));
+      // a file removed since the block was read: the block reads its cards again and shows it as removed
+      onCardsExpired();
     } finally {
       setBusy(false);
     }
@@ -237,6 +239,7 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
       startDownload(content.url, content.fileName || name);
     } catch {
       setFailure(translateText("%name% could not be downloaded.", { name }));
+      onCardsExpired();
     } finally {
       setBusy(false);
     }
@@ -348,6 +351,8 @@ const HydratedDriveFiles = ({ request, justDelivered, messageId }: HydratedDrive
   });
   const cards = hydration.data ?? [];
   const hasData = hydration.status === "success";
+  // the references the block shows that the store no longer answers: removed since, or not readable for the viewer
+  const removedCount = hasData ? request.references.filter((reference) => !cards.some((card) => card.reference === reference)).length : 0;
   const notConnected = hydration.isError && hydration.error === DRIVE_FILE_CARDS_SOURCE_MISSING;
   const source = readDriveFileCardsSource();
   const { hostHasCanvasSurface } = useConversationWidgetContext();
@@ -443,6 +448,7 @@ const HydratedDriveFiles = ({ request, justDelivered, messageId }: HydratedDrive
             <Text role="help">These files were removed, or you may not open them.</Text>
           </>
         ) : (
+          <>
           <div role="list" className={styles.list}>
             {cards.map((card) => (
               <DriveFileCardRow
@@ -457,6 +463,12 @@ const HydratedDriveFiles = ({ request, justDelivered, messageId }: HydratedDrive
               />
             ))}
           </div>
+          {removedCount > 0 ? (
+            <Text role="help" replacements={{ count: removedCount }} testId={`${TEST_ID}-removed`}>
+              {removedCount === 1 ? "1 file shown here was removed, or you may not open it." : "%count% files shown here were removed, or you may not open them."}
+            </Text>
+          ) : null}
+          </>
         )}
       </div>
       {viewerStartIndex !== null && viewerPictures.length > 0 ? (
