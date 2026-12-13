@@ -36,6 +36,42 @@ class ToolCallMetricsTest extends UnitTestCase
         self::assertSame(2, $toolCall->metrics?->count(), 'an invalid key is dropped');
     }
 
+    public function testAKeyNeedsAPackagePrefixALookupTrimsAndANegativeValueIsDropped(): void
+    {
+        $agentToolCallProvenance = new AgentToolCallProvenance();
+        $agentToolCallProvenance->reportMetric('claimMs', 5);
+        $agentToolCallProvenance->reportMetric('demo.', 5);
+        $agentToolCallProvenance->reportMetric('.claimMs', 5);
+        $agentToolCallProvenance->reportMetric('demo.negativeMs', -1);
+        $agentToolCallProvenance->reportMetric('  demo.claimMs  ', 7);
+
+        self::assertSame(1, $agentToolCallProvenance->reportedMetrics?->count(), 'only the prefixed key with a value of zero or more');
+        self::assertSame(7, $agentToolCallProvenance->reportedMetrics?->findValueOfMetric(' demo.claimMs '), 'a lookup trims like a report');
+        self::assertNull($agentToolCallProvenance->reportedMetrics?->findValueOfMetric('claimMs'));
+        self::assertNull(ToolCallMetric::of('demo.claimMs', -3));
+    }
+
+    public function testACallsOwnRowStoresNoCallCountAndAnOlderRowWithOneReadsTheSame(): void
+    {
+        $toolCall = $this->buildToolCall('demoTool');
+        $agentToolCallProvenance = new AgentToolCallProvenance();
+        $agentToolCallProvenance->reportMetric('demo.loadMs', 840);
+        $toolCall->applyReportedMetrics($agentToolCallProvenance->reportedMetrics);
+
+        $storedJson = (string)json_encode($toolCall->toObject(forPersistence: true));
+        self::assertStringContainsString('demo.loadMs', $storedJson);
+        self::assertStringNotContainsString('callCount', $storedJson);
+
+        $olderStoredObject = json_decode($storedJson);
+        foreach ($olderStoredObject->metrics->elements ?? [] as $storedMetric) {
+            $storedMetric->callCount = 1;
+        }
+        $olderToolCall = new ToolCall();
+        $olderToolCall->setPropertiesFromObject($olderStoredObject);
+        self::assertSame(1, $olderToolCall->metrics?->findMetric('demo.loadMs')?->getCallCount());
+        self::assertSame('demo.loadMs 840', $olderToolCall->metrics?->buildSummaryLine());
+    }
+
     public function testNoReportedMetricsLeaveTheCallWithout(): void
     {
         $toolCall = $this->buildToolCall('demoTool');

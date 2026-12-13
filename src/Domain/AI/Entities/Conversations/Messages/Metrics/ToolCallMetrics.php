@@ -20,9 +20,11 @@ class ToolCallMetrics extends ObjectSet
     /** @var int The metrics one call keeps; a further key is dropped (a key already set is replaced) */
     public const int MAX_METRICS = 16;
 
+    /** The metric of a key, trimmed like a report ({@see ToolCallMetric::normalizeMetricKey()}); null when none */
     public function findMetric(string $metricKey): ?ToolCallMetric
     {
-        return $this->getByUniqueKey(ToolCallMetric::uniqueKeyStatic($metricKey));
+        $normalizedMetricKey = ToolCallMetric::normalizeMetricKey($metricKey);
+        return $normalizedMetricKey !== null ? $this->getByUniqueKey(ToolCallMetric::uniqueKeyStatic($normalizedMetricKey)) : null;
     }
 
     /** The value of a metric; null when it was not reported */
@@ -51,14 +53,14 @@ class ToolCallMetrics extends ObjectSet
     {
         $existingMetric = $this->findMetric($toolCallMetric->metricKey);
         if ($existingMetric === null) {
-            $summedMetric = ToolCallMetric::of($toolCallMetric->metricKey, $toolCallMetric->value, $toolCallMetric->callCount);
+            $summedMetric = ToolCallMetric::of($toolCallMetric->metricKey, $toolCallMetric->value, $toolCallMetric->getCallCount());
             if ($summedMetric !== null) {
                 $this->add($summedMetric);
             }
             return;
         }
         $existingMetric->value += $toolCallMetric->value;
-        $existingMetric->callCount += $toolCallMetric->callCount;
+        $existingMetric->callCount = $existingMetric->getCallCount() + $toolCallMetric->getCallCount();
     }
 
     /**
@@ -74,7 +76,7 @@ class ToolCallMetrics extends ObjectSet
         }
         $payload = [];
         foreach ($this->getElements() as $toolCallMetric) {
-            $payload[$toolCallMetric->metricKey] = ['value' => $toolCallMetric->value, 'calls' => $toolCallMetric->callCount];
+            $payload[$toolCallMetric->metricKey] = ['value' => $toolCallMetric->value, 'calls' => $toolCallMetric->getCallCount()];
         }
         ksort($payload);
         return $payload;
@@ -85,9 +87,9 @@ class ToolCallMetrics extends ObjectSet
     {
         $metricTexts = [];
         foreach ($this->getElements() as $toolCallMetric) {
-            $metricTexts[$toolCallMetric->metricKey] = $toolCallMetric->callCount === 1
+            $metricTexts[$toolCallMetric->metricKey] = $toolCallMetric->getCallCount() === 1
                 ? sprintf('%s %d', $toolCallMetric->metricKey, $toolCallMetric->value)
-                : sprintf('%s %d (%d calls)', $toolCallMetric->metricKey, $toolCallMetric->value, $toolCallMetric->callCount);
+                : sprintf('%s %d (%d calls)', $toolCallMetric->metricKey, $toolCallMetric->value, $toolCallMetric->getCallCount());
         }
         ksort($metricTexts);
         return implode(', ', $metricTexts);

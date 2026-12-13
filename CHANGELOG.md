@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **fix: tool call metrics (follow-ups of 2.22.0).** A call that throws or times out keeps the metrics it reported
+  before (`ToolCall::applyReportedMetrics()` runs in the clean-up of the execution; the dispatch stores the row FAILED
+  with them). A metric key needs a package prefix (`<package>.<name>`, `ToolCallMetric::normalizeMetricKey()`), a
+  negative value is dropped, and `ToolCallMetrics::findMetric()` trims the key like a report. A call's own row stores
+  no `callCount` (`ToolCallMetric::$callCount` is null for one call, `ToolCallMetric::getCallCount()`; rows stored
+  with `callCount: 1` read the same). Documented: steps run by an owner's click, eval-harness calls and direct console
+  calls store no metrics (no tool row).
+
 ## 2.22.0
 
 - **fix: the turn's picture count counts saved pictures on every path and every run.** The count of

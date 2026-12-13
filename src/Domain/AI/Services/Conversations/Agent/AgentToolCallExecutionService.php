@@ -243,6 +243,9 @@ class AgentToolCallExecutionService extends Service
                 }
                 // a throw or the tool ceiling's timeout must not leave the journal on for the rest of the process
                 $toolCall->durationSeconds = round(microtime(true) - $startedAt, 3);
+                // the measured facts it reported so far (counts, milliseconds, flags), also when the call threw or
+                // timed out: the dispatch catches the throw and stores this row FAILED with them
+                $toolCall->applyReportedMetrics($provenance->reportedMetrics);
                 $aIUsageEnvelopesService->stopRecordingBookedCosts($executionBookedCosts);
                 $toolCall->applyExecutionCosts($executionBookedCosts);
                 if ($journalArgusRequests) {
@@ -260,8 +263,6 @@ class AgentToolCallExecutionService extends Service
         $toolCall->applyExecutionOutcome($toolResult);
         // what the call did as facts for a reader, with the phases it reported
         $toolCall->applyOutcome($toolResult->outcome, $provenance->reportedOutcome, $provenance->reportedPhases);
-        // the measured facts it reported (counts, milliseconds, flags), summed per turn by the turnEnd event
-        $toolCall->applyReportedMetrics($provenance->reportedMetrics);
         $toolCall->wasHeldForOwnerConsent = $provenance->isWriteHeldForOwnerConsent;
         $toolCall->wasHeldForOwnerClick = $provenance->isWriteAwaitingOwnerClick;
         // the records the call worked on: stamped on the call, one row per conversation and record (fail-open)

@@ -106,13 +106,23 @@ held). `app:agent:inspect <id> --outbound-calls` prints one line per turn and se
 
 ## Tool call metrics
 
-A tool stores measured facts of one call on the call's row: whole numbers by key `<package>.<name>` (a count,
-milliseconds, a flag as 0 / 1), reported through the call context with `AgentToolCallProvenance::reportMetric()`
-(kept in `AgentToolCallProvenance::$reportedMetrics`; a second report of a key replaces the first, an invalid key —
-`ToolCallOutcomeText::normalizeKey()` — is dropped, at most `ToolCallMetrics::MAX_METRICS` keys). When the call ends
-`ToolCall::applyReportedMetrics()` stores them on `ToolCall::$metrics` (`ToolCallMetrics` of `ToolCallMetric`: `metricKey`,
-`value`, `callCount`; inside the `toolCall` JSON column, no DDL; never on the wire). A forked child and a background
-job's result carry them like the outcome (`ToolCall::adoptOutcomeOf()`), so every call counts whatever process ran it.
+A tool stores measured facts of one call on the call's row: whole numbers of zero or more by key `<package>.<name>`
+(a count, milliseconds, a flag as 0 / 1), reported through the call context with `AgentToolCallProvenance::reportMetric()`
+(kept in `AgentToolCallProvenance::$reportedMetrics`; a second report of a key replaces the first; dropped: a key
+without a dot between the package's prefix and the name or otherwise invalid — `ToolCallMetric::normalizeMetricKey()`,
+which `ToolCallMetrics::findMetric()` applies too, so a lookup trims like a report — and a negative value; at most
+`ToolCallMetrics::MAX_METRICS` keys). When the call ends `ToolCall::applyReportedMetrics()` stores them on
+`ToolCall::$metrics` (`ToolCallMetrics` of `ToolCallMetric`: `metricKey`, `value`, and `callCount` only on a sum — a
+call's own row stores none, `ToolCallMetric::getCallCount()` reads it as 1, a row stored with `callCount: 1` reads the
+same; inside the `toolCall` JSON column, no DDL; never on the wire). They are stored in the clean-up of the execution,
+so a call that throws or times out keeps what it reported before (report as the work goes, not only at the end); the
+reported outcome is not kept on that path. A forked child and a background job's result carry them like the outcome
+(`ToolCall::adoptOutcomeOf()`), so every call counts whatever process ran it.
+
+Only calls the loop executes (`AgentToolCallExecutionService`: inline, forked, background job, tool runs of
+`delegate`, replays) store metrics. Dropped without a row to keep them: a step run by an owner's click (its outcome
+lives on the step's row), an eval-harness call and a direct console call (no tool row); the meta tools of the loop
+report none.
 
 The `turnEnd` payload carries their sums (`AIConversationTurnMessages::sumToolCallMetrics()`, `ToolCallMetrics::addSummed()`,
 `ToolCallMetrics::toEventPayload()`): per key the total and the calls that reported it, null when no call did:

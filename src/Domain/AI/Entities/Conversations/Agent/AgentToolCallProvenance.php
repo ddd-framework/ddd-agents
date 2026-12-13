@@ -354,10 +354,14 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public ?ToolCallMetrics $reportedMetrics = null;
 
     /**
-     * Reports a measured fact of the call as a whole number (`<package>.<name>`: a count, milliseconds, a flag as 0 / 1),
-     * stored on the call ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$metrics}) and summed over
-     * the turn (the `turnEnd` event's `toolCallMetrics`, `app:agent:inspect <id> --tool-metrics`). A second report of a
-     * key replaces the first; an invalid key is dropped. Telemetry only: nothing decides on it, never shown to the model.
+     * Reports a measured fact of the call as a whole number of zero or more (key `<package>.<name>`: a count,
+     * milliseconds, a flag as 0 / 1), stored on the call ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$metrics})
+     * and summed over the turn (the `turnEnd` event's `toolCallMetrics`, `app:agent:inspect <id> --tool-metrics`). A
+     * second report of a key replaces the first; a key without a package prefix and a negative value are dropped.
+     * Stored also when the call throws or times out afterwards (report as the work goes, not only at the end), and only
+     * for calls the loop executes ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService}):
+     * a step run by an owner's click, an eval-harness call and a direct console call have no tool row to store them on.
+     * Telemetry only: nothing decides on it, never shown to the model.
      */
     public function reportMetric(string $metricKey, int $value): void
     {
