@@ -2,12 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
 import { useOptionalAgentsConversationClient } from "../../client/AgentsConversationClientContext";
 import type { ConversationOptimisationGoal, ConversationOptimisationGoals } from "../../contract/conversation";
+import type { AgentsChatState } from "../store/agents-chat-state";
+import { useAgentsChatSelector, useOptionalAgentsChatStore } from "../store/use-agents-chat-store";
 
 export interface UseConversationOptimisationGoalsOptions {
   /** The shown conversation; null: nothing is read (a new conversation runs under the host's default). */
   conversationId: number | null;
   /** The conversation client; default the one of the chat around (`AgentsProvider`, `AgentChat`). */
   client?: AgentsConversationClient | null;
+  /**
+   * The goals already known for `conversationId`, shown at once until the read answers (the start answer's
+   * `StartedConversation.optimisationGoals`, which `AgentChat`'s `onNewConversation` hands over). Default: the goals the
+   * start of the chat around answered for that conversation (`AgentsChatState.startedOptimisationGoals`), else none.
+   */
+  initialGoals?: ConversationOptimisationGoals | null;
 }
 
 export interface ConversationOptimisationGoalsState {
@@ -27,6 +35,8 @@ export interface ConversationOptimisationGoalsState {
   changeGoals?: (goals: ConversationOptimisationGoal[]) => Promise<void>;
 }
 
+const selectStartedOptimisationGoals = (state: AgentsChatState) => state.startedOptimisationGoals;
+
 /**
  * The optimisation goals of the shown conversation, beside the model picker: reads them with
  * `getConversationOptimisationGoals` and offers `changeGoals` when the caller may change them (`mayChange`, the account
@@ -36,9 +46,20 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
   const contextClient = useOptionalAgentsConversationClient();
   const client = options.client ?? contextClient;
   const { conversationId } = options;
+  // the goals the start answered: shown from the first render of the new conversation, no hidden phase until the read
+  const startedOptimisationGoals = useAgentsChatSelector(useOptionalAgentsChatStore(), selectStartedOptimisationGoals, null);
+  const knownGoals =
+    options.initialGoals ??
+    (startedOptimisationGoals !== null && startedOptimisationGoals.conversationId === conversationId
+      ? startedOptimisationGoals.optimisationGoals
+      : null);
+  const knownGoalsRef = useRef<ConversationOptimisationGoals | null>(knownGoals);
+  knownGoalsRef.current = conversationId === null ? null : knownGoals;
   const getConversationOptimisationGoals = client?.getConversationOptimisationGoals;
   const changeConversationOptimisationGoals = client?.changeConversationOptimisationGoals;
-  const [optimisationGoals, setOptimisationGoals] = useState<ConversationOptimisationGoals | null>(null);
+  const [optimisationGoals, setOptimisationGoals] = useState<ConversationOptimisationGoals | null>(() => knownGoalsRef.current);
+  // the conversation the goals state belongs to: until the effect below caught up with a new id, the known goals show
+  const [goalsConversationId, setGoalsConversationId] = useState<number | null>(conversationId);
   const [isLoading, setLoading] = useState(false);
   const [hasFailed, setFailed] = useState(false);
   // the conversation shown now: a change's answer that arrives after a switch belongs to another conversation
@@ -46,7 +67,8 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
   shownConversationIdRef.current = conversationId;
 
   useEffect(() => {
-    setOptimisationGoals(null);
+    setOptimisationGoals(knownGoalsRef.current);
+    setGoalsConversationId(conversationId);
     setFailed(false);
     // a change still running for the conversation shown before no longer counts as loading
     setLoading(false);
@@ -55,7 +77,8 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
     setLoading(true);
     getConversationOptimisationGoals(conversationId)
       .then((readGoals) => {
-        if (isCurrent) setOptimisationGoals(readGoals);
+        // a change made meanwhile keeps its own goals shown (its answer follows)
+        if (isCurrent && pendingChangeCountRef.current === 0) setOptimisationGoals(readGoals);
       })
       .catch(() => {
         if (isCurrent) setFailed(true);
@@ -121,11 +144,12 @@ export const useConversationOptimisationGoals = (options: UseConversationOptimis
     [conversationId, changeConversationOptimisationGoals],
   );
 
+  const shownOptimisationGoals = goalsConversationId === conversationId ? optimisationGoals : knownGoalsRef.current;
   return {
     isAvailable: getConversationOptimisationGoals !== undefined,
-    optimisationGoals,
+    optimisationGoals: shownOptimisationGoals,
     isLoading,
     hasFailed,
-    changeGoals: optimisationGoals?.mayChange === true && changeConversationOptimisationGoals !== undefined ? changeGoals : undefined,
+    changeGoals: shownOptimisationGoals?.mayChange === true && changeConversationOptimisationGoals !== undefined ? changeGoals : undefined,
   };
 };

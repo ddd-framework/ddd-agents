@@ -2,6 +2,7 @@ import type {
   AgentsClientError,
   AgentsConversation,
   AgentsConversationMessage,
+  ConversationOptimisationGoals,
   PostedMessage,
   StartedConversation,
 } from "../../contract/conversation";
@@ -25,6 +26,14 @@ export interface AgentsChatOpeningRequest {
   entryPointKey: string | null;
   /** The canonical wire name of a deep-linkable widget the chat mounts once, without a message. */
   deepLinkedWidgetName: string | null;
+}
+
+/** The goals the start answer of a conversation named (`StartedConversation.optimisationGoals`), with the conversation. */
+export interface AgentsChatStartedOptimisationGoals {
+  /** The conversation the start opened. */
+  conversationId: number;
+  /** The goals that apply to it, as the start answered them. */
+  optimisationGoals: ConversationOptimisationGoals;
 }
 
 /** The state of one chat instance. */
@@ -59,6 +68,11 @@ export interface AgentsChatState extends CanvasSliceState {
    */
   startTokenCount: number;
   openingRequest: AgentsChatOpeningRequest;
+  /**
+   * The goals the newest start answered, for the conversation it opened; null without one (a server before 2.14.0, a
+   * binding that does not answer them) and after a reset. `useConversationOptimisationGoals` shows them at once.
+   */
+  startedOptimisationGoals: AgentsChatStartedOptimisationGoals | null;
 }
 
 export const EMPTY_AGENTS_CHAT_OPENING_REQUEST: AgentsChatOpeningRequest = {
@@ -82,6 +96,7 @@ export const INITIAL_AGENTS_CHAT_STATE: AgentsChatState = {
   pendingStartToken: null,
   startTokenCount: 0,
   openingRequest: EMPTY_AGENTS_CHAT_OPENING_REQUEST,
+  startedOptimisationGoals: null,
   canvas: null,
   lastClosedCanvas: null,
   canvasMountCount: 0,

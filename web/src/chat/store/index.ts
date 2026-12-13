@@ -1,6 +1,7 @@
 export {
   type AgentsChatEvent,
   type AgentsChatOpeningRequest,
+  type AgentsChatStartedOptimisationGoals,
   type AgentsChatState,
   EMPTY_AGENTS_CHAT_OPENING_REQUEST,
   INITIAL_AGENTS_CHAT_STATE,

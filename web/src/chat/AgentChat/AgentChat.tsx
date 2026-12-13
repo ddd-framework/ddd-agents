@@ -1,5 +1,6 @@
 import { type ComponentType, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
+import type { StartedConversation } from "../../contract/conversation";
 import {
   AgentsConversationClientProvider,
   useOptionalAgentsConversationClient,
@@ -105,9 +106,9 @@ export const AgentChat = (props: AgentChatProps) => {
   }, [appConversationId]);
   const conversationId = appConversationId ?? startedConversationId;
   const handleNewConversation = useCallback(
-    (newConversationId: number) => {
+    (newConversationId: number, started?: StartedConversation) => {
       setStartedConversationId(newConversationId);
-      onNewConversation?.(newConversationId);
+      onNewConversation?.(newConversationId, started);
     },
     [onNewConversation],
   );

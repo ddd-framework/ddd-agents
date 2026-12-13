@@ -164,6 +164,9 @@ export const reduceAgentsChatState = (state: AgentsChatState, event: AgentsChatE
         return state;
       }
       const { started } = event;
+      const startedOptimisationGoals = started.optimisationGoals
+        ? { conversationId: started.conversation.id, optimisationGoals: started.optimisationGoals }
+        : null;
       if (started.reopenedExisting) {
         // The recent conversation of the start's entry point: nothing was appended, no turn started. Its messages are
         // not in the answer — the controller reads its newest page — so the optimistic bubble goes.
@@ -176,6 +179,7 @@ export const reduceAgentsChatState = (state: AgentsChatState, event: AgentsChatE
           aiThinking: false,
           startingNewConversation: false,
           pendingStartToken: null,
+          startedOptimisationGoals,
         };
       }
       // The reply arrives through live updates: `aiThinking` stays on.
@@ -187,6 +191,7 @@ export const reduceAgentsChatState = (state: AgentsChatState, event: AgentsChatE
         conversationLoaded: true,
         startingNewConversation: false,
         pendingStartToken: null,
+        startedOptimisationGoals,
       };
     }
 

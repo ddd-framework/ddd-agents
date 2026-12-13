@@ -93,12 +93,20 @@ the model chip a goals chip measures the composer row with `useIsAgentComposerRo
 `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH` (640; the space chip's `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`
 is 480, per chip `iconOnlyBelowRowWidth`). Goals a conversation starts under: the `optimisationGoals` of the `startConversation` request; `AgentChat` reads them from its `startOptimisationGoalsSource` (`AgentChatStartOptimisationGoalsSource`) when the first send starts the conversation. A start never fails because of goals: for an account without the right to set goals the server ignores them (the conversation runs on the default goals, nothing of the request is stored) and the start's answer names the goals that apply (`StartedConversation.optimisationGoals`, the same shape as the goals route answers; absent from a server before 2.14.0, and a 2.14.0 server answers the goals only, so `conversationGoals` and `defaultGoals` are empty and `mayChange` is false); only the goals route answers 403.
 
-**Goals before the conversation exists.** `useStartOptimisationGoals({ conversationId })` (options `UseStartOptimisationGoalsOptions`, state `StartOptimisationGoalsState`) holds the choice for one start: `chosenGoals` (null = the host's default), `chooseGoals`, `resetGoals` and `startOptimisationGoalsSource`, which goes straight to `AgentChat`. The start that reads the choice takes it (the next start runs on the default; a start that fails needs a new choice), and it goes back to the default when `conversationId` changes (a new conversation); from then on `useConversationOptimisationGoals` holds the goals of the conversation:
+**Goals before the conversation exists.** `useStartOptimisationGoals({ conversationId })` (options `UseStartOptimisationGoalsOptions`, state `StartOptimisationGoalsState`) holds the choice for one start: `chosenGoals` (null = the host's default), `chooseGoals`, `resetGoals` and `startOptimisationGoalsSource`, which goes straight to `AgentChat`. The start that reads the choice takes it: a second start does not read it again, the goals stay shown in `chosenGoals` while the start runs, and a start that fails gives them back (`AgentChatStartOptimisationGoalsSource.reportStartFailed`, which `AgentChat` calls), so the next send runs on what the owner sees. The choice goes back to the default when `conversationId` changes (the start's new id, or a new conversation: an id → null). A "new conversation" from an empty chat (null → null) resets nothing by itself: the host calls `resetGoals()` there. From the start's new id on `useConversationOptimisationGoals` holds the goals of the conversation, seeded at once from the start's answer, so the chip never falls back to nothing while the goals read runs: inside the chat store's provider (`AgentsChatStoreProvider`) the hook finds them itself (`AgentsChatState.startedOptimisationGoals`, `AgentsChatStartedOptimisationGoals`); a chip outside it passes `initialGoals`, which `onNewConversation(conversationId, started)` hands over as `started.optimisationGoals`. The read may still refresh them:
 
 ```tsx
+const [startedGoals, setStartedGoals] = useState<ConversationOptimisationGoals | null>(null);
 const startGoals = useStartOptimisationGoals({ conversationId });
-const conversationGoals = useConversationOptimisationGoals({ conversationId });
-<AgentChat conversationId={conversationId} startOptimisationGoalsSource={startGoals.startOptimisationGoalsSource} />
+const conversationGoals = useConversationOptimisationGoals({ conversationId, initialGoals: startedGoals });
+<AgentChat
+  conversationId={conversationId}
+  startOptimisationGoalsSource={startGoals.startOptimisationGoalsSource}
+  onNewConversation={(newConversationId, started) => {
+    setStartedGoals(started?.optimisationGoals ?? null);
+    setConversationId(newConversationId);
+  }}
+/>
 <AgentOptimisationGoalsPicker
   goals={conversationId === null ? startGoals.chosenGoals ?? [] : conversationGoals.optimisationGoals?.goals ?? []}
   onGoalsChange={conversationId === null ? startGoals.chooseGoals : (goals) => void conversationGoals.changeGoals?.(goals)}

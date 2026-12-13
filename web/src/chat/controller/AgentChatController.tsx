@@ -18,6 +18,7 @@ import {
   type ConversationAttachmentReference,
   type ConversationOptimisationGoal,
   isAgentsClientError,
+  type StartedConversation,
 } from "../../contract/conversation";
 import { useAgentsEnvironment } from "../../provider/AgentsProvider";
 import { reportRunningTurn } from "../../provider/environment";
@@ -128,6 +129,11 @@ export interface AgentChatSendModelSource {
  */
 export interface AgentChatStartOptimisationGoalsSource {
   readOptimisationGoalsForStart: () => ConversationOptimisationGoal[] | undefined;
+  /**
+   * The start that read the goals failed (no conversation was opened): the source gives the choice back, so the next
+   * send does not run on the host's default unseen. Optional.
+   */
+  reportStartFailed?: () => void;
 }
 
 export interface AgentChatControllerProps {
@@ -139,7 +145,11 @@ export interface AgentChatControllerProps {
   agentSpaceKey: number;
   /** When set, load + resume this existing conversation. Absent = empty chat, lazy-starts on first send. */
   conversationId?: number;
-  onNewConversation?: (conversationId: number) => void;
+  /**
+   * A start opened a conversation: its id and the start's answer (`StartedConversation.optimisationGoals` are the goals
+   * that apply to it, for a host that seeds `useConversationOptimisationGoals`'s `initialGoals` itself).
+   */
+  onNewConversation?: (conversationId: number, started?: StartedConversation) => void;
   /** The conversation could not be loaded (missing, deleted, not readable): the host drops to the empty chat. */
   onConversationNotFound?: () => void;
   /** Switch the active conversation — the ConversationSearchResults widget's open-arrow target. */
@@ -602,10 +612,13 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
           if (started.reopenedExisting) {
             fetchOpeningPage(started.conversation.id);
           }
-          onNewConversation?.(started.conversation.id);
+          onNewConversation?.(started.conversation.id, started);
         })
         .catch((failure: unknown) => {
+          const wasPendingStart = chatStore.getState().pendingStartToken === startToken;
           chatStore.dispatch({ type: "startFailed", error: toAgentsClientErrorOfPort(failure) });
+          // the goals the start took go back to the choice: the next send runs on them, not on the default
+          if (wasPendingStart) startOptimisationGoalsSource?.reportStartFailed?.();
         });
       reportAcceptedSend();
       return true;

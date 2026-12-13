@@ -12,6 +12,16 @@
   model stamped on the calling row) is refused first with `AgentAdvisorConsultationsService::STRONGEST_MODEL_REFUSAL`
   (`AgentAdvisorConsultationsService::refuseConsultationOutsideLimitsOfCallingModel()`): nothing is called and it does
   not count against the turn's cap.
+- **fix(web): the goals chip keeps the chosen goals through a start.** `useStartOptimisationGoals` no longer clears
+  the choice when the start reads it: `chosenGoals` stays shown while the start runs and resets when the start's
+  conversation id arrives; a failed start gives the choice back (`AgentChatStartOptimisationGoalsSource.reportStartFailed`,
+  called by the chat), so the next send does not run on the default unseen.
+- **fix(web): a started conversation shows its goals at once.** `useConversationOptimisationGoals` is seeded from the
+  start's answer instead of showing nothing until `GET …/optimisationGoals` answers: the chat store keeps the answer's
+  goals (`AgentsChatState.startedOptimisationGoals`, `AgentsChatStartedOptimisationGoals`) for a hook inside its
+  provider, and the option `initialGoals` takes them for a chip outside it; `onNewConversation` now also hands over the
+  start's answer (`onNewConversation(conversationId, started)`). A "new conversation" from an empty chat (the id stays
+  null) resets nothing by itself: the host calls `resetGoals()` there.
 - **docs: `calledTools` of an eval row.** An item of a picture set appears as `delegate` (`itemOf: generateImageSet`)
   plus `generateImages`; they are not single pictures.
 

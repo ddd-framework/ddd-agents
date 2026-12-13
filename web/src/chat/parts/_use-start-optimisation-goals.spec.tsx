@@ -16,15 +16,18 @@ describe("useStartOptimisationGoals", () => {
 
     act(() => hook.result.current.chooseGoals(["SPEED", "COST"]));
     expect(hook.result.current.chosenGoals).toEqual(["SPEED", "COST"]);
-    // the start reads the choice and takes it: the next start runs on the default again (also when the chat follows the
-    // new conversation by itself and the host's id does not change)
+    // the start reads the choice and takes it: a second start does not read it again, but it stays shown while the
+    // start runs (until the start's conversation id arrives)
     let goalsOfStart: string[] | undefined;
     act(() => {
       goalsOfStart = startSource.readOptimisationGoalsForStart();
     });
     expect(goalsOfStart).toEqual(["SPEED", "COST"]);
-    expect(hook.result.current.chosenGoals).toBeNull();
+    expect(hook.result.current.chosenGoals).toEqual(["SPEED", "COST"]);
     expect(startSource.readOptimisationGoalsForStart()).toBeUndefined();
+    hook.rerender({ conversationId: 11 });
+    expect(hook.result.current.chosenGoals).toBeNull();
+    hook.rerender({ conversationId: null });
 
     // a chosen value is dropped when the shown conversation changes too
     act(() => hook.result.current.chooseGoals(["COST"]));
@@ -38,6 +41,27 @@ describe("useStartOptimisationGoals", () => {
     hook.rerender({ conversationId: null });
     expect(hook.result.current.chosenGoals).toBeNull();
     expect(startSource.readOptimisationGoalsForStart()).toBeUndefined();
+  });
+
+  it("a failed start gives the choice back; a choice made meanwhile wins", () => {
+    const hook = renderHook(() => useStartOptimisationGoals({ conversationId: null }));
+    const startSource = hook.result.current.startOptimisationGoalsSource;
+    act(() => hook.result.current.chooseGoals(["COST"]));
+    act(() => {
+      startSource.readOptimisationGoalsForStart();
+    });
+    act(() => startSource.reportStartFailed?.());
+    expect(hook.result.current.chosenGoals).toEqual(["COST"]);
+    expect(startSource.readOptimisationGoalsForStart()).toEqual(["COST"]);
+
+    act(() => hook.result.current.chooseGoals(["QUALITY"]));
+    act(() => startSource.reportStartFailed?.());
+    expect(hook.result.current.chosenGoals).toEqual(["QUALITY"]);
+    expect(startSource.readOptimisationGoalsForStart()).toEqual(["QUALITY"]);
+    // a reset while the start runs: its failure gives nothing back
+    act(() => hook.result.current.resetGoals());
+    act(() => startSource.reportStartFailed?.());
+    expect(hook.result.current.chosenGoals).toBeNull();
   });
 
   it("an empty choice and resetGoals go back to the host's default", () => {

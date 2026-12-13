@@ -1323,6 +1323,7 @@
       "AgentWindowSidePanelSearch",
       "AgentsChatEvent",
       "AgentsChatOpeningRequest",
+      "AgentsChatStartedOptimisationGoals",
       "AgentsChatState",
       "AgentsChatStore",
       "AssistantServerMessagePayload",
