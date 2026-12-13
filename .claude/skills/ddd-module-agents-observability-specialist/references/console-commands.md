@@ -298,7 +298,12 @@ with them, the pipeline without and with an envelope, the rerank probe) and prin
 
 The per-run report of stored conversations: judge verdict and findings from evaluation logs, wall and agent seconds,
 model and tool calls, the time split, the slowest tools, the variants timeline, the plan size, the totals. Works as the
-default account for console work, rights lifted (a run of an evaluation belongs to the account it ran for).
+default account for console work, rights lifted (a run of an evaluation belongs to the account it ran for). Cost: the
+column `model $` (the model calls) and, at the end of the run table, `tool $` (what the tool calls booked: pictures,
+priced tools; `AIConversationRunReport::$toolCostInUSD`, read with `DBAIConversationMessage::buildToolCallExecutionCostInUSDSql()`)
+and `total $` (`AIConversationRunReport::$totalCostInUSD`), each with its Σ / Ø in the totals row (`AgentRunReportTotals::$toolCostInUSD`; per row `AIConversationRunReportMessageRow::getToolCostInUSD()`, summed by `AIConversationRunReportMessageRows::sumToolCostInUSD()`) — the new columns
+stand last, so an application that redeclares the headers keeps its columns. `app:agent:eval-suite` prints
+`cost: model … · tools … · total …` (`AgentEvalPerformanceRollUp::$modelCostUsd`, `AgentEvalPerformanceRollUp::$toolCostUsd`).
 
 | Option / argument | Default | Meaning |
 |---|---|---|

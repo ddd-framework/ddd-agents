@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Metrics\AIConversationMetrics;
 use DDD\Domain\AI\Entities\Conversations\Metrics\AIConversationMetricsTimeIntervals;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -62,6 +63,8 @@ class AIConversationMetricsService extends Service
             . ' ' . $sqlDialect->jsonDecimal('`toolCall`', JsonPath::fromKeys('durationSeconds'), 10, 3) . ' AS `dur`,'
             . ' ' . $sqlDialect->jsonText('`toolCall`', JsonPath::fromKeys('executionStartedAt')) . ' AS `startedAt`,'
             . ' ' . $this->buildEgressMillisecondsSql('`requestSnapshot`') . ' AS `egress`, `costInUSD` AS `cost`,'
+            // what the row's tool call booked while it ran (a picture), beside the model cost
+            . ' ' . DBAIConversationMessage::buildToolCallExecutionCostInUSDSql('metricsRow') . ' AS `toolCost`,'
             . ' `virtualToolName` AS `tool`, ' . $sqlDialect->jsonText('`toolCall`', JsonPath::fromKeys('arguments')) . ' AS `args`,'
             . ' ' . $sqlDialect->jsonText('`toolCall`', JsonPath::fromKeys('status')) . ' AS `toolStatus`,'
             . " CASE WHEN {$refusedByGateSql} OR {$refusedAsDuplicateSql} THEN 1 ELSE 0 END AS `refusedFlag`,"
@@ -76,7 +79,7 @@ class AIConversationMetricsService extends Service
             . ' ' . $sqlDialect->jsonText('`requestSnapshot`', JsonPath::fromKeys('wireReasoningTokens')) . ' AS `reasoningTok`,'
             . ' ' . $sqlDialect->jsonText('`requestSnapshot`', JsonPath::fromKeys('inputTransformations')) . ' AS `inputTransformations`'
             // a truncated branch (soft-deleted by an edit or a rewind) is no longer part of the conversation
-            . " FROM `{$messagesTable}` WHERE `aiConversationId` = :id AND `truncatedAt` IS NULL ORDER BY `indexInConversation` LIMIT " . self::MAX_ROWS,
+            . " FROM `{$messagesTable}` `metricsRow` WHERE `aiConversationId` = :id AND `truncatedAt` IS NULL ORDER BY `indexInConversation` LIMIT " . self::MAX_ROWS,
             ['id' => (int)$conversation->id]
         );
     }

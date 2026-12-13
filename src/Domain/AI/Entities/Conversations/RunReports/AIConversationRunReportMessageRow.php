@@ -90,6 +90,12 @@ class AIConversationRunReportMessageRow extends ValueObject
         return (float)($this->rowFields['cost'] ?? 0);
     }
 
+    /** `toolCost`: what the row's tool call booked while it ran (a picture, a priced tool) in USD; 0 when none. */
+    public function getToolCostInUSD(): float
+    {
+        return (float)($this->rowFields['toolCost'] ?? 0);
+    }
+
     /** `inTok`: the input tokens of the row's model call (cached and written ones included); 0 when none. */
     public function getInputTokens(): int
     {

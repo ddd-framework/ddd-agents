@@ -126,6 +126,9 @@ class AgentEvalRunFigures extends ValueObject
     /** @var float The TREE's MODEL cost alone (what its model calls cost, no tool booking such as a picture), in USD, six decimals. */
     public float $modelCostUsd = 0.0;
 
+    /** @var float What the TREE's tool calls booked outside the model calls (pictures, priced tools): {@see $costUsd} minus {@see $modelCostUsd}, in USD, six decimals. */
+    public float $toolCostUsd = 0.0;
+
     /** @var float[] The TREE's model cost per model that ran (model name => USD, six decimals), the most expensive first. */
     public array $modelCostUsdByModelName = [];
 
@@ -205,7 +208,7 @@ class AgentEvalRunFigures extends ValueObject
     /**
      * The figures with the keys a case row stores under `performance`, in this order.
      *
-     * @return array{ownerTurns: int, modelCalls: int, modelCallsPerOwnerTurn: float, toolCalls: int, workToolCalls: int, agentSeconds: float, secondsPerOwnerTurn: float[], secondsByInitiatorIndex: array<int, float>, avgSecondsPerOwnerTurn: float, maxSecondsPerOwnerTurn: float, inputTokens: int, cachedInputTokens: int, cacheWriteTokens: int, cacheRewrittenTokens: int, outputTokens: int, totalTokens: int, costUsd: float, modelCostUsd: float, modelCostUsdByModelName: float[], modelCostUsdByTier: float[], topTierCostShare: float|null, decisionRecords: int, decisionModelMs: int, reasoningEffortsByOwnerTurn: string[], firstModelOutputSecondsPerOwnerTurn: array<int, float|null>, firstAnswerSecondsPerOwnerTurn: array<int, float|null>, uncachedInputTokensPerOwnerTurn: int[], uncachedInputTokens: int, conversationWallSeconds: float|null}
+     * @return array{ownerTurns: int, modelCalls: int, modelCallsPerOwnerTurn: float, toolCalls: int, workToolCalls: int, agentSeconds: float, secondsPerOwnerTurn: float[], secondsByInitiatorIndex: array<int, float>, avgSecondsPerOwnerTurn: float, maxSecondsPerOwnerTurn: float, inputTokens: int, cachedInputTokens: int, cacheWriteTokens: int, cacheRewrittenTokens: int, outputTokens: int, totalTokens: int, costUsd: float, modelCostUsd: float, toolCostUsd: float, totalCostUsd: float, modelCostUsdByModelName: float[], modelCostUsdByTier: float[], topTierCostShare: float|null, decisionRecords: int, decisionModelMs: int, reasoningEffortsByOwnerTurn: string[], firstModelOutputSecondsPerOwnerTurn: array<int, float|null>, firstAnswerSecondsPerOwnerTurn: array<int, float|null>, uncachedInputTokensPerOwnerTurn: int[], uncachedInputTokens: int, conversationWallSeconds: float|null}
      */
     public function toArray(): array
     {
@@ -228,6 +231,8 @@ class AgentEvalRunFigures extends ValueObject
             'totalTokens' => $this->totalTokens,
             'costUsd' => $this->costUsd,
             'modelCostUsd' => $this->modelCostUsd,
+            'toolCostUsd' => $this->toolCostUsd,
+            'totalCostUsd' => $this->costUsd,
             'modelCostUsdByModelName' => $this->modelCostUsdByModelName,
             'modelCostUsdByTier' => $this->modelCostUsdByTier,
             'topTierCostShare' => $this->topTierCostShare,
@@ -263,6 +268,7 @@ class AgentEvalRunFigures extends ValueObject
             $modelCostUsd += (float)($message->costInUSD ?? 0.0);
         }
         $this->modelCostUsd = round($modelCostUsd, 6);
+        $this->toolCostUsd = round(max(0.0, $this->costUsd - $this->modelCostUsd), 6);
     }
 
     /**

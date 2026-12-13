@@ -108,7 +108,7 @@ class AgentEvalPerformanceRollUpTest extends UnitTestCase
             'measuredCases', 'ownerTurns', 'modelCalls', 'avgModelCallsPerCase', 'avgModelCallsPerOwnerTurn', 'avgOwnerTurnsPerCase',
             'avgToolCallsPerCase', 'agentSeconds', 'avgAgentSecondsPerCase', 'medianAgentSecondsPerCase', 'p90AgentSecondsPerCase',
             'avgSecondsPerOwnerTurn', 'medianSecondsPerOwnerTurn', 'p90SecondsPerOwnerTurn', 'maxSecondsPerOwnerTurn', 'totalTokens',
-            'avgTotalTokensPerCase', 'cachedInputShare', 'costUsd', 'avgCostPerCaseUsd', 'avgCostPerOwnerTurnUsd', 'decisionModelMs',
+            'avgTotalTokensPerCase', 'cachedInputShare', 'costUsd', 'modelCostUsd', 'toolCostUsd', 'avgCostPerCaseUsd', 'avgCostPerOwnerTurnUsd', 'decisionModelMs',
             'avgDecisionModelMsPerOwnerTurn', 'medianFirstModelOutputSeconds', 'p90FirstModelOutputSeconds', 'medianFirstAnswerSeconds',
             'p90FirstAnswerSeconds', 'uncachedInputTokens', 'avgUncachedInputTokensPerOwnerTurn', 'medianUncachedInputTokensPerOwnerTurn',
             'avgUncachedInputTokensPerCase', 'medianUncachedInputTokensPerCase', 'medianConversationWallSeconds', 'p90ConversationWallSeconds',

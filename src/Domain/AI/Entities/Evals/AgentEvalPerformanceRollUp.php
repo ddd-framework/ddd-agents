@@ -77,8 +77,14 @@ class AgentEvalPerformanceRollUp extends ValueObject
     /** @var float|null Cached input tokens divided by input tokens, three decimals; null without input tokens */
     public ?float $cachedInputShare = null;
 
-    /** @var float The cost of every measured case in USD, six decimals */
+    /** @var float The cost of every measured case in USD, six decimals (model and tools) */
     public float $costUsd = 0.0;
+
+    /** @var float Of {@see $costUsd}, what the model calls cost, in USD, six decimals */
+    public float $modelCostUsd = 0.0;
+
+    /** @var float Of {@see $costUsd}, what the tool calls booked (pictures, priced tools), in USD, six decimals */
+    public float $toolCostUsd = 0.0;
 
     /** @var float Cost per measured case in USD, six decimals */
     public float $avgCostPerCaseUsd = 0.0;
@@ -163,6 +169,8 @@ class AgentEvalPerformanceRollUp extends ValueObject
         $this->avgTotalTokensPerCase = $this->average($this->collectPerformanceNumbers($measuredRows, 'totalTokens'), 0);
         $this->cachedInputShare = $inputTokens > 0 ? round($cachedInputTokens / $inputTokens, 3) : null;
         $this->costUsd = round((float)array_sum($costsUsd), 6);
+        $this->modelCostUsd = round((float)array_sum($this->collectPerformanceNumbers($measuredRows, 'modelCostUsd')), 6);
+        $this->toolCostUsd = round((float)array_sum($this->collectPerformanceNumbers($measuredRows, 'toolCostUsd')), 6);
         $this->avgCostPerCaseUsd = $this->average($costsUsd, 6);
         $this->avgCostPerOwnerTurnUsd = $this->ownerTurns > 0 ? round(array_sum($costsUsd) / $this->ownerTurns, 6) : 0.0;
         $this->decisionModelMs = (int)$decisionModelMs;
@@ -368,6 +376,8 @@ class AgentEvalPerformanceRollUp extends ValueObject
             'avgTotalTokensPerCase' => $this->avgTotalTokensPerCase,
             'cachedInputShare' => $this->cachedInputShare,
             'costUsd' => $this->costUsd,
+            'modelCostUsd' => $this->modelCostUsd,
+            'toolCostUsd' => $this->toolCostUsd,
             'avgCostPerCaseUsd' => $this->avgCostPerCaseUsd,
             'avgCostPerOwnerTurnUsd' => $this->avgCostPerOwnerTurnUsd,
             'decisionModelMs' => $this->decisionModelMs,

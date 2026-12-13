@@ -77,10 +77,10 @@ class AgentRunReportCommand extends AgentConsoleCommand
     public const string MEMORY_LIMIT = '1024M';
 
     /** @var int The empty cells of the row of a run without a report, after its id and `no rows` */
-    public const int EMPTY_CELLS_OF_RUN_WITHOUT_REPORT = 22;
+    public const int EMPTY_CELLS_OF_RUN_WITHOUT_REPORT = 24;
 
     /** @var string[] The headers of the run table */
-    public const array RUN_TABLE_HEADERS = ['run', 'case', 'judge', 'wall s', 'owner turns', 'model calls', 'tool calls', 'refused', 'repeats', 'agent s/turn', 'model s', 'overhead s', 'tool s Σ', 'tool s wall', 'driver s', 'ticks', 'loads', 'non-blocking', 'model $', 'decision $ (calls)', 'variants (final)', 'plan nodes', 'plan depth', 'plan tail tok (max / Σ)'];
+    public const array RUN_TABLE_HEADERS = ['run', 'case', 'judge', 'wall s', 'owner turns', 'model calls', 'tool calls', 'refused', 'repeats', 'agent s/turn', 'model s', 'overhead s', 'tool s Σ', 'tool s wall', 'driver s', 'ticks', 'loads', 'non-blocking', 'model $', 'decision $ (calls)', 'variants (final)', 'plan nodes', 'plan depth', 'plan tail tok (max / Σ)', 'tool $', 'total $'];
 
     /** @var string[] The headers of the usage table (`--usage`) */
     public const array USAGE_TABLE_HEADERS = ['run', 'model calls', 'input tok', 'cached tok', 'cached %', 'cache write tok', 'output tok', 'output tok/call', 'thinking tok', 'thinking tok/call', 'dropped thinking blocks', 'model s/call', 'model $'];
@@ -360,6 +360,9 @@ class AgentRunReportCommand extends AgentConsoleCommand
             $taskPlanSize !== null ? (string)$taskPlanSize->nodes : '',
             $taskPlanSize !== null ? (string)$taskPlanSize->maxDepth : '',
             $taskPlanSize !== null ? $taskPlanSize->tailTokensMax . ' / ' . $taskPlanSize->tailTokensSum : '',
+            // at the end: an application that redeclares the headers before them keeps its columns where they were
+            number_format($runReport->toolCostInUSD, 3),
+            number_format($runReport->totalCostInUSD, 3),
         ];
     }
 

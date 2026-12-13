@@ -1163,6 +1163,15 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             $agentEvalPerformanceRollUp->avgCostPerCaseUsd,
             $agentEvalPerformanceRollUp->avgDecisionModelMsPerOwnerTurn
         ));
+        // pictures and priced tools can cost more than the model: both parts and the total, for a run that booked tools
+        if ($agentEvalPerformanceRollUp->toolCostUsd > 0) {
+            $output->writeln(sprintf(
+                '    cost: model $%.4f · tools $%.4f · total $%.4f',
+                $agentEvalPerformanceRollUp->modelCostUsd,
+                $agentEvalPerformanceRollUp->toolCostUsd,
+                $agentEvalPerformanceRollUp->costUsd
+            ));
+        }
         foreach ($agentEvalPerformanceRollUp->buildSpeedKpiLines() as $speedKpiLine) {
             $output->writeln('    ' . $speedKpiLine);
         }

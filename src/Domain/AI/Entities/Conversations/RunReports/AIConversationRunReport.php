@@ -72,6 +72,12 @@ class AIConversationRunReport extends ValueObject
     /** @var float The agent model's cost: the rows' cost summed */
     public float $modelCostInUSD = 0.0;
 
+    /** @var float What the rows' tool calls booked while they ran (pictures, priced tools) */
+    public float $toolCostInUSD = 0.0;
+
+    /** @var float {@see $modelCostInUSD} plus {@see $toolCostInUSD} */
+    public float $totalCostInUSD = 0.0;
+
     /** @var float The decision model's cost, read from a usage log */
     public float $decisionModelCostInUSD = 0.0;
 
@@ -215,6 +221,8 @@ class AIConversationRunReport extends ValueObject
         $runReport->applyMetrics($metrics);
         $runReport->applyToolCallRows($rows->buildToolCallRows(), $metrics);
         $runReport->modelCostInUSD = $rows->sumCostInUSD();
+        $runReport->toolCostInUSD = $rows->sumToolCostInUSD();
+        $runReport->totalCostInUSD = $runReport->modelCostInUSD + $runReport->toolCostInUSD;
         foreach ($rows->getElements() as $row) {
             $runReport->inputTokens += $row->getInputTokens();
             $runReport->cachedInputTokens += $row->getCachedInputTokens();

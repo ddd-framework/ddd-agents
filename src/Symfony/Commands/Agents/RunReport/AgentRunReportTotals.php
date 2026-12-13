@@ -51,6 +51,9 @@ class AgentRunReportTotals
 
     public float $modelCostInUSD = 0.0;
 
+    /** @var float Σ of the runs' tool cost (pictures, priced tools) */
+    public float $toolCostInUSD = 0.0;
+
     public float $decisionModelCostInUSD = 0.0;
 
     public int $decisionModelCalls = 0;
@@ -90,6 +93,7 @@ class AgentRunReportTotals
         $this->planTicks += $runReport->planTicks;
         $this->skillLoads += $runReport->skillLoads;
         $this->modelCostInUSD += $runReport->modelCostInUSD;
+        $this->toolCostInUSD += $runReport->toolCostInUSD;
         $this->decisionModelCostInUSD += $runReport->decisionModelCostInUSD;
         $this->decisionModelCalls += $runReport->decisionModelCalls;
         if ($runVerdict->hasVerdict()) {
@@ -133,6 +137,8 @@ class AgentRunReportTotals
             '',
             '',
             '',
+            'Σ ' . number_format($this->toolCostInUSD, 3) . ' / Ø ' . number_format($this->toolCostInUSD / $runs, 3),
+            'Σ ' . number_format($this->modelCostInUSD + $this->toolCostInUSD, 3) . ' / Ø ' . number_format(($this->modelCostInUSD + $this->toolCostInUSD) / $runs, 3),
         ];
     }
 }

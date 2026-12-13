@@ -38,6 +38,8 @@
             "avgTotalTokensPerCase": 0,
             "cachedInputShare": null,
             "costUsd": 0,
+            "modelCostUsd": 0,
+            "toolCostUsd": 0,
             "avgCostPerCaseUsd": 0,
             "avgCostPerOwnerTurnUsd": 0,
             "decisionModelMs": 0,

@@ -32,6 +32,8 @@ class AgentEvalPerformanceBudget extends ValueObject
         'maxCacheWriteTokens' => 'cacheWriteTokens',
         'maxCacheRewrittenTokens' => 'cacheRewrittenTokens',
         'maxModelCostUsd' => 'modelCostUsd',
+        'maxToolCostUsd' => 'toolCostUsd',
+        'maxTotalCostUsd' => 'totalCostUsd',
         'maxTopTierCostShare' => 'topTierCostShare',
     ];
 

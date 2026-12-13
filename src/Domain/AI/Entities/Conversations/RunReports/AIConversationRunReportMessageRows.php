@@ -63,6 +63,16 @@ class AIConversationRunReportMessageRows extends ObjectSet
         return array_sum(array_map(static fn (AIConversationRunReportMessageRow $aIConversationRunReportMessageRow): float => $aIConversationRunReportMessageRow->getCostInUSD(), $this->getElements()));
     }
 
+    /** What the rows' tool calls booked while they ran (pictures, priced tools), in USD. */
+    public function sumToolCostInUSD(): float
+    {
+        $toolCostInUSD = 0.0;
+        foreach ($this->getElements() as $aIConversationRunReportMessageRow) {
+            $toolCostInUSD += $aIConversationRunReportMessageRow->getToolCostInUSD();
+        }
+        return $toolCostInUSD;
+    }
+
     /** The tool of the first tool-call row after the message `$messageIndex`; empty when no tool call follows. */
     public function getToolCalledAfterMessage(int $messageIndex): string
     {

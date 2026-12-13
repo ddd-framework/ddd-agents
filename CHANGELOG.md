@@ -119,6 +119,27 @@
   - Mount `AgentConversationOptimisationGoalsTrait` on the chat controller and pass `hasOptimisationGoalsRoute: true`
     to the HTTP client; place `AgentOptimisationGoalsPicker` (or an own control on `useConversationOptimisationGoals`)
     beside the model picker once a design exists.
+- fix(loop): **end texts never read as "reply now" while the task is unfinished.** `wait_for_sub_agents` with every
+  run already ended answers `WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_NEXT_STEP_TEXT` ("Do not wait any longer: every
+  result is in the notifications. Go on with the task with them; …") and the next step keeps its tools. The picture
+  tools' results and the picture-set gallery line say "Go on with the task", and how pictures reach a document:
+  `copyFiles` into `work/<task>/`, only the finished document goes to `out/`
+  (`AgentImageGenerationMCPPackage::USE_IN_A_DOCUMENT_NOTE`; the set summary's copy line targets `work/<task>/`).
+- fix(tools): **a list or object sent as JSON text is that list or object, for every tool**
+  (`MCPToolJsonTextArguments`): a string holding a JSON array or object, sent for an array-, object- or
+  framework-object-typed request property or method parameter, is decoded before the hydration. `set_task_status`
+  uses the same rule. A string property keeps its text; the framework's HTTP hydration is unchanged.
+- fix(delegation): a picture still in the drive's malware scan is named by its id in the run-end line at once
+  (`drive/29171 (in the scan, readable in a moment)`, `DelegationRunEndNotification::IN_THE_SCAN_NOTE`), never
+  "nothing to show yet".
+- fix(files): `showFiles` of a file still `pending scan` reads it again for up to 5 s before writing the card; a file
+  still in the scan after that gets a platform note the model does not pass on to the owner.
+- fix(cache): ends that landed during the turn's last model call (the call of an interim owner reply) are marked
+  handed over when the release path replays them, so the next turn sends each sub-agent or background-job end once.
+- feat(observability): `app:agent:run-report` shows `tool $` (what tool calls booked: pictures, priced tools) and
+  `total $` at the end of the run table with Σ / Ø; eval figures carry `toolCostUsd` and `totalCostUsd`, the suite
+  printout a `cost: model · tools · total` line, and `expect.performance` takes `maxToolCostUsd` and
+  `maxTotalCostUsd` beside `maxModelCostUsd` and `maxCostUsd`.
 
 - feat(delegation): **the strong model hands execution to cheaper, faster models itself — delegation tiers.**
   `delegate` (and each item of `parallelTasks`; a `tier` beside it applies to every item without one) takes an
