@@ -5,7 +5,9 @@
 - **feat: the hits of `findFiles` as a widget bound to the call (`FileSearchResults`).** A `findFiles` answer with hits
   carries a ready block `{"type":"FileSearchResults","query":…,"hitsFromToolCallId":…}` and the platform note tells
   the model to copy it after one short sentence and never list the hits again (one clear file: `showFiles`; no block
-  for a plain answer, the phone line or Slack). The call stores its search (`AgentDriveFindMcpResponseDto` is a
+  for a plain answer). On the phone line and in a conversation that answers in a chat thread of a connection the call
+  names no block (`AgentFilesMCPPackage::isFileSearchBlockRenderedForCall()`, overridable;
+  `AgentConnectionsService::isAnsweredInChatThread()`): the note asks for the best hits in words. The call stores its search (`AgentDriveFindMcpResponseDto` is a
   `ComposedViewBindableResult`): `AgentFileSearchResult` with the arguments, the places searched and left out with
   their reason (`AgentDriveSearchedPlace(s)`, `AgentDriveSkippedPlace(s)`), duration, time, the below-cut count and the
   ranked hit fields of ddd-clouddrive ≥ 2.9.0 (`AgentDriveFile::$rankClass`, `$searchScore`, `$matchedPart`,

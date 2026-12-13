@@ -25,7 +25,13 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider, ComposedViewBindableResult
 {
     /** @var string The platform note that names the ready block: what to copy and when */
-    public const string FILE_SEARCH_WIDGET_GUIDANCE_LINE = 'To SHOW these hits to the owner (they should see them or choose files): one short line in the owner\'s language, then a `widget` block with exactly this JSON (you may add a short `title`; never list the hits again): %s For exactly one clear hit use showFiles instead. To answer a question from the files: read them and answer with the source, without the block. On a phone call or in Slack there is no block: name the three best.';
+    public const string FILE_SEARCH_WIDGET_GUIDANCE_LINE = 'To SHOW these hits to the owner (they should see them or choose files): one short line in the owner\'s language, then a `widget` block with exactly this JSON (you may add a short `title`; never list the hits again): %s For exactly one clear hit use showFiles instead. To answer a question from the files: read them and answer with the source, without the block.';
+
+    /** @var string The platform note where no block renders (the phone line, a chat app's thread): the hits in words */
+    public const string FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE = 'The owner reads this where no block renders (a phone call or a chat app\'s thread): name the three best hits in one or two short sentences, never a list of all of them.';
+
+    /** Whether the hits are shown where no block renders: the platform note asks for words instead of the block */
+    protected bool $isShownWhereNoBlockRenders = false;
 
     /** @var string[] The platform's guidance lines for the model (next steps with references and paths, hints, places not mounted) */
     protected array $guidanceLines = [];
@@ -57,14 +63,21 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
     public ?string $fileSearchResultsWidget = null;
 
     /**
-     * Keeps the search for the widget and names the block of this call (none without a tool call id: outside the
-     * agent loop nothing renders a block).
+     * Keeps the search for the widget and names the block of this call: none without a tool call id (outside the agent
+     * loop nothing renders a block) and none where no block renders (`$blockRenders` false: the owner on the phone
+     * line, a conversation that answers in a chat app's thread) — there the platform note asks for the best hits in
+     * words ({@see FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE}).
      */
-    public function setFileSearch(AgentFileSearchResult $agentFileSearchResult, ?string $toolCallId): void
+    public function setFileSearch(AgentFileSearchResult $agentFileSearchResult, ?string $toolCallId, bool $blockRenders = true): void
     {
         $this->fileSearch = $agentFileSearchResult;
         $this->fileSearchResultsWidget = null;
+        $this->isShownWhereNoBlockRenders = false;
         if ($toolCallId === null || trim($toolCallId) === '') {
+            return;
+        }
+        if (!$blockRenders) {
+            $this->isShownWhereNoBlockRenders = true;
             return;
         }
         $widgetJson = json_encode([
@@ -101,6 +114,8 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
         }
         if ($this->fileSearchResultsWidget !== null) {
             $noteLines[] = sprintf(static::FILE_SEARCH_WIDGET_GUIDANCE_LINE, $this->fileSearchResultsWidget);
+        } elseif ($this->isShownWhereNoBlockRenders) {
+            $noteLines[] = static::FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE;
         }
         return $noteLines !== [] ? implode("\n", $noteLines) : null;
     }

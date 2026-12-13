@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Drives\FileSearch;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindableResultRecord;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewToolCallResult;
@@ -20,6 +21,7 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFindMcpResponseDto;
 use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\InMemoryAgentDriveStore;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
@@ -67,6 +69,47 @@ class AgentFileSearchResultsTest extends IntegrationTestCase
         $agentDriveFindMcpResponseDto->setFileSearch(new AgentFileSearchResult(), null);
         self::assertNull($agentDriveFindMcpResponseDto->fileSearchResultsWidget);
         self::assertNull($agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+    }
+
+    public function testWhereNoBlockRendersTheNoteAsksForTheBestHitsInWords(): void
+    {
+        $agentDriveFindMcpResponseDto = $this->buildFindResponse('call_find_1', blockRenders: false);
+
+        self::assertNull($agentDriveFindMcpResponseDto->fileSearchResultsWidget, 'no block on the phone line or in a chat app');
+        self::assertNotNull($agentDriveFindMcpResponseDto->fileSearch, 'the search is still stored with the call');
+        $platformNote = (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel();
+        self::assertStringContainsString(AgentDriveFindMcpResponseDto::FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE, $platformNote);
+        self::assertStringNotContainsString('FileSearchResults', $platformNote);
+    }
+
+    public function testTheBlockIsWithheldOnThePhoneLineAndShownInTheChat(): void
+    {
+        $agentFilesMCPPackage = new class extends AgentFilesMCPPackage {
+            public function isFileSearchBlockRenderedForCall(AgentToolCallProvenance $callProvenance): bool
+            {
+                return parent::isFileSearchBlockRenderedForCall($callProvenance);
+            }
+        };
+        $conversationOnThePhone = new class extends AIConversation {
+            public function isOwnerOnThePhoneLine(?array $messagesInContext = null): bool
+            {
+                return true;
+            }
+        };
+        $conversationOnThePhone->id = 41;
+        $callOnThePhone = new AgentToolCallProvenance();
+        $callOnThePhone->conversation = $conversationOnThePhone;
+        self::assertFalse($agentFilesMCPPackage->isFileSearchBlockRenderedForCall($callOnThePhone));
+
+        $conversationInTheChat = new class extends AIConversation {
+            public function isOwnerOnThePhoneLine(?array $messagesInContext = null): bool
+            {
+                return false;
+            }
+        };
+        $callInTheChat = new AgentToolCallProvenance();
+        $callInTheChat->conversation = $conversationInTheChat;
+        self::assertTrue($agentFilesMCPPackage->isFileSearchBlockRenderedForCall($callInTheChat), 'a conversation without id answers in no chat thread');
     }
 
     public function testAHitTheViewerMayNotOpenIsLeftOutAndCountedAndTheFactsAreTheViewersOfNow(): void
@@ -155,7 +198,7 @@ class AgentFileSearchResultsTest extends IntegrationTestCase
      *
      * @param string[] $references
      */
-    protected function buildFindResponse(?string $toolCallId, array $references = ['drive/1', 'drive/9']): AgentDriveFindMcpResponseDto
+    protected function buildFindResponse(?string $toolCallId, array $references = ['drive/1', 'drive/9'], bool $blockRenders = true): AgentDriveFindMcpResponseDto
     {
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         foreach ($references as $reference) {
@@ -187,7 +230,7 @@ class AgentFileSearchResultsTest extends IntegrationTestCase
 
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
         $agentDriveFindMcpResponseDto->lines = ['## own drive', '- reports/Old plan.md'];
-        $agentDriveFindMcpResponseDto->setFileSearch($agentFileSearchResult, $toolCallId);
+        $agentDriveFindMcpResponseDto->setFileSearch($agentFileSearchResult, $toolCallId, $blockRenders);
         return $agentDriveFindMcpResponseDto;
     }
 

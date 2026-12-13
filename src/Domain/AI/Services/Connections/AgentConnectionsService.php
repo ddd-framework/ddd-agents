@@ -1561,6 +1561,30 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
+     * Whether the conversation answers in a running thread of a chat connection (a channel thread others read or the
+     * owner's direct messages): its answers are posted to the chat app, where no conversation widget renders. False
+     * with connections switched off.
+     */
+    public function isAnsweredInChatThread(int $aIConversationId): bool
+    {
+        if (!AgentConnectionsConfiguration::current()->isEnabled()) {
+            return false;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionThreads::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->select("COUNT($alias.id)")
+                ->andWhere("$alias.aiConversationId = :conversationId")->setParameter('conversationId', $aIConversationId)
+                ->andWhere("$alias.endedAt IS NULL");
+            return (int)$queryBuilder->getQuery()->getSingleScalarResult() > 0;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /**
      * HOST HOOK: the name of an agent space as the permission screens show it ("Team space"); default the configured
      * name of an anchored space ({@see AgentSpaceAnchorsService::findAnchoredAgentSpaceName()}), else "Space #<id>".
      * Since the permissions release.
