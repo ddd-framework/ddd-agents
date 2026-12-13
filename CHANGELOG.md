@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.15.1
 
 - **fix: the advisor is judged by the model the turn runs on.** A run on a named model (a per-turn pick,
   `app:agent:chat --model`, the eval suite's `--models`) was judged by the conversation's stored model or the agent
