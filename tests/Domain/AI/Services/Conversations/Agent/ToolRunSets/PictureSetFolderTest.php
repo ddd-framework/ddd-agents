@@ -44,7 +44,7 @@ class PictureSetFolderTest extends TestCase
         self::assertSame(['work/flashcards/img/lion.png', 'work/flashcards/img/Lion (2).png', 'work/flashcards/img/zebra foal.png', 'work/flashcards/img/tiger.png'], $picturePaths);
         $startText = AgentImageGenerationMCPPackage::buildImageSetStartText(4, false, $picturePaths);
         self::assertStringContainsString('Use that minute: do now every part of the work that does not need the finished pictures', $startText);
-        self::assertStringContainsString('Do not view, copy or check anything of the set before it ended. When nothing else is left, end the step', $startText);
+        self::assertStringContainsString('Do not run the build, view, copy or check anything of the set before it ended, and never poll for it. When nothing else is left, end the step', $startText);
         self::assertStringContainsString('work/flashcards/img/Lion (2).png', $startText);
         self::assertStringNotContainsString('End this step now', $startText);
     }

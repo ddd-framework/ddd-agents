@@ -84,6 +84,14 @@ without goals (`AgentOptimisationGoalsService::findFastModeOfConversation()`,
 Both act only at a turn's or call's start, never mid-turn: a cache lifetime or fast-tier change rewrites the cached
 prefix. The root model and the reasoning effort are not changed by the goals.
 
+**Rule for tying the reasoning effort to the goals (not built yet).** Measured: Sonnet at effort low loaded no skill
+beyond Shell and made no pictures in 4 of 4 runs; Opus at low still loaded every skill it needed and passed, at about a
+third less cost. So when the goals come to set the effort (a whole-turn setting, decided before the turn's first call):
+- never lower the effort of the step that picks the skills or of the first planning step;
+- a COST goal lowers the effort only on a model marked safe for it in the catalog, or only from the step after the
+  first one on;
+- a lower effort never applies mid-call or on a sub-agent's first step either.
+
 **One vocabulary.** The goals are ddd-ai's model-selection objectives (`AgentOptimisationGoal::MODEL_OBJECTIVE_BY_GOAL`:
 QUALITY is CAPABILITY; an objective name is read as its goal) and the delegation tiers its catalog tiers
 (`AgentDelegationModelTier::AGENT_TIER_BY_TIER`: FAST CHEAP, BALANCED STANDARD, STRONG PREMIUM; read either way).

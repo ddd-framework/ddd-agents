@@ -21,6 +21,11 @@ loop's: `ddd-module-agents-loop-specialist`.
 (`ddd-module-agents-loop-specialist`, overhead costs); with ddd-ai's defaults they stay 0. The message row's
 `costInUSD` comes from the model response either way.
 
+A tool run (a background tool call, an item of a picture set) has no model call: its executed call is written as a
+completed tool-call row of the child before the verdict (`AIConversationDelegationToolRunService::runToolRunChildTurn()`;
+both tries of a retried call summed). That row carries the call's `executionCosts`, so a picture's price counts once in
+the child's stored cost, the sub-agent run's `costInUsd`, the parent's turn cost and the eval figures' `toolCostUsd`.
+
 ## Conversation metrics
 
 `AIConversationMetricsService::buildMetricsForConversation($rootConversation)` reads the root's rows (at most

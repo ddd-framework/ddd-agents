@@ -23,6 +23,7 @@ use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
+use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -108,6 +109,9 @@ class AIConversationDelegationToolRunService extends Service
         $backgroundMechanicalOperation = BackgroundMechanicalOperationPurpose::parseOperationSeedText($conversation->getDelegationTaskText());
         $operationFailed = false;
         $verdictText = '';
+        // the executed call and what its earlier try booked: its cost is recorded on a row of the child
+        $backgroundToolCall = null;
+        $earlierTryBookedCosts = null;
         $pcntlAvailable = function_exists('pcntl_async_signals') && function_exists('pcntl_alarm');
         $previousAsyncSignals = null;
         $previousAlarmHandler = null;
@@ -159,6 +163,8 @@ class AIConversationDelegationToolRunService extends Service
                     ? $this->findRetryPauseSecondsOfFailedToolRun($backgroundToolCall->name, microtime(true) - $toolRunStartedAt)
                     : null;
                 if ($retryPauseSeconds !== null) {
+                    // the second try's booking replaces the call's record: the first try's cost is kept apart
+                    $earlierTryBookedCosts = $backgroundToolCall->executionCosts;
                     // most other runs of the wave ended meanwhile: the second try runs at a lower concurrency
                     $this->pauseBeforeRetryOfToolRun($retryPauseSeconds);
                     $backgroundToolCall->toolCallId = 'call_bg_' . RecordedRunClockAndIdSources::mintHexToken(8);
@@ -197,6 +203,9 @@ class AIConversationDelegationToolRunService extends Service
         // counter would mint the seed's id again and the set-add would swallow the verdict as a duplicate key.
         $transientMessageIds = AgentTransientMessageIds::startingAt($conversation->messages->getNextIndex());
         try {
+            if ($backgroundToolCall !== null) {
+                $this->persistToolCallRowOfToolRun($agentRun, $conversation, $transientMessageIds, $backgroundToolCall, $earlierTryBookedCosts, $operationFailed, $verdictText);
+            }
             $verdictMessage = $this->messagesService()->appendNewMessage(
                 $conversation,
                 $transientMessageIds,
@@ -214,6 +223,42 @@ class AIConversationDelegationToolRunService extends Service
             $operationFailed = true;
         }
         return $operationFailed ? AIConversationRunState::FAILED : AIConversationRunState::COMPLETED;
+    }
+
+    /**
+     * Writes the call the tool run executed as a completed tool-call row of the child, before its verdict: the row
+     * carries what the call booked outside a model call ({@see ToolCall::$executionCosts}, a picture's price; both tries
+     * of a retried call), so the child's stored cost holds it and from there the run's cost on the sub-agent record, the
+     * parent's turn cost and the eval figures (`toolCostUsd`), each once. A tool run has no model call: without the row
+     * its cost reached the ledger only. The row is a slim copy (name, arguments, status, result text, cost, duration).
+     */
+    protected function persistToolCallRowOfToolRun(
+        AgentRun $agentRun,
+        AIConversation $conversation,
+        AgentTransientMessageIds $transientMessageIds,
+        ToolCall $executedToolCall,
+        ?AIUsageBookedCosts $earlierTryBookedCosts,
+        bool $operationFailed,
+        string $resultText
+    ): void {
+        $recordedToolCall = new ToolCall();
+        $recordedToolCall->toolCallId = $executedToolCall->toolCallId ?? ('call_bg_' . RecordedRunClockAndIdSources::mintHexToken(8));
+        $recordedToolCall->name = $executedToolCall->name ?? '';
+        $recordedToolCall->arguments = $executedToolCall->arguments ?? [];
+        $recordedToolCall->stampEffect(MCPToolEffectCatalog::getEffectForToolName($recordedToolCall->name));
+        $recordedToolCall->result = $resultText;
+        $operationFailed ? $recordedToolCall->markFailed() : $recordedToolCall->markCompleted();
+        $recordedToolCall->durationSeconds = $executedToolCall->durationSeconds ?? null;
+        $bookedCosts = new AIUsageBookedCosts();
+        if ($earlierTryBookedCosts !== null) {
+            $bookedCosts->addBookedCostsOf($earlierTryBookedCosts);
+        }
+        if ($executedToolCall->executionCosts !== null) {
+            $bookedCosts->addBookedCostsOf($executedToolCall->executionCosts);
+        }
+        $recordedToolCall->applyExecutionCosts($bookedCosts);
+        $toolCallMessage = $this->messagesService()->appendPendingToolCallRow($conversation, $transientMessageIds, $recordedToolCall, null, null);
+        $this->messagesService()->persistMessageUnderRun($agentRun, $toolCallMessage, null);
     }
 
     /**

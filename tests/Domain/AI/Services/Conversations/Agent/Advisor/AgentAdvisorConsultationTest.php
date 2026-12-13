@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Entities\Models\Settings\AILanguageModelSetting;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
+use DDD\Presentation\Mcp\Client\Agents\AgentAdvisorMCPPackage;
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusApiOperation;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -93,6 +94,30 @@ class AgentAdvisorConsultationTest extends UnitTestCase
 
         self::assertSame(2, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($this->conversationWithConsultations(2)));
         self::assertSame(0, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn(null));
+        self::assertSame(1, $agentAdvisorConsultationsService->countConsultationsOfCurrentTurn($this->conversationWithConsultations(1, 3)), 'refused or failed consultations do not count');
+        $agentAdvisorConsultationsService->refuseConsultationOutsideLimits($this->conversationWithConsultations(2, 4), 'Check', 1);
+    }
+
+    public function testTheAdvisorIsOfferedOnlyToAWeakerModel(): void
+    {
+        $agentAdvisorConsultationsService = new AgentAdvisorConsultationsServiceDouble();
+
+        self::assertTrue($agentAdvisorConsultationsService->isAdvisorOfferedToModel('TEST.FAST'));
+        self::assertTrue($agentAdvisorConsultationsService->isAdvisorOfferedToModel('TEST.BALANCED'));
+        self::assertTrue($agentAdvisorConsultationsService->isAdvisorOfferedToModel('Some.Unmapped'), 'a model of no tier is offered it');
+        self::assertFalse($agentAdvisorConsultationsService->isAdvisorOfferedToModel('TEST.STRONG'), 'never its own model');
+        self::assertFalse($agentAdvisorConsultationsService->isAdvisorOfferedToModel('test.strong'));
+        $agentAdvisorConsultationsService->advisorModelName = 'TEST.BALANCED';
+        self::assertFalse($agentAdvisorConsultationsService->isAdvisorOfferedToModel('TEST.STRONG'), 'never to a stronger tier');
+        $agentAdvisorConsultationsService->advisorModelName = 'Outside.Model';
+        self::assertTrue($agentAdvisorConsultationsService->isAdvisorOfferedToModel('TEST.BALANCED'));
+        self::assertFalse($agentAdvisorConsultationsService->isAdvisorOfferedToModel('TEST.STRONG'), 'an advisor of no tier is not offered to the highest tier');
+        $agentAdvisorConsultationsService->advisorModelName = null;
+        self::assertFalse($agentAdvisorConsultationsService->isAdvisorOfferedToModel('TEST.FAST'));
+
+        $agentAdvisorConsultationsService->advisorModelName = 'TEST.STRONG';
+        $agentAdvisorConsultationsService->conversationModelName = 'TEST.STRONG';
+        $this->assertRefused($agentAdvisorConsultationsService, $this->conversationWithConsultations(0), 'Check', 1, 'advisor\'s model or a stronger one');
     }
 
     protected function assertRefused(AgentAdvisorConsultationsService $agentAdvisorConsultationsService, ?AIConversation $conversation, string $brief, int $pictureCount, string $expectedText): void
@@ -139,7 +164,8 @@ class AgentAdvisorConsultationTest extends UnitTestCase
         return $apiOperation;
     }
 
-    protected function conversationWithConsultations(int $consultations): AIConversation
+    /** @param int $refusedConsultations calls refused or failed before the answered ones */
+    protected function conversationWithConsultations(int $consultations, int $refusedConsultations = 0): AIConversation
     {
         $conversation = AIConversation::newInstance();
         $conversation->messages = new AIConversationMessages();
@@ -148,12 +174,15 @@ class AgentAdvisorConsultationTest extends UnitTestCase
         $ownerMessage->role = AIConversationMessage::ROLE_USER;
         $ownerMessage->message = 'Make the cards';
         $conversation->messages->add($ownerMessage);
-        for ($consultation = 0; $consultation < $consultations; $consultation++) {
+        for ($consultation = 0; $consultation < $consultations + $refusedConsultations; $consultation++) {
             $toolCallMessage = new AIConversationMessage();
             $toolCallMessage->messageType = AIConversationMessage::MESSAGE_TOOL_CALL;
             $toolCallMessage->role = AIConversationMessage::ROLE_ASSISTANT;
             $toolCall = new ToolCall();
             $toolCall->name = AgentAdvisorConsultationsService::TOOL_NAME;
+            $toolCall->result = $consultation < $refusedConsultations
+                ? 'None of the pictures could be read, nothing was asked: drive/work/chk-1.png NOT shown: no such file.'
+                : sprintf(AgentAdvisorMCPPackage::ANSWER_HEAD_LINE, 'TEST.STRONG') . "\nAll cards are complete.";
             $toolCallMessage->toolCall = $toolCall;
             $conversation->messages->add($toolCallMessage);
         }

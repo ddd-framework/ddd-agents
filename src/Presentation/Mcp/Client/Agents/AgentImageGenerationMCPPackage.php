@@ -249,7 +249,7 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     }
 
     /** @var string What the model does while a set is painted (the set's start result, the skill and the agent prompt say the same) */
-    public const string IMAGE_SET_WAVE_DIRECTION = 'Use that minute: do now every part of the work that does not need the finished pictures (write the document source or build script completely, with one picture file per label). Do not view, copy or check anything of the set before it ended. When nothing else is left, end the step with wait_for_sub_agents (or your answer).';
+    public const string IMAGE_SET_WAVE_DIRECTION = 'Use that minute: do now every part of the work that does not need the finished pictures (write the document source or build script completely, with one picture file per label), in this same step if you can. Do not run the build, view, copy or check anything of the set before it ended, and never poll for it. When nothing else is left, end the step with wait_for_sub_agents (or your answer).';
 
     /**
      * The start result of a picture set: how many run, what the model does meanwhile ({@see IMAGE_SET_WAVE_DIRECTION}),

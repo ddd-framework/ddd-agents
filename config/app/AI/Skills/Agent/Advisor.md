@@ -19,9 +19,11 @@ on a cheap model or cost comes first. Not for lookups, routine steps or what you
 of the answer. For a check: how many items there must be and what each must show.
 
 **A final check.** Render the pages (an overview picture of several pages counts as one picture), pass them in
-`files`, ask whether every item is complete. Fix every finding the advisor names (a placeholder, a grey box, a missing
+`files` (drive paths, references, or the fresh renders in the workspace: `work/<conversation>/chk-1.png`), ask whether
+every item is complete, and whether pictures the order asked for are generated pictures. Fix every finding the advisor names (a placeholder, a grey box, a missing
 or cut item) and build again; never explain a finding away. A missing input ends a build with an error, never with a
 placeholder.
 
-**Limits.** At most 8 pictures per call and 3 calls per turn; each call costs one call of a stronger model. You decide:
+**Limits.** At most 8 pictures per call and 3 answered calls per turn (a refused one does not count); each call costs
+one call of a stronger model. You decide:
 the advisor advises.

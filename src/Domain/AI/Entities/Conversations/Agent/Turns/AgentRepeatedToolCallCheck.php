@@ -62,10 +62,14 @@ class AgentRepeatedToolCallCheck extends ValueObject
         return (string)($this->toolCall->name ?? '');
     }
 
-    /** Identical calls (same name, same arguments) in the current turn; gate refusals never count. */
+    /**
+     * Identical calls (same name, same arguments) in the current turn; gate refusals never count. For a read, only those
+     * since the last change between them (a shell step, a file write, a generation — what it reads may be new:
+     * {@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationToolCallHistory::countCallsWithSignatureSinceLastChange()}).
+     */
     public function countIdenticalCallsInTurn(): int
     {
-        return $this->conversation->messages->buildCurrentTurn()->buildToolCallHistory()->countCallsWithSignature($this->toolCall->signature());
+        return $this->conversation->messages->buildCurrentTurn()->buildToolCallHistory()->countCallsWithSignatureSinceLastChange($this->toolCall);
     }
 
     /** Identical calls of the current turn that FAILED. */

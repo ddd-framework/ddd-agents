@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Advisor\AgentAdvisorConsultation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTier;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationModelTierSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Entities\Models\AIModel;
@@ -45,6 +46,9 @@ class AgentAdvisorConsultationsService extends Service
     /** The tool's wire name, counted per turn. */
     public const string TOOL_NAME = 'consultAdvisor';
 
+    /** The words in the head line of an ANSWERED consultation (`consultAdvisor`'s result): only those count per turn. */
+    public const string ANSWERED_CONSULTATION_MARK = 'answers — weigh it, you decide:';
+
     /** The advisor's model: `AI.advisor.modelName`, else the model of the STRONG delegation tier; null = none configured. */
     public function findAdvisorModelName(): ?string
     {
@@ -59,6 +63,70 @@ class AgentAdvisorConsultationsService extends Service
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Whether a model may be offered the advisor: an advisor model is configured, and the model is neither that model
+     * nor of a tier at or above the advisor's (the advisor's tier is the one its model is mapped to; an advisor model
+     * mapped to no tier counts as above every tier but the highest). A model mapped to no tier is offered it. Asking
+     * the own model, or a weaker one, only adds a slow call.
+     */
+    public function isAdvisorOfferedToModel(?string $ownModelName): bool
+    {
+        $advisorModelName = $this->findAdvisorModelName();
+        if ($advisorModelName === null) {
+            return false;
+        }
+        if ($ownModelName === null || $ownModelName === '') {
+            return true;
+        }
+        if (strcasecmp($ownModelName, $advisorModelName) === 0) {
+            return false;
+        }
+        $agentDelegationModelTierSettings = $this->findDelegationModelTierSettings();
+        if ($agentDelegationModelTierSettings === null) {
+            return true;
+        }
+        $ownTier = $agentDelegationModelTierSettings->findTierOfModelName($ownModelName);
+        if ($ownTier === null) {
+            return true;
+        }
+        $advisorTier = $agentDelegationModelTierSettings->findTierOfModelName($advisorModelName);
+        if ($advisorTier === null) {
+            $mappedTierNames = $agentDelegationModelTierSettings->getMappedTierNames();
+            return $ownTier !== ($mappedTierNames[count($mappedTierNames) - 1] ?? null);
+        }
+        return (int)AgentDelegationModelTier::findRankOfTier($ownTier) < (int)AgentDelegationModelTier::findRankOfTier($advisorTier);
+    }
+
+    /** The delegation tiers ({@see AgentDelegationModelTiersService::getModelTierSettings()}); null on a failed read. */
+    protected function findDelegationModelTierSettings(): ?AgentDelegationModelTierSettings
+    {
+        try {
+            /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
+            $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
+            return $agentDelegationModelTiersService->getModelTierSettings();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** {@see isAdvisorOfferedToModel()} for the model the conversation runs on; false on a failed read. */
+    public function isAdvisorOfferedToConversation(AIConversation $conversation): bool
+    {
+        try {
+            return $this->isAdvisorOfferedToModel($this->findModelNameOfConversation($conversation));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** The model the conversation runs on ({@see AgentDelegationModelTiersService::findModelNameOfConversation()}). */
+    protected function findModelNameOfConversation(AIConversation $conversation): ?string
+    {
+        /** @var AgentDelegationModelTiersService $agentDelegationModelTiersService */
+        $agentDelegationModelTiersService = DDDService::instance()->getService(AgentDelegationModelTiersService::class);
+        return $agentDelegationModelTiersService->findModelNameOfConversation($conversation, null);
     }
 
     /** The pictures one consultation may carry. */
@@ -103,11 +171,16 @@ class AgentAdvisorConsultationsService extends Service
         if ($this->findAdvisorModelName() === null) {
             throw new BadRequestException('No advisor model is configured here. Decide yourself and go on. Nothing was asked.');
         }
+        if ($conversation !== null && !$this->isAdvisorOfferedToConversation($conversation)) {
+            throw new BadRequestException('You run on the advisor\'s model or a stronger one: the advisor would add nothing. Check it yourself (viewImages on the rendered pages) and go on. Nothing was asked.');
+        }
     }
 
     /**
-     * The earlier consultations of the current owner turn: its tool-call rows of `consultAdvisor` (the running call has
-     * no row yet). 0 without a conversation or messages.
+     * The earlier ANSWERED consultations of the current owner turn: its tool-call rows of `consultAdvisor` whose result
+     * carries the answer's head line ({@see ANSWERED_CONSULTATION_MARK}); a refused or failed one ("Nothing was
+     * asked", pictures that could not be read, no answer) does not count. The running call has no row yet. 0 without
+     * a conversation or messages.
      */
     public function countConsultationsOfCurrentTurn(?AIConversation $conversation): int
     {
@@ -116,7 +189,8 @@ class AgentAdvisorConsultationsService extends Service
         }
         $consultations = 0;
         foreach ($conversation->messages->buildCurrentTurn()->getRows() as $turnMessage) {
-            if (isset($turnMessage->toolCall) && ($turnMessage->toolCall->name ?? null) === self::TOOL_NAME) {
+            if (isset($turnMessage->toolCall) && ($turnMessage->toolCall->name ?? null) === self::TOOL_NAME
+                && str_contains((string)($turnMessage->toolCall->result ?? ''), self::ANSWERED_CONSULTATION_MARK)) {
                 $consultations++;
             }
         }

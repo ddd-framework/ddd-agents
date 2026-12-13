@@ -176,7 +176,8 @@ class DelegationRunEndNotification extends ValueObject
 
     /**
      * The summary of a set on its last end: how many items made and failed (the failed ones named), the total cost, the
-     * folder of the results with the `copyFiles` call that brings them into the workspace ({@see buildCopyIntoWorkspaceLine()}), and whether the set's gallery is ALREADY shown to the owner (it is written before this
+     * folder of the results with the `copyFiles` call that brings them into the workspace ({@see buildCopyIntoWorkspaceLine()};
+     * for a folder the model named, {@see NAMED_FOLDER_PATHS_LINE}: they are at the paths the start named), and whether the set's gallery is ALREADY shown to the owner (it is written before this
      * notification) — the last words the model reads about the set, so it never promises a gallery that is on screen.
      */
     public static function buildSetSummary(DelegationSubAgentRecord $delegationSubAgentRecord, DelegationSubAgentRecords $requesterSiblingRecords, ?int $setGalleryPictureCount): string
@@ -193,7 +194,11 @@ class DelegationRunEndNotification extends ValueObject
         $failedCount = 0;
         $totalCostInUsd = 0.0;
         $folderReference = null;
+        $isInNamedFolder = false;
         foreach ($recordsOfSet->getElements() as $itemRecord) {
+            if ($itemRecord->task instanceof AgentDelegationToolRunTask && trim((string)($itemRecord->task->toolArguments['folder'] ?? '')) !== '') {
+                $isInNamedFolder = true;
+            }
             $itemRun = $itemRecord->number === $delegationSubAgentRecord->number ? $delegationSubAgentRecord->getCurrentRun() : $itemRecord->getCurrentRun();
             $itemCount++;
             $totalCostInUsd += (float)($itemRun?->costInUsd ?? 0.0);
@@ -222,7 +227,9 @@ class DelegationRunEndNotification extends ValueObject
         }
         $summary .= '.';
         if ($folderReference !== null && $madeCount > 0) {
-            $summary .= ' ' . static::buildCopyIntoWorkspaceLine($folderReference);
+            // a set in a folder the model named landed at the paths its start text listed, in the own drive: the
+            // copy line contradicted that start text ("no copy needed") and cost a copy and a read step
+            $summary .= ' ' . ($isInNamedFolder ? static::NAMED_FOLDER_PATHS_LINE : static::buildCopyIntoWorkspaceLine($folderReference));
         }
         if ($setGalleryPictureCount !== null && $setGalleryPictureCount > 0) {
             return $summary . ' The gallery with ' . $setGalleryPictureCount . ' picture' . ($setGalleryPictureCount === 1 ? '' : 's')
@@ -233,6 +240,9 @@ class DelegationRunEndNotification extends ValueObject
         }
         return $summary;
     }
+
+    /** The end of a set in a folder the model named: the pictures are where its start said, nothing to copy. */
+    public const string NAMED_FOLDER_PATHS_LINE = 'They are at the paths the set\'s start named, in your own drive: build with those paths, no copy needed.';
 
     /**
      * How the results of a set reach the sandbox or a document tool: the exact `copyFiles` call over the set's folder into

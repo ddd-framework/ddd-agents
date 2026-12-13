@@ -1,6 +1,6 @@
 ---
 requiredAccountRights: ['useImageGeneration']
-decisionCriteria: "The owner wants a picture made, changed, improved, enlarged or cut out (transparent background) with AI, or asks which image model fits a job."
+decisionCriteria: "The owner wants a picture made, changed, enlarged or cut out with AI, or a document, cards or slides with pictures or illustrations (generateImageSet), or asks which image model fits."
 shortDescription: "makes images with AI, edits, enhances and cuts out existing pictures; results land in the drive"
 description: >-
   Generate images with AI (new motifs, variants, icons, illustrations, photos for slides or posts, also following

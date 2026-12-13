@@ -39,7 +39,8 @@ class AgentDelegationModelTiersService extends Service
 
     /** The fact of a model below the highest tier while the advisor is offered: its final look at produced work goes to a stronger model. */
     public const string FINAL_CHECK_FACT = 'Before you call a produced document or picture set done, have its rendered pages or pictures checked by '
-        . '`consultAdvisor` (skill Agent.Advisor, a stronger model); fix every finding, never explain it away.';
+        . '`consultAdvisor` (skill Agent.Advisor, a stronger model); fix every finding, never explain it away. A document '
+        . 'whose order asked for pictures is not done without generated ones (`generateImageSet`).';
 
     /** The host's tier settings ({@see AgentDelegationModelTierSettings::current()}). */
     public function getModelTierSettings(): AgentDelegationModelTierSettings
@@ -189,7 +190,7 @@ class AgentDelegationModelTiersService extends Service
             : 'your model') . '; a tier above yours runs on your model. Starting a sub-agent costs about '
             . $agentDelegationModelTierSettings->subAgentStartSeconds . ' s before its first step.';
         $mappedTierNames = $agentDelegationModelTierSettings->getMappedTierNames();
-        if ($ownTier !== $mappedTierNames[count($mappedTierNames) - 1] && $this->isAdvisorAvailable()) {
+        if ($ownTier !== $mappedTierNames[count($mappedTierNames) - 1] && $this->isAdvisorOfferedToModel($ownModelName)) {
             $factLines[] = static::FINAL_CHECK_FACT;
         }
         $picturePricesFactLine = $this->findPicturePricesFactLine();
@@ -197,6 +198,21 @@ class AgentDelegationModelTiersService extends Service
             $factLines[] = $picturePricesFactLine;
         }
         return 'Sub-agent tiers (prices per token against your model): ' . "\n" . implode("\n", $factLines);
+    }
+
+    /** Whether a model is offered the advisor ({@see AgentAdvisorConsultationsService::isAdvisorOfferedToModel()}); false on a failed read. */
+    protected function isAdvisorOfferedToModel(?string $ownModelName): bool
+    {
+        if (!$this->isAdvisorAvailable()) {
+            return false;
+        }
+        try {
+            /** @var AgentAdvisorConsultationsService $agentAdvisorConsultationsService */
+            $agentAdvisorConsultationsService = DDDService::instance()->getService(AgentAdvisorConsultationsService::class);
+            return $agentAdvisorConsultationsService->isAdvisorOfferedToModel($ownModelName);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /** Whether the advisor (`consultAdvisor`) has a model here ({@see AgentAdvisorConsultationsService::findAdvisorModelName()}); false on a failed read. */

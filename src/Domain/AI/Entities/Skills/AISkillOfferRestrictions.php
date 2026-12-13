@@ -37,6 +37,12 @@ class AISkillOfferRestrictions extends ValueObject
     public bool $modelHasVision = true;
 
     /**
+     * @var string[] Skills the effective model is not offered because they add nothing on it (Agent.Advisor on the
+     *     advisor's model or a stronger one, {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService::isAdvisorOfferedToModel()})
+     */
+    public array $modelWithheldSkillNames = [];
+
+    /**
      * The requested names this model can use, request order: on a model known to be blind a skill
      * needing vision is dropped; otherwise every name stays.
      *

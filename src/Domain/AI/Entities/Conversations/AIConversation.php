@@ -87,6 +87,7 @@ use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsServi
 use DDD\Domain\AI\Entities\MCPPackages\ToolArgumentDescriptionSuffixes;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService;
 use DDD\Domain\AI\Entities\Conversations\Reports\AIConversationOwnerReport;
 use DDD\Domain\AI\Entities\Conversations\Reports\AIConversationReportObligation;
@@ -1397,7 +1398,27 @@ class AIConversation extends Entity
             }
         }
         $aISkillOfferRestrictions->modelHasVision = $this->findEffectiveModelHasVision();
+        $aISkillOfferRestrictions->modelWithheldSkillNames = $this->findSkillNamesWithheldFromModel();
         return $aISkillOfferRestrictions;
+    }
+
+    /**
+     * The skills the model this conversation runs on is not offered: Agent.Advisor when the advisor is that model or
+     * weaker ({@see AgentAdvisorConsultationsService::isAdvisorOfferedToConversation()}). A failed read withholds nothing.
+     *
+     * @return string[]
+     */
+    protected function findSkillNamesWithheldFromModel(): array
+    {
+        try {
+            /** @var AgentAdvisorConsultationsService $agentAdvisorConsultationsService */
+            $agentAdvisorConsultationsService = DDDService::instance()->getService(AgentAdvisorConsultationsService::class);
+            if ($agentAdvisorConsultationsService->findAdvisorModelName() !== null && !$agentAdvisorConsultationsService->isAdvisorOfferedToConversation($this)) {
+                return [AISkill::AGENT_ADVISOR];
+            }
+        } catch (Throwable) {
+        }
+        return [];
     }
 
     /**

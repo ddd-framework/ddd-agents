@@ -136,6 +136,25 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
         );
     }
 
+    public function testASetInANamedFolderEndsWithoutACopyLine(): void
+    {
+        $now = new DateTime('2026-12-12 10:00:31');
+        $namedFolderTasks = self::buildTwoPictureTasks();
+        foreach ($namedFolderTasks as $position => $namedFolderTask) {
+            $namedFolderTasks[$position]['toolArguments']['folder'] = 'work/cards/pictures';
+        }
+        $setRecords = self::buildSetRecords(AgentImageGenerationMCPPackage::buildImageSetStructuredContent($namedFolderTasks, false));
+        foreach ([1, 2] as $number) {
+            $setRecords = self::replaceRecord($setRecords, $setRecords->getByNumber($number)->withRunEnded(DelegationSubAgentRun::STATUS_COMPLETED, self::buildPictureVerdict('drive/81' . $number), null, null, 0.04, $now));
+        }
+
+        $setRecords->getByNumber(1)->getCurrentRun()->reportedToParentAt = $now; // its notifier stamped it
+        $lastEnd = DelegationRunEndNotification::buildFor($setRecords->getByNumber(2), 1, $setRecords->getUnfinished(), $setRecords, new AgentBackgroundJobs(), $now);
+
+        self::assertStringContainsString(DelegationRunEndNotification::NAMED_FOLDER_PATHS_LINE, $lastEnd->text);
+        self::assertStringNotContainsString('copyFiles', $lastEnd->text, 'the start said no copy is needed; the end says the same');
+    }
+
     public function testAPictureStillInTheScanIsNamedByItsIdAtOnce(): void
     {
         $now = new DateTime('2026-12-12 10:00:26');

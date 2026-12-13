@@ -46,7 +46,8 @@ class OfferedSkillCatalog extends ValueObject
     /**
      * The offer of one anchor, pure: the catalog narrowed to the general skills plus the sub-skills
      * of the loaded roots (`$assumeLoadedSkillNames` count as loaded too — a shadow follow-up pass), then every offer
-     * step in order — flags, budget policy, rights, billing, capability ceilings, purpose binding, initiator binding, purpose rail — each
+     * step in order — flags, budget policy, rights, billing, capability ceilings, purpose binding, initiator binding, skills withheld from
+     * the model, purpose rail — each
      * step's drops recorded. Vision only records the locked names; it never filters the offer.
      *
      * @param string[] $assumeLoadedSkillNames skills treated as loaded, so their sub-skills join the offer
@@ -82,6 +83,9 @@ class OfferedSkillCatalog extends ValueObject
         $skillCatalog = $offeredSkillCatalog->recordStep('capabilityLevelCeilings', $skillCatalog, $skillCatalog->filterByCapabilityLevelCeilings());
         $skillCatalog = $offeredSkillCatalog->recordStep('purposeBinding', $skillCatalog, $skillCatalog->filterByPurposeName($aISkillOfferRestrictions->purposeName, $aISkillOfferRestrictions->rootPurposeName));
         $skillCatalog = $offeredSkillCatalog->recordStep('initiatorBinding', $skillCatalog, $skillCatalog->filterByInitiatorType($aISkillOfferRestrictions->initiatorType));
+        if ($aISkillOfferRestrictions->modelWithheldSkillNames !== []) {
+            $skillCatalog = $offeredSkillCatalog->recordStep('modelWithheld', $skillCatalog, $skillCatalog->without(...$aISkillOfferRestrictions->modelWithheldSkillNames));
+        }
         if ($aISkillOfferRestrictions->railLoadableSkillNames !== null) {
             $skillCatalog = $offeredSkillCatalog->recordStep('purposeRail', $skillCatalog, $skillCatalog->filterToNames($aISkillOfferRestrictions->railLoadableSkillNames));
         }

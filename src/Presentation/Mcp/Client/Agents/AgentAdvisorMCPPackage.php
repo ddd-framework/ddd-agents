@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
+use DDD\Domain\AI\Services\Drives\AgentWorkspacePicturesService;
 use DDD\Domain\Common\Services\Files\FileSourcesService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
@@ -109,7 +110,10 @@ class AgentAdvisorMCPPackage extends MCPPackage
 
     /**
      * One named picture rendered for a model, resolved like `viewImages` does: a file reference, else a drive path
-     * (a file source's file, or a connected drive's file read through its store).
+     * (a file source's file, or a connected drive's file read through its store). A path of the live workspace — a
+     * check render a shell step wrote a moment ago, not saved to the drive yet — is read there
+     * ({@see AgentWorkspacePicturesService}, like `viewWorkspaceImages`): first for `work/…` and `/workspace/…`, else
+     * when the drive does not hold the path.
      *
      * @throws BadRequestException
      * @throws NotFoundException
@@ -126,6 +130,41 @@ class AgentAdvisorMCPPackage extends MCPPackage
         if ($fileReference !== null) {
             return $agentFilePicturesService->renderPictureForModel($fileReference, self::PICTURE_MAX_EDGE_PIXELS);
         }
+        /** @var AgentWorkspacePicturesService $agentWorkspacePicturesService */
+        $agentWorkspacePicturesService = DDDService::instance()->getService(AgentWorkspacePicturesService::class);
+        if (AgentWorkspacePicturesService::namesWorkspaceFileFirst($fileArgument)) {
+            $workspacePicture = $agentWorkspacePicturesService->findWorkspacePictureForModel($callProvenance, $fileArgument, self::PICTURE_MAX_EDGE_PIXELS);
+            if ($workspacePicture !== null) {
+                return $workspacePicture;
+            }
+        }
+        try {
+            return $this->renderPictureOfDrivePath($fileArgument, $agentDriveStoresService, $agentFilePicturesService, $fileSourcesService, $callProvenance);
+        } catch (NotFoundException|BadRequestException $driveRefusal) {
+            $workspacePicture = AgentWorkspacePicturesService::namesWorkspaceFileFirst($fileArgument)
+                ? null
+                : $agentWorkspacePicturesService->findWorkspacePictureForModel($callProvenance, $fileArgument, self::PICTURE_MAX_EDGE_PIXELS);
+            if ($workspacePicture === null) {
+                throw $driveRefusal;
+            }
+            return $workspacePicture;
+        }
+    }
+
+    /**
+     * A picture of a drive path (a file source's file, or a connected drive's file read through its store).
+     *
+     * @throws BadRequestException
+     * @throws NotFoundException
+     * @throws ForbiddenException
+     */
+    protected function renderPictureOfDrivePath(
+        string $fileArgument,
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentFilePicturesService $agentFilePicturesService,
+        FileSourcesService $fileSourcesService,
+        AgentToolCallProvenance $callProvenance
+    ): ToolResultImage {
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
         $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $fileArgument, $callProvenance);
         $agentDriveFile = $this->findDriveFileOfPath($agentDrivePath, $agentDriveStoresService, $callProvenance);

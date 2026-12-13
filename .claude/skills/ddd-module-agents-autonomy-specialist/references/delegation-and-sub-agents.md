@@ -231,11 +231,22 @@ its own root model; the advisor is how it reaches a stronger one.
   `hasAnswer()`), its Argus loader `ArgusAgentAdvisorConsultation` (`useModel()`, OpenRouter chat completions, no cache),
   the request DTO `AgentAdvisorConsultRequestDto` (`brief`, `files`: references or drive paths, resolved like
   `viewImages`).
+- **Workspace pictures.** A check render a shell step wrote a moment ago (`work/<conversation>/chk-1.png`, not saved to
+  the drive yet) is read in the live workspace: `AgentWorkspacePicturesService` asks every `AgentWorkspacePictureReader`
+  (tag `ai.agent_workspace_picture_reader`; the sandbox ships one) — first for `work/…`, `/workspace/…`,
+  `drive/work/…` (`AgentWorkspacePicturesService::namesWorkspaceFileFirst()`), else when the drive does not hold the
+  path.
+- **Who is offered it.** Only a model below the advisor: never the advisor's own model, never a tier at or above the
+  advisor's (`AgentAdvisorConsultationsService::isAdvisorOfferedToModel()`, `AgentAdvisorConsultationsService::isAdvisorOfferedToConversation()`). The
+  offer leaves Agent.Advisor out for such a model (`AISkillOfferRestrictions::$modelWithheldSkillNames`, offer step
+  `modelWithheld`), `FINAL_CHECK_FACT` follows the same rule, and a direct call is refused ("Nothing was asked").
 - **The model.** `AI.advisor.modelName`, else the STRONG tier of `AI.delegation.modelTiers`
   (`AgentAdvisorConsultationsService::findAdvisorModelName()`); neither: the package is not offered
   (`AgentAdvisorMCPPackage::isAvailable()`) and a direct call is refused.
 - **Limits** (`config/app/AI/advisor.php`): `maxPictures` 8, `maxConsultationsPerTurn` 3 (counted from the turn's
-  `consultAdvisor` rows), `maxBriefCharacters` 12000. A refusal names the limit and asks nothing.
+  ANSWERED `consultAdvisor` rows, those whose result carries
+  `AgentAdvisorConsultationsService::ANSWERED_CONSULTATION_MARK`; a refused or failed call does not count),
+  `maxBriefCharacters` 12000. A refusal names the limit and asks nothing.
 - **Cost.** Booked under `AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR`, billed to the conversation's space payer.
   Inside the tool call the booking lands on `ToolCall::$executionCosts`, so it counts in the turn's cost and its cost
   brake; an evaluation run shows it as its own part (`AgentEvalRunCosts::$advisorCostUsd`, "+ advisor" in the total
@@ -370,7 +381,9 @@ running" list; a picture still in the drive's malware scan is named by its id at
 `DelegationRunEndNotification::SET_SUMMARY_FAILED_NAMED_MAX` failed items named, the total cost, the results' folder read from the verdicts with the exact `copyFiles` call that brings them into the work folder
 (`work/<task>/`) for the sandbox or a document tool, `DelegationRunEndNotification::buildCopyIntoWorkspaceLine()` — the
 results live in the drive, a search of the workspace does not find them, and only the finished document goes to
-`out/`; the picture tools' results say the same, `AgentImageGenerationMCPPackage::USE_IN_A_DOCUMENT_NOTE`). Their synthetic `delegate` rows carry
+`out/`; the picture tools' results say the same, `AgentImageGenerationMCPPackage::USE_IN_A_DOCUMENT_NOTE`; a set in a
+`folder` the model named ends with `DelegationRunEndNotification::NAMED_FOLDER_PATHS_LINE` instead: its pictures are at
+the paths the set's start listed, in the own drive, no copy). Their synthetic `delegate` rows carry
 only `{label, toolName, itemOf}` (`AgentSubAgentRequest::buildDelegateCallArguments()`: the producing call holds the
 arguments once, the record keeps the task) and answer `#7 «lion» started (running).` / `queued.` The verdicts stay
 whole on the records (`check_delegations` shows them). `generateImageSet` asks for it: a 38-picture set grew the history by about 1,400 tokens per

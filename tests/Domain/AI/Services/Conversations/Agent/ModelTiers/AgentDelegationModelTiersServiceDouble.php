@@ -45,6 +45,12 @@ class AgentDelegationModelTiersServiceDouble extends AgentDelegationModelTiersSe
         return $this->advisorAvailable;
     }
 
+    /** The advisor runs on the STRONG tier's model here */
+    protected function isAdvisorOfferedToModel(?string $ownModelName): bool
+    {
+        return $this->advisorAvailable && $ownModelName !== 'TEST.STRONG';
+    }
+
     protected function findPicturePricesFactLine(): ?string
     {
         return $this->picturePricesFactLine;

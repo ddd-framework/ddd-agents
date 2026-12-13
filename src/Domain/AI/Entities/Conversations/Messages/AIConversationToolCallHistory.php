@@ -722,6 +722,65 @@ class AIConversationToolCallHistory extends ValueObject
     }
 
     /**
+     * Whether a COMPLETED call changed what earlier reads read: any non-read work call (a WORKSPACE call included — a
+     * shell step that rewrote a file), not a write refused as a duplicate, not the meta tools that change no data
+     * (`load_skills`, `delegate`, the plan tools, the owner report, the widget-only tools, a tool whose catalog entry
+     * keeps reads reusable).
+     */
+    protected function blindsEarlierReads(ToolCall $priorCall): bool
+    {
+        $priorName = (string)($priorCall->name ?? '');
+        return !$priorCall->isReusableRead()
+            && !$priorCall->wasRefusedAsDuplicate
+            && $priorName !== LoadSkillsTool::NAME
+            && $priorName !== DelegateTool::NAME
+            && !in_array($priorName, TaskPlan::PLAN_TOOL_NAMES, true)
+            // sending the owner report mutates NO account data — it must not blind the read dedup.
+            && $priorName !== SendOwnerReportTool::NAME
+            // a tool that only writes its widget (the connect offer) mutates NO account data either.
+            && !in_array($priorName, AIConversationMessages::NON_MUTATING_WORK_TOOL_NAMES, true)
+            && !MCPToolEffectCatalog::keepsEarlierReadsReusableForToolName($priorName);
+    }
+
+    /**
+     * Like {@see countCallsWithSignature()}, but for a READ the count starts again after every change between two
+     * identical reads: a completed call that blinds earlier reads ({@see blindsEarlierReads()}: a shell step, a file
+     * write, a picture generation) or a change signal of the owner or a helper. A render → look → fix → render → look
+     * loop on fixed file names reads new content each time and is never a repeat. A call that is no read counts as
+     * {@see countCallsWithSignature()} does.
+     */
+    public function countCallsWithSignatureSinceLastChange(ToolCall $toolCall): int
+    {
+        $signature = $toolCall->signature();
+        if (!$toolCall->isReusableRead() && !$toolCall->isReadOnly()) {
+            return $this->countCallsWithSignature($signature);
+        }
+        $count = 0;
+        foreach ($this->rows as $message) {
+            if ($message->isChangeSignalInvalidatingEarlierReads()) {
+                $count = 0;
+                continue;
+            }
+            $priorCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($priorCall === null) {
+                continue;
+            }
+            if ($priorCall->signature() !== $signature) {
+                if ($priorCall->status === AIConversationMessage::STATUS_COMPLETED && !$priorCall->isDetachedToBackgroundJob() && $this->blindsEarlierReads($priorCall)) {
+                    $count = 0;
+                }
+                continue;
+            }
+            if ($priorCall->wasRefusedByGate || $priorCall->isRefusedTemporarily() || $priorCall->isBackgroundJobResult
+                || ($priorCall->wasRefusedAsDuplicate && $priorCall->isRefusedAsFinal())) {
+                continue;
+            }
+            $count++;
+        }
+        return $count;
+    }
+
+    /**
      * The earlier COMPLETED identical read whose result still answers this call — the call the dedup reuses (its
      * `result` is what the repeat gets back again, prefixed with the notice: the model gets the
      * answer a second time instead of a pointer to it, and keeps every tool). Null when the read must run: no
@@ -776,18 +835,7 @@ class AIConversationToolCallHistory extends ValueObject
             // The plan tools are META: a plan tick mutates NO account data and must not blind the dedup.
             // A write REFUSED as a duplicate persisted nothing — it must not blind the dedup either (otherwise two
             // refused repeats of a write would allow a re-fetch of a read that is still current).
-            if ($reusablePriorResultIndex !== null
-                && !$priorCall->isReusableRead()
-                && !$priorCall->wasRefusedAsDuplicate
-                && $priorName !== LoadSkillsTool::NAME
-                && $priorName !== DelegateTool::NAME
-                && !in_array($priorName, TaskPlan::PLAN_TOOL_NAMES, true)
-                // sending the owner report mutates NO account data — it must not blind the read dedup.
-                && $priorName !== SendOwnerReportTool::NAME
-                // a tool that only writes its widget (the connect offer) mutates NO account data either.
-                && !in_array($priorName, AIConversationMessages::NON_MUTATING_WORK_TOOL_NAMES, true)
-                && !MCPToolEffectCatalog::keepsEarlierReadsReusableForToolName($priorName)
-            ) {
+            if ($reusablePriorResultIndex !== null && $this->blindsEarlierReads($priorCall)) {
                 $reusablePriorResultIndex = null;
             }
         }

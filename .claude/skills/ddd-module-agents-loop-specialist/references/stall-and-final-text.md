@@ -197,6 +197,12 @@ Nothing of an echo is ever executed: the loop dispatches only the calls of the r
 - An identical write the loop already refused once in this turn, or the third identical call → the next step runs
   without tools (`AgentLoopCorrectionState::$forceToolLessAnswerStep`); the first refusal keeps the tools so the model
   can go on with the next open item.
+- A READ counts its identical calls only since the last change between them
+  (`AIConversationToolCallHistory::countCallsWithSignatureSinceLastChange()`, used by
+  `AgentRepeatedToolCallCheck::countIdenticalCallsInTurn()`): a completed shell step, file write or generation (any
+  call that blinds earlier reads, as in the reused-read rule) or a change signal starts the count again. A render →
+  look → fix → render → look loop on fixed file names is never refused; identical looks with nothing between them
+  still are.
 - `load_skills` is exempt from the repeat abort, and its third identical call is the exception to the line above:
   when the repeat guard answers a `load_skills` call while tools of loaded skills are callable, the first model step
   of the turn with such a call is answered with those tools by name (`LoadSkillsTool::buildResultOfRepeatedCall()`)
