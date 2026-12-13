@@ -85,6 +85,12 @@ request DTO it fills normally. The placeholder rule below runs for request DTOs 
   default) such a value counts as not passed: the default stays, a `Choice` validation never sees `""`, a stored
   value is not overwritten. `false` and `0` are values. `MCPEmptyStringIsValue` makes `""` a value on one property.
   An eval-harness call keeps its arguments as they are.
+- **A list or object sent as JSON text is that list or object** (every tool, `MCPToolJsonTextArguments`): a model that
+  encoded a value twice sends `{"files": "[\"drive/28752\"]"}`; for a request property (or a method parameter) that
+  takes an `array`, an `object` or a framework object, a string holding a JSON array or object is decoded before the
+  hydration (`MCPToolJsonTextArguments::decodeForRequestClass()`, `MCPToolJsonTextArguments::decodeForParameterType()`,
+  `MCPToolJsonTextArguments::decodeJsonArrayOrObjectText()`). A string property keeps its text; any other text stays
+  as sent and the hydration refuses it as before. The framework's HTTP hydration is not touched.
 - **A call that names none of the tool's arguments is refused** (0.30.0, every tool, both paths): when the top-level
   arguments name no argument the tool takes but at least one other (a wrapped object `{"parameters": {"path": …}}`, a
   misspelt name), the executor answers `Tool '<name>' was NOT executed: it has no argument …` with the arguments it

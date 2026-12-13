@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
 
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolJsonTextArguments;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -48,15 +49,8 @@ class SetTaskStatusArguments extends ValueObject
      */
     public static function decodeUpdatesSentAsJsonText(mixed $rawUpdates): mixed
     {
-        if (!is_string($rawUpdates)) {
-            return $rawUpdates;
-        }
-        $trimmedUpdates = trim($rawUpdates);
-        if ($trimmedUpdates === '' || !in_array($trimmedUpdates[0], ['[', '{'], true)) {
-            return $rawUpdates;
-        }
-        $decodedUpdates = json_decode($trimmedUpdates, true);
-        return is_array($decodedUpdates) ? $decodedUpdates : $rawUpdates;
+        // the generic rule of every tool argument ({@see MCPToolJsonTextArguments})
+        return is_string($rawUpdates) ? (MCPToolJsonTextArguments::decodeJsonArrayOrObjectText($rawUpdates) ?? $rawUpdates) : $rawUpdates;
     }
 
     /**

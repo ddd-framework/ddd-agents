@@ -115,7 +115,8 @@ names exactly one item addresses it; anything else rejects the whole call with t
 (`SetTaskStatusAddressCheck`). Per update, in the order sent, `TaskPlan::applyStatusUpdates()` runs the echo check of
 this turn's platform closing, the cascade cap, then the item's gates and transition (`TaskPlanItemTickGate`).
 `updates` sent as the TEXT of a JSON list (a model that encoded the argument twice) is read as that list
-(`SetTaskStatusArguments::decodeUpdatesSentAsJsonText()`); another value is refused with
+(`SetTaskStatusArguments::decodeUpdatesSentAsJsonText()`, the rule every tool argument follows:
+`MCPToolJsonTextArguments::decodeJsonArrayOrObjectText()`); another value is refused with
 `AgentTaskPlanTickOutcome::MISSING_UPDATES_FEEDBACK`, which says to send a JSON array, not a string.
 
 - **A deleting item closed without a removal (a hint, never a gate):** a `done` tick of an item whose text asks to

@@ -11,6 +11,7 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusApiOperations;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\MCPPackages\MCPEmptyStringIsValue;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolJsonTextArguments;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAdminWithAccessToAllResources;
 use DDD\Domain\AI\Entities\MCPPackages\MCPSchema;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResultIdentifiers;
@@ -3347,7 +3348,10 @@ class MCPToolExecutorService extends Service
             // Builtin / untyped / union / intersection → fill from the named argument (or default)
             if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
                 $paramName = $param->getName();
-                $params[] = $data[$paramName] ?? ($param->isDefaultValueAvailable() ? $param->getDefaultValue() : null);
+                // an `array` parameter sent as the text of a JSON array or object is read as that array
+                $params[] = array_key_exists($paramName, $data) && $data[$paramName] !== null
+                    ? MCPToolJsonTextArguments::decodeForParameterType($type, $data[$paramName])
+                    : ($param->isDefaultValueAvailable() ? $param->getDefaultValue() : null);
                 continue;
             }
 
@@ -3380,6 +3384,8 @@ class MCPToolExecutorService extends Service
                 if (!($serverProvidedInput instanceof AgentToolCallProvenance && $serverProvidedInput->isEvalHarnessCall)) {
                     $data = $this->withoutPlaceholderArguments($className, $data);
                 }
+                // a list or object property sent as the text of a JSON array or object is read as that value, for every tool
+                $data = MCPToolJsonTextArguments::decodeForRequestClass($className, $data);
 
                 // Synthetic Request so RequestDto::setPropertiesFromRequest() works: mirror the
                 // arguments into query/request/attributes and provide them as JSON body.
