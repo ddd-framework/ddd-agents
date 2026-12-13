@@ -511,6 +511,26 @@ class AgentModelInput extends ValueObject
      */
     public array $newlyRetiredImageToolCallIds = [];
 
+    /**
+     * @var int|null On the Anthropic Messages API: the row index from which the history is frozen
+     *      ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentMessagesWireReplay::$frozenFromMessageIndex});
+     *      a result there rides in full whatever the token budget says, so its pictures ride too
+     *      ({@see keepsFullToolResultAt()}). Null = no frozen part. Set by the model call before the pictures are
+     *      resolved; never persisted.
+     */
+    public ?int $frozenToolResultsFromMessageIndex = null;
+
+    /**
+     * Whether the result of the row with `$messageIndex` rides in full on this call although the window or the token
+     * budget would clear it: a result of the frozen part of a Messages-API history
+     * ({@see $frozenToolResultsFromMessageIndex}). Its pictures ride with it — a picture left out there while the text
+     * stays changes the sent history at that result.
+     */
+    public function keepsFullToolResultAt(?int $messageIndex): bool
+    {
+        return $this->frozenToolResultsFromMessageIndex !== null && $messageIndex !== null && $messageIndex >= $this->frozenToolResultsFromMessageIndex;
+    }
+
     /** @var AgentToolCallImageReadResult|null Where this call's stored pictures came from (L1, L2, L3) and how long the read took */
     public ?AgentToolCallImageReadResult $toolCallImageReadResult = null;
 

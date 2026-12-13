@@ -206,6 +206,13 @@ class PromptCacheDiffReport extends ValueObject
                     : ($previousRegions !== null && $currentRegions !== null && $previousRegions->system !== $currentRegions->system);
                 if ($previousRegions !== null && $currentRegions !== null) {
                     $firstMessageDifference = self::firstMessageDiff($previousRegions->messages, $currentRegions->messages);
+                    if ($firstMessageDifference !== null) {
+                        $firstMessageDifference->rowIndex = self::findRowIndexOfDifference(
+                            $previousRegions->messages[$firstMessageDifference->position] ?? null,
+                            $currentRegions->messages[$firstMessageDifference->position] ?? null,
+                            $messages
+                        );
+                    }
                     $row['firstDiff'] = $firstMessageDifference?->toReportArray();
                     $row['cause'] = self::classify($row['systemChanged'], $row['toolsChanged'], $firstMessageDifference);
                 } else {
@@ -434,6 +441,81 @@ class PromptCacheDiffReport extends ValueObject
             );
         }
         return null;
+    }
+
+    /**
+     * The row the first differing part of a wire message renders: within a message of parts (on the Messages API one
+     * message holds many rows' blocks) the first part that differs, else the whole message; the row is the one of the
+     * tool call whose id the part holds (`tool_use`, `tool_result`, a Chat call or result, a Responses item) or the
+     * signal row whose `[SIGNAL:<source>] <text>` it holds. Null when no row can be named.
+     *
+     * @param array<string, mixed>|null $previousMessage
+     * @param array<string, mixed>|null $currentMessage
+     */
+    public static function findRowIndexOfDifference(?array $previousMessage, ?array $currentMessage, AIConversationMessages $messages): ?int
+    {
+        $subject = $currentMessage ?? $previousMessage;
+        if ($subject === null) {
+            return null;
+        }
+        $previousParts = is_array($previousMessage['content'] ?? null) ? array_values($previousMessage['content']) : null;
+        $currentParts = is_array($currentMessage['content'] ?? null) ? array_values($currentMessage['content']) : null;
+        if ($currentParts !== null) {
+            foreach ($currentParts as $partPosition => $currentPart) {
+                if ($previousParts !== null && ($previousParts[$partPosition] ?? null) === $currentPart) {
+                    continue;
+                }
+                $subject = is_array($currentPart) ? $currentPart : ['text' => (string)$currentPart];
+                break;
+            }
+        }
+        $toolCallIds = self::collectToolCallIds($subject);
+        $signalText = is_string($subject['content'] ?? null) ? $subject['content'] : (is_string($subject['text'] ?? null) ? $subject['text'] : null);
+        $rowIndex = null;
+        foreach ($messages->getElements() as $message) {
+            $messageIndex = $message->indexInConversation ?? null;
+            if ($messageIndex === null) {
+                continue;
+            }
+            $toolCallId = isset($message->toolCall) ? (string)($message->toolCall->toolCallId ?? '') : '';
+            $matches = ($toolCallId !== '' && in_array($toolCallId, $toolCallIds, true))
+                || ($toolCallIds === [] && $signalText !== null && ($message->messageType ?? null) === AIConversationMessage::MESSAGE_SIGNAL
+                    && str_contains($signalText, '[SIGNAL:' . ($message->signalSource ?? 'UNKNOWN') . '] ' . ($message->message ?? '')));
+            if ($matches && ($rowIndex === null || $messageIndex < $rowIndex)) {
+                $rowIndex = $messageIndex;
+            }
+        }
+        return $rowIndex;
+    }
+
+    /**
+     * The tool call ids a wire message or part holds, on any of the three wires.
+     *
+     * @param array<string, mixed> $wirePart
+     * @return string[]
+     */
+    protected static function collectToolCallIds(array $wirePart): array
+    {
+        $toolCallIds = [];
+        foreach (['tool_call_id', 'tool_use_id', 'call_id'] as $idKey) {
+            if (is_string($wirePart[$idKey] ?? null)) {
+                $toolCallIds[] = $wirePart[$idKey];
+            }
+        }
+        if (($wirePart['type'] ?? null) === 'tool_use' && is_string($wirePart['id'] ?? null)) {
+            $toolCallIds[] = $wirePart['id'];
+        }
+        foreach ((array)($wirePart['tool_calls'] ?? []) as $chatToolCall) {
+            if (is_array($chatToolCall) && is_string($chatToolCall['id'] ?? null)) {
+                $toolCallIds[] = $chatToolCall['id'];
+            }
+        }
+        foreach (is_array($wirePart['content'] ?? null) ? $wirePart['content'] : [] as $innerPart) {
+            if (is_array($innerPart)) {
+                $toolCallIds = [...$toolCallIds, ...self::collectToolCallIds($innerPart)];
+            }
+        }
+        return array_values(array_unique($toolCallIds));
     }
 
     /** The number of picture parts in one wire message (Chat `image_url`, Messages `image`, Responses `input_image`). */

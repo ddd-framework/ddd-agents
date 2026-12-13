@@ -443,6 +443,10 @@ class AIConversationModelCallsService extends Service
         // vision-gated on the resolved model, populates the AgentModelInput so the egress fold embeds them in the
         // matching tool result (or emits the downgrade note on a blind model). getAIModel() resolves the
         // per-turn override before argusLoad; a null model (unresolved) is treated as blind.
+        // the frozen part of a Messages-API history rides in full — its pictures as well
+        $argusAIAgentConversation->modelInput->frozenToolResultsFromMessageIndex = $agentWireConfiguration->usesMessagesApi()
+            ? AgentMessagesWireReplay::decideFor($argusAIAgentConversation->modelInput->messages, $agentWireConfiguration, $argusAIAgentConversation->getAIModel()?->name)->frozenFromMessageIndex
+            : null;
         $this->resolveToolCallImages($conversation, $argusAIAgentConversation->modelInput, $argusAIAgentConversation->getAIModel());
         // an append-only call keeps the epoch's top-level tools and carries the rest in the history
         $agentAppendOnlyCall = null;
@@ -765,8 +769,9 @@ class AIConversationModelCallsService extends Service
             if ($toolCall->imageReferences === [] && $carriedThisInvocation === []) {
                 continue;
             }
-            if (($message->indexInConversation ?? PHP_INT_MAX) < $keepToolResultsFromIndex
-                || isset($agentContext->toolResultIndexesStubbedByBudget[$message->indexInConversation ?? PHP_INT_MAX])
+            if (!$agentContext->keepsFullToolResultAt($message->indexInConversation ?? null)
+                && (($message->indexInConversation ?? PHP_INT_MAX) < $keepToolResultsFromIndex
+                    || isset($agentContext->toolResultIndexesStubbedByBudget[$message->indexInConversation ?? PHP_INT_MAX]))
             ) {
                 continue; // the result itself is a stub on this wire — no picture rides, no marker owed
             }

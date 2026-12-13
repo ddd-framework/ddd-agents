@@ -105,7 +105,14 @@ class AgentCacheDiffCommand extends AgentConsoleCommand
                 $callRow['toolsChanged'] ? '<fg=yellow>changed</>' : 'same',
                 $callRow['systemChanged'] ? '<fg=red>changed</>' : 'same',
                 (string)($callRow['firstChangedSystemSegment'] ?? '—'),
-                $firstDifference === null ? '—' : sprintf('msg%d %s %s: %s', $firstDifference['position'], $firstDifference['role'], $firstDifference['kind'], mb_substr($firstDifference['head'], 0, 48)),
+                $firstDifference === null ? '—' : sprintf(
+                    'msg%d%s %s %s: %s',
+                    $firstDifference['position'],
+                    ($firstDifference['rowIndex'] ?? null) !== null ? ' (row ' . $firstDifference['rowIndex'] . ')' : '',
+                    $firstDifference['role'],
+                    $firstDifference['kind'],
+                    mb_substr($firstDifference['head'], 0, 48)
+                ),
                 $callRow['cause'],
                 // `@<epoch start>` (`!<cause>` on the call that started the epoch) and the state notes the call delivered
                 $callRow['stateEpochStartIndex'] === null ? '—' : '@' . $callRow['stateEpochStartIndex']

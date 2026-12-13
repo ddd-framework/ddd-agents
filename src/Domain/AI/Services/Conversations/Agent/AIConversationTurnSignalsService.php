@@ -276,8 +276,14 @@ class AIConversationTurnSignalsService extends Service
             );
             try {
                 $readSignals = $aIConversationMessagesService->findAndMarkReadSignalsWaitingForRunningTurn($conversation);
+                $signalIdsNeverInTheView = [];
                 foreach ($readSignals as $readSignal) {
                     $loadedSignal = $conversation->messages->getMessageById((int)$readSignal->id);
+                    if ($loadedSignal === null) {
+                        // it landed while a model call ran: no call of this view sent it, only its replay row will —
+                        // a later load must not put it back at its own index (that rewrites the sent history)
+                        $signalIdsNeverInTheView[] = (int)$readSignal->id;
+                    }
                     if ($loadedSignal !== null) {
                         // a rolled-back hand-over leaves the signal waiting — in memory as in the row
                         $aIConversationMessagesService->undoOnRollback(AIConversationMessageStatusAndTextUndo::ofMessage($loadedSignal));
@@ -314,6 +320,7 @@ class AIConversationTurnSignalsService extends Service
                     );
                     $this->messagesService()->persistMessageUnderRun($agentRun, $replayMessage, $consoleStream, $emitRealtimeSignal);
                 }
+                $aIConversationMessagesService->markSignalsHandedOverByAReplayRow($signalIdsNeverInTheView);
             } catch (Throwable $writeError) {
                 $aIConversationMessagesService->rollBackClaimFencedWrite($writeScope, $writeError);
             }

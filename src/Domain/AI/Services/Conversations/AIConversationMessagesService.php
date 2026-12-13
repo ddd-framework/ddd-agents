@@ -4088,6 +4088,31 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * The hand-over's mark for the signal rows it replayed although the loop's view never held them (they landed while a
+     * model call ran): {@see AIConversationMessage::STATUS_REPLAYED}, so the wire of every later call — in this process or
+     * in one that loads them at their own index — leaves them out ({@see AIConversationMessage::isSignalHandedOverByAReplayRow()}):
+     * their text reached the model in the replay row at the tail, and only there. Runs inside the hand-over's fenced
+     * write, right after {@see findAndMarkReadSignalsWaitingForRunningTurn()} marked them read. Returns how many rows were
+     * marked.
+     *
+     * @param int[] $messageIds
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function markSignalsHandedOverByAReplayRow(array $messageIds): int
+    {
+        $messageIds = array_values(array_unique(array_map('intval', $messageIds)));
+        if ($messageIds === []) {
+            return 0;
+        }
+        return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `status` = :replayed'
+            . ' WHERE `id` IN (:ids) AND `messageType` = :signalType',
+            ['replayed' => AIConversationMessage::STATUS_REPLAYED, 'ids' => $messageIds, 'signalType' => AIConversationMessage::MESSAGE_SIGNAL],
+            ['ids' => ArrayParameterType::INTEGER]
+        );
+    }
+
+    /**
      * The release path's mark for a WAITING signal row it has handled (replayed, consumed or left owed at the tail):
      * the row is marked read only when its text is still the one the release path loaded — an injection that merged
      * a newer text in between keeps the row WAITING, and the caller re-fires the turn for it.

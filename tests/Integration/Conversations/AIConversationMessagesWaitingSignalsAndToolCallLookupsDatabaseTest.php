@@ -118,6 +118,23 @@ class AIConversationMessagesWaitingSignalsAndToolCallLookupsDatabaseTest extends
         self::assertFalse($this->getDatabaseConnection()->isTransactionActive());
     }
 
+    public function testTheSignalsAReplayRowHandedOverAreMarkedSoNoLaterLoadPutsThemOnTheWire(): void
+    {
+        $messagesService = $this->getMessagesService();
+        $this->insertSignalRow(601, 3, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_COMPLETED, 'a run ended while a call ran');
+        $this->insertSignalRow(602, 4, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_COMPLETED, 'a run end the view held');
+        $this->insertToolCallRow(603, 5, ['toolCallId' => 'call_1', 'name' => 'shell']);
+
+        self::assertSame(1, $messagesService->markSignalsHandedOverByAReplayRow([601, 603]), 'only signal rows');
+        self::assertSame(0, $messagesService->markSignalsHandedOverByAReplayRow([]));
+
+        $messageTableName = DBAIConversationMessageModel::getTableName();
+        self::assertSame(AIConversationMessage::STATUS_REPLAYED, $this->findStoredRow($messageTableName, 601)['status']);
+        self::assertSame(AIConversationMessage::STATUS_COMPLETED, $this->findStoredRow($messageTableName, 602)['status']);
+        self::assertNotSame(AIConversationMessage::STATUS_REPLAYED, $this->findStoredRow($messageTableName, 603)['status']);
+        self::assertFalse($messagesService->hasSignalWaitingForRunningTurn($this->buildConversation()));
+    }
+
     public function testAWaitingSignalIsMarkedReadOnlyWhileItsTextIsTheOneThatWasLoaded(): void
     {
         $messagesService = $this->getMessagesService();

@@ -511,6 +511,17 @@ class AIConversationMessage extends Entity
     }
 
     /**
+     * Whether this signal row was handed to the model through a replay row of the loop
+     * ({@see self::STATUS_REPLAYED}): it landed while a model call of the running turn ran, the loop's view never held
+     * it, and its text reached the model in the replay row at the tail. The wire leaves it out, so a later process that
+     * loads it at its own index sends the history the earlier calls sent.
+     */
+    public function isSignalHandedOverByAReplayRow(): bool
+    {
+        return ($this->messageType ?? null) === self::MESSAGE_SIGNAL && ($this->status ?? null) === self::STATUS_REPLAYED;
+    }
+
+    /**
      * The row's {@see $signalSource} as a source of any registered enum ({@see ConversationSignalSources}), or null when
      * it carries none or something else (a marker's value is a source too; a tool name or an error code is not). Callers ask the row type themselves.
      */
@@ -983,6 +994,12 @@ class AIConversationMessage extends Entity
     public const string STATUS_FAILED = 'FAILED';
 
     /**
+     * @var string A signal row the loop handed to the model through a replay row at the tail (terminal): it landed while
+     *      a model call ran and was never on the wire at its own index ({@see isSignalHandedOverByAReplayRow()})
+     */
+    public const string STATUS_REPLAYED = 'REPLAYED';
+
+    /**
      * Column-load profiles — which of THIS entity's columns to hydrate for a given load purpose, projected as
      * a partial SELECT by {@see \DDD\Domain\AI\Services\Conversations\AIConversationMessagesService} (which joins the
      * array into a {@see \DDD\Domain\Base\Entities\QueryOptions\SelectOptions}). They live ON the entity because they
@@ -1060,6 +1077,7 @@ class AIConversationMessage extends Entity
         self::STATUS_CANCELLED,
         self::STATUS_COMPLETED,
         self::STATUS_FAILED,
+        self::STATUS_REPLAYED,
     ])]
     public ?string $status;
 

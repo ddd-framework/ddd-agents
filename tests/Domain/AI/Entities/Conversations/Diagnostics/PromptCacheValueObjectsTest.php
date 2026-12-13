@@ -15,7 +15,7 @@ class PromptCacheValueObjectsTest extends UnitTestCase
     {
         $promptCacheMessageDifference = PromptCacheMessageDifference::forPosition(3, 'user', PromptCacheMessageDifference::KIND_CHANGE, 'hello');
 
-        self::assertSame(['position' => 3, 'role' => 'user', 'kind' => 'change', 'head' => 'hello'], $promptCacheMessageDifference->toReportArray());
+        self::assertSame(['position' => 3, 'role' => 'user', 'kind' => 'change', 'head' => 'hello', 'rowIndex' => null], $promptCacheMessageDifference->toReportArray());
         self::assertFalse($promptCacheMessageDifference->isAppend());
         self::assertTrue(PromptCacheMessageDifference::forPosition(0, 'assistant', PromptCacheMessageDifference::KIND_APPEND, '')->isAppend());
     }

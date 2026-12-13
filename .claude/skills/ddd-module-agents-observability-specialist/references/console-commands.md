@@ -346,7 +346,10 @@ answer and, after a slash, the thinking blocks the provider dropped from its req
 tokens a call wrote again although the call before had them cached (`PromptCacheDiffReport::countRewrittenCacheTokens()`;
 in red; after a long `gap s` the entry expired), the summary line `cache written … · re-written …` sums them
 (`PromptCacheDiffReport::$cacheWriteTokens`, `PromptCacheDiffReport::$cacheRewrittenTokens`,
-`PromptCacheDiffReport::$cacheRewriteCalls`). An evaluation case bounds them with `maxCacheRewrittenTokens`.
+`PromptCacheDiffReport::$cacheRewriteCalls`). An evaluation case bounds them with `maxCacheRewrittenTokens`. The
+column `first diff` reads `msg<position> (row <index>) <role> <kind>: <head>`: the row is the conversation row the first
+differing part renders (`PromptCacheMessageDifference::$rowIndex`; the tool call of a `tool_use` / result block, or a
+signal), absent when none can be named.
 
 | Option / argument | Default | Meaning |
 |---|---|---|

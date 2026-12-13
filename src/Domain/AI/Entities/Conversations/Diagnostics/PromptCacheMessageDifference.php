@@ -38,6 +38,13 @@ class PromptCacheMessageDifference extends ValueObject
     public bool $picturesLeftTheWire = false;
 
     /**
+     * @var int|null The index of the conversation row the first differing part of the message renders: the row of the
+     *      tool call whose `tool_use` / result it holds, or the signal row whose text it is ({@see PromptCacheDiffReport});
+     *      null when no row can be named (an owner message, a note of a call, a part without an id)
+     */
+    public ?int $rowIndex = null;
+
+    /**
      * @param int $position
      * @param string $role
      * @param string $kind
@@ -67,10 +74,10 @@ class PromptCacheMessageDifference extends ValueObject
     /**
      * The form a report row carries (key order fixed).
      *
-     * @return array{position: int, role: string, kind: string, head: string}
+     * @return array{position: int, role: string, kind: string, head: string, rowIndex: int|null}
      */
     public function toReportArray(): array
     {
-        return ['position' => $this->position, 'role' => $this->role, 'kind' => $this->kind, 'head' => $this->head];
+        return ['position' => $this->position, 'role' => $this->role, 'kind' => $this->kind, 'head' => $this->head, 'rowIndex' => $this->rowIndex];
     }
 }

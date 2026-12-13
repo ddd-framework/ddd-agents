@@ -1170,6 +1170,17 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     ];
 
     /**
+     * Whether a row never goes on the wire: a bookkeeping type ({@see NON_WIRE_MESSAGE_TYPES}) or a signal the loop
+     * handed to the model through a replay row ({@see AIConversationMessage::isSignalHandedOverByAReplayRow()}) — it
+     * landed while a model call ran, so no call sent it at its own index; a step whose call rows it sits between stays
+     * ONE step, as the calls that ran in the loop's view sent it.
+     */
+    protected static function staysOffTheWire(AIConversationMessage $message): bool
+    {
+        return in_array($message->messageType, self::NON_WIRE_MESSAGE_TYPES, true) || $message->isSignalHandedOverByAReplayRow();
+    }
+
+    /**
      * Serialize the conversation into OpenAI Chat messages. Each TOOL_CALL message carries both the call
      * (toolName/toolArguments) and its result (toolResult), so one assistant turn folds into:
      *   {role:assistant, content, tool_calls:[…]}  followed by one {role:tool, tool_call_id, content} per call.
@@ -1712,7 +1723,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 $next = $messages[$j];
                 if ($next->messageType === AIConversationMessage::MESSAGE_TOOL_CALL && ($next->inputTokens ?? 0) <= 0) {
                     $stepCallPositions[] = $j;
-                } elseif (!in_array($next->messageType, self::NON_WIRE_MESSAGE_TYPES, true)) {
+                } elseif (!self::staysOffTheWire($next)) {
                     break;
                 }
             }
@@ -1982,7 +1993,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 $this->previousCallsStampedRowWirePosition = count($entries);
             }
 
-            if (in_array($message->messageType, self::NON_WIRE_MESSAGE_TYPES, true)) {
+            if (self::staysOffTheWire($message)) {
                 continue;
             }
 
@@ -2018,7 +2029,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                     if ($next->messageType === AIConversationMessage::MESSAGE_TOOL_CALL && ($next->inputTokens ?? 0) <= 0) {
                         $stepCallMessages[] = $next;
                         $j++;
-                    } elseif (in_array($next->messageType, self::NON_WIRE_MESSAGE_TYPES, true)) {
+                    } elseif (self::staysOffTheWire($next)) {
                         $j++;
                     } else {
                         break;
@@ -2064,7 +2075,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                     if ($next->messageType === AIConversationMessage::MESSAGE_TOOL_CALL && ($next->inputTokens ?? 0) <= 0) {
                         $calls[] = $next;
                         $j++;
-                    } elseif (in_array($next->messageType, self::NON_WIRE_MESSAGE_TYPES, true)) {
+                    } elseif (self::staysOffTheWire($next)) {
                         $j++;
                     } else {
                         break;
