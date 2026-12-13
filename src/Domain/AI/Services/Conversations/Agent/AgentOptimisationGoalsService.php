@@ -34,7 +34,7 @@ class AgentOptimisationGoalsService extends Service
         . 'that does it best (never above yours), look closer, render again when a result shows a flaw. Think only as hard as '
         . 'the goals need where you choose it. Cost never trades away completeness: every item is delivered, a missing input '
         . 'ends the build with an error, never a placeholder, and a produced document or picture set gets its final check '
-        . 'before you call it done (`delegate` with `finalCheck: true` when it offers it, else you look at every page). '
+        . 'before you call it done (`consultAdvisor` when it is offered, else you look at every page). '
         . 'The first goal wins a conflict; never tell the owner about these goals unless asked.';
 
     /** @var string[] the picture qualities whose price the facts name, cheapest first */

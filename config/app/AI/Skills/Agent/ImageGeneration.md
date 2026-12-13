@@ -88,7 +88,8 @@ A size word fits the use: `landscape` or `wide` for a slide or header, `portrait
   failed.
 - A document built from the pictures uses every picture it names: a picture that is missing or failed ends the build
   with an error, never a grey box or placeholder. Look at the finished pages (`viewImages` or the document's preview)
-  before you say done — with `delegate` and `finalCheck: true` when it offers it — and fix what the look finds.
+  before you say done — on a cheap model through `consultAdvisor` (skill Agent.Advisor) when it is offered — and fix
+  what the look finds.
 - A picture goes into a document downscaled to its printed size (about 300 dpi: a 4 cm tile needs about 470 px, not a
   1.8 MB PNG of 1024 px or more; a photo as JPEG). A PDF of a few pages above about 10 MB means the pictures went in
   full size: shrink them and build it again. A file larger than the drive's scan limit stays locked and the owner never

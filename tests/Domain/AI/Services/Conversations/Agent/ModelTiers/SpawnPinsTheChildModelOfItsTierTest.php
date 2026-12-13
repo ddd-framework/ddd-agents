@@ -38,18 +38,6 @@ class SpawnPinsTheChildModelOfItsTierTest extends UnitTestCase
         self::assertStringStartsWith('Tier STRONG is above your tier (BALANCED)', (string)$agentSubAgentRequest->modelChoice?->note);
     }
 
-    public function testTheFinalCheckOfAFastParentRunsOnTheHighestTier(): void
-    {
-        $agentSubAgentRequest = AgentSubAgentRequest::forModelCall(DelegateToolArguments::fromToolCallArguments(['task' => 'Look at every page of the PDF', 'skill_names' => ['Documents.Build'], 'finalCheck' => true]));
-
-        (new SpawnServiceWithModelTiersDouble())->chooseModelOfSubAgentRequestForTest($this->parentOn('TEST.FAST'), $agentSubAgentRequest, null);
-
-        self::assertTrue($agentSubAgentRequest->isFinalCheck);
-        self::assertSame('TEST.STRONG', $agentSubAgentRequest->childModelName, 'a final check is not capped at the parent');
-        self::assertSame('STRONG', $agentSubAgentRequest->modelChoice?->tier);
-        self::assertTrue($agentSubAgentRequest->buildDelegateCallArguments()['finalCheck'] ?? false);
-    }
-
     public function testAModelPinnedByARequestingToolStays(): void
     {
         $agentSubAgentRequest = $this->requestOfModelCall('FAST');

@@ -37,9 +37,9 @@ class AgentDelegationModelTiersService extends Service
     /** A price or speed within this factor of the own model's counts as the same. */
     public const float SAME_FACTOR_TOLERANCE = 1.25;
 
-    /** The fact of a model below the highest tier: its final look at produced work goes to a higher tier. */
-    public const string FINAL_CHECK_FACT = 'Before you call a produced document or picture set done, its pages and pictures get a final check by '
-        . '`delegate` with `finalCheck: true` (it may run above your tier); fix every finding, never explain it away.';
+    /** The fact of a model below the highest tier while the advisor is offered: its final look at produced work goes to a stronger model. */
+    public const string FINAL_CHECK_FACT = 'Before you call a produced document or picture set done, have its rendered pages or pictures checked by '
+        . '`consultAdvisor` (skill Agent.Advisor, a stronger model); fix every finding, never explain it away.';
 
     /** The host's tier settings ({@see AgentDelegationModelTierSettings::current()}). */
     public function getModelTierSettings(): AgentDelegationModelTierSettings
@@ -56,32 +56,6 @@ class AgentDelegationModelTiersService extends Service
      * @param string[] $requestedSkillNames the skills the child preloads (the vision check)
      */
     public function chooseModelOfSubAgent(?string $requestedTier, ?string $parentModelName, array $requestedSkillNames): AgentDelegationModelChoice
-    {
-        return $this->chooseModelOfSubAgentUnderCap($requestedTier, $parentModelName, $requestedSkillNames, true);
-    }
-
-    /**
-     * The model of the sub-agent that does the FINAL CHECK of produced work (`finalCheck` of `delegate`): like
-     * {@see chooseModelOfSubAgent()}, but the tier may be above the parent's — a cheap run's own look at its result is
-     * the look it talks past — and without a requested tier the highest mapped tier. The availability and vision
-     * rules stay.
-     *
-     * @param string[] $requestedSkillNames
-     */
-    public function chooseModelOfFinalCheckSubAgent(?string $requestedTier, ?string $parentModelName, array $requestedSkillNames): AgentDelegationModelChoice
-    {
-        $mappedTierNames = $this->getModelTierSettings()->getMappedTierNames();
-        $tier = AgentDelegationModelTier::normalizeTierName($requestedTier) ?? ($mappedTierNames !== [] ? $mappedTierNames[count($mappedTierNames) - 1] : null);
-        return $this->chooseModelOfSubAgentUnderCap($tier, $parentModelName, $requestedSkillNames, false);
-    }
-
-    /**
-     * The choice of {@see chooseModelOfSubAgent()}; `$capsAboveParent` false lets a tier above the parent's through
-     * (the final check).
-     *
-     * @param string[] $requestedSkillNames
-     */
-    protected function chooseModelOfSubAgentUnderCap(?string $requestedTier, ?string $parentModelName, array $requestedSkillNames, bool $capsAboveParent): AgentDelegationModelChoice
     {
         $agentDelegationModelTierSettings = $this->getModelTierSettings();
         $parentTier = $agentDelegationModelTierSettings->findTierOfModelName($parentModelName);
@@ -105,7 +79,7 @@ class AgentDelegationModelTiersService extends Service
             return AgentDelegationModelChoice::onParentModel($tier, $parentModelName, $parentTier, 'The model of tier ' . $tier
                 . ' is not available to agents here; the sub-agent runs on your model.');
         }
-        if ($capsAboveParent && $this->isTierAboveParent($tier, $tierModel, $parentTier, $parentModelName)) {
+        if ($this->isTierAboveParent($tier, $tierModel, $parentTier, $parentModelName)) {
             return AgentDelegationModelChoice::onParentModel($tier, $parentModelName, $parentTier, 'Tier ' . $tier . ' is above '
                 . ($parentTier !== null ? 'your tier (' . $parentTier . ')' : 'your model') . '; a sub-agent never runs above you, it runs on your model.');
         }
@@ -215,7 +189,7 @@ class AgentDelegationModelTiersService extends Service
             : 'your model') . '; a tier above yours runs on your model. Starting a sub-agent costs about '
             . $agentDelegationModelTierSettings->subAgentStartSeconds . ' s before its first step.';
         $mappedTierNames = $agentDelegationModelTierSettings->getMappedTierNames();
-        if ($ownTier !== $mappedTierNames[count($mappedTierNames) - 1]) {
+        if ($ownTier !== $mappedTierNames[count($mappedTierNames) - 1] && $this->isAdvisorAvailable()) {
             $factLines[] = static::FINAL_CHECK_FACT;
         }
         $picturePricesFactLine = $this->findPicturePricesFactLine();
@@ -223,6 +197,18 @@ class AgentDelegationModelTiersService extends Service
             $factLines[] = $picturePricesFactLine;
         }
         return 'Sub-agent tiers (prices per token against your model): ' . "\n" . implode("\n", $factLines);
+    }
+
+    /** Whether the advisor (`consultAdvisor`) has a model here ({@see AgentAdvisorConsultationsService::findAdvisorModelName()}); false on a failed read. */
+    protected function isAdvisorAvailable(): bool
+    {
+        try {
+            /** @var AgentAdvisorConsultationsService $agentAdvisorConsultationsService */
+            $agentAdvisorConsultationsService = DDDService::instance()->getService(AgentAdvisorConsultationsService::class);
+            return $agentAdvisorConsultationsService->findAdvisorModelName() !== null;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

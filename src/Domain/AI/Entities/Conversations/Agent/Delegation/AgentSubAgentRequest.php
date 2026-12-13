@@ -66,9 +66,6 @@ class AgentSubAgentRequest extends ValueObject
     /** The model tier the model's call asked for (`tier` of `delegate`); null = none (the host's default tier applies). */
     public ?string $requestedModelTier = null;
 
-    /** The task is the final check of produced work (`finalCheck` of `delegate`): its tier may be above the parent's. */
-    public bool $isFinalCheck = false;
-
     /** The model the spawn chose for an agent task ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentDelegationModelTiersService}); null before the spawn and for a tool run. */
     public ?AgentDelegationModelChoice $modelChoice = null;
 
@@ -88,7 +85,6 @@ class AgentSubAgentRequest extends ValueObject
         $agentSubAgentRequest->task = $delegateToolArguments->task;
         $agentSubAgentRequest->label = $delegateToolArguments->label;
         $agentSubAgentRequest->requestedModelTier = $delegateToolArguments->modelTier;
-        $agentSubAgentRequest->isFinalCheck = $delegateToolArguments->isFinalCheck;
         return $agentSubAgentRequest;
     }
 
@@ -158,9 +154,6 @@ class AgentSubAgentRequest extends ValueObject
         $delegateCallArguments = ['label' => $this->buildRecordLabel()] + $this->task->buildDelegateCallArguments();
         if ($this->requestedModelTier !== null && $this->task instanceof AgentDelegationAgentTask) {
             $delegateCallArguments[DelegateToolArguments::MODEL_TIER_ARGUMENT] = $this->requestedModelTier;
-        }
-        if ($this->isFinalCheck && $this->task instanceof AgentDelegationAgentTask) {
-            $delegateCallArguments[DelegateToolArguments::FINAL_CHECK_ARGUMENT] = true;
         }
         return $delegateCallArguments;
     }

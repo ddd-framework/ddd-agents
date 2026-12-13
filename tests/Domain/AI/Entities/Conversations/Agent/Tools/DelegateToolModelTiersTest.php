@@ -40,7 +40,6 @@ class DelegateToolModelTiersTest extends UnitTestCase
         $properties = $function['parameters']['properties'];
 
         self::assertSame(['FAST', 'STRONG'], $properties[DelegateToolArguments::MODEL_TIER_ARGUMENT]['enum']);
-        self::assertSame('boolean', $properties[DelegateToolArguments::FINAL_CHECK_ARGUMENT]['type']);
         self::assertSame(['FAST', 'STRONG'], $properties[DelegateToolArguments::PARALLEL_TASKS_ARGUMENT]['items']['properties'][DelegateToolArguments::MODEL_TIER_ARGUMENT]['enum']);
         self::assertStringEndsWith(DelegateTool::DIVISION_OF_WORK_RULE . ' ' . DelegateTool::TIER_RULE . "\nSub-agent tiers:\nYour tier: STRONG.", $function['description']);
     }

@@ -14,6 +14,9 @@ class AgentAIUsageScope
     /** A safety check on the AI assistant. */
     public const string AGENT_GUARD_SENTINEL_PROBE = 'AI.AGENT.PROBE.SENTINEL_GUARD';
 
+    /** Agent — one consultation of the advisor (`consultAdvisor`): a stronger model answers a brief once, without tools. */
+    public const string AI_AGENT_CONSULT_ADVISOR = 'AI.AGENT.CONSULT.ADVISOR';
+
     /** Agent — a TYPED decision at a turn boundary (the reply-language decision), asked of a System One decision model; counted against the usage cap like every op. */
     public const string AI_AGENT_DECIDE_TURN = 'AI.AGENT.DECIDE.TURN';
 

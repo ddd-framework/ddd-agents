@@ -85,6 +85,10 @@ class AISkill extends Entity
     // a new file in the drive (AgentImageGenerationMCPPackage). Offered only while a provider is configured.
     public const string AGENT_IMAGE_GENERATION = 'Agent.ImageGeneration';
 
+    // A stronger model asked once, without tools, with a brief and pictures (`consultAdvisor`): complex decisions and
+    // the final check of produced work. Offered only while an advisor model is configured.
+    public const string AGENT_ADVISOR = 'Agent.Advisor';
+
     // The language model of the conversation, switched in words when the owner asks ("nimm Opus"):
     // `switchConversationModel`. Offered only to accounts that may pick the model.
     public const string AGENT_MODEL = 'Agent.Model';

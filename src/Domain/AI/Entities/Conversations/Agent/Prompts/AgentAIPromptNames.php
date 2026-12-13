@@ -71,6 +71,9 @@ class AgentAIPromptNames
      */
     public const string APP_AI_AGENT_OWNER_MESSAGE_INJECTION_GATE_RULES = 'AI.Agent.OwnerMessageInjectionGateRules';
 
+    /** The advisor's system text: a stronger model answers the agent's brief once, without tools (`consultAdvisor`). */
+    public const string APP_AI_AGENT_ADVISOR_CONSULTATION = 'AI.Agent.AdvisorConsultation';
+
     /** The probe decision of an application's command (questions from a fixture, never wired into the loop) — cost keys only. */
     public const string APP_AI_AGENT_PROBE_DECISION = 'AI.Agent.ProbeDecision';
 

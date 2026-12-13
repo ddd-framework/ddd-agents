@@ -89,14 +89,13 @@ QUALITY is CAPABILITY; an objective name is read as its goal) and the delegation
 COST never trades away completeness: it chooses cheaper pictures, fewer re-makes and cheaper tiers, never fewer items,
 a placeholder for a missing input or an unchecked result. A cheap run is the one most likely to talk past its own look
 (a field run drew grey placeholders on every card and called the PDF done after viewing the pages), so the final look
-at produced work may go to a stronger model:
+at produced work goes to a stronger model:
 
-- `delegate` takes `finalCheck: true` (`DelegateToolArguments::FINAL_CHECK_ARGUMENT`, `DelegateToolArguments::$isFinalCheck`, `AgentSubAgentRequest::$isFinalCheck`).
-  Such a sub-agent runs on the requested tier, else the highest mapped tier, also ABOVE the parent
-  (`AgentDelegationModelTiersService::chooseModelOfFinalCheckSubAgent()`); every other rule (catalog, agents, vision)
-  stays, and every other task stays capped at the parent.
+- `consultAdvisor` (skill Agent.Advisor; delegation-and-sub-agents.md, "The advisor") looks at the rendered pages or
+  pictures and names every finding; synchronous, its answer whole. A sub-agent stays capped at its parent's tier.
 - A model below the highest mapped tier reads `AgentDelegationModelTiersService::FINAL_CHECK_FACT` in `delegate`'s
-  facts; the goals rule says the same under every goal. Without tiers the model looks at every page itself.
+  facts while the advisor has a model; the goals rule says the same under every goal. Without an advisor the model
+  looks at every page itself.
 - The prompt rule (`Agentic.md`, completion contract; `Agent.ImageGeneration`): a missing input (a picture, a font, a
   file) ends a build with an error, never a placeholder; the result is checked before "done".
 

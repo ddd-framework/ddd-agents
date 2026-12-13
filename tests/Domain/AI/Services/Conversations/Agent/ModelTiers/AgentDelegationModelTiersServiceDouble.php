@@ -37,6 +37,14 @@ class AgentDelegationModelTiersServiceDouble extends AgentDelegationModelTiersSe
     /** The picture prices line the facts carry; null = no priced picture model */
     public ?string $picturePricesFactLine = null;
 
+    /** Whether the advisor has a model here */
+    public bool $advisorAvailable = true;
+
+    protected function isAdvisorAvailable(): bool
+    {
+        return $this->advisorAvailable;
+    }
+
     protected function findPicturePricesFactLine(): ?string
     {
         return $this->picturePricesFactLine;

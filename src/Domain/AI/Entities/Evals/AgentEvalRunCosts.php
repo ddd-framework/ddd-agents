@@ -34,6 +34,9 @@ class AgentEvalRunCosts extends ValueObject
     /** @var float The decision model's calls (`AI.AGENT.DECIDE.TURN`) in USD */
     public float $decisionModelCostUsd = 0.0;
 
+    /** @var float The advisor's consultations (`AI.AGENT.CONSULT.ADVISOR`, `consultAdvisor`) in USD */
+    public float $advisorCostUsd = 0.0;
+
     /** @var float The simulated owner's calls (`AI.AGENT.SIMULATE.OWNER`) in USD */
     public float $simulatedOwnerCostUsd = 0.0;
 
@@ -71,7 +74,7 @@ class AgentEvalRunCosts extends ValueObject
     /** The run's whole cost: every part together. */
     public function getTotalCostUsd(): float
     {
-        return $this->agentCostUsd + $this->decisionModelCostUsd + $this->simulatedOwnerCostUsd + $this->judgeCostUsd + $this->otherCostUsd
+        return $this->agentCostUsd + $this->decisionModelCostUsd + $this->advisorCostUsd + $this->simulatedOwnerCostUsd + $this->judgeCostUsd + $this->otherCostUsd
             + $this->chargedCostUsd;
     }
 
@@ -95,6 +98,7 @@ class AgentEvalRunCosts extends ValueObject
     {
         match ($usageScope) {
             AgentAIUsageScope::AI_AGENT_DECIDE_TURN => $this->decisionModelCostUsd += $costUsd,
+            AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR => $this->advisorCostUsd += $costUsd,
             AgentAIUsageScope::AI_AGENT_SIMULATE_OWNER => $this->simulatedOwnerCostUsd += $costUsd,
             AgentAIUsageScope::AI_AGENT_JUDGE_EVALUATION => $this->judgeCostUsd += $costUsd,
             AgentAIUsageScope::AI_CONVERSATION_SEND_MESSAGE => $this->agentCostUsd += $costUsd,
@@ -107,6 +111,7 @@ class AgentEvalRunCosts extends ValueObject
     {
         $this->agentCostUsd += $otherRunCosts->agentCostUsd;
         $this->decisionModelCostUsd += $otherRunCosts->decisionModelCostUsd;
+        $this->advisorCostUsd += $otherRunCosts->advisorCostUsd;
         $this->simulatedOwnerCostUsd += $otherRunCosts->simulatedOwnerCostUsd;
         $this->judgeCostUsd += $otherRunCosts->judgeCostUsd;
         $this->otherCostUsd += $otherRunCosts->otherCostUsd;
@@ -185,6 +190,7 @@ class AgentEvalRunCosts extends ValueObject
         $agentEvalRunCosts = static::newInstance();
         $agentEvalRunCosts->agentCostUsd = (float)($storedFields['agentCostUsd'] ?? 0.0);
         $agentEvalRunCosts->decisionModelCostUsd = (float)($storedFields['decisionModelCostUsd'] ?? 0.0);
+        $agentEvalRunCosts->advisorCostUsd = (float)($storedFields['advisorCostUsd'] ?? 0.0);
         $agentEvalRunCosts->simulatedOwnerCostUsd = (float)($storedFields['simulatedOwnerCostUsd'] ?? 0.0);
         $agentEvalRunCosts->judgeCostUsd = (float)($storedFields['judgeCostUsd'] ?? 0.0);
         $agentEvalRunCosts->otherCostUsd = (float)($storedFields['otherCostUsd'] ?? 0.0);
@@ -197,13 +203,13 @@ class AgentEvalRunCosts extends ValueObject
     }
 
     /**
-     * The stored block: every part, the total, the counts; six decimals.
+     * The stored block: every part (the advisor's only when above 0), the total, the counts; six decimals.
      *
      * @return array<string, float|int>
      */
     public function toArray(): array
     {
-        return [
+        $storedFields = [
             'totalCostUsd' => round($this->getTotalCostUsd(), 6),
             'agentCostUsd' => round($this->agentCostUsd, 6),
             'decisionModelCostUsd' => round($this->decisionModelCostUsd, 6),
@@ -216,6 +222,11 @@ class AgentEvalRunCosts extends ValueObject
             'judgedCases' => $this->judgedCases,
             'casesWithoutUsageLog' => $this->casesWithoutUsageLog,
         ];
+        // the advisor's part only when it booked something: the stored block of a run without it stays as it was
+        if ($this->advisorCostUsd > 0.0) {
+            $storedFields['advisorCostUsd'] = round($this->advisorCostUsd, 6);
+        }
+        return $storedFields;
     }
 
     /**
@@ -249,10 +260,11 @@ class AgentEvalRunCosts extends ValueObject
                 : sprintf('estimated: a first attempt ended without a result (killed at the ceiling, stopped or crashed), its unknown cost charged as $%.4f', $this->chargedCostUsd);
         }
         return sprintf(
-            'TOTAL cost of the run: $%.4f = agent $%.4f + decision model $%.4f + simulated owner $%.4f + judge $%.4f + other $%.4f%s%s',
+            'TOTAL cost of the run: $%.4f = agent $%.4f + decision model $%.4f%s + simulated owner $%.4f + judge $%.4f + other $%.4f%s%s',
             $this->getTotalCostUsd(),
             $this->agentCostUsd,
             $this->decisionModelCostUsd,
+            $this->advisorCostUsd > 0.0 ? sprintf(' + advisor $%.4f', $this->advisorCostUsd) : '',
             $this->simulatedOwnerCostUsd,
             $this->judgeCostUsd,
             $this->otherCostUsd,

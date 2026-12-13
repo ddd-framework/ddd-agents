@@ -9,6 +9,7 @@ use DDD\Presentation\Mcp\Client\Agents\AgentGoalsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentImagesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentModelInfoMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentAdvisorMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentModelMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentStorageMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentMandatesMCPPackage;
@@ -56,6 +57,9 @@ return [
     // AI image generation, editing, enhancement and cut-outs (ddd-ai's configured providers); offered only while a
     // provider is configured and a file store keeps the results (AgentImageGenerationMCPPackage::isAvailable())
     AISkill::AGENT_IMAGE_GENERATION => [AgentImageGenerationMCPPackage::class],
+    // a stronger model asked once with a brief and pictures (consultAdvisor); offered only while an advisor model is
+    // configured: AI.advisor.modelName or the STRONG tier (AgentAdvisorMCPPackage::isAvailable())
+    AISkill::AGENT_ADVISOR => [AgentAdvisorMCPPackage::class],
     // the model of the conversation: told to everyone (AgentModelInfoMCPPackage); switched in words only on the owner's
     // explicit request, offered only to accounts that may pick the model
     // (AgentConversationModelSwitchesService::mayAccountSwitchConversationModel())

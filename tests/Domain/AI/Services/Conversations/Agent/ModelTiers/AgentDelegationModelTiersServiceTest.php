@@ -166,9 +166,9 @@ class AgentDelegationModelTiersServiceTest extends UnitTestCase
 
         self::assertStringContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.FAST'));
         self::assertStringNotContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.STRONG'));
-        $agentDelegationModelChoice = $agentDelegationModelTiersService->chooseModelOfFinalCheckSubAgent('BALANCED', 'TEST.FAST', []);
-        self::assertSame('TEST.BALANCED', $agentDelegationModelChoice->pinnedModelName);
-        self::assertSame('TEST.FAST', $agentDelegationModelTiersService->chooseModelOfSubAgent('STRONG', 'TEST.FAST', [])->modelName, 'an ordinary task stays capped');
+        self::assertSame('TEST.FAST', $agentDelegationModelTiersService->chooseModelOfSubAgent('STRONG', 'TEST.FAST', [])->modelName, 'a sub-agent stays capped: up is the advisor');
+        $agentDelegationModelTiersService->advisorAvailable = false;
+        self::assertStringNotContainsString(AgentDelegationModelTiersService::FINAL_CHECK_FACT, (string)$agentDelegationModelTiersService->buildModelTierFactsText('TEST.FAST'), 'no advisor, no pointer to it');
     }
 
     public function testTheFactsNameThePicturePricesBesideTheTierPrices(): void

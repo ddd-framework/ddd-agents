@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- feat(agent): **the advisor — `consultAdvisor` asks a stronger model once.** New skill Agent.Advisor
+  (`AISkill::AGENT_ADVISOR`, package `AgentAdvisorMCPPackage`): one synchronous call without tools on
+  `AI.advisor.modelName`, else the STRONG tier of `AI.delegation.modelTiers`, with the agent's brief and up to 8
+  pictures (references or drive paths, resolved like `viewImages`); the answer comes back whole as the tool's result
+  (`delegate` is asynchronous and cuts at 8,000 characters). For hard decisions, plans and prompts of large jobs, and
+  the final check of produced work on a cheap model or under COST. Limits in `config/app/AI/advisor.php` (8 pictures,
+  3 per turn, 12,000 characters). The cost is booked under `AI.AGENT.CONSULT.ADVISOR`, lands on the tool call's
+  execution costs (turn cost and its brake) and shows as its own part of an evaluation run
+  (`AgentEvalRunCosts::$advisorCostUsd`). Classes `AgentAdvisorConsultationsService`, `AgentAdvisorConsultation`,
+  `ArgusAgentAdvisorConsultation`, `AgentAdvisorConsultRequestDto`; prompt `AI.Agent.AdvisorConsultation`. Replaces
+  the unreleased `finalCheck` argument of `delegate` (removed): a sub-agent never runs above its parent; up is the
+  advisor. **Host:** nothing to do where the STRONG tier is mapped; without tiers set `AI.advisor.modelName` to offer
+  it.
+
 - feat(images): **the model keeps its steps while a picture set runs.** A root's step that starts a set of model-less
   tool runs no longer parks the turn behind a platform `wait_for_sub_agents` row
   (`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`, `isSetOfToolRunsThatRunInOneMessage()`,
@@ -28,6 +42,7 @@
 - feat(console): **`app:agent:chat --reasoning-effort low|medium|high`**: a fixed effort for every model call of the
   run, as the eval arm `--reasoning-effort`, stored as the run-settings row `fixedReasoningEffort` (`inherit` clears it;
   `AgentChatCommand::readFixedReasoningEffortOption()`).
+
 - refactor(search): **`SemanticSearchService::rerankTextIndices()` delegates to ddd-ai's
   `AIPassageRerankService::rerankPassageIndices()`** (op `ArgusPassageRerank`): same model, effort, provider routing,
   budget exemption, 40 candidates of 400 characters, verdict cache of 600 s and failure fallback; the signature and the
@@ -105,12 +120,10 @@
   (`AgentEvalPerformanceComparison`) compares two cases of one run; the template pair
   `Agent.ImageGeneration.OptimisationGoals.json` runs the picture job under COST (lower model cost and top-tier share)
   and SPEED (lower wall time).
-  **Completeness:** COST never trades away completeness. `delegate` takes `finalCheck: true` for the final look at
-  produced work; that sub-agent runs on the requested tier, else the highest mapped one, also above the parent
-  (`AgentDelegationModelTiersService::chooseModelOfFinalCheckSubAgent()`; every other task stays capped). A model below
-  the highest tier reads `FINAL_CHECK_FACT` in `delegate`'s facts. `Agentic.md` (completion contract) and
-  `Agent.ImageGeneration`: a missing input (picture, font, file) ends a build with an error, never a placeholder, and
-  the result is checked before "done".
+  **Completeness:** COST never trades away completeness. A model below the highest tier reads `FINAL_CHECK_FACT` in
+  `delegate`'s facts (the final check goes to `consultAdvisor` while it is offered). `Agentic.md` (completion
+  contract) and `Agent.ImageGeneration`: a missing input (picture, font, file) ends a build with an error, never a
+  placeholder, and the result is checked before "done".
   **Host steps (optional; without them nothing changes):**
   - Map the right in `config/app/AI/accountRights.php` (the package maps it to the superadmins; an application with
     its own file adds `AgentAccountRights::SET_OPTIMISATION_GOALS => [<roles>]`, e.g. the roles of its model picker).

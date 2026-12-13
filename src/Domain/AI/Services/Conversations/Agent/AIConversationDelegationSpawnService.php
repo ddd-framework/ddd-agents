@@ -876,24 +876,20 @@ class AIConversationDelegationSpawnService extends Service
             return;
         }
         $parentModelName = $agentDelegationModelTiersService->findModelNameOfConversation($parentConversation, $modelNameOverride);
-        // the final check of produced work may run above the parent: a cheap run's own look is the one it talks past
-        $agentDelegationModelChoice = $agentSubAgentRequest->isFinalCheck
-            ? $agentDelegationModelTiersService->chooseModelOfFinalCheckSubAgent($agentSubAgentRequest->requestedModelTier, $parentModelName, $task->skillNames)
-            : $agentDelegationModelTiersService->chooseModelOfSubAgent(
-                $agentSubAgentRequest->requestedModelTier ?? $this->findOptimisationGoalTierOfConversation($parentConversation),
-                $parentModelName,
-                $task->skillNames
-            );
+        $agentDelegationModelChoice = $agentDelegationModelTiersService->chooseModelOfSubAgent(
+            $agentSubAgentRequest->requestedModelTier ?? $this->findOptimisationGoalTierOfConversation($parentConversation),
+            $parentModelName,
+            $task->skillNames
+        );
         $agentSubAgentRequest->modelChoice = $agentDelegationModelChoice;
         $agentSubAgentRequest->childModelName = $agentDelegationModelChoice->pinnedModelName;
-        if ($agentDelegationModelChoice->requestedTier !== null || $agentSubAgentRequest->isFinalCheck) {
+        if ($agentDelegationModelChoice->requestedTier !== null) {
             $this->aiTrace('turn.subAgent.modelTier', [
                 'parentConversationId' => $parentConversation->id ?? null,
                 'requestedTier' => $agentDelegationModelChoice->requestedTier,
                 'tier' => $agentDelegationModelChoice->tier,
                 'modelName' => $agentDelegationModelChoice->modelName,
                 'note' => $agentDelegationModelChoice->note,
-                'finalCheck' => $agentSubAgentRequest->isFinalCheck,
             ]);
         }
     }

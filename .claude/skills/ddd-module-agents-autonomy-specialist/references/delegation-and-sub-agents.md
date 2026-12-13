@@ -2,7 +2,7 @@
 
 **Reader:** host developer and package maintainer
 
-Contents: the model in short · the four tools · who can start a sub-agent · the spawn · model tiers of sub-agents · admission and capacity · the run end · the notification · the short wait and parking · results, messages and continuations · background operations · deadlines, timeouts and lost notifications · what a host provides · tunables · traps
+Contents: the model in short · the four tools · who can start a sub-agent · the spawn · model tiers of sub-agents · the advisor · admission and capacity · the run end · the notification · the short wait and parking · results, messages and continuations · background operations · deadlines, timeouts and lost notifications · what a host provides · tunables · traps
 
 ## The model in short
 
@@ -191,10 +191,9 @@ The strong model keeps the judgement and hands execution to cheaper, faster mode
   that cannot be compared counts as above. The parent's model is the turn's override, else the conversation's, else the
   agent default (`AgentDelegationModelTiersService::findModelNameOfConversation()`). A model a requesting tool pinned
   (`delegationModelName`) wins over every tier. A tool run and an awaited run choose nothing.
-- **The final check** (`finalCheck: true`): the one exception to the cap. The sub-agent that looks at produced work
-  runs on its requested tier, else the highest mapped one, also above the parent
-  (`AgentDelegationModelTiersService::chooseModelOfFinalCheckSubAgent()`); the optimisation goals' reference,
-  optimisation-goals.md, says why (COST never trades away completeness).
+- **Up is the advisor, not a sub-agent.** A sub-agent never runs above its parent; a stronger model is asked through
+  `consultAdvisor` (see "The advisor" below). A model below the highest mapped tier reads
+  `AgentDelegationModelTiersService::FINAL_CHECK_FACT` in the facts while the advisor has a model.
 - **The record** (`DelegationSubAgentRecord::$modelName`, `DelegationSubAgentRecord::$modelTier`,
   `DelegationSubAgentRecord::$modelTierNote`, stored only when set) shows
   the model and tier the child runs on; the spawn answer ends with the note
@@ -215,6 +214,34 @@ The strong model keeps the judgement and hands execution to cheaper, faster mode
   under `AgentEvalRunFigures::UNMAPPED_TIER_KEY`; amounts through `AgentEvalRunFigures::roundUsd()`) and
   `AgentEvalRunFigures::$topTierCostShare` (the share of the model cost spent on the root's model);
   `expect.performance.maxTopTierCostShare` bounds it.
+
+## The advisor
+
+`consultAdvisor` (package `AgentAdvisorMCPPackage`, skill Agent.Advisor, `AISkill::AGENT_ADVISOR`) asks a stronger
+model ONCE: no tools, a system text (`AgentAIPromptNames::APP_AI_AGENT_ADVISOR_CONSULTATION`, file
+`config/app/AI/Prompts/AI/Agent/AdvisorConsultation.md`), one user message of the brief and up to 8 pictures as
+content parts. It is synchronous and its answer comes back whole as the tool's result, where `delegate` runs
+asynchronously and cuts a verdict at 8,000 characters. For a hard decision, the plan or prompts of a large job, and the
+final check of produced work (pages, picture sets) on a cheap model or under the goal COST. The model never switches
+its own root model; the advisor is how it reaches a stronger one.
+
+- **Classes.** `AgentAdvisorConsultationsService` (limits, model, payer, the call: `consultAdvisor()`,
+  `buildAdvisorConsultation()`, `refuseConsultationOutsideLimits()`, `countConsultationsOfCurrentTurn()`), the value
+  object `AgentAdvisorConsultation` (`$brief`, `$pictureDataUrls`, `$answerText`, `$failureReason`, `$modelName`,
+  `hasAnswer()`), its Argus loader `ArgusAgentAdvisorConsultation` (`useModel()`, OpenRouter chat completions, no cache),
+  the request DTO `AgentAdvisorConsultRequestDto` (`brief`, `files`: references or drive paths, resolved like
+  `viewImages`).
+- **The model.** `AI.advisor.modelName`, else the STRONG tier of `AI.delegation.modelTiers`
+  (`AgentAdvisorConsultationsService::findAdvisorModelName()`); neither: the package is not offered
+  (`AgentAdvisorMCPPackage::isAvailable()`) and a direct call is refused.
+- **Limits** (`config/app/AI/advisor.php`): `maxPictures` 8, `maxConsultationsPerTurn` 3 (counted from the turn's
+  `consultAdvisor` rows), `maxBriefCharacters` 12000. A refusal names the limit and asks nothing.
+- **Cost.** Booked under `AgentAIUsageScope::AI_AGENT_CONSULT_ADVISOR`, billed to the conversation's space payer.
+  Inside the tool call the booking lands on `ToolCall::$executionCosts`, so it counts in the turn's cost and its cost
+  brake; an evaluation run shows it as its own part (`AgentEvalRunCosts::$advisorCostUsd`, "+ advisor" in the total
+  line).
+- **Not built:** a platform-forced consultation on objective trouble (a second stall, repeated failed calls, a final
+  text with owed plan items); today the model decides when to ask.
 
 ## Admission and capacity
 
