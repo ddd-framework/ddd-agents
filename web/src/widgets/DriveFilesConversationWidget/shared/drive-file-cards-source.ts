@@ -25,7 +25,48 @@ export interface DriveFileCardsSource {
    * (or no builder) shows no such action.
    */
   buildDriveScreenHref?: (card: DriveFileCard) => string | null;
+  /**
+   * A React hook every view that reads through the source calls while it is mounted (the `DriveFiles` cards, the
+   * `FileSearchResults` hits, in the chat, a canvas and the read-only view of a conversation alike): a source that
+   * needs something of the page to read — the host's store dispatch — binds it here. Without it the source binds
+   * itself (or needs nothing). The same hook for the source's whole life (the rules of hooks).
+   */
+  useSourceBinding?: () => void;
 }
+
+/**
+ * How long a read of the cards may take before the widget gives up and shows its error state with a retry: a source
+ * that waits for something never coming (a store bound only where the chat is mounted) must not leave the skeleton on
+ * screen forever.
+ */
+export const DRIVE_FILE_CARDS_READ_TIMEOUT_MS = 20_000;
+
+/** The hydration error of a card read that did not settle within {@link DRIVE_FILE_CARDS_READ_TIMEOUT_MS}. */
+export const DRIVE_FILE_CARDS_READ_TIMED_OUT = "DRIVE_FILE_CARDS_READ_TIMED_OUT";
+
+/**
+ * Reads the cards through `source`, at most `timeoutMs` long: rejects with {@link DRIVE_FILE_CARDS_READ_TIMED_OUT}
+ * when the source has not answered by then, and when `signal` aborts first.
+ */
+export const readFileCardsWithinTimeout = (
+  source: DriveFileCardsSource,
+  request: DriveFilesRequest,
+  signal: AbortSignal,
+  timeoutMs: number = DRIVE_FILE_CARDS_READ_TIMEOUT_MS,
+): Promise<DriveFileCard[]> =>
+  new Promise<DriveFileCard[]>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(DRIVE_FILE_CARDS_READ_TIMED_OUT)), timeoutMs);
+    source.readFileCards(request, signal).then(
+      (cards) => {
+        clearTimeout(timer);
+        resolve(cards);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 
 /** The hydration error of a card read while no source is registered: the widget shows "not connected". */
 export const DRIVE_FILE_CARDS_SOURCE_MISSING = "DRIVE_FILE_CARDS_SOURCE_MISSING";
@@ -58,7 +99,7 @@ export const registerDriveFilesHydrator = (): void => {
     hydrator: (request, { signal }) => {
       const source = readDriveFileCardsSource();
       if (source === null) return Promise.reject(new Error(DRIVE_FILE_CARDS_SOURCE_MISSING));
-      return source.readFileCards(request, signal);
+      return readFileCardsWithinTimeout(source, request, signal);
     },
     deriveKey: buildDriveFilesHydrationKey,
     isPayloadEqual: (previous, next) =>

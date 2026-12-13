@@ -36,6 +36,14 @@ Card URLs are short-lived: the widget asks the source for a URL at every click a
 they had expired (`urlsExpireAt`), so thumbnails renew too.
 
 States: loading (skeleton with the headline), failed (retry), not connected (no source registered), empty, the list.
+A read that has not settled after `DRIVE_FILE_CARDS_READ_TIMEOUT_MS` (20 s) fails (`DRIVE_FILE_CARDS_READ_TIMED_OUT`):
+the card shows the failed state with its retry, never the skeleton for ever.
+
+**Source binding.** A source that needs something of the page to read (a host's store dispatch) implements
+`useSourceBinding`, a hook the widget calls while it is mounted (`DriveFileCardsSourceBinding`, rendered before the
+read). The card therefore reads wherever it renders — the chat, a canvas, the read-only view of a conversation (agent
+inspect) — not only where the agent window is mounted. A host view of its own that reads through the source renders
+`<DriveFileCardsSourceBinding source={readDriveFileCardsSource()} />`.
 
 ## Data structure — SELF-HYDRATING (store + references only)
 ```ts

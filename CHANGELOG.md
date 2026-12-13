@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **fix(web): a `DriveFiles` card in the read-only view of a conversation no longer stays loading for ever.** The
+  agent inspect view ("View only, you are watching live") renders rows without the agent window, so a card source
+  that needs the host's store (ddd-clouddrive's, bound only in the agent window) waited without a request and the
+  card kept its skeleton. `DriveFileCardsSource.useSourceBinding` (optional hook) is now called wherever a card
+  renders (`DriveFileCardsSourceBinding`, before the read), and a read that has not settled after
+  `DRIVE_FILE_CARDS_READ_TIMEOUT_MS` (20 s) fails (`DRIVE_FILE_CARDS_READ_TIMED_OUT`): the card shows its error state
+  with a retry. A file the viewer may not open shows "No file to show", as before. Exported from `./widgets`:
+  `DriveFileCardsSourceBinding`, `readFileCardsWithinTimeout`, both constants.
+  **Host notes:** with ddd-clouddrive's source pass `useStoreDispatch` to `createCloudDriveCardsSource` (the next
+  ddd-clouddrive release); an own source that needs the page's store implements `useSourceBinding`.
+
 ## 2.24.0 (2026-12-13)
 
 - **feat(web): a text file's card shows its first lines.** `DriveFileCard.previewExcerpt` (optional, plain text: the

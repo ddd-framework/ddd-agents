@@ -13,6 +13,7 @@ import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget
 import { useWidgetHydration } from "../../renderer/widget-hydration/use-widget-hydration";
 import { WidgetListRow, WidgetSurface, WidgetSurfaceSkeleton } from "../_shared/modern";
 import { driveFileCanvasTargetOf } from "./shared/drive-file-canvas-openers";
+import { DriveFileCardsSourceBinding } from "./shared/use-drive-file-cards-source-binding";
 import {
   DRIVE_FILE_CARDS_SOURCE_MISSING,
   type DriveFileCardsSource,
@@ -551,5 +552,12 @@ export const DriveFilesConversationWidget = (props: PayloadConversationWidgetPro
     [payload, selfHydrationKeyAttribute],
   );
   if (request === null) return <InvalidDriveFilesBlock />;
-  return <HydratedDriveFiles request={request} justDelivered={justDelivered} messageId={messageId} />;
+  // the source's binding first (its effect runs before the read): a source that needs the page's store gets it in
+  // the read-only view of a conversation too, not only where the chat is mounted
+  return (
+    <>
+      <DriveFileCardsSourceBinding source={readDriveFileCardsSource()} />
+      <HydratedDriveFiles request={request} justDelivered={justDelivered} messageId={messageId} />
+    </>
+  );
 };
