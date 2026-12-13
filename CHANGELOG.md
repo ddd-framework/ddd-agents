@@ -18,6 +18,12 @@
   in-memory bindings, the polling wrapper; the read-only transcript client takes `getConversationFileSearch`),
   `DriveFileCard.openAtLocation` (`DriveFileLocation`: a store's canvas opener may open a file at a page, slide, sheet
   or line). Skill `Agent.Files` provides the widget type. Widgets skill › references/file-search-results.md.
+- **feat(web): the `FileSearchResults` widget and its canvas** (`registerFileSearchResultsWidget` of
+  `./admin/chat-widgets`; web README › "File search results"): forms by the number of hits (empty with places and
+  next steps, one, 2–5, best three + canvas, picture grid of 11 + "+N"), "As of HH:MM", "Search again", hidden hits as
+  a number, choosing hits for the next message (`AttachedFiles`), listbox with one tab stop and a live region.
+  **Host notes:** call `registerFileSearchResultsWidget()` once beside the other chat widgets; needs
+  `@mgamadeus/ddd-admin-ui` ≥ 0.21.0.
 - **docs: the model-facing texts say "file widget", not "file card"** (`showFiles`, `findFiles`, `DriveFiles`, the
   files skill).
   **Host notes:** a host that mounts `AgentConversationReadsTrait` has both routes; a host with its own conversation

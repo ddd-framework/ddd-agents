@@ -15,3 +15,23 @@ export {
   registerScheduleOrderApprovalWidget,
   type RegisterScheduleOrderApprovalWidgetOptions,
 } from "../admin-chat-widgets/registerScheduleOrderApprovalWidget";
+// The hits of a `findFiles` call (`FileSearchResults`) with its canvas; rows and tiles of `@mgamadeus/ddd-admin-ui/search-hit`.
+export {
+  createFileSearchResultsCanvasBody,
+  createFileSearchResultsConversationWidget,
+  type FileSearchResultsWidgetOptions,
+} from "../admin-chat-widgets/FileSearchResultsConversationWidget";
+export {
+  FILE_SEARCH_PICTURE_TILES,
+  FILE_SEARCH_RESULTS_CANVAS_ID,
+  FILE_SEARCH_RESULTS_WIDGET_TYPE,
+  FILE_SEARCH_TOP_ROWS,
+  fileSearchResultsFormOf,
+  type FileSearchResultsForm,
+  type FileSearchResultsPayload,
+  parseFileSearchResultsPayload,
+} from "../admin-chat-widgets/file-search-results";
+export {
+  registerFileSearchResultsWidget,
+  type RegisterFileSearchResultsWidgetOptions,
+} from "../admin-chat-widgets/registerFileSearchResultsWidget";

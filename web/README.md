@@ -1294,6 +1294,32 @@ for a host that registers it under its own registry call: `SCHEDULE_ORDER_APPROV
 reading `ScheduleOrderApprovalWidgetOptions` on every render) and `RegisterScheduleOrderApprovalWidgetOptions` (the
 options of `registerScheduleOrderApprovalWidget`, the same type).
 
+**File search results.** `registerFileSearchResultsWidget(options?)` of `./admin/chat-widgets` registers the widget
+`FileSearchResults` (the hits of a `findFiles` call, the block names its call with `hitsFromToolCallId`) and its canvas
+`fileSearchResults` (`FILE_SEARCH_RESULTS_CANVAS_ID`). Needs `@mgamadeus/ddd-admin-ui` 0.21.0 or later (the rows and
+tiles of `./search-hit`). It reads through the conversation client: `getConversationFileSearch` (the viewer's rights:
+a hit the viewer may not open is a number, never a row) and `searchConversationFilesAgain` ("Search again": no new
+message, the list is replaced). Without `getConversationFileSearch` the widget says the hits cannot be shown here; a
+read that does not answer within 15 s (`readTimeoutMs`) fails with "Try again".
+
+```ts
+import { registerFileSearchResultsWidget } from "@mgamadeus/ddd-agents/admin/chat-widgets";
+
+registerFileSearchResultsWidget(); // optional: { hitLabels, readTimeoutMs }
+```
+
+The form follows the hits (`fileSearchResultsFormOf`): nothing found → where it searched, what it left out and why,
+"Search everywhere" / "Other words"; one file → its row with the reason; 2–5 → rows with reason, place and passage; 6
+or more → the best `FILE_SEARCH_TOP_ROWS` (3) without passage and "All n in the view" (delivered live, the canvas
+opens by itself); mostly pictures → up to `FILE_SEARCH_PICTURE_TILES` (11) tiles (pictures through the host's
+`FilePreviewSource`) and "+N". The header shows "As of HH:MM" (the snapshot). The hits are one listbox with one tab
+stop (arrows, Home, End; Enter opens), the count is announced in a live region. In the canvas Space (or the round
+mark, ⌘/Ctrl-click) chooses hits and "Use n in my next message" puts them into the composer's `AttachedFiles`. A click
+opens the hit in its store's canvas (`registerDriveFileCanvasOpener`) with `DriveFileCard.openAtLocation` (the
+passage's page, slide, sheet or line), else its `openLink` in a new tab. In a read-only transcript there is no "Search
+again" and no choosing. Also exported: `createFileSearchResultsConversationWidget`, `createFileSearchResultsCanvasBody`,
+`parseFileSearchResultsPayload`, `FILE_SEARCH_RESULTS_WIDGET_TYPE`, `FileSearchResultsWidgetOptions`.
+
 **Background jobs of a conversation.** `AgentConversationDetailScreen` has the tab `backgroundJobs`
 (`AGENT_CONVERSATION_DETAIL_TABS`). With the runs read of the server (since 0.46.0, `useRunsQuery`, section "The
 conversation's workspace, rounds and runs") it lists the runs: every call of a background-job tool, detached into its

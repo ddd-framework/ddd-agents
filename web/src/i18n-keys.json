@@ -1564,6 +1564,17 @@
       ]
     },
     {
+      "key": "%count% files attached to your next message",
+      "defaultText": "%count% files attached to your next message",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "%count% files from the drive",
       "defaultText": "%count% files from the drive",
       "placeholders": [
@@ -1585,6 +1596,17 @@
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ],
       "hint": "Line under a card of drive files in the chat (a count of 2 or more): files the card showed earlier were deleted since, or the reader may not open them."
+    },
+    {
+      "key": "%count% hits",
+      "defaultText": "%count% hits",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
     },
     {
       "key": "%count% in the scan",
@@ -1723,6 +1745,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ChangedRecordsList.tsx"
+      ]
+    },
+    {
+      "key": "%count% more hits you may not open",
+      "defaultText": "%count% more hits you may not open",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -3262,6 +3295,7 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx",
         "src/chat/trace/trace-labels.ts",
         "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
       ]
@@ -4692,6 +4726,17 @@
       ]
     },
     {
+      "key": "All %count% in the view",
+      "defaultText": "All %count% in the view",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "All accounts",
       "defaultText": "All accounts",
       "placeholders": [],
@@ -5457,6 +5502,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/_shared/connections/SnapshotAsOf.tsx"
+      ]
+    },
+    {
+      "key": "As of %time%",
+      "defaultText": "As of %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -11098,6 +11154,26 @@
       ]
     },
     {
+      "key": "Files for “%query%”",
+      "defaultText": "Files for “%query%”",
+      "placeholders": [
+        "query"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Files found",
+      "defaultText": "Files found",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Files of the account: %level%",
       "defaultText": "Files of the account: %level%",
       "placeholders": [
@@ -13465,6 +13541,17 @@
       ]
     },
     {
+      "key": "Line %number%",
+      "defaultText": "Line %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Line diff of the two payloads",
       "defaultText": "Line diff of the two payloads",
       "placeholders": [],
@@ -13817,6 +13904,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/FileEditBlock.tsx"
+      ]
+    },
+    {
+      "key": "Loading the search hits…",
+      "defaultText": "Loading the search hits…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -16615,6 +16711,18 @@
       ]
     },
     {
+      "key": "Not searched: %place% (%reason%)",
+      "defaultText": "Not searched: %place% (%reason%)",
+      "placeholders": [
+        "place",
+        "reason"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Not set up on this server",
       "defaultText": "Not set up on this server",
       "placeholders": [],
@@ -16744,6 +16852,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "Nothing found.",
+      "defaultText": "Nothing found.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -17969,6 +18086,15 @@
       ]
     },
     {
+      "key": "Other words",
+      "defaultText": "Other words",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Others are busy",
       "defaultText": "Others are busy",
       "placeholders": [],
@@ -18126,6 +18252,17 @@
       ],
       "usedIn": [
         "src/admin/skills/ToolSchemaDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Page %number%",
+      "defaultText": "Page %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -21850,6 +21987,15 @@
       ]
     },
     {
+      "key": "Search again",
+      "defaultText": "Search again",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Search and read. Nothing changes.",
       "defaultText": "Search and read. Nothing changes.",
       "placeholders": [],
@@ -21906,12 +22052,41 @@
       ]
     },
     {
+      "key": "Search everywhere",
+      "defaultText": "Search everywhere",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Search everywhere for “%query%”",
+      "defaultText": "Search everywhere for “%query%”",
+      "placeholders": [
+        "query"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Search folders and shared drives by name",
       "defaultText": "Search folders and shared drives by name",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
+      ]
+    },
+    {
+      "key": "Search for ",
+      "defaultText": "Search for ",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -21995,6 +22170,26 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "Searched: %places%",
+      "defaultText": "Searched: %places%",
+      "placeholders": [
+        "places"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Searching again…",
+      "defaultText": "Searching again…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -22699,6 +22894,17 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "Sheet %number%",
+      "defaultText": "Sheet %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -23544,6 +23750,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "Slide %number%",
+      "defaultText": "Slide %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -26987,6 +27204,24 @@
       ]
     },
     {
+      "key": "The search could not run again.",
+      "defaultText": "The search could not run again.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The search hits could not be loaded.",
+      "defaultText": "The search hits could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "The sent payload could not be loaded.",
       "defaultText": "The sent payload could not be loaded.",
       "placeholders": [],
@@ -27773,6 +28008,24 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "These search hits cannot be shown here.",
+      "defaultText": "These search hits cannot be shown here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "These search hits cannot be shown.",
+      "defaultText": "These search hits cannot be shown.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
@@ -29294,6 +29547,7 @@
         "agent-schedule-order"
       ],
       "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx",
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentPreviewWidget.tsx",
@@ -29727,6 +29981,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationErrorWidget/ConversationErrorWidget.tsx"
+      ]
+    },
+    {
+      "key": "Use %count% in my next message",
+      "defaultText": "Use %count% in my next message",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
       ]
     },
     {
