@@ -91,6 +91,20 @@ class AgentOptimisationGoalsServiceTest extends UnitTestCase
         self::assertSame(['QUALITY'], $agentOptimisationGoalsService->findGoalsOfConversation($conversation)->goals, 'an empty list goes back to the default');
     }
 
+    public function testAWholeWriteKeepsGoalsStoredLater(): void
+    {
+        $runSettings = RunSettings::newInstance();
+        $runSettings->optimisationGoals = ['QUALITY'];
+        $runSettings->optimisationGoalsSetAt = '2026-12-13 10:00:00';
+
+        self::assertTrue($runSettings->takeNewerOptimisationGoalsFrom(['optimisationGoals' => ['COST'], 'optimisationGoalsSetByAccountId' => '7', 'optimisationGoalsSetAt' => '2026-12-13 10:00:00.250000']));
+        self::assertSame(['COST'], $runSettings->optimisationGoals);
+        self::assertSame(7, $runSettings->optimisationGoalsSetByAccountId);
+        self::assertFalse($runSettings->takeNewerOptimisationGoalsFrom(['optimisationGoals' => ['SPEED'], 'optimisationGoalsSetAt' => '2026-12-13 09:59:59']), 'older stored goals do not win');
+        self::assertFalse($runSettings->takeNewerOptimisationGoalsFrom(null));
+        self::assertSame(['COST'], $runSettings->optimisationGoals);
+    }
+
     public function testTheGoalsDecideTheFastTierAndTheCacheLifetime(): void
     {
         $agentOptimisationGoalsService = new AgentOptimisationGoalsServiceDouble();

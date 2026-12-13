@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulatio
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationStat;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationStats;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\Scopes\AgentApplicationSqlFilter;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -29,6 +30,7 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\DBAL\ParameterType;
+use Throwable;
 
 /**
  * @method AIConversation find(DoctrineQueryBuilder|string|int $idOrQueryBuilder, bool $useEntityRegistryCache = true, ?DoctrineModel &$loadedOrmInstance = null, bool $deferredCaching = false)
@@ -147,6 +149,9 @@ class DBAIConversation extends DBEntity
     {
         if ($entity instanceof AIConversation) {
             $this->deriveIndexedMarksFromDocuments($entity);
+            if ($restrictToPropertyNames === null || in_array('runSettings', $restrictToPropertyNames, true)) {
+                $this->keepNewerStoredOptimisationGoals($entity);
+            }
             if ($restrictToPropertyNames !== null) {
                 $restrictToPropertyNames = static::addIndexedMarkPropertyNames($restrictToPropertyNames);
             }
@@ -185,6 +190,31 @@ class DBAIConversation extends DBEntity
             $propertyNames[] = 'environment';
         }
         return $propertyNames;
+    }
+
+    /**
+     * A write of the whole run settings keeps optimisation goals stored after this copy was loaded
+     * ({@see RunSettings::takeNewerOptimisationGoalsFrom()}): the goals are written alone, atomically
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentOptimisationGoalsService::persistOptimisationGoalsOfConversation()}),
+     * while a running turn holds an older copy. One read of the column; a failed read changes nothing.
+     */
+    protected function keepNewerStoredOptimisationGoals(AIConversation $aIConversation): void
+    {
+        if (!isset($aIConversation->id, $aIConversation->runSettings)) {
+            return;
+        }
+        try {
+            $storedRunSettingsJson = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+                'SELECT `runSettings` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` = :aiConversationId',
+                ['aiConversationId' => (int)$aIConversation->id]
+            );
+        } catch (Throwable) {
+            return;
+        }
+        if (!is_string($storedRunSettingsJson) || $storedRunSettingsJson === '') {
+            return;
+        }
+        $aIConversation->runSettings->takeNewerOptimisationGoalsFrom(json_decode($storedRunSettingsJson, true));
     }
 
     /**

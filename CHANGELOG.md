@@ -15,6 +15,16 @@
   `AgentImageGenerationService::PICTURE_EXTENSION_IN_NAMED_FOLDER` (png) when the call names no format, and a set whose
   folder already holds one of its names is refused before anything is painted, naming those files
   (`AgentImageGenerationMCPPackage::findTakenPictureNamesOfSet()`); no picture gets ` (2)` silently any more.
+- **fix: a goals change during a running turn is no longer written back.** The goals are written alone (the
+  three goal keys of the stored run settings, one atomic JSON update on MariaDB and PostgreSQL), and every write of the
+  whole run settings (a turn start) keeps goals stored after its copy was loaded
+  (`RunSettings::takeNewerOptimisationGoalsFrom()`, `DBAIConversation::keepNewerStoredOptimisationGoals()`; the newer
+  `optimisationGoalsSetAt` wins, now with microseconds).
+- **fix(web): `useConversationOptimisationGoals` drops a change's answer that arrives after another conversation is
+  shown** (it stored the old conversation's goals as the shown one's).
+- **fix(web): `useConversationHistory` no longer flashes an empty history on a filter switch A → B → A before B
+  answered**: the rows of the filter that answered last stay (shown only while it is the current filter), B's late
+  answer is dropped.
 
 ## 2.12.0
 

@@ -16,8 +16,12 @@ delivers. Without goals nothing changes: no fact for the model, no default chose
 - Else the host's default `AI.optimisationGoals.default` (`config/app/AI/optimisationGoals.php`, read per key by
   `AgentOptimisationGoalSettings`; empty by default).
 - A delegated child inherits its parent's goals (`inheritDelegationScopeFrom()`).
-- `AgentOptimisationGoalsService::findGoalsOfConversation()` resolves the two; `applyGoalsToConversation()` writes them
-  (the run settings column only).
+- `AgentOptimisationGoalsService::findGoalsOfConversation()` resolves the two; `applyGoalsToConversation()` writes them:
+  only the three goal keys of the stored run settings, in one atomic JSON update on both databases (Core's
+  `jsonUpdate()`). A running turn holds an older copy of the run settings and writes the column whole at its start;
+  that write keeps goals stored later (`RunSettings::takeNewerOptimisationGoalsFrom()`, called by
+  `DBAIConversation::keepNewerStoredOptimisationGoals()` before every write of the column: one read, the newer
+  `optimisationGoalsSetAt` wins, microseconds since 2.12.1). A goals change during a running turn survives it.
 
 ## Who sets them
 

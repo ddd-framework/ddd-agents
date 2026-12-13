@@ -9,11 +9,16 @@ use DDD\Domain\AI\Entities\Conversations\Agent\OptimisationGoals\AgentOptimisati
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
+use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonValueKind;
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\AI\Services\Conversations\Entitlements\AIConversationEntitlementsService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Presentation\Mcp\Client\Agents\AgentImageGenerationMCPPackage;
+use Doctrine\DBAL\ParameterType;
 use Throwable;
 
 /**
@@ -74,17 +79,37 @@ class AgentOptimisationGoalsService extends Service
         $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : RunSettings::newInstance();
         $runSettings->optimisationGoals = $agentOptimisationGoals->goals;
         $runSettings->optimisationGoalsSetByAccountId = $setByAccountId;
-        $runSettings->optimisationGoalsSetAt = (new DateTime())->format('Y-m-d H:i:s');
+        $runSettings->optimisationGoalsSetAt = (new DateTime())->format('Y-m-d H:i:s.u');
         $conversation->runSettings = $runSettings;
         if (isset($conversation->id)) {
             $this->persistOptimisationGoalsOfConversation($conversation);
         }
     }
 
-    /** Writes the run settings column of a stored conversation (the goals with who and when). */
+    /**
+     * Writes the goals with who and when into the stored run settings, ONLY these three keys, in one atomic JSON
+     * update (both databases): a running turn's other run settings stay, and a turn that writes its older copy of the
+     * column whole keeps these goals ({@see RunSettings::takeNewerOptimisationGoalsFrom()}).
+     */
     protected function persistOptimisationGoalsOfConversation(AIConversation $conversation): void
     {
-        $conversation->updatePartialIgnoringRights('runSettings');
+        $runSettingsColumnSql = '`runSettings`';
+        $runSettingsUpdateSql = EntityManagerFactory::getDialect()->jsonUpdate($runSettingsColumnSql)
+            ->set(JsonPath::fromKeys('optimisationGoals'), ':optimisationGoals', JsonValueKind::JSON)
+            ->set(JsonPath::fromKeys('optimisationGoalsSetByAccountId'), ':optimisationGoalsSetByAccountId', JsonValueKind::NUMBER)
+            ->set(JsonPath::fromKeys('optimisationGoalsSetAt'), ':optimisationGoalsSetAt', JsonValueKind::TEXT)
+            ->toSql();
+        EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationModel::getTableName() . '` SET ' . $runSettingsColumnSql . ' = ' . $runSettingsUpdateSql . ' WHERE `id` = :aiConversationId',
+            [
+                'optimisationGoals' => json_encode(array_values($conversation->runSettings->optimisationGoals)),
+                'optimisationGoalsSetByAccountId' => $conversation->runSettings->optimisationGoalsSetByAccountId,
+                'optimisationGoalsSetAt' => $conversation->runSettings->optimisationGoalsSetAt,
+                'aiConversationId' => (int)$conversation->id,
+            ],
+            // the account id as a number, never a quoted string inside the document
+            ['optimisationGoalsSetByAccountId' => $conversation->runSettings->optimisationGoalsSetByAccountId === null ? ParameterType::NULL : ParameterType::INTEGER]
+        );
     }
 
     /** The fact line and the rule the model reads each call, with the picture prices when known; null without goals. */
