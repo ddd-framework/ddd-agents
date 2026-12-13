@@ -135,6 +135,22 @@ class AIConversationMessagesWaitingSignalsAndToolCallLookupsDatabaseTest extends
         self::assertFalse($messagesService->hasSignalWaitingForRunningTurn($this->buildConversation()));
     }
 
+    public function testASignalAReplayRowAboveAlreadyCarriesIsFoundSoItIsNotReplayedTwice(): void
+    {
+        $messagesService = $this->getMessagesService();
+        $setEndText = "#37 «jealous» done (18 s): drive/29\nSet of `generateImageSet` ended: 18 of 18 made.";
+        $this->insertSignalRow(601, 3, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_PENDING, $setEndText);
+        $this->insertSignalRow(602, 4, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_PENDING, 'a run end no replay carries');
+        $this->insertSignalRow(603, 5, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY, AIConversationMessage::STATUS_COMPLETED, 'a run end no replay carries');
+        $this->insertSignalRow(604, 6, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_REPLAY, AIConversationMessage::STATUS_COMPLETED, "an earlier end\n\n" . $setEndText);
+        $conversation = $this->buildConversation();
+
+        $readSignals = $messagesService->findAndMarkReadSignalsWaitingForRunningTurn($conversation);
+
+        self::assertSame([601], $messagesService->findSignalIdsAlreadyCarriedByAReplayRow($conversation, $readSignals), 'a replay of another source carries nothing');
+        self::assertSame([], $messagesService->findSignalIdsAlreadyCarriedByAReplayRow($conversation, []));
+    }
+
     public function testAWaitingSignalIsMarkedReadOnlyWhileItsTextIsTheOneThatWasLoaded(): void
     {
         $messagesService = $this->getMessagesService();

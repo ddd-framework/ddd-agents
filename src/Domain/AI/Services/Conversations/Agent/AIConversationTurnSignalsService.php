@@ -277,8 +277,21 @@ class AIConversationTurnSignalsService extends Service
             try {
                 $readSignals = $aIConversationMessagesService->findAndMarkReadSignalsWaitingForRunningTurn($conversation);
                 $signalIdsNeverInTheView = [];
+                // a signal a replay row above it already carries reached the model once: delivered exactly once
+                $signalIdsCarriedByAReplayRow = array_fill_keys($aIConversationMessagesService->findSignalIdsAlreadyCarriedByAReplayRow($conversation, $readSignals), true);
                 foreach ($readSignals as $readSignal) {
                     $loadedSignal = $conversation->messages->getMessageById((int)$readSignal->id);
+                    if (isset($signalIdsCarriedByAReplayRow[(int)$readSignal->id])) {
+                        if ($loadedSignal === null) {
+                            // never in this view: its text reached the model through the replay row only
+                            $signalIdsNeverInTheView[] = (int)$readSignal->id;
+                        } else {
+                            // in this view it stays where the earlier calls sent it — read, not replayed again
+                            $aIConversationMessagesService->undoOnRollback(AIConversationMessageStatusAndTextUndo::ofMessage($loadedSignal));
+                            $loadedSignal->status = AIConversationMessage::STATUS_COMPLETED;
+                        }
+                        continue;
+                    }
                     if ($loadedSignal === null) {
                         // it landed while a model call ran: no call of this view sent it, only its replay row will —
                         // a later load must not put it back at its own index (that rewrites the sent history)

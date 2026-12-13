@@ -27,7 +27,10 @@ No schema step: the new status value `REPLAYED` fits the existing `status` colum
   every one right after a FAILED `shell` call or a long one while run ends arrived). The hand-over now marks the
   originals it replayed `AIConversationMessage::STATUS_REPLAYED`
   (`AIConversationMessagesService::markSignalsHandedOverByAReplayRow()`), and the wire skips them
-  (`AIConversationMessage::isSignalHandedOverByAReplayRow()`). Host steps: none.
+  (`AIConversationMessage::isSignalHandedOverByAReplayRow()`). A signal is replayed exactly once: one that a replay
+  row above it already carries is marked read without a second replay row
+  (`AIConversationMessagesService::findSignalIdsAlreadyCarriedByAReplayRow()`; measured: one set end replayed after
+  each of three failed steps). Host steps: none.
 - fix(cache): **a picture result of the frozen Messages-API history keeps its picture.** The frozen rendering keeps a
   result whole although the token budget stubs it, but the picture resolution left its picture out (or brought it back
   a call later), which changed the sent history at that result

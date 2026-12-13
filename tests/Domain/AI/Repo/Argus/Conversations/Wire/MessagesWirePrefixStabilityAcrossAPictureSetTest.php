@@ -90,6 +90,26 @@ class MessagesWirePrefixStabilityAcrossAPictureSetTest extends UnitTestCase
         }
     }
 
+    public function testAfterAFailedToolStepAndAResumeTheNextCallOnlyAppends(): void
+    {
+        // the call after the failed `shell` (row 19) and the call a resumed process makes after it: the history of the
+        // first is the start of the second, the set end at row 12 is sent once and stays in place
+        $callBeforeTheResume = $this->composeCallOverRows($this->buildRowsSeenByTheLoop(19));
+        $callAfterTheResume = $this->composeCallOverRows($this->buildStoredRows(20, AIConversationMessage::STATUS_REPLAYED));
+
+        $historyBeforeTheResume = self::withoutCacheMarkers($callBeforeTheResume['messages']);
+        array_pop($historyBeforeTheResume);
+        $lastSentMessage = array_pop($historyBeforeTheResume);
+        $historyAfterTheResume = self::withoutCacheMarkers($callAfterTheResume['messages']);
+        self::assertSame(json_encode($historyBeforeTheResume), json_encode(array_slice($historyAfterTheResume, 0, count($historyBeforeTheResume))));
+        self::assertStringStartsWith(
+            rtrim((string)json_encode(array_slice($lastSentMessage['content'], 0, -1)), ']'),
+            (string)json_encode($historyAfterTheResume[count($historyBeforeTheResume)]['content']),
+            'the message the failed result sits in grows only at its end'
+        );
+        self::assertSame(1, substr_count((string)json_encode($callAfterTheResume['messages']), 'Set of 3 ended'), 'the set end once');
+    }
+
     public function testAStepWhoseCallsAnEndLandedBetweenStaysOneStepWithItsStoredAnswer(): void
     {
         $body = $this->composeCallOverRows($this->buildStoredRows(26, AIConversationMessage::STATUS_REPLAYED));

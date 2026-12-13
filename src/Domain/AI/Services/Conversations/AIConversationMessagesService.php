@@ -39,6 +39,7 @@ use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulatio
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseSamples;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStats;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationWaitingSignal;
 use DDD\Domain\AI\Entities\Conversations\Messages\Maintenance\AIConversationLoadedCapabilitiesRewriteOutcome;
 use DDD\Domain\AI\Entities\Conversations\Messages\Maintenance\AIConversationLoadedCapabilitiesRewriteReport;
@@ -4085,6 +4086,58 @@ class AIConversationMessagesService extends EntitiesService
         } finally {
             $this->unlockMessageIndex($messageIndexLock);
         }
+    }
+
+    /**
+     * Of `$readSignals` (signals the hand-over just read), the ids of those a replay row ABOVE them already carries: a
+     * replay row of the signal's replay source ({@see AIConversationSignalSource::replaySourceFor()}) at a higher index
+     * whose text holds the signal's text. Such a signal reached the model once already — a second replay row would add
+     * the same text again to the history (measured: one set end replayed after each of three failed steps). The rows
+     * are read from the store, so a replay row this process does not hold counts too.
+     *
+     * @param AIConversationMessage[] $readSignals
+     * @return int[]
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findSignalIdsAlreadyCarriedByAReplayRow(AIConversation $conversation, array $readSignals): array
+    {
+        if (!isset($conversation->id) || $readSignals === []) {
+            return [];
+        }
+        $lowestSignalIndex = PHP_INT_MAX;
+        foreach ($readSignals as $readSignal) {
+            $lowestSignalIndex = min($lowestSignalIndex, (int)($readSignal->indexInConversation ?? 0));
+        }
+        $replayRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
+            'SELECT `indexInConversation`, `signalSource`, `message` FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :conversationId AND `messageType` = :signalType AND `signalSource` IN (:replaySources)'
+            . ' AND `indexInConversation` > :lowestIndex AND `truncatedAt` IS NULL',
+            [
+                'conversationId' => (int)$conversation->id,
+                'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
+                'replaySources' => AIConversationMessage::MID_TURN_REPLAY_SIGNAL_SOURCES,
+                'lowestIndex' => $lowestSignalIndex,
+            ],
+            ['replaySources' => ArrayParameterType::STRING]
+        );
+        $carriedSignalIds = [];
+        foreach ($readSignals as $readSignal) {
+            $signalText = trim((string)($readSignal->message ?? ''));
+            if ($signalText === '' || !isset($readSignal->id)) {
+                continue;
+            }
+            $replaySource = AIConversationSignalSource::replaySourceFor($readSignal->signalSource ?? null);
+            foreach ($replayRows as $replayRow) {
+                if ((string)$replayRow['signalSource'] === $replaySource
+                    && (int)$replayRow['indexInConversation'] > (int)($readSignal->indexInConversation ?? PHP_INT_MAX)
+                    && str_contains((string)($replayRow['message'] ?? ''), $signalText)
+                ) {
+                    $carriedSignalIds[] = (int)$readSignal->id;
+                    break;
+                }
+            }
+        }
+        return $carriedSignalIds;
     }
 
     /**
