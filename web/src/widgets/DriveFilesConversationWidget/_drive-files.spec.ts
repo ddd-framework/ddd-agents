@@ -4,6 +4,8 @@ import {
   DRIVE_FILES_MAX_FILES,
   driveFileCardToOpen,
   driveFileFamilyOf,
+  driveFileThumbnailUrlOf,
+  isDriveFileBrowserPicture,
   driveFileTypeLabelOf,
   formatDriveFileSize,
   isDriveFileCardExpired,
@@ -178,5 +180,16 @@ describe("driveFileCardToOpen", () => {
     expect(driveFileCardToOpen(pptx, [pptx])).toBeNull();
     expect(driveFileCardToOpen(pptx, [pptx, file("archiv/kampagnen-2026.pdf", "application/pdf")])).toBeNull();
     expect(driveFileCardToOpen({ ...pptx, isFolder: true }, [pdf])).toBeNull();
+  });
+});
+
+describe("the store's pictures of a picture", () => {
+  it("takes the thumbnail, else the tile picture; the browser check follows the original's type", () => {
+    expect(driveFileThumbnailUrlOf({ thumbnailUrl: "https://s/t", tileUrl: "https://s/tile" })).toBe("https://s/t");
+    expect(driveFileThumbnailUrlOf({ thumbnailUrl: null, tileUrl: "https://s/tile" })).toBe("https://s/tile");
+    expect(driveFileThumbnailUrlOf({})).toBeNull();
+    expect(isDriveFileBrowserPicture({ contentType: "image/jpeg" })).toBe(true);
+    expect(isDriveFileBrowserPicture({ contentType: "image/heic" })).toBe(false);
+    expect(isDriveFileBrowserPicture({ contentType: "image/svg+xml" })).toBe(false);
   });
 });

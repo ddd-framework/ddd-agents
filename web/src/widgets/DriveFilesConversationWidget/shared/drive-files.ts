@@ -48,6 +48,10 @@ export interface DriveFileCard {
   state?: string | null;
   /** A short-lived thumbnail URL (images only). */
   thumbnailUrl?: string | null;
+  /** The store's 960 px picture of a picture (also of one a browser cannot show itself, HEIC or SVG). */
+  tileUrl?: string | null;
+  /** The store's 2048 px picture of a picture (also of one a browser cannot show itself, HEIC or SVG). */
+  previewUrl?: string | null;
   /** When the card's URLs expire; a card without one counts as expired. */
   urlsExpireAt?: string | null;
   /** The store's link to the file's place in the host's drive screen (relative path or same-origin URL). */
@@ -289,3 +293,14 @@ export const formatDriveFileSize = (sizeBytes: number, locale?: string | null): 
   }).format(value);
   return `${formatted} ${units[unitIndex]}`;
 };
+
+/** Picture types every browser shows itself; another picture (HEIC, TIFF) is shown through the store's pictures. */
+const BROWSER_PICTURE_CONTENT_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+/** Whether a browser shows the card's original picture itself: decided by its type, never by the store's pictures. */
+export const isDriveFileBrowserPicture = (file: Pick<DriveFileCard, "contentType">): boolean =>
+  BROWSER_PICTURE_CONTENT_TYPES.includes((file.contentType ?? "").toLowerCase().split(";")[0]!.trim());
+
+/** The small picture of a card: its thumbnail, else the store's tile picture (a HEIC or SVG picture has no thumbnail). */
+export const driveFileThumbnailUrlOf = (file: Pick<DriveFileCard, "thumbnailUrl" | "tileUrl">): string | null =>
+  file.thumbnailUrl || file.tileUrl || null;

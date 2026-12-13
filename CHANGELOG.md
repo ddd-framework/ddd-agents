@@ -294,6 +294,10 @@
   `updateConversation(id, patch)`, `removeConversations(ids)` (total and next page follow) and `hasAnswered`; after a
   change of `agentSpaceKey` or `agentSpaceKind` the rows of the earlier filter are never shown as the new filter's
   (`conversations` is empty until its first page answers). Backward compatible.
+- feat(web): **`DriveFiles` cards draw the store's pictures of a picture.** `DriveFileCard` takes optional `tileUrl`
+  and `previewUrl` (a drive that makes previews sends them, also for HEIC and SVG): the row's thumbnail falls back to
+  `tileUrl`, and a picture the browser cannot show itself (by its original type) opens in the viewer as `previewUrl`.
+  A card without them works as before.
 
 ## 2.11.0
 

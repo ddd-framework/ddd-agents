@@ -13,7 +13,7 @@ Files the agent made or found, as cards the owner opens and downloads. The block
 `DriveFileCardsSource` the host registers (`registerDriveFileCardsSource()`), under the viewer's rights. A reference the
 viewer may not read is left out by the store; none readable shows "No file to show" (render report `empty`).
 
-Per row: a thumbnail (images; a failed thumbnail shows the type tile and is tried again after 2, 5 and 10 s — a busy drive answers 503 for a while —, `DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS`; then the tile stays) or a tile with the file type, a folder tile for folders,
+Per row: a thumbnail (images; the card's `thumbnailUrl`, else its `tileUrl`, so a HEIC or SVG picture with the store's pictures shows one; a failed thumbnail shows the type tile and is tried again after 2, 5 and 10 s — a busy drive answers 503 for a while —, `DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS`; then the tile stays) or a tile with the file type, a folder tile for folders,
 the name, type · size · date (a folder: its number of entries), the store's state as a chip (still being checked,
 blocked …) and the actions:
 - **Open** in a new tab — files a browser shows itself (PDF, images, video, text). An office file (pptx, docx, xlsx …)

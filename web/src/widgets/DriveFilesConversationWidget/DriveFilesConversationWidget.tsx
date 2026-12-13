@@ -31,6 +31,8 @@ import {
   parseDriveDateTimeMs,
   parseDriveFilesPayload,
   safeDriveFileOpenLink,
+  driveFileThumbnailUrlOf,
+  isDriveFileBrowserPicture,
 } from "./shared/drive-files";
 import styles from "./DriveFilesConversationWidget.module.scss";
 
@@ -78,7 +80,7 @@ export const DRIVE_FILE_THUMBNAIL_RETRY_DELAYS_MS: readonly number[] = [2000, 50
 
 /** The thumbnail of a file (short-lived URL), or a tile with its type; a failed thumbnail shows the tile and is tried again. */
 const DriveFileTile = ({ card }: { card: DriveFileCard }) => {
-  const thumbnailUrl = card.thumbnailUrl ?? null;
+  const thumbnailUrl = driveFileThumbnailUrlOf(card);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [isWaiting, setIsWaiting] = useState(false);
   useEffect(() => {
@@ -373,7 +375,9 @@ const HydratedDriveFiles = ({ request, justDelivered, messageId }: HydratedDrive
           if (source === null) return Promise.reject(new Error(DRIVE_FILE_CARDS_SOURCE_MISSING));
           return source.readFileContent(card, "inline").then((content) => content.url);
         },
-        ...(card.thumbnailUrl ? { thumbnailUrl: card.thumbnailUrl } : {}),
+        // a picture the browser cannot show itself (HEIC) is shown as the store's large picture
+        ...(!isDriveFileBrowserPicture(card) && card.previewUrl ? { url: card.previewUrl } : {}),
+        ...(driveFileThumbnailUrlOf(card) ? { thumbnailUrl: driveFileThumbnailUrlOf(card)! } : {}),
       })),
     [pictureCards, source],
   );
