@@ -215,6 +215,7 @@ export interface WireConversationStartResponse extends WireConversationResponse 
   reopenedExistingConversation?: boolean | null;
   /** the goals the conversation runs under (the start's, else the host's default); absent before 2.14.0 */
   optimisationGoals?: string[] | null;
+  /** the three goals-state fields below: absent before 2.15.0 */
   conversationOptimisationGoals?: string[] | null;
   defaultOptimisationGoals?: string[] | null;
   mayChangeOptimisationGoals?: boolean | null;

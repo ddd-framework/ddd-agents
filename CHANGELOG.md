@@ -7,8 +7,9 @@
   (`AIConversationStartWithMessagePostResponseDto`, filled by `AgentConversationStartTrait::addOptimisationGoalsStateToStartedResponse()`),
   what the goals route answers, so a client shows the new conversation's goals without a second read.
 - **feat(web): `StartedConversation.optimisationGoals`.** The answer of `startConversation` carries the goals that apply,
-  mapped with `mapWireConversationOptimisationGoals` (absent from an older server or a binding that does not answer
-  them).
+  mapped with `mapWireConversationOptimisationGoals` (absent from a server before 2.14.0 or a binding that does not
+  answer them; from a 2.14.0 server only `goals` is filled, the conversation's and the default goals stay empty and
+  `mayChange` false).
 - **feat(web): `useStartOptimisationGoals` holds the goals before a conversation exists.** It keeps the choice for one
   start (`chosenGoals`, `chooseGoals`, `resetGoals`), feeds `AgentChat`'s `startOptimisationGoalsSource`; the start that reads it takes
   the choice, and it goes back to the host's default when the shown conversation changes (a new conversation): a host
