@@ -123,7 +123,11 @@ admitted item (the claim is the item's lease; `AgentToolRunSetItem`), starts eac
 the gates before the send; `AgentImageCallAhead`), lets them progress together (`waitForImageCallsStartedAhead()`)
 and, as each settles, drives that item's normal turn under its claim
 (`AIConversationAgentService::resumeConversationUnderHeldClaim()`): the turn's `generateImages` takes the settled
-call (matched by `AgentImageCallAhead::buildRequestFingerprint()`) instead of calling the provider, so the file sink,
+call instead of calling the provider — the item's ONE provider call and ONE booking: the start builds the request
+as the tool does (the goals' quality, the png type of a named folder,
+`AgentImageGenerationService::applyPictureTypeOfNamedFolder()`), and a request the turn builds otherwise (a
+different `AgentImageCallAhead::buildRequestFingerprint()`) still takes the started call, logged as a warning, never a
+second provider call (that paid every picture twice and ran the second calls one after the other), so the file sink,
 the record's end, the one line, the cost, the gallery and the one wake stay as they were; every file goes through
 the sink's `AgentFileSinksService::storeFile()` (never a direct drive write), one after the other, so a sink's own
 limit of concurrent writes holds. A provider failure gets its one more try inside the run without holding the others

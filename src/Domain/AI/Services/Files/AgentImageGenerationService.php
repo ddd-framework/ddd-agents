@@ -165,10 +165,7 @@ class AgentImageGenerationService extends Service
         AgentToolCallProvenance $callProvenance
     ): AgentGeneratedImageFiles {
         $folder = static::normalizeFolderOfPictures($folder);
-        if ($folder !== null && ($aiImageGenerationRequest->outputFormat === null || trim($aiImageGenerationRequest->outputFormat) === '')) {
-            // a named folder's pictures carry the type their announced paths name (a picture set lists them at its start)
-            $aiImageGenerationRequest->outputFormat = static::PICTURE_EXTENSION_IN_NAMED_FOLDER;
-        }
+        static::applyPictureTypeOfNamedFolder($aiImageGenerationRequest, $folder);
         $agentFileSinkContext = $this->buildSinkContext($callProvenance);
         $settings = $this->getSettings();
         foreach ($inputArguments as $inputArgument) {
@@ -222,10 +219,24 @@ class AgentImageGenerationService extends Service
     }
 
     /**
-     * The provider's result of a request: the call a set run started ahead for this tool run when it is the same call
-     * ({@see AgentImageCallAhead::buildRequestFingerprint()}; its refusal or failure is thrown as this call's), else one
-     * call of ddd-ai's {@see AIImageGenerationService::runImageCall()}. A call started ahead for another request (an
-     * application changed how the request is built) is completed for its cost and its pictures dropped.
+     * A named folder's pictures carry the type their announced paths name (a picture set lists them at its start): a
+     * request without an output format asks for {@see PICTURE_EXTENSION_IN_NAMED_FOLDER}. Applied alike to the tool
+     * run's request and to the call a set run starts ahead of it, so both ask for the same picture.
+     */
+    public static function applyPictureTypeOfNamedFolder(AIImageGenerationRequest $aiImageGenerationRequest, ?string $normalizedFolder): void
+    {
+        if ($normalizedFolder !== null && ($aiImageGenerationRequest->outputFormat === null || trim($aiImageGenerationRequest->outputFormat) === '')) {
+            $aiImageGenerationRequest->outputFormat = static::PICTURE_EXTENSION_IN_NAMED_FOLDER;
+        }
+    }
+
+    /**
+     * The provider's result of a request: the call a set run started ahead for this tool run when there is one (its
+     * refusal or failure is thrown as this call's), else one call of ddd-ai's
+     * {@see AIImageGenerationService::runImageCall()}. The call started ahead was built from this tool run's own
+     * arguments and is the tool run's ONE provider call: it is taken even when its request differs from the one built
+     * here ({@see AgentImageCallAhead::buildRequestFingerprint()}; logged as a warning naming both fingerprints), never
+     * dropped for a second call, which would book the picture twice.
      *
      * @throws AIImageGenerationProviderException
      * @throws BadRequestException
@@ -234,11 +245,15 @@ class AgentImageGenerationService extends Service
     {
         $agentImageCallAhead = $callProvenance->conversationId !== null ? $this->takeImageCallStartedAhead((int)$callProvenance->conversationId) : null;
         if ($agentImageCallAhead !== null) {
-            if ($agentImageCallAhead->requestFingerprint === AgentImageCallAhead::buildRequestFingerprint($aiImageGenerationRequest)) {
-                return $this->completeImageCallStartedAhead($agentImageCallAhead);
+            $requestFingerprintOfToolRun = AgentImageCallAhead::buildRequestFingerprint($aiImageGenerationRequest);
+            if ($agentImageCallAhead->requestFingerprint !== $requestFingerprintOfToolRun) {
+                DDDService::instance()->getLogger()->warning('[AgentImageGeneration] the call started ahead asked for another picture than the tool run builds: it is taken, the picture is paid once', [
+                    'conversationId' => $callProvenance->conversationId,
+                    'fingerprintStartedAhead' => $agentImageCallAhead->requestFingerprint,
+                    'fingerprintOfToolRun' => $requestFingerprintOfToolRun,
+                ]);
             }
-            DDDService::instance()->getLogger()->warning('[AgentImageGeneration] the call started ahead asked for another picture than the tool run: it is dropped', ['conversationId' => $callProvenance->conversationId]);
-            $this->completeImageCallStartedAheadForItsCost($agentImageCallAhead);
+            return $this->completeImageCallStartedAhead($agentImageCallAhead);
         }
         return $this->getAIImageGenerationService()->runImageCall(
             $aiImageGenerationRequest,
@@ -278,6 +293,8 @@ class AgentImageGenerationService extends Service
         $agentImageCallAhead = new AgentImageCallAhead((int)$toolRunConversation->id);
         try {
             $aiImageGenerationRequest = $this->buildRequestOfGenerateImagesArguments($toolArguments);
+            // the picture type the tool run's `generateImages` asks for in a named folder (a set's pictures land there)
+            static::applyPictureTypeOfNamedFolder($aiImageGenerationRequest, static::normalizeFolderOfPictures(static::findTextArgument($toolArguments, 'folder')));
             // the quality the tool run's `generateImages` will ask for: without a named one the goals pick it (as the
             // tool does), else the started call would differ from the tool run's and be paid twice
             $aiImageGenerationRequest->quality ??= $this->findPictureQualityOfGoals($toolRunConversation);

@@ -20,6 +20,22 @@
   makes the leading and the text one button beside the trailing actions; the button is the shared
   `PrimaryActionButton`. Package default, no host switch; nothing to adopt. Visible change: the pointer cursor, the
   hover tint and the focus ring on that part.
+- **fix: a picture of a set is called and booked once on the worker path.** The set run starts each item's provider
+  call ahead of the item's turn; the turn took that call only when the request fingerprints matched. A set with a
+  named `folder` asks for png in the turn (`runImageCallIntoFolder()`), but the call started ahead asked for no type:
+  the fingerprints differed, the started call was completed for its cost and dropped, and every item's turn called
+  the provider again — two calls and two `AI.ImageGeneration` bookings per picture (`bookingCount: 2` on the item's
+  tool row, the turn cost brake reached early), the second calls one after the other instead of side by side. The
+  start now applies the folder's picture type as the tool does
+  (`AgentImageGenerationService::applyPictureTypeOfNamedFolder()`), and a turn whose request still differs takes the
+  started call anyway (a warning with both fingerprints), never a second provider call.
+
+### Host / operator
+
+- No setting, no schema change; no public or protected signature removed (`applyPictureTypeOfNamedFolder()` added).
+- The ledger of earlier versions holds double bookings for set pictures on the worker path (sets with a `folder`,
+  since 2.13.0): two `AI.ImageGeneration` rows per item conversation, about one generation's length apart; the turn
+  costs and picture totals of those turns read both.
 
 ## 2.22.0
 

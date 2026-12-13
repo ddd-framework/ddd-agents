@@ -133,6 +133,27 @@ class AgentToolRunSetDatabaseTest extends DelegationTreeDatabaseTestCase
         self::assertSame(['work/flashcards/img/picture 1.png', 'work/flashcards/img/picture 2.png', 'work/flashcards/img/picture 3.png'], $storedPaths, 'no date, no copy: the paths the start result named');
     }
 
+    /**
+     * The worker path of a set with a named folder: the item's turn asks for the folder's picture type (png) and takes
+     * the call the set run started ahead instead of calling the provider again. Before, the call started ahead asked
+     * for no type, the fingerprints differed, the started call was completed for its cost and dropped and every turn
+     * called the provider once more: two calls and two bookings per picture, the second calls one after the other.
+     */
+    public function testASetWithAFolderCallsTheProviderOnceAndBooksOncePerPicture(): void
+    {
+        $this->insertParentConversation();
+        $this->insertPictureSet(6, folder: 'work/flashcards/img');
+
+        $this->toolRunSetsService->runToolRunSet($this->findSetOfItem(1));
+
+        $fakeProviderImageGenerationService = $this->toolRunSetsService->setRunAgentImageGenerationService->fakeProviderImageGenerationService;
+        self::assertSame(6, $fakeProviderImageGenerationService->fakeAdapter->startedCallCount, 'one provider call per picture, started ahead');
+        self::assertSame(0, $fakeProviderImageGenerationService->fakeAdapter->synchronousCallCount, 'never a second call by the item\'s turn');
+        self::assertSame(6, $fakeProviderImageGenerationService->fakeAdapter->maxCallsInFlight, 'the calls run side by side');
+        self::assertSame(array_fill_keys(range(801, 806), 1), $fakeProviderImageGenerationService->recordingLedger->bookingCountByConversationId, 'one booking per picture');
+        self::assertSame(array_fill(0, 6, 'png'), $fakeProviderImageGenerationService->fakeAdapter->startedOutputFormats, 'the started calls ask for the type of the announced paths');
+    }
+
     public function testTwelveLandingPicturesAreEachStoredThroughTheSinkNeverMoreAtOnceThanItsLimit(): void
     {
         $sinkWriteLimit = 4; // the drive's limit of concurrent sink writes across processes

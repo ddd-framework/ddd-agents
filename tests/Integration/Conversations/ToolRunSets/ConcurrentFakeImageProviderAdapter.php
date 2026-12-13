@@ -27,10 +27,16 @@ class ConcurrentFakeImageProviderAdapter extends AIImageGenerationProviderAdapte
 
     public int $startedCallCount = 0;
 
+    /** @var int Calls made synchronously (`generateImages()`): a turn that did not take its call started ahead */
+    public int $synchronousCallCount = 0;
+
     public int $maxCallsInFlight = 0;
 
     /** @var string[] The prompts in the order their calls started */
     public array $startedPrompts = [];
+
+    /** @var array<int, string|null> The output formats the started calls asked for, in start order */
+    public array $startedOutputFormats = [];
 
     /** @var array<int, array{0: AIImageGenerationProviderCall, 1: float, 2: AIImageGenerationRequest, 3: AIModel, 4: string}> calls in flight */
     protected array $callsInFlight = [];
@@ -50,6 +56,7 @@ class ConcurrentFakeImageProviderAdapter extends AIImageGenerationProviderAdapte
 
     public function generateImages(AIImageGenerationRequest $aiImageGenerationRequest, AIModel $aiModel, string $size, ?string $quality): AIImageGenerationResult
     {
+        $this->synchronousCallCount++;
         return $this->buildResult($aiModel, $size);
     }
 
@@ -63,6 +70,7 @@ class ConcurrentFakeImageProviderAdapter extends AIImageGenerationProviderAdapte
         $providerCall = new AIImageGenerationProviderCall();
         $this->startedCallCount++;
         $this->startedPrompts[] = $aiImageGenerationRequest->prompt;
+        $this->startedOutputFormats[] = $aiImageGenerationRequest->outputFormat;
         $this->callsInFlight[spl_object_id($providerCall)] = [$providerCall, microtime(true) + $this->callSeconds, $aiImageGenerationRequest, $aiModel, $size];
         $this->maxCallsInFlight = max($this->maxCallsInFlight, count($this->callsInFlight));
         return $providerCall;
