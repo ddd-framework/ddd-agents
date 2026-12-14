@@ -157,7 +157,8 @@ class AgentDriveFindService extends Service
      * ({@see AgentDriveMountSearchLoader}) goes out through Argus ({@see ArgusAgentDriveMountSearches}) first; while those
      * calls travel the other mounts are searched in this process side by side ({@see findInProcessMountsSideBySide()}); then
      * the Argus answers are received with the deadline (calls still pending are cancelled) and read back by their
-     * loaders. Every mount is asked for the whole limit: the merge cuts in mount order.
+     * loaders. Every place is asked for its own `limit` and answers its own result set: nothing is merged or cut
+     * across places.
      */
     protected function findInMountsSideBySide(
         AgentDriveStoresService $agentDriveStoresService,
