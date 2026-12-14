@@ -26,7 +26,10 @@ use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Libs\Connections\ParallelSearches\AgentDriveInProcessMountSearch;
 use DDD\Infrastructure\Services\Service;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveScopeService;
 use Throwable;
 
 /**
@@ -133,7 +136,7 @@ class AgentDriveFindService extends Service
     /**
      * Every mount still to ask, side by side: a mount whose store prepares its search as ONE request
      * ({@see AgentDriveMountSearchLoader}) goes out through Argus ({@see ArgusAgentDriveMountSearches}) first; while those
-     * calls travel the other mounts are searched in this process one after the other, each with the deadline; then
+     * calls travel the other mounts are searched in this process side by side ({@see findInProcessMountsSideBySide()}); then
      * the Argus answers are received with the deadline (calls still pending are cancelled) and read back by their
      * loaders. Every mount is asked for the whole limit: the merge cuts in mount order.
      */
@@ -188,20 +191,7 @@ class AgentDriveFindService extends Service
                 $argusAgentDriveMountSearches->advanceArgusLoadRequestsUntilWritten(min(static::ARGUS_REQUEST_WRITE_SECONDS, max(0.0, ($deadlineHr - hrtime(true)) / 1e9)));
             }
         }
-        $inProcessMountsLeft = count($inProcessOutcomes);
-        foreach ($inProcessOutcomes as $agentDriveMountFindOutcome) {
-            $inProcessMountsLeft--;
-            if (hrtime(true) >= $deadlineHr) {
-                $agentDriveMountFindOutcome->isTimedOut = true;
-                continue;
-            }
-            // the in-process mounts (connected drives) share the one budget: each gets an equal part of what is left,
-            // so the first never eats the time of the others and the call ends at the deadline whatever their number
-            $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, static::buildInProcessMountDeadlineHr($deadlineHr, $inProcessMountsLeft + 1, hrtime(true)));
-            if ($isArgusLoadInFlight) {
-                $argusAgentDriveMountSearches->advanceArgusLoadRequests();
-            }
-        }
+        $this->findInProcessMountsSideBySide($agentDriveStoresService, $callProvenance, $inProcessOutcomes, $agentDriveFindRequest, $limit, $deadlineHr, $isArgusLoadInFlight ? $argusAgentDriveMountSearches : null);
         if ($argusAgentDriveMountSearches->count() === 0) {
             return;
         }
@@ -239,6 +229,67 @@ class AgentDriveFindService extends Service
                 $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
             }
         }
+    }
+
+    /**
+     * The mounts searched in this process (connected drives walked over their provider's API) side by side: each in a
+     * fiber of {@see AgentDriveParallelSearchesService}, whose provider requests go out together as one Argus round per
+     * step (in lock-step), all under the one deadline (the connected drives' walk reads it before every provider round
+     * trip). A mount whose search waits for an answer at the deadline is timed out.
+     *
+     * @param AgentDriveMountFindOutcome[] $inProcessOutcomes method-local list of the caller
+     */
+    protected function findInProcessMountsSideBySide(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentToolCallProvenance $callProvenance,
+        array $inProcessOutcomes,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        int $deadlineHr,
+        ?ArgusAgentDriveMountSearches $argusLoadInFlight
+    ): void {
+        if ($inProcessOutcomes === []) {
+            return;
+        }
+        $searchRunnersByKey = [];
+        $outcomesByKey = [];
+        foreach ($inProcessOutcomes as $agentDriveMountFindOutcome) {
+            $searchKey = $agentDriveMountFindOutcome->agentDriveMount->uniqueKey();
+            $outcomesByKey[$searchKey] = $agentDriveMountFindOutcome;
+            $searchRunnersByKey[$searchKey] = new AgentDriveInProcessMountSearch($this, $agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, $deadlineHr);
+        }
+        // one deadline for every walk of the run (each search's own setting of it restores this value)
+        $agentConnectionDriveScopeService = $this->getAgentConnectionDriveScopeService();
+        $searchDeadlineHrBefore = $agentConnectionDriveScopeService?->setSearchDeadlineHr($deadlineHr);
+        try {
+            $timedOutKeys = $this->getAgentDriveParallelSearchesService()->runSideBySide(
+                $searchRunnersByKey,
+                $deadlineHr,
+                $argusLoadInFlight
+            );
+        } finally {
+            $agentConnectionDriveScopeService?->setSearchDeadlineHr($searchDeadlineHrBefore);
+        }
+        foreach ($timedOutKeys as $timedOutKey) {
+            if (isset($outcomesByKey[$timedOutKey]) && $outcomesByKey[$timedOutKey]->agentDriveFindResult === null) {
+                $outcomesByKey[$timedOutKey]->isTimedOut = true;
+            }
+        }
+    }
+
+    protected function getAgentDriveParallelSearchesService(): AgentDriveParallelSearchesService
+    {
+        /** @var AgentDriveParallelSearchesService $agentDriveParallelSearchesService */
+        $agentDriveParallelSearchesService = DDDService::instance()->getService(AgentDriveParallelSearchesService::class);
+        return $agentDriveParallelSearchesService;
+    }
+
+    /** The walk of the connected drives (its deadline); null without the connections part */
+    protected function getAgentConnectionDriveScopeService(): ?AgentConnectionDriveScopeService
+    {
+        /** @var AgentConnectionDriveScopeService|null $agentConnectionDriveScopeService */
+        $agentConnectionDriveScopeService = DDDService::instance()->getService(AgentConnectionDriveScopeService::class);
+        return $agentConnectionDriveScopeService;
     }
 
     /** @var string The prefix of the Argus key of a grouped search (the loader's object id follows) */
@@ -314,17 +365,16 @@ class AgentDriveFindService extends Service
         return $groupKeyByMountKey;
     }
 
-    /**
-     * The deadline of one in-process mount: an equal part of the time left until `$deadlineHr` among the
-     * `$mountsLeftIncludingThis` mounts still to search in this process (a mount that ends early leaves its rest to the
-     * next)
-     */
-    public static function buildInProcessMountDeadlineHr(int $deadlineHr, int $mountsLeftIncludingThis, int $nowHr): int
-    {
-        if ($nowHr >= $deadlineHr) {
-            return $deadlineHr;
-        }
-        return min($deadlineHr, $nowHr + intdiv($deadlineHr - $nowHr, max(1, $mountsLeftIncludingThis)));
+    /** {@see findInMount()} for a search of a parallel run ({@see AgentDriveInProcessMountSearch}) */
+    public function searchMountInThisProcess(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentToolCallProvenance $callProvenance,
+        AgentDriveMountFindOutcome $agentDriveMountFindOutcome,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        ?int $deadlineHr = null
+    ): void {
+        $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, $deadlineHr);
     }
 
     /** One mount searched by its finder in this process (the only mount of a call, or a mount without a prepared request) */

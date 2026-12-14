@@ -245,11 +245,14 @@ answer, never dropped.
   (`buildGroupedMountSearch()` over the mounts `isGroupableMount()` accepts, `AgentDriveFindService::addGroupedMountSearches()`, Argus key
   `GROUPED_SEARCH_KEY_PREFIX` + the loader's object id); every mount of the group is completed from that answer
   (`completeMountSearch()` with the group's search), continued pages go per mount. The mounts
-  searched in this process (connected drives) share the budget: each gets an equal part of the time left
-  (`AgentDriveFindService::buildInProcessMountDeadlineHr()`); the walk of a connected drive checks it before every
-  provider round trip (first page and every parent read included) and answers what it found as partial, continuing at
-  the item where it stopped (`AgentConnectionDriveItems::$continuationTokensBeforeItems` per item, for a store that
-  stops at its own deadline while working through the hits).
+  searched in this process (connected drives) run side by side (`AgentDriveFindService::findInProcessMountsSideBySide()`):
+  each in a fiber of `AgentDriveParallelSearchesService` (`runSideBySide()`); a request of the Google Drive client
+  (`GoogleDriveAgentConnectionAdapterTrait::withParallelSearchTransport()`, `buildFiberAwareHandler()`) suspends the
+  fiber and the requests of all of them go out as ONE Argus round per step (lock-step; within a root the steps stay in
+  order). The walk of a connected drive checks the one deadline before every provider round trip (first page and every
+  parent read included) and answers what it found as partial, continuing at the item where it stopped
+  (`AgentConnectionDriveItems::$continuationTokensBeforeItems` per item, for a store that stops at the deadline while
+  working through the hits); a root still waiting at the deadline is timed out.
 - **Continuation:** per mount its own continuation; a mount cut inside its page keeps the page's continuation and the
   hits of it already shown (`CONTINUATION_SKIP_KEY_PREFIX`); the next call drops them (`dropShownHits()`). The model
   sees a short id (`f` + 10 letters and digits, `AgentDriveFindService::issueShortContinuation()`); the full state

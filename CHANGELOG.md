@@ -63,14 +63,20 @@
 - **test: the live test of `findFiles` checks the normalised arguments** (and reports the raw ones), uses neutral
   place names, says that its calls bypass the AI usage ledger, and runs without PHPUnit on hosts with PHPUnit 9
   (`FindFilesSourceSelectionLiveTest::runAllCases()`, see its docblock).
-- **fix: one `findFiles` over several connected drive roots ends at the deadline.** The walk inside the roots
-  (`AgentConnectionDriveScopeService::searchInsideRoots()`) checks the budget before every provider round trip — the
-  first search page and every read up the parents included — and answers what it found, named as partial, with a
-  continuation at the item where it stopped. The places searched in this process (connected drives) share the one
-  budget: each gets an equal part of the time left (`AgentDriveFindService::buildInProcessMountDeadlineHr()`), never
-  N × `mountDeadlineSeconds`. New `AgentConnectionDriveItems::$continuationTokensBeforeItems` (the continuation AT each
-  item) lets a store that stops working through the hits at its own deadline go on there (ddd-clouddrive 2.20.1).
-  Host notes: nothing to do.
+- **fix: the connected drive roots of one `findFiles` run side by side through Argus and end at the deadline.**
+  Before, every root searched in this process ran after the other (3 roots: 26 s). Now each runs in a fiber of the new
+  `AgentDriveParallelSearchesService`; every provider request of a root (the Google Drive client's transport,
+  `GoogleDriveAgentConnectionAdapterTrait::withParallelSearchTransport()`, `buildFiberAwareHandler()`) suspends it, and
+  the requests of all roots go out together as ONE Argus round per step (lock-step; within a root the steps stay in
+  order: a page needs the previous page's token, a parent read needs the child). The own drive's Argus calls move on
+  between the rounds. The walk inside the roots (`AgentConnectionDriveScopeService::searchInsideRoots()`) checks the
+  one deadline before every provider round trip — the first page and every parent read included — and answers what it
+  found, named as partial, with a continuation at the item where it stopped; a root still waiting at the deadline is
+  named as not searched in time. New `AgentConnectionDriveItems::$continuationTokensBeforeItems` (the continuation AT
+  each item) lets a store that stops working through the hits at the deadline go on there (ddd-clouddrive 2.20.1). The
+  token refresh stays before a root's first request (`getAuthorizedClient()`). Test with a provider answering after
+  0.1 s, 3 roots: side by side 1.94 s, one after another 5.30 s; with a 1 s deadline the call takes 1.08 s. Host notes:
+  nothing to do.
 - **fix: the continuation of `findFiles` is a short id.** It was a base64 token of about 500 characters; a model
   copied it with one character changed and started over. Now `f` + 10 letters and digits
   (`AgentDriveFindService::issueShortContinuation()`, `resolveContinuation()`, `isShortContinuation()`), the full state

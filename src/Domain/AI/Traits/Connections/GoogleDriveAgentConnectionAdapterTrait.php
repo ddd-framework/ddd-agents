@@ -15,6 +15,12 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSheetRange;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent;
 use DDD\Domain\AI\Libs\Connections\Google\GoogleDriveWorkspaceClient;
+use DDD\Domain\AI\Services\Drives\AgentDriveParallelSearchesService;
+use DDD\Infrastructure\Services\DDDService;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Utils as GuzzleUtils;
 
 /**
  * The drive and native-document side of the Google adapter ({@see \DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter},
@@ -28,7 +34,24 @@ trait GoogleDriveAgentConnectionAdapterTrait
 
     protected function getDriveWorkspaceClient(): GoogleDriveWorkspaceClient
     {
-        return $this->driveWorkspaceClient ??= new GoogleDriveWorkspaceClient($this->getAuthorizedClient()->authorize());
+        return $this->driveWorkspaceClient ??= new GoogleDriveWorkspaceClient($this->withParallelSearchTransport($this->getAuthorizedClient()->authorize()));
+    }
+
+    /**
+     * The authorized client with the transport of the parallel searches: a request made inside a search fiber of
+     * {@see AgentDriveParallelSearchesService} goes out in that run's Argus round (side by side with the other roots),
+     * every other request the usual way. The OAuth middleware stays (the token is fresh before the first request:
+     * `getAuthorizedClient()` refreshes it when due).
+     */
+    protected function withParallelSearchTransport(ClientInterface $httpClient): ClientInterface
+    {
+        $handlerStack = $httpClient instanceof GuzzleClient ? $httpClient->getConfig('handler') : null;
+        if ($handlerStack instanceof HandlerStack) {
+            /** @var AgentDriveParallelSearchesService $agentDriveParallelSearchesService */
+            $agentDriveParallelSearchesService = DDDService::instance()->getService(AgentDriveParallelSearchesService::class);
+            $handlerStack->setHandler($agentDriveParallelSearchesService->buildFiberAwareHandler(GuzzleUtils::chooseHandler()));
+        }
+        return $httpClient;
     }
 
     public function getDriveItem(string $itemId): AgentConnectionDriveItem

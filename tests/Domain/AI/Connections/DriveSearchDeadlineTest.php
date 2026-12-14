@@ -5,37 +5,45 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
-use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindAnswer;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindResult;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveScopeService;
 use DDD\Domain\AI\Services\Drives\AgentDriveFileFinder;
 use DDD\Domain\AI\Services\Drives\AgentDriveFindService;
+use DDD\Domain\AI\Services\Drives\AgentDriveParallelSearchesService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Tests\Agents\Domain\AI\Services\Drives\AgentDriveFindSideBySideTest;
 use DDD\Tests\Agents\Support\Connections\SlowPagedSearchFakeAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\UnitTestCase;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Utils as GuzzleUtils;
 
 /**
- * One `findFiles` over three roots of one connected drive with a slow provider (every round trip 0.3 s; unbounded,
- * a walk up a deep folder chain takes seconds) ends within the mount deadline plus the merge: the walk checks the
- * budget before every provider round trip, and the roots share one budget instead of taking it each.
+ * One `findFiles` over three roots of a connected drive whose provider answers every request after 0.1 s (a test
+ * server): each root needs many requests (the refused folder listing, the search page, a walk up the parents per hit).
+ * The roots run side by side — every request of a root goes out in one Argus round with the requests of the other
+ * roots (lock-step) — and the deadline bounds the whole call.
  */
 class DriveSearchDeadlineTest extends UnitTestCase
 {
     protected const string FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder';
 
-    public const float MOUNT_DEADLINE_SECONDS = 1.5;
+    public const int ROUND_TRIP_MICROSECONDS = 100_000;
 
-    /** @var float Seconds past the deadline the call may take: one round trip in flight and the merge */
-    public const float MARGIN_SECONDS = 0.6;
+    /** @var array<string, float[]> Per root: the seconds its search started and ended (from the run's start) */
+    protected array $searchTimesByRoot = [];
 
     protected function tearDown(): void
     {
@@ -43,32 +51,70 @@ class DriveSearchDeadlineTest extends UnitTestCase
         parent::tearDown();
     }
 
-    public function testThreeSlowRootsEndWithinTheDeadline(): void
+    public static function tearDownAfterClass(): void
     {
+        AgentDriveFindSideBySideTest::stopTestServer();
+        parent::tearDownAfterClass();
+    }
+
+    public function testTheRootsRunSideBySideAndOverlap(): void
+    {
+        $parallelSeconds = $this->runSearchOverThreeRoots(true, 10.0, $parallelAnswer);
+        $parallelTimes = $this->searchTimesByRoot;
+        $sequentialSeconds = $this->runSearchOverThreeRoots(false, 10.0, $sequentialAnswer);
+        fwrite(STDERR, sprintf("\n[findFiles connected roots] 3 roots, 0.1 s per provider call: side by side %.2f s, one after another %.2f s\n", $parallelSeconds, $sequentialSeconds));
+
+        self::assertSame($sequentialAnswer->hitCount, $parallelAnswer->hitCount, 'the same hits either way');
+        self::assertLessThan($sequentialSeconds * 0.6, $parallelSeconds, 'side by side, not root after root');
+        [$firstStart, $firstEnd] = $parallelTimes['root-a'];
+        foreach (['root-b', 'root-c'] as $otherRoot) {
+            [$otherStart, $otherEnd] = $parallelTimes[$otherRoot];
+            self::assertTrue($otherStart < $firstEnd && $firstStart < $otherEnd, 'root-a and ' . $otherRoot . ' overlap in time');
+        }
+    }
+
+    public function testTheDeadlineBoundsTheWholeCall(): void
+    {
+        $deadlineSeconds = 1.0;
+        $elapsedSeconds = $this->runSearchOverThreeRoots(true, $deadlineSeconds, $agentDriveFindAnswer);
+        fwrite(STDERR, sprintf("\n[findFiles connected roots] deadline %.1f s: %.2f s\n", $deadlineSeconds, $elapsedSeconds));
+
+        self::assertLessThan($deadlineSeconds + 0.5, $elapsedSeconds, 'the deadline plus one round and the merge');
+        self::assertSame(3, $agentDriveFindAnswer->searchedPlaces->count() + $agentDriveFindAnswer->skippedPlaces->count(), 'every root is named');
+        self::assertNotEmpty(array_filter($agentDriveFindAnswer->notes, static fn (string $note): bool => str_contains($note, 'not searched')), 'a root cut by the deadline is named as partial');
+        self::assertNotNull($agentDriveFindAnswer->continuation);
+    }
+
+    /** One findFiles over the three roots; the seconds it took */
+    protected function runSearchOverThreeRoots(bool $throughParallelTransport, float $deadlineSeconds, ?AgentDriveFindAnswer &$agentDriveFindAnswer): float
+    {
+        $port = AgentDriveFindSideBySideTest::startTestServer();
         $items = [];
         foreach (['root-a', 'root-b', 'root-c'] as $rootId) {
             $items[] = ['id' => $rootId, 'name' => 'Team ' . $rootId, 'mimeType' => self::FOLDER_MIME_TYPE, 'parents' => ['my-drive'], 'version' => '1'];
         }
-        // the folders cannot be listed (the search walks up the parents of every hit); 60 hits, a quarter of them
-        // outside below deep folder chains
-        for ($folderNumber = 1; $folderNumber <= 45; $folderNumber++) {
-            $items[] = ['id' => 'folder-' . $folderNumber, 'name' => 'Folder ' . $folderNumber, 'mimeType' => self::FOLDER_MIME_TYPE, 'parents' => ['root-a'], 'version' => '1'];
-        }
-        for ($hitNumber = 1; $hitNumber <= 60; $hitNumber++) {
+        for ($hitNumber = 1; $hitNumber <= 12; $hitNumber++) {
             $parentId = match ($hitNumber % 4) { 0 => 'root-a', 1 => 'root-b', 2 => 'root-c', default => 'outside-' . $hitNumber };
             $items[] = ['id' => sprintf('hit-%02d', $hitNumber), 'name' => 'Offer ' . $hitNumber, 'mimeType' => 'text/plain', 'parents' => [$parentId], 'headRevisionId' => '1'];
             if (str_starts_with($parentId, 'outside-')) {
-                // a deep chain of folders outside the roots: the walk of one such hit costs 8 provider reads
-                for ($depth = 0; $depth < 8; $depth++) {
-                    $folderId = $depth === 0 ? $parentId : $parentId . '-up-' . $depth;
-                    $items[] = ['id' => $folderId, 'name' => 'Private ' . $hitNumber . '.' . $depth, 'mimeType' => self::FOLDER_MIME_TYPE, 'parents' => [$depth === 7 ? 'my-drive' : $parentId . '-up-' . ($depth + 1)], 'version' => '1'];
-                }
+                $items[] = ['id' => $parentId, 'name' => 'Private ' . $hitNumber, 'mimeType' => self::FOLDER_MIME_TYPE, 'parents' => ['my-drive'], 'version' => '1'];
             }
         }
         FakeAgentConnectionAdapter::reset();
         FakeAgentConnectionAdapter::seed(['drive' => ['items' => $items]]);
-        $slowAdapter = new SlowPagedSearchFakeAgentConnectionAdapter();
-        $slowAdapter->refusesFolderListings = true;
+        /** @var AgentDriveParallelSearchesService $agentDriveParallelSearchesService */
+        $agentDriveParallelSearchesService = DDDService::instance()->getService(AgentDriveParallelSearchesService::class);
+        $roundTripHttpClient = new GuzzleClient(['handler' => HandlerStack::create($throughParallelTransport ? $agentDriveParallelSearchesService->buildFiberAwareHandler(GuzzleUtils::chooseHandler()) : GuzzleUtils::chooseHandler())]);
+        $adaptersByRoot = [];
+        foreach (['root-a', 'root-b', 'root-c'] as $rootId) {
+            $slowAdapter = new SlowPagedSearchFakeAgentConnectionAdapter();
+            $slowAdapter->refusesFolderListings = true;
+            $slowAdapter->roundTripMicroseconds = static::ROUND_TRIP_MICROSECONDS;
+            $slowAdapter->roundTripHttpClient = $roundTripHttpClient;
+            $slowAdapter->roundTripUrl = 'http://127.0.0.1:' . $port . '/';
+            $slowAdapter->servedRootId = $rootId;
+            $adaptersByRoot[$rootId] = $slowAdapter;
+        }
         $agentConnection = AgentConnection::newInstance();
         $agentConnection->id = 51;
         $agentConnection->displayName = 'Team drive';
@@ -77,13 +123,18 @@ class DriveSearchDeadlineTest extends UnitTestCase
             AgentConnectionScopeBoundary::of('FOLDER', 'root-b'),
             AgentConnectionScopeBoundary::of('FOLDER', 'root-c')
         );
-        $scopeService = new AgentConnectionDriveScopeService();
+        $this->searchTimesByRoot = [];
+        $runStartedAt = hrtime(true);
+        $searchTimesByRoot = &$this->searchTimesByRoot;
         $agentDriveStoresService = new AgentDriveStoresService();
-        $agentDriveStoresService->setAgentDriveFileFinders([new class ($scopeService, $slowAdapter, $agentConnection) implements AgentDriveFileFinder {
+        $agentDriveStoresService->setAgentDriveFileFinders([new class (new AgentConnectionDriveScopeService(), $adaptersByRoot, $agentConnection, $runStartedAt, $searchTimesByRoot) implements AgentDriveFileFinder {
+            /** @param array<string, SlowPagedSearchFakeAgentConnectionAdapter> $adaptersByRoot */
             public function __construct(
                 protected AgentConnectionDriveScopeService $scopeService,
-                protected SlowPagedSearchFakeAgentConnectionAdapter $slowAdapter,
-                protected AgentConnection $agentConnection
+                protected array $adaptersByRoot,
+                protected AgentConnection $agentConnection,
+                protected int $runStartedAt,
+                protected array &$searchTimesByRoot
             ) {
             }
 
@@ -99,12 +150,14 @@ class DriveSearchDeadlineTest extends UnitTestCase
 
             public function findFiles(AgentToolCallProvenance $callProvenance, AgentDriveMount $agentDriveMount, AgentDriveFindRequest $agentDriveFindRequest): AgentDriveFindResult
             {
+                $startedSeconds = (hrtime(true) - $this->runStartedAt) / 1e9;
                 $deadlineBefore = $this->scopeService->setSearchDeadlineHr($agentDriveFindRequest->searchDeadlineHr);
                 try {
-                    $foundItems = $this->scopeService->searchInsideRoots($this->slowAdapter, $this->agentConnection, AgentConnectionAccess::asOwner(), 'Offer', $agentDriveFindRequest->limit, $agentDriveFindRequest->continuation, $agentDriveMount->spaceKey);
+                    $foundItems = $this->scopeService->searchInsideRoots($this->adaptersByRoot[$agentDriveMount->spaceKey], $this->agentConnection, AgentConnectionAccess::asOwner(), 'Offer', $agentDriveFindRequest->limit, $agentDriveFindRequest->continuation, $agentDriveMount->spaceKey);
                 } finally {
                     $this->scopeService->setSearchDeadlineHr($deadlineBefore);
                 }
+                $this->searchTimesByRoot[$agentDriveMount->spaceKey] = [$startedSeconds, (hrtime(true) - $this->runStartedAt) / 1e9];
                 $agentDriveFindResult = new AgentDriveFindResult();
                 $agentDriveFindResult->placeLine = 'place ' . $agentDriveMount->mountName;
                 foreach ($foundItems->getElements() as $foundItem) {
@@ -122,26 +175,19 @@ class DriveSearchDeadlineTest extends UnitTestCase
         foreach (['root-a', 'root-b', 'root-c'] as $rootId) {
             $agentDriveMount = new AgentDriveMount();
             $agentDriveMount->storeName = 'connected';
-            $agentDriveMount->mountName = 'google-drive-' . $rootId;
+            $agentDriveMount->mountName = 'google-' . $rootId;
             $agentDriveMount->spaceKey = $rootId;
             $agentDriveMount->title = 'Google Drive ' . $rootId;
             $agentDriveMount->isConnectedDrive = true;
             $agentDriveMounts->add($agentDriveMount);
         }
-        Config::overrideSettingForTest(AgentDriveFindService::SETTING_MOUNT_DEADLINE_SECONDS, static::MOUNT_DEADLINE_SECONDS);
+        Config::overrideSettingForTest(AgentDriveFindService::SETTING_MOUNT_DEADLINE_SECONDS, $deadlineSeconds);
         $agentDriveFindRequest = new AgentDriveFindRequest();
         $agentDriveFindRequest->query = 'Offer';
         $agentDriveFindRequest->limit = 100;
 
         $startedAt = hrtime(true);
         $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $agentDriveMounts, $agentDriveFindRequest, null);
-        $elapsedSeconds = (hrtime(true) - $startedAt) / 1e9;
-        fwrite(STDERR, sprintf("\n[findFiles deadline] 3 slow roots: %.2f s (deadline %.1f s, %d provider round trips)\n", $elapsedSeconds, static::MOUNT_DEADLINE_SECONDS, $slowAdapter->roundTripCount));
-
-        self::assertLessThan(static::MOUNT_DEADLINE_SECONDS + static::MARGIN_SECONDS, $elapsedSeconds, 'one call ends at the deadline plus the merge, never N × deadline');
-        self::assertSame(3, $agentDriveFindAnswer->searchedPlaces->count() + $agentDriveFindAnswer->skippedPlaces->count(), 'every root is named: searched (maybe partly) or not searched in time');
-        self::assertNotNull($agentDriveFindAnswer->continuation, 'what the deadline cut goes on with the continuation');
-        $cutNotes = array_filter($agentDriveFindAnswer->notes, static fn (string $note): bool => str_contains($note, 'not searched'));
-        self::assertNotEmpty($cutNotes, 'a place cut by the deadline is named as partial');
+        return (hrtime(true) - $startedAt) / 1e9;
     }
 }

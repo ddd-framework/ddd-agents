@@ -269,7 +269,7 @@ class AgentDriveFindSideBySideTest extends UnitTestCase
     }
 
     /** The port of a `php -S` test server answering {@see tests/Fixtures/DriveMountSearch/mount-search-router.php} */
-    protected static function startTestServer(): int
+    public static function startTestServer(): int
     {
         if (is_resource(static::$testServerProcess)) {
             return static::$testServerPort;
