@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **fix(web): `./client` exports the file-search wire shape and mapper.** `WireConversationFileSearchResponse` and
+  `mapWireConversationFileSearch` were only reachable through the package HTTP client; a host with its own conversation
+  client binding needs them for the optional operations `getConversationFileSearch` / `searchConversationFilesAgain`.
+
 - **feat: `findFiles` searches several places side by side, through Argus, under a deadline.** One place stays a
   direct call. Several places: every mount whose store prepares its search as one HTTP request (new optional tagged
   port `AgentDriveMountSearchLoader`, `AgentDriveMountSearch`) goes out together through the Argus container

@@ -96,3 +96,6 @@ A host with the drive canvases of ddd-clouddrive gets it registered by `register
 registers it once itself. A hit opens in its store's canvas at its page, slide or line (`DriveFileCard.openAtLocation`;
 the drive's file viewer reads it).
 They read through the conversation client's optional `getConversationFileSearch` and `searchConversationFilesAgain`.
+A host with its own conversation client binding maps the answer of `GET …/fileSearches/{toolCallId}` (and of
+`searchAgain`) with `mapWireConversationFileSearch` and the wire shape `WireConversationFileSearchResponse` of `./client`.
+
