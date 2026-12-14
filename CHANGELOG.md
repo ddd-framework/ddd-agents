@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.25.2 (2026-12-14)
 
 - **fix: a place searched without a hit worth showing is searched, not refused.** New
   `AgentDriveFindResult::$nothingFoundNote`: the answer names the place as searched with "searched, nothing found
