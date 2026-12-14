@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **fix(web): the file search widget shows the right time and an icon for every hit.** "As of" read the offsetless UTC
+  `searchedAt` as local time (one hour early in Berlin); `parseSearchedAt()` now uses `parseDddDateTime()` of
+  `@mgamadeus/ddd-web/contract`. A folder hit and a file without a picture got an empty tile; rows and tiles now draw
+  the folder or type icon (`FileFamilyIcon` of `@mgamadeus/ddd-admin-ui/files`, as the drive's search rows; new
+  `fileFamilyOfHit()`). Host notes: nothing to do.
 - **fix: `findFiles` reads `sources` as the model meant them.** A live test (13 of 16 passed) showed a model listing
   every place instead of leaving `sources` out, copying a whole place line (`drivespaces/<name> · Google Drive "…" ·
   connection …`) as a source, and naming spaces of ours as sources. New pure `AgentDriveFindService::normalizeSourceArguments()`

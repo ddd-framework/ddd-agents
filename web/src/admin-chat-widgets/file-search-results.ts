@@ -1,4 +1,6 @@
+import { extensionOf, type FileFamily, fileFamilyOfContentType, fileFamilyOfExtension } from "@mgamadeus/ddd-admin-ui/files";
 import type { FileSearchHitData } from "@mgamadeus/ddd-admin-ui/search-hit";
+import { parseDddDateTime } from "@mgamadeus/ddd-web/contract";
 import type { ConversationFileSearch, ConversationFileSearchHit } from "../contract/conversation-file-search";
 import type { AttachedFile } from "../widgets/AttachedFilesConversationWidget/attached-files";
 
@@ -62,6 +64,10 @@ export const parseFileSearchResultsPayload = (payload: string | undefined): File
 export const isPictureHit = (hit: ConversationFileSearchHit): boolean =>
   !hit.isFolder && (hit.contentType?.startsWith("image/") ?? PICTURE_NAME_PATTERN.test(hit.name));
 
+/** The family the icon of a hit is drawn by: `FOLDER` for a folder, else by its type, else by its name's extension. */
+export const fileFamilyOfHit = (hit: ConversationFileSearchHit): FileFamily | "FOLDER" =>
+  hit.isFolder ? "FOLDER" : (fileFamilyOfContentType(hit.contentType) ?? fileFamilyOfExtension(extensionOf(hit.name)));
+
 /** The form of a search (see {@link FileSearchResultsForm}). */
 export const fileSearchResultsFormOf = (search: ConversationFileSearch): FileSearchResultsForm => {
   const hitCount = search.hits.length;
@@ -101,13 +107,11 @@ export const toFileSearchHitData = (
   meaningMatchText: hit.meaningMatchText,
 });
 
-/** The moment a stored time names (`2026-12-13 14:32:05+01:00`, ISO), or null. */
-export const parseSearchedAt = (searchedAt: string | null): Date | null => {
-  if (searchedAt === null) return null;
-  const isoText = /^\d{4}-\d{2}-\d{2} /.test(searchedAt) ? searchedAt.replace(" ", "T") : searchedAt;
-  const moment = new Date(isoText);
-  return Number.isNaN(moment.getTime()) ? null : moment;
-};
+/**
+ * The moment a stored time names, or null. A DDD date-time comes offsetless in UTC (`2026-12-14 09:04:53`) and is read
+ * as UTC; a value with an offset or `Z` is read as given.
+ */
+export const parseSearchedAt = (searchedAt: string | null): Date | null => parseDddDateTime(searchedAt);
 
 /** The snapshot's time as `HH:MM` in the viewer's zone, or null when the search names none. */
 export const formatSnapshotTime = (searchedAt: string | null, locale?: string): string | null => {
