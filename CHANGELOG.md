@@ -56,7 +56,9 @@
   `More hits`, `Not searched in time`, `Nothing found here.`, `Search this place again`,
   `The next hits of this place could not be loaded.`, `not searched completely`. Host notes: a host with its own
   conversation client adds `findMoreConversationFileSearchHitsOfPlace` for the "More" of a set (without it no set
-  offers one); a host that mounts the reads trait gets the route.
+  offers one); a host that mounts the reads trait gets the route. The chat widget draws the sets itself and needs no
+  newer `@mgamadeus/ddd-admin-ui` (0.21.0 or later as before); the drive's own search screen shows the sets of
+  ddd-clouddrive 2.21.0 only with admin-ui 0.24.0 (`FileSearchPlaceResult.sets`).
 
 ## 2.25.2 (2026-12-14)
 

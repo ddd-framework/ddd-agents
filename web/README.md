@@ -1310,7 +1310,19 @@ tiles of `./search-hit`). It reads through the conversation client: `getConversa
 a hit the viewer may not open is a number, never a row) and `searchConversationFilesAgain` ("Search again": no new
 message, the list is replaced). Without `getConversationFileSearch` the widget says the hits cannot be shown here; a
 read that does not answer within 15 s (`readTimeoutMs`) fails with "Try again". A host with its own conversation client binding maps
-the route answers with `mapWireConversationFileSearch` (wire shape `WireConversationFileSearchResponse`, both from `./client`).
+the route answers with `mapWireConversationFileSearch` (wire shapes `WireConversationFileSearchResponse` and
+`WireConversationFileSearchResultSet`, from `./client`), and adds `findMoreConversationFileSearchHitsOfPlace` (route
+`POST …/fileSearches/{toolCallId}/moreOfPlace` with the set's `continuation`) for the "More" of a place; without it no
+place offers one.
+
+The search answers per place (since 2.26.0): our drive and each connected root are one result set each
+(`ConversationFileSearch.resultSets`, `ConversationFileSearchResultSet` of `./contract`: own hits, count, "more", own
+continuation, status). `fileSearchResultSetsOf(search)` reads them and groups a search without sets (an older server
+or a search stored before) by each hit's place, our drive under `CONVERSATION_FILE_SEARCH_OWN_PLACE_KEY`. With two or
+more places the widget shows one group per place, one after another: heading with count, "more exist" or "Not searched
+in time", its own listbox, "More from <place>" (the next page of that place only, the other groups unchanged) or
+"Search this place again". With one place the forms below stay, with "More hits" when the place has more. There is no
+merged list across places. The widget draws the sets itself: it needs no newer `@mgamadeus/ddd-admin-ui` than 0.21.0.
 
 ```ts
 import { registerFileSearchResultsWidget } from "@mgamadeus/ddd-agents/admin/chat-widgets";

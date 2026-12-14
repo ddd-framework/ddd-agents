@@ -37,9 +37,9 @@ structured form with the call (within the bindable size). Its `fileSearch` is an
 
 | Property | Content |
 |---|---|
-| `query`, `searchArguments` | the words and the arguments of the call (`AgentFileSearchArguments`: `query`, `in`, `kinds`, `changedSince`, `changedUntil`, `minSizeBytes`, `maxSizeBytes`, `tags`, `limit`; `toToolArguments()` for a new call, `fromStoredArguments()`) |
+| `query`, `searchArguments` | the words and the arguments of the call (`AgentFileSearchArguments`: `query`, `in`, `kinds`, `changedSince`, `changedUntil`, `minSizeBytes`, `maxSizeBytes`, `tags`, `limit` (per place); `toToolArguments()` for a new call, `fromStoredArguments()`) |
 | `searchedAt`, `durationMilliseconds` | when the search ran and how long it took |
-| `hitCount`, `belowCutCount`, `isCut` | hits found, hits below the service's quality cut, whether more hits exist than the limit returned |
+| `hitCount`, `belowCutCount`, `isCut` | hits found over all places, hits below the service's quality cut, whether a place has more hits than its page (any set's `hasMore`; `limit` applies per place) |
 | `searchedPlaces` | `AgentDriveSearchedPlaces` of `AgentDriveSearchedPlace` (`name`, `mountPath`, `storeName`, `hitCount`, `belowCutCount`, `scope`; `of()`, `getNames()`) |
 | `skippedPlaces` | `AgentDriveSkippedPlaces` of `AgentDriveSkippedPlace` (`name`, `reason`, `reasonKind`: `REASON_KIND_NOT_MOUNTED`, `REASON_KIND_CONNECTION_REFUSED`, `REASON_KIND_NOT_SEARCHABLE`, `REASON_KIND_REFUSED`; `of()`), filled from the omission notes and the skipped connected drives (`addSkippedPlacesOfNotes()`); a place searched without a hit worth showing is a searched place with `hitCount` 0, never `REASON_KIND_REFUSED` |
 | `resultSets` | `AgentDriveFindResultSets`: one `AgentDriveFindResultSet` per place (our drive, each connected root; `placeKey`, `name`, `mountPath`, `isConnectedDrive`, `placeLine`, `status`, `hits`, `hitCount`, `belowCutCount`, `hasMore`, `continuation`, `isCutByDeadline`, `notes`, `hiddenHitCount`, `hitsOmittedForSize`), as `AgentFileSearchResult::buildStoredResultSet()` keeps it; no merged list |

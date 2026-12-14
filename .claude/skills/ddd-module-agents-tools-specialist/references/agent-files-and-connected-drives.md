@@ -247,15 +247,16 @@ never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throw
   they travel, the mounts without a prepared request (a connected Google Drive, walked over the provider's API) are
   searched in this process, side by side (see the deadline item below). Then `receiveArgusLoadResponses()` with the deadline (pending calls
   are cancelled), `acceptMountSearchAnswers()` once per loader, `completeMountSearch()` per mount. Every mount is asked
-  for the whole limit (`limit` plus the hits of its page already shown); the merge cuts in mount order (the order and
-  limit of the old serial loop).
+  for the whole limit of its place (`limit` plus the hits of its page already shown); the merge cuts per place at
+  `limit`, the mounts of our drive in mount order (`mergeMountFindOutcomesPerPlace()`), never across places.
 - **Deadline:** setting `AI.drives.findFiles.mountDeadlineSeconds` (default 8, `AgentDriveFindService::getMountDeadlineSeconds()`),
   one deadline from the start for every mount; `AgentDriveFindRequest::$searchDeadlineHr` tells an in-process finder.
   The connected drive's walk stops cooperatively (`AgentConnectionDriveScopeService::setSearchDeadlineHr()`, checked
   between provider reads; `AgentConnectionDriveItems::$isCutByDeadline`) and answers its hits with a continuation
   (`AgentDriveFindResult::$isCutByDeadline` → note `CUT_BY_DEADLINE_NOTE`). A mount that did not answer
   (`AgentDriveMountFindOutcome::$isTimedOut`) is named (`TIMED_OUT_NOTE`, skipped place `REASON_KIND_TIMED_OUT`,
-  guidance `DEADLINE_GUIDANCE_LINE`) and asked again from where it stood on the next page; the other mounts' hits return.
+  guidance `DEADLINE_GUIDANCE_LINE`); its place answers a set `STATUS_TIMED_OUT` whose continuation asks it again from
+  where it stood; the other places' sets return as they are.
   An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`). A loader that
   also implements `AgentDriveGroupedMountSearchLoader` gets the first page of two or more of its mounts as ONE request
   (`buildGroupedMountSearch()` over the mounts `isGroupableMount()` accepts, `AgentDriveFindService::addGroupedMountSearches()`, Argus key
@@ -436,8 +437,8 @@ compute hints (`buildComputeHint()`: the sandbox for many files of one type, `bu
 `readDocuments` for a connected drive, `buildBatchReadHint()`), also those of an expanded folder hit, and the end line.
 They name references, folder paths and extensions that the result names too, so the screening of the result covers
 them, and a removed result drops its note. The result keeps the place lines, the hits, the first level of a folder hit
-(`Inside <folder>/: …`), the first page of a single file hit, what was left out and the bare `continuation: <token>`
-line. A fruitless search's note carries the stop rule: search again ONCE with one word (or `listFiles` the folder); if
+(`Inside <folder>/: …`), the first page of a single file hit, what was left out and, when the answer has exactly one
+place, the bare `continuation: <token>` line (with several places each continuation stands in its place's heading). A fruitless search's note carries the stop rule: search again ONCE with one word (or `listFiles` the folder); if
 that finds nothing either, the file is not there — say so and stop. `listFiles` gives its compute hint beside the
 result too (`AgentDriveFilesMcpResponseDto::addGuidanceLine()`, platform note).
 

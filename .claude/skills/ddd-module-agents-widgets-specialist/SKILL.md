@@ -173,7 +173,7 @@ answerable widget start from [the widget class template](templates/WidgetTypeCon
 | A table, chart, KPI tiles or a form without a domain widget; a node type of my own; findings in a tree | [composed-view nodes](references/composed-view-nodes.md) |
 | Which node types exist, their categories and slots | [composed-view node types](references/composed-view-node-types.md) |
 | Bind a tool result (`$from`), a live data source (`$source`), open an entity from a tree | [bindings and data sources](references/bindings-and-data-sources.md) |
-| Show the hits of `findFiles` (`FileSearchResults`, `hitsFromToolCallId`), read them with the viewer's rights, "Search again", the fields of a ranked hit | [file search results](references/file-search-results.md) |
+| Show the hits of `findFiles` (`FileSearchResults`, `hitsFromToolCallId`), read them with the viewer's rights, "Search again", one group per place with its own "More" (`moreOfPlace`), an old flat stored search, the fields of a ranked hit | [file search results](references/file-search-results.md) |
 | A signal source of my own; which sources a client may post; the chat shows the agent working after a source that owes no work (`furtherSignalSourcesThatOweNoWork`, `registerSignalSourcesThatOweNoWork()`) | [signal sources](references/signal-sources.md) |
 | Push changes to the open chat; activity lines while a turn runs | [realtime and push](references/realtime-and-push.md) |
 | Another software agent calls the agent; task state; webhooks | [external agents](references/external-agents.md) |
