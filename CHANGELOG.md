@@ -17,6 +17,14 @@
 - **test: the live test of `findFiles` checks the normalised arguments** (and reports the raw ones), uses neutral
   place names, says that its calls bypass the AI usage ledger, and runs without PHPUnit on hosts with PHPUnit 9
   (`FindFilesSourceSelectionLiveTest::runAllCases()`, see its docblock).
+- **fix: the continuation of `findFiles` is a short id.** It was a base64 token of about 500 characters; a model
+  copied it with one character changed and started over. Now `f` + 10 letters and digits
+  (`AgentDriveFindService::issueShortContinuation()`, `resolveContinuation()`, `isShortContinuation()`), the full state
+  kept per conversation for a day in the cache (Redis when configured, else Core's default group); a cache that does
+  not keep it (read back after the write) gets the full token as before. Old long tokens are still accepted; an
+  unknown or expired short id is refused with `SHORT_CONTINUATION_UNKNOWN_MESSAGE`. Host notes: the continuation shape
+  changed; host code needs nothing. A worker fleet without Redis keeps the ids per host (APCu) or falls back to the
+  long token.
 - **fix: a source that names nothing while no connected drive is mounted says why.** The refusal reads "No connected
   drive is mounted in this conversation (a connection may not be released to this space)" and lists the valid sources
   (`AgentDriveFindService::NO_CONNECTED_DRIVE_MOUNTED_MESSAGE`, `buildValidSourceNames()`, `AgentDriveMounts::hasConnectedDrive()`).

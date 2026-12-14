@@ -24,8 +24,10 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\Service;
+use Throwable;
 
 /**
  * `findFiles` over the drives of a call. One mount: its finder ({@see AgentDriveFileFinder}) is asked directly. Several
@@ -94,7 +96,7 @@ class AgentDriveFindService extends Service
         $searchStartedAt = hrtime(true);
         $searchedAt = DateTime::fromTimestamp(time());
         $limit = max(1, min(static::MAXIMUM_LIMIT, $agentDriveFindRequest->limit));
-        $continuationByMountKey = $continuation !== null && $continuation !== '' ? static::decodeContinuation($continuation) : null;
+        $continuationByMountKey = $continuation !== null && $continuation !== '' ? static::decodeContinuation($this->resolveContinuation($callProvenance, $continuation)) : null;
         $agentDriveMountFindOutcomes = new AgentDriveMountFindOutcomes();
         foreach ($searchedMounts->getElements() as $agentDriveMount) {
             $agentDriveMountFindOutcome = new AgentDriveMountFindOutcome();
@@ -116,6 +118,9 @@ class AgentDriveFindService extends Service
                 }
             }
             $agentDriveFindAnswer = $this->mergeMountFindOutcomes($agentDriveMountFindOutcomes, $limit, 0.0);
+        }
+        if ($agentDriveFindAnswer->continuation !== null) {
+            $agentDriveFindAnswer->continuation = $this->issueShortContinuation($callProvenance, $agentDriveFindAnswer->continuation);
         }
         $agentDriveFindAnswer->searchedAt = $searchedAt;
         $agentDriveFindAnswer->durationMilliseconds = (int)round((hrtime(true) - $searchStartedAt) / 1_000_000);
@@ -776,6 +781,99 @@ class AgentDriveFindService extends Service
             return 'own drive';
         }
         return rtrim($agentDriveMount->getPathPrefix(), '/') . ($agentDriveMount->title !== '' ? ' (' . $agentDriveMount->title . ')' : '');
+    }
+
+    /** @var string The first character of a short continuation id; the rest is {@see SHORT_CONTINUATION_RANDOM_LENGTH} letters and digits */
+    public const string SHORT_CONTINUATION_PREFIX = 'f';
+
+    public const int SHORT_CONTINUATION_RANDOM_LENGTH = 10;
+
+    /** @var int How long a short continuation id is kept (seconds): a day */
+    public const int SHORT_CONTINUATION_TTL_SECONDS = 86400;
+
+    /** @var string The cache key prefix of a short continuation (conversation id and the id follow) */
+    public const string SHORT_CONTINUATION_CACHE_KEY_PREFIX = 'ai.drives.findFiles.continuation.';
+
+    /** @var string The refusal of a short continuation that is not (or no longer) kept for this conversation */
+    public const string SHORT_CONTINUATION_UNKNOWN_MESSAGE = 'This continuation of findFiles has expired or belongs to another conversation: start the search again without it.';
+
+    /** Whether the text has the form of a short continuation id (`f` and 10 letters or digits) */
+    public static function isShortContinuation(string $continuation): bool
+    {
+        return preg_match('/^' . static::SHORT_CONTINUATION_PREFIX . '[0-9A-Za-z]{' . static::SHORT_CONTINUATION_RANDOM_LENGTH . '}$/', $continuation) === 1;
+    }
+
+    /**
+     * The continuation the model gets: a short id (`f` + 10 letters and digits) under which the full state is kept for
+     * this conversation for {@see SHORT_CONTINUATION_TTL_SECONDS}; the full state itself when the cache does not keep it
+     * (read back right after the write), so paging never breaks
+     */
+    public function issueShortContinuation(AgentToolCallProvenance $callProvenance, string $fullContinuation): string
+    {
+        $alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+        $shortContinuation = static::SHORT_CONTINUATION_PREFIX;
+        for ($characterIndex = 0; $characterIndex < static::SHORT_CONTINUATION_RANDOM_LENGTH; $characterIndex++) {
+            $shortContinuation .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        $cacheKey = $this->buildShortContinuationCacheKey($callProvenance, $shortContinuation);
+        if (!$this->storeContinuationText($cacheKey, $fullContinuation, static::SHORT_CONTINUATION_TTL_SECONDS)
+            || $this->findStoredContinuationText($cacheKey) !== $fullContinuation) {
+            return $fullContinuation;
+        }
+        return $shortContinuation;
+    }
+
+    /**
+     * The full continuation of a call's argument: a short id is looked up for this conversation, a long token (issued
+     * before short ids, or when the cache kept none) is taken as it is
+     *
+     * @throws BadRequestException a short id that is not kept (expired, another conversation, mistyped)
+     */
+    public function resolveContinuation(AgentToolCallProvenance $callProvenance, string $continuation): string
+    {
+        $continuation = trim($continuation);
+        if (!static::isShortContinuation($continuation)) {
+            return $continuation;
+        }
+        $fullContinuation = $this->findStoredContinuationText($this->buildShortContinuationCacheKey($callProvenance, $continuation));
+        if ($fullContinuation === null) {
+            throw new BadRequestException(static::SHORT_CONTINUATION_UNKNOWN_MESSAGE);
+        }
+        return $fullContinuation;
+    }
+
+    protected function buildShortContinuationCacheKey(AgentToolCallProvenance $callProvenance, string $shortContinuation): string
+    {
+        $conversationId = $callProvenance->rootConversationId ?? $callProvenance->conversationId ?? $callProvenance->conversation?->id;
+        return static::SHORT_CONTINUATION_CACHE_KEY_PREFIX . ($conversationId !== null ? (string)$conversationId : 'none') . '.' . $shortContinuation;
+    }
+
+    /** Keeps a continuation's full state; false when the cache refused it. A host with another store overrides both. */
+    protected function storeContinuationText(string $cacheKey, string $fullContinuation, int $ttlSeconds): bool
+    {
+        try {
+            $this->getContinuationCache()->set($cacheKey, $fullContinuation, $ttlSeconds);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** The full state kept under the key; null when none (expired, never kept, the cache unavailable) */
+    protected function findStoredContinuationText(string $cacheKey): ?string
+    {
+        try {
+            $storedContinuation = $this->getContinuationCache()->get($cacheKey);
+        } catch (Throwable) {
+            return null;
+        }
+        return is_string($storedContinuation) && $storedContinuation !== '' ? $storedContinuation : null;
+    }
+
+    /** Redis when configured (several workers answer one conversation), else Core's default group */
+    protected function getContinuationCache(): Cache
+    {
+        return Cache::instance(Cache::isGroupConfigured(Cache::CACHE_GROUP_REDIS) ? Cache::CACHE_GROUP_REDIS : null);
     }
 
     /** @param array<string, string> $continuationByMountKey */

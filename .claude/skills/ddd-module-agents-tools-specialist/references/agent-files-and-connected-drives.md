@@ -239,7 +239,11 @@ answer, never dropped.
   guidance `DEADLINE_GUIDANCE_LINE`) and asked again from where it stood on the next page; the other mounts' hits return.
   An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`).
 - **Continuation:** per mount its own continuation; a mount cut inside its page keeps the page's continuation and the
-  hits of it already shown (`CONTINUATION_SKIP_KEY_PREFIX`); the next call drops them (`dropShownHits()`).
+  hits of it already shown (`CONTINUATION_SKIP_KEY_PREFIX`); the next call drops them (`dropShownHits()`). The model
+  sees a short id (`f` + 10 letters and digits, `AgentDriveFindService::issueShortContinuation()`); the full state
+  (`encodeContinuation()`) is kept per conversation for `SHORT_CONTINUATION_TTL_SECONDS` in the cache (Redis when
+  configured) and read back by `resolveContinuation()`; a long token is still taken, and is issued when the cache does
+  not keep the state. Override points: `storeContinuationText()`, `findStoredContinuationText()`, `getContinuationCache()`.
 
 Request (`AgentDriveFilesFindRequestDto`): `query`, `in` (a mount or folder; the own drive also by its title alone),
 `sources` (`own` = every mount that is no connected drive, `all`, or a mount by path or name; `AgentDriveMount::$isConnectedDrive`
