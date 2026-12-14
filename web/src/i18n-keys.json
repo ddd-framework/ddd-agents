@@ -8863,7 +8863,8 @@
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
         "src/chat/parts/AgentAdminSettingsPane.tsx"
-      ]
+      ],
+      "hint": "Also one of the three optimisation goals of a conversation (beside Quality and Speed): the agent keeps the spend low. Elsewhere a column or fact of what something cost, in USD."
     },
     {
       "key": "Cost (USD)",
@@ -19534,7 +19535,8 @@
       ],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
-      ]
+      ],
+      "hint": "Also one of the three optimisation goals of a conversation (beside Speed and Cost): the agent favours the best result. Elsewhere the title of the quality screen of the admin area."
     },
     {
       "key": "Query syntax",

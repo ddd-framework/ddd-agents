@@ -2,6 +2,98 @@
 
 ## Unreleased
 
+- **fix: a place searched without a hit worth showing is searched, not refused.** New
+  `AgentDriveFindResult::$nothingFoundNote`: the answer names the place as searched with "searched, nothing found
+  (1 weak hit left out)" (`AgentDriveFindService::NOTHING_FOUND_NOTE`) instead of a REFUSED skipped place
+  (ddd-clouddrive 2.20.1 sets it instead of throwing). Host notes: nothing to do.
+- **feat: the first page of many mounts of one store goes out as ONE request.** New optional port
+  `AgentDriveGroupedMountSearchLoader` (extends `AgentDriveMountSearchLoader`, method `buildGroupedMountSearch()`, `isGroupableMount()`):
+  `findFiles` asks it for every group of two or more mounts of the store on their first page
+  (`AgentDriveFindService::addGroupedMountSearches()`, Argus key `GROUPED_SEARCH_KEY_PREFIX`); the answer reaches
+  `acceptMountSearchAnswers()` once and every mount is completed from it, so each place keeps its own hits and name.
+  Continued pages go per mount as before. ddd-clouddrive 2.20.1 implements it with the drive server's cross-space
+  search (`sources: ["own"]` over 36 mounts: one request instead of 36). Host notes: nothing to do.
+- **fix: the item rows of a picture set no longer read as extra jobs.** After an 8-picture `generateImageSet` the
+  model saw 8 `delegate` rows (`itemOf: generateImageSet`) and told the owner it had started extra single-picture jobs.
+  The set's start result now says those N rows are the set's own items, not further orders, and that the set makes
+  exactly N pictures (`AgentImageGenerationMCPPackage::IMAGE_SET_ITEM_ROWS_NOTE`); each item row answers `#7 «lion»
+  started (running): an item of the generateImageSet call you made, not a further order.` (new
+  `DelegationSubAgentRecord::SET_ITEM_ANSWER_TAIL`, `buildSetItemAnswerTail()`). Host notes: a host that overrides
+  `buildImageSetStartText()` or the item row answers adds the same sentences.
+- **fix: `sources: ["google"]` searches every mounted Google Drive root.** A connection's roots are mounted under
+  their own names (`drivespaces/<root>`), so `drivespaces/google-drive` named nothing and the model fell back to `all`.
+  `normalizeSourceArguments()` now expands a provider or connection alias — `google`, `gdrive`, `google drive`,
+  `google-drive`, `drivespaces/google-drive`, the provider key or name, a connection's title; case and separators do
+  not matter — to every mounted root of it (`AgentDriveFindService::findConnectedMountsOfAlias()`,
+  `PROVIDER_SOURCE_ALIASES`, `normalizeAliasText()`). New `AgentDriveMount::$connectionProvider`,
+  `$connectionProviderName`, `$connectionTitle` and `buildConnectionLabel()`: the state line and the mount list name
+  each connected mount's provider and connection (`drivespaces/<root> (Google Drive, connection <title>)`); a store
+  that sets none counts as Google Drive. The refusal of a missing connected drive lists the aliases. The description,
+  the parameter text and the skill `Agent.Files` say `sources: ["google"]` for Google Drive only, "our files / our
+  drive" = `own`, and: to SHOW hits make ONE call and emit the block (it pages itself; the continuation only for an
+  answer in words; new platform note `AgentDriveFindMcpResponseDto::MORE_HITS_WITH_BLOCK_GUIDANCE_LINE`). The live test
+  has a 9th case (two Google roots of one connection, "in Google"). Host notes: ddd-clouddrive 2.20.1 sets the
+  provider and connection on its mounts; a host override of the skill `Agent.Files` copies the new wording.
+- **fix(web): the file search widget shows the right time and an icon for every hit.** "As of" read the offsetless UTC
+  `searchedAt` as local time (one hour early in Berlin); `parseSearchedAt()` now uses `parseDddDateTime()` of
+  `@mgamadeus/ddd-web/contract`. A folder hit and a file without a picture got an empty tile; rows and tiles now draw
+  the folder or type icon (`FileFamilyIcon` of `@mgamadeus/ddd-admin-ui/files`, as the drive's search rows; new
+  `fileFamilyOfHit()`). Host notes: nothing to do.
+- **fix: `findFiles` reads `sources` as the model meant them.** A live test (13 of 16 passed) showed a model listing
+  every place instead of leaving `sources` out, copying a whole place line (`drivespaces/<name> · Google Drive "…" ·
+  connection …`) as a source, and naming spaces of ours as sources. New pure `AgentDriveFindService::normalizeSourceArguments()`
+  (answers `AgentDriveSourceSelection`; helpers `cleanPlaceArgument()`, `stripPlaceContextSuffix()`,
+  `findPlaceNamedByArgument()`) runs before the planning: quotes and context suffixes are dropped, a space of ours in
+  `sources` becomes `own` plus that space in `spaces`, a list that covers every mounted place is `all`; an entry that
+  still names nothing is refused with the valid names as before. The description, the summary, the parameter texts
+  and the skill `Agent.Files` now say: place unknown → omit `sources`, never list places; a space of ours goes into
+  `spaces`; our documents or our content → `own`. Host notes: nothing to do; a host override of the skill
+  `Agent.Files` copies the new wording.
+- **fix: the stored file search shows the hits of a connected drive to its owner.** `GET …/fileSearches/{toolCallId}`
+  hid every `external/<id>` hit, because the read checked hits only through the store's card read
+  (`AgentDriveStore::findFileCards()`), which answers no connected-drive reference. Both reads of
+  `AgentFileSearchResultsService` now go through new `filterHitsForViewerOfCall()`: a resolver reference the card read
+  leaves out is resolved against the mounts of the viewer's own direct call (`buildViewerReadProvenance()`) and read
+  with `findDriveFiles()`; outside the viewer's mounts it stays hidden and counted (new
+  `AgentDriveStoresService::isReferenceOfResolver()`). A stored hit keeps fewer bytes
+  (`AgentFileSearchResult::buildStoredHit()`: no state, open link, description, tags, version, child count; the read
+  refreshes them), so more hits fit into the stored search; hits beyond it stay in `hitsOmittedForSize`, never in
+  `hiddenHitCount`. Host notes: nothing to do; `filterHitsForViewer()` keeps its card-read-only behaviour for direct
+  callers.
+- **test: the live test of `findFiles` checks the normalised arguments** (and reports the raw ones), uses neutral
+  place names, says that its calls bypass the AI usage ledger, and runs without PHPUnit on hosts with PHPUnit 9
+  (`FindFilesSourceSelectionLiveTest::runAllCases()`, see its docblock).
+- **fix: the connected drive roots of one `findFiles` run side by side through Argus and end at the deadline.**
+  Before, every root searched in this process ran after the other (3 roots: 26 s). Now each runs in a fiber of the new
+  `AgentDriveParallelSearchesService`; every provider request of a root (the Google Drive client's transport,
+  `GoogleDriveAgentConnectionAdapterTrait::withParallelSearchTransport()`, `buildFiberAwareHandler()`) suspends it, and
+  the requests of all roots go out together as ONE Argus round per step (lock-step; within a root the steps stay in
+  order: a page needs the previous page's token, a parent read needs the child). The own drive's Argus calls move on
+  between the rounds. The walk inside the roots (`AgentConnectionDriveScopeService::searchInsideRoots()`) checks the
+  one deadline before every provider round trip — the first page and every parent read included — and answers what it
+  found, named as partial, with a continuation at the item where it stopped; a root still waiting at the deadline is
+  named as not searched in time. New `AgentConnectionDriveItems::$continuationTokensBeforeItems` (the continuation AT
+  each item) lets a store that stops working through the hits at the deadline go on there (ddd-clouddrive 2.20.1). The
+  token refresh stays before a root's first request (`getAuthorizedClient()`). Test with a provider answering after
+  0.1 s, 3 roots: side by side 1.94 s, one after another 5.30 s; with a 1 s deadline the call takes 1.08 s. Host notes:
+  nothing to do.
+- **fix: the continuation of `findFiles` is a short id.** It was a base64 token of about 500 characters; a model
+  copied it with one character changed and started over. Now `f` + 10 letters and digits
+  (`AgentDriveFindService::issueShortContinuation()`, `resolveContinuation()`, `isShortContinuation()`), the full state
+  kept per conversation for a day in the cache (Redis when configured, else Core's default group); a cache that does
+  not keep it (read back after the write) gets the full token as before. Old long tokens are still accepted; an
+  unknown or expired short id is refused with `SHORT_CONTINUATION_UNKNOWN_MESSAGE`. Host notes: the continuation shape
+  changed; host code needs nothing. A worker fleet without Redis keeps the ids per host (APCu) or falls back to the
+  long token.
+- **fix: a source that names nothing while no connected drive is mounted says why.** The refusal reads "No connected
+  drive is mounted in this conversation (a connection may not be released to this space)" and lists the valid sources
+  (`AgentDriveFindService::NO_CONNECTED_DRIVE_MOUNTED_MESSAGE`, `buildValidSourceNames()`, `AgentDriveMounts::hasConnectedDrive()`).
+- **fix(web): translator hints for the file search card, and every new text key needs one.** The 26 keys of
+  `FileSearchResults` (2.25.0) had no `hint` in `i18n-keys.json`; they have one now. `scripts/i18n-keys.mjs` (the
+  build's `--check`) fails on a key without a hint, except the older keys listed in
+  `web/scripts/i18n-keys-without-hint.json`, which only shrinks. Host notes: re-import `i18n-keys.json` into the text
+  export to get the hints.
+
 <<<<<<< HEAD
 =======
 - **fix: `findFiles` reads `sources` as the model meant them.** A live test (13 of 16 passed) showed a model listing
