@@ -12,6 +12,17 @@
   and the skill `Agent.Files` now say: place unknown → omit `sources`, never list places; a space of ours goes into
   `spaces`; our documents or our content → `own`. Host notes: nothing to do; a host override of the skill
   `Agent.Files` copies the new wording.
+- **fix: the stored file search shows the hits of a connected drive to its owner.** `GET …/fileSearches/{toolCallId}`
+  hid every `external/<id>` hit, because the read checked hits only through the store's card read
+  (`AgentDriveStore::findFileCards()`), which answers no connected-drive reference. Both reads of
+  `AgentFileSearchResultsService` now go through new `filterHitsForViewerOfCall()`: a resolver reference the card read
+  leaves out is resolved against the mounts of the viewer's own direct call (`buildViewerReadProvenance()`) and read
+  with `findDriveFiles()`; outside the viewer's mounts it stays hidden and counted (new
+  `AgentDriveStoresService::isReferenceOfResolver()`). A stored hit keeps fewer bytes
+  (`AgentFileSearchResult::buildStoredHit()`: no state, open link, description, tags, version, child count; the read
+  refreshes them), so more hits fit into the stored search; hits beyond it stay in `hitsOmittedForSize`, never in
+  `hiddenHitCount`. Host notes: nothing to do; `filterHitsForViewer()` keeps its card-read-only behaviour for direct
+  callers.
 - **test: the live test of `findFiles` checks the normalised arguments** (and reports the raw ones), uses neutral
   place names, says that its calls bypass the AI usage ledger, and runs without PHPUnit on hosts with PHPUnit 9
   (`FindFilesSourceSelectionLiveTest::runAllCases()`, see its docblock).

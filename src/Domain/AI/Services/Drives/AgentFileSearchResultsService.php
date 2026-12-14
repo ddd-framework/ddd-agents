@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Drives\AgentFileSearchResult;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Services\Conversations\ComposedViewBindingResolutionService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -51,7 +52,11 @@ class AgentFileSearchResultsService extends Service
         if ($agentFileSearchResult === null) {
             throw new NotFoundException('This conversation has no stored file search under this tool call id.');
         }
-        return $this->filterHitsForViewer($agentFileSearchResult, $this->findWidgetSelfHydrationKeyOfConversation($conversation));
+        return $this->filterHitsForViewerOfCall(
+            $agentFileSearchResult,
+            $this->findWidgetSelfHydrationKeyOfConversation($conversation),
+            $this->buildViewerReadProvenance($conversation, $toolCallId)
+        );
     }
 
     /**
@@ -78,16 +83,36 @@ class AgentFileSearchResultsService extends Service
         if ($freshSearch === null) {
             throw new BadRequestException('The search ran again but gave no result to show.');
         }
-        return $this->filterHitsForViewer($freshSearch, $this->findWidgetSelfHydrationKeyOfConversation($conversation));
+        return $this->filterHitsForViewerOfCall(
+            $freshSearch,
+            $this->findWidgetSelfHydrationKeyOfConversation($conversation),
+            $this->buildViewerReadProvenance($conversation, $toolCallId)
+        );
     }
 
     /**
      * Keeps the hits the viewer may open: per store one card read under the viewer's rights; the others are left out
      * and counted. The facts the read answers (name, path, size, date, state, open link) replace the stored ones, so a
-     * renamed file shows its name of now; the search's own fields (rank class, passage, ranges) stay.
+     * renamed file shows its name of now; the search's own fields (rank class, passage, ranges) stay. Without the
+     * viewer's call a hit of a connected drive (`external/<id>`) is only kept when its store's card read answers it
+     * ({@see filterHitsForViewerOfCall()}).
      */
     public function filterHitsForViewer(AgentFileSearchResult $agentFileSearchResult, ?int $widgetSelfHydrationKey): AgentFileSearchResult
     {
+        return $this->filterHitsForViewerOfCall($agentFileSearchResult, $widgetSelfHydrationKey, null);
+    }
+
+    /**
+     * {@see filterHitsForViewer()} with the viewer's direct call in the conversation: a hit whose reference belongs to
+     * a reference resolver (`external/<id>` of a connected drive) and that the card read did not answer is read once
+     * more through the viewer's mounts ({@see findReadableFilesOfResolverReferences()}), so the owner of a connection
+     * sees the hits of its drive; a viewer the connection does not reach still sees only the count.
+     */
+    public function filterHitsForViewerOfCall(
+        AgentFileSearchResult $agentFileSearchResult,
+        ?int $widgetSelfHydrationKey,
+        ?AgentToolCallProvenance $viewerCallProvenance
+    ): AgentFileSearchResult {
         /** @var AgentDriveStoresService $agentDriveStoresService */
         $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
         $referencesByStoreName = [];
@@ -101,6 +126,23 @@ class AgentFileSearchResultsService extends Service
             $readableFiles = $agentDriveStoresService->findFileCards((string)$storeName, array_values(array_unique($references)), $widgetSelfHydrationKey);
             foreach ($readableFiles->getElements() as $readableFile) {
                 $readableFilesByKey[$storeName . "\n" . $readableFile->reference] = $readableFile;
+            }
+        }
+        if ($viewerCallProvenance !== null) {
+            $unansweredResolverHits = new AgentDriveFiles();
+            foreach ($agentFileSearchResult->hits->getElements() as $agentDriveFile) {
+                if (
+                    $agentDriveFile->storeName !== ''
+                    && !isset($readableFilesByKey[$agentDriveFile->storeName . "\n" . $agentDriveFile->reference])
+                    && $agentDriveStoresService->isReferenceOfResolver($agentDriveFile->reference)
+                ) {
+                    $unansweredResolverHits->add($agentDriveFile);
+                }
+            }
+            if (!$unansweredResolverHits->isEmpty()) {
+                foreach ($this->findReadableFilesOfResolverReferences($unansweredResolverHits, $viewerCallProvenance)->getElements() as $readableFile) {
+                    $readableFilesByKey[$readableFile->storeName . "\n" . $readableFile->reference] = $readableFile;
+                }
             }
         }
         $viewerHits = new AgentDriveFiles();
@@ -117,6 +159,55 @@ class AgentFileSearchResultsService extends Service
         $agentFileSearchResult->hits = $viewerHits;
         $agentFileSearchResult->hiddenHitCount = $hiddenHitCount;
         return $agentFileSearchResult;
+    }
+
+    /**
+     * The hits of resolver references (`external/<id>`) the viewer's call may read: each reference resolved against
+     * the mounts of the viewer's call (a reference outside them is left out), then one read per store
+     * ({@see AgentDriveStore::findDriveFiles()}, the call's rights: for a connected drive the connection's reach of the
+     * viewer). A store that fails reads nothing (logged).
+     */
+    protected function findReadableFilesOfResolverReferences(AgentDriveFiles $resolverHits, AgentToolCallProvenance $viewerCallProvenance): AgentDriveFiles
+    {
+        /** @var AgentDriveStoresService $agentDriveStoresService */
+        $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
+        $readableFiles = new AgentDriveFiles();
+        try {
+            $viewerMounts = $agentDriveStoresService->findMountsOfCall($viewerCallProvenance);
+        } catch (Throwable $throwable) {
+            DDDService::instance()->getLogger()->warning('[AgentDrive] mounts of the file search viewer failed', ['reason' => $throwable->getMessage()]);
+            return $readableFiles;
+        }
+        $drivePathsByStoreName = [];
+        foreach ($resolverHits->getElements() as $resolverHit) {
+            try {
+                $agentDrivePath = $agentDriveStoresService->resolveDrivePath($viewerMounts, $resolverHit->reference, $viewerCallProvenance);
+            } catch (BadRequestException|NotFoundException|ForbiddenException) {
+                // the item lies in no drive the viewer's call mounts
+                continue;
+            } catch (Throwable $throwable) {
+                DDDService::instance()->getLogger()->warning('[AgentDrive] a file search hit could not be resolved for the viewer', ['reference' => $resolverHit->reference, 'reason' => $throwable->getMessage()]);
+                continue;
+            }
+            $storeName = $agentDrivePath->agentDriveMount?->storeName ?? '';
+            if ($storeName === $resolverHit->storeName) {
+                $drivePathsByStoreName[$storeName][] = $agentDrivePath;
+            }
+        }
+        foreach ($drivePathsByStoreName as $storeName => $agentDrivePaths) {
+            $agentDriveStore = $agentDriveStoresService->findDriveStoreByName((string)$storeName);
+            if ($agentDriveStore === null) {
+                continue;
+            }
+            try {
+                foreach ($agentDriveStore->findDriveFiles($viewerCallProvenance, $agentDrivePaths)->getElements() as $readableFile) {
+                    $readableFiles->add($readableFile);
+                }
+            } catch (Throwable $throwable) {
+                DDDService::instance()->getLogger()->warning('[AgentDrive] file search hits of a connected drive failed', ['store' => $storeName, 'reason' => $throwable->getMessage()]);
+            }
+        }
+        return $readableFiles;
     }
 
     /** The stored result of the call (status and structured shape), null when the conversation has no such call */
@@ -198,6 +289,15 @@ class AgentFileSearchResultsService extends Service
         $callProvenance->rootConversationId = $conversation->rootConversationId ?? $callProvenance->conversationId;
         $callProvenance->toolCallId = null;
         return $callProvenance;
+    }
+
+    /**
+     * The viewer's call for the reads of the widget: the same direct call of the viewer as "Search again"
+     * ({@see buildSearchAgainProvenance()}); it carries no conversation owner, so a store acts for the reading account.
+     */
+    protected function buildViewerReadProvenance(AIConversation $conversation, string $toolCallId): AgentToolCallProvenance
+    {
+        return $this->buildSearchAgainProvenance($conversation, $toolCallId);
     }
 
     /** The agent space key the conversation's widgets carry (the card reads take it), null at account level */

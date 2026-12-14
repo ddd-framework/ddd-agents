@@ -2,6 +2,9 @@
 
 **Reader:** host developer
 
+Contents: [the block](#the-block) · [what the call stores](#what-the-call-stores) ·
+[reading it with the viewer's rights](#reading-it-with-the-viewers-rights) · [the web widget](#the-web-widget)
+
 The widget that shows what a `findFiles` call found: bound to the call, never retyped by the model, loaded with the
 viewer's rights. One sentence of the agent, then the widget; the widget is a snapshot of the search ("as of HH:MM")
 that "Search again" refreshes without a new message.
@@ -39,9 +42,9 @@ structured form with the call (within the bindable size). Its `fileSearch` is an
 | `hitCount`, `belowCutCount`, `isCut` | hits found, hits below the service's quality cut, whether more hits exist than the limit returned |
 | `searchedPlaces` | `AgentDriveSearchedPlaces` of `AgentDriveSearchedPlace` (`name`, `mountPath`, `storeName`, `hitCount`, `belowCutCount`, `scope`; `of()`, `getNames()`) |
 | `skippedPlaces` | `AgentDriveSkippedPlaces` of `AgentDriveSkippedPlace` (`name`, `reason`, `reasonKind`: `REASON_KIND_NOT_MOUNTED`, `REASON_KIND_CONNECTION_REFUSED`, `REASON_KIND_NOT_SEARCHABLE`, `REASON_KIND_REFUSED`; `of()`), filled from the omission notes and the skipped connected drives (`addSkippedPlacesOfNotes()`) |
-| `hits` | `AgentDriveFiles`, best first, passages cut to `MAX_STORED_PASSAGE_CHARACTERS` (400) |
-| `hitsOmittedForSize` | hits dropped to keep the stored form under `MAX_STORED_BYTES` (30 000; `fitIntoStoredBytes()`) |
-| `hiddenHitCount` | set on a read: hits the viewer may not open (counted, never shown) |
+| `hits` | `AgentDriveFiles`, best first, each as `AgentFileSearchResult::buildStoredHit()` keeps it: passage cut to `MAX_STORED_PASSAGE_CHARACTERS` (400), without the facts the viewer's read answers anew (state, state note, open link) and those the widget does not show (description, tags, version, child count) |
+| `hitsOmittedForSize` | hits dropped from the end to keep the stored form under `MAX_STORED_BYTES` (30 000; `fitIntoStoredBytes()`): never stored, so never counted in `hiddenHitCount`; "Search again" reads them |
+| `hiddenHitCount` | set on a read: STORED hits the viewer may not open (counted, never shown) |
 
 Built by `AgentFileSearchResult::fromFindAnswer($answer, $arguments)` from `AgentDriveFindAnswer`, which now carries
 `AgentDriveFindAnswer::$searchedPlaces`, `AgentDriveFindAnswer::$skippedPlaces`, `AgentDriveFindAnswer::$belowCutCount`,
@@ -73,10 +76,17 @@ that does not):
   (loaded rows, then stored rows; null when the id is ambiguous).
 - `searchFilesAgain($conversation, $toolCallId)`: runs `findFiles` again with the stored arguments under the reading
   account (a direct call, no new message, nothing stored); `BadRequestException` when the search fails.
-- `filterHitsForViewer($result, $widgetSelfHydrationKey)`: every hit is checked per store through
-  `AgentDriveStoresService::findFileCards()` with the viewer's rights; a hit the viewer may not open is removed and
-  counted in `hiddenHitCount`, the facts of the rest are refreshed (a renamed file drops its name marks). Never the
-  agent's rights, never the call's.
+- `AgentFileSearchResultsService::filterHitsForViewerOfCall()` (`$result, $widgetSelfHydrationKey, $viewerCallProvenance`; both reads above use it):
+  every hit is checked per store through `AgentDriveStoresService::findFileCards()` with the viewer's rights; a hit of
+  a reference resolver (`external/<id>` of a connected drive, `AgentDriveStoresService::isReferenceOfResolver()`) that
+  the card read does not answer is read once more as the viewer's direct call in the conversation
+  (`buildViewerReadProvenance()`, the same call as "Search again": no conversation owner, so the store acts for the
+  reading account): resolved against the mounts of that call (`resolveDrivePath()`; outside them it stays hidden),
+  then `AgentDriveStore::findDriveFiles()` per store. So the owner of a connection sees the hits of its drive, a viewer
+  the connection does not reach sees only the count. A hit the viewer may not open is removed and counted in
+  `hiddenHitCount`, the facts of the rest are refreshed (a renamed file drops its name marks). Never the agent's
+  rights, never the call's. `filterHitsForViewer($result, $widgetSelfHydrationKey)` is the card read alone (no
+  viewer call: connected-drive hits stay hidden unless the store's card read answers them).
 
 Routes (`AgentConversationReadsTrait`, under the conversation's visibility like every read):
 

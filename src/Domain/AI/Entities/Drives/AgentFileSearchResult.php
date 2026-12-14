@@ -84,14 +84,32 @@ class AgentFileSearchResult extends ValueObject
         $agentFileSearchResult->searchedPlaces = $agentDriveFindAnswer->searchedPlaces;
         $agentFileSearchResult->skippedPlaces = $agentDriveFindAnswer->skippedPlaces;
         foreach ($agentDriveFindAnswer->hits->getElements() as $agentDriveFile) {
-            $storedHit = clone $agentDriveFile;
-            if ($storedHit->matchedPassage !== null && mb_strlen($storedHit->matchedPassage) > static::MAX_STORED_PASSAGE_CHARACTERS) {
-                $storedHit->matchedPassage = rtrim(mb_substr($storedHit->matchedPassage, 0, static::MAX_STORED_PASSAGE_CHARACTERS - 1)) . '…';
-            }
+            $storedHit = static::buildStoredHit($agentDriveFile);
             $agentFileSearchResult->hits->add($storedHit);
         }
         $agentFileSearchResult->fitIntoStoredBytes();
         return $agentFileSearchResult;
+    }
+
+    /**
+     * The hit as the search keeps it: the passage cut to {@see MAX_STORED_PASSAGE_CHARACTERS}, without the facts the
+     * viewer's read answers anew (state, note, open link) and those the widget does not show (description, tags,
+     * version, child count), so more hits fit into {@see MAX_STORED_BYTES}.
+     */
+    public static function buildStoredHit(AgentDriveFile $agentDriveFile): AgentDriveFile
+    {
+        $storedHit = clone $agentDriveFile;
+        if ($storedHit->matchedPassage !== null && mb_strlen($storedHit->matchedPassage) > static::MAX_STORED_PASSAGE_CHARACTERS) {
+            $storedHit->matchedPassage = rtrim(mb_substr($storedHit->matchedPassage, 0, static::MAX_STORED_PASSAGE_CHARACTERS - 1)) . '…';
+        }
+        $storedHit->state = null;
+        $storedHit->stateNote = null;
+        $storedHit->openLink = null;
+        $storedHit->description = null;
+        $storedHit->tags = [];
+        $storedHit->versionNumber = null;
+        $storedHit->childCount = null;
+        return $storedHit;
     }
 
     /** Drops hits from the end until the search fits {@see MAX_STORED_BYTES} as JSON, counting them */
