@@ -17,6 +17,14 @@
 - **test: the live test of `findFiles` checks the normalised arguments** (and reports the raw ones), uses neutral
   place names, says that its calls bypass the AI usage ledger, and runs without PHPUnit on hosts with PHPUnit 9
   (`FindFilesSourceSelectionLiveTest::runAllCases()`, see its docblock).
+- **fix: one `findFiles` over several connected drive roots ends at the deadline.** The walk inside the roots
+  (`AgentConnectionDriveScopeService::searchInsideRoots()`) checks the budget before every provider round trip — the
+  first search page and every read up the parents included — and answers what it found, named as partial, with a
+  continuation at the item where it stopped. The places searched in this process (connected drives) share the one
+  budget: each gets an equal part of the time left (`AgentDriveFindService::buildInProcessMountDeadlineHr()`), never
+  N × `mountDeadlineSeconds`. New `AgentConnectionDriveItems::$continuationTokensBeforeItems` (the continuation AT each
+  item) lets a store that stops working through the hits at its own deadline go on there (ddd-clouddrive 2.20.1).
+  Host notes: nothing to do.
 - **fix: the continuation of `findFiles` is a short id.** It was a base64 token of about 500 characters; a model
   copied it with one character changed and started over. Now `f` + 10 letters and digits
   (`AgentDriveFindService::issueShortContinuation()`, `resolveContinuation()`, `isShortContinuation()`), the full state

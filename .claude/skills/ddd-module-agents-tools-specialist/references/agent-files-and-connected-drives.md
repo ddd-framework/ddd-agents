@@ -237,7 +237,12 @@ answer, never dropped.
   (`AgentDriveFindResult::$isCutByDeadline` → note `CUT_BY_DEADLINE_NOTE`). A mount that did not answer
   (`AgentDriveMountFindOutcome::$isTimedOut`) is named (`TIMED_OUT_NOTE`, skipped place `REASON_KIND_TIMED_OUT`,
   guidance `DEADLINE_GUIDANCE_LINE`) and asked again from where it stood on the next page; the other mounts' hits return.
-  An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`).
+  An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`). The mounts
+  searched in this process (connected drives) share the budget: each gets an equal part of the time left
+  (`AgentDriveFindService::buildInProcessMountDeadlineHr()`); the walk of a connected drive checks it before every
+  provider round trip (first page and every parent read included) and answers what it found as partial, continuing at
+  the item where it stopped (`AgentConnectionDriveItems::$continuationTokensBeforeItems` per item, for a store that
+  stops at its own deadline while working through the hits).
 - **Continuation:** per mount its own continuation; a mount cut inside its page keeps the page's continuation and the
   hits of it already shown (`CONTINUATION_SKIP_KEY_PREFIX`); the next call drops them (`dropShownHits()`). The model
   sees a short id (`f` + 10 letters and digits, `AgentDriveFindService::issueShortContinuation()`); the full state

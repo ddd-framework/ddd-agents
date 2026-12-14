@@ -182,12 +182,16 @@ class AgentDriveFindService extends Service
                 $argusAgentDriveMountSearches->advanceArgusLoadRequestsUntilWritten(min(static::ARGUS_REQUEST_WRITE_SECONDS, max(0.0, ($deadlineHr - hrtime(true)) / 1e9)));
             }
         }
+        $inProcessMountsLeft = count($inProcessOutcomes);
         foreach ($inProcessOutcomes as $agentDriveMountFindOutcome) {
+            $inProcessMountsLeft--;
             if (hrtime(true) >= $deadlineHr) {
                 $agentDriveMountFindOutcome->isTimedOut = true;
                 continue;
             }
-            $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, $deadlineHr);
+            // the in-process mounts (connected drives) share the one budget: each gets an equal part of what is left,
+            // so the first never eats the time of the others and the call ends at the deadline whatever their number
+            $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, static::buildInProcessMountDeadlineHr($deadlineHr, $inProcessMountsLeft + 1, hrtime(true)));
             if ($isArgusLoadInFlight) {
                 $argusAgentDriveMountSearches->advanceArgusLoadRequests();
             }
@@ -229,6 +233,19 @@ class AgentDriveFindService extends Service
                 $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
             }
         }
+    }
+
+    /**
+     * The deadline of one in-process mount: an equal part of the time left until `$deadlineHr` among the
+     * `$mountsLeftIncludingThis` mounts still to search in this process (a mount that ends early leaves its rest to the
+     * next)
+     */
+    public static function buildInProcessMountDeadlineHr(int $deadlineHr, int $mountsLeftIncludingThis, int $nowHr): int
+    {
+        if ($nowHr >= $deadlineHr) {
+            return $deadlineHr;
+        }
+        return min($deadlineHr, $nowHr + intdiv($deadlineHr - $nowHr, max(1, $mountsLeftIncludingThis)));
     }
 
     /** One mount searched by its finder in this process (the only mount of a call, or a mount without a prepared request) */
