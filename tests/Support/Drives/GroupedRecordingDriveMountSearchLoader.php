@@ -41,6 +41,11 @@ class GroupedRecordingDriveMountSearchLoader implements AgentDriveGroupedMountSe
         return 'memory';
     }
 
+    public function isGroupableMount(AgentDriveMount $agentDriveMount): bool
+    {
+        return true;
+    }
+
     public function buildGroupedMountSearch(AgentToolCallProvenance $callProvenance, AgentDriveMounts $agentDriveMounts, AgentDriveFindRequest $agentDriveFindRequest): ?AgentDriveMountSearch
     {
         $this->builtGroupCount++;

@@ -273,7 +273,7 @@ class AgentDriveFindService extends Service
                 continue;
             }
             $agentDriveMountSearchLoader = $agentDriveStoresService->findMountSearchLoaderOfMount($agentDriveMount);
-            if (!$agentDriveMountSearchLoader instanceof AgentDriveGroupedMountSearchLoader) {
+            if (!$agentDriveMountSearchLoader instanceof AgentDriveGroupedMountSearchLoader || !$agentDriveMountSearchLoader->isGroupableMount($agentDriveMount)) {
                 continue;
             }
             $loaderObjectId = spl_object_id($agentDriveMountSearchLoader);
