@@ -94,4 +94,20 @@ describe("i18n-keys.json", () => {
     expect(entryOf("Ask anything")?.hint).toBeUndefined();
     for (const [key, hint] of Object.entries(translatorHints)) expect(entryOf(key)?.hint, key).toBe(hint);
   });
+
+  test("gives every key a translator hint, except the old keys of the list, which only shrinks", () => {
+    const { keys } = JSON.parse(committedManifestText()) as { keys: I18nKeyEntry[] };
+    const entryOf = (key: string) => keys.find((entry) => entry.key === key);
+    const keysAllowedWithoutHint = JSON.parse(fs.readFileSync(path.join(packageDir, "scripts", "i18n-keys-without-hint.json"), "utf-8")) as string[];
+    const allowedKeys = new Set<string>(keysAllowedWithoutHint);
+    expect(keys.filter((entry) => !entry.hint && !allowedKeys.has(entry.key)).map((entry) => entry.key)).toEqual([]);
+    // the list holds only keys that still lack a hint
+    for (const key of keysAllowedWithoutHint) expect(entryOf(key)?.hint, key).toBeUndefined();
+    // the texts of the file search card carry their hints
+    for (const key of ["%count% hits", "Search again", "Search for ", "Page %number%", "Use %count% in my next message"]) {
+      expect(entryOf(key)?.hint, key).toMatch(/file search|search hit|passage/);
+    }
+    // the generator itself refuses a new key without a hint (the freshness test above runs it)
+    expect(fs.readFileSync(generatorScript, "utf-8")).toContain("has no translator hint");
+  });
 });
