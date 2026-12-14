@@ -44,6 +44,17 @@ class AgentDriveMounts extends ObjectSet
         return null;
     }
 
+    /** Whether a connected drive (a provider's drive, e.g. Google Drive) is among the mounts */
+    public function hasConnectedDrive(): bool
+    {
+        foreach ($this->getElements() as $agentDriveMount) {
+            if ($agentDriveMount->isConnectedDrive) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The mount below `drivespaces/<mountName>/`, null when there is none */
     public function findByMountName(string $mountName): ?AgentDriveMount
     {

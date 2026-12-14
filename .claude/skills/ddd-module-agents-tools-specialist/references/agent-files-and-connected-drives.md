@@ -253,7 +253,8 @@ answers an `AgentDriveSourceSelection`, nothing logged): quotes and a context su
 (from ` · ` on, a trailing ` (…)`, a leading `mount ` / `drive `; `cleanPlaceArgument()`, `stripPlaceContextSuffix()`,
 `findPlaceNamedByArgument()`) are dropped; a space of ours in `sources` becomes `own` plus that space in `spaces`
 (nothing beside `own` or `all`); a list that covers every mounted place is `all`; an entry that names nothing mounted
-stays and is refused with the valid names as before. The request DTO and the widget's "Search again" carry the
+stays and is refused with the valid names as before; while no connected drive is mounted the refusal of a source says
+that (`AgentDriveFindService::NO_CONNECTED_DRIVE_MOUNTED_MESSAGE`, `buildValidSourceNames()`, `AgentDriveMounts::hasConnectedDrive()`). The request DTO and the widget's "Search again" carry the
 normalised form. A store that
 cannot apply a filter names it (`AgentDriveFindResult::$unappliedFilters`): a connected drive names `uploadedBy` and
 `origins`. The search filters of a connected Google Drive are `AgentConnectionDriveSearchFilters` (dates and types as `q`
