@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **feat: the first page of many mounts of one store goes out as ONE request.** New optional port
+  `AgentDriveGroupedMountSearchLoader` (extends `AgentDriveMountSearchLoader`, method `buildGroupedMountSearch()`):
+  `findFiles` asks it for every group of two or more mounts of the store on their first page
+  (`AgentDriveFindService::addGroupedMountSearches()`, Argus key `GROUPED_SEARCH_KEY_PREFIX`); the answer reaches
+  `acceptMountSearchAnswers()` once and every mount is completed from it, so each place keeps its own hits and name.
+  Continued pages go per mount as before. ddd-clouddrive 2.20.1 implements it with the drive server's cross-space
+  search (`sources: ["own"]` over 36 mounts: one request instead of 36). Host notes: nothing to do.
 - **fix: `sources: ["google"]` searches every mounted Google Drive root.** A connection's roots are mounted under
   their own names (`drivespaces/<root>`), so `drivespaces/google-drive` named nothing and the model fell back to `all`.
   `normalizeSourceArguments()` now expands a provider or connection alias — `google`, `gdrive`, `google drive`,
