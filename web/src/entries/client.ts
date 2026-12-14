@@ -9,6 +9,8 @@ export * from "../client/polling/withPollingChangeSubscription";
 export * from "../client/http/createAgentsHttpConversationClient";
 export * from "../client/http/agents-http-wire";
 export * from "../client/http/agents-http-mappers";
+// The wire shape and the mapper of the file search of a conversation (`GET …/fileSearches/{toolCallId}`), for a host binding.
+export * from "../client/http/agents-http-file-search";
 // The wire shapes and the tolerant mappers of the trace routes (turn traces, context composition, file diffs).
 export * from "../client/http/agents-http-trace-wire";
 export * from "../client/http/agents-http-trace-mappers";

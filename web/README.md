@@ -1307,7 +1307,8 @@ options of `registerScheduleOrderApprovalWidget`, the same type).
 tiles of `./search-hit`). It reads through the conversation client: `getConversationFileSearch` (the viewer's rights:
 a hit the viewer may not open is a number, never a row) and `searchConversationFilesAgain` ("Search again": no new
 message, the list is replaced). Without `getConversationFileSearch` the widget says the hits cannot be shown here; a
-read that does not answer within 15 s (`readTimeoutMs`) fails with "Try again".
+read that does not answer within 15 s (`readTimeoutMs`) fails with "Try again". A host with its own conversation client binding maps
+the route answers with `mapWireConversationFileSearch` (wire shape `WireConversationFileSearchResponse`, both from `./client`).
 
 ```ts
 import { registerFileSearchResultsWidget } from "@mgamadeus/ddd-agents/admin/chat-widgets";

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **fix(web): `./client` exports the file-search wire shape and mapper.** `WireConversationFileSearchResponse` and
+  `mapWireConversationFileSearch` were only reachable through the package HTTP client; a host with its own conversation
+  client binding needs them for the optional operations `getConversationFileSearch` / `searchConversationFilesAgain`.
+
 ## 2.25.0 (2026-12-14)
 
 - **feat: `findFiles` searches several places side by side, through Argus, under a deadline.** One place stays a
