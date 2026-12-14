@@ -102,6 +102,66 @@ class AgentDriveFindServiceTest extends UnitTestCase
         self::assertGreaterThanOrEqual(0, $agentDriveFindAnswer->durationMilliseconds);
     }
 
+    public function testTheContinuationIsAShortIdKeptPerConversation(): void
+    {
+        [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 3, 'vertrieb' => 3]);
+        $agentDriveFindService = new class extends AgentDriveFindService {
+            /** @var array<string, string> method-local test store */
+            public array $storedTextsByKey = [];
+
+            protected function storeContinuationText(string $cacheKey, string $fullContinuation, int $ttlSeconds): bool
+            {
+                $this->storedTextsByKey[$cacheKey] = $fullContinuation;
+                return true;
+            }
+
+            protected function findStoredContinuationText(string $cacheKey): ?string
+            {
+                return $this->storedTextsByKey[$cacheKey] ?? null;
+            }
+        };
+        $conversationProvenance = AgentToolCallProvenance::forEvalHarness(null);
+        $conversationProvenance->conversationId = 41;
+
+        $firstPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, $conversationProvenance, $this->asMounts($mounts), $this->buildRequest(2), null);
+        self::assertMatchesRegularExpression('/^f[0-9A-Za-z]{10}$/', (string)$firstPage->continuation, 'a short opaque id');
+        $longContinuation = (string)reset($agentDriveFindService->storedTextsByKey);
+        self::assertGreaterThan(20, strlen($longContinuation));
+
+        $secondPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, $conversationProvenance, $this->asMounts($mounts), $this->buildRequest(2), $firstPage->continuation);
+        self::assertSame(2, $secondPage->hitCount);
+        self::assertMatchesRegularExpression('/^f[0-9A-Za-z]{10}$/', (string)$secondPage->continuation);
+
+        // an old long token is still taken
+        $fromLongToken = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, $conversationProvenance, $this->asMounts($mounts), $this->buildRequest(2), $longContinuation);
+        self::assertSame(2, $fromLongToken->hitCount);
+
+        // another conversation, or a mistyped id, is refused with a clear message
+        $otherProvenance = AgentToolCallProvenance::forEvalHarness(null);
+        $otherProvenance->conversationId = 42;
+        try {
+            $agentDriveFindService->findAcrossMounts($agentDriveStoresService, $otherProvenance, $this->asMounts($mounts), $this->buildRequest(2), $firstPage->continuation);
+            self::fail('a short id of another conversation is refused');
+        } catch (BadRequestException $refused) {
+            self::assertSame(AgentDriveFindService::SHORT_CONTINUATION_UNKNOWN_MESSAGE, $refused->getMessage());
+        }
+    }
+
+    public function testWithoutACacheThatKeepsItTheContinuationStaysTheFullToken(): void
+    {
+        [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 3]);
+        $agentDriveFindService = new class extends AgentDriveFindService {
+            protected function storeContinuationText(string $cacheKey, string $fullContinuation, int $ttlSeconds): bool
+            {
+                return false;
+            }
+        };
+
+        $firstPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(2), null);
+        self::assertFalse(AgentDriveFindService::isShortContinuation((string)$firstPage->continuation));
+        self::assertNotNull(AgentDriveFindService::decodeContinuation((string)$firstPage->continuation));
+    }
+
     public function testAForeignContinuationIsRefused(): void
     {
         $this->expectException(BadRequestException::class);
