@@ -125,7 +125,7 @@ Places: the contract's `ConversationFileSearch.resultSets` (`ConversationFileSea
 hand-built search may leave it out) holds one set per place; `fileSearchResultSetsOf()` of `./contract` reads them and
 groups a search without sets (an older server) by each hit's place (`CONVERSATION_FILE_SEARCH_OWN_PLACE_KEY` for our
 drive); the mapper always fills them. With two or more places the widget shows one group per place, one after another
-(`data-form="sets"`, `canvas-sets` in the canvas): its heading with the count, "more exist" or "Not searched in time",
+(its data-form is "sets", "canvas-sets" in the canvas): its heading with the count, "more exist" or "Not searched in time",
 its own listbox (the arrows move inside that set only), "Show all n" for the rows it holds back, and "More from
 <place>" — the next page of THAT place (`withNextPageOfPlace()`: hits once each, the other sets unchanged); a place
 that missed the deadline offers "Search this place again". With one place the form by the number of hits stays, with
