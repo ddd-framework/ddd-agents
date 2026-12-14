@@ -213,15 +213,54 @@ The connection tools resolve their `itemId` in `AgentConnectionsDriveToolsTrait:
 
 ## findFiles
 
-`AgentDriveFindService` asks each mount's finder in the order of the mounts (own drive first), merges the hits under
-the place line of their mount (`AgentDrivePlaceLine`: drive, root, connection, account), stops at the limit and carries
-one continuation for every place that has more. A place without a finder, a filter a store could not apply and a
-refused place are named in the answer, never dropped.
+`AgentDriveFindService::findAcrossMounts()` searches the selected mounts and merges the hits in the order of the
+mounts (own drive first) under the place line of their mount (`AgentDrivePlaceLine`: drive, root, connection,
+account), stops at the limit and carries one continuation for every place that has more. A place without a finder, a
+filter a store could not apply, a refused place and a place not (completely) searched in time are named in the
+answer, never dropped.
 
-Request (`AgentDriveFilesFindRequestDto`): `query`, `in` (a mount or folder), `kinds`, `changedSince`, `changedUntil`,
-`minSizeBytes`, `maxSizeBytes`, `tags`, `limit`, `continuation`, `readTop`. The search filters of a connected Google
-Drive are `AgentConnectionDriveSearchFilters` (dates and types as `q` operators, size applied to the answer, never
-`orderBy` with a fullText term).
+- **One mount:** its finder (`AgentDriveFileFinder::findFiles()`) is asked directly, no deadline, no Argus layer.
+- **Several mounts — side by side through Argus** (`findInMountsSideBySide()`): a store whose search of a mount is ONE
+  HTTP request offers it through the optional tagged port `AgentDriveMountSearchLoader`
+  (`AgentDriveStoresService::findMountSearchLoaderOfMount()`; `buildMountSearch()` → `AgentDriveMountSearch`). Those
+  requests go out together through the Argus container `ArgusAgentDriveMountSearches` (children
+  `ArgusAgentDriveMountSearch`: external call, private transport, never cached) with `sendArgusLoadRequests()`; while
+  they travel, the mounts without a prepared request (a connected Google Drive, walked over the provider's API) are
+  searched in this process one after the other. Then `receiveArgusLoadResponses()` with the deadline (pending calls
+  are cancelled), `acceptMountSearchAnswers()` once per loader, `completeMountSearch()` per mount. Every mount is asked
+  for the whole limit (`limit` plus the hits of its page already shown); the merge cuts in mount order (the order and
+  limit of the old serial loop).
+- **Deadline:** setting `AI.drives.findFiles.mountDeadlineSeconds` (default 8, `AgentDriveFindService::getMountDeadlineSeconds()`),
+  one deadline from the start for every mount; `AgentDriveFindRequest::$searchDeadlineHr` tells an in-process finder.
+  The connected drive's walk stops cooperatively (`AgentConnectionDriveScopeService::setSearchDeadlineHr()`, checked
+  between provider reads; `AgentConnectionDriveItems::$isCutByDeadline`) and answers its hits with a continuation
+  (`AgentDriveFindResult::$isCutByDeadline` → note `CUT_BY_DEADLINE_NOTE`). A mount that did not answer
+  (`AgentDriveMountFindOutcome::$isTimedOut`) is named (`TIMED_OUT_NOTE`, skipped place `REASON_KIND_TIMED_OUT`,
+  guidance `DEADLINE_GUIDANCE_LINE`) and asked again from where it stood on the next page; the other mounts' hits return.
+  An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`).
+- **Continuation:** per mount its own continuation; a mount cut inside its page keeps the page's continuation and the
+  hits of it already shown (`CONTINUATION_SKIP_KEY_PREFIX`); the next call drops them (`dropShownHits()`).
+
+Request (`AgentDriveFilesFindRequestDto`): `query`, `in` (a mount or folder; the own drive also by its title alone),
+`sources` (`own` = every mount that is no connected drive, `all`, or a mount by path or name; `AgentDriveMount::$isConnectedDrive`
+tells them apart), `spaces` (narrows our drive to spaces, `own` = the own drive; without `sources` only these),
+`inContent` (false = names only), `kinds`, `changedSince`, `changedUntil`, `createdSince`, `createdUntil`,
+`uploadedBy` (`me` or a principal key), `origins` (`AgentDriveFindRequest::ORIGINS`), `minSizeBytes`, `maxSizeBytes`,
+`tags`, `limit`, `continuation`, `readTop`. Without `sources` and `spaces` the setting `AI.drives.findFiles.defaultSources`
+decides (`all` default, `own`; `AgentDriveFindService::findMountsOfSources()`, `resolvePlaceArgument()`). A store that
+cannot apply a filter names it (`AgentDriveFindResult::$unappliedFilters`): a connected drive names `uploadedBy` and
+`origins`. The search filters of a connected Google Drive are `AgentConnectionDriveSearchFilters` (dates and types as `q`
+operators, size applied to the answer, never `orderBy` with a fullText term).
+
+A hit's passage line (`AgentDriveFile::buildMatchLine()`) is a window around the found word (the first
+`passageHighlights` range, else `meaningMatchText`; `findMatchOffsetInPassage()`, `buildPassageWindow()`) with its page,
+else the line of the found word (`findMatchedWordLine()`: `matchedLine` plus the line breaks before it).
+
+Symbols of the side-by-side search and its filters: `AgentConnectionDriveScopeService::isSearchDeadlinePassed()`, `AgentDriveFile::MATCHED_PASSAGE_CHARACTERS_BEFORE_MATCH`, `AgentDriveFile::buildPassageWindow()`, `AgentDriveFile::findMatchOffsetInPassage()`, `AgentDriveFile::findMatchedWordLine()`, `AgentDriveFindRequest::$createdSince`, `AgentDriveFindRequest::$createdUntil`, `AgentDriveFindRequest::$inContent`, `AgentDriveFindRequest::$origins`, `AgentDriveFindRequest::$uploadedBy`, `AgentDriveFindRequest::$uploadedByMe`, `AgentDriveFindRequest::ORIGIN_AGENT`, `AgentDriveFindRequest::ORIGIN_COPY`, `AgentDriveFindRequest::ORIGIN_IMPORT`, `AgentDriveFindRequest::ORIGIN_MIGRATED`, `AgentDriveFindRequest::ORIGIN_UPLOAD`, `AgentDriveFindService::ARGUS_RECEIVE_GRACE_SECONDS`, `AgentDriveFindService::ARGUS_REQUEST_WRITE_SECONDS`, `AgentDriveFindService::CONTINUATION_SKIP_KEY_PREFIX`, `AgentDriveFindService::CUT_BY_DEADLINE_NOTE`, `AgentDriveFindService::DEADLINE_GUIDANCE_LINE`, `AgentDriveFindService::DEFAULT_MOUNT_DEADLINE_SECONDS`, `AgentDriveFindService::DEFAULT_SOURCE_VALUES`, `AgentDriveFindService::SETTING_MOUNT_DEADLINE_SECONDS`, `AgentDriveFindService::SOURCE_ALL`, `AgentDriveFindService::SOURCE_OWN`, `AgentDriveFindService::TIMED_OUT_NOTE`, `AgentDriveFindService::dropShownHits()`, `AgentDriveFindService::getDefaultSource()`, `AgentDriveFindService::resolvePlaceArgument()`, `AgentDriveMountFindOutcomes`, `AgentDriveMountSearches`, `AgentDriveStoresService::setAgentDriveMountSearchLoaders()`, `AgentFilesMCPPackage::includesConnectedDriveSource()`, `AgentFilesMCPPackage::isOwnDriveTitleArgument()`.
+
+The steering of the model (description, `@example`s, skill Agent.Files) is checked by `FindFilesDescriptionTest` and,
+against a real model, by the live test `tests/Live/FindFilesSourceSelectionLiveTest.php` (group `live`, needs
+`AI_MODEL_CALLS_OPENROUTER_API_KEY`, the model from the variable `FindFilesSourceSelectionLiveTest::MODEL_ENV_NAME` names, default `openai/gpt-6-luna`).
 
 Places of `in` (`AgentDriveStoresService::resolveDrivePath()`): `drivespaces/<mount name>/…` (case-insensitive when
 one mount matches); the own drive also as `drivespaces/<its title>` (the whole title or its last part after ` · `,
@@ -845,6 +884,8 @@ Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\
 | `AgentDriveSkippedConnectionDrives` | the connected drives a `findFiles` over every place leaves out because the connection gate refuses them in the call (`AgentDriveSkippedConnectionDrive`: connection id and name, the reason as a fact, the gate's refusal); `buildResultLines()` for the result, `buildGuidanceLines()` for the platform note |
 | `AgentDriveMounts` | the mounts of a call (own drive first) and `$omissionNotes`, the places a store does not mount for it (`addOmissionNote()`); `buildStateLines()` is the mount list of `listFiles`, `buildOmissionNoteLines()` the notes for the platform note |
 | `AgentDriveFindAnswer` | the merged answer over the mounts of a call (`AgentDriveFindService`) |
+| `AgentDriveMountSearch(es)`, `ArgusAgentDriveMountSearch(es)` | one mount's search as a prepared HTTP request, sent side by side through Argus |
+| `AgentDriveMountFindOutcome(s)` | what each mount gave a call before the merge (result, refusal, no search, timed out) |
 | `AgentDriveFindPlace` | a query word that names exactly one mounted space: the query without it, and that mount as `in` |
 | `AgentDrivePlaceLines` | the identity lines of the searched places of one call, one per mount path |
 | `AgentDrivePaths` | resolved drive paths, in the order added |

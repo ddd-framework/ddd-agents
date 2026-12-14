@@ -346,28 +346,40 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     }
 
     /**
-     * Finds files and folders in every drive of the conversation at once: the own drive, the mounted spaces and the
-     * connected external drives (Google Drive: name and content). Words also search the files' text where the drive
-     * has a content index, by the words and by their meaning (`Kündigungsfrist` finds a contract that says "notice
-     * period"); such a hit shows the passage and its page. Each hit is a workspace path and a reference, under
-     * the line that names its place (drive, connection, account). Filters work without words: `in` (a mount or a
-     * folder of one; `drivespaces` alone = every place; the own drive also as `drivespaces/<its title>`), `kinds`,
-     * `changedSince`; kinds without words list every such file there (`{"kinds": ["FILE"]}` = all files). `*.json`
-     * in the query searches by extension (several: `*.pdf *.docx`; with words: `Angebot *.pdf`). One call is enough
-     * to act: a folder hit shows its first level, a single file hit its first page, and the answer names the next
-     * calls with the references. It says when more exist (`continuation`) and when there are none: then do not
-     * search again with the same words.
+     * Finds files and folders by name and content. Without `sources` it searches EVERY place (`all`, unless this
+     * application set `own` as the default): the own drive, every space of ours you may read AND the connected drives
+     * (Google Drive). That is slow: a connected drive takes seconds, and a place that does not answer in time is named
+     * as not searched. So pass `sources` whenever the request points to one place:
+     * - our drive → `["own"]` (fast): the own drive, "our documents" / "unsere Unterlagen", a file you saved or made
+     *   earlier in this conversation, a recent upload, a space or a folder of one;
+     * - a connected drive → only that drive (`["drivespaces/<its name>"]`): a Google Doc, Sheet or Slides, or the person
+     *   naming Google Drive;
+     * - `["all"]` (or no `sources`) only when the place is unknown.
+     * `spaces` narrows our drive to spaces (`own` = this conversation's own space, or `drivespaces/<name>`); without it
+     * every space you may read is searched. Narrow it when the context names or implies a space.
+     * Words also search the files' text where the drive has a content index, by the words and by their meaning
+     * (`Kündigungsfrist` finds a contract that says "notice period"); such a hit shows the passage with its page or
+     * line. `inContent: false` searches names only (an exact file name such as `angebot-2025.xlsx`). Filters work
+     * without words: `in` (one folder or mount; the own drive also by its title), `kinds`, `changedSince` /
+     * `changedUntil` (when changed), `createdSince` / `createdUntil` (when uploaded), `uploadedBy` (`me` = the person
+     * you work for), `origins` (UPLOAD, AGENT, …); a place that cannot apply a filter says so in the answer. Kinds
+     * without words list every such file (`{"kinds": ["FILE"]}` = all files). `*.json` in the query searches by
+     * extension (several: `*.pdf *.docx`; with words: `Angebot *.pdf`). Each hit is a workspace path and a reference,
+     * under the line that names its place (drive, connection, account). One call is enough to act: a folder hit shows
+     * its first level, a single file hit its first page, and the answer names the next calls with the references. It
+     * says when more exist (`continuation`) and when there are none: then do not search again with the same words.
      *
-     * @example {"query": "Rahmenvertrag"}
-     * @example {"query": "Kündigungsfrist", "in": "drivespaces/vertrieb"}
-     * @example {"query": "*.json", "in": "drivespaces/Admin-Team"}
-     * @example {"in": "drivespaces/library/Testdaten", "kinds": ["SPREADSHEET"]}
-     * @example {"query": "Angebot", "kinds": ["GOOGLE_DOC"], "changedSince": "2026-11-01"}
+     * @example {"query": "Rahmenvertrag", "sources": ["own"]}
+     * @example {"query": "Kündigungsfrist", "spaces": ["drivespaces/vertrieb"]}
+     * @example {"query": "*.json", "in": "drivespaces/library"}
+     * @example {"query": "Kampagne", "sources": ["drivespaces/google-drive"], "kinds": ["PRESENTATION", "GOOGLE_SLIDES"], "changedSince": "2026-11-01", "changedUntil": "2026-11-30"}
+     * @example {"sources": ["own"], "kinds": ["PDF"], "uploadedBy": "me", "createdSince": "2026-12-13", "createdUntil": "2026-12-13"}
+     * @example {"query": "angebot-2025.xlsx", "inContent": false}
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive stores and the connected drives; the owner\'s button for a connected drive the gate skips is written only by a call on its own, a parallel call names the drive and says to ask again')]
-    #[MCPToolSummary('Finds files in every drive at once (own drive, mounted spaces, connected Google Drives) by name and content (words and meaning, with the passage); `*.json` searches by extension; filters in, kinds (alone: lists all such files), changedSince.')]
+    #[MCPToolSummary('Finds files by name and content (words and meaning, with the passage). Without `sources` it searches every place, connected Google Drives included, and is slow: pass `sources` ["own"] for our drive (own drive, spaces, files saved earlier, uploads) or the one connected drive meant; filters spaces, in, kinds, changed, created, uploadedBy, origins.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,
@@ -401,6 +413,35 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             }
             $agentDriveFindRequest->changedUntil = $changedUntilDate;
         }
+        foreach (['createdSince', 'createdUntil'] as $createdField) {
+            $createdDay = trim((string)$requestDto->$createdField);
+            if ($createdDay === '') {
+                continue;
+            }
+            $createdDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $createdDay) === 1 ? Date::fromString($createdDay) : false;
+            if (!$createdDate instanceof Date) {
+                throw new BadRequestException($createdField . ' is a day as Y-m-d.');
+            }
+            $agentDriveFindRequest->$createdField = $createdDate;
+        }
+        $uploadedBy = trim((string)$requestDto->uploadedBy);
+        if (strtolower($uploadedBy) === 'me') {
+            $agentDriveFindRequest->uploadedByMe = true;
+        } elseif ($uploadedBy !== '') {
+            if (preg_match('/^[a-z][a-z0-9_-]*:[A-Za-z0-9_.-]+$/', $uploadedBy) !== 1) {
+                throw new BadRequestException('uploadedBy is `me` or a principal key such as `account:7`.');
+            }
+            $agentDriveFindRequest->uploadedBy = $uploadedBy;
+        }
+        foreach ($this->findNonEmptyArguments($requestDto->origins ?? []) as $origin) {
+            $origin = strtoupper($origin);
+            if (!in_array($origin, AgentDriveFindRequest::ORIGINS, true)) {
+                throw new BadRequestException(sprintf('Unknown origin "%s"; origins are %s.', $origin, implode(', ', AgentDriveFindRequest::ORIGINS)));
+            }
+            $agentDriveFindRequest->origins[] = $origin;
+        }
+        $agentDriveFindRequest->origins = array_values(array_unique($agentDriveFindRequest->origins));
+        $agentDriveFindRequest->inContent = $requestDto->inContent;
         foreach (['minSizeBytes', 'maxSizeBytes'] as $sizeField) {
             if ($requestDto->$sizeField !== null && $requestDto->$sizeField < 0) {
                 throw new BadRequestException($sizeField . ' is zero or more bytes.');
@@ -437,18 +478,29 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $inArgument = '';
             $placeNote = 'drivespaces: searched every mounted place (the own drive included).';
         }
-        if ($inArgument !== '') {
+        $ownDrive = $agentDriveMounts->findOwnDrive();
+        if ($inArgument !== '' && $ownDrive !== null && static::isOwnDriveTitleArgument($inArgument, $ownDrive, $agentDriveMounts)) {
+            // the own drive named by its title alone ("Team Docs"): the whole own drive (it has no mount name, its
+            // paths have no prefix); a folder of that name in the own drive lies inside it
+            $inMount = $ownDrive;
+            $placeNote = sprintf('Searched the whole own drive ("%s" is its title).', $inArgument);
+        } elseif ($inArgument !== '') {
             $inPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $inArgument, $callProvenance);
             $inMount = $inPath->agentDriveMount;
             $agentDriveFindRequest->pathInMount = $inPath->reference ?? $inPath->pathInMount;
         }
-        if ($agentDriveFindRequest->query === '' && !$agentDriveFindRequest->hasFilters() && $inMount === null && $placeNote === null) {
-            throw new BadRequestException('findFiles needs words (`query`) or a filter (`in`, `kinds`, `changedSince`, `changedUntil`, `minSizeBytes`, `maxSizeBytes`, `tags`).');
+        if ($agentDriveFindRequest->query === '' && !$agentDriveFindRequest->hasFilters() && $inMount === null && $placeNote === null
+            && $this->findNonEmptyArguments($requestDto->sources ?? []) === [] && $this->findNonEmptyArguments($requestDto->spaces ?? []) === []) {
+            throw new BadRequestException('findFiles needs words (`query`) or a filter (`in`, `sources`, `spaces`, `kinds`, `changedSince`, `changedUntil`, `createdSince`, `createdUntil`, `uploadedBy`, `origins`, `minSizeBytes`, `maxSizeBytes`, `tags`).');
         }
+        $searchedMounts = $inMount !== null
+            ? $agentDriveFindService->findSearchedMounts($agentDriveMounts, $inMount)
+            : $agentDriveFindService->findMountsOfSources($agentDriveStoresService, $agentDriveMounts, $this->findNonEmptyArguments($requestDto->sources ?? []), $this->findNonEmptyArguments($requestDto->spaces ?? []), $callProvenance);
+        $searchesConnectedDrives = $inMount === null && static::includesConnectedDriveSource($searchedMounts, $agentDriveMounts, $this->findNonEmptyArguments($requestDto->sources ?? []), $this->findNonEmptyArguments($requestDto->spaces ?? []), $agentDriveFindService->getDefaultSource());
         $agentDriveFindAnswer = $agentDriveFindService->findAcrossMounts(
             $agentDriveStoresService,
             $callProvenance,
-            $agentDriveFindService->findSearchedMounts($agentDriveMounts, $inMount),
+            $searchedMounts,
             $agentDriveFindRequest,
             $requestDto->continuation
         );
@@ -458,7 +510,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $this->addActionLines($agentDriveFindAnswer, $requestDto, $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
         // a search over every place names each connected drive the gate refuses here, with the reason; its owner's
         // card only when the request names that connection or nothing was found elsewhere
-        $skippedConnectionDrives = $inMount === null
+        $skippedConnectionDrives = $searchesConnectedDrives
             ? $this->findSkippedConnectionDrivesOfSearch($agentDriveStoresService, $callProvenance, !$agentDriveFindAnswer->hits->isEmpty(), trim((string)$requestDto->query . ' ' . $inArgument))
             : new AgentDriveSkippedConnectionDrives();
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
@@ -487,6 +539,37 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $this->isFileSearchBlockRenderedForCall($callProvenance)
         );
         return $agentDriveFindMcpResponseDto;
+    }
+
+    /**
+     * Whether `in` is the own drive's title alone (whole or its last part, `Acme · Team` → `Team`): no slash, no mount
+     * of that name
+     */
+    public static function isOwnDriveTitleArgument(string $inArgument, AgentDriveMount $ownDrive, AgentDriveMounts $agentDriveMounts): bool
+    {
+        $normalizedArgument = trim(str_replace('\\', '/', trim($inArgument)), '/');
+        return $normalizedArgument !== '' && !str_contains($normalizedArgument, '/')
+            && $agentDriveMounts->findByMountName($normalizedArgument) === null
+            && AgentDriveStoresService::isTitleOfMount($ownDrive, $normalizedArgument);
+    }
+
+    /**
+     * Whether the search takes connected drives in (so the drives the connection gate skips are named): a connected
+     * drive among the searched mounts, or the source `all` (given or the default) while no connected drive is mounted
+     * (the gate may have left them all out)
+     *
+     * @param string[] $sourceArguments
+     * @param string[] $spaceArguments
+     */
+    public static function includesConnectedDriveSource(AgentDriveMounts $searchedMounts, AgentDriveMounts $agentDriveMounts, array $sourceArguments, array $spaceArguments, string $defaultSource): bool
+    {
+        foreach ($searchedMounts->getElements() as $agentDriveMount) {
+            if ($agentDriveMount->isConnectedDrive) {
+                return true;
+            }
+        }
+        $effectiveSources = $sourceArguments === [] && $spaceArguments === [] ? [$defaultSource] : array_map('strtolower', $sourceArguments);
+        return in_array(AgentDriveFindService::SOURCE_ALL, $effectiveSources, true);
     }
 
     /**
@@ -522,6 +605,13 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentFileSearchArguments->maxSizeBytes = $requestDto->maxSizeBytes;
         $agentFileSearchArguments->tags = $this->findNonEmptyArguments($requestDto->tags ?? []);
         $agentFileSearchArguments->limit = $requestDto->limit;
+        $agentFileSearchArguments->sources = $this->findNonEmptyArguments($requestDto->sources ?? []);
+        $agentFileSearchArguments->spaces = $this->findNonEmptyArguments($requestDto->spaces ?? []);
+        $agentFileSearchArguments->inContent = $requestDto->inContent;
+        $agentFileSearchArguments->createdSince = $requestDto->createdSince;
+        $agentFileSearchArguments->createdUntil = $requestDto->createdUntil;
+        $agentFileSearchArguments->uploadedBy = $requestDto->uploadedBy !== null && trim($requestDto->uploadedBy) !== '' ? trim($requestDto->uploadedBy) : null;
+        $agentFileSearchArguments->origins = $this->findNonEmptyArguments($requestDto->origins ?? []);
         return $agentFileSearchArguments;
     }
 

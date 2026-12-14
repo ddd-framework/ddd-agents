@@ -16,4 +16,11 @@ use DDD\Domain\Base\Entities\ObjectSet;
 class AgentConnectionDriveItems extends ObjectSet
 {
     public ?string $nextPageToken = null;
+
+    /**
+     * @var bool The search ended at its deadline before the provider was searched to the end
+     *     ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionDriveScopeService::setSearchDeadlineHr()}):
+     *     `nextPageToken` goes on behind the last item checked
+     */
+    public bool $isCutByDeadline = false;
 }

@@ -18,11 +18,55 @@ class AgentDriveFilesFindRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $in = null;
 
+    /**
+     * @var string[]|null Where to search. `own` = our drive (the own drive and every mounted space: fast); a connected
+     *     drive by its path as the place lines and `drivespaces` name it (e.g. a Google Drive: `drivespaces/<name>`;
+     *     slow, seconds); `all` = every place, connected drives included (slowest). Several allowed. Not given: every
+     *     place (`all`, unless this application set `own` as the default). Pass it whenever the request points to one
+     *     place: the own drive, our documents, a file you saved earlier in this conversation, a recent upload, a space
+     *     or a folder of one → `["own"]`; a Google Doc, Sheet or Slides or the person naming Google Drive → that drive
+     *     only; `all` only when the place is unknown
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?array $sources = null;
+
+    /**
+     * @var string[]|null Narrow our drive to these spaces: `own` (this conversation's own space, the own drive),
+     *     `drivespaces/<name>` or the space's name. Not given: every space you may read. Narrow it when the context
+     *     names or implies a space (this conversation's space, a folder of a space); with `spaces` and no `sources` only
+     *     these spaces are searched
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?array $spaces = null;
+
+    /**
+     * @var bool|null false = names only (the exact file name is known, e.g. `angebot-2025.xlsx`: fast, exact);
+     *     true or not given = names and content (words and meaning: for "where does it say …")
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?bool $inContent = null;
+
+    /** @var string|null Created (uploaded) on or after this day (`Y-m-d`): "uploaded yesterday" = createdSince and createdUntil of that day */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $createdSince = null;
+
+    /** @var string|null Created (uploaded) on or before this day (`Y-m-d`) */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $createdUntil = null;
+
+    /** @var string|null Only files uploaded by `me` (the person you work for: "that I uploaded") or by a principal key (`account:7`); a connected drive names it as not applied */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $uploadedBy = null;
+
+    /** @var string[]|null How the file came in: UPLOAD (a person uploaded it), AGENT (an agent made it), COPY, IMPORT, MIGRATED; a connected drive names it as not applied */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?array $origins = null;
+
     /** @var string[]|null Kinds: FILE, FOLDER, GOOGLE_DOC, GOOGLE_SHEET, GOOGLE_SLIDES, PDF, DOCUMENT, SPREADSHEET, PRESENTATION, IMAGE, TEXT */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?array $kinds = null;
 
-    /** @var string|null Changed on or after this day (`Y-m-d`) */
+    /** @var string|null Changed on or after this day (`Y-m-d`); "last month" = changedSince its first day and changedUntil its last day */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $changedSince = null;
 

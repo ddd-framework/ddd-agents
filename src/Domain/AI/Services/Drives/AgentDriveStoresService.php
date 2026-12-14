@@ -80,6 +80,29 @@ class AgentDriveStoresService extends Service
         $this->agentDriveFileFinders = $agentDriveFileFinders;
     }
 
+    /** @var iterable<AgentDriveMountSearchLoader> */
+    protected iterable $agentDriveMountSearchLoaders = [];
+
+    /** @param iterable<AgentDriveMountSearchLoader> $agentDriveMountSearchLoaders */
+    #[Required]
+    public function setAgentDriveMountSearchLoaders(
+        #[AutowireIterator(AgentDriveMountSearchLoader::TAG)]
+        iterable $agentDriveMountSearchLoaders
+    ): void {
+        $this->agentDriveMountSearchLoaders = $agentDriveMountSearchLoaders;
+    }
+
+    /** The loader that prepares the mount's search as one request ({@see AgentDriveMountSearchLoader}); null when its store has none */
+    public function findMountSearchLoaderOfMount(AgentDriveMount $agentDriveMount): ?AgentDriveMountSearchLoader
+    {
+        foreach ($this->agentDriveMountSearchLoaders as $agentDriveMountSearchLoader) {
+            if ($agentDriveMountSearchLoader->getStoreName() === $agentDriveMount->storeName) {
+                return $agentDriveMountSearchLoader;
+            }
+        }
+        return null;
+    }
+
     /** The finder that searches the mount ({@see AgentDriveFileFinder}); null when its store has none */
     public function findFileFinderOfMount(AgentDriveMount $agentDriveMount): ?AgentDriveFileFinder
     {
@@ -603,7 +626,7 @@ class AgentDriveStoresService extends Service
         $mountNames = [];
         foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
             $mountNames[] = $agentDriveMount->isOwnDrive
-                ? ($agentDriveMount->title !== '' ? sprintf('the own drive "%s" (paths without prefix)', $agentDriveMount->title) : 'the own drive (paths without prefix)')
+                ? ($agentDriveMount->title !== '' ? sprintf('the own drive "%s" (paths without prefix; findFiles takes its title alone for the whole own drive)', $agentDriveMount->title) : 'the own drive (paths without prefix)')
                 : rtrim($agentDriveMount->getPathPrefix(), '/');
         }
         return $mountNames === [] ? 'none' : implode(', ', $mountNames);

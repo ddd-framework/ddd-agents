@@ -51,7 +51,7 @@ export interface ConversationFileSearchPlace {
 export interface ConversationFileSearchSkippedPlace {
   name: string;
   reason: string;
-  /** `NOT_MOUNTED`, `CONNECTION_REFUSED`, `NOT_SEARCHABLE`, `REFUSED`. */
+  /** `NOT_MOUNTED`, `CONNECTION_REFUSED`, `NOT_SEARCHABLE`, `REFUSED`, `TIMED_OUT` (no answer within the deadline of a search over several places). */
   reasonKind: string;
 }
 

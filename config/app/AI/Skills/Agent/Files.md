@@ -26,8 +26,14 @@ World's files, a Google Drive; `listFiles drivespaces` names them), other source
 (`drive/<id>`, `external/<id>`, `media/<id>`): it survives a rename, a path does not. A drive or folder named like
 a mount ("der Drive-Ordner Vertrieb"): `listFiles drivespaces/<name>` at once, no search.
 
-**Tools, never `ls`/`find`/`grep`.** Find by name, topic or content, in every place at once: `findFiles`. By type:
-`{"query": "*.json"}`; all files of a place: `{"in": "drivespaces/<name>", "kinds": ["FILE"]}`. A folder:
+**Tools, never `ls`/`find`/`grep`.** Find by name, topic or content: `findFiles`. Without `sources` it searches every
+place, connected Google Drives included, and that is slow (seconds per connected drive). So narrow it to where the file
+is: our drive (`"sources": ["own"]`) when the owner says own drive, our drive or "unsere Unterlagen", means a file you
+saved or made earlier in this conversation, a recent upload, a space or a folder of one (then also `"spaces"`: this
+conversation's space is `own`); a Google Doc, Sheet or Slides or "in Google" → only that connected drive; `all` only
+when the place is unknown. An exact file name → `"inContent": false`; "where does it say …" → keep the content search.
+Uploaded by the owner → `"uploadedBy": "me"`, when → `createdSince`/`createdUntil`; changed → `changedSince`/`changedUntil`.
+By type: `{"query": "*.json"}`; all files of a place: `{"in": "drivespaces/<name>", "kinds": ["FILE"]}`. A folder:
 `listFiles`. Content: `readDocument`, several in ONE parallel round; layout or scans
 `viewDocumentPages`; pictures `viewImages`. Copy: `copyFiles`. The result for the owner: `showFiles`, pictures
 `showImages`.

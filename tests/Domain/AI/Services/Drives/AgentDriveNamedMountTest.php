@@ -69,7 +69,7 @@ class AgentDriveNamedMountTest extends UnitTestCase
             $this->agentDriveStoresService->resolveDrivePath($agentDriveMounts, 'drivespaces/world-31/Reports', $callProvenance);
             self::fail('a space no store answers is refused');
         } catch (BadRequestException $badRequestException) {
-            self::assertStringContainsString('"drivespaces/world-31/Reports" names no mounted space. Mounted: the own drive "World "Sommer"" (paths without prefix), drivespaces/library.', $badRequestException->getMessage());
+            self::assertStringContainsString('"drivespaces/world-31/Reports" names no mounted space. Mounted: the own drive "World "Sommer"" (paths without prefix; findFiles takes its title alone for the whole own drive), drivespaces/library.', $badRequestException->getMessage());
         }
         self::assertSame(['world-31'], $this->inMemoryAgentDriveStore->askedMountNames);
     }

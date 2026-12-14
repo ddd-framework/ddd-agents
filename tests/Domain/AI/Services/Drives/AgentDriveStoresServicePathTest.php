@@ -40,7 +40,7 @@ class AgentDriveStoresServicePathTest extends UnitTestCase
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall(AgentToolCallProvenance::forEvalHarness(null));
 
         $this->expectException(BadRequestException::class);
-        $this->expectExceptionMessage('Mounted: the own drive "World "Sommer"" (paths without prefix), drivespaces/library.');
+        $this->expectExceptionMessage('Mounted: the own drive "World "Sommer"" (paths without prefix; findFiles takes its title alone for the whole own drive), drivespaces/library.');
         $agentDriveStoresService->resolveDrivePath($agentDriveMounts, 'drivespaces/world-31/Reports');
     }
 

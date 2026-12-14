@@ -6,9 +6,16 @@ namespace DDD\Domain\AI\Services\Drives;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindAnswer;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindResult;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMountFindOutcome;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMountFindOutcomes;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMountSearches;
+use DDD\Domain\AI\Repo\Argus\Drives\ArgusAgentDriveMountSearch;
+use DDD\Domain\AI\Repo\Argus\Drives\ArgusAgentDriveMountSearches;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLine;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSearchedPlace;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedPlace;
@@ -16,13 +23,17 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\Service;
 
 /**
- * `findFiles` over every drive of a call: asks each mount's finder ({@see AgentDriveFileFinder}) in the order of the
- * mounts (own drive first), merges the hits under the identity line of their place, stops at the limit and carries
- * one continuation for every place that has more (a place not asked yet starts from its first page). A place whose
- * store has no search, a filter a store could not apply and a refused place are named, never dropped silently.
+ * `findFiles` over the drives of a call. One mount: its finder ({@see AgentDriveFileFinder}) is asked directly. Several
+ * mounts: every mount is searched side by side ({@see findInMountsSideBySide()}: the mounts whose store prepares its
+ * search as one request through Argus, the others in this process meanwhile) under one deadline
+ * ({@see SETTING_MOUNT_DEADLINE_SECONDS}). The answers are merged in the order of the mounts (own drive first): the hits
+ * under the identity line of their place, cut at the limit, one continuation for every place that has more (a place
+ * cut inside its page goes on behind its last shown hit). A place whose store has no search, a filter a store could
+ * not apply, a refused place and a place not (completely) searched in time are named, never dropped silently.
  */
 class AgentDriveFindService extends Service
 {
@@ -41,8 +52,35 @@ class AgentDriveFindService extends Service
     /** @var string A place of the continuation not asked yet */
     public const string CONTINUATION_START = '';
 
+    /** @var string The setting of the seconds every mount of a search over several mounts has ({@see DEFAULT_MOUNT_DEADLINE_SECONDS}) */
+    public const string SETTING_MOUNT_DEADLINE_SECONDS = 'AI.drives.findFiles.mountDeadlineSeconds';
+
+    /** @var float The seconds every mount of a search over several mounts has when the setting gives none */
+    public const float DEFAULT_MOUNT_DEADLINE_SECONDS = 8.0;
+
     /**
-     * @param AgentDriveMounts $searchedMounts the mounts to search, in order (every mount, or the one `in` names)
+     * @var float Seconds the answers of the Argus calls are still read after the deadline: an answer that arrived while
+     *     a search ran in this process lies in the socket and is read by the next ticks
+     */
+    public const float ARGUS_RECEIVE_GRACE_SECONDS = 0.3;
+
+    /** @var float The most seconds the Argus requests get to be written before a search in this process blocks the process */
+    public const float ARGUS_REQUEST_WRITE_SECONDS = 1.0;
+
+    /** @var string Key prefix of the continuation: hits of a mount's page already shown (the mount key follows) */
+    public const string CONTINUATION_SKIP_KEY_PREFIX = 'skip:';
+
+    /** @var string The note of a place that did not answer in time; %1$s the place, %2$s the seconds */
+    public const string TIMED_OUT_NOTE = '%1$s: not searched within %2$s s.';
+
+    /** @var string The note of a place searched until the deadline; %1$s the place, %2$s the seconds */
+    public const string CUT_BY_DEADLINE_NOTE = '%1$s: not searched completely within %2$s s (the hits found until then are listed).';
+
+    /** @var string The platform note beside a place that was not (completely) searched in time */
+    public const string DEADLINE_GUIDANCE_LINE = 'A place named as not searched (completely) in time may hold more: pass the continuation, or search that place alone with `sources`.';
+
+    /**
+     * @param AgentDriveMounts $searchedMounts the mounts to search, in order (every mount, or the ones the call selects)
      * @throws BadRequestException a continuation that is not one of findFiles
      */
     public function findAcrossMounts(
@@ -52,52 +90,235 @@ class AgentDriveFindService extends Service
         AgentDriveFindRequest $agentDriveFindRequest,
         ?string $continuation
     ): AgentDriveFindAnswer {
-        $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $searchStartedAt = hrtime(true);
-        $agentDriveFindAnswer->searchedAt = DateTime::fromTimestamp(time());
+        $searchedAt = DateTime::fromTimestamp(time());
         $limit = max(1, min(static::MAXIMUM_LIMIT, $agentDriveFindRequest->limit));
         $continuationByMountKey = $continuation !== null && $continuation !== '' ? static::decodeContinuation($continuation) : null;
+        $agentDriveMountFindOutcomes = new AgentDriveMountFindOutcomes();
+        foreach ($searchedMounts->getElements() as $agentDriveMount) {
+            $agentDriveMountFindOutcome = new AgentDriveMountFindOutcome();
+            $agentDriveMountFindOutcome->agentDriveMount = $agentDriveMount;
+            $mountKey = $agentDriveMount->uniqueKey();
+            $agentDriveMountFindOutcome->askedContinuation = $continuationByMountKey !== null ? ($continuationByMountKey[$mountKey] ?? static::CONTINUATION_DONE) : static::CONTINUATION_START;
+            $agentDriveMountFindOutcome->askedSkipCount = $continuationByMountKey !== null ? max(0, (int)($continuationByMountKey[static::CONTINUATION_SKIP_KEY_PREFIX . $mountKey] ?? 0)) : 0;
+            $agentDriveMountFindOutcome->isDone = $agentDriveMountFindOutcome->askedContinuation === static::CONTINUATION_DONE;
+            $agentDriveMountFindOutcomes->add($agentDriveMountFindOutcome);
+        }
+        if ($agentDriveMountFindOutcomes->countAsked() > 1) {
+            $mountDeadlineSeconds = $this->getMountDeadlineSeconds();
+            $this->findInMountsSideBySide($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcomes, $agentDriveFindRequest, $limit, $searchStartedAt + (int)round($mountDeadlineSeconds * 1e9));
+            $agentDriveFindAnswer = $this->mergeMountFindOutcomes($agentDriveMountFindOutcomes, $limit, $mountDeadlineSeconds);
+        } else {
+            foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+                if (!$agentDriveMountFindOutcome->isDone) {
+                    $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit);
+                }
+            }
+            $agentDriveFindAnswer = $this->mergeMountFindOutcomes($agentDriveMountFindOutcomes, $limit, 0.0);
+        }
+        $agentDriveFindAnswer->searchedAt = $searchedAt;
+        $agentDriveFindAnswer->durationMilliseconds = (int)round((hrtime(true) - $searchStartedAt) / 1_000_000);
+        return $agentDriveFindAnswer;
+    }
+
+    /**
+     * Every mount still to ask, side by side: a mount whose store prepares its search as ONE request
+     * ({@see AgentDriveMountSearchLoader}) goes out through Argus ({@see ArgusAgentDriveMountSearches}) first; while those
+     * calls travel the other mounts are searched in this process one after the other, each with the deadline; then
+     * the Argus answers are received with the deadline (calls still pending are cancelled) and read back by their
+     * loaders. Every mount is asked for the whole limit: the merge cuts in mount order.
+     */
+    protected function findInMountsSideBySide(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentToolCallProvenance $callProvenance,
+        AgentDriveMountFindOutcomes $agentDriveMountFindOutcomes,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        int $deadlineHr
+    ): void {
+        $argusAgentDriveMountSearches = ArgusAgentDriveMountSearches::newInstance();
+        $argusAgentDriveMountSearches->getArgusSettings()->keepFulfilledCallsWhenOneIsRejected = true;
+        $argusAgentDriveMountSearches->getArgusSettings()->timeout = max(1.0, ($deadlineHr - hrtime(true)) / 1e9);
+        $loadersByMountKey = [];
+        $inProcessOutcomes = [];
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            if ($agentDriveMountFindOutcome->isDone) {
+                continue;
+            }
+            $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
+            $agentDriveMountSearchLoader = $agentDriveStoresService->findFileFinderOfMount($agentDriveMount) !== null ? $agentDriveStoresService->findMountSearchLoaderOfMount($agentDriveMount) : null;
+            $agentDriveMountSearch = null;
+            if ($agentDriveMountSearchLoader !== null) {
+                try {
+                    $agentDriveMountSearch = $agentDriveMountSearchLoader->buildMountSearch($callProvenance, $agentDriveMount, $this->buildMountRequest($agentDriveFindRequest, $agentDriveMountFindOutcome, $limit, $deadlineHr));
+                } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
+                    $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
+                    continue;
+                }
+            }
+            if ($agentDriveMountSearch === null) {
+                $inProcessOutcomes[] = $agentDriveMountFindOutcome;
+                continue;
+            }
+            $argusAgentDriveMountSearch = ArgusAgentDriveMountSearch::fromMountSearch($agentDriveMountSearch);
+            $argusAgentDriveMountSearch->mountKey = $agentDriveMount->uniqueKey();
+            $argusAgentDriveMountSearch->applyPreparedRequest();
+            $argusAgentDriveMountSearches->add($argusAgentDriveMountSearch);
+            $loadersByMountKey[$agentDriveMount->uniqueKey()] = $agentDriveMountSearchLoader;
+        }
+        $isArgusLoadInFlight = false;
+        if ($argusAgentDriveMountSearches->count() > 0) {
+            $argusAgentDriveMountSearches->setPropertiesToLoad(ArgusAgentDriveMountSearch::class);
+            // false: the load ran to its end already (a recorded run, more than one call round)
+            $isArgusLoadInFlight = $argusAgentDriveMountSearches->sendArgusLoadRequests(false, false, false);
+            if ($isArgusLoadInFlight && $inProcessOutcomes !== []) {
+                // the remote side works on its own once the requests are written; the searches below block this process
+                $argusAgentDriveMountSearches->advanceArgusLoadRequestsUntilWritten(min(static::ARGUS_REQUEST_WRITE_SECONDS, max(0.0, ($deadlineHr - hrtime(true)) / 1e9)));
+            }
+        }
+        foreach ($inProcessOutcomes as $agentDriveMountFindOutcome) {
+            if (hrtime(true) >= $deadlineHr) {
+                $agentDriveMountFindOutcome->isTimedOut = true;
+                continue;
+            }
+            $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, $deadlineHr);
+            if ($isArgusLoadInFlight) {
+                $argusAgentDriveMountSearches->advanceArgusLoadRequests();
+            }
+        }
+        if ($argusAgentDriveMountSearches->count() === 0) {
+            return;
+        }
+        if ($isArgusLoadInFlight) {
+            $argusAgentDriveMountSearches->receiveArgusLoadResponses(max($deadlineHr, hrtime(true) + (int)round(static::ARGUS_RECEIVE_GRACE_SECONDS * 1e9)));
+        }
+        $searchesByLoader = [];
+        foreach ($argusAgentDriveMountSearches->getElements() as $argusAgentDriveMountSearch) {
+            $loaderObjectId = spl_object_id($loadersByMountKey[$argusAgentDriveMountSearch->mountKey]);
+            $searchesByLoader[$loaderObjectId] ??= new AgentDriveMountSearches();
+            $searchesByLoader[$loaderObjectId]->add($argusAgentDriveMountSearch);
+        }
+        foreach ($loadersByMountKey as $agentDriveMountSearchLoader) {
+            $loaderObjectId = spl_object_id($agentDriveMountSearchLoader);
+            if (isset($searchesByLoader[$loaderObjectId])) {
+                $agentDriveMountSearchLoader->acceptMountSearchAnswers($callProvenance, $searchesByLoader[$loaderObjectId]);
+                unset($searchesByLoader[$loaderObjectId]);
+            }
+        }
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
+            $mountKey = $agentDriveMount->uniqueKey();
+            $agentDriveMountSearch = $argusAgentDriveMountSearches->findByMountKey($mountKey);
+            if ($agentDriveMountSearch === null) {
+                continue;
+            }
+            if (!$agentDriveMountSearch->isAnswered && hrtime(true) >= $deadlineHr) {
+                $agentDriveMountFindOutcome->isTimedOut = true;
+                continue;
+            }
+            try {
+                $agentDriveFindResult = $loadersByMountKey[$mountKey]->completeMountSearch($callProvenance, $agentDriveMount, $this->buildMountRequest($agentDriveFindRequest, $agentDriveMountFindOutcome, $limit, $deadlineHr), $agentDriveMountSearch);
+                $agentDriveMountFindOutcome->agentDriveFindResult = static::dropShownHits($agentDriveFindResult, $agentDriveMountFindOutcome->askedSkipCount);
+            } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
+                $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
+            }
+        }
+    }
+
+    /** One mount searched by its finder in this process (the only mount of a call, or a mount without a prepared request) */
+    protected function findInMount(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentToolCallProvenance $callProvenance,
+        AgentDriveMountFindOutcome $agentDriveMountFindOutcome,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        ?int $deadlineHr = null
+    ): void {
+        $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
+        $agentDriveFileFinder = $agentDriveStoresService->findFileFinderOfMount($agentDriveMount);
+        if ($agentDriveFileFinder === null) {
+            $agentDriveMountFindOutcome->isWithoutSearch = true;
+            return;
+        }
+        try {
+            $agentDriveFindResult = $agentDriveFileFinder->findFiles($callProvenance, $agentDriveMount, $this->buildMountRequest($agentDriveFindRequest, $agentDriveMountFindOutcome, $limit, $deadlineHr));
+            $agentDriveMountFindOutcome->agentDriveFindResult = static::dropShownHits($agentDriveFindResult, $agentDriveMountFindOutcome->askedSkipCount);
+        } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
+            $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
+        }
+    }
+
+    /** The request one mount gets: the limit plus the hits of its page already shown, its own continuation, the deadline */
+    protected function buildMountRequest(AgentDriveFindRequest $agentDriveFindRequest, AgentDriveMountFindOutcome $agentDriveMountFindOutcome, int $limit, ?int $deadlineHr): AgentDriveFindRequest
+    {
+        $mountRequest = clone $agentDriveFindRequest;
+        $mountRequest->limit = $limit + $agentDriveMountFindOutcome->askedSkipCount;
+        $mountRequest->continuation = $agentDriveMountFindOutcome->askedContinuation !== static::CONTINUATION_START ? $agentDriveMountFindOutcome->askedContinuation : null;
+        $mountRequest->searchDeadlineHr = $deadlineHr;
+        return $mountRequest;
+    }
+
+    /** The result without its first `$skipCount` hits (shown by the previous call) */
+    public static function dropShownHits(AgentDriveFindResult $agentDriveFindResult, int $skipCount): AgentDriveFindResult
+    {
+        if ($skipCount <= 0) {
+            return $agentDriveFindResult;
+        }
+        $keptFiles = new AgentDriveFiles();
+        foreach (array_slice(array_values($agentDriveFindResult->agentDriveFiles->getElements()), $skipCount) as $agentDriveFile) {
+            $keptFiles->add($agentDriveFile);
+        }
+        $agentDriveFindResult->agentDriveFiles = $keptFiles;
+        return $agentDriveFindResult;
+    }
+
+    /**
+     * The answer of the mounts in their order: each place's hits under its identity line until the limit; a place cut
+     * at the limit goes on in the continuation where its hits stopped (its page and the hits of it shown), a place not
+     * reached starts where it stood; refusals, places without a search and places not (completely) searched in time
+     * are named.
+     */
+    protected function mergeMountFindOutcomes(AgentDriveMountFindOutcomes $agentDriveMountFindOutcomes, int $limit, float $mountDeadlineSeconds): AgentDriveFindAnswer
+    {
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $nextContinuationByMountKey = [];
         $placesWithoutSearch = [];
-        foreach ($searchedMounts->getElements() as $agentDriveMount) {
+        $deadlineText = rtrim(rtrim(number_format($mountDeadlineSeconds, 1, '.', ''), '0'), '.');
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            if ($agentDriveMountFindOutcome->isDone) {
+                continue;
+            }
+            $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
             $mountKey = $agentDriveMount->uniqueKey();
-            $placeContinuation = $continuationByMountKey !== null ? ($continuationByMountKey[$mountKey] ?? static::CONTINUATION_DONE) : static::CONTINUATION_START;
-            if ($placeContinuation === static::CONTINUATION_DONE) {
-                continue;
-            }
             $remaining = $limit - $agentDriveFindAnswer->hitCount;
-            if ($remaining <= 0) {
-                // not asked: the next call starts this place at its first page (or where the given continuation stood)
-                $nextContinuationByMountKey[$mountKey] = $placeContinuation;
-                continue;
-            }
-            $agentDriveFileFinder = $agentDriveStoresService->findFileFinderOfMount($agentDriveMount);
-            if ($agentDriveFileFinder === null) {
+            if ($agentDriveMountFindOutcome->isWithoutSearch) {
                 $placesWithoutSearch[] = $agentDriveMount->getPathPrefix() !== '' ? rtrim($agentDriveMount->getPathPrefix(), '/') : $agentDriveMount->title;
-                $agentDriveSkippedPlace = AgentDriveSkippedPlace::of(
-                    $this->namePlace($agentDriveMount),
-                    'Its files can be listed but not searched.',
-                    AgentDriveSkippedPlace::REASON_KIND_NOT_SEARCHABLE
-                );
+                $agentDriveSkippedPlace = AgentDriveSkippedPlace::of($this->namePlace($agentDriveMount), 'Its files can be listed but not searched.', AgentDriveSkippedPlace::REASON_KIND_NOT_SEARCHABLE);
                 $agentDriveFindAnswer->skippedPlaces->add($agentDriveSkippedPlace);
                 continue;
             }
-            $mountRequest = clone $agentDriveFindRequest;
-            $mountRequest->limit = $remaining;
-            $mountRequest->continuation = $placeContinuation !== static::CONTINUATION_START ? $placeContinuation : null;
-            try {
-                $agentDriveFindResult = $agentDriveFileFinder->findFiles($callProvenance, $agentDriveMount, $mountRequest);
-            } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
-                $agentDriveFindAnswer->notes[] = sprintf('%s: %s', $this->describePlace($agentDriveMount), $refused->getMessage());
-                $agentDriveSkippedPlace = AgentDriveSkippedPlace::of($this->namePlace($agentDriveMount), $refused->getMessage(), AgentDriveSkippedPlace::REASON_KIND_REFUSED);
+            if ($agentDriveMountFindOutcome->refusalMessage !== null) {
+                $agentDriveFindAnswer->notes[] = sprintf('%s: %s', $this->describePlace($agentDriveMount), $agentDriveMountFindOutcome->refusalMessage);
+                $agentDriveSkippedPlace = AgentDriveSkippedPlace::of($this->namePlace($agentDriveMount), $agentDriveMountFindOutcome->refusalMessage, AgentDriveSkippedPlace::REASON_KIND_REFUSED);
                 $agentDriveFindAnswer->skippedPlaces->add($agentDriveSkippedPlace);
                 continue;
             }
-            $agentDriveSearchedPlace = AgentDriveSearchedPlace::of(
-                $this->namePlace($agentDriveMount),
-                rtrim($agentDriveMount->getPathPrefix(), '/'),
-                $agentDriveMount->storeName
-            );
+            if ($agentDriveMountFindOutcome->isTimedOut) {
+                $timedOutNote = sprintf(static::TIMED_OUT_NOTE, $this->describePlace($agentDriveMount), $deadlineText);
+                $agentDriveFindAnswer->notes[] = $timedOutNote;
+                $agentDriveSkippedPlace = AgentDriveSkippedPlace::of($this->namePlace($agentDriveMount), sprintf('Not searched within %s s.', $deadlineText), AgentDriveSkippedPlace::REASON_KIND_TIMED_OUT);
+                $agentDriveFindAnswer->skippedPlaces->add($agentDriveSkippedPlace);
+                static::addGuidanceLineOnce($agentDriveFindAnswer, static::DEADLINE_GUIDANCE_LINE);
+                static::keepAskedContinuation($nextContinuationByMountKey, $agentDriveMountFindOutcome);
+                continue;
+            }
+            $agentDriveFindResult = $agentDriveMountFindOutcome->agentDriveFindResult;
+            if ($agentDriveFindResult === null) {
+                // not asked (one mount at a time never leaves one unasked; kept for overrides)
+                static::keepAskedContinuation($nextContinuationByMountKey, $agentDriveMountFindOutcome);
+                continue;
+            }
+            $agentDriveSearchedPlace = AgentDriveSearchedPlace::of($this->namePlace($agentDriveMount), rtrim($agentDriveMount->getPathPrefix(), '/'), $agentDriveMount->storeName);
             $agentDriveSearchedPlace->belowCutCount = max(0, $agentDriveFindResult->belowCutCount);
             $agentDriveSearchedPlace->scope = $agentDriveFindResult->scope;
             $agentDriveFindAnswer->belowCutCount += $agentDriveSearchedPlace->belowCutCount;
@@ -105,10 +326,11 @@ class AgentDriveFindService extends Service
                 $agentDrivePlaceLine = AgentDrivePlaceLine::of(rtrim($agentDriveMount->getPathPrefix(), '/'), $agentDriveFindResult->placeLine);
                 $agentDriveFindAnswer->placeLines->add($agentDrivePlaceLine);
             }
-            $hits = $agentDriveFindResult->agentDriveFiles->getElements();
-            if ($hits !== []) {
+            $hits = array_values($agentDriveFindResult->agentDriveFiles->getElements());
+            $shownHitCount = max(0, min(count($hits), $remaining));
+            if ($shownHitCount > 0) {
                 $agentDriveFindAnswer->lines[] = '## ' . ($agentDriveFindResult->placeLine !== '' ? $agentDriveFindResult->placeLine : $this->describePlace($agentDriveMount));
-                foreach (array_slice($hits, 0, $remaining) as $agentDriveFile) {
+                foreach (array_slice($hits, 0, $shownHitCount) as $agentDriveFile) {
                     $agentDriveFindAnswer->lines[] = '- ' . $agentDriveFile->buildLlmLine();
                     $agentDriveFindAnswer->hits->add($agentDriveFile);
                     $agentDriveFindAnswer->hitCount++;
@@ -119,11 +341,17 @@ class AgentDriveFindService extends Service
             if ($agentDriveFindResult->unappliedFilters !== []) {
                 // the fact in the result, the advice beside it: inside the screened result it reads as an instruction
                 $agentDriveFindAnswer->notes[] = sprintf('%s does not filter by %s.', $this->describePlace($agentDriveMount), implode(', ', $agentDriveFindResult->unappliedFilters));
-                if (!in_array(static::UNAPPLIED_FILTERS_GUIDANCE_LINE, $agentDriveFindAnswer->guidanceLines, true)) {
-                    $agentDriveFindAnswer->guidanceLines[] = static::UNAPPLIED_FILTERS_GUIDANCE_LINE;
-                }
+                static::addGuidanceLineOnce($agentDriveFindAnswer, static::UNAPPLIED_FILTERS_GUIDANCE_LINE);
             }
-            if ($agentDriveFindResult->continuation !== null) {
+            if ($agentDriveFindResult->isCutByDeadline) {
+                $agentDriveFindAnswer->notes[] = sprintf(static::CUT_BY_DEADLINE_NOTE, $this->describePlace($agentDriveMount), $deadlineText);
+                static::addGuidanceLineOnce($agentDriveFindAnswer, static::DEADLINE_GUIDANCE_LINE);
+            }
+            if ($shownHitCount < count($hits)) {
+                // cut at the limit inside this place's page: the next call asks the same page and leaves out what is shown
+                $nextContinuationByMountKey[$mountKey] = $agentDriveMountFindOutcome->askedContinuation;
+                $nextContinuationByMountKey[static::CONTINUATION_SKIP_KEY_PREFIX . $mountKey] = (string)($agentDriveMountFindOutcome->askedSkipCount + $shownHitCount);
+            } elseif ($agentDriveFindResult->continuation !== null) {
                 $nextContinuationByMountKey[$mountKey] = $agentDriveFindResult->continuation;
             }
         }
@@ -135,8 +363,33 @@ class AgentDriveFindService extends Service
             $agentDriveFindAnswer->notes[] = 'Not searchable here: ' . implode(', ', $placesWithoutSearch) . '.';
             $agentDriveFindAnswer->guidanceLines[] = static::PLACES_WITHOUT_SEARCH_GUIDANCE_LINE;
         }
-        $agentDriveFindAnswer->durationMilliseconds = (int)round((hrtime(true) - $searchStartedAt) / 1_000_000);
         return $agentDriveFindAnswer;
+    }
+
+    /**
+     * @param array<string, string> $nextContinuationByMountKey method-local map of the caller
+     */
+    protected static function keepAskedContinuation(array &$nextContinuationByMountKey, AgentDriveMountFindOutcome $agentDriveMountFindOutcome): void
+    {
+        $mountKey = $agentDriveMountFindOutcome->agentDriveMount->uniqueKey();
+        $nextContinuationByMountKey[$mountKey] = $agentDriveMountFindOutcome->askedContinuation;
+        if ($agentDriveMountFindOutcome->askedSkipCount > 0) {
+            $nextContinuationByMountKey[static::CONTINUATION_SKIP_KEY_PREFIX . $mountKey] = (string)$agentDriveMountFindOutcome->askedSkipCount;
+        }
+    }
+
+    protected static function addGuidanceLineOnce(AgentDriveFindAnswer $agentDriveFindAnswer, string $guidanceLine): void
+    {
+        if (!in_array($guidanceLine, $agentDriveFindAnswer->guidanceLines, true)) {
+            $agentDriveFindAnswer->guidanceLines[] = $guidanceLine;
+        }
+    }
+
+    /** The setting {@see SETTING_MOUNT_DEADLINE_SECONDS} (unset or not above 0: {@see DEFAULT_MOUNT_DEADLINE_SECONDS}) */
+    public function getMountDeadlineSeconds(): float
+    {
+        $mountDeadlineSeconds = (float)(Config::getSetting(static::SETTING_MOUNT_DEADLINE_SECONDS) ?? static::DEFAULT_MOUNT_DEADLINE_SECONDS);
+        return $mountDeadlineSeconds > 0 ? $mountDeadlineSeconds : static::DEFAULT_MOUNT_DEADLINE_SECONDS;
     }
 
     /**
@@ -150,6 +403,145 @@ class AgentDriveFindService extends Service
         $searchedMounts = new AgentDriveMounts();
         $searchedMounts->add($inMount);
         return $searchedMounts;
+    }
+
+    /** @var string The source of every place, connected drives included */
+    public const string SOURCE_ALL = 'all';
+
+    /** @var string The source of our drive: the own drive and every mounted space (no connected drive) */
+    public const string SOURCE_OWN = 'own';
+
+    /** @var string[] The values of the setting {@see SETTING_DEFAULT_SOURCES} */
+    public const array DEFAULT_SOURCE_VALUES = [self::SOURCE_ALL, self::SOURCE_OWN];
+
+    /** @var string The setting of the source `findFiles` searches without `sources` and `spaces`: `all` (default) or `own` */
+    public const string SETTING_DEFAULT_SOURCES = 'AI.drives.findFiles.defaultSources';
+
+    /** The setting {@see SETTING_DEFAULT_SOURCES}; an unknown value: `all` */
+    public function getDefaultSource(): string
+    {
+        $defaultSource = strtolower(trim((string)(Config::getSetting(static::SETTING_DEFAULT_SOURCES) ?? static::SOURCE_ALL)));
+        return in_array($defaultSource, static::DEFAULT_SOURCE_VALUES, true) ? $defaultSource : static::SOURCE_ALL;
+    }
+
+    /**
+     * The mounts a search over `sources` and `spaces` covers, in the order of the call's mounts (spaces the call did
+     * not mount, resolved by the stores, after them). `sources`: `all` every mount, `own` every mount that is no
+     * connected drive, else a place by its path (`drivespaces/<name>`), its name or the own drive's title. `spaces`
+     * narrows our drive to those spaces (`own` = the own drive); without `sources` only they are searched. Neither
+     * given: the setting {@see SETTING_DEFAULT_SOURCES}.
+     *
+     * @param string[] $sourceArguments
+     * @param string[] $spaceArguments
+     * @throws BadRequestException a source or space that names no place, a folder instead of a place, a connected drive as a space
+     */
+    public function findMountsOfSources(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentDriveMounts $agentDriveMounts,
+        array $sourceArguments,
+        array $spaceArguments,
+        ?AgentToolCallProvenance $callProvenance = null
+    ): AgentDriveMounts {
+        $sourceArguments = array_values(array_filter(array_map('trim', $sourceArguments), static fn (string $argument): bool => $argument !== ''));
+        $spaceArguments = array_values(array_filter(array_map('trim', $spaceArguments), static fn (string $argument): bool => $argument !== ''));
+        if ($sourceArguments === [] && $spaceArguments === []) {
+            $sourceArguments = [$this->getDefaultSource()];
+        }
+        $selectedMountsByKey = [];
+        $includesOwnSource = false;
+        foreach ($sourceArguments as $sourceArgument) {
+            $normalizedSource = strtolower($sourceArgument);
+            if ($normalizedSource === static::SOURCE_ALL) {
+                foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+                    $selectedMountsByKey[$agentDriveMount->uniqueKey()] = $agentDriveMount;
+                }
+                $includesOwnSource = true;
+                continue;
+            }
+            if ($normalizedSource === static::SOURCE_OWN) {
+                $includesOwnSource = true;
+                continue;
+            }
+            $agentDriveMount = $this->resolvePlaceArgument($agentDriveStoresService, $agentDriveMounts, $sourceArgument, 'sources', $callProvenance);
+            $selectedMountsByKey[$agentDriveMount->uniqueKey()] = $agentDriveMount;
+        }
+        if ($spaceArguments !== []) {
+            foreach ($spaceArguments as $spaceArgument) {
+                $agentDriveMount = strtolower($spaceArgument) === static::SOURCE_OWN ? $agentDriveMounts->findOwnDrive() : $this->resolvePlaceArgument($agentDriveStoresService, $agentDriveMounts, $spaceArgument, 'spaces', $callProvenance);
+                if ($agentDriveMount === null) {
+                    throw new BadRequestException('`spaces` names `own`, but this conversation has no own drive.');
+                }
+                if ($agentDriveMount->isConnectedDrive) {
+                    throw new BadRequestException(sprintf('"%s" is a connected drive, no space of ours: name it in `sources`.', $spaceArgument));
+                }
+                $selectedMountsByKey[$agentDriveMount->uniqueKey()] = $agentDriveMount;
+            }
+            if ($sourceArguments !== [] && in_array(static::SOURCE_ALL, array_map('strtolower', $sourceArguments), true)) {
+                // `all` with spaces: the connected drives and only the named spaces of ours
+                foreach ($selectedMountsByKey as $mountKey => $agentDriveMount) {
+                    if (!$agentDriveMount->isConnectedDrive && !in_array($mountKey, $this->findMountKeysOfSpaces($agentDriveStoresService, $agentDriveMounts, $spaceArguments, $callProvenance), true)) {
+                        unset($selectedMountsByKey[$mountKey]);
+                    }
+                }
+            }
+        } elseif ($includesOwnSource) {
+            foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+                if (!$agentDriveMount->isConnectedDrive) {
+                    $selectedMountsByKey[$agentDriveMount->uniqueKey()] = $agentDriveMount;
+                }
+            }
+        }
+        $searchedMounts = new AgentDriveMounts();
+        foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+            if (isset($selectedMountsByKey[$agentDriveMount->uniqueKey()])) {
+                $searchedMounts->add($agentDriveMount);
+                unset($selectedMountsByKey[$agentDriveMount->uniqueKey()]);
+            }
+        }
+        foreach ($selectedMountsByKey as $agentDriveMount) {
+            $searchedMounts->add($agentDriveMount);
+        }
+        return $searchedMounts;
+    }
+
+    /**
+     * @param string[] $spaceArguments
+     * @return string[] the mount keys of the spaces
+     */
+    protected function findMountKeysOfSpaces(AgentDriveStoresService $agentDriveStoresService, AgentDriveMounts $agentDriveMounts, array $spaceArguments, ?AgentToolCallProvenance $callProvenance): array
+    {
+        $mountKeys = [];
+        foreach ($spaceArguments as $spaceArgument) {
+            $agentDriveMount = strtolower($spaceArgument) === static::SOURCE_OWN ? $agentDriveMounts->findOwnDrive() : $this->resolvePlaceArgument($agentDriveStoresService, $agentDriveMounts, $spaceArgument, 'spaces', $callProvenance);
+            if ($agentDriveMount !== null) {
+                $mountKeys[] = $agentDriveMount->uniqueKey();
+            }
+        }
+        return $mountKeys;
+    }
+
+    /**
+     * The mount a place argument names: `drivespaces/<name>`, the bare name of a mount, or the own drive's title
+     * (whole or its last part). A path below a mount is refused: a folder goes into `in`.
+     *
+     * @throws BadRequestException
+     */
+    public function resolvePlaceArgument(AgentDriveStoresService $agentDriveStoresService, AgentDriveMounts $agentDriveMounts, string $placeArgument, string $parameterName, ?AgentToolCallProvenance $callProvenance = null): AgentDriveMount
+    {
+        $normalizedArgument = trim(str_replace('\\', '/', trim($placeArgument)), '/');
+        $ownDrive = $agentDriveMounts->findOwnDrive();
+        if ($ownDrive !== null && !str_contains($normalizedArgument, '/') && $agentDriveMounts->findByMountName($normalizedArgument) === null
+            && AgentDriveStoresService::isTitleOfMount($ownDrive, $normalizedArgument)) {
+            return $ownDrive;
+        }
+        if (!str_starts_with($normalizedArgument, AgentDriveMount::MOUNTED_SPACES_FOLDER . '/')) {
+            $normalizedArgument = AgentDriveMount::MOUNTED_SPACES_FOLDER . '/' . $normalizedArgument;
+        }
+        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $normalizedArgument, $callProvenance);
+        if ($agentDrivePath->agentDriveMount === null || ($agentDrivePath->pathInMount ?? '') !== '' || $agentDrivePath->reference !== null) {
+            throw new BadRequestException(sprintf('`%s` names places (a mount, `own` or `all`), "%s" is a folder: put a folder into `in`.', $parameterName, $placeArgument));
+        }
+        return $agentDrivePath->agentDriveMount;
     }
 
     /** The place as people read it: `own drive`, else the mount's title (its path when it has none) */

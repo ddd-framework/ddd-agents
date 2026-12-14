@@ -39,6 +39,27 @@ class AgentFileSearchArguments extends ValueObject
     /** @var int|null Hits in total */
     public ?int $limit = null;
 
+    /** @var string[] `sources` of the call (`own`, `all`, connected drives by path) */
+    public array $sources = [];
+
+    /** @var string[] `spaces` of the call (spaces of ours by name or path) */
+    public array $spaces = [];
+
+    /** @var bool|null `inContent` of the call */
+    public ?bool $inContent = null;
+
+    /** @var string|null `createdSince` of the call (`Y-m-d`) */
+    public ?string $createdSince = null;
+
+    /** @var string|null `createdUntil` of the call (`Y-m-d`) */
+    public ?string $createdUntil = null;
+
+    /** @var string|null `uploadedBy` of the call (`me` or a principal key) */
+    public ?string $uploadedBy = null;
+
+    /** @var string[] `origins` of the call */
+    public array $origins = [];
+
     /**
      * The arguments of a tool call as `findFiles` takes them (`continuation` and `readTop` left out: a search again
      * starts fresh and needs no first page).
@@ -57,6 +78,13 @@ class AgentFileSearchArguments extends ValueObject
             'maxSizeBytes' => $this->maxSizeBytes,
             'tags' => $this->tags !== [] ? array_values($this->tags) : null,
             'limit' => $this->limit,
+            'sources' => $this->sources !== [] ? array_values($this->sources) : null,
+            'spaces' => $this->spaces !== [] ? array_values($this->spaces) : null,
+            'inContent' => $this->inContent,
+            'createdSince' => $this->createdSince,
+            'createdUntil' => $this->createdUntil,
+            'uploadedBy' => $this->uploadedBy,
+            'origins' => $this->origins !== [] ? array_values($this->origins) : null,
             'readTop' => false,
         ], static fn (mixed $value): bool => $value !== null);
     }
@@ -79,6 +107,13 @@ class AgentFileSearchArguments extends ValueObject
         $agentFileSearchArguments->maxSizeBytes = is_int($values['maxSizeBytes'] ?? null) ? $values['maxSizeBytes'] : null;
         $agentFileSearchArguments->tags = static::readStrings($values['tags'] ?? null);
         $agentFileSearchArguments->limit = is_int($values['limit'] ?? null) ? $values['limit'] : null;
+        $agentFileSearchArguments->sources = static::readStrings($values['sources'] ?? null);
+        $agentFileSearchArguments->spaces = static::readStrings($values['spaces'] ?? null);
+        $agentFileSearchArguments->inContent = is_bool($values['inContent'] ?? null) ? $values['inContent'] : null;
+        $agentFileSearchArguments->createdSince = is_string($values['createdSince'] ?? null) ? $values['createdSince'] : null;
+        $agentFileSearchArguments->createdUntil = is_string($values['createdUntil'] ?? null) ? $values['createdUntil'] : null;
+        $agentFileSearchArguments->uploadedBy = is_string($values['uploadedBy'] ?? null) ? $values['uploadedBy'] : null;
+        $agentFileSearchArguments->origins = static::readStrings($values['origins'] ?? null);
         return $agentFileSearchArguments;
     }
 
