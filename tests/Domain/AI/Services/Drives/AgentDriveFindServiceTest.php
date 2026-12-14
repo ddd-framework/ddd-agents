@@ -162,6 +162,36 @@ class AgentDriveFindServiceTest extends UnitTestCase
         self::assertNotNull(AgentDriveFindService::decodeContinuation((string)$firstPage->continuation));
     }
 
+    public function testAPlaceWithOnlyWeakHitsIsSearchedNotRefused(): void
+    {
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveFileFinders([new class implements AgentDriveFileFinder {
+            public function getStoreName(): string
+            {
+                return 'memory';
+            }
+
+            public function searchesMount(AgentDriveMount $agentDriveMount): bool
+            {
+                return true;
+            }
+
+            public function findFiles(AgentToolCallProvenance $callProvenance, AgentDriveMount $agentDriveMount, AgentDriveFindRequest $agentDriveFindRequest): AgentDriveFindResult
+            {
+                $agentDriveFindResult = new AgentDriveFindResult();
+                $agentDriveFindResult->placeLine = 'place ' . $agentDriveMount->mountName;
+                $agentDriveFindResult->nothingFoundNote = '1 weak hit left out';
+                return $agentDriveFindResult;
+            }
+        }]);
+
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts([$this->buildMount('sales'), $this->buildMount('projects')]), $this->buildRequest(20), null);
+
+        self::assertSame(2, $agentDriveFindAnswer->searchedPlaces->count(), 'both places are searched, with 0 hits');
+        self::assertSame(0, $agentDriveFindAnswer->skippedPlaces->count(), 'nothing is refused');
+        self::assertContains('drivespaces/sales (sales): searched, nothing found (1 weak hit left out).', $agentDriveFindAnswer->notes);
+    }
+
     public function testAForeignContinuationIsRefused(): void
     {
         $this->expectException(BadRequestException::class);

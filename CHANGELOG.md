@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **fix: a place searched without a hit worth showing is searched, not refused.** New
+  `AgentDriveFindResult::$nothingFoundNote`: the answer names the place as searched with "searched, nothing found
+  (1 weak hit left out)" (`AgentDriveFindService::NOTHING_FOUND_NOTE`) instead of a REFUSED skipped place
+  (ddd-clouddrive 2.20.1 sets it instead of throwing). Host notes: nothing to do.
 - **feat: the first page of many mounts of one store goes out as ONE request.** New optional port
   `AgentDriveGroupedMountSearchLoader` (extends `AgentDriveMountSearchLoader`, method `buildGroupedMountSearch()`):
   `findFiles` asks it for every group of two or more mounts of the store on their first page
