@@ -185,7 +185,27 @@ class PictureSetRunEndNotificationTest extends UnitTestCase
 
         self::assertSame(['label' => 'lion', 'toolName' => 'generateImages', 'itemOf' => 'generateImageSet'], $requests->first()->buildDelegateCallArguments());
         self::assertSame("Watercolour\n\nA lion cub", $setRecords->getByNumber(1)->task->toolArguments['prompt'], 'the record keeps the task the run executes');
-        self::assertSame('#1 «lion» queued.', $setRecords->getByNumber(1)->buildAnswerTextBeforeAdmission());
+        self::assertSame('#1 «lion» queued: an item of the generateImageSet call you made, not a further order.', $setRecords->getByNumber(1)->buildAnswerTextBeforeAdmission());
+    }
+
+    public function testTheDelegateRowOfASetItemSaysItIsAnItemOfTheSetNotAFurtherOrder(): void
+    {
+        $setRecords = self::buildSetRecords(AgentImageGenerationMCPPackage::buildImageSetStructuredContent(self::buildTwoPictureTasks(), false));
+
+        self::assertSame(
+            '#2 «zebra» started (running): an item of the generateImageSet call you made, not a further order.',
+            $setRecords->getByNumber(2)->buildSpawnAnswerText(null)
+        );
+    }
+
+    public function testTheStartOfAnEightPictureSetNamesItsEightRowsAsItsItemsAndExactlyEightPictures(): void
+    {
+        $startText = AgentImageGenerationMCPPackage::buildImageSetStartText(8, false, []);
+
+        self::assertStringStartsWith('8 pictures started side by side', $startText);
+        self::assertStringContainsString('those 8 rows are this set\'s own items, not further orders.', $startText);
+        self::assertStringContainsString('The set makes exactly 8 pictures.', $startText);
+        self::assertStringContainsString('itemOf generateImageSet', $startText);
     }
 
     protected static function buildPictureVerdict(string $pictureReference): string

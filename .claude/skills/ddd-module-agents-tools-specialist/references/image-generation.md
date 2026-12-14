@@ -79,7 +79,9 @@ reservation").
 (`AIConversationDelegationSpawnService::runsToolRunSetWithoutParking()`,
 `AIConversationDelegationSpawnService::isSetOfToolRunsThatRunInOneMessage()`;
 `AgentRun::$startedToolRunSetInThisTurn`): the next step is a model call. The start result
-(`AgentImageGenerationMCPPackage::buildImageSetStartText()`, `AgentImageGenerationMCPPackage::IMAGE_SET_WAVE_DIRECTION`) tells the model to write the
+(`AgentImageGenerationMCPPackage::buildImageSetStartText()`, `AgentImageGenerationMCPPackage::IMAGE_SET_WAVE_DIRECTION`) first says that the N `delegate` rows with `itemOf:
+generateImageSet` are the set's own items, not further orders, and that the set makes exactly N pictures
+(`AgentImageGenerationMCPPackage::IMAGE_SET_ITEM_ROWS_NOTE`; a model once took them for extra single-picture jobs), then tells the model to write the
 work that does not need the pictures now (the document source or build script complete, one picture file per label, in
 the same step if it can), not to run the build, view, copy or check anything of the set before its end, never to poll
 for it, and to end the wave with

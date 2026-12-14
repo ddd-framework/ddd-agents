@@ -13,6 +13,13 @@
   `acceptMountSearchAnswers()` once and every mount is completed from it, so each place keeps its own hits and name.
   Continued pages go per mount as before. ddd-clouddrive 2.20.1 implements it with the drive server's cross-space
   search (`sources: ["own"]` over 36 mounts: one request instead of 36). Host notes: nothing to do.
+- **fix: the item rows of a picture set no longer read as extra jobs.** After an 8-picture `generateImageSet` the
+  model saw 8 `delegate` rows (`itemOf: generateImageSet`) and told the owner it had started extra single-picture jobs.
+  The set's start result now says those N rows are the set's own items, not further orders, and that the set makes
+  exactly N pictures (`AgentImageGenerationMCPPackage::IMAGE_SET_ITEM_ROWS_NOTE`); each item row answers `#7 «lion»
+  started (running): an item of the generateImageSet call you made, not a further order.` (new
+  `DelegationSubAgentRecord::SET_ITEM_ANSWER_TAIL`, `buildSetItemAnswerTail()`). Host notes: a host that overrides
+  `buildImageSetStartText()` or the item row answers adds the same sentences.
 - **fix: `sources: ["google"]` searches every mounted Google Drive root.** A connection's roots are mounted under
   their own names (`drivespaces/<root>`), so `drivespaces/google-drive` named nothing and the model fell back to `all`.
   `normalizeSourceArguments()` now expands a provider or connection alias — `google`, `gdrive`, `google drive`,

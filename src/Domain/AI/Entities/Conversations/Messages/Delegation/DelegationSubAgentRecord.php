@@ -470,6 +470,22 @@ class DelegationSubAgentRecord extends ValueObject
     }
 
     /**
+     * @var string The tail of the answer of a set item's `delegate` row ({@see $reportsRunEndInOneLine}): the platform
+     *      wrote the row for the set's own item, so the model does not read it as a further order of its own; `%s` is the
+     *      tool that started the set
+     */
+    public const string SET_ITEM_ANSWER_TAIL = ': an item of the %s call you made, not a further order.';
+
+    /** The tail of a set item row's answer: {@see SET_ITEM_ANSWER_TAIL} with the set's tool, a plain `.` without one. */
+    public function buildSetItemAnswerTail(): string
+    {
+        if ($this->requestedByToolName === null || $this->requestedByToolName === '') {
+            return '.';
+        }
+        return sprintf(static::SET_ITEM_ANSWER_TAIL, $this->requestedByToolName);
+    }
+
+    /**
      * The `delegate` call's result, fixed at the spawn: started, queued behind the capacity
      * cap, or the refusal corrective.
      *
@@ -485,7 +501,7 @@ class DelegationSubAgentRecord extends ValueObject
             ? 'started (running)'
             : 'queued (' . $admissionThatLeftItQueued->buildQueuedReasonText($this->childConversationId) . ')';
         if ($this->reportsRunEndInOneLine) {
-            return $this->buildName() . ' ' . $spawnState . '.'; // an item of a set: the set's end is told once
+            return $this->buildName() . ' ' . $spawnState . $this->buildSetItemAnswerTail(); // an item of a set: the set's end is told once
         }
         return 'Sub-agent ' . $this->buildName() . ' ' . $spawnState . '. Its result arrives as a notification when it ends.' . $this->buildModelTierNoteTail();
     }
@@ -498,7 +514,7 @@ class DelegationSubAgentRecord extends ValueObject
     public function buildAnswerTextBeforeAdmission(): string
     {
         if ($this->reportsRunEndInOneLine) {
-            return $this->buildName() . ' queued.';
+            return $this->buildName() . ' queued' . $this->buildSetItemAnswerTail();
         }
         return 'Sub-agent ' . $this->buildName() . ' queued. Its result arrives as a notification when it ends.';
     }

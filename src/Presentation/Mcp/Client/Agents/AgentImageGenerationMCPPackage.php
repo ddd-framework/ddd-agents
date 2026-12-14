@@ -289,7 +289,13 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     public const string IMAGE_SET_WAVE_DIRECTION = 'Use that minute: do now every part of the work that does not need the finished pictures (write the document source or build script completely, with one picture file per label), in this same step if you can. Do not run the build, view, copy or check anything of the set before it ended, and never poll for it. When nothing else is left, end the step with wait_for_sub_agents (or your answer).';
 
     /**
-     * The start result of a picture set: how many run, what the model does meanwhile ({@see IMAGE_SET_WAVE_DIRECTION}),
+     * @var string The set's own items on the wire: the platform writes one `delegate` row per picture (`itemOf`
+     *      generateImageSet); `%1$d` is the set's picture count
+     */
+    public const string IMAGE_SET_ITEM_ROWS_NOTE = 'The platform writes one delegate row per picture (itemOf generateImageSet): those %1$d rows are this set\'s own items, not further orders. The set makes exactly %1$d pictures.';
+
+    /**
+     * The start result of a picture set: how many run, that the item rows are the set's own ({@see IMAGE_SET_ITEM_ROWS_NOTE}), what the model does meanwhile ({@see IMAGE_SET_WAVE_DIRECTION}),
      * how the end arrives and, with a named folder, every picture's path
      *
      * @param string[] $picturePaths
@@ -297,8 +303,9 @@ class AgentImageGenerationMCPPackage extends MCPPackage implements MCPToolCallCo
     public static function buildImageSetStartText(int $pictureCount, bool $wakesModelPerPicture, array $picturePaths): string
     {
         $startText = sprintf(
-            '%d pictures started side by side (about a minute); the owner sees them in one gallery once the last one ended. %s %s',
+            '%d pictures started side by side (about a minute); the owner sees them in one gallery once the last one ended. %s %s %s',
             $pictureCount,
+            sprintf(static::IMAGE_SET_ITEM_ROWS_NOTE, $pictureCount),
             static::IMAGE_SET_WAVE_DIRECTION,
             $wakesModelPerPicture ? 'Each end arrives as a notification.' : 'The set\'s end arrives once, with its summary.'
         );
