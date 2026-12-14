@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.25.1 (2026-12-14)
 
 - **fix(web): `./client` exports the file-search wire shape and mapper.** `WireConversationFileSearchResponse` and
   `mapWireConversationFileSearch` were only reachable through the package HTTP client; a host with its own conversation
