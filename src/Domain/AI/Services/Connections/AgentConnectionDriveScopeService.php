@@ -54,6 +54,31 @@ class AgentConnectionDriveScopeService
     /** @var array<string, array<string, true>|false> per walk scope: every folder id below the roots (and the roots), false = too large */
     protected array $folderTreeByScope = [];
 
+    /**
+     * @var int|null When the running search must end (an `hrtime(true)` value), set around one search by the caller
+     *     ({@see setSearchDeadlineHr()}); null: no deadline
+     */
+    protected ?int $searchDeadlineHr = null;
+
+    /**
+     * Sets when the searches of {@see searchInsideRoots()} end (an `hrtime(true)` value; null: no deadline) and returns
+     * the value before, which the caller puts back in `finally`. A search that reaches it stops between two provider
+     * reads, answers the hits it has with a continuation behind the last item it checked and marks the answer
+     * {@see AgentConnectionDriveItems::$isCutByDeadline}; a folder tree it was reading is not remembered.
+     */
+    public function setSearchDeadlineHr(?int $searchDeadlineHr): ?int
+    {
+        $searchDeadlineHrBefore = $this->searchDeadlineHr;
+        $this->searchDeadlineHr = $searchDeadlineHr;
+        return $searchDeadlineHrBefore;
+    }
+
+    /** Whether the deadline of {@see setSearchDeadlineHr()} has passed */
+    public function isSearchDeadlinePassed(): bool
+    {
+        return $this->searchDeadlineHr !== null && hrtime(true) >= $this->searchDeadlineHr;
+    }
+
     /** @return string[] the roots of this reach; empty = nothing visible */
     public function findRootIds(AgentConnection $agentConnection, AgentConnectionAccess $agentConnectionAccess): array
     {
@@ -225,6 +250,11 @@ class AgentConnectionDriveScopeService
         // when it is a root or its parent is a folder of that tree, without one more provider read.
         $folderTree = $sharedDriveId === null ? $this->findFolderTreeOfRoots($driveAdapter, $rootIds, $walkScope) : null;
         for ($pageNumber = 0; $pageNumber < static::MAXIMUM_SEARCH_PAGES; $pageNumber++) {
+            if ($pageNumber > 0 && $this->isSearchDeadlinePassed()) {
+                $insideItems->nextPageToken = (new AgentConnectionDriveSearchContinuation($pageToken, $positionInPage, $searchKey))->toToken();
+                $insideItems->isCutByDeadline = true;
+                return $insideItems;
+            }
             $pageItems = match (true) {
                 $myDriveRootId !== null && $driveAdapter instanceof MyDriveSearchingDriveAgentConnectionAdapter => $driveAdapter->searchDriveItemsInMyDrive($query, $pageToken, static::SEARCH_PAGE_SIZE, $searchFilters),
                 $searchFilters !== null => $driveAdapter->searchDriveItemsWithFilters($query, $pageToken, static::SEARCH_PAGE_SIZE, $searchFilters, $sharedDriveId),
@@ -235,6 +265,12 @@ class AgentConnectionDriveScopeService
             $pageElementCount = count($pageElements);
             for ($elementIndex = $positionInPage; $elementIndex < $pageElementCount; $elementIndex++) {
                 $driveItem = $pageElements[$elementIndex];
+                if ($folderTree === null && $this->isSearchDeadlinePassed()) {
+                    // a walk per hit costs provider reads: the deadline ends the search here, the next page starts at this item
+                    $insideItems->nextPageToken = (new AgentConnectionDriveSearchContinuation($pageToken, $elementIndex, $searchKey))->toToken();
+                    $insideItems->isCutByDeadline = true;
+                    return $insideItems;
+                }
                 // every item of a shared drive lies below that drive's root
                 $isInside = $folderTree !== null
                     ? $this->isInsideFolderTree($folderTree, $rootIds, $driveItem)
@@ -284,6 +320,10 @@ class AgentConnectionDriveScopeService
             $folderId = array_shift($pendingFolderIds);
             $pageToken = null;
             do {
+                if ($this->isSearchDeadlinePassed()) {
+                    // past the deadline: the walk per hit decides (and stops at the deadline itself); not remembered
+                    return null;
+                }
                 if (++$listingCalls > static::MAXIMUM_TREE_LISTING_CALLS) {
                     $this->folderTreeByScope[$walkScope] = false;
                     return null;

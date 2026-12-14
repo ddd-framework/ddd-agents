@@ -28,7 +28,7 @@ use Ratchet\Client\Connector;
  * - `DDD\Domain\AI\Libs\Caches\`, `DDD\Domain\AI\Libs\RecordedRuns\`, `DDD\Domain\AI\Libs\Connections\`, `DDD\Domain\AI\Libs\Settings\`, `DDD\Domain\AI\Listeners\Conversations\`,
  *   `DDD\Domain\AI\Listeners\Connections\`, `DDD\Domain\AI\Traits\Connections\`,
  *   `DDD\Domain\AI\Messenger\Conversations\`, `DDD\Domain\AI\Traits\Conversations\`;
- * - `DDD\Domain\AI\Repo\Argus\Conversations\`, `…\Repo\Argus\Guard\`, `…\Repo\Argus\Mandates\`, `…\Repo\Argus\WebSearch\`,
+ * - `DDD\Domain\AI\Repo\Argus\Conversations\`, `…\Repo\Argus\Drives\`, `…\Repo\Argus\Guard\`, `…\Repo\Argus\Mandates\`, `…\Repo\Argus\WebSearch\`,
  *   `…\Repo\DB\AgentSpaces\`, `…\Repo\DB\Connections\`, `…\Repo\DB\Conversations\`, `…\Repo\DB\Evals\`, `…\Repo\DB\Mandates\`, `…\Repo\DB\Voice\`;
  * - `DDD\Domain\AI\Services\AgentSpaces\`, `…\Services\ClientTools\`, `…\Services\Connections\`, `…\Services\Conversations\`, `…\Services\Decisions\`, `…\Services\Documents\`,
  *   `…\Services\Drives\`, `…\Services\Eval\`, `…\Services\Files\`, `…\Services\Installation\`, `…\Services\Mandates\`,
@@ -106,6 +106,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\MessageHandlers\\',
         'DDD\\Domain\\AI\\Messenger\\Conversations\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\Conversations\\',
+        'DDD\\Domain\\AI\\Repo\\Argus\\Drives\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\Guard\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\Mandates\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\WebSearch\\',

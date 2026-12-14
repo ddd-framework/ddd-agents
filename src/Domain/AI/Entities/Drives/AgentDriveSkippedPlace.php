@@ -26,6 +26,9 @@ class AgentDriveSkippedPlace extends ValueObject
     /** @var string A mounted place that refused the search (a filter it refuses, a place no longer reachable) */
     public const string REASON_KIND_REFUSED = 'REFUSED';
 
+    /** @var string A place whose search did not answer within the deadline of a search over several places */
+    public const string REASON_KIND_TIMED_OUT = 'TIMED_OUT';
+
     /** @var string The place as people read it; may be empty when the note names it only in its reason */
     public string $name = '';
 

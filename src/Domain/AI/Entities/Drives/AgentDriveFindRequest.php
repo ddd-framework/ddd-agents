@@ -36,6 +36,15 @@ class AgentDriveFindRequest extends ValueObject
     /** @var string[] The kinds that are a file family (one at a time in a store of ours) */
     public const array FAMILY_KINDS = [self::KIND_PDF, self::KIND_DOCUMENT, self::KIND_SPREADSHEET, self::KIND_PRESENTATION, self::KIND_IMAGE, self::KIND_TEXT];
 
+    public const string ORIGIN_UPLOAD = 'UPLOAD';
+    public const string ORIGIN_AGENT = 'AGENT';
+    public const string ORIGIN_COPY = 'COPY';
+    public const string ORIGIN_IMPORT = 'IMPORT';
+    public const string ORIGIN_MIGRATED = 'MIGRATED';
+
+    /** @var string[] How a file came into a drive of ours: uploaded by a person, made by an agent, copied, imported, migrated */
+    public const array ORIGINS = [self::ORIGIN_UPLOAD, self::ORIGIN_AGENT, self::ORIGIN_COPY, self::ORIGIN_IMPORT, self::ORIGIN_MIGRATED];
+
     /** @var string Words; empty = every item that passes the filters */
     public string $query = '';
 
@@ -69,14 +78,44 @@ class AgentDriveFindRequest extends ValueObject
     /** @var string[] Tags every hit carries (lower case, without `#`); a store without tags names it as not applied */
     public array $tags = [];
 
+    /** @var Date|null Created (uploaded) on or after this day */
+    public ?Date $createdSince = null;
+
+    /** @var Date|null Created (uploaded) on or before this day */
+    public ?Date $createdUntil = null;
+
+    /** @var bool Only files the owner of the call (the acting account) uploaded; a store without uploaders names it as not applied */
+    public bool $uploadedByMe = false;
+
+    /** @var string|null Only files this principal uploaded (a principal key such as `account:7`); a store without uploaders names it as not applied */
+    public ?string $uploadedBy = null;
+
+    /** @var string[] Of ORIGINS; empty = every origin; a store without origins names it as not applied */
+    public array $origins = [];
+
+    /**
+     * @var bool|null true: words search the content too (by words and meaning); false: names only (an exact file name);
+     *     null: the store's default (the content where it has a content index)
+     */
+    public ?bool $inContent = null;
+
     public int $limit = 20;
 
     /** @var string|null The store's own continuation of the previous page of this mount */
     public ?string $continuation = null;
 
+    /**
+     * @var int|null When the search of this mount must end (an `hrtime(true)` value, nanoseconds): set by `findFiles`
+     *     when it searches several mounts side by side ({@see \DDD\Domain\AI\Services\Drives\AgentDriveFindService}).
+     *     A store whose search runs in this process stops there, answers what it found with a continuation and sets
+     *     {@see AgentDriveFindResult::$isCutByDeadline}; null: no deadline (one mount)
+     */
+    public ?int $searchDeadlineHr = null;
+
     public function hasFilters(): bool
     {
         return $this->kinds !== [] || $this->changedSince !== null || $this->pathInMount !== '' || $this->changedUntil !== null
-            || $this->minSizeBytes !== null || $this->maxSizeBytes !== null || $this->tags !== [];
+            || $this->minSizeBytes !== null || $this->maxSizeBytes !== null || $this->tags !== []
+            || $this->createdSince !== null || $this->createdUntil !== null || $this->uploadedByMe || $this->uploadedBy !== null || $this->origins !== [];
     }
 }

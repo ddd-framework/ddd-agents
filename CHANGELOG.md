@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **feat: `findFiles` searches several places side by side, through Argus, under a deadline.** One place stays a
+  direct call. Several places: every mount whose store prepares its search as one HTTP request (new optional tagged
+  port `AgentDriveMountSearchLoader`, `AgentDriveMountSearch`) goes out together through the Argus container
+  `ArgusAgentDriveMountSearches`; the others (a connected Google Drive) are searched in this process while those calls
+  travel. The answers are merged in mount order with the old order and limit; a place cut inside its page goes on behind
+  its last shown hit. New setting `AI.drives.findFiles.mountDeadlineSeconds` (default 8): a place that does not answer
+  in time is named ("… not searched within 8 s", skipped place `TIMED_OUT`), a connected drive's walk stops at the
+  deadline and answers what it found with a continuation ("… not searched completely within 8 s"); the other places'
+  hits return (`AgentConnectionDriveScopeService::setSearchDeadlineHr()`, `AgentDriveFindRequest::$searchDeadlineHr`,
+  `AgentDriveFindResult::$isCutByDeadline`, `AgentConnectionDriveItems::$isCutByDeadline`).
+- **feat: `findFiles` selects its places and has the filters of the screen search.** New parameters `sources` (`own` =
+  our drive: the own drive and every mounted space; `all`; a connected drive by path or name), `spaces` (narrows our
+  drive to spaces, `own` = this conversation's space), `inContent` (false = names only), `createdSince` /
+  `createdUntil`, `uploadedBy` (`me` or a principal key), `origins`. A place that cannot apply a filter names it. New
+  setting `AI.drives.findFiles.defaultSources` (default `all`; `own` searches only our drive when a call names no
+  place). `AgentDriveMount::$isConnectedDrive` (set by the store of a connected drive) keeps connected drives out of
+  `own`. The tool description, its summary and the skill Agent.Files tell the model that a search without `sources` is
+  slow and when to pass the own drive, a connected drive or `all`.
+- **fix: `findFiles` takes the own drive's title alone as `in`** (the whole own drive) instead of answering "is no
+  folder of this drive"; the list of mounts in a refusal says so.
+- **fix: a content hit's passage is a window around the found word with its page or line** (the line of the found
+  word in a text file), instead of the passage's first characters (`AgentDriveFile::buildMatchLine()`).
+- Host notes: two new settings in `config/app/AI/drives.php` (`findFiles.defaultSources` = `all`,
+  `findFiles.mountDeadlineSeconds` = 8). The side-by-side search of the drive of ours needs a ddd-clouddrive with
+  `CloudDriveAgentDriveMountSearchLoaderService`; with an older one every place is searched in this process, one after
+  the other under the same deadline, in mount order. Tests: the live test `tests/Live/FindFilesSourceSelectionLiveTest.php`
+  (group `live`, runs only with `AI_MODEL_CALLS_OPENROUTER_API_KEY`).
+
 - **feat: the hits of `findFiles` as a widget bound to the call (`FileSearchResults`).** A `findFiles` answer with hits
   carries a ready block `{"type":"FileSearchResults","query":…,"hitsFromToolCallId":…}` and the platform note tells
   the model to copy it after one short sentence and never list the hits again (one clear file: `showFiles`; no block

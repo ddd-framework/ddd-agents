@@ -19,6 +19,12 @@ declare(strict_types=1);
  * `copyFiles.maxTargets` (default 10): targets of one call (`copies`); `copyFiles.maxFolderDepth` (default 12): folder
  * levels a copied folder is walked down. A copy into a connected drive keeps its own cap
  * (`AI.agentConnections.operationLimits.driveCopyMaxParts`).
+ *
+ * `findFiles.defaultSources` (default `all`): what `findFiles` searches when the call names neither `sources` nor
+ * `spaces`: `all` = every place, connected drives (Google Drive) included; `own` = our drive only (the own drive and
+ * every mounted space). `findFiles.mountDeadlineSeconds` (default 8): when one call searches several places side by
+ * side, each must answer within these seconds; a place that does not is named in the answer as not (completely)
+ * searched, the hits of the others still return. A call over one place has no deadline.
  */
 return [
     'outwardWritesNeedConsent' => true,
@@ -29,5 +35,9 @@ return [
         'maxItems' => 200,
         'maxTargets' => 10,
         'maxFolderDepth' => 12,
+    ],
+    'findFiles' => [
+        'defaultSources' => 'all',
+        'mountDeadlineSeconds' => 8,
     ],
 ];

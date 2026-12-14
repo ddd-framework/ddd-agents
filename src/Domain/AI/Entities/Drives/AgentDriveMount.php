@@ -46,6 +46,13 @@ class AgentDriveMount extends ValueObject
     public bool $isOwnDrive = false;
 
     /**
+     * @var bool True for a connected drive of another provider (e.g. a Google Drive of an agent connection): its search
+     *     runs over the provider's API and takes seconds; `findFiles` selects it with the source of its path, never with
+     *     the source `own`
+     */
+    public bool $isConnectedDrive = false;
+
+    /**
      * @var bool True when people outside the staff see the space's files; a READ_WRITE write then needs consent unless
      *     {@see $isOutwardWriteConsentRequired} is false
      */

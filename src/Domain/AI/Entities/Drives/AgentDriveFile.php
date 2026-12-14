@@ -276,24 +276,111 @@ class AgentDriveFile extends ValueObject
         return $matchLine !== null ? $line . ' · ' . $matchLine : $line;
     }
 
+    /** @var int The characters of the passage window shown before the found word at most (the rest of the budget after it) */
+    public const int MATCHED_PASSAGE_CHARACTERS_BEFORE_MATCH = 80;
+
     /**
-     * How a content search found the file, compact: `matched by meaning, p. 3: "…"` / `words found, p. 3: "…"`; the
-     * passage on one line, its control, text-direction and invisible characters escaped, at most
-     * {@see MAX_MATCHED_PASSAGE_LINE_CHARACTERS}. Null for a name hit or without passage.
+     * How a content search found the file, compact: `matched by meaning, p. 3: "…"` / `words found, line 1854: "…"`.
+     * The passage is a window around the found word (the first marked word, else the sentence closest to the meaning),
+     * at most {@see MAX_MATCHED_PASSAGE_LINE_CHARACTERS}, on one line (white space, line breaks included, one space), its control, text-direction and invisible characters escaped; the place is the page, else
+     * the line of the found word ({@see findMatchedWordLine()}). Null for a name hit or without passage.
      */
     public function buildMatchLine(): ?string
     {
-        $passage = trim((string)preg_replace('/\s+/u', ' ', (string)$this->matchedPassage));
-        if ($passage === '' || $this->matchedBy === self::MATCHED_BY_NAME) {
+        $rawPassage = (string)$this->matchedPassage;
+        if (trim($rawPassage) === '' || $this->matchedBy === self::MATCHED_BY_NAME) {
             return null;
         }
-        if (mb_strlen($passage) > static::MAX_MATCHED_PASSAGE_LINE_CHARACTERS) {
-            $passage = rtrim(mb_substr($passage, 0, static::MAX_MATCHED_PASSAGE_LINE_CHARACTERS - 1)) . '…';
-        }
+        $matchOffset = $this->findMatchOffsetInPassage();
+        $passage = static::buildPassageWindow($rawPassage, $matchOffset);
         $passage = UnsafeNameCharacters::escapeUnsafeNameCharacters(str_replace('"', "'", $passage));
         $matchText = $this->matchedBy === self::MATCHED_BY_MEANING ? 'matched by meaning' : 'words found';
-        $pageText = $this->matchedPage !== null && $this->matchedPage > 0 ? ', p. ' . $this->matchedPage : '';
-        return sprintf('%s%s: "%s"', $matchText, $pageText, $passage);
+        $matchedWordLine = $this->findMatchedWordLine();
+        $placeText = match (true) {
+            $this->matchedPage !== null && $this->matchedPage > 0 => ', p. ' . $this->matchedPage,
+            $matchedWordLine !== null => ', line ' . $matchedWordLine,
+            default => '',
+        };
+        return sprintf('%s%s: "%s"', $matchText, $placeText, $passage);
+    }
+
+    /**
+     * Where the found word starts in the passage, in characters: the first marked range ({@see $passageHighlights},
+     * UTF-16 code units as the drive answers them), else the sentence of the meaning match ({@see $meaningMatchText});
+     * null when neither lies in the passage
+     */
+    public function findMatchOffsetInPassage(): ?int
+    {
+        $rawPassage = (string)$this->matchedPassage;
+        if ($rawPassage === '') {
+            return null;
+        }
+        $firstRangeStart = null;
+        foreach ($this->passageHighlights?->getElements() ?? [] as $agentDriveTextRange) {
+            if ($firstRangeStart === null || $agentDriveTextRange->start < $firstRangeStart) {
+                $firstRangeStart = $agentDriveTextRange->start;
+            }
+        }
+        if ($firstRangeStart !== null && $firstRangeStart >= 0) {
+            $utf16Passage = (string)mb_convert_encoding($rawPassage, 'UTF-16LE', 'UTF-8');
+            if ($firstRangeStart * 2 <= strlen($utf16Passage)) {
+                return mb_strlen((string)mb_convert_encoding(substr($utf16Passage, 0, $firstRangeStart * 2), 'UTF-8', 'UTF-16LE'));
+            }
+        }
+        $meaningMatchText = trim((string)$this->meaningMatchText);
+        if ($meaningMatchText !== '') {
+            $meaningOffset = mb_strpos($rawPassage, $meaningMatchText);
+            if ($meaningOffset !== false) {
+                return $meaningOffset;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The line of the found word in a text without pages: the passage's first line ({@see $matchedLine}) plus the line
+     * breaks before the found word; the passage's line when the word is not located; null without a line
+     */
+    public function findMatchedWordLine(): ?int
+    {
+        if ($this->matchedLine === null || $this->matchedLine < 1) {
+            return null;
+        }
+        $matchOffset = $this->findMatchOffsetInPassage();
+        if ($matchOffset === null) {
+            return $this->matchedLine;
+        }
+        return $this->matchedLine + substr_count(mb_substr(str_replace("\r\n", "\n", (string)$this->matchedPassage), 0, $matchOffset), "\n");
+    }
+
+    /**
+     * The passage on one line around `$matchOffset` (characters; null: from the start): at most
+     * {@see MATCHED_PASSAGE_CHARACTERS_BEFORE_MATCH} before it, at most {@see MAX_MATCHED_PASSAGE_LINE_CHARACTERS} in all,
+     * `…` where it is cut; white space (line breaks included) one space
+     */
+    public static function buildPassageWindow(string $rawPassage, ?int $matchOffset): string
+    {
+        $maxCharacters = static::MAX_MATCHED_PASSAGE_LINE_CHARACTERS;
+        $windowStart = 0;
+        if ($matchOffset !== null && $matchOffset > static::MATCHED_PASSAGE_CHARACTERS_BEFORE_MATCH) {
+            $windowStart = $matchOffset - static::MATCHED_PASSAGE_CHARACTERS_BEFORE_MATCH;
+            // start at a word: the next white space after the cut, when it is near
+            $nextSpace = preg_match('/\s/u', mb_substr($rawPassage, $windowStart, 20), $spaceMatch, PREG_OFFSET_CAPTURE) === 1
+                ? mb_strlen(substr(mb_substr($rawPassage, $windowStart, 20), 0, $spaceMatch[0][1])) : null;
+            if ($nextSpace !== null && $windowStart + $nextSpace < $matchOffset) {
+                $windowStart += $nextSpace + 1;
+            }
+        }
+        $isCutBefore = $windowStart > 0;
+        $windowText = mb_substr($rawPassage, $windowStart, $maxCharacters * 2);
+        $windowText = trim((string)preg_replace('/\s+/u', ' ', $windowText));
+        $isCutAfter = mb_strlen($rawPassage) > $windowStart + $maxCharacters * 2;
+        $budget = $maxCharacters - ($isCutBefore ? 1 : 0);
+        if (mb_strlen($windowText) > $budget) {
+            $windowText = rtrim(mb_substr($windowText, 0, $budget - 1));
+            $isCutAfter = true;
+        }
+        return ($isCutBefore ? '…' : '') . $windowText . ($isCutAfter ? '…' : '');
     }
 
     /** Whether the newest version is above the drive's scan limit ({@see STATE_ABOVE_SCAN_LIMIT}): locked, the owner does not see it */

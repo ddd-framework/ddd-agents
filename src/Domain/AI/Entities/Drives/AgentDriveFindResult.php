@@ -47,6 +47,13 @@ class AgentDriveFindResult extends ValueObject
      */
     public ?string $scope = null;
 
+    /**
+     * @var bool The store stopped at {@see AgentDriveFindRequest::$searchDeadlineHr} before it searched the place to
+     *     the end: the hits are what it found until then, {@see $continuation} goes on from there, the answer names the
+     *     place as not searched completely
+     */
+    public bool $isCutByDeadline = false;
+
     public function __construct()
     {
         $this->agentDriveFiles = new AgentDriveFiles();
