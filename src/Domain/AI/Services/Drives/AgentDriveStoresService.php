@@ -647,7 +647,7 @@ class AgentDriveStoresService extends Service
         foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
             $mountNames[] = $agentDriveMount->isOwnDrive
                 ? ($agentDriveMount->title !== '' ? sprintf('the own drive "%s" (paths without prefix; findFiles takes its title alone for the whole own drive)', $agentDriveMount->title) : 'the own drive (paths without prefix)')
-                : rtrim($agentDriveMount->getPathPrefix(), '/');
+                : rtrim($agentDriveMount->getPathPrefix(), '/') . ($agentDriveMount->isConnectedDrive ? ' (' . $agentDriveMount->buildConnectionLabel() . ')' : '');
         }
         return $mountNames === [] ? 'none' : implode(', ', $mountNames);
     }

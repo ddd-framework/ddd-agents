@@ -52,6 +52,25 @@ class AgentDriveMount extends ValueObject
      */
     public bool $isConnectedDrive = false;
 
+    /** @var string|null The provider of a connected drive (`AgentConnection::PROVIDER_GOOGLE` …), set by its store; null = not told */
+    public ?string $connectionProvider = null;
+
+    /** @var string|null The provider's drive for people, e.g. `Google Drive` */
+    public ?string $connectionProviderName = null;
+
+    /** @var string|null The title of the connection a connected drive belongs to (one connection may mount several roots) */
+    public ?string $connectionTitle = null;
+
+    /** The provider and connection of a connected drive for the model, e.g. `Google Drive, connection Team`; null for ours */
+    public function buildConnectionLabel(): ?string
+    {
+        if (!$this->isConnectedDrive) {
+            return null;
+        }
+        $providerName = $this->connectionProviderName ?? ($this->connectionProvider !== null ? ucfirst(strtolower($this->connectionProvider)) : 'connected drive');
+        return $this->connectionTitle !== null && $this->connectionTitle !== '' ? $providerName . ', connection ' . $this->connectionTitle : $providerName;
+    }
+
     /**
      * @var bool True when people outside the staff see the space's files; a READ_WRITE write then needs consent unless
      *     {@see $isOutwardWriteConsentRequired} is false
@@ -129,7 +148,7 @@ class AgentDriveMount extends ValueObject
             default => 'read-only',
         };
         $lineParts = [
-            $this->isOwnDrive ? 'drive ' . $this->title : 'mount ' . rtrim($this->getPathPrefix(), '/'),
+            $this->isOwnDrive ? 'drive ' . $this->title : 'mount ' . rtrim($this->getPathPrefix(), '/') . ($this->isConnectedDrive ? ' (' . $this->buildConnectionLabel() . ')' : ''),
             $this->isOutwardVisible ? ($this->audienceDescription ?? 'outward-visible') : 'internal',
             $modeText,
         ];

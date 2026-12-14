@@ -21,7 +21,7 @@ class AgentDriveSourceRefusalTest extends TestCase
             self::fail('a source that names nothing is refused');
         } catch (BadRequestException $refused) {
             self::assertSame(
-                '"drivespaces/google-drive" names no place. No connected drive is mounted in this conversation (a connection may not be released to this space). Valid sources: own, all, drivespaces/sales, drivespaces/projects.',
+                '"drivespaces/google-drive" names no place. No connected drive is mounted in this conversation (a connection may not be released to this space). Valid sources: own, all, drivespaces/sales, drivespaces/projects; a mounted connected drive also by its provider (google, gdrive, google drive) or its connection\'s name.',
                 $refused->getMessage()
             );
         }

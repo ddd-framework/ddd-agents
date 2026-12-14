@@ -351,13 +351,16 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * (Google Drive). That is slow: a connected drive takes seconds, and a place that does not answer in time is named
      * as not searched. `sources`:
      * - place unknown → OMIT `sources`. Never list the places one by one;
-     * - our drive → `["own"]` (fast): the own drive, "our documents" / "unsere Unterlagen", a question about our
-     *   content ("where does our … say"), a file you saved or made earlier in this conversation, a recent upload;
-     * - a connected drive → only that drive (`["drivespaces/<its name>"]`, the path alone): a Google Doc, Sheet or
-     *   Slides, or the person naming Google Drive.
+     * - our drive → `["own"]` (fast): the own drive, "our documents / files / drive" ("unsere Unterlagen", "unsere
+     *   Dateien", "in unserem Laufwerk"), a question about our content ("where does our … say", "in welcher unserer
+     *   Dateien steht …"), a file you saved or made earlier in this conversation, a recent upload;
+     * - Google Drive only (a Google Doc, Sheet or Slides, "in Google") → `["google"]`: every mounted Google Drive root;
+     *   one root or connection → its path (`drivespaces/<name>`) or the connection's name.
      * A space of ours goes into `spaces`, never into `sources` (`own` = this conversation's own space, or
      * `drivespaces/<name>`); without it every space you may read is searched. Narrow it when the context names or
      * implies a space or a folder of one.
+     * To SHOW hits (the `FileSearchResults` block): ONE call, then the block; it pages itself. The continuation only
+     * when you answer in words and the first page does not suffice.
      * Words also search the files' text where the drive has a content index, by the words and by their meaning
      * (`Kündigungsfrist` finds a contract that says "notice period"); such a hit shows the passage with its page or
      * line. `inContent: false` searches names only (an exact file name such as `angebot-2025.xlsx`). Filters work
@@ -373,14 +376,14 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * @example {"query": "Rahmenvertrag", "sources": ["own"]}
      * @example {"query": "Kündigungsfrist", "spaces": ["drivespaces/vertrieb"]}
      * @example {"query": "*.json", "in": "drivespaces/library"}
-     * @example {"query": "Kampagne", "sources": ["drivespaces/google-drive"], "kinds": ["PRESENTATION", "GOOGLE_SLIDES"], "changedSince": "2026-11-01", "changedUntil": "2026-11-30"}
+     * @example {"query": "Kampagne", "sources": ["google"], "kinds": ["PRESENTATION", "GOOGLE_SLIDES"], "changedSince": "2026-11-01", "changedUntil": "2026-11-30"}
      * @example {"sources": ["own"], "kinds": ["PDF"], "uploadedBy": "me", "createdSince": "2026-12-13", "createdUntil": "2026-12-13"}
      * @example {"query": "angebot-2025.xlsx", "inContent": false}
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive stores and the connected drives; the owner\'s button for a connected drive the gate skips is written only by a call on its own, a parallel call names the drive and says to ask again')]
-    #[MCPToolSummary('Finds files by name and content (words and meaning, with the passage). Place unknown: omit `sources` (every place, connected Google Drives included; slow) and never list places. Our drive or our documents: `sources` ["own"]; a Google file: that one connected drive; a space of ours goes into `spaces`. Filters in, kinds, changed, created, uploadedBy, origins.')]
+    #[MCPToolSummary('Finds files by name and content (words and meaning, with the passage). Place unknown: omit `sources` (every place, connected Google Drives included; slow) and never list places. Our drive, files or documents: `sources` ["own"]; only Google Drive: ["google"]; a space of ours goes into `spaces`. To show hits: one call, then the block. Filters in, kinds, changed, created, uploadedBy, origins.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,

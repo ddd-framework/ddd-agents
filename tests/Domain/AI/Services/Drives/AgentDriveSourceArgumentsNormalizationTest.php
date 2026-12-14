@@ -76,6 +76,74 @@ class AgentDriveSourceArgumentsNormalizationTest extends TestCase
         self::assertSame(['all'], AgentDriveFindService::normalizeSourceArguments($agentDriveMounts, ['drivespaces/sales', 'drivespaces/projects', 'own'], [])->sources);
     }
 
+    /** @return array<string, array{0: string[], 1: string[]}> raw sources, sources */
+    public static function provideProviderAliases(): array
+    {
+        $everyGoogleRoot = ['drivespaces/campaigns', 'drivespaces/templates', 'drivespaces/private-files'];
+        return [
+            'google' => [['google'], $everyGoogleRoot],
+            'Google Drive' => [['Google Drive'], $everyGoogleRoot],
+            'gdrive' => [['GDrive'], $everyGoogleRoot],
+            'google-drive' => [['google-drive'], $everyGoogleRoot],
+            'drivespaces/google-drive' => [['drivespaces/google-drive'], $everyGoogleRoot],
+            'drivespaces/google_drive with a context line' => [['drivespaces/google_drive · Google Drive'], $everyGoogleRoot],
+            'the provider key' => [['GOOGLE'], $everyGoogleRoot],
+            'a connection by its title: its roots only' => [['Team Google'], ['drivespaces/campaigns', 'drivespaces/templates']],
+            'a connection title in other case and separators' => [['team-google'], ['drivespaces/campaigns', 'drivespaces/templates']],
+            'one root by its path stays that root' => [['drivespaces/templates'], ['drivespaces/templates']],
+        ];
+    }
+
+    /**
+     * @param string[] $rawSources
+     * @param string[] $expectedSources
+     */
+    #[DataProvider('provideProviderAliases')]
+    public function testAProviderOrConnectionAliasNamesEveryMountedRootOfIt(array $rawSources, array $expectedSources): void
+    {
+        $agentDriveSourceSelection = AgentDriveFindService::normalizeSourceArguments(static::buildMountsWithGoogleRoots(), $rawSources, []);
+
+        self::assertSame($expectedSources, $agentDriveSourceSelection->sources);
+        self::assertSame([], $agentDriveSourceSelection->spaces);
+    }
+
+    public function testGoogleBesideOwnIsEveryPlace(): void
+    {
+        self::assertSame(['all'], AgentDriveFindService::normalizeSourceArguments(static::buildMountsWithGoogleRoots(), ['own', 'google'], [])->sources);
+    }
+
+    public function testTheMountLinesNameProviderAndConnection(): void
+    {
+        $campaignsMount = static::buildMountsWithGoogleRoots()->findByMountName('campaigns');
+        self::assertSame('Google Drive, connection Team Google', $campaignsMount->buildConnectionLabel());
+        self::assertStringStartsWith('mount drivespaces/campaigns (Google Drive, connection Team Google) · ', $campaignsMount->buildStateLine());
+        self::assertNull(static::buildMountsWithGoogleRoots()->findByMountName('sales')->buildConnectionLabel());
+    }
+
+    /** The own drive, the spaces `sales` and `projects`, two Google roots of the connection "Team Google" and one of "Private" */
+    public static function buildMountsWithGoogleRoots(): AgentDriveMounts
+    {
+        $agentDriveMounts = new AgentDriveMounts();
+        foreach (static::buildMounts()->getElements() as $agentDriveMount) {
+            if (!$agentDriveMount->isConnectedDrive) {
+                $agentDriveMounts->add($agentDriveMount);
+            }
+        }
+        foreach (['campaigns' => 'Team Google', 'templates' => 'Team Google', 'private-files' => 'Private'] as $mountName => $connectionTitle) {
+            $agentDriveMount = new AgentDriveMount();
+            $agentDriveMount->storeName = 'connections';
+            $agentDriveMount->mountName = $mountName;
+            $agentDriveMount->spaceKey = 'external:' . $mountName;
+            $agentDriveMount->title = ucfirst($mountName);
+            $agentDriveMount->isConnectedDrive = true;
+            $agentDriveMount->connectionProvider = 'GOOGLE';
+            $agentDriveMount->connectionProviderName = 'Google Drive';
+            $agentDriveMount->connectionTitle = $connectionTitle;
+            $agentDriveMounts->add($agentDriveMount);
+        }
+        return $agentDriveMounts;
+    }
+
     public function testTheToolArgumentsLeaveEmptyListsOut(): void
     {
         self::assertSame(['sources' => ['all']], AgentDriveFindService::normalizeSourceArguments(static::buildMounts(), ['own', 'drivespaces/google-drive'], [])->toToolArguments());

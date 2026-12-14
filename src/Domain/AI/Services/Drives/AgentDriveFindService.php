@@ -450,6 +450,14 @@ class AgentDriveFindService extends Service
     /** @var string The separator of a context line of a place (`drivespaces/<name> · Google Drive "…" · connection …`) */
     public const string PLACE_CONTEXT_SEPARATOR = ' · ';
 
+    /**
+     * @var array<string, string[]> Words that name every mounted root of a provider in `sources`, by provider (compared
+     *     after {@see normalizeAliasText()}); the provider key and its drive's name (`connectionProviderName`) count too
+     */
+    public const array PROVIDER_SOURCE_ALIASES = [
+        'GOOGLE' => ['google', 'gdrive', 'google drive', 'googledrive', 'drivespaces google drive', 'google docs'],
+    ];
+
     /** @var string[] Quote characters a model may wrap a place in; stripped from both ends */
     public const array PLACE_QUOTE_CHARACTERS = ['"', "'", '`', '“', '”', '„', '‚', '‘', '’', '«', '»'];
 
@@ -492,6 +500,14 @@ class AgentDriveFindService extends Service
             } elseif ($namedPlace instanceof AgentDriveMount) {
                 $spacesNamedInSources[] = $namedPlace->isOwnDrive ? static::SOURCE_OWN : rtrim($namedPlace->getPathPrefix(), '/');
             } else {
+                $aliasedMounts = static::findConnectedMountsOfAlias($agentDriveMounts, static::stripPlaceContextSuffix($placeArgument));
+                if ($aliasedMounts !== []) {
+                    // a provider or connection named as a source: every mounted root of it
+                    foreach ($aliasedMounts as $aliasedMount) {
+                        $sources[] = rtrim($aliasedMount->getPathPrefix(), '/');
+                    }
+                    continue;
+                }
                 $sources[] = static::stripPlaceContextSuffix($placeArgument);
                 $hasUnmatchedSource = true;
             }
@@ -549,6 +565,49 @@ class AgentDriveFindService extends Service
         $agentDriveSourceSelection->sources = $includesOwnSource ? [static::SOURCE_OWN, ...$sources] : $sources;
         $agentDriveSourceSelection->spaces = $spaces;
         return $agentDriveSourceSelection;
+    }
+
+    /** Lower case, `drivespaces/` dropped, every run of spaces, `-`, `_`, `/`, `.` and `·` one space */
+    public static function normalizeAliasText(string $text): string
+    {
+        $text = mb_strtolower(trim($text));
+        return trim((string)preg_replace('/[\s\-_\/.·]+/u', ' ', $text));
+    }
+
+    /**
+     * The mounted connected drives a provider or connection alias names (`google`, `gdrive`, `Google Drive`,
+     * `drivespaces/google-drive`, the provider key or name, a connection's title): every mounted root of that provider
+     * or connection. A connected drive whose store tells no provider counts as Google Drive (the only drive provider
+     * so far). Empty when the text is no alias.
+     *
+     * @return AgentDriveMount[]
+     */
+    public static function findConnectedMountsOfAlias(AgentDriveMounts $agentDriveMounts, string $aliasText): array
+    {
+        $normalizedAlias = static::normalizeAliasText($aliasText);
+        $normalizedWithoutFolder = static::normalizeAliasText((string)preg_replace('#^' . AgentDriveMount::MOUNTED_SPACES_FOLDER . '/#i', '', trim($aliasText)));
+        if ($normalizedAlias === '') {
+            return [];
+        }
+        $aliasedMounts = [];
+        foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+            if (!$agentDriveMount->isConnectedDrive) {
+                continue;
+            }
+            $provider = strtoupper($agentDriveMount->connectionProvider ?? 'GOOGLE');
+            $mountAliases = array_map([static::class, 'normalizeAliasText'], static::PROVIDER_SOURCE_ALIASES[$provider] ?? []);
+            $mountAliases[] = static::normalizeAliasText($provider);
+            if ($agentDriveMount->connectionProviderName !== null) {
+                $mountAliases[] = static::normalizeAliasText($agentDriveMount->connectionProviderName);
+            }
+            if ($agentDriveMount->connectionTitle !== null && trim($agentDriveMount->connectionTitle) !== '') {
+                $mountAliases[] = static::normalizeAliasText($agentDriveMount->connectionTitle);
+            }
+            if (in_array($normalizedAlias, $mountAliases, true) || in_array($normalizedWithoutFolder, $mountAliases, true)) {
+                $aliasedMounts[] = $agentDriveMount;
+            }
+        }
+        return $aliasedMounts;
     }
 
     /** A place argument without quotes and outer spaces */
@@ -746,7 +805,7 @@ class AgentDriveFindService extends Service
     }
 
     /** @var string The refusal of a source that names nothing while no connected drive is mounted; %1$s the source, %2$s the valid names */
-    public const string NO_CONNECTED_DRIVE_MOUNTED_MESSAGE = '"%1$s" names no place. No connected drive is mounted in this conversation (a connection may not be released to this space). Valid sources: %2$s.';
+    public const string NO_CONNECTED_DRIVE_MOUNTED_MESSAGE = '"%1$s" names no place. No connected drive is mounted in this conversation (a connection may not be released to this space). Valid sources: %2$s; a mounted connected drive also by its provider (google, gdrive, google drive) or its connection\'s name.';
 
     /**
      * The names `sources` takes in this call: `own`, `all` and every mounted place by its path

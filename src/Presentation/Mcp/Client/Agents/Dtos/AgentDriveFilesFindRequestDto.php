@@ -22,7 +22,8 @@ class AgentDriveFilesFindRequestDto extends RequestDto
      * @var string[]|null Where to search: `own` = our drive (the own drive and every space of ours: fast); a connected
      *     drive by its path alone (e.g. `drivespaces/<name>`; slow, seconds); `all` = every place (slowest). Not given:
      *     every place (`all`, unless this application set `own` as the default). Place unknown: omit it, never list the
-     *     places. Our documents or our content: `["own"]`; a Google Doc, Sheet or Slides: that drive only. A space of
+     *     places. Our documents, files, drive or content: `["own"]`. Only Google Drive (a Google Doc, Sheet or Slides,
+     *     "in Google"): `["google"]` = every mounted Google Drive root (a connection's name = its roots). A space of
      *     ours goes into `spaces`, never here
      */
     #[Parameter(in: Parameter::BODY, required: false)]
