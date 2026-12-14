@@ -497,7 +497,27 @@ class AgentDriveStoresService extends Service
     }
 
     /**
-     * The provider id behind a connected drive's reference prefix that is no reference: `external/1AbC…` (the prefix
+     * Whether the reference is one of a registered resolver (`<prefix><digits>`, e.g. `external/412` of a connected
+     * drive): such an item is read through the mount the resolver names for a call
+     * ({@see resolveDrivePath()}, then the store's {@see AgentDriveStore::findDriveFiles()}), not by the file card read.
+     */
+    public function isReferenceOfResolver(string $reference): bool
+    {
+        foreach ($this->agentDriveReferenceResolvers as $agentDriveReferenceResolver) {
+            $referencePrefix = $agentDriveReferenceResolver->getReferencePrefix();
+            if ($referencePrefix === '' || !str_starts_with($reference, $referencePrefix)) {
+                continue;
+            }
+            $itemIdText = substr($reference, strlen($referencePrefix));
+            if ($itemIdText !== '' && ctype_digit($itemIdText)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The provider id behind a connected drive's reference prefix that is no reference:`external/1AbC…` (the prefix
      * and a provider id, as an agent writes it after it saw the provider id in a listing of the connection) is the bare
      * provider id `1AbC…`; null for a real reference (`external/412`, digits only), a path or any other argument.
      */

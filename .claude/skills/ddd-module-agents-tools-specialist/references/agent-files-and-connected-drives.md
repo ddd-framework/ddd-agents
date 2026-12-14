@@ -88,7 +88,10 @@ All in `DDD\Domain\AI\Services\Drives`, collected by their tag (autoconfigured);
 | `AgentDriveNamedMountFinder` | (on the store) | no | `findNamedMountOfCall()`: the mount of a space the call names by `drivespaces/<name>/` but `findMountsOfCall()` did not mount (null = not offered); see "Named mounts" below |
 
 The prefix of a reference resolver is reserved: a path of the own drive never starts with it, and a reference is never
-a registered file source.
+a registered file source. `AgentDriveStoresService::isReferenceOfResolver()` tells whether a reference is one (`<prefix><digits>`). A store's
+`findFileCards()` may answer only its own references: the file search widget reads a resolver's reference it leaves
+out through the viewer's mounts and `findDriveFiles()` (skill `ddd-module-agents-widgets-specialist`, reference
+"File search results").
 
 ### The state of a file (`AgentDriveFile::$state`)
 

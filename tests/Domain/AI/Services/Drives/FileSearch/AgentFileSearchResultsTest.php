@@ -24,6 +24,8 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFindMcpResponseDto;
 use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\InMemoryAgentDriveStore;
+use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\LibraryItemsAgentDriveReferenceResolver;
+use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\OwnReferenceCardsInMemoryAgentDriveStore;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 
 /**
@@ -36,13 +38,15 @@ class AgentFileSearchResultsTest extends IntegrationTestCase
 {
     protected InMemoryAgentDriveStore $inMemoryAgentDriveStore;
 
+    protected AgentDriveStoresService $agentDriveStoresService;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->inMemoryAgentDriveStore = new InMemoryAgentDriveStore();
-        $agentDriveStoresService = new AgentDriveStoresService();
-        $agentDriveStoresService->setAgentDriveStores([$this->inMemoryAgentDriveStore]);
-        $this->replaceService(AgentDriveStoresService::class, $agentDriveStoresService);
+        $this->agentDriveStoresService = new AgentDriveStoresService();
+        $this->agentDriveStoresService->setAgentDriveStores([$this->inMemoryAgentDriveStore]);
+        $this->replaceService(AgentDriveStoresService::class, $this->agentDriveStoresService);
     }
 
     public function testTheCallNamesTheReadyBlockAndKeepsTheWholeSearch(): void
@@ -141,6 +145,71 @@ class AgentFileSearchResultsTest extends IntegrationTestCase
 
         self::assertTrue($viewerSearch->hits->isEmpty());
         self::assertSame(2, $viewerSearch->hiddenHitCount);
+    }
+
+    public function testAConnectedDriveHitItsOwnerMayReadIsReturned(): void
+    {
+        $this->installConnectedDrive([7]);
+        $agentFileSearchResultsService = new StoredCallAgentFileSearchResultsService();
+        $agentFileSearchResultsService->storedToolCallResultsByToolCallId['call_find_1'] = $this->storeAsTheExecutorDoes($this->buildFindResponse('call_find_1', ['external/7']), 'call_find_1');
+
+        $viewerSearch = $agentFileSearchResultsService->findFileSearchResultOfToolCall($this->buildConversation(), 'call_find_1');
+
+        self::assertSame(['external/7'], $this->referencesOf($viewerSearch), 'the card read does not answer external/<id>: the viewer\'s mounts do');
+        self::assertSame(0, $viewerSearch->hiddenHitCount);
+        self::assertSame('Offer.pdf', $viewerSearch->hits->first()->name);
+        self::assertSame('drivespaces/library/Offer.pdf', $viewerSearch->hits->first()->path);
+    }
+
+    public function testAMixOfVisibleAndHiddenHitsReturnsTheVisibleOnes(): void
+    {
+        $this->installConnectedDrive([7]);
+        $agentFileSearchResultsService = new StoredCallAgentFileSearchResultsService();
+        $agentFileSearchResultsService->storedToolCallResultsByToolCallId['call_find_1'] = $this->storeAsTheExecutorDoes(
+            $this->buildFindResponse('call_find_1', ['drive/1', 'external/8', 'drive/9', 'external/7']),
+            'call_find_1'
+        );
+
+        $viewerSearch = $agentFileSearchResultsService->findFileSearchResultOfToolCall($this->buildConversation(), 'call_find_1');
+
+        self::assertSame(['drive/1', 'external/7'], $this->referencesOf($viewerSearch), 'best first, as stored');
+        self::assertSame(2, $viewerSearch->hiddenHitCount, 'drive/9 is not readable, external/8 lies in no drive the viewer mounts');
+    }
+
+    public function testWithoutTheViewersCallAConnectedDriveHitStaysHidden(): void
+    {
+        $this->installConnectedDrive([7]);
+        $agentFileSearchResult = $this->buildFindResponse(null, ['drive/1', 'external/7'])->fileSearch;
+        self::assertNotNull($agentFileSearchResult);
+
+        $viewerSearch = (new StoredCallAgentFileSearchResultsService())->filterHitsForViewer($agentFileSearchResult, null);
+
+        self::assertSame(['drive/1'], $this->referencesOf($viewerSearch), 'the card read alone: unchanged for callers without a call');
+        self::assertSame(1, $viewerSearch->hiddenHitCount);
+    }
+
+    public function testAStoredHitLeavesOutTheFactsTheViewersReadAnswersAnew(): void
+    {
+        $agentDriveFile = new AgentDriveFile();
+        $agentDriveFile->storeName = InMemoryAgentDriveStore::STORE_NAME;
+        $agentDriveFile->reference = 'drive/1';
+        $agentDriveFile->name = 'Plan.md';
+        $agentDriveFile->state = 'external';
+        $agentDriveFile->setOpenLinkIfSafe('https://drive.example.com/file/1/view');
+        $agentDriveFile->description = 'The plan';
+        $agentDriveFile->tags = ['plan'];
+        $agentDriveFile->versionNumber = 3;
+        $agentDriveFile->matchedPassage = 'the plan for spring';
+
+        $storedHit = AgentFileSearchResult::buildStoredHit($agentDriveFile);
+
+        self::assertNull($storedHit->openLink);
+        self::assertNull($storedHit->state);
+        self::assertNull($storedHit->description);
+        self::assertSame([], $storedHit->tags);
+        self::assertNull($storedHit->versionNumber);
+        self::assertSame('the plan for spring', $storedHit->matchedPassage);
+        self::assertSame('https://drive.example.com/file/1/view', $agentDriveFile->openLink, 'the answer\'s hit stays whole');
     }
 
     public function testACallWithoutAStoredSearchIsNotFound(): void
@@ -251,6 +320,30 @@ class AgentFileSearchResultsTest extends IntegrationTestCase
             ComposedViewBindableResultRecord::forResult($agentDriveFindMcpResponseDto->toObject(forPersistence: false), false, [])->toStoredArray()
         ), true);
         return ComposedViewToolCallResult::fromStoredValues($toolCallId, 'COMPLETED', $agentDriveFindMcpResponseDto->toLlmMarkdown(), $storedRecord);
+    }
+
+    /**
+     * A drive store whose card read answers only `drive/<id>` and a connected drive mounted as `library` whose items
+     * `external/<id>` the resolver places there for the listed ids (the viewer owns that connection); the other
+     * `external/<id>` lie in no drive the viewer mounts.
+     *
+     * @param int[] $libraryItemIds
+     */
+    protected function installConnectedDrive(array $libraryItemIds): void
+    {
+        $ownReferenceCardsInMemoryAgentDriveStore = new OwnReferenceCardsInMemoryAgentDriveStore();
+        $ownReferenceCardsInMemoryAgentDriveStore->referencesByPath['drivespaces/library/Offer.pdf'] = 'external/7';
+        $ownReferenceCardsInMemoryAgentDriveStore->referencesByPath['drivespaces/library/Secret.pdf'] = 'external/8';
+        $libraryItemsAgentDriveReferenceResolver = new LibraryItemsAgentDriveReferenceResolver();
+        $libraryItemsAgentDriveReferenceResolver->libraryItemIds = $libraryItemIds;
+        $this->agentDriveStoresService->setAgentDriveStores([$ownReferenceCardsInMemoryAgentDriveStore]);
+        $this->agentDriveStoresService->setAgentDriveReferenceResolvers([$libraryItemsAgentDriveReferenceResolver]);
+    }
+
+    /** @return string[] The references of the viewer's hits, in order */
+    protected function referencesOf(AgentFileSearchResult $agentFileSearchResult): array
+    {
+        return array_map(static fn (AgentDriveFile $agentDriveFile): string => $agentDriveFile->reference, $agentFileSearchResult->hits->getElements());
     }
 
     protected function buildConversation(): AIConversation
