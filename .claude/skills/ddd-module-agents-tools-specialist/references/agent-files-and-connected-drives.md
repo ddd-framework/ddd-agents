@@ -220,7 +220,10 @@ The connection tools resolve their `itemId` in `AgentConnectionsDriveToolsTrait:
 mounts (own drive first) under the place line of their mount (`AgentDrivePlaceLine`: drive, root, connection,
 account), stops at the limit and carries one continuation for every place that has more. A place without a finder, a
 filter a store could not apply, a refused place and a place not (completely) searched in time are named in the
-answer, never dropped.
+answer, never dropped. A place searched without a hit worth showing is no refused place: its finder answers an empty
+result with `AgentDriveFindResult::$nothingFoundNote` (e.g. `1 weak hit left out`) instead of throwing, and the answer
+names it "searched, nothing found (…)" (`AgentDriveFindService::NOTHING_FOUND_NOTE`; in `searchedPlaces` with 0 hits,
+never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throws).
 
 - **One mount:** its finder (`AgentDriveFileFinder::findFiles()`) is asked directly, no deadline, no Argus layer.
 - **Several mounts — side by side through Argus** (`findInMountsSideBySide()`): a store whose search of a mount is ONE
@@ -229,7 +232,7 @@ answer, never dropped.
   requests go out together through the Argus container `ArgusAgentDriveMountSearches` (children
   `ArgusAgentDriveMountSearch`: external call, private transport, never cached) with `sendArgusLoadRequests()`; while
   they travel, the mounts without a prepared request (a connected Google Drive, walked over the provider's API) are
-  searched in this process one after the other. Then `receiveArgusLoadResponses()` with the deadline (pending calls
+  searched in this process, side by side (see the deadline item below). Then `receiveArgusLoadResponses()` with the deadline (pending calls
   are cancelled), `acceptMountSearchAnswers()` once per loader, `completeMountSearch()` per mount. Every mount is asked
   for the whole limit (`limit` plus the hits of its page already shown); the merge cuts in mount order (the order and
   limit of the old serial loop).
@@ -259,6 +262,10 @@ answer, never dropped.
   (`encodeContinuation()`) is kept per conversation for `SHORT_CONTINUATION_TTL_SECONDS` in the cache (Redis when
   configured) and read back by `resolveContinuation()`; a long token is still taken, and is issued when the cache does
   not keep the state. Override points: `storeContinuationText()`, `findStoredContinuationText()`, `getContinuationCache()`.
+  The platform note of a cut answer depends on the block: with a `FileSearchResults` block it says that ONE call is
+  enough to SHOW the hits (the block pages itself) and the continuation is only for an answer in words
+  (`AgentDriveFindMcpResponseDto::MORE_HITS_WITH_BLOCK_GUIDANCE_LINE`); without one, "call findFiles again with the
+  continuation" (`AgentDriveFindMcpResponseDto::MORE_HITS_GUIDANCE_LINE`).
 
 Request (`AgentDriveFilesFindRequestDto`): `query`, `in` (a mount or folder; the own drive also by its title alone),
 `sources` (`own` = every mount that is no connected drive, `all`, or a mount by path or name; `AgentDriveMount::$isConnectedDrive`
