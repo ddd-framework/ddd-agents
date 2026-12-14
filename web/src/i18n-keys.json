@@ -1611,6 +1611,18 @@
       "hint": "Status line of the file search card in the chat: how many files the agent's search found. %count% stays."
     },
     {
+      "key": "%count% hits, more exist",
+      "defaultText": "%count% hits, more exist",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Count beside the heading of one place (our drive, or one connected Google Drive folder) in the file search card of the chat: that place has more hits than shown. %count% stays."
+    },
+    {
       "key": "%count% in the scan",
       "defaultText": "%count% in the scan",
       "placeholders": [
@@ -14808,6 +14820,28 @@
       ]
     },
     {
+      "key": "More from %place%",
+      "defaultText": "More from %place%",
+      "placeholders": [
+        "place"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Button under one place's hits in the file search card of the chat: loads the next hits of THAT place only (the other places stay). %place% is the place's name and stays."
+    },
+    {
+      "key": "More hits",
+      "defaultText": "More hits",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Button of the file search card in the chat when the search covered one place: loads the next hits of that place."
+    },
+    {
       "key": "More people match than shown here.",
       "defaultText": "More people match than shown here.",
       "placeholders": [],
@@ -16719,6 +16753,16 @@
       ]
     },
     {
+      "key": "Not searched in time",
+      "defaultText": "Not searched in time",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Beside the heading of one place in the file search card of the chat: that place (e.g. a connected Google Drive folder) did not answer within the time limit; the other places are shown."
+    },
+    {
       "key": "Not searched: %place% (%reason%)",
       "defaultText": "Not searched: %place% (%reason%)",
       "placeholders": [
@@ -16862,6 +16906,16 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
       ]
+    },
+    {
+      "key": "Nothing found here.",
+      "defaultText": "Nothing found here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Line under the heading of one place in the file search card of the chat: this place was searched and has no hits (other places may have some)."
     },
     {
       "key": "Nothing found.",
@@ -22155,6 +22209,16 @@
       ]
     },
     {
+      "key": "Search this place again",
+      "defaultText": "Search this place again",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Button under a place of the file search card in the chat that did not answer in time: searches that place once more."
+    },
+    {
       "key": "Search: %query%",
       "defaultText": "Search: %query%",
       "placeholders": [
@@ -23028,6 +23092,7 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx",
         "src/admin/control-panel/StatisticsTab.tsx"
       ]
     },
@@ -26551,6 +26616,16 @@
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
       ]
+    },
+    {
+      "key": "The next hits of this place could not be loaded.",
+      "defaultText": "The next hits of this place could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Error line under one place in the file search card of the chat after its \"More\" failed; the hits already shown stay."
     },
     {
       "key": "The old value comes back at once. The history keeps both entries.",
@@ -34980,6 +35055,16 @@
       "usedIn": [
         "src/admin/conversations/outcome-words.ts"
       ]
+    },
+    {
+      "key": "not searched completely",
+      "defaultText": "not searched completely",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Short addition beside a place's count in the file search card of the chat: the place was searched only until the time limit, more may exist."
     },
     {
       "key": "not shared",

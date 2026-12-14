@@ -295,6 +295,14 @@ export interface AgentsConversationClient {
   searchConversationFilesAgain?: (conversationId: number, toolCallId: string) => Promise<ConversationFileSearch>;
 
   /**
+   * The next page of ONE place of a `findFiles` call's search under the viewer
+   * (`POST …/{id}/fileSearches/{toolCallId}/moreOfPlace` with the continuation of that place's set): the widget's
+   * "More" of a set. The answer holds that place's set only; another set never changes. Optional: without it a set
+   * offers no "More".
+   */
+  findMoreConversationFileSearchHitsOfPlace?: (conversationId: number, toolCallId: string, continuation: string) => Promise<ConversationFileSearch>;
+
+  /**
    * What the agent did, turn by turn (`GET …/{id}/trace`): the newest turns without options, a window of turns, or the
    * turns that changed after a message position (the read that follows a running turn). The server decides the level
    * of detail the reader gets. Optional: without it a host shows no step rows.

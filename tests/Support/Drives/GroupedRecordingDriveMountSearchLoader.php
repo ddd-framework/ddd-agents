@@ -32,6 +32,9 @@ class GroupedRecordingDriveMountSearchLoader implements AgentDriveGroupedMountSe
 
     public int $sleepMilliseconds = 0;
 
+    /** The request of the last grouped search */
+    public ?AgentDriveFindRequest $lastGroupedRequest = null;
+
     public function __construct(public string $baseUrl)
     {
     }
@@ -49,6 +52,7 @@ class GroupedRecordingDriveMountSearchLoader implements AgentDriveGroupedMountSe
     public function buildGroupedMountSearch(AgentToolCallProvenance $callProvenance, AgentDriveMounts $agentDriveMounts, AgentDriveFindRequest $agentDriveFindRequest): ?AgentDriveMountSearch
     {
         $this->builtGroupCount++;
+        $this->lastGroupedRequest = $agentDriveFindRequest;
         $this->groupedSpaceKeys = array_map(static fn (AgentDriveMount $agentDriveMount): string => $agentDriveMount->spaceKey, array_values($agentDriveMounts->getElements()));
         $agentDriveMountSearch = new AgentDriveMountSearch();
         $agentDriveMountSearch->requestUrl = $this->baseUrl . '?' . http_build_query(['mount' => 'group', 'hitCount' => 1, 'sleepMs' => $this->sleepMilliseconds]);

@@ -39,12 +39,17 @@ By type: `{"query": "*.json"}`; all files of a place: `{"in": "drivespaces/<name
 `viewDocumentPages`; pictures `viewImages`. Copy: `copyFiles`. The result for the owner: `showFiles`, pictures
 `showImages`.
 One `findFiles`, then act; search again only with another term.
+**The answer comes per place**: our drive (every space of ours) and each connected root are separate result sets,
+one after another (`## Place n of m: …`), each with its hits, count and "more"; `limit` applies per place. A
+continuation stands in a place's heading and pages THAT place only: pass it to read more of that place, the other
+places stay as they are. A place named as not searched in time has its own continuation that searches it again.
 
 **Showing search hits.** The owner wants to SEE what was found or choose among the hits ("zeig mir, was du
 findest", "welche Dateien gibt es zu …"): one short line, then the `FileSearchResults` block the `findFiles` result
 names (it carries `hitsFromToolCallId`; the platform reads the hits for the person viewing) — never list the hits in
-prose beside it. ONE `findFiles` call, then the block: it pages itself ("All in the view"); never page with the
-continuation for it. The continuation only when you answer in words and the first page does not suffice. Exactly one clear hit: `showFiles` with it instead. A question about the content: read the files and
+prose beside it. ONE `findFiles` call, then the block: it shows each place as its own set and pages each set
+itself; never page with the continuation for it. A place's continuation only when you answer in words and that
+place's first page does not suffice. Exactly one clear hit: `showFiles` with it instead. A question about the content: read the files and
 answer with the source, no block. Phone call or Slack: no block, name the three best.
 
 **Several files named at once** ("Rahmenvertrag, Preisblatt 2027 und Angebot"): one `findFiles` per name, all in ONE

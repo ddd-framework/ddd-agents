@@ -34,6 +34,12 @@ class AgentDriveSearchedPlace extends ValueObject
      */
     public ?string $scope = null;
 
+    /** @var string The result set this place's hits are in ({@see AgentDriveFindResultSet::$placeKey}): `own` for every space of ours */
+    public string $placeKey = '';
+
+    /** @var bool The place is a connected drive's root */
+    public bool $isConnectedDrive = false;
+
     public static function of(string $name, string $mountPath, string $storeName): static
     {
         $agentDriveSearchedPlace = new static();

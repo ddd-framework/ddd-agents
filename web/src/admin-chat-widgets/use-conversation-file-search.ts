@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOptionalAgentsConversationClient } from "../client/AgentsConversationClientContext";
-import type { ConversationFileSearch } from "../contract/conversation-file-search";
-import { FILE_SEARCH_READ_TIMEOUT_MS } from "./file-search-results";
+import { type ConversationFileSearch, fileSearchResultSetsOf } from "../contract/conversation-file-search";
+import { FILE_SEARCH_READ_TIMEOUT_MS, withNextPageOfPlace } from "./file-search-results";
 
 /** The stored search of a call as the viewer may see it, and how to read it again or search anew. */
 export interface ConversationFileSearchState {
@@ -18,6 +18,14 @@ export interface ConversationFileSearchState {
   reload: () => void;
   /** Runs the search again under the viewer, without a new message. */
   searchAgain: () => void;
+  /** The client reads the next page of a place (`findMoreConversationFileSearchHitsOfPlace`). */
+  canLoadMoreOfPlace: boolean;
+  /** The places whose next page is loading. */
+  loadingPlaceKeys: ReadonlySet<string>;
+  /** The places whose last "More" failed (their hits stay). */
+  failedPlaceKeys: ReadonlySet<string>;
+  /** Reads the next page of ONE place (its set's continuation) and adds it to that set; no other set changes. */
+  loadMoreOfPlace: (placeKey: string) => void;
 }
 
 const withTimeout = <Value,>(promise: Promise<Value>, timeoutMs: number): Promise<Value> =>
@@ -48,6 +56,9 @@ export const useConversationFileSearch = (
   const client = useOptionalAgentsConversationClient();
   const readSearch = useMemo(() => client?.getConversationFileSearch?.bind(client) ?? null, [client]);
   const runSearchAgain = useMemo(() => client?.searchConversationFilesAgain?.bind(client) ?? null, [client]);
+  const readMoreOfPlace = useMemo(() => client?.findMoreConversationFileSearchHitsOfPlace?.bind(client) ?? null, [client]);
+  const [loadingPlaceKeys, setLoadingPlaceKeys] = useState<ReadonlySet<string>>(new Set());
+  const [failedPlaceKeys, setFailedPlaceKeys] = useState<ReadonlySet<string>>(new Set());
   const isUnavailable = readSearch === null || conversationId === undefined || toolCallId === null;
   const [search, setSearch] = useState<ConversationFileSearch | null>(null);
   const [status, setStatus] = useState<ConversationFileSearchState["status"]>(isUnavailable ? "unavailable" : "loading");
@@ -106,6 +117,35 @@ export const useConversationFileSearch = (
     );
   }, [runSearchAgain, conversationId, toolCallId, timeoutMs]);
 
+  const loadMoreOfPlace = useCallback(
+    (placeKey: string) => {
+      if (readMoreOfPlace === null || conversationId === undefined || toolCallId === null || search === null) return;
+      const resultSet = fileSearchResultSetsOf(search).find((candidate) => candidate.placeKey === placeKey);
+      if (!resultSet?.continuation || loadingPlaceKeys.has(placeKey)) return;
+      const withKey = (keys: ReadonlySet<string>, isIn: boolean) => {
+        const next = new Set(keys);
+        if (isIn) next.add(placeKey);
+        else next.delete(placeKey);
+        return next;
+      };
+      setLoadingPlaceKeys((keys) => withKey(keys, true));
+      setFailedPlaceKeys((keys) => withKey(keys, false));
+      withTimeout(readMoreOfPlace(conversationId, toolCallId, resultSet.continuation), timeoutMs * 4).then(
+        (nextPage) => {
+          if (!isMountedRef.current) return;
+          setSearch((current) => (current === null ? current : withNextPageOfPlace(current, placeKey, nextPage)));
+          setLoadingPlaceKeys((keys) => withKey(keys, false));
+        },
+        () => {
+          if (!isMountedRef.current) return;
+          setFailedPlaceKeys((keys) => withKey(keys, true));
+          setLoadingPlaceKeys((keys) => withKey(keys, false));
+        },
+      );
+    },
+    [readMoreOfPlace, conversationId, toolCallId, search, loadingPlaceKeys, timeoutMs],
+  );
+
   return {
     status: isUnavailable ? "unavailable" : status,
     search,
@@ -114,5 +154,9 @@ export const useConversationFileSearch = (
     canSearchAgain: runSearchAgain !== null && !isUnavailable,
     reload,
     searchAgain,
+    canLoadMoreOfPlace: readMoreOfPlace !== null && !isUnavailable,
+    loadingPlaceKeys,
+    failedPlaceKeys,
+    loadMoreOfPlace,
   };
 };

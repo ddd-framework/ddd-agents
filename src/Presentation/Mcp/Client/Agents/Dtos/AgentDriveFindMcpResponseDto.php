@@ -13,7 +13,9 @@ use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 /**
- * The answer of `findFiles`: per place its identity line and its hits, what was left out, and the continuation. The
+ * The answer of `findFiles`: one result set per place (our drive, each connected root), one after another, each with
+ * its heading (place, hits, "more" and the continuation of that place only), its identity line and its hits; what was
+ * left out. A continuation pages its own place only; `continuation` is set when the answer has exactly one place. The
  * platform's guidance (what to do next, what to do on no hits) is the platform note, never part of the result: the
  * injection screening reads only the result and removed a "nothing found" answer for its instructions.
  *
@@ -28,13 +30,13 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
     public const string FILE_SEARCH_WIDGET_GUIDANCE_LINE = 'To SHOW these hits to the owner (they should see them or choose files): one short line in the owner\'s language, then a `widget` block with exactly this JSON (you may add a short `title`; never list the hits again): %s For exactly one clear hit use showFiles instead. To answer a question from the files: read them and answer with the source, without the block.';
 
     /** @var string The platform note of a cut answer without a block: the continuation pages on */
-    public const string MORE_HITS_GUIDANCE_LINE = 'More hits: call findFiles again with the continuation of the result.';
+    public const string MORE_HITS_GUIDANCE_LINE = 'More hits: call findFiles again with the continuation in the heading of that place; it pages that place only, the other places stay as they are.';
 
     /**
      * @var string The platform note of a cut answer with a block: the block pages itself, the continuation is for an
      *     answer in words only
      */
-    public const string MORE_HITS_WITH_BLOCK_GUIDANCE_LINE = 'More hits exist. To SHOW the hits, ONE findFiles call is enough: the block pages itself ("All in the view"), never call findFiles again for it. Use the continuation only when you answer in words and this page does not suffice.';
+    public const string MORE_HITS_WITH_BLOCK_GUIDANCE_LINE = 'More hits exist. To SHOW the hits, ONE findFiles call is enough: the block pages each place itself, never call findFiles again for it. Use the continuation of a place (in its heading) only when you answer in words and its page does not suffice; it pages that place only.';
 
     /** @var string The platform note where no block renders (the phone line, a chat app's thread): the hits in words */
     public const string FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE = 'The owner reads this where no block renders (a phone call or a chat app\'s thread): name the three best hits in one or two short sentences, never a list of all of them.';
@@ -45,11 +47,14 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
     /** @var string[] The platform's guidance lines for the model (next steps with references and paths, hints, places not mounted) */
     protected array $guidanceLines = [];
 
-    /** @var string[] The answer, line by line: a place line (`## …`) followed by its hits */
+    /** @var string[] The answer, line by line: per place its heading (`## Place n of m: …`), its identity lines (`### …`) and its hits */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public array $lines = [];
 
-    /** @var string|null Pass it as `continuation` with the same words and filters for more hits */
+    /**
+     * @var string|null The continuation of the answer's only place (pass it with the same words and filters); null with
+     *      several places: each place's heading names its own continuation
+     */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $continuation = null;
 
@@ -118,7 +123,7 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
     public function buildPlatformNoteForModel(): ?string
     {
         $noteLines = $this->guidanceLines;
-        if ($this->continuation !== null) {
+        if ($this->continuation !== null || ($this->fileSearch?->resultSets->hasMore() ?? false)) {
             $noteLines[] = $this->fileSearchResultsWidget !== null ? static::MORE_HITS_WITH_BLOCK_GUIDANCE_LINE : static::MORE_HITS_GUIDANCE_LINE;
         }
         if ($this->fileSearchResultsWidget !== null) {

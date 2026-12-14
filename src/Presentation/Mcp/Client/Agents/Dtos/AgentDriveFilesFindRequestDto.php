@@ -85,11 +85,11 @@ class AgentDriveFilesFindRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?array $tags = null;
 
-    /** @var int|null Hits in total (default 20, at most 100) */
+    /** @var int|null Hits per place (default 20, at most 100): our drive and each connected root get up to this many each */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $limit = null;
 
-    /** @var string|null The `continuation` of the previous answer, with the same words and filters */
+    /** @var string|null The continuation of ONE place (from its heading), with the same words and filters: pages that place only */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $continuation = null;
 

@@ -1,9 +1,11 @@
-import type {
-  ConversationFileSearch,
-  ConversationFileSearchHit,
-  ConversationFileSearchPlace,
-  ConversationFileSearchSkippedPlace,
-  ConversationFileSearchTextRange,
+import {
+  type ConversationFileSearch,
+  type ConversationFileSearchHit,
+  type ConversationFileSearchPlace,
+  type ConversationFileSearchResultSet,
+  type ConversationFileSearchSkippedPlace,
+  type ConversationFileSearchTextRange,
+  fileSearchResultSetsOf,
 } from "../../contract/conversation-file-search";
 import { readWireSetElements } from "./agents-http-mappers";
 import type { WireSet } from "./agents-http-wire";
@@ -39,6 +41,21 @@ interface WireFileSearchHit {
   meaningMatchText?: string | null;
 }
 
+/** `AgentDriveFindResultSet`: the hits of one place. */
+export interface WireConversationFileSearchResultSet {
+  placeKey?: string | null;
+  name?: string | null;
+  mountPath?: string | null;
+  isConnectedDrive?: boolean | null;
+  status?: string | null;
+  hits?: WireSet<WireFileSearchHit> | null;
+  hitCount?: number | null;
+  hasMore?: boolean | null;
+  continuation?: string | null;
+  isCutByDeadline?: boolean | null;
+  hiddenHitCount?: number | null;
+}
+
 /** `AgentFileSearchResult`. */
 interface WireFileSearch {
   query?: string | null;
@@ -50,9 +67,11 @@ interface WireFileSearch {
   isCut?: boolean | null;
   hitsOmittedForSize?: number | null;
   hiddenHitCount?: number | null;
-  searchedPlaces?: WireSet<{ name?: string | null; hitCount?: number | null }> | null;
+  searchedPlaces?: WireSet<{ name?: string | null; hitCount?: number | null; mountPath?: string | null; placeKey?: string | null }> | null;
   skippedPlaces?: WireSet<{ name?: string | null; reason?: string | null; reasonKind?: string | null }> | null;
   hits?: WireSet<WireFileSearchHit> | null;
+  /** Since agents 2.26: one set per place; absent from an older server (the hits are grouped by their place then). */
+  resultSets?: WireSet<WireConversationFileSearchResultSet> | null;
 }
 
 /** `AIConversationFileSearchGetResponseDto`. */
@@ -106,7 +125,12 @@ export const mapWireConversationFileSearch = (response: WireConversationFileSear
   const wireSearch = response?.fileSearch ?? {};
   const searchedPlaces: ConversationFileSearchPlace[] = readWireSetElements(wireSearch.searchedPlaces).flatMap((wirePlace) => {
     const name = stringOrNull(wirePlace?.name);
-    return name === null ? [] : [{ name, hitCount: countOf(wirePlace?.hitCount) }];
+    if (name === null) return [];
+    const searchedPlace: ConversationFileSearchPlace = { name, hitCount: countOf(wirePlace?.hitCount) };
+    if (typeof wirePlace?.mountPath === "string") searchedPlace.mountPath = wirePlace.mountPath;
+    const placeKey = stringOrNull(wirePlace?.placeKey);
+    if (placeKey !== null) searchedPlace.placeKey = placeKey;
+    return [searchedPlace];
   });
   const skippedPlaces: ConversationFileSearchSkippedPlace[] = readWireSetElements(wireSearch.skippedPlaces).flatMap((wirePlace) => {
     const name = stringOrNull(wirePlace?.name);
@@ -114,8 +138,10 @@ export const mapWireConversationFileSearch = (response: WireConversationFileSear
       ? []
       : [{ name, reason: stringOrNull(wirePlace?.reason) ?? "", reasonKind: stringOrNull(wirePlace?.reasonKind) ?? "REFUSED" }];
   });
-  const hits = readWireSetElements(wireSearch.hits).flatMap(mapHit);
-  return {
+  const wireResultSets: ConversationFileSearchResultSet[] = readWireSetElements(wireSearch.resultSets).flatMap(mapResultSet);
+  const flatHits = readWireSetElements(wireSearch.hits).flatMap(mapHit);
+  const hits = flatHits.length > 0 || wireResultSets.length === 0 ? flatHits : wireResultSets.flatMap((resultSet) => resultSet.hits);
+  const search: ConversationFileSearch = {
     query: stringOrNull(wireSearch.query) ?? "",
     searchedIn: stringOrNull(wireSearch.searchArguments?.in),
     searchedAt: stringOrNull(wireSearch.searchedAt),
@@ -129,4 +155,28 @@ export const mapWireConversationFileSearch = (response: WireConversationFileSear
     hiddenHitCount: countOf(wireSearch.hiddenHitCount),
     hitsOmittedForSize: countOf(wireSearch.hitsOmittedForSize),
   };
+  search.resultSets = wireResultSets.length > 0 ? wireResultSets : fileSearchResultSetsOf(search);
+  return search;
+};
+
+/** One place's set; a set without a place key is dropped. */
+const mapResultSet = (wireResultSet: WireConversationFileSearchResultSet | null | undefined): ConversationFileSearchResultSet[] => {
+  const placeKey = stringOrNull(wireResultSet?.placeKey);
+  if (!wireResultSet || placeKey === null) return [];
+  const hits = readWireSetElements(wireResultSet.hits).flatMap(mapHit);
+  return [
+    {
+      placeKey,
+      name: stringOrNull(wireResultSet.name) ?? placeKey,
+      mountPath: stringOrNull(wireResultSet.mountPath) ?? "",
+      isConnectedDrive: wireResultSet.isConnectedDrive === true,
+      status: stringOrNull(wireResultSet.status) ?? "SEARCHED",
+      hits,
+      hitCount: Math.max(countOf(wireResultSet.hitCount), hits.length),
+      hasMore: wireResultSet.hasMore === true,
+      continuation: stringOrNull(wireResultSet.continuation),
+      isCutByDeadline: wireResultSet.isCutByDeadline === true,
+      hiddenHitCount: countOf(wireResultSet.hiddenHitCount),
+    },
+  ];
 };

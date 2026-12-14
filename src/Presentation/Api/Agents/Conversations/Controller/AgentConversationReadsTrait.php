@@ -29,6 +29,7 @@ use DDD\Presentation\Api\Agents\Conversations\Dtos\AgentAccountRealtimeMessagesG
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationActivityGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationActivityGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileSearchGetRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileSearchMoreRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileSearchGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationGetResponseDto;
@@ -643,6 +644,40 @@ trait AgentConversationReadsTrait
         $this->authorizeConversationAccess();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         return $this->buildConversationFileSearchResponse($requestDto, $aiConversationsService, $agentFileSearchResultsService, true);
+    }
+
+    /**
+     * The next page of ONE place of the `findFiles` search (the widget's "More" of a set): the stored arguments with
+     * the continuation of that place's set, under the caller's rights; the answer holds that place's set only. Nothing
+     * is written into the conversation. A continuation that expired or belongs to another conversation answers 400.
+     *
+     * @param AIConversationFileSearchMoreRequestDto $requestDto
+     * @param AIConversationsService $aiConversationsService
+     * @param AgentFileSearchResultsService $agentFileSearchResultsService
+     * @return AIConversationFileSearchGetResponseDto
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \DDD\Infrastructure\Exceptions\NotFoundException
+     * @throws \ReflectionException
+     */
+    #[Post('/{aiConversationId}/fileSearches/{toolCallId}/moreOfPlace', requirements: ['aiConversationId' => '\d+', 'toolCallId' => '[A-Za-z0-9_.:-]{1,128}'])]
+    #[Summary('AIConversation File Search More Of Place')]
+    public function findMoreAIConversationFileSearchHitsOfPlace(
+        AIConversationFileSearchMoreRequestDto $requestDto,
+        AIConversationsService $aiConversationsService,
+        AgentFileSearchResultsService $agentFileSearchResultsService
+    ): AIConversationFileSearchGetResponseDto {
+        $this->authorizeConversationAccess();
+        $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
+        $throwErrorsBefore = $aiConversationsService->enableThrowErrors();
+        try {
+            $conversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        } finally {
+            $aiConversationsService->restoreThrowErrors($throwErrorsBefore);
+        }
+        $responseDto = new AIConversationFileSearchGetResponseDto();
+        $responseDto->fileSearch = $agentFileSearchResultsService->findMoreHitsOfResultSet($conversation, $requestDto->toolCallId, $requestDto->continuation);
+        return $responseDto;
     }
 
     /**

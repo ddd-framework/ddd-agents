@@ -16,8 +16,14 @@ class AgentDriveFindAnswer extends ValueObject
     /** @var int The hits of every place */
     public int $hitCount = 0;
 
-    /** @var string|null The continuation over every place that has more (opaque) */
+    /**
+     * @var string|null The continuation of the answer's ONE place when it has more; null when the answer has several
+     *     places (each set carries its own continuation: {@see $resultSets}) or none has more
+     */
     public ?string $continuation = null;
+
+    /** One result set per place (our drive, each connected root), in order; no merged list across them */
+    public AgentDriveFindResultSets $resultSets;
 
     /**
      * @var string[] The platform's own guidance for the model (what to do with these hits, what to do on none). Static
@@ -55,6 +61,7 @@ class AgentDriveFindAnswer extends ValueObject
         $this->placeLines = new AgentDrivePlaceLines();
         $this->searchedPlaces = new AgentDriveSearchedPlaces();
         $this->skippedPlaces = new AgentDriveSkippedPlaces();
+        $this->resultSets = new AgentDriveFindResultSets();
         parent::__construct();
     }
 }

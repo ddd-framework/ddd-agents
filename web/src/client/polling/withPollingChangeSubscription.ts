@@ -83,6 +83,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
   readonly getConversationConnections?: (conversationId: number, connectionIds: readonly number[]) => Promise<ConversationConnectionStatus[]>;
   readonly getConversationFileSearch?: (conversationId: number, toolCallId: string) => Promise<ConversationFileSearch>;
   readonly searchConversationFilesAgain?: (conversationId: number, toolCallId: string) => Promise<ConversationFileSearch>;
+  readonly findMoreConversationFileSearchHitsOfPlace?: (conversationId: number, toolCallId: string, continuation: string) => Promise<ConversationFileSearch>;
   readonly getTurnTraces?: (conversationId: number, options?: ConversationTurnTracesOptions) => Promise<ConversationTurnTraces>;
   readonly getMessageContextComposition?: (conversationId: number, messageId: number) => Promise<ConversationContextComposition>;
   readonly getFileChangeDiff?: (fileChangeId: number) => Promise<ConversationFileChangeDiff>;
@@ -112,6 +113,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     this.getConversationConnections = binding.getConversationConnections?.bind(binding);
     this.getConversationFileSearch = binding.getConversationFileSearch?.bind(binding);
     this.searchConversationFilesAgain = binding.searchConversationFilesAgain?.bind(binding);
+    this.findMoreConversationFileSearchHitsOfPlace = binding.findMoreConversationFileSearchHitsOfPlace?.bind(binding);
     // A step the owner ran or discarded signals the conversation: the poller reads at once instead of waiting.
     const executeStepConfirmation = binding.executeStepConfirmation?.bind(binding);
     if (executeStepConfirmation) {

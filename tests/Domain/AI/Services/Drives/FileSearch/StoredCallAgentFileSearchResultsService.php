@@ -26,6 +26,17 @@ class StoredCallAgentFileSearchResultsService extends AgentFileSearchResultsServ
         return $this->storedToolCallResultsByToolCallId[$toolCallId] ?? null;
     }
 
+    /** @var array<int, array<string, mixed>> The tool arguments each run with arguments (a place's next page) received */
+    public array $toolArgumentsOfRuns = [];
+
+    public ?ToolResult $toolResultOfRun = null;
+
+    protected function runFindFilesWithArguments(AIConversation $conversation, string $toolCallId, array $toolArguments): ToolResult
+    {
+        $this->toolArgumentsOfRuns[] = $toolArguments;
+        return $this->toolResultOfRun ?? new ToolResult('no run', true);
+    }
+
     protected function runFindFilesAgain(AIConversation $conversation, string $toolCallId, AgentFileSearchArguments $agentFileSearchArguments): ToolResult
     {
         $this->searchAgainArguments[] = $agentFileSearchArguments;

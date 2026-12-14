@@ -91,6 +91,41 @@ class AgentFileSearchResultsService extends Service
     }
 
     /**
+     * The next page of ONE place of the `findFiles` call `$toolCallId`: its stored arguments with the continuation of
+     * that place's set (as the set or the previous page answered it), run as a direct call of the viewer in the
+     * conversation's agent space, hits filtered for the viewer. The answer holds that place's set only: a set's
+     * continuation never pages another place. Nothing is written into the conversation.
+     *
+     * @throws NotFoundException the call stored no search
+     * @throws BadRequestException the continuation is no continuation of this search (expired, another conversation)
+     */
+    public function findMoreHitsOfResultSet(AIConversation $conversation, string $toolCallId, string $continuation): AgentFileSearchResult
+    {
+        $composedViewToolCallResult = $this->findStoredToolCallResult($conversation, $toolCallId);
+        $storedSearch = $composedViewToolCallResult !== null ? $this->readStoredSearch($composedViewToolCallResult) : null;
+        if ($storedSearch === null) {
+            throw new NotFoundException('This conversation has no stored file search under this tool call id.');
+        }
+        if (trim($continuation) === '') {
+            throw new BadRequestException('The next page of a place needs the continuation of its set.');
+        }
+        $toolResult = $this->runFindFilesWithArguments($conversation, $toolCallId, [...$storedSearch->searchArguments->toToolArguments(), 'continuation' => trim($continuation)]);
+        if ($toolResult->isError) {
+            throw new BadRequestException(trim($toolResult->content) !== '' ? trim($toolResult->content) : 'The next page of this place could not be read.');
+        }
+        $freshToolCallResult = ComposedViewToolCallResult::fromStoredValues($toolCallId, 'COMPLETED', $toolResult->content, $toolResult->bindableResult);
+        $nextPage = $this->readStoredSearch($freshToolCallResult);
+        if ($nextPage === null) {
+            throw new BadRequestException('The next page of this place gave no result to show.');
+        }
+        return $this->filterHitsForViewerOfCall(
+            $nextPage,
+            $this->findWidgetSelfHydrationKeyOfConversation($conversation),
+            $this->buildViewerReadProvenance($conversation, $toolCallId)
+        );
+    }
+
+    /**
      * Keeps the hits the viewer may open: per store one card read under the viewer's rights; the others are left out
      * and counted. The facts the read answers (name, path, size, date, state, open link) replace the stored ones, so a
      * renamed file shows its name of now; the search's own fields (rank class, passage, ranges) stay. Without the
@@ -115,6 +150,11 @@ class AgentFileSearchResultsService extends Service
     ): AgentFileSearchResult {
         /** @var AgentDriveStoresService $agentDriveStoresService */
         $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
+        // the hits are read in the sets (a search stored before the sets gets them from its flat list)
+        $agentFileSearchResult->withResultSetsOfFlatHits();
+        if (!$agentFileSearchResult->resultSets->isEmpty()) {
+            $agentFileSearchResult->hits = $agentFileSearchResult->resultSets->collectHits();
+        }
         $referencesByStoreName = [];
         foreach ($agentFileSearchResult->hits->getElements() as $agentDriveFile) {
             if ($agentDriveFile->storeName !== '' && $agentDriveFile->reference !== '') {
@@ -147,6 +187,7 @@ class AgentFileSearchResultsService extends Service
         }
         $viewerHits = new AgentDriveFiles();
         $hiddenHitCount = 0;
+        $viewerHitsByObjectId = [];
         foreach ($agentFileSearchResult->hits->getElements() as $agentDriveFile) {
             $readableFile = $readableFilesByKey[$agentDriveFile->storeName . "\n" . $agentDriveFile->reference] ?? null;
             if ($readableFile === null) {
@@ -155,6 +196,22 @@ class AgentFileSearchResultsService extends Service
             }
             $viewerHit = $this->withFactsOfViewerRead($agentDriveFile, $readableFile);
             $viewerHits->add($viewerHit);
+            $viewerHitsByObjectId[spl_object_id($agentDriveFile)] = $viewerHit;
+        }
+        // every set keeps the hits the viewer may open and counts the others
+        foreach ($agentFileSearchResult->resultSets->getElements() as $agentDriveFindResultSet) {
+            $setViewerHits = new AgentDriveFiles();
+            $setHiddenHitCount = 0;
+            foreach ($agentDriveFindResultSet->hits->getElements() as $agentDriveFile) {
+                $viewerHit = $viewerHitsByObjectId[spl_object_id($agentDriveFile)] ?? null;
+                if ($viewerHit === null) {
+                    $setHiddenHitCount++;
+                    continue;
+                }
+                $setViewerHits->add($viewerHit);
+            }
+            $agentDriveFindResultSet->hits = $setViewerHits;
+            $agentDriveFindResultSet->hiddenHitCount = $setHiddenHitCount;
         }
         $agentFileSearchResult->hits = $viewerHits;
         $agentFileSearchResult->hiddenHitCount = $hiddenHitCount;
@@ -221,11 +278,21 @@ class AgentFileSearchResultsService extends Service
     /** Runs `findFiles` with the stored arguments as the viewer's direct call ({@see buildSearchAgainProvenance()}) */
     protected function runFindFilesAgain(AIConversation $conversation, string $toolCallId, AgentFileSearchArguments $agentFileSearchArguments): ToolResult
     {
+        return $this->runFindFilesWithArguments($conversation, $toolCallId, $agentFileSearchArguments->toToolArguments());
+    }
+
+    /**
+     * Runs `findFiles` with these tool arguments as the viewer's direct call ({@see buildSearchAgainProvenance()})
+     *
+     * @param array<string, mixed> $toolArguments
+     */
+    protected function runFindFilesWithArguments(AIConversation $conversation, string $toolCallId, array $toolArguments): ToolResult
+    {
         /** @var MCPToolExecutorService $mCPToolExecutorService */
         $mCPToolExecutorService = DDDService::instance()->getService(MCPToolExecutorService::class);
         return $mCPToolExecutorService->execute(
             static::FIND_FILES_TOOL_NAME,
-            $agentFileSearchArguments->toToolArguments(),
+            $toolArguments,
             [$this->getFilesPackageClass()],
             ['conversationId' => $conversation->id ?? null, 'fileSearchAgainOfToolCallId' => $toolCallId],
             $this->buildSearchAgainProvenance($conversation, $toolCallId)
@@ -258,7 +325,7 @@ class AgentFileSearchResultsService extends Service
             return null;
         }
         $storedSearch = $composedViewToolCallResult->bindableData[static::STORED_SEARCH_KEY] ?? null;
-        if (!is_array($storedSearch) || !array_key_exists('hits', $storedSearch)) {
+        if (!is_array($storedSearch) || (!array_key_exists('hits', $storedSearch) && !array_key_exists('resultSets', $storedSearch))) {
             return null;
         }
         try {
@@ -269,7 +336,7 @@ class AgentFileSearchResultsService extends Service
             $agentFileSearchResult = new AgentFileSearchResult();
             $agentFileSearchResult->setPropertiesFromObject($storedSearchObject, false);
             $agentFileSearchResult->hiddenHitCount = 0;
-            return $agentFileSearchResult;
+            return $agentFileSearchResult->withResultSetsOfFlatHits();
         } catch (Throwable $throwable) {
             DDDService::instance()->getLogger()->warning('[AgentDrive] stored file search unreadable', ['reason' => $throwable->getMessage()]);
             return null;

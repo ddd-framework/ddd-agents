@@ -41,9 +41,10 @@ structured form with the call (within the bindable size). Its `fileSearch` is an
 | `searchedAt`, `durationMilliseconds` | when the search ran and how long it took |
 | `hitCount`, `belowCutCount`, `isCut` | hits found, hits below the service's quality cut, whether more hits exist than the limit returned |
 | `searchedPlaces` | `AgentDriveSearchedPlaces` of `AgentDriveSearchedPlace` (`name`, `mountPath`, `storeName`, `hitCount`, `belowCutCount`, `scope`; `of()`, `getNames()`) |
-| `skippedPlaces` | `AgentDriveSkippedPlaces` of `AgentDriveSkippedPlace` (`name`, `reason`, `reasonKind`: `REASON_KIND_NOT_MOUNTED`, `REASON_KIND_CONNECTION_REFUSED`, `REASON_KIND_NOT_SEARCHABLE`, `REASON_KIND_REFUSED`; `of()`), filled from the omission notes and the skipped connected drives (`addSkippedPlacesOfNotes()`) |
-| `hits` | `AgentDriveFiles`, best first, each as `AgentFileSearchResult::buildStoredHit()` keeps it: passage cut to `MAX_STORED_PASSAGE_CHARACTERS` (400), without the facts the viewer's read answers anew (state, state note, open link) and those the widget does not show (description, tags, version, child count) |
-| `hitsOmittedForSize` | hits dropped from the end to keep the stored form under `MAX_STORED_BYTES` (30 000; `fitIntoStoredBytes()`): never stored, so never counted in `hiddenHitCount`; "Search again" reads them |
+| `skippedPlaces` | `AgentDriveSkippedPlaces` of `AgentDriveSkippedPlace` (`name`, `reason`, `reasonKind`: `REASON_KIND_NOT_MOUNTED`, `REASON_KIND_CONNECTION_REFUSED`, `REASON_KIND_NOT_SEARCHABLE`, `REASON_KIND_REFUSED`; `of()`), filled from the omission notes and the skipped connected drives (`addSkippedPlacesOfNotes()`); a place searched without a hit worth showing is a searched place with `hitCount` 0, never `REASON_KIND_REFUSED` |
+| `resultSets` | `AgentDriveFindResultSets`: one `AgentDriveFindResultSet` per place (our drive, each connected root; `placeKey`, `name`, `mountPath`, `isConnectedDrive`, `placeLine`, `status`, `hits`, `hitCount`, `belowCutCount`, `hasMore`, `continuation`, `isCutByDeadline`, `notes`, `hiddenHitCount`, `hitsOmittedForSize`), as `AgentFileSearchResult::buildStoredResultSet()` keeps it; no merged list |
+| `hits` | `AgentDriveFiles`, best first, each as `AgentFileSearchResult::buildStoredHit()` keeps it: passage cut to `MAX_STORED_PASSAGE_CHARACTERS` (400), without the facts the viewer's read answers anew (state, state note, open link) and those the widget does not show (description, tags, version, child count). Stored empty since the sets (the hits are in `resultSets`); a read fills it with the sets' hits one after another for readers of the flat list. A search stored before the sets keeps its hits here: `AgentFileSearchResult::withResultSetsOfFlatHits()` maps them to sets by each hit's place (the searched place whose `mountPath` starts the hit's path, else our drive) on every read |
+| `hitsOmittedForSize` | hits dropped to keep the stored form under `MAX_STORED_BYTES` (30 000; `fitIntoStoredBytes()`: the last hit of the largest set each time, counted on the set too): never stored, so never counted in `hiddenHitCount`; "Search again" reads them |
 | `hiddenHitCount` | set on a read: STORED hits the viewer may not open (counted, never shown) |
 
 Built by `AgentFileSearchResult::fromFindAnswer($answer, $arguments)` from `AgentDriveFindAnswer`, which now carries
@@ -76,6 +77,10 @@ that does not):
   (loaded rows, then stored rows; null when the id is ambiguous).
 - `searchFilesAgain($conversation, $toolCallId)`: runs `findFiles` again with the stored arguments under the reading
   account (a direct call, no new message, nothing stored); `BadRequestException` when the search fails.
+- `AgentFileSearchResultsService::findMoreHitsOfResultSet()` (`$conversation, $toolCallId, $continuation`): the next page of ONE place —
+  the stored arguments with the continuation of that place's set, run as the same direct call of the viewer
+  (`runFindFilesWithArguments()`); the answer holds that place's set only, hits filtered for the viewer. The short
+  continuation is kept per conversation, so it resolves for the viewer's call; an expired one answers 400.
 - `AgentFileSearchResultsService::filterHitsForViewerOfCall()` (`$result, $widgetSelfHydrationKey, $viewerCallProvenance`; both reads above use it):
   every hit is checked per store through `AgentDriveStoresService::findFileCards()` with the viewer's rights; a hit of
   a reference resolver (`external/<id>` of a connected drive, `AgentDriveStoresService::isReferenceOfResolver()`) that
@@ -84,7 +89,7 @@ that does not):
   reading account): resolved against the mounts of that call (`resolveDrivePath()`; outside them it stays hidden),
   then `AgentDriveStore::findDriveFiles()` per store. So the owner of a connection sees the hits of its drive, a viewer
   the connection does not reach sees only the count. A hit the viewer may not open is removed and counted in
-  `hiddenHitCount`, the facts of the rest are refreshed (a renamed file drops its name marks). Never the agent's
+  `hiddenHitCount` (and in its set's `hiddenHitCount`), the facts of the rest are refreshed (a renamed file drops its name marks). Never the agent's
   rights, never the call's. `filterHitsForViewer($result, $widgetSelfHydrationKey)` is the card read alone (no
   viewer call: connected-drive hits stay hidden unless the store's card read answers them).
 
@@ -94,8 +99,10 @@ Routes (`AgentConversationReadsTrait`, under the conversation's visibility like 
 |---|---|---|
 | `GET /{aiConversationId}/fileSearches/{toolCallId}` | `AgentConversationReadsTrait::getAIConversationFileSearch()` | `AIConversationFileSearchGetResponseDto` (`fileSearch`) |
 | `POST /{aiConversationId}/fileSearches/{toolCallId}/searchAgain` | `AgentConversationReadsTrait::searchAIConversationFilesAgain()` | the same, from a new search |
+| `POST /{aiConversationId}/fileSearches/{toolCallId}/moreOfPlace` | `AgentConversationReadsTrait::findMoreAIConversationFileSearchHitsOfPlace()` | the next page of one place (body `continuation` of its set): that set only |
 
-Request DTO `AIConversationFileSearchGetRequestDto` (`aiConversationId`, `toolCallId`). A host that mounts the reads
+Request DTO `AIConversationFileSearchGetRequestDto` (`aiConversationId`, `toolCallId`), for the next page of a place
+`AIConversationFileSearchMoreRequestDto` (plus `continuation`). A host that mounts the reads
 trait has both routes; a host with its own conversation controller adds them by using the trait's actions.
 
 ## The web widget
@@ -108,7 +115,19 @@ the drive's file viewer reads it).
 A hit without a picture (a folder, a file without a thumbnail) shows the icon of its kind, as the drive's search rows
 do (the file family icon of `@mgamadeus/ddd-admin-ui/files`, family by `fileFamilyOfHit()`). "As of" reads `searchedAt`
 with `parseDddDateTime()` (offsetless UTC) and shows it in the viewer's zone.
-They read through the conversation client's optional `getConversationFileSearch` and `searchConversationFilesAgain`.
+They read through the conversation client's optional `getConversationFileSearch`, `searchConversationFilesAgain` and
+`findMoreConversationFileSearchHitsOfPlace` (the "More" of a set; without it a set offers none).
 A host with its own conversation client binding maps the answer of `GET …/fileSearches/{toolCallId}` (and of
-`searchAgain`) with `mapWireConversationFileSearch` and the wire shape `WireConversationFileSearchResponse` of `./client`.
+`searchAgain`, `moreOfPlace`) with `mapWireConversationFileSearch` and the wire shapes `WireConversationFileSearchResponse`,
+`WireConversationFileSearchResultSet` of `./client`.
+
+Places: the contract's `ConversationFileSearch.resultSets` (`ConversationFileSearchResultSet`, optional in the type: a
+hand-built search may leave it out) holds one set per place; `fileSearchResultSetsOf()` of `./contract` reads them and
+groups a search without sets (an older server) by each hit's place (`CONVERSATION_FILE_SEARCH_OWN_PLACE_KEY` for our
+drive); the mapper always fills them. With two or more places the widget shows one group per place, one after another
+(`data-form="sets"`, `canvas-sets` in the canvas): its heading with the count, "more exist" or "Not searched in time",
+its own listbox (the arrows move inside that set only), "Show all n" for the rows it holds back, and "More from
+<place>" — the next page of THAT place (`withNextPageOfPlace()`: hits once each, the other sets unchanged); a place
+that missed the deadline offers "Search this place again". With one place the form by the number of hits stays, with
+"More hits" when the place has more.
 

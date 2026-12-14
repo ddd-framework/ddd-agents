@@ -10,6 +10,8 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveChanges;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItems;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveRootSearch;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveRootSearches;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchContinuation;
@@ -316,6 +318,178 @@ class AgentConnectionDriveScopeService
         // the page limit of one call ended it: the caller goes on from the next provider page
         $insideItems->nextPageToken = (new AgentConnectionDriveSearchContinuation($pageToken, 0, $searchKey))->toToken();
         return $insideItems;
+    }
+
+    /**
+     * ONE search over the connection for several folder roots at once (findFiles over the roots of one connection):
+     * the words over the token's corpus without `parents` (the provider cannot search a folder tree recursively), each
+     * hit assigned to the root it lies under by its ancestry. A hit under no root of the call is dropped before
+     * anything else (not counted, not returned). The ancestry is read from the mirror first (`$knownInsideItemIdsByRoot`:
+     * per root the folders known inside it); the rest is read at the provider, one parent after another, under the
+     * deadline ({@see setSearchDeadlineHr()}: inside a parallel run these reads go out in the same rounds as the other
+     * places'). The provider pages on until every root has `$maximumResultsPerRoot` hits or the provider is exhausted
+     * (a small root inside a large drive may have its hits on a later page: never "nothing found" for an unread page);
+     * at the deadline every root still open answers what it has, marked {@see AgentConnectionDriveItems::$isCutByDeadline},
+     * with its continuation. Each root's continuation is the one {@see searchInsideRoots()} reads for that root alone,
+     * so a root pages on independently. A rule root that names the account's whole My Drive is searched alone (its
+     * own corpus). The roots must be folder roots: a shared drive as root is searched alone in one request of its own
+     * ({@see searchInsideRoots()} with that root).
+     *
+     * @param string[] $rootItemIds the roots of the call (each one of the reach's roots)
+     * @param array<string, string[]> $knownInsideItemIdsByRoot per root the folders the mirror knows inside it
+     * @throws AgentConnectionRefusedException a root outside the reach
+     */
+    public function searchInsideRootsOfConnection(
+        DriveAgentConnectionAdapter $driveAdapter,
+        AgentConnection $agentConnection,
+        AgentConnectionAccess $agentConnectionAccess,
+        string $query,
+        int $maximumResultsPerRoot,
+        array $rootItemIds,
+        array $knownInsideItemIdsByRoot = [],
+        ?AgentConnectionDriveSearchFilters $searchFilters = null
+    ): AgentConnectionDriveRootSearches {
+        $reachRootIds = $this->requireRootIds($agentConnection, $agentConnectionAccess);
+        $searchFilters = $searchFilters !== null && !$searchFilters->isEmpty() ? $searchFilters : null;
+        $agentConnectionDriveRootSearches = new AgentConnectionDriveRootSearches();
+        $searchedRootIds = [];
+        foreach (array_values(array_unique(array_map('strval', $rootItemIds))) as $rootItemId) {
+            if (!in_array($rootItemId, $reachRootIds, true)) {
+                throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf('The folder %s is no released root of "%s".', $rootItemId, $agentConnection->getLabel())));
+            }
+            $agentConnectionDriveRootSearch = AgentConnectionDriveRootSearch::ofRoot($rootItemId);
+            $agentConnectionDriveRootSearches->add($agentConnectionDriveRootSearch);
+            if ($driveAdapter instanceof MyDriveSearchingDriveAgentConnectionAdapter && $this->isMyDriveRuleRoot($agentConnection, $rootItemId)) {
+                // the whole My Drive: its own corpus, searched alone
+                $agentConnectionDriveRootSearch->driveItems = $this->searchInsideRoots($driveAdapter, $agentConnection, $agentConnectionAccess, $query, $maximumResultsPerRoot, null, $rootItemId, $knownInsideItemIdsByRoot[$rootItemId] ?? [], $searchFilters);
+                continue;
+            }
+            $searchedRootIds[] = $rootItemId;
+        }
+        if ($searchedRootIds === []) {
+            return $agentConnectionDriveRootSearches;
+        }
+        $walkScope = $agentConnectionAccess->fingerprint($agentConnection);
+        $searchKeysByRoot = [];
+        foreach ($searchedRootIds as $rootItemId) {
+            // the key of the root's own search: its continuation is read by searchInsideRoots() for this root alone
+            $searchKeysByRoot[$rootItemId] = AgentConnectionDriveSearchContinuation::keyOfSearch((int)$agentConnection->id, $searchFilters === null ? $query : $query . '|' . json_encode(get_object_vars($searchFilters)), $rootItemId);
+        }
+        $openRootIds = $searchedRootIds;
+        // the ancestry known without a provider read: the roots themselves, then the folders the mirror knows inside each
+        $rootIdByItemId = array_combine($searchedRootIds, $searchedRootIds);
+        foreach ($searchedRootIds as $rootItemId) {
+            foreach ($knownInsideItemIdsByRoot[$rootItemId] ?? [] as $knownInsideItemId) {
+                $rootIdByItemId[(string)$knownInsideItemId] ??= $rootItemId;
+            }
+        }
+        $pageToken = null;
+        $closeOpenRoots = function (?string $pageToken, int $positionInPage, bool $isCutByDeadline) use (&$openRootIds, $agentConnectionDriveRootSearches, $searchKeysByRoot): void {
+            foreach ($openRootIds as $openRootId) {
+                $rootItems = $agentConnectionDriveRootSearches->findByRootItemId($openRootId)->driveItems;
+                $rootItems->nextPageToken = $pageToken !== null || $positionInPage > 0 || $isCutByDeadline
+                    ? (new AgentConnectionDriveSearchContinuation($pageToken, $positionInPage, $searchKeysByRoot[$openRootId]))->toToken()
+                    : null;
+                $rootItems->isCutByDeadline = $isCutByDeadline;
+            }
+            $openRootIds = [];
+        };
+        for ($pageNumber = 0; $pageNumber < static::MAXIMUM_SEARCH_PAGES; $pageNumber++) {
+            if ($this->isSearchDeadlinePassed()) {
+                $closeOpenRoots($pageToken, 0, true);
+                return $agentConnectionDriveRootSearches;
+            }
+            $pageItems = $searchFilters !== null
+                ? $driveAdapter->searchDriveItemsWithFilters($query, $pageToken, static::SEARCH_PAGE_SIZE, $searchFilters, null)
+                : $driveAdapter->searchDriveItems($query, $pageToken, static::SEARCH_PAGE_SIZE);
+            $pageElements = array_values($pageItems->getElements());
+            $pageElementCount = count($pageElements);
+            for ($elementIndex = 0; $elementIndex < $pageElementCount; $elementIndex++) {
+                if ($openRootIds === []) {
+                    return $agentConnectionDriveRootSearches;
+                }
+                $driveItem = $pageElements[$elementIndex];
+                $this->isWalkCutByDeadline = false;
+                $hitRootId = $this->findRootOfItem($driveAdapter, $walkScope, $driveItem, $rootIdByItemId);
+                if ($this->isWalkCutByDeadline) {
+                    // the ancestry of this item could not be read in time: every open root goes on at this item
+                    $this->isWalkCutByDeadline = false;
+                    $closeOpenRoots($pageToken, $elementIndex, true);
+                    return $agentConnectionDriveRootSearches;
+                }
+                if ($hitRootId === null || !in_array($hitRootId, $openRootIds, true)) {
+                    // under no root of the call (dropped, not counted), or under a root whose page is full already
+                    continue;
+                }
+                $rootItems = $agentConnectionDriveRootSearches->findByRootItemId($hitRootId)->driveItems;
+                $rootItems->continuationTokensBeforeItems[] = (new AgentConnectionDriveSearchContinuation($pageToken, $elementIndex, $searchKeysByRoot[$hitRootId]))->toToken();
+                $rootItems->add($driveItem);
+                if ($rootItems->count() >= $maximumResultsPerRoot) {
+                    if ($elementIndex + 1 < $pageElementCount) {
+                        $rootItems->nextPageToken = (new AgentConnectionDriveSearchContinuation($pageToken, $elementIndex + 1, $searchKeysByRoot[$hitRootId]))->toToken();
+                    } elseif ($pageItems->nextPageToken !== null) {
+                        $rootItems->nextPageToken = (new AgentConnectionDriveSearchContinuation($pageItems->nextPageToken, 0, $searchKeysByRoot[$hitRootId]))->toToken();
+                    }
+                    $openRootIds = array_values(array_diff($openRootIds, [$hitRootId]));
+                }
+            }
+            $pageToken = $pageItems->nextPageToken;
+            if ($pageToken === null) {
+                // the provider is exhausted: every open root has all its hits
+                $closeOpenRoots(null, 0, false);
+                return $agentConnectionDriveRootSearches;
+            }
+        }
+        // the page limit of one call ended it: the open roots go on from the next provider page
+        $closeOpenRoots($pageToken, 0, false);
+        return $agentConnectionDriveRootSearches;
+    }
+
+    /**
+     * The root the item lies under, null when none: a walk up its first parents through `$rootIdByItemId` (the roots,
+     * the folders the mirror knows inside them, the ancestry read so far; '' = under no root), reading at the provider
+     * only what it does not know; stops at the deadline ({@see $isWalkCutByDeadline}).
+     *
+     * @param array<string, string> $rootIdByItemId method-local cache of the caller, extended by the walk
+     */
+    protected function findRootOfItem(DriveAgentConnectionAdapter $driveAdapter, string $walkScope, AgentConnectionDriveItem $driveItem, array &$rootIdByItemId): ?string
+    {
+        $visitedIds = [];
+        $currentItem = $driveItem;
+        $foundRootId = '';
+        for ($depth = 0; $depth < static::MAXIMUM_ANCESTRY_DEPTH; $depth++) {
+            if (isset($rootIdByItemId[$currentItem->itemId])) {
+                $foundRootId = $rootIdByItemId[$currentItem->itemId];
+                break;
+            }
+            $visitedIds[] = $currentItem->itemId;
+            $parentId = $currentItem->parentIds[0] ?? null;
+            if ($parentId === null || $parentId === '' || in_array($parentId, $visitedIds, true)) {
+                break;
+            }
+            if (isset($rootIdByItemId[$parentId])) {
+                $foundRootId = $rootIdByItemId[$parentId];
+                break;
+            }
+            if ($this->isSearchDeadlinePassed()) {
+                // no provider read past the deadline: nothing is remembered, the caller goes on at this item
+                $this->isWalkCutByDeadline = true;
+                return null;
+            }
+            try {
+                $currentItem = $driveAdapter->getDriveItem($parentId);
+            } catch (AgentConnectionRefusedException) {
+                // a parent the token cannot read (the top of a drive, a folder of someone else): under no root
+                break;
+            }
+        }
+        foreach ($visitedIds as $visitedId) {
+            $rootIdByItemId[$visitedId] = $foundRootId;
+        }
+        if ($foundRootId !== '') {
+            $this->remember($walkScope . ':root:' . $foundRootId, $visitedIds, true);
+        }
+        return $foundRootId !== '' ? $foundRootId : null;
     }
 
     /**
