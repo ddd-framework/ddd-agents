@@ -15,6 +15,11 @@
 - **test: the live test of `findFiles` checks the normalised arguments** (and reports the raw ones), uses neutral
   place names, says that its calls bypass the AI usage ledger, and runs without PHPUnit on hosts with PHPUnit 9
   (`FindFilesSourceSelectionLiveTest::runAllCases()`, see its docblock).
+- **fix(web): translator hints for the file search card, and every new text key needs one.** The 26 keys of
+  `FileSearchResults` (2.25.0) had no `hint` in `i18n-keys.json`; they have one now. `scripts/i18n-keys.mjs` (the
+  build's `--check`) fails on a key without a hint, except the older keys listed in
+  `web/scripts/i18n-keys-without-hint.json`, which only shrinks. Host notes: re-import `i18n-keys.json` into the text
+  export to get the hints.
 
 ## 2.25.1 (2026-12-14)
 

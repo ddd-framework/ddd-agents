@@ -35,11 +35,15 @@
 // store asks for it.
 //
 // `hint` is the translator's note on a key (where it shows, what it means), from `src/provider/i18n-hints.json` (key =>
-// note); a key without a note has none. The build fails when a note names a key the sources do not translate.
+// note); a key without a note has none. The build fails when a note names a key the sources do not translate, and when
+// a key has no note: every new key needs one. The keys that had none before this rule are listed in
+// `scripts/i18n-keys-without-hint.json`; the list only shrinks (`--write` drops the keys that got a note or are gone, it
+// never adds one), and `--check` fails when it is not the pruned list.
 //
 // Usage: node scripts/i18n-keys.mjs           (prints the manifest)
 //        node scripts/i18n-keys.mjs --write   (writes src/i18n-keys.json)
 //        node scripts/i18n-keys.mjs --check   (fails when src/i18n-keys.json is not what the sources give)
+//        (both also prune and check scripts/i18n-keys-without-hint.json)
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +52,8 @@ import { parseAst, transformWithEsbuild } from "vite";
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const I18N_KEYS_FILE = path.join(packageDir, "src", "i18n-keys.json");
 export const ENGLISH_PLURAL_TEXTS_FILE = path.join(packageDir, "src", "provider", "english-plural-texts.json");
+/** The keys that had no translator note when notes became mandatory: they may stay without one, no other key may. */
+export const KEYS_WITHOUT_HINT_FILE = path.join(packageDir, "scripts", "i18n-keys-without-hint.json");
 
 const JSX_FACTORY = "__agentsJsx";
 const TRANSLATE_FUNCTIONS = new Set(["translateText", "useTranslatedText", "textKey"]);
@@ -294,6 +300,24 @@ export const findTranslatorHintProblems = (manifest, translatorHints) => {
     .map((key) => `the translator hint of "${key}" names a key the sources do not translate`);
 };
 
+const readKeysAllowedWithoutHint = () => (fs.existsSync(KEYS_WITHOUT_HINT_FILE) ? JSON.parse(fs.readFileSync(KEYS_WITHOUT_HINT_FILE, "utf-8")) : []);
+
+/** The keys of the list of keys without a note that still have none: the list as `--write` keeps it (never a new key). */
+export const pruneKeysAllowedWithoutHint = (manifest, keysAllowedWithoutHint) => {
+  const keysWithoutHint = new Set(manifest.keys.filter((entry) => !entry.hint).map((entry) => entry.key));
+  return [...new Set(keysAllowedWithoutHint)].filter((key) => keysWithoutHint.has(key)).sort((first, second) => (first < second ? -1 : first > second ? 1 : 0));
+};
+
+/** The keys without a translator note that the list of old keys does not hold (an empty list when every new key has one). */
+export const findMissingTranslatorHintProblems = (manifest, keysAllowedWithoutHint) => {
+  const allowedKeys = new Set(keysAllowedWithoutHint);
+  return manifest.keys
+    .filter((entry) => !entry.hint && !allowedKeys.has(entry.key))
+    .map((entry) => `"${entry.key}" has no translator hint: add one to src/provider/i18n-hints.json (where it shows, what it means)`);
+};
+
+export const serializeKeysAllowedWithoutHint = (keys) => `${JSON.stringify(keys, null, 2)}\n`;
+
 /** What is wrong with the English plurals against the manifest's keys (an empty list when nothing is). */
 export const findEnglishPluralProblems = (manifest, pluralTexts) => {
   const problems = [];
@@ -362,19 +386,26 @@ if (isRunDirectly) {
   const pluralProblems = [
     ...findEnglishPluralProblems(manifest, readEnglishPluralTexts(path.join(packageDir, "src"))),
     ...findTranslatorHintProblems(manifest, readTranslatorHints(path.join(packageDir, "src"))),
+    ...findMissingTranslatorHintProblems(manifest, readKeysAllowedWithoutHint()),
   ];
   if (pluralProblems.length > 0) {
     for (const problem of pluralProblems) console.error(problem);
     process.exit(1);
   }
   const manifestText = serializeI18nKeysManifest(manifest);
+  const keysWithoutHintText = serializeKeysAllowedWithoutHint(pruneKeysAllowedWithoutHint(manifest, readKeysAllowedWithoutHint()));
   if (process.argv.includes("--write")) {
     fs.writeFileSync(I18N_KEYS_FILE, manifestText);
+    if (fs.existsSync(KEYS_WITHOUT_HINT_FILE)) fs.writeFileSync(KEYS_WITHOUT_HINT_FILE, keysWithoutHintText);
     console.log(`wrote ${path.relative(packageDir, I18N_KEYS_FILE)} (${JSON.parse(manifestText).keys.length} keys)`);
   } else if (process.argv.includes("--check")) {
     const committedText = fs.existsSync(I18N_KEYS_FILE) ? fs.readFileSync(I18N_KEYS_FILE, "utf-8") : "";
     if (committedText !== manifestText) {
       console.error(`${path.relative(packageDir, I18N_KEYS_FILE)} is stale: run \`pnpm i18n-keys\` and commit the result`);
+      process.exit(1);
+    }
+    if (fs.existsSync(KEYS_WITHOUT_HINT_FILE) && fs.readFileSync(KEYS_WITHOUT_HINT_FILE, "utf-8") !== keysWithoutHintText) {
+      console.error(`${path.relative(packageDir, KEYS_WITHOUT_HINT_FILE)} lists keys that now have a hint or are gone: run \`pnpm i18n-keys\` and commit the result`);
       process.exit(1);
     }
     console.log(`ok      ${path.relative(packageDir, I18N_KEYS_FILE)} is fresh (${JSON.parse(manifestText).keys.length} keys)`);

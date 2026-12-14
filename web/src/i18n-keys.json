@@ -1572,7 +1572,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Status line of the file search card in the chat after the reader picked hits: that many files go along with the next chat message. %count% stays."
     },
     {
       "key": "%count% files from the drive",
@@ -1606,7 +1607,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Status line of the file search card in the chat: how many files the agent's search found. %count% stays."
     },
     {
       "key": "%count% in the scan",
@@ -1756,7 +1758,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line under the file search card in the chat: the search found that many more files, but the reader has no right to open them, so they are not listed. %count% stays."
     },
     {
       "key": "%count% more picture, show",
@@ -4734,7 +4737,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Button of the file search card in the chat: opens all found files in the side view (canvas). %count% is the number of hits and stays."
     },
     {
       "key": "All accounts",
@@ -5513,7 +5517,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Small line of the file search card in the chat: the hits are a snapshot taken at that time of day. %time% stays."
     },
     {
       "key": "As sent",
@@ -11162,7 +11167,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Title of the file search card in the chat: files the agent found for the search words in quotes. %query% stays."
     },
     {
       "key": "Files found",
@@ -11171,7 +11177,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Title of the file search card in the chat when the search had no words, only filters (e.g. all PDFs of yesterday)."
     },
     {
       "key": "Files of the account: %level%",
@@ -13549,7 +13556,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Where in a text file a search hit's passage stands (the line number), shown beside the passage. %number% stays."
     },
     {
       "key": "Line diff of the two payloads",
@@ -13913,7 +13921,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line of the file search card in the chat while the found files are being loaded."
     },
     {
       "key": "Loading the sent payload…",
@@ -16720,7 +16729,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "List entry under an empty file search: one place (a drive, a space, a connected Google Drive) that was not searched, and why. %place% and %reason% stay."
     },
     {
       "key": "Not set up on this server",
@@ -16861,7 +16871,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line of the file search card in the chat when the agent's search found no file."
     },
     {
       "key": "Nothing is lost.",
@@ -18092,7 +18103,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Button under an empty file search: puts a new search sentence into the message field so the reader can try other words."
     },
     {
       "key": "Others are busy",
@@ -18263,7 +18275,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Where in a document (PDF, Word) a search hit's passage stands (the page number), shown beside the passage. %number% stays."
     },
     {
       "key": "Page %page%",
@@ -21993,7 +22006,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Small button of the file search card in the chat: runs the same file search again for fresh results, without writing a message."
     },
     {
       "key": "Search and read. Nothing changes.",
@@ -22058,7 +22072,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Button under an empty file search: asks the agent to search every place, connected drives included."
     },
     {
       "key": "Search everywhere for “%query%”",
@@ -22069,7 +22084,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Chat message the reader sends with the button \"Search everywhere\": asks the agent to search all drives for the words in quotes. %query% stays."
     },
     {
       "key": "Search folders and shared drives by name",
@@ -22087,7 +22103,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Start of a sentence put into the message field by the button \"Other words\" under an empty file search; the reader types the words after it. Keep the trailing space."
     },
     {
       "key": "Search in conversations",
@@ -22181,7 +22198,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line under an empty file search: the places (drives, spaces) that were searched, as a comma-separated list. %places% stays."
     },
     {
       "key": "Searching again…",
@@ -22190,7 +22208,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Status line of the file search card in the chat while the same search runs again."
     },
     {
       "key": "Seconds",
@@ -22905,7 +22924,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Where in a spreadsheet a search hit's passage stands (the sheet number), shown beside the passage. %number% stays."
     },
     {
       "key": "Short",
@@ -23761,7 +23781,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Where in a presentation a search hit's passage stands (the slide number), shown beside the passage. %number% stays."
     },
     {
       "key": "Some steps exist only with Debug switched on (a skill preload, a decision, a model call). It may also belong to a turn further back, to a truncated branch or to a sub-agent's own conversation.",
@@ -27210,7 +27231,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Error line of the file search card in the chat: \"Search again\" failed; the hits shown are the older ones."
     },
     {
       "key": "The search hits could not be loaded.",
@@ -27219,7 +27241,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Error line of the file search card in the chat: the found files could not be loaded; a retry button follows."
     },
     {
       "key": "The sent payload could not be loaded.",
@@ -28017,7 +28040,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line of the file search card in the chat where this screen cannot read the search (e.g. another surface than the chat)."
     },
     {
       "key": "These search hits cannot be shown.",
@@ -28026,7 +28050,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Line in place of the file search card in the chat when its data is damaged or of an unknown form."
     },
     {
       "key": "They apply to conversations created after a change. A running conversation keeps the settings it was created with.",
@@ -29992,7 +30017,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
-      ]
+      ],
+      "hint": "Button of the file search card in the chat: attaches the files the reader ticked to the next chat message. %count% stays."
     },
     {
       "key": "Use %count% pictures",
