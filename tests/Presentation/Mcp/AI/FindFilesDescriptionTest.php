@@ -22,7 +22,10 @@ class FindFilesDescriptionTest extends TestCase
         self::assertStringContainsString('Without `sources` it searches EVERY place', $description);
         self::assertStringContainsString('That is slow', $description);
         self::assertStringContainsString('our drive → `["own"]`', $description);
-        foreach (['"unsere Unterlagen"', 'a file you saved or made', 'a recent upload', 'a space or a folder of one', 'Google Doc', 'only when the place is unknown', '`spaces`', '`inContent: false`', '`uploadedBy`', '`origins`', '`createdSince`'] as $expectedText) {
+        self::assertStringContainsString('place unknown → OMIT `sources`. Never list the places one by one', $description);
+        self::assertStringContainsString('A space of ours goes into `spaces`, never into `sources`', $description);
+        self::assertStringContainsString('a question about our', $description);
+        foreach (['"unsere Unterlagen"', 'a file you saved or made', 'a recent upload', 'a space or a folder of one', 'Google Doc', '`spaces`', '`inContent: false`', '`uploadedBy`', '`origins`', '`createdSince`'] as $expectedText) {
             self::assertStringContainsString($expectedText, $description);
         }
     }
@@ -34,6 +37,9 @@ class FindFilesDescriptionTest extends TestCase
         foreach (['sources', 'spaces', 'inContent', 'createdSince', 'createdUntil', 'uploadedBy', 'origins', 'kinds', 'changedSince', 'changedUntil', 'in'] as $parameterName) {
             self::assertArrayHasKey($parameterName, $parameters['properties'] ?? [], $parameterName);
         }
-        self::assertStringContainsString('Not given: every place', (string)preg_replace('/\s+/', ' ', (string)$parameters['properties']['sources']['description']));
+        $sourcesDescription = (string)preg_replace('/\s+/', ' ', (string)$parameters['properties']['sources']['description']);
+        self::assertStringContainsString('Not given: every place', $sourcesDescription);
+        self::assertStringContainsString('Place unknown: omit it, never list the places', $sourcesDescription);
+        self::assertStringContainsString('A space of ours goes into `spaces`, never here', $sourcesDescription);
     }
 }

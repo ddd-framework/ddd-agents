@@ -349,14 +349,15 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * Finds files and folders by name and content. Without `sources` it searches EVERY place (`all`, unless this
      * application set `own` as the default): the own drive, every space of ours you may read AND the connected drives
      * (Google Drive). That is slow: a connected drive takes seconds, and a place that does not answer in time is named
-     * as not searched. So pass `sources` whenever the request points to one place:
-     * - our drive → `["own"]` (fast): the own drive, "our documents" / "unsere Unterlagen", a file you saved or made
-     *   earlier in this conversation, a recent upload, a space or a folder of one;
-     * - a connected drive → only that drive (`["drivespaces/<its name>"]`): a Google Doc, Sheet or Slides, or the person
-     *   naming Google Drive;
-     * - `["all"]` (or no `sources`) only when the place is unknown.
-     * `spaces` narrows our drive to spaces (`own` = this conversation's own space, or `drivespaces/<name>`); without it
-     * every space you may read is searched. Narrow it when the context names or implies a space.
+     * as not searched. `sources`:
+     * - place unknown → OMIT `sources`. Never list the places one by one;
+     * - our drive → `["own"]` (fast): the own drive, "our documents" / "unsere Unterlagen", a question about our
+     *   content ("where does our … say"), a file you saved or made earlier in this conversation, a recent upload;
+     * - a connected drive → only that drive (`["drivespaces/<its name>"]`, the path alone): a Google Doc, Sheet or
+     *   Slides, or the person naming Google Drive.
+     * A space of ours goes into `spaces`, never into `sources` (`own` = this conversation's own space, or
+     * `drivespaces/<name>`); without it every space you may read is searched. Narrow it when the context names or
+     * implies a space or a folder of one.
      * Words also search the files' text where the drive has a content index, by the words and by their meaning
      * (`Kündigungsfrist` finds a contract that says "notice period"); such a hit shows the passage with its page or
      * line. `inContent: false` searches names only (an exact file name such as `angebot-2025.xlsx`). Filters work
@@ -379,7 +380,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive stores and the connected drives; the owner\'s button for a connected drive the gate skips is written only by a call on its own, a parallel call names the drive and says to ask again')]
-    #[MCPToolSummary('Finds files by name and content (words and meaning, with the passage). Without `sources` it searches every place, connected Google Drives included, and is slow: pass `sources` ["own"] for our drive (own drive, spaces, files saved earlier, uploads) or the one connected drive meant; filters spaces, in, kinds, changed, created, uploadedBy, origins.')]
+    #[MCPToolSummary('Finds files by name and content (words and meaning, with the passage). Place unknown: omit `sources` (every place, connected Google Drives included; slow) and never list places. Our drive or our documents: `sources` ["own"]; a Google file: that one connected drive; a space of ours goes into `spaces`. Filters in, kinds, changed, created, uploadedBy, origins.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,
@@ -461,6 +462,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFindRequest->query = implode(' ', $queryWords);
         $agentDriveFindRequest->tags = array_values(array_unique($tags));
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
+        // the places as the search reads them: context suffixes stripped, a space of ours moved from `sources` to
+        // `spaces`, a list of every place read as `all` (the widget's "Search again" keeps this form too)
+        $agentDriveSourceSelection = AgentDriveFindService::normalizeSourceArguments($agentDriveMounts, $this->findNonEmptyArguments($requestDto->sources ?? []), $this->findNonEmptyArguments($requestDto->spaces ?? []));
+        $requestDto->sources = $agentDriveSourceSelection->sources;
+        $requestDto->spaces = $agentDriveSourceSelection->spaces;
         $inMount = null;
         $inArgument = trim((string)$requestDto->in);
         $placeNote = null;

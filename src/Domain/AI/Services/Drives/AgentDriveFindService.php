@@ -19,6 +19,7 @@ use DDD\Domain\AI\Repo\Argus\Drives\ArgusAgentDriveMountSearches;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLine;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSearchedPlace;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedPlace;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSourceSelection;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
@@ -422,6 +423,188 @@ class AgentDriveFindService extends Service
     {
         $defaultSource = strtolower(trim((string)(Config::getSetting(static::SETTING_DEFAULT_SOURCES) ?? static::SOURCE_ALL)));
         return in_array($defaultSource, static::DEFAULT_SOURCE_VALUES, true) ? $defaultSource : static::SOURCE_ALL;
+    }
+
+    /** @var string The separator of a context line of a place (`drivespaces/<name> · Google Drive "…" · connection …`) */
+    public const string PLACE_CONTEXT_SEPARATOR = ' · ';
+
+    /** @var string[] Quote characters a model may wrap a place in; stripped from both ends */
+    public const array PLACE_QUOTE_CHARACTERS = ['"', "'", '`', '“', '”', '„', '‚', '‘', '’', '«', '»'];
+
+    /** @var string[] Words of a state line a model may copy in front of a place (`mount drivespaces/<name>`, `drive <title>`) */
+    public const array PLACE_LINE_PREFIXES = ['mount ', 'drive '];
+
+    /**
+     * The `sources` and `spaces` of a `findFiles` call as the search reads them; pure, nothing logged:
+     * - an entry loses quotes around it, a context suffix a model copied from the place lines (from ` · ` on, or a
+     *   trailing ` (…)`) and a leading `mount ` / `drive `, where only that makes it name a place;
+     * - a space of ours in `sources` (`drivespaces/<space>`, its name, the own drive's title) becomes source `own` plus
+     *   that space in `spaces` (`own` for the own drive); beside `own` or `all` it adds nothing;
+     * - a list that covers every mounted place (our drive whole, and every mounted connected drive) is `all`;
+     * - an entry that names nothing mounted stays as given (suffix stripped): {@see findMountsOfSources()} refuses it
+     *   with the valid names, or resolves a space the call did not mount.
+     *
+     * @param string[] $sourceArguments
+     * @param string[] $spaceArguments
+     */
+    public static function normalizeSourceArguments(AgentDriveMounts $agentDriveMounts, array $sourceArguments, array $spaceArguments): AgentDriveSourceSelection
+    {
+        $agentDriveSourceSelection = new AgentDriveSourceSelection();
+        $includesAllSource = false;
+        $includesOwnSource = false;
+        $sources = [];
+        $spacesNamedInSources = [];
+        $hasUnmatchedSource = false;
+        foreach ($sourceArguments as $sourceArgument) {
+            $placeArgument = static::cleanPlaceArgument((string)$sourceArgument);
+            if ($placeArgument === '') {
+                continue;
+            }
+            $namedPlace = static::findPlaceNamedByArgument($agentDriveMounts, $placeArgument);
+            if ($namedPlace === static::SOURCE_ALL) {
+                $includesAllSource = true;
+            } elseif ($namedPlace === static::SOURCE_OWN) {
+                $includesOwnSource = true;
+            } elseif ($namedPlace instanceof AgentDriveMount && $namedPlace->isConnectedDrive) {
+                $sources[] = rtrim($namedPlace->getPathPrefix(), '/');
+            } elseif ($namedPlace instanceof AgentDriveMount) {
+                $spacesNamedInSources[] = $namedPlace->isOwnDrive ? static::SOURCE_OWN : rtrim($namedPlace->getPathPrefix(), '/');
+            } else {
+                $sources[] = static::stripPlaceContextSuffix($placeArgument);
+                $hasUnmatchedSource = true;
+            }
+        }
+        $spaces = [];
+        $hasUnmatchedSpace = false;
+        foreach ($spaceArguments as $spaceArgument) {
+            $placeArgument = static::cleanPlaceArgument((string)$spaceArgument);
+            if ($placeArgument === '') {
+                continue;
+            }
+            $namedPlace = static::findPlaceNamedByArgument($agentDriveMounts, $placeArgument);
+            if ($namedPlace === static::SOURCE_OWN || ($namedPlace instanceof AgentDriveMount && $namedPlace->isOwnDrive)) {
+                $spaces[] = static::SOURCE_OWN;
+            } elseif ($namedPlace instanceof AgentDriveMount && !$namedPlace->isConnectedDrive) {
+                $spaces[] = rtrim($namedPlace->getPathPrefix(), '/');
+            } else {
+                // `all`, a connected drive or nothing mounted: findMountsOfSources() refuses or resolves it
+                $spaces[] = $namedPlace instanceof AgentDriveMount ? rtrim($namedPlace->getPathPrefix(), '/') : static::stripPlaceContextSuffix($placeArgument);
+                $hasUnmatchedSpace = true;
+            }
+        }
+        $explicitSpaces = $spaces;
+        if (!$includesAllSource && !$includesOwnSource && $spacesNamedInSources !== []) {
+            // a space of ours named as a source: our drive, narrowed to that space
+            $includesOwnSource = true;
+            $spaces = [...$spaces, ...$spacesNamedInSources];
+        }
+        $sources = array_values(array_unique($sources));
+        $spaces = array_values(array_unique($spaces));
+
+        // a list of every mounted place is `all`
+        $connectedMountPaths = [];
+        $ourMountPaths = [];
+        foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+            if ($agentDriveMount->isConnectedDrive) {
+                $connectedMountPaths[] = rtrim($agentDriveMount->getPathPrefix(), '/');
+            } else {
+                $ourMountPaths[] = $agentDriveMount->isOwnDrive ? static::SOURCE_OWN : rtrim($agentDriveMount->getPathPrefix(), '/');
+            }
+        }
+        $coversOurDrive = $includesOwnSource && ($spaces === [] || ($ourMountPaths !== [] && array_diff($ourMountPaths, $spaces) === []));
+        $coversConnectedDrives = array_diff($connectedMountPaths, $sources) === [];
+        $namesPlacesOneByOne = $connectedMountPaths !== [] || $spacesNamedInSources !== [] || $explicitSpaces !== [];
+        if (!$includesAllSource && $coversOurDrive && $coversConnectedDrives && $namesPlacesOneByOne && !$hasUnmatchedSource && !$hasUnmatchedSpace) {
+            $includesAllSource = true;
+            $spaces = [];
+        }
+
+        if ($includesAllSource) {
+            $agentDriveSourceSelection->sources = [static::SOURCE_ALL, ...array_values(array_filter($sources, static fn (string $source): bool => !in_array($source, $connectedMountPaths, true)))];
+            $agentDriveSourceSelection->spaces = $spaces;
+            return $agentDriveSourceSelection;
+        }
+        $agentDriveSourceSelection->sources = $includesOwnSource ? [static::SOURCE_OWN, ...$sources] : $sources;
+        $agentDriveSourceSelection->spaces = $spaces;
+        return $agentDriveSourceSelection;
+    }
+
+    /** A place argument without quotes and outer spaces */
+    public static function cleanPlaceArgument(string $placeArgument): string
+    {
+        $cleanedArgument = trim($placeArgument);
+        do {
+            $previousArgument = $cleanedArgument;
+            foreach (static::PLACE_QUOTE_CHARACTERS as $quoteCharacter) {
+                if (str_starts_with($cleanedArgument, $quoteCharacter)) {
+                    $cleanedArgument = trim(substr($cleanedArgument, strlen($quoteCharacter)));
+                }
+                if (str_ends_with($cleanedArgument, $quoteCharacter)) {
+                    $cleanedArgument = trim(substr($cleanedArgument, 0, -strlen($quoteCharacter)));
+                }
+            }
+        } while ($cleanedArgument !== $previousArgument);
+        return $cleanedArgument;
+    }
+
+    /** A place argument without what a model copied after it from a place line: from ` · ` on, then quotes */
+    public static function stripPlaceContextSuffix(string $placeArgument): string
+    {
+        $separatorPosition = strpos($placeArgument, static::PLACE_CONTEXT_SEPARATOR);
+        return static::cleanPlaceArgument($separatorPosition === false ? $placeArgument : substr($placeArgument, 0, $separatorPosition));
+    }
+
+    /**
+     * What a cleaned place argument names among the call's mounts: {@see SOURCE_ALL}, {@see SOURCE_OWN}, a mount, or
+     * null. Tried as given first (an own drive's title may hold ` · `), then without a context suffix (` · …`, a
+     * trailing ` (…)`) and without a leading `mount ` / `drive `.
+     */
+    public static function findPlaceNamedByArgument(AgentDriveMounts $agentDriveMounts, string $placeArgument): AgentDriveMount|string|null
+    {
+        $candidates = [$placeArgument, static::stripPlaceContextSuffix($placeArgument)];
+        if (preg_match('/^(.+?)\s+\([^()]*\)$/u', $candidates[1], $matches) === 1) {
+            $candidates[] = static::cleanPlaceArgument($matches[1]);
+        }
+        foreach ($candidates as $candidate) {
+            foreach (static::PLACE_LINE_PREFIXES as $placeLinePrefix) {
+                if (str_starts_with(strtolower($candidate), $placeLinePrefix)) {
+                    $candidates[] = static::cleanPlaceArgument(substr($candidate, strlen($placeLinePrefix)));
+                }
+            }
+        }
+        foreach (array_unique($candidates) as $candidate) {
+            $namedPlace = static::findPlaceNamedExactly($agentDriveMounts, $candidate);
+            if ($namedPlace !== null) {
+                return $namedPlace;
+            }
+        }
+        return null;
+    }
+
+    /** What exactly this text names: `all`, `own`, the own drive by its title, a mount by `drivespaces/<name>` or its name (without case) */
+    protected static function findPlaceNamedExactly(AgentDriveMounts $agentDriveMounts, string $candidate): AgentDriveMount|string|null
+    {
+        $candidate = trim(str_replace('\\', '/', $candidate), " \t/");
+        if ($candidate === '') {
+            return null;
+        }
+        $lowerCandidate = mb_strtolower($candidate);
+        if ($lowerCandidate === static::SOURCE_ALL || $lowerCandidate === static::SOURCE_OWN) {
+            return $lowerCandidate;
+        }
+        $mountName = str_starts_with($lowerCandidate, AgentDriveMount::MOUNTED_SPACES_FOLDER . '/') ? substr($candidate, strlen(AgentDriveMount::MOUNTED_SPACES_FOLDER) + 1) : $candidate;
+        if (!str_contains($mountName, '/')) {
+            foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+                if (!$agentDriveMount->isOwnDrive && mb_strtolower($agentDriveMount->mountName) === mb_strtolower($mountName)) {
+                    return $agentDriveMount;
+                }
+            }
+        }
+        $ownDrive = $agentDriveMounts->findOwnDrive();
+        if ($ownDrive !== null && !str_contains($candidate, '/') && AgentDriveStoresService::isTitleOfMount($ownDrive, $candidate)) {
+            return $ownDrive;
+        }
+        return null;
     }
 
     /**
