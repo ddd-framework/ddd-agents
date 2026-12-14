@@ -415,7 +415,9 @@ results live in the drive, a search of the workspace does not find them, and onl
 `folder` the model named ends with `DelegationRunEndNotification::NAMED_FOLDER_PATHS_LINE` instead: its pictures are at
 the paths the set's start listed, in the own drive, no copy). Their synthetic `delegate` rows carry
 only `{label, toolName, itemOf}` (`AgentSubAgentRequest::buildDelegateCallArguments()`: the producing call holds the
-arguments once, the record keeps the task) and answer `#7 «lion» started (running).` / `queued.` The verdicts stay
+arguments once, the record keeps the task) and answer `#7 «lion» started (running): an item of the generateImageSet
+call you made, not a further order.` / `queued: …` (`DelegationSubAgentRecord::SET_ITEM_ANSWER_TAIL`,
+`DelegationSubAgentRecord::buildSetItemAnswerTail()`), so the model never reads the set's own rows as extra jobs. The verdicts stay
 whole on the records (`check_delegations` shows them). `generateImageSet` asks for it: a 38-picture set grew the history by about 1,400 tokens per
 picture before (measured: the row's arguments with the shared description, the answer, the whole result and the "Still
 running" list per end); the row, its answer and the one line come to about 40.
