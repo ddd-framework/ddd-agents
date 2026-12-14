@@ -79,6 +79,9 @@ class AgentDriveFindService extends Service
     /** @var string The note of a place searched until the deadline; %1$s the place, %2$s the seconds */
     public const string CUT_BY_DEADLINE_NOTE = '%1$s: not searched completely within %2$s s (the hits found until then are listed).';
 
+    /** @var string The note of a place searched without a hit worth showing; %1$s the place, %2$s why (`3 weak hits left out`) */
+    public const string NOTHING_FOUND_NOTE = '%1$s: searched, nothing found (%2$s).';
+
     /** @var string The platform note beside a place that was not (completely) searched in time */
     public const string DEADLINE_GUIDANCE_LINE = 'A place named as not searched (completely) in time may hold more: pass the continuation, or search that place alone with `sources`.';
 
@@ -437,6 +440,10 @@ class AgentDriveFindService extends Service
                 }
             }
             $agentDriveFindAnswer->searchedPlaces->add($agentDriveSearchedPlace);
+            if (count($hits) === 0 && $agentDriveFindResult->nothingFoundNote !== null && $agentDriveFindResult->nothingFoundNote !== '') {
+                // searched with no hit worth showing: named as searched, never as refused
+                $agentDriveFindAnswer->notes[] = sprintf(static::NOTHING_FOUND_NOTE, $this->describePlace($agentDriveMount), $agentDriveFindResult->nothingFoundNote);
+            }
             if ($agentDriveFindResult->unappliedFilters !== []) {
                 // the fact in the result, the advice beside it: inside the screened result it reads as an instruction
                 $agentDriveFindAnswer->notes[] = sprintf('%s does not filter by %s.', $this->describePlace($agentDriveMount), implode(', ', $agentDriveFindResult->unappliedFilters));

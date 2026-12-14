@@ -54,6 +54,12 @@ class AgentDriveFindResult extends ValueObject
      */
     public bool $isCutByDeadline = false;
 
+    /**
+     * @var string|null Why a place searched without a hit found nothing worth showing (e.g. `3 weak hits left out`):
+     *     `findFiles` names the place as searched with "nothing found (…)", never as refused
+     */
+    public ?string $nothingFoundNote = null;
+
     public function __construct()
     {
         $this->agentDriveFiles = new AgentDriveFiles();
