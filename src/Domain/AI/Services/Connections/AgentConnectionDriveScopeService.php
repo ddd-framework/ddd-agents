@@ -384,19 +384,9 @@ class AgentConnectionDriveScopeService
             }
         }
         $pageToken = null;
-        $closeOpenRoots = function (?string $pageToken, int $positionInPage, bool $isCutByDeadline) use (&$openRootIds, $agentConnectionDriveRootSearches, $searchKeysByRoot): void {
-            foreach ($openRootIds as $openRootId) {
-                $rootItems = $agentConnectionDriveRootSearches->findByRootItemId($openRootId)->driveItems;
-                $rootItems->nextPageToken = $pageToken !== null || $positionInPage > 0 || $isCutByDeadline
-                    ? (new AgentConnectionDriveSearchContinuation($pageToken, $positionInPage, $searchKeysByRoot[$openRootId]))->toToken()
-                    : null;
-                $rootItems->isCutByDeadline = $isCutByDeadline;
-            }
-            $openRootIds = [];
-        };
         for ($pageNumber = 0; $pageNumber < static::MAXIMUM_SEARCH_PAGES; $pageNumber++) {
             if ($this->isSearchDeadlinePassed()) {
-                $closeOpenRoots($pageToken, 0, true);
+                $this->closeOpenRootSearches($agentConnectionDriveRootSearches, $openRootIds, $searchKeysByRoot, $pageToken, 0, true);
                 return $agentConnectionDriveRootSearches;
             }
             $pageItems = $searchFilters !== null
@@ -414,7 +404,7 @@ class AgentConnectionDriveScopeService
                 if ($this->isWalkCutByDeadline) {
                     // the ancestry of this item could not be read in time: every open root goes on at this item
                     $this->isWalkCutByDeadline = false;
-                    $closeOpenRoots($pageToken, $elementIndex, true);
+                    $this->closeOpenRootSearches($agentConnectionDriveRootSearches, $openRootIds, $searchKeysByRoot, $pageToken, $elementIndex, true);
                     return $agentConnectionDriveRootSearches;
                 }
                 if ($hitRootId === null || !in_array($hitRootId, $openRootIds, true)) {
@@ -436,13 +426,32 @@ class AgentConnectionDriveScopeService
             $pageToken = $pageItems->nextPageToken;
             if ($pageToken === null) {
                 // the provider is exhausted: every open root has all its hits
-                $closeOpenRoots(null, 0, false);
+                $this->closeOpenRootSearches($agentConnectionDriveRootSearches, $openRootIds, $searchKeysByRoot, null, 0, false);
                 return $agentConnectionDriveRootSearches;
             }
         }
         // the page limit of one call ended it: the open roots go on from the next provider page
-        $closeOpenRoots($pageToken, 0, false);
+        $this->closeOpenRootSearches($agentConnectionDriveRootSearches, $openRootIds, $searchKeysByRoot, $pageToken, 0, false);
         return $agentConnectionDriveRootSearches;
+    }
+
+    /**
+     * The roots whose page is not full when a search over several roots ends: each goes on at `$pageToken` /
+     * `$positionInPage` with its own continuation (none when the provider is exhausted), marked cut by the deadline
+     * when it ended there
+     *
+     * @param string[] $openRootIds
+     * @param array<string, string> $searchKeysByRoot method-local map of the caller
+     */
+    protected function closeOpenRootSearches(AgentConnectionDriveRootSearches $agentConnectionDriveRootSearches, array $openRootIds, array $searchKeysByRoot, ?string $pageToken, int $positionInPage, bool $isCutByDeadline): void
+    {
+        foreach ($openRootIds as $openRootId) {
+            $rootItems = $agentConnectionDriveRootSearches->findByRootItemId($openRootId)->driveItems;
+            $rootItems->nextPageToken = $pageToken !== null || $positionInPage > 0 || $isCutByDeadline
+                ? (new AgentConnectionDriveSearchContinuation($pageToken, $positionInPage, $searchKeysByRoot[$openRootId]))->toToken()
+                : null;
+            $rootItems->isCutByDeadline = $isCutByDeadline;
+        }
     }
 
     /**
