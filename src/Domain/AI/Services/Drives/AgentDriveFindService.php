@@ -711,6 +711,40 @@ class AgentDriveFindService extends Service
      */
     public function resolvePlaceArgument(AgentDriveStoresService $agentDriveStoresService, AgentDriveMounts $agentDriveMounts, string $placeArgument, string $parameterName, ?AgentToolCallProvenance $callProvenance = null): AgentDriveMount
     {
+        try {
+            return $this->resolvePlaceArgumentAsGiven($agentDriveStoresService, $agentDriveMounts, $placeArgument, $parameterName, $callProvenance);
+        } catch (BadRequestException $refused) {
+            if ($parameterName !== 'sources' || $agentDriveMounts->hasConnectedDrive() || str_contains($refused->getMessage(), 'put a folder into `in`')) {
+                throw $refused;
+            }
+            // a source naming nothing while no connected drive is mounted: most likely a connected drive that is
+            // not released to this conversation's space
+            throw new BadRequestException(sprintf(static::NO_CONNECTED_DRIVE_MOUNTED_MESSAGE, $placeArgument, implode(', ', static::buildValidSourceNames($agentDriveMounts))));
+        }
+    }
+
+    /** @var string The refusal of a source that names nothing while no connected drive is mounted; %1$s the source, %2$s the valid names */
+    public const string NO_CONNECTED_DRIVE_MOUNTED_MESSAGE = '"%1$s" names no place. No connected drive is mounted in this conversation (a connection may not be released to this space). Valid sources: %2$s.';
+
+    /**
+     * The names `sources` takes in this call: `own`, `all` and every mounted place by its path
+     *
+     * @return string[]
+     */
+    public static function buildValidSourceNames(AgentDriveMounts $agentDriveMounts): array
+    {
+        $validSourceNames = [static::SOURCE_OWN, static::SOURCE_ALL];
+        foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+            if (!$agentDriveMount->isOwnDrive) {
+                $validSourceNames[] = rtrim($agentDriveMount->getPathPrefix(), '/');
+            }
+        }
+        return $validSourceNames;
+    }
+
+    /** {@see resolvePlaceArgument()} without the refusal text of a missing connected drive */
+    protected function resolvePlaceArgumentAsGiven(AgentDriveStoresService $agentDriveStoresService, AgentDriveMounts $agentDriveMounts, string $placeArgument, string $parameterName, ?AgentToolCallProvenance $callProvenance = null): AgentDriveMount
+    {
         $normalizedArgument = trim(str_replace('\\', '/', trim($placeArgument)), '/');
         $ownDrive = $agentDriveMounts->findOwnDrive();
         if ($ownDrive !== null && !str_contains($normalizedArgument, '/') && $agentDriveMounts->findByMountName($normalizedArgument) === null
