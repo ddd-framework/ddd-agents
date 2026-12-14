@@ -269,7 +269,7 @@ answers an `AgentDriveSourceSelection`, nothing logged): quotes and a context su
 (from ` · ` on, a trailing ` (…)`, a leading `mount ` / `drive `; `cleanPlaceArgument()`, `stripPlaceContextSuffix()`,
 `findPlaceNamedByArgument()`) are dropped; a space of ours in `sources` becomes `own` plus that space in `spaces`
 (nothing beside `own` or `all`); a provider or connection alias (`google`, `gdrive`, `google drive`,
-`drivespaces/google-drive`, the provider key or name, a connection's title; `findConnectedMountsOfAlias()`,
+drivespaces/google-drive, the provider key or name, a connection's title; `findConnectedMountsOfAlias()`,
 `PROVIDER_SOURCE_ALIASES`, `normalizeAliasText()`) becomes every mounted root of it — a store tells provider and
 connection with `AgentDriveMount::$connectionProvider`, `$connectionProviderName`, `$connectionTitle` (shown in the
 state line and mount list by `buildConnectionLabel()`; none set = Google Drive); a list that covers every mounted place is `all`; an entry that names nothing mounted
