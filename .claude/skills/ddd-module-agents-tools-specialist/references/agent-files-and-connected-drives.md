@@ -240,7 +240,11 @@ answer, never dropped.
   (`AgentDriveFindResult::$isCutByDeadline` → note `CUT_BY_DEADLINE_NOTE`). A mount that did not answer
   (`AgentDriveMountFindOutcome::$isTimedOut`) is named (`TIMED_OUT_NOTE`, skipped place `REASON_KIND_TIMED_OUT`,
   guidance `DEADLINE_GUIDANCE_LINE`) and asked again from where it stood on the next page; the other mounts' hits return.
-  An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`). The mounts
+  An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`). A loader that
+  also implements `AgentDriveGroupedMountSearchLoader` gets the first page of two or more of its mounts as ONE request
+  (`buildGroupedMountSearch()`, `AgentDriveFindService::addGroupedMountSearches()`, Argus key
+  `GROUPED_SEARCH_KEY_PREFIX` + the loader's object id); every mount of the group is completed from that answer
+  (`completeMountSearch()` with the group's search), continued pages go per mount. The mounts
   searched in this process (connected drives) share the budget: each gets an equal part of the time left
   (`AgentDriveFindService::buildInProcessMountDeadlineHr()`); the walk of a connected drive checks it before every
   provider round trip (first page and every parent read included) and answers what it found as partial, continuing at

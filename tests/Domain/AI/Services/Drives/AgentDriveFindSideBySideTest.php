@@ -20,6 +20,7 @@ use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
+use DDD\Tests\Agents\Support\Drives\GroupedRecordingDriveMountSearchLoader;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -150,6 +151,51 @@ class AgentDriveFindSideBySideTest extends UnitTestCase
         self::assertSame('## place own', $agentDriveFindAnswer->lines[0], 'mount order kept');
         self::assertContains('drivespaces/slow (slow): not searched within 1.5 s.', $agentDriveFindAnswer->notes);
         self::assertLessThan(3.0, $elapsedSeconds, 'side by side: about the deadline, not the sum of the mounts');
+    }
+
+    public function testTheFirstPageOfManyMountsOfOneStoreIsOneGroupedRequest(): void
+    {
+        $port = static::startTestServer();
+        $mountNames = ['own'];
+        for ($spaceNumber = 1; $spaceNumber <= 35; $spaceNumber++) {
+            $mountNames[] = 'space-' . $spaceNumber;
+        }
+        $groupedLoader = new GroupedRecordingDriveMountSearchLoader('http://127.0.0.1:' . $port . '/');
+        $groupedLoader->sleepMilliseconds = 200;
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveFileFinders([new RecordingDriveFileFinder([])]);
+        $agentDriveStoresService->setAgentDriveMountSearchLoaders([$groupedLoader]);
+
+        $startedAt = hrtime(true);
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->buildMounts($mountNames), $this->buildRequest(100), null);
+        $elapsedSeconds = (hrtime(true) - $startedAt) / 1e9;
+        fwrite(STDERR, sprintf("\n[findFiles grouped] 36 mounts, one request: %.2f s\n", $elapsedSeconds));
+
+        self::assertSame(1, $groupedLoader->builtGroupCount, 'one request for the 36 mounts');
+        self::assertSame(0, $groupedLoader->builtSearchCount, 'no request per mount');
+        self::assertCount(36, $groupedLoader->groupedSpaceKeys);
+        self::assertCount(36, $groupedLoader->completedMounts, 'every mount is completed from the one answer');
+        self::assertSame(36, $agentDriveFindAnswer->searchedPlaces->count(), 'every place keeps its name and hits');
+        self::assertSame(36, $agentDriveFindAnswer->hitCount);
+    }
+
+    public function testAContinuedPageGoesPerMount(): void
+    {
+        $port = static::startTestServer();
+        $groupedLoader = new GroupedRecordingDriveMountSearchLoader('http://127.0.0.1:' . $port . '/');
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveFileFinders([new RecordingDriveFileFinder([])]);
+        $agentDriveStoresService->setAgentDriveMountSearchLoaders([$groupedLoader]);
+        $agentDriveMounts = $this->buildMounts(['space-1', 'space-2']);
+        $continuationByMountKey = [];
+        foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+            $continuationByMountKey[$agentDriveMount->uniqueKey()] = '5';
+        }
+
+        (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $agentDriveMounts, $this->buildRequest(20), AgentDriveFindService::encodeContinuation($continuationByMountKey));
+
+        self::assertSame(0, $groupedLoader->builtGroupCount, 'only first pages are grouped');
+        self::assertSame(2, $groupedLoader->builtSearchCount);
     }
 
     public function testSourcesAndSpacesSelectTheMounts(): void

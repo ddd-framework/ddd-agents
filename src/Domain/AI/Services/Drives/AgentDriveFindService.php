@@ -147,8 +147,11 @@ class AgentDriveFindService extends Service
         $argusAgentDriveMountSearches->getArgusSettings()->timeout = max(1.0, ($deadlineHr - hrtime(true)) / 1e9);
         $loadersByMountKey = [];
         $inProcessOutcomes = [];
+        // the first page of two or more mounts of a store that searches them with ONE request: one Argus call for them
+        $groupKeyByMountKey = $this->addGroupedMountSearches($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcomes, $agentDriveFindRequest, $limit, $deadlineHr, $argusAgentDriveMountSearches, $loadersByMountKey);
         foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
-            if ($agentDriveMountFindOutcome->isDone) {
+            if ($agentDriveMountFindOutcome->isDone || isset($groupKeyByMountKey[$agentDriveMountFindOutcome->agentDriveMount->uniqueKey()])
+                || $agentDriveMountFindOutcome->refusalMessage !== null) {
                 continue;
             }
             $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
@@ -217,9 +220,9 @@ class AgentDriveFindService extends Service
         }
         foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
             $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
-            $mountKey = $agentDriveMount->uniqueKey();
+            $mountKey = $groupKeyByMountKey[$agentDriveMount->uniqueKey()] ?? $agentDriveMount->uniqueKey();
             $agentDriveMountSearch = $argusAgentDriveMountSearches->findByMountKey($mountKey);
-            if ($agentDriveMountSearch === null) {
+            if ($agentDriveMountSearch === null || $agentDriveMountFindOutcome->agentDriveFindResult !== null || $agentDriveMountFindOutcome->refusalMessage !== null) {
                 continue;
             }
             if (!$agentDriveMountSearch->isAnswered && hrtime(true) >= $deadlineHr) {
@@ -233,6 +236,79 @@ class AgentDriveFindService extends Service
                 $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
             }
         }
+    }
+
+    /** @var string The prefix of the Argus key of a grouped search (the loader's object id follows) */
+    public const string GROUPED_SEARCH_KEY_PREFIX = 'group:';
+
+    /**
+     * The grouped searches of the call ({@see AgentDriveGroupedMountSearchLoader}): per loader that groups, its mounts
+     * on their first page (two or more) as ONE prepared request added to `$argusAgentDriveMountSearches`; a refusal of
+     * the group is the refusal of each of its mounts. Answers the group key by mount key of the grouped mounts.
+     *
+     * @param array<string, AgentDriveMountSearchLoader> $loadersByMountKey method-local map of the caller, the group key added
+     * @return array<string, string>
+     */
+    protected function addGroupedMountSearches(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentToolCallProvenance $callProvenance,
+        AgentDriveMountFindOutcomes $agentDriveMountFindOutcomes,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        int $deadlineHr,
+        ArgusAgentDriveMountSearches $argusAgentDriveMountSearches,
+        array &$loadersByMountKey
+    ): array {
+        $outcomesByLoaderId = [];
+        $groupingLoaders = [];
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            if ($agentDriveMountFindOutcome->isDone || $agentDriveMountFindOutcome->askedContinuation !== static::CONTINUATION_START || $agentDriveMountFindOutcome->askedSkipCount > 0) {
+                continue;
+            }
+            $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
+            if ($agentDriveStoresService->findFileFinderOfMount($agentDriveMount) === null) {
+                continue;
+            }
+            $agentDriveMountSearchLoader = $agentDriveStoresService->findMountSearchLoaderOfMount($agentDriveMount);
+            if (!$agentDriveMountSearchLoader instanceof AgentDriveGroupedMountSearchLoader) {
+                continue;
+            }
+            $loaderObjectId = spl_object_id($agentDriveMountSearchLoader);
+            $groupingLoaders[$loaderObjectId] = $agentDriveMountSearchLoader;
+            $outcomesByLoaderId[$loaderObjectId][] = $agentDriveMountFindOutcome;
+        }
+        $groupKeyByMountKey = [];
+        foreach ($outcomesByLoaderId as $loaderObjectId => $groupOutcomes) {
+            if (count($groupOutcomes) < 2) {
+                continue;
+            }
+            $groupMounts = new AgentDriveMounts();
+            foreach ($groupOutcomes as $groupOutcome) {
+                $groupMounts->add($groupOutcome->agentDriveMount);
+            }
+            $groupingLoader = $groupingLoaders[$loaderObjectId];
+            try {
+                $groupedMountSearch = $groupingLoader->buildGroupedMountSearch($callProvenance, $groupMounts, $this->buildMountRequest($agentDriveFindRequest, $groupOutcomes[0], $limit, $deadlineHr));
+            } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
+                foreach ($groupOutcomes as $groupOutcome) {
+                    $groupOutcome->refusalMessage = $refused->getMessage();
+                }
+                continue;
+            }
+            if ($groupedMountSearch === null) {
+                continue;
+            }
+            $groupKey = static::GROUPED_SEARCH_KEY_PREFIX . $loaderObjectId;
+            $argusAgentDriveMountSearch = ArgusAgentDriveMountSearch::fromMountSearch($groupedMountSearch);
+            $argusAgentDriveMountSearch->mountKey = $groupKey;
+            $argusAgentDriveMountSearch->applyPreparedRequest();
+            $argusAgentDriveMountSearches->add($argusAgentDriveMountSearch);
+            $loadersByMountKey[$groupKey] = $groupingLoader;
+            foreach ($groupOutcomes as $groupOutcome) {
+                $groupKeyByMountKey[$groupOutcome->agentDriveMount->uniqueKey()] = $groupKey;
+            }
+        }
+        return $groupKeyByMountKey;
     }
 
     /**
