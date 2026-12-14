@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.26.0 (2026-12-14)
 
 - **feat: `findFiles` answers place by place — one result set per place, each paging on its own.** A place is our
   drive (the own drive and every space of ours, still ONE grouped request) or one connected root. Each place answers
