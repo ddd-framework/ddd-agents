@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.25.0 (2026-12-14)
 
 - **feat: `findFiles` searches several places side by side, through Argus, under a deadline.** One place stays a
   direct call. Several places: every mount whose store prepares its search as one HTTP request (new optional tagged
