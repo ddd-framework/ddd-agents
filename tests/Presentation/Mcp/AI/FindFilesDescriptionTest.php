@@ -25,6 +25,9 @@ class FindFilesDescriptionTest extends TestCase
         self::assertStringContainsString('place unknown → OMIT `sources`. Never list the places one by one', $description);
         self::assertStringContainsString('A space of ours goes into `spaces`, never into `sources`', $description);
         self::assertStringContainsString('a question about our', $description);
+        self::assertStringContainsString('Google Drive only (a Google Doc, Sheet or Slides, "in Google") → `["google"]`', $description);
+        self::assertStringContainsString('"in unserem Laufwerk"', $description);
+        self::assertStringContainsString('To SHOW hits (the `FileSearchResults` block): ONE call, then the block; it pages itself.', $description);
         foreach (['"unsere Unterlagen"', 'a file you saved or made', 'a recent upload', 'a space or a folder of one', 'Google Doc', '`spaces`', '`inContent: false`', '`uploadedBy`', '`origins`', '`createdSince`'] as $expectedText) {
             self::assertStringContainsString($expectedText, $description);
         }

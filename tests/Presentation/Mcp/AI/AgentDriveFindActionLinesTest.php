@@ -101,6 +101,11 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         self::assertSame("(nothing found)\ncontinuation: next-page", $agentDriveFindMcpResponseDto->toLlmMarkdown());
         self::assertSame("Nothing found: try another term once.\nMore hits: call findFiles again with the continuation of the result.", $agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
         self::assertNull((new AgentDriveFindMcpResponseDto())->buildPlatformNoteForModel());
+
+        // with the block, the block pages itself: one call, the continuation only for an answer in words
+        $agentDriveFindMcpResponseDto->fileSearchResultsWidget = '{"type":"FileSearchResults"}';
+        self::assertStringContainsString(AgentDriveFindMcpResponseDto::MORE_HITS_WITH_BLOCK_GUIDANCE_LINE, (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+        self::assertStringNotContainsString(AgentDriveFindMcpResponseDto::MORE_HITS_GUIDANCE_LINE, (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
     }
 
     public function testAWordNamingOneMountBecomesWhereToSearch(): void

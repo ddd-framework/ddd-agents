@@ -27,6 +27,15 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
     /** @var string The platform note that names the ready block: what to copy and when */
     public const string FILE_SEARCH_WIDGET_GUIDANCE_LINE = 'To SHOW these hits to the owner (they should see them or choose files): one short line in the owner\'s language, then a `widget` block with exactly this JSON (you may add a short `title`; never list the hits again): %s For exactly one clear hit use showFiles instead. To answer a question from the files: read them and answer with the source, without the block.';
 
+    /** @var string The platform note of a cut answer without a block: the continuation pages on */
+    public const string MORE_HITS_GUIDANCE_LINE = 'More hits: call findFiles again with the continuation of the result.';
+
+    /**
+     * @var string The platform note of a cut answer with a block: the block pages itself, the continuation is for an
+     *     answer in words only
+     */
+    public const string MORE_HITS_WITH_BLOCK_GUIDANCE_LINE = 'More hits exist. To SHOW the hits, ONE findFiles call is enough: the block pages itself ("All in the view"), never call findFiles again for it. Use the continuation only when you answer in words and this page does not suffice.';
+
     /** @var string The platform note where no block renders (the phone line, a chat app's thread): the hits in words */
     public const string FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE = 'The owner reads this where no block renders (a phone call or a chat app\'s thread): name the three best hits in one or two short sentences, never a list of all of them.';
 
@@ -110,7 +119,7 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
     {
         $noteLines = $this->guidanceLines;
         if ($this->continuation !== null) {
-            $noteLines[] = 'More hits: call findFiles again with the continuation of the result.';
+            $noteLines[] = $this->fileSearchResultsWidget !== null ? static::MORE_HITS_WITH_BLOCK_GUIDANCE_LINE : static::MORE_HITS_GUIDANCE_LINE;
         }
         if ($this->fileSearchResultsWidget !== null) {
             $noteLines[] = sprintf(static::FILE_SEARCH_WIDGET_GUIDANCE_LINE, $this->fileSearchResultsWidget);

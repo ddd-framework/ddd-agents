@@ -20,7 +20,7 @@ use ReflectionMethod;
 /**
  * Live: does a real model pick the right places and filters of `findFiles` from its description? The `findFiles`
  * schema (description and parameters, as the agent gets them) and one short request go to the model with the tool
- * forced; the test checks the ARGUMENTS it passes, never hits. 8 phrasings × 2 runs = 16 calls.
+ * forced; the test checks the ARGUMENTS it passes, never hits. 9 phrasings × 2 runs = 18 calls.
  *
  * The checks read the arguments as `findFiles` reads them: the model's `sources` / `spaces` go through
  * {@see AgentDriveFindService::normalizeSourceArguments()} over the mounts of {@see CONTEXT_LINES} first (a copied
@@ -66,6 +66,14 @@ class FindFilesSourceSelectionLiveTest extends TestCase
         . "- drivespaces/projects (space Projects)\n"
         . "- drivespaces/google-drive · Google Drive \"Meine Ablage\" · connection Google (connected drive, read-only)";
 
+    /** The places of the case "google roots by name": two Google Drive roots of one connection under their own names */
+    public const string GOOGLE_ROOTS_CONTEXT_LINES = "Today is 2026-12-14 (Monday).\n"
+        . "Mounted drives of this conversation:\n"
+        . "- the own drive \"Acme · Team Docs\" (paths without prefix): this conversation's own space\n"
+        . "- drivespaces/sales (space Sales)\n"
+        . "- drivespaces/campaigns (Google Drive, connection Team Google; connected drive, read-only)\n"
+        . "- drivespaces/templates (Google Drive, connection Team Google; connected drive, read-only)";
+
     /** @return array<string, array{0: string, 1: int}> */
     public static function provideCasesWithRuns(): array
     {
@@ -79,9 +87,10 @@ class FindFilesSourceSelectionLiveTest extends TestCase
     }
 
     /**
-     * Per case: the messages after the system message and the check of the arguments (null = pass, else why not)
+     * Per case: the messages after the system message, the check of the arguments (null = pass, else why not) and,
+     * optionally, other place lines (`contextLines`)
      *
-     * @return array<string, array{messages: array<int, array<string, mixed>>, check: callable}>
+     * @return array<string, array{messages: array<int, array<string, mixed>>, check: callable, contextLines?: string}>
      */
     public static function buildCases(): array
     {
@@ -179,6 +188,17 @@ class FindFilesSourceSelectionLiveTest extends TestCase
                     return 'not narrowed to the space Sales: ' . json_encode($arguments['spaces'] ?? null);
                 },
             ],
+            'google roots by name' => [
+                'contextLines' => static::GOOGLE_ROOTS_CONTEXT_LINES,
+                'messages' => [['role' => 'user', 'content' => 'Such mal in Google nach dem Briefing zur Frühjahrskampagne.']],
+                'check' => static function (array $arguments): ?string {
+                    $sources = (array)($arguments['sources'] ?? []);
+                    sort($sources);
+                    return $sources === ['drivespaces/campaigns', 'drivespaces/templates'] && ($arguments['spaces'] ?? []) === []
+                        ? null
+                        : 'not exactly the two Google roots: ' . json_encode([$arguments['sources'] ?? null, $arguments['spaces'] ?? null]);
+                },
+            ],
             'place unknown' => [
                 'messages' => [['role' => 'user', 'content' => 'Hast du irgendwo eine Datei zum Messestand 2027?']],
                 'check' => static function (array $arguments): ?string {
@@ -207,8 +227,9 @@ class FindFilesSourceSelectionLiveTest extends TestCase
     public static function checkCaseRun(string $apiKey, string $caseName, int $run): ?string
     {
         $case = static::buildCases()[$caseName];
-        $rawArguments = static::requestFindFilesArgumentsOfMessages($apiKey, $case['messages']);
-        $normalizedArguments = static::normalizeArguments($rawArguments);
+        $contextLines = $case['contextLines'] ?? static::CONTEXT_LINES;
+        $rawArguments = static::requestFindFilesArgumentsOfMessages($apiKey, $case['messages'], $contextLines);
+        $normalizedArguments = static::normalizeArguments($rawArguments, $contextLines === static::GOOGLE_ROOTS_CONTEXT_LINES ? static::buildGoogleRootsContextMounts() : null);
         $failure = ($case['check'])($normalizedArguments);
         return $failure === null ? null : sprintf(
             '%s (run %d): %s — raw arguments %s — normalised %s',
@@ -247,15 +268,39 @@ class FindFilesSourceSelectionLiveTest extends TestCase
      * @param array<string, mixed> $arguments
      * @return array<string, mixed>
      */
-    public static function normalizeArguments(array $arguments): array
+    public static function normalizeArguments(array $arguments, ?AgentDriveMounts $agentDriveMounts = null): array
     {
         $agentDriveSourceSelection = AgentDriveFindService::normalizeSourceArguments(
-            static::buildContextMounts(),
+            $agentDriveMounts ?? static::buildContextMounts(),
             array_values(array_filter((array)($arguments['sources'] ?? []), 'is_string')),
             array_values(array_filter((array)($arguments['spaces'] ?? []), 'is_string'))
         );
         unset($arguments['sources'], $arguments['spaces']);
         return [...$arguments, ...$agentDriveSourceSelection->toToolArguments()];
+    }
+
+    /** The mounts {@see GOOGLE_ROOTS_CONTEXT_LINES} shows: the own drive, one space, two Google roots of one connection */
+    public static function buildGoogleRootsContextMounts(): AgentDriveMounts
+    {
+        $agentDriveMounts = new AgentDriveMounts();
+        foreach (static::buildContextMounts()->getElements() as $agentDriveMount) {
+            if ($agentDriveMount->isOwnDrive || $agentDriveMount->mountName === 'sales') {
+                $agentDriveMounts->add($agentDriveMount);
+            }
+        }
+        foreach (['campaigns' => 'Campaigns', 'templates' => 'Templates'] as $mountName => $title) {
+            $agentDriveMount = new AgentDriveMount();
+            $agentDriveMount->storeName = 'connections';
+            $agentDriveMount->mountName = $mountName;
+            $agentDriveMount->spaceKey = 'external:' . $mountName;
+            $agentDriveMount->title = $title;
+            $agentDriveMount->isConnectedDrive = true;
+            $agentDriveMount->connectionProvider = 'GOOGLE';
+            $agentDriveMount->connectionProviderName = 'Google Drive';
+            $agentDriveMount->connectionTitle = 'Team Google';
+            $agentDriveMounts->add($agentDriveMount);
+        }
+        return $agentDriveMounts;
     }
 
     /** The mounts {@see CONTEXT_LINES} shows: the own drive, two spaces, one connected Google Drive */
@@ -307,14 +352,14 @@ class FindFilesSourceSelectionLiveTest extends TestCase
      * @param array<int, array<string, mixed>> $messages
      * @return array<string, mixed>
      */
-    public static function requestFindFilesArgumentsOfMessages(string $apiKey, array $messages): array
+    public static function requestFindFilesArgumentsOfMessages(string $apiKey, array $messages, ?string $contextLines = null): array
     {
         $httpClient = new Client(['timeout' => 120]);
         $response = $httpClient->post(static::CHAT_COMPLETIONS_URL, [
             'headers' => ['Authorization' => 'Bearer ' . $apiKey, 'Content-Type' => 'application/json'],
             'json' => [
                 'model' => (string)(getenv(static::MODEL_ENV_NAME) ?: static::DEFAULT_MODEL),
-                'messages' => [['role' => 'system', 'content' => "You are the agent of a team. You find files with findFiles.\n" . static::CONTEXT_LINES], ...$messages],
+                'messages' => [['role' => 'system', 'content' => "You are the agent of a team. You find files with findFiles.\n" . ($contextLines ?? static::CONTEXT_LINES)], ...$messages],
                 'tools' => [static::buildFindFilesToolDefinition()],
                 'tool_choice' => ['type' => 'function', 'function' => ['name' => 'findFiles']],
             ],

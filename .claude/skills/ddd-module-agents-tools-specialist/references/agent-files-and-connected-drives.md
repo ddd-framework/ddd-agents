@@ -264,7 +264,11 @@ decides (`all` default, `own`; `AgentDriveFindService::findMountsOfSources()`, `
 answers an `AgentDriveSourceSelection`, nothing logged): quotes and a context suffix a model copied from the place lines
 (from ` · ` on, a trailing ` (…)`, a leading `mount ` / `drive `; `cleanPlaceArgument()`, `stripPlaceContextSuffix()`,
 `findPlaceNamedByArgument()`) are dropped; a space of ours in `sources` becomes `own` plus that space in `spaces`
-(nothing beside `own` or `all`); a list that covers every mounted place is `all`; an entry that names nothing mounted
+(nothing beside `own` or `all`); a provider or connection alias (`google`, `gdrive`, `google drive`,
+`drivespaces/google-drive`, the provider key or name, a connection's title; `findConnectedMountsOfAlias()`,
+`PROVIDER_SOURCE_ALIASES`, `normalizeAliasText()`) becomes every mounted root of it — a store tells provider and
+connection with `AgentDriveMount::$connectionProvider`, `$connectionProviderName`, `$connectionTitle` (shown in the
+state line and mount list by `buildConnectionLabel()`; none set = Google Drive); a list that covers every mounted place is `all`; an entry that names nothing mounted
 stays and is refused with the valid names as before; while no connected drive is mounted the refusal of a source says
 that (`AgentDriveFindService::NO_CONNECTED_DRIVE_MOUNTED_MESSAGE`, `buildValidSourceNames()`, `AgentDriveMounts::hasConnectedDrive()`). The request DTO and the widget's "Search again" carry the
 normalised form. A store that

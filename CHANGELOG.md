@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **fix: `sources: ["google"]` searches every mounted Google Drive root.** A connection's roots are mounted under
+  their own names (`drivespaces/<root>`), so `drivespaces/google-drive` named nothing and the model fell back to `all`.
+  `normalizeSourceArguments()` now expands a provider or connection alias — `google`, `gdrive`, `google drive`,
+  `google-drive`, `drivespaces/google-drive`, the provider key or name, a connection's title; case and separators do
+  not matter — to every mounted root of it (`AgentDriveFindService::findConnectedMountsOfAlias()`,
+  `PROVIDER_SOURCE_ALIASES`, `normalizeAliasText()`). New `AgentDriveMount::$connectionProvider`,
+  `$connectionProviderName`, `$connectionTitle` and `buildConnectionLabel()`: the state line and the mount list name
+  each connected mount's provider and connection (`drivespaces/<root> (Google Drive, connection <title>)`); a store
+  that sets none counts as Google Drive. The refusal of a missing connected drive lists the aliases. The description,
+  the parameter text and the skill `Agent.Files` say `sources: ["google"]` for Google Drive only, "our files / our
+  drive" = `own`, and: to SHOW hits make ONE call and emit the block (it pages itself; the continuation only for an
+  answer in words; new platform note `AgentDriveFindMcpResponseDto::MORE_HITS_WITH_BLOCK_GUIDANCE_LINE`). The live test
+  has a 9th case (two Google roots of one connection, "in Google"). Host notes: ddd-clouddrive 2.20.1 sets the
+  provider and connection on its mounts; a host override of the skill `Agent.Files` copies the new wording.
 - **fix(web): the file search widget shows the right time and an icon for every hit.** "As of" read the offsetless UTC
   `searchedAt` as local time (one hour early in Berlin); `parseSearchedAt()` now uses `parseDddDateTime()` of
   `@mgamadeus/ddd-web/contract`. A folder hit and a file without a picture got an empty tile; rows and tiles now draw
