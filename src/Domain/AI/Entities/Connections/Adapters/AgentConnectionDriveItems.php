@@ -23,4 +23,11 @@ class AgentConnectionDriveItems extends ObjectSet
      *     `nextPageToken` goes on behind the last item checked
      */
     public bool $isCutByDeadline = false;
+
+    /**
+     * @var string[] Per item of a search inside the roots, in order: the continuation that starts the search AT that
+     *     item ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionDriveScopeService::searchInsideRoots()}).
+     *     A caller that stops working through the items (its own deadline) continues there instead of behind the last.
+     */
+    public array $continuationTokensBeforeItems = [];
 }

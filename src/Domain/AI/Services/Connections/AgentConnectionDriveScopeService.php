@@ -60,6 +60,9 @@ class AgentConnectionDriveScopeService
      */
     protected ?int $searchDeadlineHr = null;
 
+    /** @var bool The last walk up the parents stopped at the deadline (read and cleared by {@see searchInsideRoots()}) */
+    protected bool $isWalkCutByDeadline = false;
+
     /**
      * Sets when the searches of {@see searchInsideRoots()} end (an `hrtime(true)` value; null: no deadline) and returns
      * the value before, which the caller puts back in `finally`. A search that reaches it stops between two provider
@@ -138,6 +141,11 @@ class AgentConnectionDriveScopeService
             }
             if (in_array($parentId, $knownInsideItemIds, true)) {
                 return true;
+            }
+            if ($this->isSearchDeadlinePassed()) {
+                // no provider read past the deadline: the item counts as outside, nothing is remembered
+                $this->isWalkCutByDeadline = true;
+                return false;
             }
             try {
                 $currentItem = $driveAdapter->getDriveItem($parentId);
@@ -250,7 +258,8 @@ class AgentConnectionDriveScopeService
         // when it is a root or its parent is a folder of that tree, without one more provider read.
         $folderTree = $sharedDriveId === null ? $this->findFolderTreeOfRoots($driveAdapter, $rootIds, $walkScope) : null;
         for ($pageNumber = 0; $pageNumber < static::MAXIMUM_SEARCH_PAGES; $pageNumber++) {
-            if ($pageNumber > 0 && $this->isSearchDeadlinePassed()) {
+            if ($this->isSearchDeadlinePassed()) {
+                // no provider round trip past the deadline, the first page included
                 $insideItems->nextPageToken = (new AgentConnectionDriveSearchContinuation($pageToken, $positionInPage, $searchKey))->toToken();
                 $insideItems->isCutByDeadline = true;
                 return $insideItems;
@@ -272,13 +281,22 @@ class AgentConnectionDriveScopeService
                     return $insideItems;
                 }
                 // every item of a shared drive lies below that drive's root
+                $this->isWalkCutByDeadline = false;
                 $isInside = $folderTree !== null
                     ? $this->isInsideFolderTree($folderTree, $rootIds, $driveItem)
                     : (($sharedDriveId !== null && $driveItem->driveId === $sharedDriveId)
                         || $this->walkReachesRoot($driveAdapter, $rootIds, $walkScope, $driveItem, $knownInsideItemIds));
+                if ($this->isWalkCutByDeadline) {
+                    // the walk of this item stopped at the deadline: the next page starts at this item
+                    $this->isWalkCutByDeadline = false;
+                    $insideItems->nextPageToken = (new AgentConnectionDriveSearchContinuation($pageToken, $elementIndex, $searchKey))->toToken();
+                    $insideItems->isCutByDeadline = true;
+                    return $insideItems;
+                }
                 if (!$isInside) {
                     continue;
                 }
+                $insideItems->continuationTokensBeforeItems[] = (new AgentConnectionDriveSearchContinuation($pageToken, $elementIndex, $searchKey))->toToken();
                 $insideItems->add($driveItem);
                 if ($insideItems->count() >= $maximumResults) {
                     if ($elementIndex + 1 < $pageElementCount) {
