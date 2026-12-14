@@ -1,3 +1,4 @@
+import { extensionOf, FileFamilyIcon } from "@mgamadeus/ddd-admin-ui/files";
 import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { Button } from "@mgamadeus/ddd-admin-ui/primitives";
 import {
@@ -27,6 +28,7 @@ import {
   FILE_SEARCH_RESULTS_WIDGET_TYPE,
   FILE_SEARCH_TOP_ROWS,
   type FileSearchResultsPayload,
+  fileFamilyOfHit,
   fileSearchResultsFormOf,
   formatSnapshotTime,
   isPictureHit,
@@ -176,7 +178,13 @@ const HitListbox = ({ hits, label, layout, withPassage, labels, onOpen, selected
             {layout === "grid" ? (
               <HitTile hit={hit} labels={labels} selected={isSelected} />
             ) : (
-              <FileSearchHitRow hit={toFileSearchHitData(hit, { withPassage })} labels={labels} selected={isSelected} />
+              <FileSearchHitRow
+                hit={toFileSearchHitData(hit, { withPassage })}
+                icon={<HitKindIcon hit={hit} size="md" />}
+                badge={<HitKindIcon hit={hit} size="xs" />}
+                labels={labels}
+                selected={isSelected}
+              />
             )}
             {isSelectable && (
               <span
@@ -192,10 +200,22 @@ const HitListbox = ({ hits, label, layout, withPassage, labels, onOpen, selected
   );
 };
 
-/** A picture hit as a tile: its picture read through the host's `FilePreviewSource`. */
+/** The icon of a hit without a picture, as the drive's search rows draw it: the folder, or the file's type. */
+const HitKindIcon = ({ hit, size }: { hit: ConversationFileSearchHit; size: "xs" | "md" | "preview" }) => (
+  <FileFamilyIcon family={fileFamilyOfHit(hit)} extension={hit.isFolder ? null : extensionOf(hit.name)} size={size} />
+);
+
+/** A hit as a tile: a picture read through the host's `FilePreviewSource`, else the icon of its type. */
 const HitTile = ({ hit, labels, selected }: { hit: ConversationFileSearchHit; labels: FileSearchHitLabels; selected: boolean }) => {
   const picture = useFilePictureUrl(isPictureHit(hit) ? hit.reference : null, "TILE");
-  return <FileSearchHitTile hit={toFileSearchHitData(hit, { withPassage: false, thumbnailUrl: picture.url })} labels={labels} selected={selected} />;
+  return (
+    <FileSearchHitTile
+      hit={toFileSearchHitData(hit, { withPassage: false, thumbnailUrl: picture.url })}
+      icon={<HitKindIcon hit={hit} size="preview" />}
+      labels={labels}
+      selected={selected}
+    />
+  );
 };
 
 interface FileSearchResultsViewProps {

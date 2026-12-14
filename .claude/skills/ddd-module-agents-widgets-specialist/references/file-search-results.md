@@ -105,6 +105,9 @@ and tiles of `@mgamadeus/ddd-admin-ui/search-hit`, admin-ui 0.21.0 or later); th
 A host with the drive canvases of ddd-clouddrive gets it registered by `registerCloudDriveCanvases`; another host
 registers it once itself. A hit opens in its store's canvas at its page, slide or line (`DriveFileCard.openAtLocation`;
 the drive's file viewer reads it).
+A hit without a picture (a folder, a file without a thumbnail) shows the icon of its kind, as the drive's search rows
+do (`FileFamilyIcon` of `@mgamadeus/ddd-admin-ui/files`, family by `fileFamilyOfHit()`). "As of" reads `searchedAt`
+with `parseDddDateTime()` (offsetless UTC) and shows it in the viewer's zone.
 They read through the conversation client's optional `getConversationFileSearch` and `searchConversationFilesAgain`.
 A host with its own conversation client binding maps the answer of `GET …/fileSearches/{toolCallId}` (and of
 `searchAgain`) with `mapWireConversationFileSearch` and the wire shape `WireConversationFileSearchResponse` of `./client`.

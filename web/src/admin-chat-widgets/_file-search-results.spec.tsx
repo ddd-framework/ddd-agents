@@ -15,6 +15,7 @@ import {
   formatSnapshotTime,
   mergeHitsIntoAttachedFiles,
   parseFileSearchResultsPayload,
+  parseSearchedAt,
   placePathOfHit,
 } from "./file-search-results";
 import { createFileSearchResultsCanvasBody, createFileSearchResultsConversationWidget } from "./FileSearchResultsConversationWidget";
@@ -112,6 +113,14 @@ describe("the model of the file search widget", () => {
     expect(formatSnapshotTime(null)).toBeNull();
   });
 
+  it("reads the offsetless search time as UTC, a time with an offset or Z as given", () => {
+    expect(parseSearchedAt("2026-12-14 09:04:53")?.toISOString()).toBe("2026-12-14T09:04:53.000Z");
+    expect(parseSearchedAt("2026-12-14 10:04:53+01:00")?.toISOString()).toBe("2026-12-14T09:04:53.000Z");
+    expect(parseSearchedAt("2026-12-14T09:04:53Z")?.toISOString()).toBe("2026-12-14T09:04:53.000Z");
+    expect(parseSearchedAt("not a time")).toBeNull();
+    expect(parseSearchedAt(null)).toBeNull();
+  });
+
   it("adds chosen hits to the composer's files once each, the files already there first", () => {
     const merged = mergeHitsIntoAttachedFiles([{ reference: "drive/1", name: "Report 1.pdf", isImage: false }], [hit(1), picture(2)], 12);
     expect(merged.map((file) => file.reference)).toEqual(["drive/1", "drive/2"]);
@@ -142,6 +151,17 @@ describe("the model of the file search widget", () => {
 });
 
 describe("the file search widget in the chat", () => {
+  it("draws the folder icon for a folder hit and the type icon for a file without a picture", async () => {
+    const folder = hit(1, { name: "Contracts", path: "drivespaces/Team/Contracts", isFolder: true, contentType: null, passage: null, page: null, pageKind: null });
+    const document = hit(2);
+    renderInChat(<Widget payload={payload} messageId={10} />, clientWith({ call_1: searchOf([folder, document]) }));
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+    const [folderOption, documentOption] = screen.getAllByRole("option");
+    expect(folderOption?.querySelector('[data-file-kind="folder"]')).not.toBeNull();
+    expect(documentOption?.querySelector('[data-file-kind="pdf"]')).not.toBeNull();
+    expect(documentOption?.querySelector('[data-file-kind="folder"]')).toBeNull();
+  });
+
   it("shows 2–5 hits as rows with their passage, one tab stop and the snapshot", async () => {
     const hits = [1, 2, 3, 4, 5].map((index) => hit(index));
     renderInChat(<Widget payload={payload} messageId={10} />, clientWith({ call_1: searchOf(hits) }));
