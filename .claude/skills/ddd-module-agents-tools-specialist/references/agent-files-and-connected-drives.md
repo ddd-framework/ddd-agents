@@ -247,7 +247,14 @@ tells them apart), `spaces` (narrows our drive to spaces, `own` = the own drive;
 `inContent` (false = names only), `kinds`, `changedSince`, `changedUntil`, `createdSince`, `createdUntil`,
 `uploadedBy` (`me` or a principal key), `origins` (`AgentDriveFindRequest::ORIGINS`), `minSizeBytes`, `maxSizeBytes`,
 `tags`, `limit`, `continuation`, `readTop`. Without `sources` and `spaces` the setting `AI.drives.findFiles.defaultSources`
-decides (`all` default, `own`; `AgentDriveFindService::findMountsOfSources()`, `resolvePlaceArgument()`). A store that
+decides (`all` default, `own`; `AgentDriveFindService::findMountsOfSources()`, `resolvePlaceArgument()`). Before that
+`findFiles` reads the places tolerantly (`AgentDriveFindService::normalizeSourceArguments()`, a pure static method that
+answers an `AgentDriveSourceSelection`, nothing logged): quotes and a context suffix a model copied from the place lines
+(from ` · ` on, a trailing ` (…)`, a leading `mount ` / `drive `; `cleanPlaceArgument()`, `stripPlaceContextSuffix()`,
+`findPlaceNamedByArgument()`) are dropped; a space of ours in `sources` becomes `own` plus that space in `spaces`
+(nothing beside `own` or `all`); a list that covers every mounted place is `all`; an entry that names nothing mounted
+stays and is refused with the valid names as before. The request DTO and the widget's "Search again" carry the
+normalised form. A store that
 cannot apply a filter names it (`AgentDriveFindResult::$unappliedFilters`): a connected drive names `uploadedBy` and
 `origins`. The search filters of a connected Google Drive are `AgentConnectionDriveSearchFilters` (dates and types as `q`
 operators, size applied to the answer, never `orderBy` with a fullText term).
@@ -261,6 +268,9 @@ Symbols of the side-by-side search and its filters: `AgentConnectionDriveScopeSe
 The steering of the model (description, `@example`s, skill Agent.Files) is checked by `FindFilesDescriptionTest` and,
 against a real model, by the live test `tests/Live/FindFilesSourceSelectionLiveTest.php` (group `live`, needs
 `AI_MODEL_CALLS_OPENROUTER_API_KEY`, the model from the variable `FindFilesSourceSelectionLiveTest::MODEL_ENV_NAME` names, default `openai/gpt-6-luna`).
+It checks the arguments after `normalizeSourceArguments()` (`FindFilesSourceSelectionLiveTest::normalizeArguments()`)
+and reports the raw ones beside them; its calls go to the provider directly, not through the AI usage ledger. On
+PHPUnit 9 (no attributes) `FindFilesSourceSelectionLiveTest::runAllCases()` runs it without PHPUnit (docblock of the test).
 
 Places of `in` (`AgentDriveStoresService::resolveDrivePath()`): `drivespaces/<mount name>/…` (case-insensitive when
 one mount matches); the own drive also as `drivespaces/<its title>` (the whole title or its last part after ` · `,

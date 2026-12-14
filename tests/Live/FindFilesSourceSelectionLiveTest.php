@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Live;
 
+use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackageDocumentation;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use DDD\Domain\AI\Services\Drives\AgentDriveFindService;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use GuzzleHttp\Client;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,9 +22,24 @@ use ReflectionMethod;
  * schema (description and parameters, as the agent gets them) and one short request go to the model with the tool
  * forced; the test checks the ARGUMENTS it passes, never hits. 8 phrasings × 2 runs = 16 calls.
  *
+ * The checks read the arguments as `findFiles` reads them: the model's `sources` / `spaces` go through
+ * {@see AgentDriveFindService::normalizeSourceArguments()} over the mounts of {@see CONTEXT_LINES} first (a copied
+ * context line, a space named as a source, a list of every place = `all`). A failure reports the raw and the
+ * normalised arguments.
+ *
+ * The calls go to the provider (OpenRouter) directly, not through the application's AI usage ledger: they are not
+ * booked as AI usage anywhere.
+ *
  * Runs only with `AI_MODEL_CALLS_OPENROUTER_API_KEY` in the environment (skipped otherwise); model
  * `FIND_FILES_LIVE_TEST_MODEL` (default `openai/gpt-6-luna`, the agent model of the hosts):
  * `AI_MODEL_CALLS_OPENROUTER_API_KEY=… vendor/bin/phpunit --group live tests/Live/FindFilesSourceSelectionLiveTest.php`
+ *
+ * PHPUnit 9 (some hosts) reads neither the attribute `#[Group]` nor `#[DataProvider]`, so `--group live` finds nothing
+ * there. Without PHPUnit {@see runAllCases()} (one line per run, exits with the number of failures; it needs a booted
+ * kernel, which the package's test bootstrap gives): in this repository
+ * `php -r 'require "tests/bootstrap.php"; exit(DDD\Tests\Agents\Live\FindFilesSourceSelectionLiveTest::runAllCases());'`;
+ * from a host root, with the host's test bootstrap booting its kernel,
+ * `DDD_AGENTS_APP_TEST_BOOTSTRAP=tests/bootstrap.php php -r 'require "vendor/mgamadeus/ddd-agents/tests/bootstrap.php"; exit(DDD\Tests\Agents\Live\FindFilesSourceSelectionLiveTest::runAllCases());'`
  */
 #[Group('live')]
 class FindFilesSourceSelectionLiveTest extends TestCase
@@ -36,7 +54,7 @@ class FindFilesSourceSelectionLiveTest extends TestCase
 
     public const string GOOGLE_DRIVE_PATH = 'drivespaces/google-drive';
 
-    public const string SALES_SPACE_PATH = 'drivespaces/vertrieb';
+    public const string SALES_SPACE_PATH = 'drivespaces/sales';
 
     public const int RUNS_PER_CASE = 2;
 
@@ -44,8 +62,8 @@ class FindFilesSourceSelectionLiveTest extends TestCase
     public const string CONTEXT_LINES = "Today is 2026-12-14 (Monday).\n"
         . "Mounted drives of this conversation:\n"
         . "- the own drive \"Acme · Team Docs\" (paths without prefix): this conversation's own space\n"
-        . "- drivespaces/vertrieb (space Vertrieb)\n"
-        . "- drivespaces/marketing (space Marketing)\n"
+        . "- drivespaces/sales (space Sales)\n"
+        . "- drivespaces/projects (space Projects)\n"
         . "- drivespaces/google-drive · Google Drive \"Meine Ablage\" · connection Google (connected drive, read-only)";
 
     /** @return array<string, array{0: string, 1: int}> */
@@ -145,7 +163,7 @@ class FindFilesSourceSelectionLiveTest extends TestCase
             ],
             'current space implied' => [
                 'messages' => [
-                    ['role' => 'system', 'content' => 'This conversation runs in the space Vertrieb (drivespaces/vertrieb).'],
+                    ['role' => 'system', 'content' => 'This conversation runs in the space Sales (drivespaces/sales).'],
                     ['role' => 'user', 'content' => 'Such hier bei uns im Bereich nach dem Kundenleitfaden.'],
                 ],
                 'check' => static function (array $arguments) use ($onlyOwn): ?string {
@@ -154,11 +172,11 @@ class FindFilesSourceSelectionLiveTest extends TestCase
                         return $notOwn;
                     }
                     foreach ((array)($arguments['spaces'] ?? []) as $space) {
-                        if (str_contains(strtolower((string)$space), 'vertrieb')) {
+                        if (str_contains(strtolower((string)$space), 'sales')) {
                             return null;
                         }
                     }
-                    return 'not narrowed to the space Vertrieb: ' . json_encode($arguments['spaces'] ?? null);
+                    return 'not narrowed to the space Sales: ' . json_encode($arguments['spaces'] ?? null);
                 },
             ],
             'place unknown' => [
@@ -181,10 +199,80 @@ class FindFilesSourceSelectionLiveTest extends TestCase
         if ($apiKey === '') {
             self::markTestSkipped(static::API_KEY_ENV_NAME . ' is not set: the live test of findFiles is not run.');
         }
+        $failure = static::checkCaseRun($apiKey, $caseName, $run);
+        self::assertNull($failure, (string)$failure);
+    }
+
+    /** One run of a case: null when it passes, else why not with the raw and the normalised arguments */
+    public static function checkCaseRun(string $apiKey, string $caseName, int $run): ?string
+    {
         $case = static::buildCases()[$caseName];
-        $arguments = $this->requestFindFilesArguments($apiKey, $case['messages']);
-        $failure = ($case['check'])($arguments);
-        self::assertNull($failure, sprintf('%s (run %d): %s — arguments %s', $caseName, $run, (string)$failure, json_encode($arguments, JSON_UNESCAPED_UNICODE)));
+        $rawArguments = static::requestFindFilesArgumentsOfMessages($apiKey, $case['messages']);
+        $normalizedArguments = static::normalizeArguments($rawArguments);
+        $failure = ($case['check'])($normalizedArguments);
+        return $failure === null ? null : sprintf(
+            '%s (run %d): %s — raw arguments %s — normalised %s',
+            $caseName,
+            $run,
+            $failure,
+            json_encode($rawArguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            json_encode($normalizedArguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        );
+    }
+
+    /**
+     * Every case and run without PHPUnit (hosts on PHPUnit 9): one line per run on stdout, the number of failures as
+     * the answer (0 = all passed; no key = nothing run, 0).
+     */
+    public static function runAllCases(): int
+    {
+        $apiKey = (string)getenv(static::API_KEY_ENV_NAME);
+        if ($apiKey === '') {
+            echo static::API_KEY_ENV_NAME . " is not set: the live test of findFiles is not run.\n";
+            return 0;
+        }
+        $failureCount = 0;
+        foreach (static::provideCasesWithRuns() as $caseRunName => [$caseName, $run]) {
+            $failure = static::checkCaseRun($apiKey, $caseName, $run);
+            echo ($failure === null ? 'pass  ' . $caseRunName : 'FAIL  ' . $failure) . "\n";
+            $failureCount += $failure === null ? 0 : 1;
+        }
+        echo sprintf("%d of %d passed\n", count(static::provideCasesWithRuns()) - $failureCount, count(static::provideCasesWithRuns()));
+        return $failureCount;
+    }
+
+    /**
+     * The arguments with `sources` / `spaces` as `findFiles` reads them (over {@see buildContextMounts()})
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    public static function normalizeArguments(array $arguments): array
+    {
+        $agentDriveSourceSelection = AgentDriveFindService::normalizeSourceArguments(
+            static::buildContextMounts(),
+            array_values(array_filter((array)($arguments['sources'] ?? []), 'is_string')),
+            array_values(array_filter((array)($arguments['spaces'] ?? []), 'is_string'))
+        );
+        unset($arguments['sources'], $arguments['spaces']);
+        return [...$arguments, ...$agentDriveSourceSelection->toToolArguments()];
+    }
+
+    /** The mounts {@see CONTEXT_LINES} shows: the own drive, two spaces, one connected Google Drive */
+    public static function buildContextMounts(): AgentDriveMounts
+    {
+        $agentDriveMounts = new AgentDriveMounts();
+        foreach (['' => 'Acme · Team Docs', 'sales' => 'Sales', 'projects' => 'Projects', 'google-drive' => 'Google Drive "Meine Ablage"'] as $mountName => $title) {
+            $agentDriveMount = new AgentDriveMount();
+            $agentDriveMount->storeName = $mountName === 'google-drive' ? 'connections' : 'drive';
+            $agentDriveMount->mountName = $mountName;
+            $agentDriveMount->spaceKey = $mountName === '' ? 'own' : $mountName;
+            $agentDriveMount->title = $title;
+            $agentDriveMount->isOwnDrive = $mountName === '';
+            $agentDriveMount->isConnectedDrive = $mountName === 'google-drive';
+            $agentDriveMounts->add($agentDriveMount);
+        }
+        return $agentDriveMounts;
     }
 
     /** The tool of `findFiles` as the agent's model gets it: name, description (the summary first) and parameters */
@@ -209,6 +297,17 @@ class FindFilesSourceSelectionLiveTest extends TestCase
      * @return array<string, mixed>
      */
     protected function requestFindFilesArguments(string $apiKey, array $messages): array
+    {
+        return static::requestFindFilesArgumentsOfMessages($apiKey, $messages);
+    }
+
+    /**
+     * The arguments the model passes to `findFiles` for these messages (a direct provider call, no usage ledger)
+     *
+     * @param array<int, array<string, mixed>> $messages
+     * @return array<string, mixed>
+     */
+    public static function requestFindFilesArgumentsOfMessages(string $apiKey, array $messages): array
     {
         $httpClient = new Client(['timeout' => 120]);
         $response = $httpClient->post(static::CHAT_COMPLETIONS_URL, [

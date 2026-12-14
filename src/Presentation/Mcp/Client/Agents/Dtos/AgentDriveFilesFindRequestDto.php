@@ -19,13 +19,11 @@ class AgentDriveFilesFindRequestDto extends RequestDto
     public ?string $in = null;
 
     /**
-     * @var string[]|null Where to search. `own` = our drive (the own drive and every mounted space: fast); a connected
-     *     drive by its path as the place lines and `drivespaces` name it (e.g. a Google Drive: `drivespaces/<name>`;
-     *     slow, seconds); `all` = every place, connected drives included (slowest). Several allowed. Not given: every
-     *     place (`all`, unless this application set `own` as the default). Pass it whenever the request points to one
-     *     place: the own drive, our documents, a file you saved earlier in this conversation, a recent upload, a space
-     *     or a folder of one → `["own"]`; a Google Doc, Sheet or Slides or the person naming Google Drive → that drive
-     *     only; `all` only when the place is unknown
+     * @var string[]|null Where to search: `own` = our drive (the own drive and every space of ours: fast); a connected
+     *     drive by its path alone (e.g. `drivespaces/<name>`; slow, seconds); `all` = every place (slowest). Not given:
+     *     every place (`all`, unless this application set `own` as the default). Place unknown: omit it, never list the
+     *     places. Our documents or our content: `["own"]`; a Google Doc, Sheet or Slides: that drive only. A space of
+     *     ours goes into `spaces`, never here
      */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?array $sources = null;
@@ -34,7 +32,7 @@ class AgentDriveFilesFindRequestDto extends RequestDto
      * @var string[]|null Narrow our drive to these spaces: `own` (this conversation's own space, the own drive),
      *     `drivespaces/<name>` or the space's name. Not given: every space you may read. Narrow it when the context
      *     names or implies a space (this conversation's space, a folder of a space); with `spaces` and no `sources` only
-     *     these spaces are searched
+     *     these spaces are searched. A space of ours belongs here, not in `sources`
      */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?array $spaces = null;

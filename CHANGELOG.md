@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **fix: `findFiles` reads `sources` as the model meant them.** A live test (13 of 16 passed) showed a model listing
+  every place instead of leaving `sources` out, copying a whole place line (`drivespaces/<name> · Google Drive "…" ·
+  connection …`) as a source, and naming spaces of ours as sources. New pure `AgentDriveFindService::normalizeSourceArguments()`
+  (answers `AgentDriveSourceSelection`; helpers `cleanPlaceArgument()`, `stripPlaceContextSuffix()`,
+  `findPlaceNamedByArgument()`) runs before the planning: quotes and context suffixes are dropped, a space of ours in
+  `sources` becomes `own` plus that space in `spaces`, a list that covers every mounted place is `all`; an entry that
+  still names nothing is refused with the valid names as before. The description, the summary, the parameter texts
+  and the skill `Agent.Files` now say: place unknown → omit `sources`, never list places; a space of ours goes into
+  `spaces`; our documents or our content → `own`. Host notes: nothing to do; a host override of the skill
+  `Agent.Files` copies the new wording.
+- **test: the live test of `findFiles` checks the normalised arguments** (and reports the raw ones), uses neutral
+  place names, says that its calls bypass the AI usage ledger, and runs without PHPUnit on hosts with PHPUnit 9
+  (`FindFilesSourceSelectionLiveTest::runAllCases()`, see its docblock).
+
 ## 2.25.1 (2026-12-14)
 
 - **fix(web): `./client` exports the file-search wire shape and mapper.** `WireConversationFileSearchResponse` and
