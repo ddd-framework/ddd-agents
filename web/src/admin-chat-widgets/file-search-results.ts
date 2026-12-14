@@ -1,7 +1,12 @@
 import { extensionOf, type FileFamily, fileFamilyOfContentType, fileFamilyOfExtension } from "@mgamadeus/ddd-admin-ui/files";
 import type { FileSearchHitData } from "@mgamadeus/ddd-admin-ui/search-hit";
 import { parseDddDateTime } from "@mgamadeus/ddd-web/contract";
-import type { ConversationFileSearch, ConversationFileSearchHit } from "../contract/conversation-file-search";
+import {
+  type ConversationFileSearch,
+  type ConversationFileSearchHit,
+  type ConversationFileSearchResultSet,
+  fileSearchResultSetsOf,
+} from "../contract/conversation-file-search";
 import type { AttachedFile } from "../widgets/AttachedFilesConversationWidget/attached-files";
 
 /** The wire name the backend writes (`FileSearchResultsConversationWidget::WIDGET_TYPE`). */
@@ -139,4 +144,29 @@ export const mergeHitsIntoAttachedFiles = (
     merged.push(attachedFile);
   }
   return merged.slice(0, maxFiles);
+};
+
+/**
+ * The search with the next page of ONE place added to that place's set (hits once each, its count, "more" and
+ * continuation of the page); every other set stays as it was. The flat `hits` follow the sets.
+ */
+export const withNextPageOfPlace = (search: ConversationFileSearch, placeKey: string, nextPage: ConversationFileSearch): ConversationFileSearch => {
+  const pageSet = fileSearchResultSetsOf(nextPage).find((resultSet) => resultSet.placeKey === placeKey);
+  const resultSets: ConversationFileSearchResultSet[] = fileSearchResultSetsOf(search).map((resultSet) => {
+    if (resultSet.placeKey !== placeKey) return resultSet;
+    if (!pageSet) return { ...resultSet, hasMore: false, continuation: null };
+    const knownReferences = new Set(resultSet.hits.map((hit) => hit.reference));
+    const hits = [...resultSet.hits, ...pageSet.hits.filter((hit) => !knownReferences.has(hit.reference))];
+    return {
+      ...resultSet,
+      status: pageSet.status,
+      hits,
+      hitCount: hits.length,
+      hasMore: pageSet.hasMore,
+      continuation: pageSet.continuation,
+      isCutByDeadline: pageSet.isCutByDeadline,
+      hiddenHitCount: resultSet.hiddenHitCount + pageSet.hiddenHitCount,
+    };
+  });
+  return { ...search, resultSets, hits: resultSets.flatMap((resultSet) => resultSet.hits) };
 };

@@ -9,6 +9,8 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveFindAnswer;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindResult;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindResultSet;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindResultSets;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMountFindOutcome;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMountFindOutcomes;
@@ -27,19 +29,23 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Libs\Connections\ParallelSearches\AgentDriveInProcessGroupedMountSearch;
 use DDD\Domain\AI\Libs\Connections\ParallelSearches\AgentDriveInProcessMountSearch;
 use DDD\Infrastructure\Services\Service;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveScopeService;
 use Throwable;
 
 /**
- * `findFiles` over the drives of a call. One mount: its finder ({@see AgentDriveFileFinder}) is asked directly. Several
- * mounts: every mount is searched side by side ({@see findInMountsSideBySide()}: the mounts whose store prepares its
- * search as one request through Argus, the others in this process meanwhile) under one deadline
- * ({@see SETTING_MOUNT_DEADLINE_SECONDS}). The answers are merged in the order of the mounts (own drive first): the hits
- * under the identity line of their place, cut at the limit, one continuation for every place that has more (a place
- * cut inside its page goes on behind its last shown hit). A place whose store has no search, a filter a store could
- * not apply, a refused place and a place not (completely) searched in time are named, never dropped silently.
+ * `findFiles` over the drives of a call, place by place. A PLACE is our drive (the own drive and every space of ours,
+ * searched with one grouped request where the store offers it) or one connected root; places are independent of each
+ * other. One mount: its finder ({@see AgentDriveFileFinder}) is asked directly. Several mounts: the first pages of all
+ * places go out side by side ({@see findInMountsSideBySide()}: the mounts whose store prepares its search as one
+ * request through Argus, the others in this process meanwhile, the roots of one connection as one provider search
+ * through {@see AgentDriveGroupedFileFinder}), each under the deadline ({@see SETTING_MOUNT_DEADLINE_SECONDS}).
+ * Every place answers its own result set ({@see AgentDriveFindResultSet}): its heading, its hits cut at the limit (the
+ * limit applies per place), its count, "more" and its own continuation, which pages that place alone. There is no
+ * merged list and no combined continuation. A place whose store has no search, a filter a store could not apply, a
+ * refused place and a place not (completely) searched in time are named, never dropped silently; the others stand.
  */
 class AgentDriveFindService extends Service
 {
@@ -72,6 +78,14 @@ class AgentDriveFindService extends Service
 
     /** @var float The most seconds the Argus requests get to be written before a search in this process blocks the process */
     public const float ARGUS_REQUEST_WRITE_SECONDS = 1.0;
+
+    /**
+     * @var float The seconds requests WITHOUT a body (a GET search) get before the searches in this process start: the
+     *     transport counts such a request as written only when its answer starts, so waiting for "written" would hold
+     *     every other place back for a whole round trip; connect and the few request bytes fit into this budget, and
+     *     the parallel run moves the calls on after every round
+     */
+    public const float ARGUS_BODILESS_REQUEST_WRITE_SECONDS = 0.1;
 
     /** @var string Key prefix of the continuation: hits of a mount's page already shown (the mount key follows) */
     public const string CONTINUATION_SKIP_KEY_PREFIX = 'skip:';
@@ -116,18 +130,23 @@ class AgentDriveFindService extends Service
         if ($agentDriveMountFindOutcomes->countAsked() > 1) {
             $mountDeadlineSeconds = $this->getMountDeadlineSeconds();
             $this->findInMountsSideBySide($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcomes, $agentDriveFindRequest, $limit, $searchStartedAt + (int)round($mountDeadlineSeconds * 1e9));
-            $agentDriveFindAnswer = $this->mergeMountFindOutcomes($agentDriveMountFindOutcomes, $limit, $mountDeadlineSeconds);
+            $agentDriveFindAnswer = $this->mergeMountFindOutcomesPerPlace($agentDriveMountFindOutcomes, $limit, $mountDeadlineSeconds);
         } else {
             foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
                 if (!$agentDriveMountFindOutcome->isDone) {
                     $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit);
                 }
             }
-            $agentDriveFindAnswer = $this->mergeMountFindOutcomes($agentDriveMountFindOutcomes, $limit, 0.0);
+            $agentDriveFindAnswer = $this->mergeMountFindOutcomesPerPlace($agentDriveMountFindOutcomes, $limit, 0.0);
         }
-        if ($agentDriveFindAnswer->continuation !== null) {
-            $agentDriveFindAnswer->continuation = $this->issueShortContinuation($callProvenance, $agentDriveFindAnswer->continuation);
+        foreach ($agentDriveFindAnswer->resultSets->getElements() as $agentDriveFindResultSet) {
+            if ($agentDriveFindResultSet->continuation !== null) {
+                $agentDriveFindResultSet->continuation = $this->issueShortContinuation($callProvenance, $agentDriveFindResultSet->continuation);
+            }
         }
+        // the continuation of the answer is the one of its only place; several places: each set carries its own
+        $agentDriveFindAnswer->continuation = $agentDriveFindAnswer->resultSets->count() === 1 ? $agentDriveFindAnswer->resultSets->first()?->continuation : null;
+        $agentDriveFindAnswer->lines = $this->buildLinesOfResultSets($agentDriveFindAnswer->resultSets);
         $agentDriveFindAnswer->searchedAt = $searchedAt;
         $agentDriveFindAnswer->durationMilliseconds = (int)round((hrtime(true) - $searchStartedAt) / 1_000_000);
         return $agentDriveFindAnswer;
@@ -188,7 +207,7 @@ class AgentDriveFindService extends Service
             $isArgusLoadInFlight = $argusAgentDriveMountSearches->sendArgusLoadRequests(false, false, false);
             if ($isArgusLoadInFlight && $inProcessOutcomes !== []) {
                 // the remote side works on its own once the requests are written; the searches below block this process
-                $argusAgentDriveMountSearches->advanceArgusLoadRequestsUntilWritten(min(static::ARGUS_REQUEST_WRITE_SECONDS, max(0.0, ($deadlineHr - hrtime(true)) / 1e9)));
+                $argusAgentDriveMountSearches->advanceArgusLoadRequestsUntilWritten(min($this->findArgusRequestWriteSeconds($argusAgentDriveMountSearches), max(0.0, ($deadlineHr - hrtime(true)) / 1e9)));
             }
         }
         $this->findInProcessMountsSideBySide($agentDriveStoresService, $callProvenance, $inProcessOutcomes, $agentDriveFindRequest, $limit, $deadlineHr, $isArgusLoadInFlight ? $argusAgentDriveMountSearches : null);
@@ -253,7 +272,25 @@ class AgentDriveFindService extends Service
         }
         $searchRunnersByKey = [];
         $outcomesByKey = [];
-        foreach ($inProcessOutcomes as $agentDriveMountFindOutcome) {
+        // the first pages of mounts a store searches with ONE provider search (the roots of one connection): one fiber each group
+        $groupedOutcomesByKey = $this->groupInProcessOutcomes($agentDriveStoresService, $callProvenance, $inProcessOutcomes, $agentDriveFindRequest, $limit, $deadlineHr);
+        $groupedMountKeys = [];
+        foreach ($groupedOutcomesByKey as $groupOutcomes) {
+            foreach ($groupOutcomes->getElements() as $groupOutcome) {
+                $groupedMountKeys[$groupOutcome->agentDriveMount->uniqueKey()] = true;
+            }
+        }
+        $singleOutcomes = array_values(array_filter($inProcessOutcomes, static fn (AgentDriveMountFindOutcome $agentDriveMountFindOutcome): bool => $agentDriveMountFindOutcome->refusalMessage === null && !isset($groupedMountKeys[$agentDriveMountFindOutcome->agentDriveMount->uniqueKey()])));
+        foreach ($groupedOutcomesByKey as $groupKey => $groupOutcomes) {
+            $searchKey = static::GROUPED_SEARCH_KEY_PREFIX . $groupKey;
+            $groupedFileFinder = $agentDriveStoresService->findFileFinderOfMount($groupOutcomes->first()->agentDriveMount);
+            if (!$groupedFileFinder instanceof AgentDriveGroupedFileFinder) {
+                continue;
+            }
+            $outcomesByKey[$searchKey] = $groupOutcomes;
+            $searchRunnersByKey[$searchKey] = new AgentDriveInProcessGroupedMountSearch($this, $agentDriveStoresService, $callProvenance, $groupedFileFinder, $groupOutcomes, $agentDriveFindRequest, $limit, $deadlineHr);
+        }
+        foreach ($singleOutcomes as $agentDriveMountFindOutcome) {
             $searchKey = $agentDriveMountFindOutcome->agentDriveMount->uniqueKey();
             $outcomesByKey[$searchKey] = $agentDriveMountFindOutcome;
             $searchRunnersByKey[$searchKey] = new AgentDriveInProcessMountSearch($this, $agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, $deadlineHr);
@@ -271,10 +308,108 @@ class AgentDriveFindService extends Service
             $agentConnectionDriveScopeService?->setSearchDeadlineHr($searchDeadlineHrBefore);
         }
         foreach ($timedOutKeys as $timedOutKey) {
-            if (isset($outcomesByKey[$timedOutKey]) && $outcomesByKey[$timedOutKey]->agentDriveFindResult === null) {
-                $outcomesByKey[$timedOutKey]->isTimedOut = true;
+            $timedOutOutcomes = $outcomesByKey[$timedOutKey] ?? null;
+            foreach ($timedOutOutcomes instanceof AgentDriveMountFindOutcomes ? $timedOutOutcomes->getElements() : ($timedOutOutcomes !== null ? [$timedOutOutcomes] : []) as $timedOutOutcome) {
+                if ($timedOutOutcome->agentDriveFindResult === null && $timedOutOutcome->refusalMessage === null) {
+                    $timedOutOutcome->isTimedOut = true;
+                }
             }
         }
+    }
+
+    /**
+     * The groups of the in-process searches a {@see AgentDriveGroupedFileFinder} searches together (first pages of two
+     * or more mounts with the same group key), by group key; every other mount is searched alone. A refusal of the group
+     * key is that mount's refusal (set on its outcome).
+     *
+     * @param AgentDriveMountFindOutcome[] $inProcessOutcomes method-local list of the caller
+     * @return array<string, AgentDriveMountFindOutcomes> method-local map for the caller
+     */
+    protected function groupInProcessOutcomes(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentToolCallProvenance $callProvenance,
+        array $inProcessOutcomes,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        int $deadlineHr
+    ): array {
+        $groupedOutcomesByKey = [];
+        foreach ($inProcessOutcomes as $agentDriveMountFindOutcome) {
+            $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
+            $agentDriveFileFinder = $agentDriveStoresService->findFileFinderOfMount($agentDriveMount);
+            $groupKey = null;
+            if ($agentDriveFileFinder instanceof AgentDriveGroupedFileFinder && $agentDriveMountFindOutcome->askedContinuation === static::CONTINUATION_START && $agentDriveMountFindOutcome->askedSkipCount === 0) {
+                try {
+                    $groupKey = $agentDriveFileFinder->findGroupKeyOfMount($callProvenance, $agentDriveMount, $this->buildMountRequest($agentDriveFindRequest, $agentDriveMountFindOutcome, $limit, $deadlineHr));
+                } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
+                    $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
+                    continue;
+                }
+            }
+            if ($groupKey === null || $groupKey === '') {
+                continue;
+            }
+            $groupKey = spl_object_id($agentDriveFileFinder) . ':' . $groupKey;
+            $groupedOutcomesByKey[$groupKey] ??= new AgentDriveMountFindOutcomes();
+            $groupedOutcomesByKey[$groupKey]->add($agentDriveMountFindOutcome);
+        }
+        foreach ($groupedOutcomesByKey as $groupKey => $groupOutcomes) {
+            if ($groupOutcomes->count() < 2) {
+                unset($groupedOutcomesByKey[$groupKey]);
+            }
+        }
+        return $groupedOutcomesByKey;
+    }
+
+    /**
+     * A group of mounts searched with ONE provider search in this process ({@see AgentDriveGroupedFileFinder}, a search
+     * of a parallel run): every mount gets its own result; a mount the answer leaves without one is searched alone.
+     */
+    public function searchMountGroupInThisProcess(
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentToolCallProvenance $callProvenance,
+        AgentDriveGroupedFileFinder $agentDriveGroupedFileFinder,
+        AgentDriveMountFindOutcomes $agentDriveMountFindOutcomes,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        int $deadlineHr
+    ): void {
+        $agentDriveMounts = new AgentDriveMounts();
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
+            $agentDriveMounts->add($agentDriveMount);
+        }
+        $firstOutcome = $agentDriveMountFindOutcomes->first();
+        try {
+            $agentDriveFindResults = $agentDriveGroupedFileFinder->findFilesInMounts($callProvenance, $agentDriveMounts, $this->buildMountRequest($agentDriveFindRequest, $firstOutcome, $limit, $deadlineHr));
+        } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
+            foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+                $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
+            }
+            return;
+        }
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            $agentDriveFindResult = $agentDriveFindResults->findByMountKey($agentDriveMountFindOutcome->agentDriveMount->uniqueKey());
+            if ($agentDriveFindResult !== null) {
+                $agentDriveMountFindOutcome->agentDriveFindResult = $agentDriveFindResult;
+                continue;
+            }
+            $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit, $deadlineHr);
+        }
+    }
+
+    /**
+     * The seconds the prepared requests get to be written before the searches in this process start:
+     * {@see ARGUS_REQUEST_WRITE_SECONDS} when one carries a body, {@see ARGUS_BODILESS_REQUEST_WRITE_SECONDS} when none does
+     */
+    protected function findArgusRequestWriteSeconds(ArgusAgentDriveMountSearches $argusAgentDriveMountSearches): float
+    {
+        foreach ($argusAgentDriveMountSearches->getElements() as $argusAgentDriveMountSearch) {
+            if ($argusAgentDriveMountSearch->requestBody !== null && $argusAgentDriveMountSearch->requestBody !== '') {
+                return static::ARGUS_REQUEST_WRITE_SECONDS;
+            }
+        }
+        return static::ARGUS_BODILESS_REQUEST_WRITE_SECONDS;
     }
 
     protected function getAgentDriveParallelSearchesService(): AgentDriveParallelSearchesService
@@ -513,13 +648,170 @@ class AgentDriveFindService extends Service
         }
         if ($nextContinuationByMountKey !== []) {
             $agentDriveFindAnswer->continuation = static::encodeContinuation($nextContinuationByMountKey);
-            $agentDriveFindAnswer->notes[] = sprintf('Cut at %d hits; more exist.', $limit);
+            $agentDriveFindAnswer->notes[] = sprintf(static::CUT_AT_LIMIT_NOTE, $limit);
         }
         if ($placesWithoutSearch !== []) {
             $agentDriveFindAnswer->notes[] = 'Not searchable here: ' . implode(', ', $placesWithoutSearch) . '.';
             $agentDriveFindAnswer->guidanceLines[] = static::PLACES_WITHOUT_SEARCH_GUIDANCE_LINE;
         }
         return $agentDriveFindAnswer;
+    }
+
+    /** @var string The note of a place cut at the limit (removed from the answer: the set says "more exist") */
+    public const string CUT_AT_LIMIT_NOTE = 'Cut at %d hits; more exist.';
+
+    /** @var string The name of our drive as one place when it holds several spaces */
+    public const string OUR_DRIVE_PLACE_NAME = 'our drive';
+
+    /** @var string The heading of a result set; %1$d its number, %2$d the number of sets, %3$s the place, %4$s its state */
+    public const string RESULT_SET_HEADING = '## Place %1$d of %2$d: %3$s · %4$s';
+
+    /** @var string The state of a set with hits and more; %1$d the hits, %2$s its continuation */
+    public const string RESULT_SET_MORE_STATE = '%1$d hits, more exist (continuation of this place only: %2$s)';
+
+    /** @var string The state of a set without more; %1$d the hits */
+    public const string RESULT_SET_DONE_STATE = '%1$d hits, no more';
+
+    /** @var string The state of a place that missed the deadline; %1$s its continuation (searches it again) */
+    public const string RESULT_SET_TIMED_OUT_STATE = 'not searched in time (continuation of this place only: %1$s)';
+
+    /** The result set a mount's hits belong to: `own` for every mount of ours, the mount path for a connected root */
+    public static function findPlaceKeyOfMount(AgentDriveMount $agentDriveMount): string
+    {
+        if (!$agentDriveMount->isConnectedDrive) {
+            return AgentDriveFindResultSet::PLACE_KEY_OWN;
+        }
+        $mountPath = rtrim($agentDriveMount->getPathPrefix(), '/');
+        return $mountPath !== '' ? $mountPath : $agentDriveMount->uniqueKey();
+    }
+
+    /**
+     * The answer of the mounts, place by place ({@see findPlaceKeyOfMount()}): each place merged on its own
+     * ({@see mergeMountFindOutcomes()}: its mounts in order, cut at the limit, its own continuation) into one result
+     * set; the answer's lists (hits, places searched and skipped, notes) are the places' lists one after another.
+     */
+    protected function mergeMountFindOutcomesPerPlace(AgentDriveMountFindOutcomes $agentDriveMountFindOutcomes, int $limit, float $mountDeadlineSeconds): AgentDriveFindAnswer
+    {
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        $outcomesByPlaceKey = [];
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            if ($agentDriveMountFindOutcome->isDone) {
+                continue;
+            }
+            $placeKey = static::findPlaceKeyOfMount($agentDriveMountFindOutcome->agentDriveMount);
+            $outcomesByPlaceKey[$placeKey] ??= new AgentDriveMountFindOutcomes();
+            $outcomesByPlaceKey[$placeKey]->add($agentDriveMountFindOutcome);
+        }
+        $cutAtLimitNote = sprintf(static::CUT_AT_LIMIT_NOTE, $limit);
+        foreach ($outcomesByPlaceKey as $placeKey => $placeOutcomes) {
+            $placeAnswer = $this->mergeMountFindOutcomes($placeOutcomes, $limit, $mountDeadlineSeconds);
+            $placeNotes = array_values(array_filter($placeAnswer->notes, static fn (string $note): bool => $note !== $cutAtLimitNote));
+            $agentDriveFindResultSet = $this->buildResultSetOfPlace((string)$placeKey, $placeOutcomes, $placeAnswer, $placeNotes);
+            if ($agentDriveFindResultSet !== null) {
+                $agentDriveFindAnswer->resultSets->add($agentDriveFindResultSet);
+            }
+            foreach ($placeAnswer->hits->getElements() as $agentDriveFile) {
+                $agentDriveFindAnswer->hits->add($agentDriveFile);
+            }
+            $agentDriveFindAnswer->hitCount += $placeAnswer->hitCount;
+            $agentDriveFindAnswer->belowCutCount += $placeAnswer->belowCutCount;
+            foreach ($placeAnswer->searchedPlaces->getElements() as $agentDriveSearchedPlace) {
+                $agentDriveSearchedPlace->placeKey = (string)$placeKey;
+                $agentDriveSearchedPlace->isConnectedDrive = $placeKey !== AgentDriveFindResultSet::PLACE_KEY_OWN;
+                $agentDriveFindAnswer->searchedPlaces->add($agentDriveSearchedPlace);
+            }
+            foreach ($placeAnswer->skippedPlaces->getElements() as $agentDriveSkippedPlace) {
+                $agentDriveFindAnswer->skippedPlaces->add($agentDriveSkippedPlace);
+            }
+            foreach ($placeAnswer->placeLines->getElements() as $agentDrivePlaceLine) {
+                $agentDriveFindAnswer->placeLines->add($agentDrivePlaceLine);
+            }
+            array_push($agentDriveFindAnswer->notes, ...$placeNotes);
+            foreach ($placeAnswer->guidanceLines as $guidanceLine) {
+                static::addGuidanceLineOnce($agentDriveFindAnswer, $guidanceLine);
+            }
+        }
+        return $agentDriveFindAnswer;
+    }
+
+    /**
+     * The result set of one place from its merged answer; null when none of its mounts was searched or timed out (a
+     * place refused or without a search is named among the skipped places only)
+     *
+     * @param string[] $placeNotes
+     */
+    protected function buildResultSetOfPlace(string $placeKey, AgentDriveMountFindOutcomes $placeOutcomes, AgentDriveFindAnswer $placeAnswer, array $placeNotes): ?AgentDriveFindResultSet
+    {
+        $searchedOutcomes = [];
+        $timedOutOutcomes = [];
+        foreach ($placeOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            if ($agentDriveMountFindOutcome->agentDriveFindResult !== null && $agentDriveMountFindOutcome->refusalMessage === null) {
+                $searchedOutcomes[] = $agentDriveMountFindOutcome;
+            } elseif ($agentDriveMountFindOutcome->isTimedOut) {
+                $timedOutOutcomes[] = $agentDriveMountFindOutcome;
+            }
+        }
+        if ($searchedOutcomes === [] && $timedOutOutcomes === []) {
+            return null;
+        }
+        $placeMounts = [];
+        foreach ([...$searchedOutcomes, ...$timedOutOutcomes] as $agentDriveMountFindOutcome) {
+            $placeMounts[] = $agentDriveMountFindOutcome->agentDriveMount;
+        }
+        $firstMount = $placeMounts[0];
+        $isConnectedDrive = $placeKey !== AgentDriveFindResultSet::PLACE_KEY_OWN;
+        $placeName = match (true) {
+            $isConnectedDrive || count($placeMounts) === 1 => $this->namePlace($firstMount),
+            default => static::OUR_DRIVE_PLACE_NAME,
+        };
+        $agentDriveFindResultSet = AgentDriveFindResultSet::ofPlace($placeKey, $placeName, $isConnectedDrive ? rtrim($firstMount->getPathPrefix(), '/') : '', $firstMount->storeName, $isConnectedDrive);
+        $agentDriveFindResultSet->status = $searchedOutcomes === [] ? AgentDriveFindResultSet::STATUS_TIMED_OUT : AgentDriveFindResultSet::STATUS_SEARCHED;
+        foreach ($searchedOutcomes as $agentDriveMountFindOutcome) {
+            if ($agentDriveMountFindOutcome->agentDriveFindResult->isCutByDeadline) {
+                $agentDriveFindResultSet->isCutByDeadline = true;
+            }
+            if ($isConnectedDrive && $agentDriveFindResultSet->placeLine === '' && $agentDriveMountFindOutcome->agentDriveFindResult->placeLine !== '') {
+                $agentDriveFindResultSet->placeLine = $agentDriveMountFindOutcome->agentDriveFindResult->placeLine;
+            }
+        }
+        foreach ($placeAnswer->hits->getElements() as $agentDriveFile) {
+            $agentDriveFindResultSet->hits->add($agentDriveFile);
+        }
+        $agentDriveFindResultSet->hitCount = $placeAnswer->hitCount;
+        $agentDriveFindResultSet->belowCutCount = $placeAnswer->belowCutCount;
+        $agentDriveFindResultSet->continuation = $placeAnswer->continuation;
+        $agentDriveFindResultSet->hasMore = $placeAnswer->continuation !== null;
+        $agentDriveFindResultSet->notes = $placeNotes;
+        $agentDriveFindResultSet->setLlmLines($placeAnswer->lines);
+        return $agentDriveFindResultSet;
+    }
+
+    /**
+     * The answer's lines: per set its heading (place, hits, "more" with its continuation, or not searched in time),
+     * then the place's own lines (identity lines of its mounts as `###`, the hits)
+     *
+     * @return string[]
+     */
+    protected function buildLinesOfResultSets(AgentDriveFindResultSets $agentDriveFindResultSets): array
+    {
+        $lines = [];
+        $setCount = $agentDriveFindResultSets->count();
+        $setNumber = 0;
+        foreach ($agentDriveFindResultSets->getElements() as $agentDriveFindResultSet) {
+            $setNumber++;
+            $placeText = $agentDriveFindResultSet->name . ($agentDriveFindResultSet->mountPath !== '' && $agentDriveFindResultSet->mountPath !== $agentDriveFindResultSet->name ? ' (' . $agentDriveFindResultSet->mountPath . ')' : '');
+            $stateText = match (true) {
+                $agentDriveFindResultSet->isTimedOut() => sprintf(static::RESULT_SET_TIMED_OUT_STATE, (string)$agentDriveFindResultSet->continuation),
+                $agentDriveFindResultSet->hasMore => sprintf(static::RESULT_SET_MORE_STATE, $agentDriveFindResultSet->hitCount, (string)$agentDriveFindResultSet->continuation),
+                default => sprintf(static::RESULT_SET_DONE_STATE, $agentDriveFindResultSet->hitCount),
+            };
+            $lines[] = sprintf(static::RESULT_SET_HEADING, $setNumber, $setCount, $placeText, $stateText);
+            foreach ($agentDriveFindResultSet->getLlmLines() as $placeLine) {
+                // a place's own headings (the identity line of each of its mounts) sit below the set's heading
+                $lines[] = str_starts_with($placeLine, '## ') ? '#' . $placeLine : $placeLine;
+            }
+        }
+        return $lines;
     }
 
     /**

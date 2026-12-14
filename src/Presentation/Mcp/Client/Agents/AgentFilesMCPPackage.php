@@ -360,8 +360,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * A space of ours goes into `spaces`, never into `sources` (`own` = this conversation's own space, or
      * `drivespaces/<name>`); without it every space you may read is searched. Narrow it when the context names or
      * implies a space or a folder of one.
-     * To SHOW hits (the `FileSearchResults` block): ONE call, then the block; it pages itself. The continuation only
-     * when you answer in words and the first page does not suffice.
+     * The answer comes PER PLACE: our drive (every space of ours) and each connected root are separate result sets,
+     * one after another, each with its heading, hits, count and "more"; `limit` applies per place. A continuation (in a
+     * place's heading) pages THAT place only, never a merged list.
+     * To SHOW hits (the `FileSearchResults` block): ONE call, then the block; it pages each place itself. The
+     * continuation only when you answer in words and a place's first page does not suffice.
      * Words also search the files' text where the drive has a content index, by the words and by their meaning
      * (`Kündigungsfrist` finds a contract that says "notice period"); such a hit shows the passage with its page or
      * line. `inContent: false` searches names only (an exact file name such as `angebot-2025.xlsx`). Filters work
@@ -384,7 +387,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive stores and the connected drives; the owner\'s button for a connected drive the gate skips is written only by a call on its own, a parallel call names the drive and says to ask again')]
-    #[MCPToolSummary('Finds files by name and content (words and meaning, with the passage). Place unknown: omit `sources` (every place, connected Google Drives included; slow) and never list places. Our drive, files or documents: `sources` ["own"]; only Google Drive: ["google"]; a space of ours goes into `spaces`. To show hits: one call, then the block. Filters in, kinds, changed, created, uploadedBy, origins.')]
+    #[MCPToolSummary('Finds files by name and content (words and meaning, with the passage). Place unknown: omit `sources` (every place, connected Google Drives included; slow) and never list places. Our drive, files or documents: `sources` ["own"]; only Google Drive: ["google"]; a space of ours goes into `spaces`. To show hits: one call, then the block. Hits come per place, each with its own continuation. Filters in, kinds, changed, created, uploadedBy, origins.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,

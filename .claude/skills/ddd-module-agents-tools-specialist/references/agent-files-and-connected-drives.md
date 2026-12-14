@@ -216,11 +216,24 @@ The connection tools resolve their `itemId` in `AgentConnectionsDriveToolsTrait:
 
 ## findFiles
 
-`AgentDriveFindService::findAcrossMounts()` searches the selected mounts and merges the hits in the order of the
-mounts (own drive first) under the place line of their mount (`AgentDrivePlaceLine`: drive, root, connection,
-account), stops at the limit and carries one continuation for every place that has more. A place without a finder, a
-filter a store could not apply, a refused place and a place not (completely) searched in time are named in the
-answer, never dropped. A place searched without a hit worth showing is no refused place: its finder answers an empty
+`AgentDriveFindService::findAcrossMounts()` searches the selected mounts PLACE BY PLACE. A place is our drive (the own
+drive and every space of ours, `AgentDriveFindResultSet::PLACE_KEY_OWN`) or one connected root (its mount path);
+`AgentDriveFindService::findPlaceKeyOfMount()` decides. Places are independent: each answers its own result set
+(`AgentDriveFindResultSet`, the sets in `AgentDriveFindAnswer::$resultSets`, an `AgentDriveFindResultSets`): its heading
+(`name`, `mountPath`, `placeLine`), its hits cut at the limit (`limit` applies per place), `hitCount`, `hasMore`, its own
+`continuation`, `status` (`STATUS_SEARCHED` or `STATUS_TIMED_OUT`), `isCutByDeadline` and its `notes`. There is no
+merged list, no common limit and no combined continuation: `AgentDriveFindAnswer::$continuation` is set only when the
+answer has exactly one place. Each place is merged on its own (`mergeMountFindOutcomesPerPlace()` runs
+`mergeMountFindOutcomes()` per place, `buildResultSetOfPlace()`), its mounts in order under their place lines
+(`AgentDrivePlaceLine`). The answer's lines are the sets one after another (`buildLinesOfResultSets()`): a heading
+`## Place n of m: <place> · <n hits, more exist (continuation of this place only: f…)>` (`RESULT_SET_HEADING`,
+`RESULT_SET_MORE_STATE`, `RESULT_SET_DONE_STATE`, `RESULT_SET_TIMED_OUT_STATE`), then the place's identity lines as
+`###` and its hits; the lines of a set are `AgentDriveFindResultSet::getLlmLines()` (never serialised). A continuation
+holds the mounts of its place only, so it pages THAT place: the other places are not asked (the answer has that one
+set) and never change. A place without a finder, a filter a store could not apply, a refused place and a place not
+(completely) searched in time are named in the answer, never dropped; a place that missed the deadline is a set of its
+own with `STATUS_TIMED_OUT` and a continuation that searches it again, the others stand. `CUT_AT_LIMIT_NOTE` stays out
+of the answer (the set says "more exist"); `OUR_DRIVE_PLACE_NAME` names our drive when it holds several spaces. A place searched without a hit worth showing is no refused place: its finder answers an empty
 result with `AgentDriveFindResult::$nothingFoundNote` (e.g. `1 weak hit left out`) instead of throwing, and the answer
 names it "searched, nothing found (…)" (`AgentDriveFindService::NOTHING_FOUND_NOTE`; in `searchedPlaces` with 0 hits,
 never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throws).
@@ -255,8 +268,36 @@ never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throw
   order). The walk of a connected drive checks the one deadline before every provider round trip (first page and every
   parent read included) and answers what it found as partial, continuing at the item where it stopped
   (`AgentConnectionDriveItems::$continuationTokensBeforeItems` per item, for a store that stops at the deadline while
-  working through the hits); a root still waiting at the deadline is timed out.
-- **Continuation:** per mount its own continuation; a mount cut inside its page keeps the page's continuation and the
+  working through the hits); a root still waiting at the deadline is timed out. The searches in this process start
+  while the prepared requests travel: requests with a body are given `ARGUS_REQUEST_WRITE_SECONDS` to be written,
+  bodiless ones (a GET search, which the transport counts as written only when its answer starts) only
+  `ARGUS_BODILESS_REQUEST_WRITE_SECONDS` (`findArgusRequestWriteSeconds()`); before, our drive's GET held the connected
+  roots back for a whole round trip.
+- **The roots of one connection, one provider search** (optional port `AgentDriveGroupedFileFinder`, extends
+  `AgentDriveFileFinder`: `findGroupKeyOfMount()`, `findFilesInMounts()` answering `AgentDriveFindResults`,
+  `findByMountKey()`): the first pages of two or more in-process mounts with the same group key run as ONE search in
+  one fiber (`AgentDriveFindService::groupInProcessOutcomes()`, `searchMountGroupInThisProcess()`,
+  `AgentDriveInProcessGroupedMountSearch`, key `GROUPED_SEARCH_KEY_PREFIX`); each mount still gets its own result (a
+  mount the answer leaves out is searched alone), continued pages go per mount. For Google Drive
+  (`AgentConnectionDriveScopeService::searchInsideRootsOfConnection()`, answering `AgentConnectionDriveRootSearches` of
+  `AgentConnectionDriveRootSearch`, `findByRootItemId()`): Google cannot search a folder tree recursively in one query,
+  so the folder roots of a connection are searched with ONE query over the connection without `parents`, and every hit
+  is assigned to the root it lies under by its ancestry (`findRootOfItem()`). The conditions:
+  (1) a shared drive as root is searched in one request of its own (`corpora=drive`, `searchInsideRoots()` with that
+  root) and joins no group, and a rule root standing for the whole My Drive is searched alone (its own corpus);
+  (2) a hit under no released root of the call is dropped before anything else — not counted, not returned, not in
+  any hidden count;
+  (3) a small root inside a large drive may have its hits on a later page: the search pages on within the deadline
+  until every root's page is full or the provider is exhausted, else the root answers "not searched completely"
+  (`isCutByDeadline`) with its continuation — never "nothing found" for a page not read;
+  (4) the ancestry comes from the mirror first (the folders the store knows inside each root,
+  `$knownInsideItemIdsByRoot`), the rest is read at the provider one parent after another inside the same parallel
+  rounds and under the same deadline. Each root's continuation is the one `searchInsideRoots()` reads for that root
+  alone (same query, same page size), so each root pages on independently. Trade-off against `parents` over the root
+  and its mirrored subfolders: that would miss files in folders the mirror does not know yet; the connection-wide
+  query misses nothing inside a root and costs one request per connection on the first page, plus parent reads for
+  hits whose ancestry the mirror does not know.
+- **Continuation:** per place its own continuation over its mounts; a mount cut inside its page keeps the page's continuation and the
   hits of it already shown (`CONTINUATION_SKIP_KEY_PREFIX`); the next call drops them (`dropShownHits()`). The model
   sees a short id (`f` + 10 letters and digits, `AgentDriveFindService::issueShortContinuation()`); the full state
   (`encodeContinuation()`) is kept per conversation for `SHORT_CONTINUATION_TTL_SECONDS` in the cache (Redis when
@@ -295,6 +336,8 @@ A hit's passage line (`AgentDriveFile::buildMatchLine()`) is a window around the
 else the line of the found word (`findMatchedWordLine()`: `matchedLine` plus the line breaks before it).
 
 Symbols of the side-by-side search and its filters: `AgentConnectionDriveScopeService::isSearchDeadlinePassed()`, `AgentDriveFile::MATCHED_PASSAGE_CHARACTERS_BEFORE_MATCH`, `AgentDriveFile::buildPassageWindow()`, `AgentDriveFile::findMatchOffsetInPassage()`, `AgentDriveFile::findMatchedWordLine()`, `AgentDriveFindRequest::$createdSince`, `AgentDriveFindRequest::$createdUntil`, `AgentDriveFindRequest::$inContent`, `AgentDriveFindRequest::$origins`, `AgentDriveFindRequest::$uploadedBy`, `AgentDriveFindRequest::$uploadedByMe`, `AgentDriveFindRequest::ORIGIN_AGENT`, `AgentDriveFindRequest::ORIGIN_COPY`, `AgentDriveFindRequest::ORIGIN_IMPORT`, `AgentDriveFindRequest::ORIGIN_MIGRATED`, `AgentDriveFindRequest::ORIGIN_UPLOAD`, `AgentDriveFindService::ARGUS_RECEIVE_GRACE_SECONDS`, `AgentDriveFindService::ARGUS_REQUEST_WRITE_SECONDS`, `AgentDriveFindService::CONTINUATION_SKIP_KEY_PREFIX`, `AgentDriveFindService::CUT_BY_DEADLINE_NOTE`, `AgentDriveFindService::DEADLINE_GUIDANCE_LINE`, `AgentDriveFindService::DEFAULT_MOUNT_DEADLINE_SECONDS`, `AgentDriveFindService::DEFAULT_SOURCE_VALUES`, `AgentDriveFindService::SETTING_MOUNT_DEADLINE_SECONDS`, `AgentDriveFindService::SOURCE_ALL`, `AgentDriveFindService::SOURCE_OWN`, `AgentDriveFindService::TIMED_OUT_NOTE`, `AgentDriveFindService::dropShownHits()`, `AgentDriveFindService::getDefaultSource()`, `AgentDriveFindService::resolvePlaceArgument()`, `AgentDriveMountFindOutcomes`, `AgentDriveMountSearches`, `AgentDriveStoresService::setAgentDriveMountSearchLoaders()`, `AgentFilesMCPPackage::includesConnectedDriveSource()`, `AgentFilesMCPPackage::isOwnDriveTitleArgument()`.
+
+Symbols of the places: `AgentDriveSearchedPlace::$placeKey`, `AgentDriveSearchedPlace::$isConnectedDrive`, `AgentDriveFindResultSet::ofPlace()`, `AgentDriveFindResultSet::isTimedOut()`, `AgentDriveFindResultSet::setLlmLines()`, `AgentDriveFindResultSet::$hiddenHitCount`, `AgentDriveFindResultSet::$hitsOmittedForSize`, `AgentDriveFindResultSets::findByPlaceKey()`, `AgentDriveFindResultSets::collectHits()`, `AgentDriveFindResultSets::hasMore()`.
 
 Symbols of the source selection, the continuation and the parallel run: `AgentDriveFindService::PLACE_CONTEXT_SEPARATOR`, `AgentDriveFindService::PLACE_LINE_PREFIXES`, `AgentDriveFindService::PLACE_QUOTE_CHARACTERS`, `AgentDriveFindService::PROVIDER_SOURCE_ALIASES`, `AgentDriveFindService::cleanPlaceArgument()`, `AgentDriveFindService::stripPlaceContextSuffix()`, `AgentDriveFindService::findPlaceNamedByArgument()`, `AgentDriveFindService::findConnectedMountsOfAlias()`, `AgentDriveFindService::normalizeAliasText()`, `AgentDriveFindService::buildValidSourceNames()`, `AgentDriveFindService::SHORT_CONTINUATION_PREFIX`, `AgentDriveFindService::SHORT_CONTINUATION_RANDOM_LENGTH`, `AgentDriveFindService::SHORT_CONTINUATION_TTL_SECONDS`, `AgentDriveFindService::SHORT_CONTINUATION_CACHE_KEY_PREFIX`, `AgentDriveFindService::SHORT_CONTINUATION_UNKNOWN_MESSAGE`, `AgentDriveFindService::isShortContinuation()`, `AgentDriveFindService::resolveContinuation()`, `AgentDriveFindService::GROUPED_SEARCH_KEY_PREFIX`, `AgentDriveFindService::NOTHING_FOUND_NOTE`, `AgentDriveFindResult::$nothingFoundNote` (a place searched without a hit worth showing: named "searched, nothing found (…)", never refused), `AgentDriveFindService::searchMountInThisProcess()`, `AgentDriveInProcessMountSearch` (one in-process mount as a search of the parallel run), `AgentDriveFiberAwareHttpHandler` (the Guzzle handler that suspends a search fiber), `AgentDriveFiberHttpRequest` (the request a fiber hands to the round), `AgentDriveMount::$connectionProviderName`, `AgentDriveMount::$connectionTitle`, `AgentDriveMount::buildConnectionLabel()`.
 
@@ -369,8 +412,9 @@ brackets, or its address in the owner's message or the search words). `findFiles
 every drive; the connection tools take one connection each and keep their cards.
 
 Showing the hits: a `findFiles` answer with hits carries the ready `FileSearchResults` block bound to its call, and
-its structured result (`AgentFileSearchResult`: places searched and skipped, duration, time, the ranked hit fields) is
-stored with the call; the widget reads it with the viewer's rights and "Search again" runs the call's arguments anew
+its structured result (`AgentFileSearchResult`: places searched and skipped, duration, time, one result set per place
+with the ranked hit fields) is stored with the call; the widget reads it with the viewer's rights, "Search again" runs
+the call's arguments anew and the "More" of a set reads the next page of that place alone
 (`AgentFileSearchResultsService`; widgets skill › references/file-search-results.md).
 
 Folder questions: "where are the files", "which folder", "show me the folder" are answered with one short line AND the
@@ -385,8 +429,8 @@ only files with that ending; a store without that support searches the literal w
 The platform's guidance is the platform note, never the result (0.21.0): the injection screening reads only the
 result and removed a whole "nothing found" answer for the instructions in it. `AgentDriveFindAnswer::$guidanceLines`
 go to `AgentDriveFindMcpResponseDto::setGuidanceLines()`, and `buildPlatformNoteForModel()`
-(`MCPToolResponsePlatformNoteProvider`) sends them after the result, with "More hits: call findFiles again with the
-continuation of the result" when there is one. Since 0.21.6 the guidance holds the next steps of the file hits
+(`MCPToolResponsePlatformNoteProvider`) sends them after the result, with `MORE_HITS_GUIDANCE_LINE` ("call findFiles
+again with the continuation in the heading of that place; it pages that place only") when a place has more. Since 0.21.6 the guidance holds the next steps of the file hits
 (`buildNextStepLines()`: "Next, in ONE round: readDocument …", sheets, pictures, "To show them: showFiles …"), the
 compute hints (`buildComputeHint()`: the sandbox for many files of one type, `buildSandboxHint()`, or ONE
 `readDocuments` for a connected drive, `buildBatchReadHint()`), also those of an expanded folder hit, and the end line.

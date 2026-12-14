@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewT
 use DDD\Domain\AI\Entities\Conversations\Widgets\FileSearchResultsConversationWidget;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindAnswer;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindResultSet;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSearchedPlace;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedPlace;
@@ -259,6 +260,103 @@ class AgentFileSearchResultsTest extends IntegrationTestCase
         self::assertGreaterThan(0, $agentFileSearchResult->hitsOmittedForSize);
         self::assertSame(100, $agentFileSearchResult->hits->count() + $agentFileSearchResult->hitsOmittedForSize);
         self::assertLessThanOrEqual(AgentFileSearchResult::MAX_STORED_PASSAGE_CHARACTERS, mb_strlen((string)$agentFileSearchResult->hits->first()->matchedPassage));
+    }
+
+    public function testTheSearchIsStoredPerPlaceAndReadGroupedForTheViewer(): void
+    {
+        $this->installConnectedDrive([7]);
+        $agentFileSearchResultsService = new StoredCallAgentFileSearchResultsService();
+        $agentFileSearchResultsService->storedToolCallResultsByToolCallId['call_find_2'] = $this->storeAsTheExecutorDoes($this->buildPerPlaceFindResponse('call_find_2'), 'call_find_2');
+
+        $viewerSearch = $agentFileSearchResultsService->findFileSearchResultOfToolCall($this->buildConversation(), 'call_find_2');
+
+        self::assertSame(['own', 'drivespaces/library'], array_map(static fn (AgentDriveFindResultSet $agentDriveFindResultSet): string => $agentDriveFindResultSet->placeKey, array_values($viewerSearch->resultSets->getElements())));
+        $librarySet = $viewerSearch->resultSets->findByPlaceKey('drivespaces/library');
+        self::assertSame(['external/7'], array_map(static fn (AgentDriveFile $agentDriveFile): string => $agentDriveFile->reference, array_values($librarySet->hits->getElements())));
+        self::assertSame(1, $librarySet->hiddenHitCount, 'each set counts the hits the viewer may not open');
+        self::assertTrue($librarySet->hasMore);
+        self::assertSame('fLibrary001', $librarySet->continuation, 'each set keeps its own continuation');
+        self::assertFalse($viewerSearch->resultSets->findByPlaceKey('own')->hasMore);
+        self::assertSame(['drive/1', 'external/7'], $this->referencesOf($viewerSearch), 'the flat list for its readers: the sets one after another');
+    }
+
+    public function testASearchStoredAsAFlatListReadsAsSetsByEachHitsPlace(): void
+    {
+        $this->installConnectedDrive([7]);
+        $storedSearch = [
+            'query' => 'plan',
+            'searchArguments' => ['query' => 'plan'],
+            'hitCount' => 2,
+            'isCut' => false,
+            'searchedPlaces' => ['elements' => [
+                ['name' => 'own drive', 'mountPath' => '', 'storeName' => InMemoryAgentDriveStore::STORE_NAME, 'hitCount' => 1],
+                ['name' => 'Library', 'mountPath' => 'drivespaces/library', 'storeName' => InMemoryAgentDriveStore::STORE_NAME, 'hitCount' => 1],
+            ]],
+            'hits' => ['elements' => [
+                ['storeName' => InMemoryAgentDriveStore::STORE_NAME, 'reference' => 'drive/1', 'name' => 'Plan.md', 'path' => 'reports/Plan.md'],
+                ['storeName' => InMemoryAgentDriveStore::STORE_NAME, 'reference' => 'external/7', 'name' => 'Offer.pdf', 'path' => 'drivespaces/library/Offer.pdf'],
+            ]],
+        ];
+        $agentFileSearchResultsService = new StoredCallAgentFileSearchResultsService();
+        $agentFileSearchResultsService->storedToolCallResultsByToolCallId['call_old'] = ComposedViewToolCallResult::fromStoredValues('call_old', 'COMPLETED', 'old lines', ['data' => ['fileSearch' => $storedSearch]]);
+
+        $viewerSearch = $agentFileSearchResultsService->findFileSearchResultOfToolCall($this->buildConversation(), 'call_old');
+
+        self::assertSame(2, $viewerSearch->resultSets->count(), 'a search stored before the sets reads as sets');
+        self::assertSame(['drive/1'], array_map(static fn (AgentDriveFile $agentDriveFile): string => $agentDriveFile->reference, array_values($viewerSearch->resultSets->findByPlaceKey('own')->hits->getElements())));
+        self::assertSame('Library', $viewerSearch->resultSets->findByPlaceKey('drivespaces/library')->name, 'a hit goes to the place its path lies in');
+        self::assertSame(['drive/1', 'external/7'], $this->referencesOf($viewerSearch));
+    }
+
+    public function testMoreOfAPlaceRunsTheStoredArgumentsWithThatSetsContinuationOnly(): void
+    {
+        $this->installConnectedDrive([7]);
+        $agentFileSearchResultsService = new StoredCallAgentFileSearchResultsService();
+        $agentFileSearchResultsService->storedToolCallResultsByToolCallId['call_find_2'] = $this->storeAsTheExecutorDoes($this->buildPerPlaceFindResponse('call_find_2'), 'call_find_2');
+        $nextPageResponse = $this->buildPerPlaceFindResponse(null, onlyLibrary: true);
+        $nextPageToolResult = new ToolResult('next page');
+        $nextPageToolResult->bindableResult = ComposedViewBindableResultRecord::forResult($nextPageResponse->toObject(forPersistence: false), false, [])->toStoredArray();
+        $agentFileSearchResultsService->toolResultOfRun = $nextPageToolResult;
+
+        $nextPage = $agentFileSearchResultsService->findMoreHitsOfResultSet($this->buildConversation(), 'call_find_2', 'fLibrary001');
+
+        self::assertSame('fLibrary001', $agentFileSearchResultsService->toolArgumentsOfRuns[0]['continuation'] ?? null, 'the set\'s continuation');
+        self::assertSame('plan', $agentFileSearchResultsService->toolArgumentsOfRuns[0]['query'] ?? null, 'with the stored words');
+        self::assertSame(['drivespaces/library'], array_map(static fn (AgentDriveFindResultSet $agentDriveFindResultSet): string => $agentDriveFindResultSet->placeKey, array_values($nextPage->resultSets->getElements())), 'the next page of that place only');
+    }
+
+    /**
+     * A `findFiles` answer over two places: our drive (drive/1) and the connected root `library` (external/7, external/8,
+     * more exist), stored per place
+     */
+    protected function buildPerPlaceFindResponse(?string $toolCallId, bool $onlyLibrary = false): AgentDriveFindMcpResponseDto
+    {
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        $placeHits = $onlyLibrary ? ['drivespaces/library' => ['external/7']] : ['own' => ['drive/1'], 'drivespaces/library' => ['external/7', 'external/8']];
+        foreach ($placeHits as $placeKey => $references) {
+            $isConnectedDrive = $placeKey !== 'own';
+            $agentDriveFindResultSet = AgentDriveFindResultSet::ofPlace($placeKey, $isConnectedDrive ? 'Library' : 'own drive', $isConnectedDrive ? $placeKey : '', InMemoryAgentDriveStore::STORE_NAME, $isConnectedDrive);
+            foreach ($references as $reference) {
+                $agentDriveFile = new AgentDriveFile();
+                $agentDriveFile->storeName = InMemoryAgentDriveStore::STORE_NAME;
+                $agentDriveFile->reference = $reference;
+                $agentDriveFile->name = $reference === 'drive/1' ? 'Plan.md' : 'Offer.pdf';
+                $agentDriveFile->path = ($isConnectedDrive ? 'drivespaces/library/' : 'reports/') . $agentDriveFile->name;
+                $agentDriveFindResultSet->hits->add($agentDriveFile);
+                $agentDriveFindAnswer->hits->add($agentDriveFile);
+            }
+            $agentDriveFindResultSet->hitCount = count($references);
+            $agentDriveFindResultSet->hasMore = $isConnectedDrive;
+            $agentDriveFindResultSet->continuation = $isConnectedDrive ? 'fLibrary001' : null;
+            $agentDriveFindAnswer->resultSets->add($agentDriveFindResultSet);
+        }
+        $agentFileSearchArguments = new AgentFileSearchArguments();
+        $agentFileSearchArguments->query = 'plan';
+        $agentFileSearchResult = AgentFileSearchResult::fromFindAnswer($agentDriveFindAnswer, $agentFileSearchArguments);
+        $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
+        $agentDriveFindMcpResponseDto->lines = ['## Place 1 of 2: own drive · 1 hits, no more'];
+        $agentDriveFindMcpResponseDto->setFileSearch($agentFileSearchResult, $toolCallId);
+        return $agentDriveFindMcpResponseDto;
     }
 
     /**

@@ -82,7 +82,12 @@ class DriveSearchDeadlineTest extends UnitTestCase
         self::assertLessThan($deadlineSeconds + 0.5, $elapsedSeconds, 'the deadline plus one round and the merge');
         self::assertSame(3, $agentDriveFindAnswer->searchedPlaces->count() + $agentDriveFindAnswer->skippedPlaces->count(), 'every root is named');
         self::assertNotEmpty(array_filter($agentDriveFindAnswer->notes, static fn (string $note): bool => str_contains($note, 'not searched')), 'a root cut by the deadline is named as partial');
-        self::assertNotNull($agentDriveFindAnswer->continuation);
+        self::assertNull($agentDriveFindAnswer->continuation, 'no combined continuation over the roots');
+        foreach ($agentDriveFindAnswer->resultSets->getElements() as $agentDriveFindResultSet) {
+            if ($agentDriveFindResultSet->isCutByDeadline || $agentDriveFindResultSet->isTimedOut()) {
+                self::assertNotNull($agentDriveFindResultSet->continuation, 'a root cut by the deadline goes on with its own continuation');
+            }
+        }
     }
 
     /** One findFiles over the three roots; the seconds it took */

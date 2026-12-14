@@ -99,7 +99,7 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         $agentDriveFindMcpResponseDto->setGuidanceLines(['Nothing found: try another term once.', ' ']);
 
         self::assertSame("(nothing found)\ncontinuation: next-page", $agentDriveFindMcpResponseDto->toLlmMarkdown());
-        self::assertSame("Nothing found: try another term once.\nMore hits: call findFiles again with the continuation of the result.", $agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+        self::assertSame("Nothing found: try another term once.\n" . AgentDriveFindMcpResponseDto::MORE_HITS_GUIDANCE_LINE, $agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
         self::assertNull((new AgentDriveFindMcpResponseDto())->buildPlatformNoteForModel());
 
         // with the block, the block pages itself: one call, the continuation only for an answer in words

@@ -47,7 +47,8 @@ export interface RecordedConversation {
   /** The connections the viewer reaches in this conversation (`getConversationConnections`), as the live read answers them. */
   connections?: ConversationConnectionStatus[];
   /**
-   * The stored searches of `findFiles` calls by tool call id (`getConversationFileSearch`); a second entry under
+   * The stored searches of `findFiles` calls by tool call id (`getConversationFileSearch`); the next page of a place
+   * under `<toolCallId>#more:<continuation>` (`findMoreConversationFileSearchHitsOfPlace`); a second entry under
    * `<toolCallId>#again` is what `searchConversationFilesAgain` answers (else the stored one again).
    */
   fileSearches?: Record<string, ConversationFileSearch>;
@@ -386,6 +387,12 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     this.countRequest("searchConversationFilesAgain");
     const searchedAgain = this.readRecord(conversationId).fileSearches?.[`${toolCallId}#again`];
     return copyOf(searchedAgain ?? this.readFileSearch(conversationId, toolCallId));
+  };
+
+  /** The recorded next page of a place: `<toolCallId>#more:<continuation>`, or `notFound` like the server. */
+  findMoreConversationFileSearchHitsOfPlace = async (conversationId: number, toolCallId: string, continuation: string): Promise<ConversationFileSearch> => {
+    this.countRequest("findMoreConversationFileSearchHitsOfPlace");
+    return copyOf(this.readFileSearch(conversationId, `${toolCallId}#more:${continuation}`));
   };
 
   protected readFileSearch(conversationId: number, toolCallId: string): ConversationFileSearch {

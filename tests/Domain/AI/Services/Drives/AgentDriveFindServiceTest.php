@@ -18,8 +18,8 @@ use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * `findFiles` over several drives: hits merged under the identity line of their place, cut at the limit with one
- * continuation that resumes every place where it stood (a place not asked yet from its first page), places without a
+ * `findFiles` over several drives of ours: one place (our drive) whose mounts' hits stand under their identity lines,
+ * cut at the limit with the place's continuation that resumes each of its mounts where it stood, places without a
  * search and refusals named.
  */
 class AgentDriveFindServiceTest extends UnitTestCase
@@ -31,8 +31,10 @@ class AgentDriveFindServiceTest extends UnitTestCase
         $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(20), null);
 
         self::assertSame(5, $agentDriveFindAnswer->hitCount);
-        self::assertSame('## place own', $agentDriveFindAnswer->lines[0]);
-        self::assertSame('## place vertrieb', $agentDriveFindAnswer->lines[3]);
+        self::assertSame('## Place 1 of 1: our drive · 5 hits, no more', $agentDriveFindAnswer->lines[0], 'every space of ours is ONE place');
+        self::assertSame('### place own', $agentDriveFindAnswer->lines[1]);
+        self::assertSame('### place vertrieb', $agentDriveFindAnswer->lines[4]);
+        self::assertSame(1, $agentDriveFindAnswer->resultSets->count());
         self::assertNull($agentDriveFindAnswer->continuation);
         self::assertSame([], $agentDriveFindAnswer->notes);
     }
@@ -45,7 +47,8 @@ class AgentDriveFindServiceTest extends UnitTestCase
         $firstPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(2), null);
         self::assertSame(2, $firstPage->hitCount);
         self::assertNotNull($firstPage->continuation);
-        self::assertContains('Cut at 2 hits; more exist.', $firstPage->notes);
+        self::assertTrue($firstPage->resultSets->first()->hasMore, 'the place says more exist');
+        self::assertSame($firstPage->continuation, $firstPage->resultSets->first()->continuation, 'one place: its continuation is the answer\'s');
 
         $hitLines = [];
         $continuation = $firstPage->continuation;

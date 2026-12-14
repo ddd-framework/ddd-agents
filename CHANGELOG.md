@@ -1,5 +1,63 @@
 # Changelog
 
+## Unreleased
+
+- **feat: `findFiles` answers place by place — one result set per place, each paging on its own.** A place is our
+  drive (the own drive and every space of ours, still ONE grouped request) or one connected root. Each place answers
+  its own set (new `AgentDriveFindResultSet`, `AgentDriveFindResultSets`, `AgentDriveFindAnswer::$resultSets`): its
+  heading, its hits, its count, "more" and its own continuation; `limit` applies per place, the deadline to each
+  place's request. There is no merged list, no common limit and no combined continuation: a continuation (named in the
+  place's heading, `## Place n of m: … (continuation of this place only: f…)`) pages THAT place only, the other places
+  are not asked and never change. A place that misses the deadline is its own set (`STATUS_TIMED_OUT`) with a
+  continuation that searches it again; the others stand. `AgentDriveFindAnswer::$continuation` and the tool's
+  `continuation` are set only when the answer has one place. New `AgentDriveFindService::findPlaceKeyOfMount()`,
+  `mergeMountFindOutcomesPerPlace()`, `buildResultSetOfPlace()`, `buildLinesOfResultSets()`, constants
+  `RESULT_SET_HEADING`, `RESULT_SET_MORE_STATE`, `RESULT_SET_DONE_STATE`, `RESULT_SET_TIMED_OUT_STATE`,
+  `CUT_AT_LIMIT_NOTE`, `OUR_DRIVE_PLACE_NAME`; `AgentDriveSearchedPlace::$placeKey`, `$isConnectedDrive`. The tool
+  description, `limit` / `continuation` texts, the platform notes (`MORE_HITS_GUIDANCE_LINE`,
+  `MORE_HITS_WITH_BLOCK_GUIDANCE_LINE`) and the skill `Agent.Files` say: hits per place, a continuation pages its own
+  place. Host notes: a host that reads `AgentDriveFindAnswer::$lines` or the tool's `continuation` reads the sets
+  instead; a host override of the skill `Agent.Files` copies the paragraph "The answer comes per place".
+- **feat: the folder roots of one Google connection are ONE provider search.** New optional port
+  `AgentDriveGroupedFileFinder` (`findGroupKeyOfMount()`, `findFilesInMounts()` answering `AgentDriveFindResults`): the
+  first pages of the in-process mounts of one group run as one search in one fiber
+  (`AgentDriveFindService::groupInProcessOutcomes()`, `searchMountGroupInThisProcess()`,
+  `AgentDriveInProcessGroupedMountSearch`); every mount keeps its own set and continuation. New
+  `AgentConnectionDriveScopeService::searchInsideRootsOfConnection()` (answering `AgentConnectionDriveRootSearches` of
+  `AgentConnectionDriveRootSearch`). Google cannot search a folder tree recursively in one query; the choice and its
+  conditions: one query over the connection without `parents`, each hit assigned to its root by its ancestry — (1) a
+  shared drive as root is searched in one request of its own (`corpora=drive`) and joins no group (a rule root for the
+  whole My Drive too); (2) a hit under no released root is dropped before anything else: not counted, not stored, not
+  shown, not in a hidden count; (3) a small root whose hits come on a later page is paged on within the deadline until
+  its page is full or the provider is exhausted, else it answers "not searched completely" with its "more", never
+  "nothing found"; (4) the ancestry comes from the mirror first (`$knownInsideItemIdsByRoot`), the rest is read in the
+  same parallel rounds under the same deadline. The alternative, `parents` over the root and its mirrored subfolders,
+  would miss files in folders the mirror does not know yet. Each root's continuation is the one `searchInsideRoots()`
+  reads for that root alone. ddd-clouddrive 2.21.0 implements the port for its connected drives. Host notes: nothing
+  to do.
+- **fix: the connected roots no longer wait for our drive's request.** A GET search sent through Argus counts as
+  written only when its answer starts, so the in-process searches waited a whole round trip before they began. Bodiless
+  requests now get `AgentDriveFindService::ARGUS_BODILESS_REQUEST_WRITE_SECONDS` (0.1 s,
+  `findArgusRequestWriteSeconds()`). Measured (fake provider, 400 ms per request, our drive + 3 roots): 0.53 s side by
+  side against 1.32 s one after another; before the fix 0.84 s.
+- **feat: the stored search keeps the sets; the widget shows and pages them per place.** `AgentFileSearchResult::$resultSets`
+  (`buildStoredResultSet()`, `fitIntoStoredBytes()` drops from the largest set); `GET …/fileSearches/{toolCallId}` and
+  "Search again" answer grouped, each set with its `hiddenHitCount`; `hits` is filled from the sets for its readers. A
+  search stored before (a flat list) still reads: `withResultSetsOfFlatHits()` maps each hit to the place its path lies
+  in. New route `POST …/fileSearches/{toolCallId}/moreOfPlace` (`findMoreAIConversationFileSearchHitsOfPlace()`,
+  `AIConversationFileSearchMoreRequestDto`, `AgentFileSearchResultsService::findMoreHitsOfResultSet()`,
+  `runFindFilesWithArguments()`): the next page of one place. Web: `ConversationFileSearchResultSet`,
+  `ConversationFileSearch.resultSets` (optional), `fileSearchResultSetsOf()`, `CONVERSATION_FILE_SEARCH_OWN_PLACE_KEY`
+  of `./contract`; `WireConversationFileSearchResultSet` and the client method
+  `findMoreConversationFileSearchHitsOfPlace` (optional) of `./client`; an older answer without sets is grouped by
+  each hit's place. The `FileSearchResults` widget shows one group per place (heading, count, "more exist" or "Not
+  searched in time", its own listbox, "More from <place>" / "Search this place again"); one place keeps the form by
+  the number of hits, with "More hits". New text keys with hints: `%count% hits, more exist`, `More from %place%`,
+  `More hits`, `Not searched in time`, `Nothing found here.`, `Search this place again`,
+  `The next hits of this place could not be loaded.`, `not searched completely`. Host notes: a host with its own
+  conversation client adds `findMoreConversationFileSearchHitsOfPlace` for the "More" of a set (without it no set
+  offers one); a host that mounts the reads trait gets the route.
+
 ## 2.25.2 (2026-12-14)
 
 - **fix: a place searched without a hit worth showing is searched, not refused.** New

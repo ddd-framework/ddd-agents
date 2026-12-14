@@ -9,7 +9,12 @@ import {
   fileSearchLocationOf,
 } from "@mgamadeus/ddd-admin-ui/search-hit";
 import { type KeyboardEvent, type MouseEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ConversationFileSearch, ConversationFileSearchHit } from "../contract/conversation-file-search";
+import {
+  type ConversationFileSearch,
+  type ConversationFileSearchHit,
+  type ConversationFileSearchResultSet,
+  fileSearchResultSetsOf,
+} from "../contract/conversation-file-search";
 import { getAttachedFilesMax } from "../provider/environment";
 import { useConversationWidgetContext } from "../renderer/ConversationWidgetCallbacksContext";
 import { useIsReadOnlyTranscript } from "../renderer/ConversationTranscriptReadOnlyContext";
@@ -23,6 +28,7 @@ import { driveFileCanvasTargetOf } from "../widgets/DriveFilesConversationWidget
 import type { DriveFileCard } from "../widgets/DriveFilesConversationWidget/shared/drive-files";
 import { useFilePictureUrl } from "../widgets/_shared/file-preview-source";
 import {
+  FILE_SEARCH_INLINE_ROWS_LIMIT,
   FILE_SEARCH_PICTURE_TILES,
   FILE_SEARCH_RESULTS_CANVAS_ID,
   FILE_SEARCH_RESULTS_WIDGET_TYPE,
@@ -36,7 +42,7 @@ import {
   parseFileSearchResultsPayload,
   toFileSearchHitData,
 } from "./file-search-results";
-import { useConversationFileSearch } from "./use-conversation-file-search";
+import { type ConversationFileSearchState, useConversationFileSearch } from "./use-conversation-file-search";
 
 /** What a host may change of the widget. */
 export interface FileSearchResultsWidgetOptions {
@@ -218,6 +224,99 @@ const HitTile = ({ hit, labels, selected }: { hit: ConversationFileSearchHit; la
   );
 };
 
+interface FileSearchResultSetGroupProps {
+  resultSet: ConversationFileSearchResultSet;
+  surface: "inline" | "canvas";
+  labels: FileSearchHitLabels;
+  onOpen: (hit: ConversationFileSearchHit) => void;
+  fileSearchState: ConversationFileSearchState;
+  isReadOnly: boolean;
+  selectedReferences?: ReadonlySet<string>;
+  onToggleSelected?: (hit: ConversationFileSearchHit) => void;
+  testId: string;
+}
+
+/**
+ * ONE place's set of the search (our drive, or one connected root): its heading with the count and "more", its own
+ * listbox (the arrows move inside this set only) and its own "More" that reads the next page of this place alone.
+ */
+const FileSearchResultSetGroup = ({ resultSet, surface, labels, onOpen, fileSearchState, isReadOnly, selectedReferences, onToggleSelected, testId }: FileSearchResultSetGroupProps) => {
+  const { t } = useTranslate();
+  const [isExpanded, setIsExpanded] = useState(false);
+  const hits = resultSet.hits;
+  const isCanvas = surface === "canvas";
+  const isGrid = hits.length > 1 && hits.filter(isPictureHit).length * 2 > hits.length;
+  const isShownWhole = isCanvas || isExpanded || hits.length <= FILE_SEARCH_INLINE_ROWS_LIMIT;
+  const shownHits = isShownWhole ? hits : hits.slice(0, isGrid ? FILE_SEARCH_PICTURE_TILES : FILE_SEARCH_TOP_ROWS);
+  const restCount = hits.length - shownHits.length;
+  const isLoadingMore = fileSearchState.loadingPlaceKeys.has(resultSet.placeKey);
+  const canLoadMore = resultSet.hasMore && resultSet.continuation !== null && fileSearchState.canLoadMoreOfPlace && !isReadOnly;
+  const isTimedOut = resultSet.status === "TIMED_OUT";
+  const groupTestId = `${testId}-set`;
+  return (
+    <div className="flex flex-col gap-1" data-testid={groupTestId} data-place-key={resultSet.placeKey}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-1">
+        <span className="text-[13px] font-semibold" data-testid={`${groupTestId}-name`}>
+          {resultSet.name}
+        </span>
+        <span className="text-[12px] text-muted-foreground" data-testid={`${groupTestId}-count`}>
+          {isTimedOut
+            ? t("Not searched in time")
+            : resultSet.hasMore
+              ? t("%count% hits, more exist", { count: resultSet.hitCount, replacements: { count: resultSet.hitCount } })
+              : t("%count% hits", { count: resultSet.hitCount, replacements: { count: resultSet.hitCount } })}
+          {resultSet.isCutByDeadline && !isTimedOut ? ` · ${t("not searched completely")}` : ""}
+        </span>
+      </div>
+      {shownHits.length > 0 ? (
+        <HitListbox
+          hits={shownHits}
+          label={resultSet.name}
+          layout={isGrid ? "grid" : "rows"}
+          withPassage={isCanvas || hits.length <= FILE_SEARCH_INLINE_ROWS_LIMIT || isExpanded}
+          labels={labels}
+          onOpen={onOpen}
+          selectedReferences={selectedReferences}
+          onToggleSelected={onToggleSelected}
+          testId={`${groupTestId}-hits`}
+        />
+      ) : (
+        !isTimedOut && <span className="px-1 text-[12px] text-muted-foreground">{t("Nothing found here.")}</span>
+      )}
+      <div className="flex flex-wrap items-center gap-2 px-1">
+        {resultSet.hiddenHitCount > 0 && (
+          <span className="text-[12px] text-muted-foreground">
+            {t("%count% more hits you may not open", { count: resultSet.hiddenHitCount, replacements: { count: resultSet.hiddenHitCount } })}
+          </span>
+        )}
+        {restCount > 0 && (
+          <Button variant="ghost" size="xs" onClick={() => setIsExpanded(true)} data-testid={`${groupTestId}-expand`}>
+            {t("Show all %count%", { count: hits.length, replacements: { count: hits.length } })}
+          </Button>
+        )}
+        {canLoadMore && (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => {
+              setIsExpanded(true);
+              fileSearchState.loadMoreOfPlace(resultSet.placeKey);
+            }}
+            disabled={isLoadingMore}
+            loading={isLoadingMore}
+            data-testid={`${groupTestId}-more`}
+          >
+            {isTimedOut ? t("Search this place again") : t("More from %place%", { replacements: { place: resultSet.name } })}
+          </Button>
+        )}
+        {fileSearchState.failedPlaceKeys.has(resultSet.placeKey) && (
+          <span className="text-[12px] text-destructive">{t("The next hits of this place could not be loaded.")}</span>
+        )}
+      </div>
+    </div>
+  );
+};
+
 interface FileSearchResultsViewProps {
   payload: FileSearchResultsPayload;
   options: FileSearchResultsWidgetOptions;
@@ -391,6 +490,52 @@ const FileSearchResultsView = ({ payload, options, surface, messageId, justDeliv
     );
   }
 
+  const resultSets = fileSearchResultSetsOf(search);
+  if (resultSets.length > 1) {
+    // several places: one set each, one after another; no merged list, each set navigates and pages on its own
+    const isCanvasSurface = surface === "canvas";
+    const canChooseInSets = isCanvasSurface && !isReadOnly;
+    const openAllSets = canvas === undefined ? undefined : () => openCanvas({ ...canvas, origin: "widgetClick", justDelivered: false });
+    return (
+      <section className="flex flex-col gap-3 rounded-2xl border p-2 text-sm" data-testid={testId} data-form={isCanvasSurface ? "canvas-sets" : "sets"}>
+        <div className="px-1">{header}</div>
+        {liveRegion}
+        {resultSets.map((resultSet) => (
+          <FileSearchResultSetGroup
+            key={resultSet.placeKey}
+            resultSet={resultSet}
+            surface={surface}
+            labels={labels}
+            onOpen={openHit}
+            fileSearchState={fileSearchState}
+            isReadOnly={isReadOnly}
+            selectedReferences={canChooseInSets ? selectedReferences : undefined}
+            onToggleSelected={canChooseInSets ? toggleSelected : undefined}
+            testId={testId}
+          />
+        ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <span className="flex flex-col">{searchAgainFailedLine}</span>
+          <span className="flex flex-wrap items-center gap-2">
+            {!isCanvasSurface && openAllSets !== undefined && search.hits.length > FILE_SEARCH_INLINE_ROWS_LIMIT && (
+              <Button variant="outline" size="sm" onClick={openAllSets} data-testid={`${testId}-all`}>
+                {t("All %count% in the view", { count: search.hits.length, replacements: { count: search.hits.length } })}
+              </Button>
+            )}
+            {canChooseInSets && (
+              <Button size="sm" onClick={attachSelection} disabled={selectedReferences.size === 0} data-testid={`${testId}-attach`}>
+                {t("Use %count% in my next message", { count: selectedReferences.size, replacements: { count: selectedReferences.size } })}
+              </Button>
+            )}
+          </span>
+        </div>
+      </section>
+    );
+  }
+  const onlyResultSet = resultSets[0];
+  const canLoadMoreOfOnlySet =
+    onlyResultSet !== undefined && onlyResultSet.hasMore && onlyResultSet.continuation !== null && fileSearchState.canLoadMoreOfPlace && !isReadOnly;
+
   const isGrid = form === "grid";
   const isCanvas = surface === "canvas";
   const shownHits = isCanvas ? search.hits : isGrid ? search.hits.slice(0, FILE_SEARCH_PICTURE_TILES) : form === "top" ? search.hits.slice(0, FILE_SEARCH_TOP_ROWS) : search.hits;
@@ -424,6 +569,18 @@ const FileSearchResultsView = ({ payload, options, surface, messageId, justDeliv
               {isGrid
                 ? t("+%count% more", { count: restCount, replacements: { count: restCount } })
                 : t("All %count% in the view", { count: search.hits.length, replacements: { count: search.hits.length } })}
+            </Button>
+          )}
+          {canLoadMoreOfOnlySet && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fileSearchState.loadMoreOfPlace(onlyResultSet.placeKey)}
+              disabled={fileSearchState.loadingPlaceKeys.has(onlyResultSet.placeKey)}
+              loading={fileSearchState.loadingPlaceKeys.has(onlyResultSet.placeKey)}
+              data-testid={`${testId}-more`}
+            >
+              {t("More hits")}
             </Button>
           )}
           {canChoose && (

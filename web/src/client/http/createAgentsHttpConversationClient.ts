@@ -730,6 +730,17 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       }),
     );
 
+  /** The next page of ONE place of a `findFiles` call's search under the viewer (the continuation of its set). */
+  findMoreConversationFileSearchHitsOfPlace = async (conversationId: number, toolCallId: string, continuation: string): Promise<ConversationFileSearch> =>
+    mapWireConversationFileSearch(
+      await this.request<WireConversationFileSearchResponse>({
+        operation: "findMoreConversationFileSearchHitsOfPlace",
+        method: "POST",
+        path: `/${conversationId}/fileSearches/${encodeURIComponent(toolCallId)}/moreOfPlace`,
+        body: { continuation },
+      }),
+    );
+
   /** The step of an answer; an answer without one is a failure of the route. */
   protected readStepConfirmationAnswer(response: WireStepConfirmationResponse): ConversationStepConfirmation {
     const stepConfirmation = mapWireStepConfirmation(response);

@@ -10,7 +10,10 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 /**
  * One `findFiles` search as the file search widget shows it (`FileSearchResults`): the words, where it searched and
  * what it left out (each with its reason), how long it took and when it ran, and the hits with their reasons
- * (rank class, passage, page / slide / sheet / line, marked ranges). Stored with the call (the result's structured
+ * (rank class, passage, page / slide / sheet / line, marked ranges), one result set per place ({@see $resultSets}:
+ * our drive, each connected root), each with its count, "more" and its own continuation. A search stored before the
+ * sets (a flat list of hits) still reads: its hits are mapped to sets by each hit's place
+ * ({@see withResultSetsOfFlatHits()}). Stored with the call (the result's structured
  * shape); the widget reads it through the conversation route under the VIEWER's rights: a hit the viewer may not open
  * is left out and counted ({@see \DDD\Domain\AI\Services\Drives\AgentFileSearchResultsService}).
  */
@@ -52,8 +55,15 @@ class AgentFileSearchResult extends ValueObject
     /** The places not searched, each with its reason */
     public AgentDriveSkippedPlaces $skippedPlaces;
 
-    /** The hits, best first */
+    /**
+     * The hits of every set, set after set. Stored empty since the sets (the hits are in {@see $resultSets}); the
+     * widget's read fills it from the sets for readers of the flat list. A search stored before the sets holds its
+     * hits here only.
+     */
     public AgentDriveFiles $hits;
+
+    /** One result set per place, in order: its heading, hits, count, "more" and continuation (no merged list) */
+    public AgentDriveFindResultSets $resultSets;
 
     /**
      * @var int Hits of the search the viewer may not open: left out of {@see $hits} on the read for the widget; 0 in the
@@ -67,6 +77,7 @@ class AgentFileSearchResult extends ValueObject
         $this->searchedPlaces = new AgentDriveSearchedPlaces();
         $this->skippedPlaces = new AgentDriveSkippedPlaces();
         $this->hits = new AgentDriveFiles();
+        $this->resultSets = new AgentDriveFindResultSets();
         parent::__construct();
     }
 
@@ -80,12 +91,19 @@ class AgentFileSearchResult extends ValueObject
         $agentFileSearchResult->durationMilliseconds = $agentDriveFindAnswer->durationMilliseconds;
         $agentFileSearchResult->hitCount = $agentDriveFindAnswer->hitCount;
         $agentFileSearchResult->belowCutCount = $agentDriveFindAnswer->belowCutCount;
-        $agentFileSearchResult->isCut = $agentDriveFindAnswer->continuation !== null;
+        $agentFileSearchResult->isCut = $agentDriveFindAnswer->continuation !== null || $agentDriveFindAnswer->resultSets->hasMore();
         $agentFileSearchResult->searchedPlaces = $agentDriveFindAnswer->searchedPlaces;
         $agentFileSearchResult->skippedPlaces = $agentDriveFindAnswer->skippedPlaces;
-        foreach ($agentDriveFindAnswer->hits->getElements() as $agentDriveFile) {
-            $storedHit = static::buildStoredHit($agentDriveFile);
-            $agentFileSearchResult->hits->add($storedHit);
+        foreach ($agentDriveFindAnswer->resultSets->getElements() as $agentDriveFindResultSet) {
+            $storedResultSet = static::buildStoredResultSet($agentDriveFindResultSet);
+            $agentFileSearchResult->resultSets->add($storedResultSet);
+        }
+        if ($agentDriveFindAnswer->resultSets->isEmpty()) {
+            // an answer without sets (an override of the merge): the flat list as before
+            foreach ($agentDriveFindAnswer->hits->getElements() as $agentDriveFile) {
+                $storedHit = static::buildStoredHit($agentDriveFile);
+                $agentFileSearchResult->hits->add($storedHit);
+            }
         }
         $agentFileSearchResult->fitIntoStoredBytes();
         return $agentFileSearchResult;
@@ -112,15 +130,101 @@ class AgentFileSearchResult extends ValueObject
         return $storedHit;
     }
 
-    /** Drops hits from the end until the search fits {@see MAX_STORED_BYTES} as JSON, counting them */
+    /** The set as the search keeps it: its hits as {@see buildStoredHit()} keeps them, no lines for the model */
+    public static function buildStoredResultSet(AgentDriveFindResultSet $agentDriveFindResultSet): AgentDriveFindResultSet
+    {
+        $storedResultSet = AgentDriveFindResultSet::ofPlace($agentDriveFindResultSet->placeKey, $agentDriveFindResultSet->name, $agentDriveFindResultSet->mountPath, $agentDriveFindResultSet->storeName, $agentDriveFindResultSet->isConnectedDrive);
+        $storedResultSet->placeLine = $agentDriveFindResultSet->placeLine;
+        $storedResultSet->status = $agentDriveFindResultSet->status;
+        $storedResultSet->hitCount = $agentDriveFindResultSet->hitCount;
+        $storedResultSet->belowCutCount = $agentDriveFindResultSet->belowCutCount;
+        $storedResultSet->hasMore = $agentDriveFindResultSet->hasMore;
+        $storedResultSet->continuation = $agentDriveFindResultSet->continuation;
+        $storedResultSet->isCutByDeadline = $agentDriveFindResultSet->isCutByDeadline;
+        $storedResultSet->notes = $agentDriveFindResultSet->notes;
+        foreach ($agentDriveFindResultSet->hits->getElements() as $agentDriveFile) {
+            $storedHit = static::buildStoredHit($agentDriveFile);
+            $storedResultSet->hits->add($storedHit);
+        }
+        return $storedResultSet;
+    }
+
+    /**
+     * Drops hits until the search fits {@see MAX_STORED_BYTES} as JSON, counting them: the last hit of the largest set
+     * each time (every place keeps its best hits), the flat list of an answer without sets from its end
+     */
     public function fitIntoStoredBytes(): void
     {
-        while (!$this->hits->isEmpty() && $this->measureBytes() > static::MAX_STORED_BYTES) {
-            $elements = $this->hits->getElements();
+        while ($this->measureBytes() > static::MAX_STORED_BYTES) {
+            $largestResultSet = null;
+            foreach ($this->resultSets->getElements() as $agentDriveFindResultSet) {
+                if ($agentDriveFindResultSet->hits->count() > 0 && ($largestResultSet === null || $agentDriveFindResultSet->hits->count() > $largestResultSet->hits->count())) {
+                    $largestResultSet = $agentDriveFindResultSet;
+                }
+            }
+            $droppedFrom = $largestResultSet?->hits ?? $this->hits;
+            if ($droppedFrom->isEmpty()) {
+                return;
+            }
+            $elements = $droppedFrom->getElements();
             $lastHit = end($elements);
-            $this->hits->remove($lastHit);
+            $droppedFrom->remove($lastHit);
+            if ($largestResultSet !== null) {
+                $largestResultSet->hitsOmittedForSize++;
+            }
             $this->hitsOmittedForSize++;
         }
+    }
+
+    /**
+     * The result sets of a search stored before the sets (a flat list of hits): every hit goes to the place it lies in
+     * (the searched place whose mount path starts its path, else our drive), in the order of the searched places. A
+     * search that has sets is left as it is; the flat list is emptied (the sets hold the hits).
+     */
+    public function withResultSetsOfFlatHits(): static
+    {
+        if (!$this->resultSets->isEmpty() || $this->hits->isEmpty()) {
+            return $this;
+        }
+        $resultSetsByPlaceKey = [];
+        $placesByPlaceKey = [];
+        foreach ($this->searchedPlaces->getElements() as $agentDriveSearchedPlace) {
+            $placeKey = $agentDriveSearchedPlace->placeKey !== '' ? $agentDriveSearchedPlace->placeKey : ($agentDriveSearchedPlace->mountPath !== '' ? $agentDriveSearchedPlace->mountPath : AgentDriveFindResultSet::PLACE_KEY_OWN);
+            $placesByPlaceKey[$placeKey] ??= $agentDriveSearchedPlace;
+        }
+        foreach ($this->hits->getElements() as $agentDriveFile) {
+            $hitPlaceKey = AgentDriveFindResultSet::PLACE_KEY_OWN;
+            foreach ($placesByPlaceKey as $placeKey => $agentDriveSearchedPlace) {
+                if ($agentDriveSearchedPlace->mountPath !== '' && str_starts_with($agentDriveFile->path, $agentDriveSearchedPlace->mountPath . '/')) {
+                    $hitPlaceKey = (string)$placeKey;
+                    break;
+                }
+            }
+            if (!isset($resultSetsByPlaceKey[$hitPlaceKey])) {
+                $hitPlace = $placesByPlaceKey[$hitPlaceKey] ?? null;
+                $resultSetsByPlaceKey[$hitPlaceKey] = AgentDriveFindResultSet::ofPlace(
+                    $hitPlaceKey,
+                    $hitPlace?->name ?? 'own drive',
+                    $hitPlace?->mountPath ?? '',
+                    $hitPlace?->storeName ?? $agentDriveFile->storeName,
+                    $hitPlace?->isConnectedDrive ?? false
+                );
+            }
+            $resultSetsByPlaceKey[$hitPlaceKey]->hits->add($agentDriveFile);
+            $resultSetsByPlaceKey[$hitPlaceKey]->hitCount++;
+        }
+        // in the order of the searched places (our drive first where it was searched)
+        foreach (array_keys($placesByPlaceKey) as $placeKey) {
+            if (isset($resultSetsByPlaceKey[$placeKey])) {
+                $this->resultSets->add($resultSetsByPlaceKey[$placeKey]);
+                unset($resultSetsByPlaceKey[$placeKey]);
+            }
+        }
+        foreach ($resultSetsByPlaceKey as $remainingResultSet) {
+            $this->resultSets->add($remainingResultSet);
+        }
+        $this->hits = new AgentDriveFiles();
+        return $this;
     }
 
     protected function measureBytes(): int

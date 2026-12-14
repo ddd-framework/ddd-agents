@@ -87,7 +87,7 @@ class AgentDriveFindSideBySideTest extends UnitTestCase
         self::assertSame(2, $recordingLoader->builtSearchCount, 'several mounts: every mount is offered to its loader');
         self::assertSame([4, 4], $recordingFinder->askedLimits, 'side by side every mount is asked for the whole limit');
         self::assertNotContains(null, $recordingFinder->searchDeadlinesHr, 'side by side every mount gets the deadline');
-        self::assertSame(['## place own', '- own/plan-0.md · drive/0', '- own/plan-1.md · drive/1', '- own/plan-2.md · drive/2', '## place vertrieb', '- vertrieb/plan-0.md · drive/0'], $firstPage->lines, 'mount order, cut at the limit');
+        self::assertSame(['### place own', '- own/plan-0.md · drive/0', '- own/plan-1.md · drive/1', '- own/plan-2.md · drive/2', '### place vertrieb', '- vertrieb/plan-0.md · drive/0'], array_slice($firstPage->lines, 1), 'our drive is one place: mount order, cut at the limit');
         self::assertNotNull($firstPage->continuation);
 
         $hitLines = array_values(array_filter($firstPage->lines, static fn (string $line): bool => str_starts_with($line, '- ')));
@@ -115,7 +115,11 @@ class AgentDriveFindSideBySideTest extends UnitTestCase
         self::assertContains('drivespaces/gdrive (gdrive): not searched within 0.1 s.', $agentDriveFindAnswer->notes);
         self::assertSame(AgentDriveSkippedPlace::REASON_KIND_TIMED_OUT, $agentDriveFindAnswer->skippedPlaces->first()->reasonKind);
         self::assertContains(AgentDriveFindService::DEADLINE_GUIDANCE_LINE, $agentDriveFindAnswer->guidanceLines);
-        self::assertNotNull($agentDriveFindAnswer->continuation, 'the place left out is asked again on the next page');
+        self::assertNull($agentDriveFindAnswer->continuation, 'two places: no combined continuation');
+        $timedOutSet = $agentDriveFindAnswer->resultSets->findByPlaceKey('drivespaces/gdrive');
+        self::assertTrue($timedOutSet->isTimedOut(), 'the late place is named as a set of its own');
+        self::assertNotNull($timedOutSet->continuation, 'the place left out is asked again with its own continuation');
+        self::assertFalse($agentDriveFindAnswer->resultSets->findByPlaceKey('own')->hasMore, 'the place that answered stands');
     }
 
     public function testAPlaceCutAtItsDeadlineIsNamedWithItsHits(): void
@@ -148,7 +152,7 @@ class AgentDriveFindSideBySideTest extends UnitTestCase
         self::assertSame(1, $recordingLoader->acceptedAnswerBatches, 'the loader sees its answers once, before the completions');
         self::assertSame('Bearer test-credential', $recordingLoader->seenAuthorizationByMount['own'] ?? null, 'the request goes out with its own headers');
         self::assertSame(4, $agentDriveFindAnswer->hitCount);
-        self::assertSame('## place own', $agentDriveFindAnswer->lines[0], 'mount order kept');
+        self::assertSame('### place own', $agentDriveFindAnswer->lines[1], 'mount order kept');
         self::assertContains('drivespaces/slow (slow): not searched within 1.5 s.', $agentDriveFindAnswer->notes);
         self::assertLessThan(3.0, $elapsedSeconds, 'side by side: about the deadline, not the sum of the mounts');
     }
