@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMountFindOutcome;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMountFindOutcomes;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMountSearch;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMountSearches;
 use DDD\Domain\AI\Repo\Argus\Drives\ArgusAgentDriveMountSearch;
 use DDD\Domain\AI\Repo\Argus\Drives\ArgusAgentDriveMountSearches;
@@ -92,6 +93,18 @@ class AgentDriveFindService extends Service
 
     /** @var string The note of a place that did not answer in time; %1$s the place, %2$s the seconds */
     public const string TIMED_OUT_NOTE = '%1$s: not searched within %2$s s.';
+
+    /**
+     * @var array<string, string> The note of a place whose result lacks a part because it answered slowly, by
+     *     `AgentDriveFindResult::$partialReason`; %1$s the place
+     */
+    public const array PARTIAL_NOTES_BY_REASON = [
+        AgentDriveFindResult::PARTIAL_REASON_PASSAGES_NOT_LOADED => '%1$s: content passages not loaded in time (the hits are listed without them).',
+        AgentDriveFindResult::PARTIAL_REASON_NAMES_ONLY => '%1$s: content not searched in time; the hits were found by their names only.',
+    ];
+
+    /** The platform note beside a place whose result lacks a part (no retry offered: the place answered, slowly) */
+    public const string PARTIAL_GUIDANCE_LINE = 'A place named with a part not loaded in time answered slowly: the same search again does not help; open a hit to read it, or narrow the search (`in`, `kinds`, other words).';
 
     /** @var string The note of a place searched until the deadline; %1$s the place, %2$s the seconds */
     public const string CUT_BY_DEADLINE_NOTE = '%1$s: not searched completely within %2$s s (the hits found until then are listed).';
@@ -239,6 +252,13 @@ class AgentDriveFindService extends Service
                 continue;
             }
             if (!$agentDriveMountSearch->isAnswered && hrtime(true) >= $deadlineHr) {
+                // a store that can answer something quickly (names only) does: the place is searched with a part
+                // missing, not timed out
+                $quickFindResult = $this->completeTimedOutMountSearch($loadersByMountKey[$mountKey], $callProvenance, $agentDriveMount, $this->buildMountRequest($agentDriveFindRequest, $agentDriveMountFindOutcome, $limit, $deadlineHr), $agentDriveMountSearch);
+                if ($quickFindResult !== null) {
+                    $agentDriveMountFindOutcome->agentDriveFindResult = static::dropShownHits($quickFindResult, $agentDriveMountFindOutcome->askedSkipCount);
+                    continue;
+                }
                 $agentDriveMountFindOutcome->isTimedOut = true;
                 continue;
             }
@@ -248,6 +268,22 @@ class AgentDriveFindService extends Service
             } catch (BadRequestException|ForbiddenException|NotFoundException $refused) {
                 $agentDriveMountFindOutcome->refusalMessage = $refused->getMessage();
             }
+        }
+    }
+
+    /**
+     * The quick answer of a store for a mount whose search passed the deadline ({@see AgentDriveTimedOutMountSearchCompleter});
+     * null when the store has none or it failed (the place is then timed out). Never throws.
+     */
+    protected function completeTimedOutMountSearch(AgentDriveMountSearchLoader $agentDriveMountSearchLoader, AgentToolCallProvenance $callProvenance, AgentDriveMount $agentDriveMount, AgentDriveFindRequest $mountRequest, AgentDriveMountSearch $agentDriveMountSearch): ?AgentDriveFindResult
+    {
+        if (!$agentDriveMountSearchLoader instanceof AgentDriveTimedOutMountSearchCompleter) {
+            return null;
+        }
+        try {
+            return $agentDriveMountSearchLoader->completeTimedOutMountSearch($callProvenance, $agentDriveMount, $mountRequest, $agentDriveMountSearch);
+        } catch (Throwable) {
+            return null;
         }
     }
 
@@ -639,6 +675,11 @@ class AgentDriveFindService extends Service
                 $agentDriveFindAnswer->notes[] = sprintf(static::CUT_BY_DEADLINE_NOTE, $this->describePlace($agentDriveMount), $deadlineText);
                 static::addGuidanceLineOnce($agentDriveFindAnswer, static::DEADLINE_GUIDANCE_LINE);
             }
+            if ($agentDriveFindResult->partialReason !== null && isset(static::PARTIAL_NOTES_BY_REASON[$agentDriveFindResult->partialReason])) {
+                // the place answered slowly: say what is missing; the same search again would not help
+                $agentDriveFindAnswer->notes[] = sprintf(static::PARTIAL_NOTES_BY_REASON[$agentDriveFindResult->partialReason], $this->describePlace($agentDriveMount));
+                static::addGuidanceLineOnce($agentDriveFindAnswer, static::PARTIAL_GUIDANCE_LINE);
+            }
             if ($shownHitCount < count($hits)) {
                 // cut at the limit inside this place's page: the next call asks the same page and leaves out what is shown
                 $nextContinuationByMountKey[$mountKey] = $agentDriveMountFindOutcome->askedContinuation;
@@ -771,6 +812,7 @@ class AgentDriveFindService extends Service
             if ($agentDriveMountFindOutcome->agentDriveFindResult->isCutByDeadline) {
                 $agentDriveFindResultSet->isCutByDeadline = true;
             }
+            $agentDriveFindResultSet->partialReason ??= $agentDriveMountFindOutcome->agentDriveFindResult->partialReason;
             if ($isConnectedDrive && $agentDriveFindResultSet->placeLine === '' && $agentDriveMountFindOutcome->agentDriveFindResult->placeLine !== '') {
                 $agentDriveFindResultSet->placeLine = $agentDriveMountFindOutcome->agentDriveFindResult->placeLine;
             }

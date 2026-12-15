@@ -82,6 +82,12 @@ export interface ConversationFileSearchResultSet {
   continuation: string | null;
   /** The place was not searched completely in time (its hits are what was found until then). */
   isCutByDeadline: boolean;
+  /**
+   * What the place's hits lack because it answered slowly: `PASSAGES_NOT_LOADED` (the matched passages did not come in
+   * time) or `NAMES_ONLY` (the content was not searched in time, the hits were found by name); null: complete. The same
+   * search again does not help, so no "search again" is offered for it. Absent from a server before 2.26.1.
+   */
+  partialReason?: string | null;
   /** Hits of this place the viewer may not open (counted, never shown). */
   hiddenHitCount: number;
 }
@@ -152,5 +158,6 @@ const emptyResultSet = (placeKey: string, name: string, mountPath: string): Conv
   hasMore: false,
   continuation: null,
   isCutByDeadline: false,
+  partialReason: null,
   hiddenHitCount: 0,
 });

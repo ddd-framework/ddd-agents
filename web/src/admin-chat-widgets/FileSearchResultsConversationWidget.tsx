@@ -266,6 +266,8 @@ const FileSearchResultSetGroup = ({ resultSet, surface, labels, onOpen, fileSear
               ? t("%count% hits, more exist", { count: resultSet.hitCount, replacements: { count: resultSet.hitCount } })
               : t("%count% hits", { count: resultSet.hitCount, replacements: { count: resultSet.hitCount } })}
           {resultSet.isCutByDeadline && !isTimedOut ? ` · ${t("not searched completely")}` : ""}
+          {resultSet.partialReason === "PASSAGES_NOT_LOADED" && !isTimedOut ? ` · ${t("passages not loaded in time")}` : ""}
+          {resultSet.partialReason === "NAMES_ONLY" && !isTimedOut ? ` · ${t("found by name only, content not searched in time")}` : ""}
         </span>
       </div>
       {shownHits.length > 0 ? (

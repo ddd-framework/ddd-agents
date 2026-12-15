@@ -62,6 +62,12 @@ class AgentDriveFindResultSet extends ValueObject
     /** @var bool The place was not searched completely within the deadline (its hits are what was found until then) */
     public bool $isCutByDeadline = false;
 
+    /**
+     * @var string|null What the place's hits lack because it answered slowly (`AgentDriveFindResult::PARTIAL_REASONS`:
+     *     PASSAGES_NOT_LOADED, NAMES_ONLY); null: complete
+     */
+    public ?string $partialReason = null;
+
     /** @var string[] What this place left out: filters not applied, the deadline, nothing worth showing */
     public array $notes = [];
 
