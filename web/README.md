@@ -1321,7 +1321,10 @@ continuation, status). `fileSearchResultSetsOf(search)` reads them and groups a 
 or a search stored before) by each hit's place, our drive under `CONVERSATION_FILE_SEARCH_OWN_PLACE_KEY`. With two or
 more places the widget shows one group per place, one after another: heading with count, "more exist" or "Not searched
 in time", its own listbox, "More from <place>" (the next page of that place only, the other groups unchanged) or
-"Search this place again". With one place the forms below stay, with "More hits" when the place has more. There is no
+"Search this place again". From 2.26.1 a set may carry `partialReason` (`PASSAGES_NOT_LOADED`, `NAMES_ONLY`; absent
+from an older server): the place answered slowly, its heading adds "passages not loaded in time" or "found by name
+only, content not searched in time" beside the count, and it is not offered "Search this place again". Hosts that
+translate the widget texts add the two new keys (`i18n-keys.json`, with hints). With one place the forms below stay, with "More hits" when the place has more. There is no
 merged list across places. The widget draws the sets itself: it needs no newer `@mgamadeus/ddd-admin-ui` than 0.21.0.
 
 ```ts

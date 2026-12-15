@@ -13,6 +13,11 @@
   reaches the stored search and the web contract (`ConversationFileSearchResultSet.partialReason`); the file search card
   shows the part that is missing beside the place's count.
 
+Host notes: nothing to configure. The quick answer of our drive needs mgamadeus/ddd-clouddrive 2.21.1 (an older store
+does not implement the completer: its slow place stays timed out as before). Hosts that translate the widget texts add
+the two new keys "passages not loaded in time" and "found by name only, content not searched in time"
+(`web/src/i18n-keys.json`, with hints).
+
 ## 2.26.0 (2026-12-14)
 
 - **feat: `findFiles` answers place by place — one result set per place, each paging on its own.** A place is our

@@ -128,6 +128,10 @@ drive); the mapper always fills them. With two or more places the widget shows o
 (its data-form is "sets", "canvas-sets" in the canvas): its heading with the count, "more exist" or "Not searched in time",
 its own listbox (the arrows move inside that set only), "Show all n" for the rows it holds back, and "More from
 <place>" — the next page of THAT place (`withNextPageOfPlace()`: hits once each, the other sets unchanged); a place
-that missed the deadline offers "Search this place again". With one place the form by the number of hits stays, with
-"More hits" when the place has more.
+that missed the deadline offers "Search this place again". A place that answered slowly but did answer (2.26.1,
+`ConversationFileSearchResultSet.partialReason`, mapped by `mapWireConversationFileSearch`, absent from an older server)
+is no timed-out place: its heading adds the missing part beside the count, "passages not loaded in time"
+(`PASSAGES_NOT_LOADED`) or "found by name only, content not searched in time" (`NAMES_ONLY`), and offers no "Search
+this place again" (the same search would not help); the two texts are keys of `web/src/i18n-keys.json`. With one place
+the form by the number of hits stays, with "More hits" when the place has more.
 
