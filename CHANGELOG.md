@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.26.1 (2026-12-15)
 
 - **fix: a slow place of `findFiles` is no longer "not searched in time" with nothing, and is not offered the same
   search again.** A store whose prepared search did not answer by the deadline may now answer quickly instead
