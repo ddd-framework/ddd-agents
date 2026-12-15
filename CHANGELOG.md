@@ -7,7 +7,7 @@
   `actionLines`, `skippedDrives`, `fileSearch`, `total`; `stage;dur=<ms>` joined by `, `), kept with the stored search
   (`AgentFileSearchResult::$searchTimings`) and logged at level info with the new setting
   `AI.drives.findFiles.logTimings` (default false). A store reports its own stages in the new
-  `AgentDriveFindResult::$searchTimings` (ddd-clouddrive 2.22.2: `plan`, `search`, `rerank`, `nodeReads`, `files`).
+  `AgentDriveFindResult::$searchTimings` (ddd-clouddrive 2.22.2: `plan`, `search` or `prefetch`, `rerank`, `nodeReads`, `files`).
 - **perf: the file search widget's reads skip what only a model needs.** "Search again" and the next page of a place
   run with the new `AgentToolCallProvenance::$isReadByPersonOnly`; `findFiles` then reads no first page and hands the
   new `AgentDriveFindRequest::$isReadByPersonOnly` to the stores, so ddd-clouddrive 2.22.2 leaves out its model rerank
