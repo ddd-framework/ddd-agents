@@ -34167,6 +34167,16 @@
       ]
     },
     {
+      "key": "found by name only, content not searched in time",
+      "defaultText": "found by name only, content not searched in time",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Short addition beside a place's count in the file search card of the chat: the drive did not search inside the files in time, so these hits were found by their file names only."
+    },
+    {
       "key": "from %time%",
       "defaultText": "from %time%",
       "placeholders": [
@@ -35449,6 +35459,16 @@
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
       ]
+    },
+    {
+      "key": "passages not loaded in time",
+      "defaultText": "passages not loaded in time",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/FileSearchResultsConversationWidget.tsx"
+      ],
+      "hint": "Short addition beside a place's count in the file search card of the chat: the place's hits came in time, but the text excerpts around the matches did not (the drive answered slowly); searching again the same way would not help."
     },
     {
       "key": "paused",

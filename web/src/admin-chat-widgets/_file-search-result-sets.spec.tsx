@@ -169,6 +169,27 @@ describe("the file search widget with several places", () => {
     expect(within(setElementOf("own")).getAllByRole("option")[0]).toHaveAttribute("data-active");
   });
 
+  it("names what a slow place's set lacks, without a timed-out state", async () => {
+    const slowSearch = searchOfSets([
+      setOf("own", "our drive", [hit("drive/1", "Team/Report 1.html")], { partialReason: "NAMES_ONLY" }),
+      setOf("drivespaces/sales", "Sales", [hit("external/s1", "drivespaces/sales/Report s1.pdf")], { partialReason: "PASSAGES_NOT_LOADED" }),
+    ]);
+    renderInChat(<Widget payload={payload} messageId={10} />, clientWith({ call_1: slowSearch }));
+    await waitFor(() => expect(screen.getByTestId("file-search-results-widget")).toHaveAttribute("data-form", "sets"));
+    const ownCount = within(setElementOf("own")).getByTestId("file-search-results-widget-set-count");
+    expect(ownCount).toHaveTextContent("1 hits · found by name only, content not searched in time");
+    expect(ownCount).not.toHaveTextContent("Not searched in time");
+    expect(within(setElementOf("drivespaces/sales")).getByTestId("file-search-results-widget-set-count")).toHaveTextContent("passages not loaded in time");
+    expect(within(setElementOf("own")).getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("maps a set's partial reason from the server and keeps it with the next page", () => {
+    const mapped = mapWireConversationFileSearch({
+      fileSearch: { hits: { elements: [] }, resultSets: { elements: [{ placeKey: "own", name: "our drive", hits: { elements: [{ reference: "drive/1", path: "Team/a.html" }] }, partialReason: "PASSAGES_NOT_LOADED" }, { placeKey: "drivespaces/sales", name: "Sales", hits: { elements: [] } }] } },
+    });
+    expect(mapped.resultSets?.map((resultSet) => resultSet.partialReason)).toEqual(["PASSAGES_NOT_LOADED", null]);
+  });
+
   it("pages one set with its own continuation and leaves the others as they are", async () => {
     const client = clientWith({ call_1: firstSearch, "call_1#more:fSales00001": nextPageOfSales });
     renderInChat(<Widget payload={payload} messageId={10} />, client);

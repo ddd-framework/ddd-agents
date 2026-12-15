@@ -25,6 +25,15 @@ class AgentDriveFindResult extends ValueObject
     /** @var string The store searched a connected drive (another provider's drive) */
     public const string SCOPE_CONNECTED_DRIVE = 'CONNECTED_DRIVE';
 
+    /** @var string The hits came in time, some of their matched passages did not (the store answered slowly) */
+    public const string PARTIAL_REASON_PASSAGES_NOT_LOADED = 'PASSAGES_NOT_LOADED';
+
+    /** @var string The content search did not answer in time; the hits were found by their names only */
+    public const string PARTIAL_REASON_NAMES_ONLY = 'NAMES_ONLY';
+
+    /** @var string[] */
+    public const array PARTIAL_REASONS = [self::PARTIAL_REASON_PASSAGES_NOT_LOADED, self::PARTIAL_REASON_NAMES_ONLY];
+
     public ?AgentDriveMount $agentDriveMount = null;
 
     public AgentDriveFiles $agentDriveFiles;
@@ -59,6 +68,13 @@ class AgentDriveFindResult extends ValueObject
      *     `findFiles` names the place as searched with "nothing found (…)", never as refused
      */
     public ?string $nothingFoundNote = null;
+
+    /**
+     * @var string|null What this result lacks because the place answered slowly ({@see PARTIAL_REASONS}); null: complete.
+     *     Searching the place again the same way does not help (its service is slow, not unreachable): the answer
+     *     names the missing part instead of offering the continuation as a remedy
+     */
+    public ?string $partialReason = null;
 
     public function __construct()
     {

@@ -39,5 +39,7 @@
   "These search hits cannot be shown here.": "Line of the file search card in the chat where this screen cannot read the search (e.g. another surface than the chat).",
   "These search hits cannot be shown.": "Line in place of the file search card in the chat when its data is damaged or of an unknown form.",
   "Use %count% in my next message": "Button of the file search card in the chat: attaches the files the reader ticked to the next chat message. %count% stays.",
-  "not searched completely": "Short addition beside a place's count in the file search card of the chat: the place was searched only until the time limit, more may exist."
+  "not searched completely": "Short addition beside a place's count in the file search card of the chat: the place was searched only until the time limit, more may exist.",
+  "passages not loaded in time": "Short addition beside a place's count in the file search card of the chat: the place's hits came in time, but the text excerpts around the matches did not (the drive answered slowly); searching again the same way would not help.",
+  "found by name only, content not searched in time": "Short addition beside a place's count in the file search card of the chat: the drive did not search inside the files in time, so these hits were found by their file names only."
 }

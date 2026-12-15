@@ -42,6 +42,24 @@
   Host notes: a host with a light terminal panel needs nothing more; the default command line is the terminal's text
   colour (#d7dae0) instead of white.
 
+## 2.26.1 (2026-12-15)
+
+- **fix: a slow place of `findFiles` is no longer "not searched in time" with nothing, and is not offered the same
+  search again.** A store whose prepared search did not answer by the deadline may now answer quickly instead
+  (`AgentDriveTimedOutMountSearchCompleter::completeTimedOutMountSearch()`, optional beside `AgentDriveMountSearchLoader`;
+  ddd-clouddrive 2.21.1 answers by name). Such a result carries `AgentDriveFindResult::$partialReason`
+  (`PARTIAL_REASON_NAMES_ONLY`, `PARTIAL_REASON_PASSAGES_NOT_LOADED`); its place is SEARCHED with the missing part named
+  ("content not searched in time; the hits were found by their names only", "content passages not loaded in time")
+  and the guidance `AgentDriveFindService::PARTIAL_GUIDANCE_LINE` instead of "pass the continuation". A place without
+  a quick answer stays timed out with its continuation, as before (a transient miss). `AgentDriveFindResultSet::$partialReason`
+  reaches the stored search and the web contract (`ConversationFileSearchResultSet.partialReason`); the file search card
+  shows the part that is missing beside the place's count.
+
+Host notes: nothing to configure. The quick answer of our drive needs mgamadeus/ddd-clouddrive 2.21.1 (an older store
+does not implement the completer: its slow place stays timed out as before). Hosts that translate the widget texts add
+the two new keys "passages not loaded in time" and "found by name only, content not searched in time"
+(`web/src/i18n-keys.json`, with hints).
+
 ## 2.26.0 (2026-12-14)
 
 - **feat: `findFiles` answers place by place — one result set per place, each paging on its own.** A place is our
