@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.27.0 (2026-12-15)
 
 - **feat(web): composer suggestions on `ConversationMessageInput`.** New props `suggestionProvider`
   (`ComposerSuggestionProvider`: `trigger` — a regular expression over the draft up to the caret or a function answering a
