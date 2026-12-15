@@ -53,6 +53,7 @@ export interface WireConversationFileSearchResultSet {
   hasMore?: boolean | null;
   continuation?: string | null;
   isCutByDeadline?: boolean | null;
+  partialReason?: string | null;
   hiddenHitCount?: number | null;
 }
 
@@ -176,6 +177,7 @@ const mapResultSet = (wireResultSet: WireConversationFileSearchResultSet | null 
       hasMore: wireResultSet.hasMore === true,
       continuation: stringOrNull(wireResultSet.continuation),
       isCutByDeadline: wireResultSet.isCutByDeadline === true,
+      partialReason: stringOrNull(wireResultSet.partialReason),
       hiddenHitCount: countOf(wireResultSet.hiddenHitCount),
     },
   ];

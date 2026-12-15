@@ -165,6 +165,7 @@ export const withNextPageOfPlace = (search: ConversationFileSearch, placeKey: st
       hasMore: pageSet.hasMore,
       continuation: pageSet.continuation,
       isCutByDeadline: pageSet.isCutByDeadline,
+      partialReason: pageSet.partialReason ?? null,
       hiddenHitCount: resultSet.hiddenHitCount + pageSet.hiddenHitCount,
     };
   });

@@ -255,7 +255,19 @@ never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throw
   between provider reads; `AgentConnectionDriveItems::$isCutByDeadline`) and answers its hits with a continuation
   (`AgentDriveFindResult::$isCutByDeadline` → note `CUT_BY_DEADLINE_NOTE`). A mount that did not answer
   (`AgentDriveMountFindOutcome::$isTimedOut`) is named (`TIMED_OUT_NOTE`, skipped place `REASON_KIND_TIMED_OUT`,
-  guidance `DEADLINE_GUIDANCE_LINE`) and asked again from where it stood on the next page; the other mounts' hits return.
+  guidance `DEADLINE_GUIDANCE_LINE`); its place answers a set `STATUS_TIMED_OUT` whose continuation asks it again from
+  where it stood; the other places' sets return as they are. A loader that also implements
+  `AgentDriveTimedOutMountSearchCompleter` (2.26.1) is asked first for a quick answer of such a mount
+  (`completeTimedOutMountSearch()`, called after the deadline through `AgentDriveFindService::completeTimedOutMountSearch()`;
+  e.g. the drive's search by name when its content search is slow): a result it gives stands in for the search and
+  carries `AgentDriveFindResult::$partialReason` (`AgentDriveFindResult::PARTIAL_REASON_NAMES_ONLY`, or
+  `AgentDriveFindResult::PARTIAL_REASON_PASSAGES_NOT_LOADED` for hits that came without their passages;
+  `AgentDriveFindResult::PARTIAL_REASONS`). Such a place is SEARCHED, never timed out: the answer names the missing part
+  (`AgentDriveFindService::PARTIAL_NOTES_BY_REASON`, guidance `AgentDriveFindService::PARTIAL_GUIDANCE_LINE`: the same
+  search again does not help) instead of offering the continuation as the remedy, and its set carries
+  `AgentDriveFindResultSet::$partialReason` (the widget shows "passages not loaded in time" / "found by name only,
+  content not searched in time"). Null (no quick answer, or it failed too) keeps the place timed out with its
+  continuation: then the place was unreachable, and the same search may help.
   An answer that arrived while an in-process search ran is still read (`ARGUS_RECEIVE_GRACE_SECONDS`). A loader that
   also implements `AgentDriveGroupedMountSearchLoader` gets the first page of two or more of its mounts as ONE request
   (`buildGroupedMountSearch()` over the mounts `isGroupableMount()` accepts, `AgentDriveFindService::addGroupedMountSearches()`, Argus key

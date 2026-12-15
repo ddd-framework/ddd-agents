@@ -141,6 +141,7 @@ class AgentFileSearchResult extends ValueObject
         $storedResultSet->hasMore = $agentDriveFindResultSet->hasMore;
         $storedResultSet->continuation = $agentDriveFindResultSet->continuation;
         $storedResultSet->isCutByDeadline = $agentDriveFindResultSet->isCutByDeadline;
+        $storedResultSet->partialReason = $agentDriveFindResultSet->partialReason;
         $storedResultSet->notes = $agentDriveFindResultSet->notes;
         foreach ($agentDriveFindResultSet->hits->getElements() as $agentDriveFile) {
             $storedHit = static::buildStoredHit($agentDriveFile);
