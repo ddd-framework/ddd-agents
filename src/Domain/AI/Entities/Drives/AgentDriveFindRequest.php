@@ -112,6 +112,14 @@ class AgentDriveFindRequest extends ValueObject
      */
     public ?int $searchDeadlineHr = null;
 
+    /**
+     * @var bool The hits go to a person's screen only (the file search widget's next page of a place, "Search again"),
+     *     no model reads them: a store leaves out the work only a model's answer needs, e.g. a model rerank of the
+     *     page (the page keeps the order the screen's own search gives it). Set from
+     *     {@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance::$isReadByPersonOnly}.
+     */
+    public bool $isReadByPersonOnly = false;
+
     public function hasFilters(): bool
     {
         return $this->kinds !== [] || $this->changedSince !== null || $this->pathInMount !== '' || $this->changedUntil !== null

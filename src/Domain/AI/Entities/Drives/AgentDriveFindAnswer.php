@@ -55,6 +55,40 @@ class AgentDriveFindAnswer extends ValueObject
     /** @var DateTime|null When the search ran (UTC): the widget's "as of" */
     public ?DateTime $searchedAt = null;
 
+    /**
+     * @var string|null Where the time of the call went, `stage;dur=<ms>` joined by `, ` in the order the stages ran
+     *     (`mounts`, `places`, `search`, its places' own stages `place1-…`, `actionLines`, `skippedDrives`, `fileSearch`,
+     *     `total`): kept with the call ({@see AgentFileSearchResult::$searchTimings}) and logged with the setting
+     *     `AI.drives.findFiles.logTimings`
+     */
+    public ?string $searchTimings = null;
+
+    /**
+     * Adds a stage to {@see $searchTimings}: its milliseconds since `$startedAtHr` (an `hrtime(true)` value); answers
+     * the `hrtime(true)` of now, the start of the next stage
+     */
+    public function addSearchTiming(string $stageName, int $startedAtHr): int
+    {
+        $nowHr = hrtime(true);
+        $this->addSearchTimingMilliseconds($stageName, (int)round(($nowHr - $startedAtHr) / 1_000_000));
+        return $nowHr;
+    }
+
+    /** Adds a stage of known milliseconds to {@see $searchTimings} */
+    public function addSearchTimingMilliseconds(string $stageName, int $milliseconds): void
+    {
+        $searchTiming = $stageName . ';dur=' . max(0, $milliseconds);
+        $this->searchTimings = $this->searchTimings !== null && $this->searchTimings !== '' ? $this->searchTimings . ', ' . $searchTiming : $searchTiming;
+    }
+
+    /** Adds the stages a store measured (`stage;dur=<ms>, …`), each prefixed with `$prefix` */
+    public function addStoreSearchTimings(string $prefix, ?string $storeSearchTimings): void
+    {
+        foreach (array_filter(array_map('trim', explode(',', (string)$storeSearchTimings))) as $storeSearchTiming) {
+            $this->searchTimings = $this->searchTimings !== null && $this->searchTimings !== '' ? $this->searchTimings . ', ' . $prefix . $storeSearchTiming : $prefix . $storeSearchTiming;
+        }
+    }
+
     public function __construct()
     {
         $this->hits = new AgentDriveFiles();

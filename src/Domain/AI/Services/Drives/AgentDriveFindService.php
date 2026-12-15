@@ -130,6 +130,7 @@ class AgentDriveFindService extends Service
         $searchedAt = DateTime::fromTimestamp(time());
         $limit = max(1, min(static::MAXIMUM_LIMIT, $agentDriveFindRequest->limit));
         $continuationByMountKey = $continuation !== null && $continuation !== '' ? static::decodeContinuation($this->resolveContinuation($callProvenance, $continuation)) : null;
+        $continuationResolvedAt = hrtime(true);
         $agentDriveMountFindOutcomes = new AgentDriveMountFindOutcomes();
         foreach ($searchedMounts->getElements() as $agentDriveMount) {
             $agentDriveMountFindOutcome = new AgentDriveMountFindOutcome();
@@ -152,17 +153,36 @@ class AgentDriveFindService extends Service
             }
             $agentDriveFindAnswer = $this->mergeMountFindOutcomesPerPlace($agentDriveMountFindOutcomes, $limit, 0.0);
         }
+        if ($continuationByMountKey !== null) {
+            $agentDriveFindAnswer->addSearchTimingMilliseconds('continuation', (int)round(($continuationResolvedAt - $searchStartedAt) / 1_000_000));
+        }
+        $stageStartedAt = $agentDriveFindAnswer->addSearchTiming('places', $continuationResolvedAt);
+        $this->addStoreSearchTimingsOfPlaces($agentDriveFindAnswer, $agentDriveMountFindOutcomes);
         foreach ($agentDriveFindAnswer->resultSets->getElements() as $agentDriveFindResultSet) {
             if ($agentDriveFindResultSet->continuation !== null) {
                 $agentDriveFindResultSet->continuation = $this->issueShortContinuation($callProvenance, $agentDriveFindResultSet->continuation);
             }
         }
+        $agentDriveFindAnswer->addSearchTiming('shortContinuations', $stageStartedAt);
         // the continuation of the answer is the one of its only place; several places: each set carries its own
         $agentDriveFindAnswer->continuation = $agentDriveFindAnswer->resultSets->count() === 1 ? $agentDriveFindAnswer->resultSets->first()?->continuation : null;
         $agentDriveFindAnswer->lines = $this->buildLinesOfResultSets($agentDriveFindAnswer->resultSets);
         $agentDriveFindAnswer->searchedAt = $searchedAt;
         $agentDriveFindAnswer->durationMilliseconds = (int)round((hrtime(true) - $searchStartedAt) / 1_000_000);
         return $agentDriveFindAnswer;
+    }
+
+    /**
+     * The stages the stores measured of each place they searched ({@see AgentDriveFindResult::$searchTimings}), in
+     * the order of the places, prefixed `place<n>-` (n counts from 1 in that order)
+     */
+    protected function addStoreSearchTimingsOfPlaces(AgentDriveFindAnswer $agentDriveFindAnswer, AgentDriveMountFindOutcomes $agentDriveMountFindOutcomes): void
+    {
+        $placeNumber = 0;
+        foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
+            $placeNumber++;
+            $agentDriveFindAnswer->addStoreSearchTimings('place' . $placeNumber . '-', $agentDriveMountFindOutcome->agentDriveFindResult?->searchTimings);
+        }
     }
 
     /**

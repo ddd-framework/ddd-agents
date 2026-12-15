@@ -395,7 +395,13 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         AgentDocumentTextExtractionService $agentDocumentTextExtractionService,
         AgentToolCallProvenance $callProvenance
     ): AgentDriveFindMcpResponseDto {
+        $callStartedAt = hrtime(true);
         $agentDriveFindRequest = new AgentDriveFindRequest();
+        // the widget's reads: only a person's screen shows the hits, no model reads them (no first page, no model rerank)
+        $agentDriveFindRequest->isReadByPersonOnly = $callProvenance->isReadByPersonOnly;
+        if ($callProvenance->isReadByPersonOnly) {
+            $requestDto->readTop = false;
+        }
         $agentDriveFindRequest->query = trim((string)$requestDto->query);
         $agentDriveFindRequest->limit = max(1, min(AgentDriveFindService::MAXIMUM_LIMIT, $requestDto->limit ?? AgentDriveFindService::DEFAULT_LIMIT));
         foreach ($this->findNonEmptyArguments($requestDto->kinds ?? []) as $kind) {
@@ -468,7 +474,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         }
         $agentDriveFindRequest->query = implode(' ', $queryWords);
         $agentDriveFindRequest->tags = array_values(array_unique($tags));
+        $mountsStartedAt = hrtime(true);
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
+        $mountsMilliseconds = (int)round((hrtime(true) - $mountsStartedAt) / 1_000_000);
+        $placesStartedAt = hrtime(true);
         // the places as the search reads them: context suffixes stripped, a space of ours moved from `sources` to
         // `spaces`, a list of every place read as `all` (the widget's "Search again" keeps this form too)
         $agentDriveSourceSelection = AgentDriveFindService::normalizeSourceArguments($agentDriveMounts, $this->findNonEmptyArguments($requestDto->sources ?? []), $this->findNonEmptyArguments($requestDto->spaces ?? []));
@@ -510,6 +519,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             ? $agentDriveFindService->findSearchedMounts($agentDriveMounts, $inMount)
             : $agentDriveFindService->findMountsOfSources($agentDriveStoresService, $agentDriveMounts, $this->findNonEmptyArguments($requestDto->sources ?? []), $this->findNonEmptyArguments($requestDto->spaces ?? []), $callProvenance);
         $searchesConnectedDrives = $inMount === null && static::includesConnectedDriveSource($searchedMounts, $agentDriveMounts, $this->findNonEmptyArguments($requestDto->sources ?? []), $this->findNonEmptyArguments($requestDto->spaces ?? []), $agentDriveFindService->getDefaultSource());
+        $placesMilliseconds = (int)round((hrtime(true) - $placesStartedAt) / 1_000_000);
+        $searchStartedAt = hrtime(true);
         $agentDriveFindAnswer = $agentDriveFindService->findAcrossMounts(
             $agentDriveStoresService,
             $callProvenance,
@@ -517,15 +528,24 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentDriveFindRequest,
             $requestDto->continuation
         );
+        // the search's own stages (places, their stores' stages, short continuations) follow the call's stages before it
+        $searchTimingsOfSearch = $agentDriveFindAnswer->searchTimings;
+        $agentDriveFindAnswer->searchTimings = null;
+        $agentDriveFindAnswer->addSearchTimingMilliseconds('mounts', $mountsMilliseconds);
+        $agentDriveFindAnswer->addSearchTimingMilliseconds('places', $placesMilliseconds);
+        $stageStartedAt = $agentDriveFindAnswer->addSearchTiming('search', $searchStartedAt);
+        $agentDriveFindAnswer->addStoreSearchTimings('search-', $searchTimingsOfSearch);
         if ($placeNote !== null) {
             $agentDriveFindAnswer->notes[] = $placeNote;
         }
         $this->addActionLines($agentDriveFindAnswer, $requestDto, $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
+        $stageStartedAt = $agentDriveFindAnswer->addSearchTiming('actionLines', $stageStartedAt);
         // a search over every place names each connected drive the gate refuses here, with the reason; its owner's
         // card only when the request names that connection or nothing was found elsewhere
         $skippedConnectionDrives = $searchesConnectedDrives
             ? $this->findSkippedConnectionDrivesOfSearch($agentDriveStoresService, $callProvenance, !$agentDriveFindAnswer->hits->isEmpty(), trim((string)$requestDto->query . ' ' . $inArgument))
             : new AgentDriveSkippedConnectionDrives();
+        $stageStartedAt = $agentDriveFindAnswer->addSearchTiming('skippedDrives', $stageStartedAt);
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
         $agentDriveFindMcpResponseDto->lines = $agentDriveFindAnswer->lines;
         $agentDriveFindMcpResponseDto->continuation = $agentDriveFindAnswer->continuation;
@@ -543,15 +563,40 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             array_push($guidanceLines, ...$agentDriveMounts->buildOmissionNoteLines());
         }
         $agentDriveFindMcpResponseDto->setGuidanceLines($guidanceLines);
+        // the block's tool call: none without hits or outside the agent loop; only then is it asked whether the block renders
+        $blockToolCallId = !$agentDriveFindAnswer->hits->isEmpty() && $callProvenance->toolCallId !== null && trim($callProvenance->toolCallId) !== '' ? $callProvenance->toolCallId : null;
+        $isBlockRendered = $blockToolCallId === null || $this->isFileSearchBlockRenderedForCall($callProvenance);
+        $agentDriveFindAnswer->addSearchTiming('fileSearch', $stageStartedAt);
+        $agentDriveFindAnswer->addSearchTiming('total', $callStartedAt);
+        $this->logSearchTimings($agentDriveFindAnswer, $callProvenance);
         // the whole search for the file search widget: stored with the call, read by the widget under the viewer's rights
         $agentFileSearchResult = AgentFileSearchResult::fromFindAnswer($agentDriveFindAnswer, $this->buildFileSearchArguments($requestDto));
         $agentFileSearchResult->addSkippedPlacesOfNotes($agentDriveMounts->omissionNotes, $skippedConnectionDrives);
-        $agentDriveFindMcpResponseDto->setFileSearch(
-            $agentFileSearchResult,
-            $agentDriveFindAnswer->hits->isEmpty() ? null : $callProvenance->toolCallId,
-            $this->isFileSearchBlockRenderedForCall($callProvenance)
-        );
+        $agentDriveFindMcpResponseDto->setFileSearch($agentFileSearchResult, $blockToolCallId, $isBlockRendered);
         return $agentDriveFindMcpResponseDto;
+    }
+
+    /** @var string The setting that logs where the time of every `findFiles` call went ({@see logSearchTimings()}) */
+    public const string SETTING_LOG_FIND_FILES_TIMINGS = 'AI.drives.findFiles.logTimings';
+
+    /**
+     * Logs the stages of a `findFiles` call ({@see AgentDriveFindAnswer::$searchTimings}) at level info when the setting
+     * {@see SETTING_LOG_FIND_FILES_TIMINGS} is on (default off). Never throws.
+     */
+    protected function logSearchTimings(AgentDriveFindAnswer $agentDriveFindAnswer, AgentToolCallProvenance $callProvenance): void
+    {
+        try {
+            if (!(bool)(Config::getSetting(static::SETTING_LOG_FIND_FILES_TIMINGS) ?? false)) {
+                return;
+            }
+            DDDService::instance()->getLogger()->info('[AgentDrive] findFiles timings', [
+                'timings' => $agentDriveFindAnswer->searchTimings,
+                'hits' => $agentDriveFindAnswer->hits->count(),
+                'toolCallId' => $callProvenance->toolCallId,
+                'isReadByPersonOnly' => $callProvenance->isReadByPersonOnly,
+            ]);
+        } catch (Throwable) {
+        }
     }
 
     /**

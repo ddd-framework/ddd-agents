@@ -37,6 +37,12 @@ class AgentFileSearchResult extends ValueObject
     /** @var int How long it took, in milliseconds */
     public int $durationMilliseconds = 0;
 
+    /**
+     * @var string|null Where the time of the call went, `stage;dur=<ms>` joined by `, `
+     *     ({@see AgentDriveFindAnswer::$searchTimings}); null for a search stored before 2.27.1
+     */
+    public ?string $searchTimings = null;
+
     /** @var int The hits of the search (before the viewer's rights) */
     public int $hitCount = 0;
 
@@ -89,6 +95,7 @@ class AgentFileSearchResult extends ValueObject
         $agentFileSearchResult->searchArguments = $agentFileSearchArguments;
         $agentFileSearchResult->searchedAt = $agentDriveFindAnswer->searchedAt;
         $agentFileSearchResult->durationMilliseconds = $agentDriveFindAnswer->durationMilliseconds;
+        $agentFileSearchResult->searchTimings = $agentDriveFindAnswer->searchTimings;
         $agentFileSearchResult->hitCount = $agentDriveFindAnswer->hitCount;
         $agentFileSearchResult->belowCutCount = $agentDriveFindAnswer->belowCutCount;
         $agentFileSearchResult->isCut = $agentDriveFindAnswer->continuation !== null || $agentDriveFindAnswer->resultSets->hasMore();
