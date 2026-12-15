@@ -167,6 +167,15 @@ export {
   type ConversationMessageInputProps,
 } from "../chat/ConversationMessageInput/ConversationMessageInput";
 export type { PastedFiles } from "../chat/ConversationMessageInput/pasted-files";
+// The composer's suggestions (slash commands, mentions): the host's trigger and entries, the package's list.
+export type {
+  ComposerDraft,
+  ComposerSuggestion,
+  ComposerSuggestionProvider,
+  ComposerSuggestionRenderState,
+  ComposerTextRange,
+  SuggestionQuery,
+} from "../chat/ConversationMessageInput/composer-suggestions";
 export {
   ConversationMessageInputAttachmentPreviewWidget,
   type ConversationMessageInputAttachmentPreview,

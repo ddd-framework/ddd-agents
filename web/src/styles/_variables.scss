@@ -83,7 +83,8 @@ $agents-light-colors: (
   "assistant-500": #4f46e5,
   "assistant-600": #4338ca,
   // The terminal block of a trace (`chat/trace`): a dark panel in both themes, with its own text, prompt, success and
-  // error colours.
+  // error colours. Its command line takes `--agents-terminal-command` (optional, unset: `--agents-terminal-fg`), so a
+  // host that lightens the panel keeps the command readable (contrast held by `_terminal-contrast.spec.ts`).
   "terminal-bg": #1b1f27,
   "terminal-fg": #d7dae0,
   "terminal-prompt": #5eead4,
@@ -205,6 +206,10 @@ $agents-dark-triplets: (
 @layer agents-defaults {
   :root {
     @include agents-variables($agents-light-colors, $agents-light-triplets, light);
+    // The base every size of the package derives from (the build writes each `rem` of the sources as a share of it,
+    // scripts/font-size-base.mjs): a host root font size other than 16 px no longer scales the package. A host sets it
+    // on purpose to scale the package's text and room as a whole.
+    --agents-font-size-base: 16px;
   }
 
   @media (prefers-color-scheme: dark) {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { classNames } from "../../provider/class-names";
 import { translateText } from "../../provider/environment";
 import { EntityChip } from "./EntityChip";
@@ -27,6 +27,7 @@ import { describeFileCount, describeStepCount } from "./trace-counts";
 import { describeTraceModelName, readTraceStepIcon, readTraceStepState, useTraceFormat, type TraceFormat } from "./trace-format";
 import { describeTraceDecisionSummary, describeTraceDetachedCallLine, describeTraceSignal, describeTraceSignalText } from "./trace-labels";
 import { TraceLink } from "./trace-parts";
+import { findTraceStepRenderer, useTraceStepRenderers, type TraceStepRenderer } from "./trace-step-renderers";
 import type { TraceHostBindings, TraceStep, TraceStepKind, TraceViewMode } from "./trace-types";
 import styles from "./trace-steps.module.scss";
 
@@ -94,6 +95,8 @@ export interface TraceStepRowProps {
   conversationId?: number | null;
   isCompact?: boolean;
   defaultOpen?: boolean;
+  /** The words of the chip of a step that changes data (`StepFactsLine`); default the text key "changes data". */
+  changedFilesLabel?: string;
 }
 
 /** The first line of a text, for a row. */
@@ -111,6 +114,8 @@ const readFirstLine = (text: string | null | undefined): string | null => {
  */
 export const TraceStepRow = (props: TraceStepRowProps) => {
   const { step, viewMode = "normal", host, conversationId = null, isCompact = false, defaultOpen } = props;
+  const traceOptions = useTraceStepRenderers();
+  const changedFilesLabel = props.changedFilesLabel ?? traceOptions.changedFilesLabel;
   const format = useTraceFormat();
   const isVerbose = viewMode === "verbose";
   const state = readTraceStepState(step);
@@ -398,7 +403,7 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
               {widget?.summary ? <div className={styles.detailQuiet}>{widget.summary}</div> : null}
             </div>
           ) : null}
-          {showsPlainFacts ? <StepFactsLine step={step} /> : null}
+          {showsPlainFacts ? <StepFactsLine step={step} changedFilesLabel={changedFilesLabel} /> : null}
           {hasStepExtras ? stepExtras : null}
         </>
       ) : null}
@@ -443,16 +448,37 @@ export interface ToolStepGroupProps {
   conversationId?: number | null;
   /** The group stands in a narrow thread (a floating panel). */
   isCompact?: boolean;
+  /**
+   * The texts the assistant wrote between the steps (`TraceStep.assistantText`: what a model call wrote before its
+   * tools ran), each at its place among the rows, in `normal` and `verbose`. Default: the option of the nearest
+   * `TraceStepRenderersProvider`, else false.
+   */
+  showIntermediateText?: boolean;
+  /** The words of the chip of a step that changes data; default the provider's, else the text key "changes data". */
+  changedFilesLabel?: string;
   className?: string;
 }
 
 /** A turn shorter than this shows no length on its steps head (outside the verbose view): the steps are what counts. */
 export const MIN_SHOWN_TURN_DURATION_MS = 30_000;
 
-type GroupEntry = { kind: "step"; step: TraceStep } | { kind: "subAgents"; key: string; steps: TraceStep[] };
+type GroupEntry =
+  | { kind: "step"; step: TraceStep }
+  | { kind: "subAgents"; key: string; steps: TraceStep[] }
+  | { kind: "text"; key: string; step: TraceStep };
 
-/** The rows of a group: every step its own, a run of two or more sub-agent steps as one nested group. */
-const buildGroupEntries = (steps: TraceStep[]): GroupEntry[] => {
+/**
+ * The rows of a group: every visible step its own, a run of two or more sub-agent steps as one nested group (a step a
+ * host renderer takes stays its own), and with `showsIntermediateText` the text a step's model call wrote before it,
+ * at its place (also of a step the view mode does not show: a model call in `normal`).
+ */
+const buildGroupEntries = (
+  steps: TraceStep[],
+  visibleSteps: TraceStep[],
+  showsIntermediateText: boolean,
+  renderers: readonly TraceStepRenderer[],
+): GroupEntry[] => {
+  const visibleKeys = new Set(visibleSteps.map((step) => step.key));
   const entries: GroupEntry[] = [];
   let subAgentRun: TraceStep[] = [];
   const flushSubAgentRun = () => {
@@ -461,7 +487,12 @@ const buildGroupEntries = (steps: TraceStep[]): GroupEntry[] => {
     subAgentRun = [];
   };
   for (const step of steps) {
-    if (step.kind === "SUB_AGENT" && step.subAgent) {
+    if (showsIntermediateText && step.assistantText) {
+      flushSubAgentRun();
+      entries.push({ kind: "text", key: `text:${step.key}`, step });
+    }
+    if (!visibleKeys.has(step.key)) continue;
+    if (step.kind === "SUB_AGENT" && step.subAgent && findTraceStepRenderer(renderers, step) === null) {
       subAgentRun.push(step);
       continue;
     }
@@ -470,6 +501,17 @@ const buildGroupEntries = (steps: TraceStep[]): GroupEntry[] => {
   }
   flushSubAgentRun();
   return entries;
+};
+
+/** A text the assistant wrote between two steps, at its place among the rows. */
+const IntermediateText = (props: { step: TraceStep }) => {
+  const { step } = props;
+  return (
+    <div className={styles.intermediateText} data-testid="trace-intermediate-text" data-step-key={step.key}>
+      {step.assistantText}
+      {step.isAssistantTextCut ? " …" : null}
+    </div>
+  );
 };
 
 /**
@@ -494,6 +536,9 @@ export const ToolStepGroup = (props: ToolStepGroupProps) => {
     isCompact = false,
     className,
   } = props;
+  const traceOptions = useTraceStepRenderers();
+  const showsIntermediateText = props.showIntermediateText ?? traceOptions.showIntermediateText ?? false;
+  const changedFilesLabel = props.changedFilesLabel ?? traceOptions.changedFilesLabel;
   const format = useTraceFormat();
   const visibleSteps = selectVisibleTraceSteps(steps, viewMode);
   // A turn that ran a command or changed a file worked in the sandbox: the head links to it.
@@ -542,10 +587,25 @@ export const ToolStepGroup = (props: ToolStepGroupProps) => {
         >
           {stepCount > 0 ? (
             <div className={styles.nest}>
-              {buildGroupEntries(visibleSteps).map((entry) =>
-                entry.kind === "step" ? (
-                  <TraceStepRow key={entry.step.key} step={entry.step} viewMode={viewMode} host={host} conversationId={conversationId} isCompact={isCompact} />
-                ) : (
+              {buildGroupEntries(steps, visibleSteps, showsIntermediateText, traceOptions.renderers).map((entry) => {
+                if (entry.kind === "text") return <IntermediateText key={entry.key} step={entry.step} />;
+                if (entry.kind === "step") {
+                  const step = entry.step;
+                  const renderDefault = () => (
+                    <TraceStepRow
+                      step={step}
+                      viewMode={viewMode}
+                      host={host}
+                      conversationId={conversationId}
+                      isCompact={isCompact}
+                      changedFilesLabel={changedFilesLabel}
+                    />
+                  );
+                  // the host's renderer first (the first whose match names the step), else the package's own row
+                  const renderer = findTraceStepRenderer(traceOptions.renderers, step);
+                  return <Fragment key={step.key}>{renderer !== null ? renderer.render(step, renderDefault) : renderDefault()}</Fragment>;
+                }
+                return (
                   <SubAgentStepGroup
                     key={entry.key}
                     subAgents={entry.steps.flatMap((step) => (step.subAgent ? [step.subAgent] : []))}
@@ -557,8 +617,8 @@ export const ToolStepGroup = (props: ToolStepGroupProps) => {
                     linkComponent={host?.linkComponent}
                     formatCost={host?.formatCost}
                   />
-                ),
-              )}
+                );
+              })}
             </div>
           ) : null}
         </ToolStepRow>

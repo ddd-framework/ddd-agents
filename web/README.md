@@ -15,13 +15,15 @@ npm install @mgamadeus/ddd-agents@~0.1.1 @types/google.maps@^3.55.0 apexcharts@^
 The second part is the peer set (React 19 assumed present). `@mgamadeus/ddd-admin-ui`, `@mgamadeus/ddd-web` and
 `lucide-react` are optional peers: only `/voice/admin`, `/admin` and `/admin/chat-widgets` load them; `/admin/connections-api` loads
 `@mgamadeus/ddd-admin-ui/logic/pure` alone, `/connections/pure` no package at all.
-`react-apexcharts` stays below 1.6.0: from 1.6.0 it needs apexcharts 4, the package draws with apexcharts 3.
+`react-apexcharts` stays below 1.6.0: from 1.6.0 it needs apexcharts 4, the package draws with apexcharts 3. It loads
+behind a dynamic `import()` on the first chart drawn (as KaTeX and Mermaid): no entry imports it at load.
 The agent skills come with the Composer package (`vendor/mgamadeus/ddd-agents/.claude/skills`), not with this one.
 
 Entries: `@mgamadeus/ddd-agents` (provider and setup), `/provider` (the provider alone), `/chat`, `/renderer`, `/widgets`, `/kit`, `/contract`,
 `/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, `/admin`, `/admin/connections-api` (the connections api, wire types, values and OAuth helpers
 without screens, icons or texts), `/connections/pure` (the request builders, wire types, values and OAuth helpers of
-the connections without any package), `/admin/chat-widgets`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
+the connections without any package), `/admin/chat-widgets`, `/trace` (the trace blocks alone: no widget, no chart
+library; "The trace blocks alone" below), and the stylesheet `@mgamadeus/ddd-agents/styles.css`
 (import it once). Non-code files (widget documentation, preview fixtures, contracts, the node schema, the
 sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. Every widget the package
 registers has preview fixtures (`<name>.preview-fixtures.json` next to it) or is named with its reason in
@@ -847,8 +849,48 @@ Pass one stable component (what changes comes through a context of the host), or
   `ConversationTurnTrace`: the debug gate `isDebugAllowed`, `viewMode`, `onOpenContext(messageId)` ("What the model
   saw" on the turn's figures) and `buildAnalysisHref(conversationId, turnMessageId)` ("Open in analysis").
 
+- **Host renderers of steps** (`TraceStepRenderersProvider`): `renderers` is a list of `{ match: { kind?, toolName? },
+  render(step, renderDefault) }`; `ToolStepGroup` asks it before it draws a step. The first renderer whose match names
+  the step draws it (`kind` compares `TraceStep.kind`; `toolName` the tool's name, a string exactly or a regular expression; both
+  given, both must match); without a match the package's row stays. `renderDefault()` draws that row, so a host wraps
+  it (a badge, a frame) or replaces it (its own view of a `Bash` call):
+
+  ```tsx
+  <TraceStepRenderersProvider renderers={[
+    { match: { toolName: /^(Bash|Shell)$/ }, render: (step) => <MyShellStep step={step} /> },
+    { match: { kind: "TOOL_CALL", toolName: "Edit" }, render: (step, renderDefault) => <Reviewed step={step}>{renderDefault()}</Reviewed> },
+  ]}>
+    <ConversationTurnTrace … />
+  </TraceStepRenderersProvider>
+  ```
+- **Intermediate texts** (`showIntermediateText`, default false): the text the assistant wrote between the steps of a
+  turn (`TraceStep.assistantText`, what a model call wrote before its tools ran) stands as a row at its place among
+  the steps, in Normal (and Verbose). A prop of `ToolStepGroup` and `ConversationTurnTrace`, or an option of
+  `TraceStepRenderersProvider` for every trace below it (the prop wins). Off, nothing changes: the chat shows these
+  texts as messages of their own.
+- **The write chip's words** (`changedFilesLabel`): the open row's chip of a step whose effect is `WRITE` reads
+  "changes data" (text key); a host whose writes are file edits names it ("edits files") with the prop of
+  `ConversationTurnTrace`, `ToolStepGroup`, `TraceStepRow` or `StepFactsLine`, or the provider's option.
+
 The step fields follow the server's trace (`contract/conversation-trace.ts`); every field is optional on the wire, so a
 server that sends less shows less: a decision known only by its stored event still names its site and status.
+
+### The trace blocks alone (`/trace`)
+
+A host that renders sessions of its own (a command-line agent's run) imports the blocks from `@mgamadeus/ddd-agents/trace`
+and maps its steps onto `TraceStep`: `ToolStepRow`, `ToolStepGroup`, `FileEditBlock`, `ChangedFilesPane`,
+`ThinkingBlock`, `SubAgentStepGroup`, `TaskPlanPane`, `TerminalBlock`, `RunStatusLine`, `TraceStepRenderersProvider`,
+their props and block data types, and the theme (`followHostColorScheme`, `AGENTS_THEME_ATTRIBUTE_NAME`,
+`AGENTS_FONT_SIZE_BASE_PROPERTY`). The entry registers no widget and loads no chart library (held by
+`src/entries/_trace-entry-purity.spec.ts` and the package check on the built entry); the look is the one stylesheet
+(`import "@mgamadeus/ddd-agents/styles.css"`). Without `AgentsProvider` the blocks show the package's English texts.
+
+```tsx
+import { ToolStepGroup, TraceStepRenderersProvider } from "@mgamadeus/ddd-agents/trace";
+<TraceStepRenderersProvider renderers={renderers} showIntermediateText changedFilesLabel="edits files">
+  <ToolStepGroup steps={stepsOfMySession} viewMode="normal" durationMs={turn.durationMs} />
+</TraceStepRenderersProvider>
+```
 
 ## Voice (`/voice`, `/voice/admin`)
 
@@ -1021,6 +1063,43 @@ export const agentVoiceAdminApi = createAgentVoiceAdminApi({ baseApi: adminApi, 
 - The screens need `AdminUiProvider` above them and Tailwind scanning
   `node_modules/@mgamadeus/ddd-agents/dist/voice-admin.js`. They use neither the package stylesheet nor
   `AgentVoiceCallProvider`.
+
+## Composer suggestions (`ConversationMessageInput`)
+
+Commands or mentions a host offers while the owner types (a command-line agent's `/commit`). The host names when the
+list opens and what it lists; the package draws, narrows, groups and inserts:
+
+```tsx
+<ConversationMessageInput
+  apiRef={inputRef}
+  onDraftChange={({ text, caret }) => setDraft(text)}
+  suggestionProvider={{
+    trigger: /(?:^|\s)\/(\S*)$/,
+    getSuggestions: (query) => commands.map((command) => ({
+      id: command.name, label: `/${command.name}`, detail: command.summary, insertText: `/${command.name} `, group: command.source,
+    })),
+  }}
+/>
+inputRef.current?.insertText?.("/");
+```
+
+- `trigger`: a regular expression tested against the draft up to the caret (its first group is the query, the match without
+  leading blanks the replaced token), or `(text, caret) => SuggestionQuery | null`. `SuggestionQuery`: `text`, `caret`,
+  `trigger`, `query`, `range`.
+- `getSuggestions(query)` answers `ComposerSuggestion[]` (`id`, `label`, `detail?`, `insertText`, `replaceRange?`,
+  `group?`) at once or as a promise; an answer for an older draft is dropped. The package narrows it by the query
+  (label, insert text or detail contains it, case and accents ignored: a provider may answer its whole catalog) and
+  shows the groups in the order of their first entry. A long list scrolls.
+- The list stands above the input in the package's look (`--agents-bg-surface`, `--agents-brd-gl`, the active entry in
+  a `--agents-fg-cta` tint). ↑ ↓ move, Enter or Tab take the active entry (no send), Esc closes it until the draft
+  changes, a click takes an entry. The text is a `combobox` over a `listbox` ("Suggestions", text key) with
+  `aria-activedescendant`; without a provider the input is unchanged.
+- `renderSuggestion(suggestion, { isActive, query })` draws an entry's content inside the package's option.
+- `onDraftChange({ text, caret })`: every change of text or caret (typing, keys, a click, an insert, a send); a
+  notification only.
+- `insertText(text, range?)` on the input's handle (`ConversationMessageInputHandle`): `text` in place of `range`, else
+  at the caret; the caret after it, the focus in the text, the suggestions follow. `insertTextIntoInput` still replaces
+  the whole draft.
 
 ## Chat-window parts (`/chat`)
 
@@ -1866,6 +1945,15 @@ other peers as in 2.4):
   a host whose CTA colour is light in dark mode sets it dark there.
 - `--agents-fg-on-accent` is the text on an accent fill (white in light, dark in dark mode); `--agents-fg-on-dark` stays
   white for text over a dark scrim.
+- **Sizes** derive from `--agents-font-size-base` (default `16px`), not from the root's font size: the build writes
+  every `rem` of the package's stylesheets as `calc(<n> * var(--agents-font-size-base, 16px))`. A host whose root is
+  14 px keeps the package's sizes (the terminal's text stays 12 px); at a 16 px root every size computes as before. A
+  host sets the variable on purpose to scale the package's text and room as a whole. Container queries keep `rem`
+  thresholds (a custom property cannot stand there). The SCSS sources exported as files still write `rem`.
+- `--agents-terminal-command` (optional) is the colour of the terminal block's command line; unset it is the
+  terminal's text colour `--agents-terminal-fg` (no longer the fixed white of `--agents-fg-on-dark`), so a host that
+  lightens the panel (`--agents-terminal-bg`, `--agents-terminal-fg`) keeps the command at 4.5:1 or more
+  (`_terminal-contrast.spec.ts`).
 - `--agents-view-modes-track` is the rail of the view mode switch (`TraceViewModeSwitch`); unset it is a 6 % tint of
   `--agents-fg`. A host whose neutral controls share one surface colour sets it to that colour.
 - **Design roles** (all optional; unset, each keeps the look the package has without it, so a host sets only the ones

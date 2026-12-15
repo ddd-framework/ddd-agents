@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: placement standard · the debug gate · model picker · space chip · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments · the files of the own message and the file viewer · the chat on a phone
+Contents: placement standard · the debug gate · model picker · space chip · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments · composer suggestions · the files of the own message and the file viewer · the chat on a phone
 
 The parts around the chat that every host with an agent window needs and would otherwise build itself: the model
 picker, the context fill of the composer with its breakdown dialog, the side pane beside the chat, the panel at the
@@ -417,6 +417,45 @@ const onInputFilesPasted = useComposerFilePaste(uploadFiles, writesAllowed, (nam
   items are gone after the handler — and without that callback its files go to `onFiles`.
 - `useComposerFilePaste(onFiles, isEnabled, onFolderPasted?)`: pasted files go to `onFiles`; a pasted folder arrives by
   its name only and goes to `onFolderPasted(names)`.
+
+## Composer suggestions — `ConversationMessageInput` `suggestionProvider`, `onDraftChange`, `insertText`
+
+A host whose agent takes commands or mentions (a command-line agent's `/commit`, an `@file`) lists them at the
+composer. The package draws the list; the host names when it opens and what it offers:
+
+```tsx
+const suggestionProvider: ComposerSuggestionProvider = {
+  trigger: /(?:^|\s)\/(\S*)$/,                       // tested against the draft up to the caret
+  getSuggestions: (query) => commands.map((command) => ({
+    id: command.name, label: `/${command.name}`, detail: command.summary, insertText: `/${command.name} `, group: command.source,
+  })),
+};
+<ConversationMessageInput suggestionProvider={suggestionProvider} onDraftChange={({ text, caret }) => …} apiRef={inputRef} />
+inputRef.current?.insertText?.("/", { start: 0, end: 0 });
+```
+
+- **Trigger:** a regular expression (anchored at the caret with `$`; its first group is the query, the match without
+  leading blanks the token an entry replaces) or a function `(text, caret) => SuggestionQuery | null`.
+  `SuggestionQuery`: `text`, `caret`, `trigger` (the token), `query`, `range` (`ComposerTextRange`, character offsets).
+- **Entries** (`ComposerSuggestion`): `id`, `label`, `insertText`, optional `detail`, `replaceRange` (default the
+  query's range) and `group`. `getSuggestions` answers at once or as a promise; an answer for an older draft is dropped. The
+  package narrows the answer by the query (label, insert text or detail contains it; case and accents ignored), so a
+  provider may answer its whole catalog (80 entries and more: the list scrolls), and groups it: groups in the order of
+  their first entry.
+- **Keys:** ↑ ↓ move (wrapping), Enter or Tab take the active entry (no send), Esc closes the list until the draft
+  changes; a click takes an entry without taking the focus from the text. An accepted entry that still reads as a query
+  (`/commit`) does not reopen the list.
+- **Accessibility:** the text is a `combobox` (`aria-autocomplete` list, `aria-expanded`, `aria-controls`,
+  `aria-activedescendant`) over a `listbox` named "Suggestions" (text key) whose groups are `group`s labelled by their
+  name. Without a `suggestionProvider` the input keeps no role, as before.
+- **Look:** above the input, as wide as it, `--agents-bg-surface` with the `--agents-brd-gl` edge, the active entry a
+  12 % `--agents-fg-cta` tint, the group names `--agents-fg-light`. `renderSuggestion(suggestion, { isActive, query })`
+  (`ComposerSuggestionRenderState`) draws an entry's content inside the package's option.
+- **`onDraftChange({ text, caret })`** (`ComposerDraft`): every change of the draft (typing, a caret move by key or click, an insert, the
+  send that empties it); a notification, reported once per distinct draft.
+- **`insertText(text, range?)`** on the input's handle (`ConversationMessageInputHandle`, the `apiRef`): `text` in
+  place of `range`, else at the caret (the draft's end without one); the caret after it, the focus in the text, and
+  the suggestions follow (inserting "/" opens the list). `insertTextIntoInput` still replaces the whole draft.
 
 ## The files of the own message and the file viewer — `AttachedFilesStrip`, `FileViewer`
 

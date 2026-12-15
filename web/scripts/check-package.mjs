@@ -24,6 +24,13 @@
 //      (the server render of a host imports it): each built entry is imported in its own Node process, and a throw while
 //      loading (a library that touches `window` at load time, pulled in through a shared chunk) fails. Needs the
 //      package's dependencies installed next to it; without them the check says so and is skipped
+//  12. every subpath `boundary.json` names in `pureSubpaths` loads at import (its entry and, transitively, the chunks it
+//      imports statically; a dynamic `import()` loads later and is not followed) no package of its `forbiddenPackages` and
+//      no module whose source (from the source maps) lies below one of its `forbiddenSources` — `./trace` registers no
+//      widget and loads no chart library; and no built file imports `apexcharts` or `react-apexcharts` statically (the
+//      kit's chart loads them on its first render)
+//  13. the stylesheet has no `rem` length in a declaration: every size derives from `--agents-font-size-base`
+//      (`scripts/font-size-base.mjs`); at-rule preludes (`@media`, `@container`) keep theirs
 //
 // Usage: node scripts/check-package.mjs <packageDir>
 //        node scripts/check-package.mjs <packageDir> --write-public-api   (rewrites public-api.json from the build)
@@ -261,6 +268,68 @@ if (!fs.existsSync(distDir)) {
       report(result.status === 0, `${subpath} loads in Node without window and document`, `${subpath} does not load without window: ${errorLine.slice(0, 300)}`);
     }
   }
+}
+
+// 12. The pure subpaths load nothing forbidden at import; no built file imports ApexCharts statically.
+if (fs.existsSync(distDir)) {
+  const boundaryPath = path.join(packageDir, BOUNDARY_FILE);
+  const pureSubpaths = fs.existsSync(boundaryPath) ? (JSON.parse(fs.readFileSync(boundaryPath, "utf-8")).pureSubpaths ?? {}) : {};
+  const STATIC_IMPORT_PATTERN = /(?:^|[\s;])(?:import|export)\s*(?:[^'"()]*?\sfrom\s*)?['"]([^'"\n]+)['"]/g;
+  const readStaticSpecifiers = (file) => [...fs.readFileSync(path.join(distDir, file), "utf-8").matchAll(STATIC_IMPORT_PATTERN)].map((match) => match[1]);
+  const readPackageNameOf = (specifier) => (specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0]);
+  /** The built JavaScript files an entry loads at import: itself and, transitively, its static relative imports. */
+  const readStaticallyLoadedFiles = (entryFile) => {
+    const loadedFiles = new Set();
+    const pendingFiles = [entryFile];
+    while (pendingFiles.length > 0) {
+      const file = pendingFiles.pop();
+      if (loadedFiles.has(file) || !fs.existsSync(path.join(distDir, file))) continue;
+      loadedFiles.add(file);
+      for (const specifier of readStaticSpecifiers(file)) {
+        if (specifier.startsWith("./") || specifier.startsWith("../")) pendingFiles.push(path.normalize(path.join(path.dirname(file), specifier)));
+      }
+    }
+    return loadedFiles;
+  };
+  /** The source files a built file was made of (its source map), relative to the package. */
+  const readSourcesOf = (file) => {
+    const mapPath = path.join(distDir, `${file}.map`);
+    if (!fs.existsSync(mapPath)) return [];
+    const sourceMap = JSON.parse(fs.readFileSync(mapPath, "utf-8"));
+    return (sourceMap.sources ?? []).map((source) => path.relative(packageDir, path.resolve(path.dirname(mapPath), sourceMap.sourceRoot ?? "", source)));
+  };
+  for (const [subpath, rule] of Object.entries(pureSubpaths)) {
+    const target = manifest.exports?.[subpath];
+    if (!target || typeof target !== "object" || typeof target.import !== "string") {
+      report(false, `${subpath} (pureSubpaths) is a code subpath`, `${BOUNDARY_FILE} pureSubpaths names ${subpath}, which is no code subpath of exports`);
+      continue;
+    }
+    const pureProblems = [];
+    for (const file of readStaticallyLoadedFiles(path.relative(distDir, path.join(packageDir, target.import)))) {
+      for (const specifier of readStaticSpecifiers(file)) {
+        if (!specifier.startsWith(".") && (rule.forbiddenPackages ?? []).includes(readPackageNameOf(specifier))) pureProblems.push(`${file} imports ${specifier}`);
+      }
+      for (const source of readSourcesOf(file)) {
+        if ((rule.forbiddenSources ?? []).some((forbidden) => source.split(path.sep).join("/").startsWith(forbidden))) pureProblems.push(`${file} holds ${source}`);
+      }
+    }
+    report(pureProblems.length === 0, `${subpath} loads none of its forbidden packages and sources at import`, `${subpath} is not pure: ${pureProblems.slice(0, 10).join("; ")}`);
+  }
+  const staticApexImports = fs
+    .readdirSync(distDir, { recursive: true })
+    .map(String)
+    .filter((file) => /\.js$/.test(file))
+    .flatMap((file) => readStaticSpecifiers(file).filter((specifier) => /^(?:react-)?apexcharts(?:\/|$)/.test(specifier)).map((specifier) => `${file} → ${specifier}`));
+  report(staticApexImports.length === 0, "no built file imports ApexCharts statically", `static ApexCharts imports: ${staticApexImports.join(", ")}`);
+}
+
+// 13. No `rem` length in a declaration of the stylesheet.
+if (fs.existsSync(path.join(distDir, "styles.css"))) {
+  const css = fs.readFileSync(path.join(distDir, "styles.css"), "utf-8");
+  const remDeclarations = [...css.matchAll(/(?:^|[{;\s])(-{0,2}[A-Za-z][\w-]*)\s*:\s*([^;{}]+)[;}]/g)]
+    .filter((match) => /(^|[^\w.-])-?\d*\.?\d+rem\b/.test(match[2]))
+    .map((match) => `${match[1]}: ${match[2].trim()}`);
+  report(remDeclarations.length === 0, "styles.css sizes derive from --agents-font-size-base (no rem in a declaration)", `rem in declarations of styles.css: ${remDeclarations.slice(0, 10).join("; ")}`);
 }
 
 // 8. `files` covers every target; every top-level built entry is a declared target.

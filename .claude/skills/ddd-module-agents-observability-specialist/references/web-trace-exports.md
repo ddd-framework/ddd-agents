@@ -10,7 +10,7 @@ bindings): `web/README.md` › "The trace of a turn in the chat". Every export h
 
 Contents: 1. Three layers · 2. Mounting and reading (`./chat`) · 3. Blocks (`./chat`) · 4. Block data (`./chat`) ·
 5. Collectors and focus (`./chat`) · 6. Labels and formatting (`./chat`) · 7. Diffs (`./chat`) · 8. The contract
-(`./contract`) · 9. Wire shapes and mappers (`./client`)
+(`./contract`) · 9. Wire shapes and mappers (`./client`) · 10. Host extension points and the slim entry (`./trace`)
 
 ## 1. Three layers
 
@@ -234,3 +234,28 @@ far as the binding reads them. Every field is optional; the mappers default each
 | `WireReaderLivePhase` / `mapWireReaderLivePhase()` | `AgentReaderLivePhase` of the activity read (`agents-http-wire.ts`) / mapped to `ConversationLivePhase` (`agents-http-mappers.ts`) |
 | `WireTurnStopResponse` | the answer of the stop route |
 | `mapWireTurnTrace()` / `mapWireTraceStep()` / `mapWireTraceMessage()` / `mapWireTraceFileChange()` / `mapWireTraceTaskPlanItems()` | one `AgentTurnTrace` as the contract's turn / one step (a kind the binding does not know maps to null and is left out; `position` keys a step without id) / a message (null for a non-object) / a file change / the plan items of a step (key from `key`, else `numberPath`, else the position; depth 0 by default) — the building blocks of `mapWireTurnTraces` for an adapter of its own |
+
+## 10. Host extension points and the slim entry (`./trace`)
+
+A host that renders sessions of its own (a command-line agent's run, mapped onto `TraceStep`) with the package's
+blocks. How to mount them: `web/README.md` › "The trace blocks alone (`/trace`)".
+
+| Export | Kind | What |
+|---|---|---|
+| `TraceStepRenderersProvider` | component | `renderers` (`TraceStepRenderer[]`: `{ match: { kind?, toolName? }, render(step, renderDefault) }`), asked in order by `ToolStepGroup` before it draws a step: the first match wins, none keeps the package's `TraceStepRow`; `renderDefault()` draws that row, so a renderer wraps or replaces it. `kind` compares `TraceStep.kind`, `toolName` the tool's name (a string exactly, a regular expression by `test`); both given, both must match. A step a renderer takes is never folded into a sub-agent group. Options beside: `showIntermediateText`, `changedFilesLabel` (an inner provider keeps the outer options it does not set) |
+| `TraceStepRenderer` / `TraceStepRendererMatch` / `TraceStepRenderersOptions` | types | a renderer / its match / what the provider holds |
+| `useTraceStepRenderers()` / `findTraceStepRenderer()` / `matchesTraceStep()` | hook / functions | (`./chat` only) the renderers and options in reach / the first renderer naming a step / whether a match names it |
+| `ToolStepGroup` `showIntermediateText` | prop | the text a model call wrote before its tools ran (`TraceStep.assistantText`; also of a model call the view does not show) as a row of its own at its place, in `normal` and `verbose` (test id `trace-intermediate-text`, " …" for `isAssistantTextCut`); the head still counts the steps. Default the provider's option, else false: the chat shows those texts as messages, so an existing host sees no change. `ConversationTurnTrace` passes it through |
+| `changedFilesLabel` | prop | of `StepFactsLine`, `TraceStepRow`, `ToolStepGroup` and `ConversationTurnTrace` (and the provider's option): the words of the chip of a step whose declared effect is `WRITE` (default the text key "changes data", context `tool-effect`); the other effects keep their words |
+
+`./trace` exports the blocks alone: `ToolStepRow`, `ToolStepGroup`, `FileEditBlock`, `ChangedFilesPane`,
+`ThinkingBlock`, `SubAgentStepGroup`, `TaskPlanPane`, `TerminalBlock`, `RunStatusLine`, `TraceStepRenderersProvider`
+with their props, the block data of section 4 a host maps onto, and the theme (`followHostColorScheme`,
+`AGENTS_THEME_ATTRIBUTE_NAME`, `HostColorSchemeSource`, `AGENTS_FONT_SIZE_BASE_PROPERTY`,
+`AGENTS_FONT_SIZE_BASE_DEFAULT`). It registers no widget and imports no chart library: `src/entries/_trace-entry-purity.spec.ts`
+walks its source imports, and `scripts/check-package.mjs` (check 12, `boundary.json` › `pureSubpaths`) walks the built
+entry and its chunks by their source maps. ApexCharts loads behind a dynamic `import()` in every entry
+(`loadApexChart()` of the kit's chart, as KaTeX and Mermaid); no built file imports it statically. The look is the
+one stylesheet `styles.css`; its sizes derive from `--agents-font-size-base` (default 16 px, not the root's font size)
+and the terminal's command line takes `--agents-terminal-command`, else `--agents-terminal-fg` (README › "Stylesheet
+and theme").

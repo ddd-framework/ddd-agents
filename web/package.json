@@ -106,6 +106,10 @@
       "types": "./dist/types/entries/admin-chat-widgets.d.ts",
       "import": "./dist/admin-chat-widgets.js"
     },
+    "./trace": {
+      "types": "./dist/types/entries/trace.d.ts",
+      "import": "./dist/trace.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./kit/ComposedViewConversationWidget.md": "./dist/files/kit/ComposedViewConversationWidget.md",
     "./widgets/ClockConversationWidget/ClockConversationWidget.md": "./dist/files/widgets/ClockConversationWidget/ClockConversationWidget.md",

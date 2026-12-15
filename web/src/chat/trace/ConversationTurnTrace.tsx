@@ -59,6 +59,13 @@ export interface ConversationTurnTraceProps {
   taskPlan?: ConversationTurnTracePlan | null;
   /** A value that changes with every new message of the conversation; default: read from the chat's store. */
   conversationRevision?: string | number | null;
+  /**
+   * The texts the assistant wrote between the steps of the turn, at their place in `normal` (and `verbose`). Default:
+   * the option of the nearest `TraceStepRenderersProvider`, else false (the chat shows them as messages of their own).
+   */
+  showIntermediateText?: boolean;
+  /** The words of the chip of a step that changes data; default the provider's, else the text key "changes data". */
+  changedFilesLabel?: string;
   className?: string;
 }
 
@@ -186,6 +193,8 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
     buildAnalysisHref,
     taskPlan,
     conversationRevision,
+    showIntermediateText,
+    changedFilesLabel,
     className,
   } = props;
   const format = useTraceFormat();
@@ -393,6 +402,8 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
         host={boundHost}
         conversationId={conversationId}
         isCompact={isCompact}
+        showIntermediateText={showIntermediateText}
+        changedFilesLabel={changedFilesLabel}
       />
       {queuedMessagesTakenUp.map((message) => (
         <QueuedMessageChip key={message.messageId ?? message.text} text={message.text} wasTakenUp isCompact={isCompact} />

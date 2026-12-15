@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+- **feat(web): composer suggestions on `ConversationMessageInput`.** New props `suggestionProvider`
+  (`ComposerSuggestionProvider`: `trigger` — a regular expression over the draft up to the caret or a function answering a
+  `SuggestionQuery` — and `getSuggestions(query)` answering `ComposerSuggestion[]` at once or as a promise),
+  `renderSuggestion(suggestion, { isActive, query })` and `onDraftChange({ text, caret })`; new optional handle method
+  `insertText(text, range?)` on `ConversationMessageInputHandle`. The package draws the list above the input (narrowed
+  by the query, grouped in the order of each group's first entry, scrolling), ↑ ↓ Enter / Tab Esc, a click; the text
+  is a `combobox` over a `listbox` with `aria-activedescendant`. Types `ComposerSuggestion`,
+  `ComposerSuggestionProvider`, `ComposerSuggestionRenderState`, `ComposerDraft`, `ComposerTextRange`,
+  `SuggestionQuery` of `./chat`. New text key with hint: `Suggestions`. Host notes: without the props nothing changes.
+- **feat(web): host renderers of trace steps.** `TraceStepRenderersProvider` (`renderers`: `{ match: { kind?,
+  toolName? }, render(step, renderDefault) }`; the first match wins, none keeps the package's row, `renderDefault()`
+  wraps it) is asked by `ToolStepGroup` before each step; `useTraceStepRenderers()`, `findTraceStepRenderer()`,
+  `matchesTraceStep()`, types `TraceStepRenderer`, `TraceStepRendererMatch`, `TraceStepRenderersOptions` (`./chat`).
+- **feat(web): the slim entry `@mgamadeus/ddd-agents/trace`.** The trace blocks alone (`ToolStepRow`, `ToolStepGroup`,
+  `FileEditBlock`, `ChangedFilesPane`, `ThinkingBlock`, `SubAgentStepGroup`, `TaskPlanPane`, `TerminalBlock`,
+  `RunStatusLine`, `TraceStepRenderersProvider`), their block data types and the theme (`followHostColorScheme`,
+  `AGENTS_THEME_ATTRIBUTE_NAME`, `AGENTS_FONT_SIZE_BASE_PROPERTY`, `AGENTS_FONT_SIZE_BASE_DEFAULT`). It registers no
+  widget and imports no chart library (spec `_trace-entry-purity.spec.ts`, package check 12 with
+  `boundary.json` › `pureSubpaths`). ApexCharts now loads behind a dynamic `import()` everywhere (`ApexChart` of `./kit`
+  suspends on its first render; no built file imports it statically). Host notes: a host that only renders traces
+  imports `./trace` and `styles.css`.
+- **feat(web): intermediate texts in the trace.** `showIntermediateText` (prop of `ToolStepGroup` and
+  `ConversationTurnTrace`, option of `TraceStepRenderersProvider`; default false): the text a model call wrote before
+  its tools ran (`TraceStep.assistantText`) stands at its place among the steps in Normal (and Verbose). Host notes:
+  existing hosts see no change.
+- **feat(web): `changedFilesLabel`.** The words of the chip of a step that changes data (effect `WRITE`; default the
+  text key "changes data", unchanged), a prop of `StepFactsLine`, `TraceStepRow`, `ToolStepGroup`,
+  `ConversationTurnTrace` and an option of the provider.
+- **feat(web): sizes in px from `--agents-font-size-base`.** New CSS variable `--agents-font-size-base` (default
+  `16px`, declared on `:root` in the `agents-defaults` layer); the build writes every `rem` of a declaration as
+  `calc(<n> * var(--agents-font-size-base, 16px))` (`scripts/font-size-base.mjs`, package check 13). At a 16 px root
+  every computed size is as before (spec `_font-size-base.spec.ts`); a 14 px root no longer shrinks the package (the
+  terminal's text stays 12 px instead of 10.5 px). Host notes: a host that relied on its root size to scale the package
+  sets `--agents-font-size-base` instead; container query thresholds keep `rem`.
+- **fix(web): the terminal's command line reads in the light theme.** It takes the new optional
+  `--agents-terminal-command`, else `--agents-terminal-fg`, instead of the fixed white `--agents-fg-on-dark`: contrast
+  at least 4.5:1 with the package colours and with a host that lightens the panel (spec `_terminal-contrast.spec.ts`).
+  Host notes: a host with a light terminal panel needs nothing more; the default command line is the terminal's text
+  colour (#d7dae0) instead of white.
+
 ## 2.26.0 (2026-12-14)
 
 - **feat: `findFiles` answers place by place — one result set per place, each paging on its own.** A place is our

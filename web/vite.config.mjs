@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { fontSizeBasePostcssPlugin } from "./scripts/font-size-base.mjs";
 
 // The package build. Vite library mode, not tsup: tsup is not installed in the app's node_modules,
 // and Vite is the one tool here that compiles the SCSS modules (Sass + the CSS-modules transform), emits their class
@@ -33,6 +34,7 @@ const ENTRIES = {
   "admin-connections-api": "entries/admin-connections-api.ts",
   "connections-pure": "entries/connections-pure.ts",
   "admin-chat-widgets": "entries/admin-chat-widgets.ts",
+  trace: "entries/trace.ts",
 };
 
 /**
@@ -112,6 +114,8 @@ export default defineConfig({
   css: {
     modules: { localsConvention: "camelCase", generateScopedName: "agents_[local]_[hash:base64:6]" },
     preprocessorOptions: { scss: { api: "modern-compiler" } },
+    // Every `rem` of a declaration as a share of `--agents-font-size-base` (scripts/font-size-base.mjs).
+    postcss: { plugins: [fontSizeBasePostcssPlugin()] },
   },
   build: {
     outDir: resolve(packageDir, "dist"),

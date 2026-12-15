@@ -36,6 +36,7 @@
     "src/entries/admin.ts",
     "src/entries/admin-connections-api.ts",
     "src/entries/connections-pure.ts",
-    "src/entries/admin-chat-widgets.ts"
+    "src/entries/admin-chat-widgets.ts",
+    "src/entries/trace.ts"
   ]
 }
