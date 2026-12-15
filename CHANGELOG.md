@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.27.1 (2026-12-15)
 
 - **feat: where the time of a `findFiles` call goes.** `AgentDriveFindAnswer::$searchTimings` names every stage of the
   call (`mounts`, `places`, `search` with its places and each store's own stages `search-place<n>-<stage>`,
