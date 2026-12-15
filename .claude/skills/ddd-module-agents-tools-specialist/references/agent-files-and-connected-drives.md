@@ -247,8 +247,23 @@ never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throw
   they travel, the mounts without a prepared request (a connected Google Drive, walked over the provider's API) are
   searched in this process one after the other. Then `receiveArgusLoadResponses()` with the deadline (pending calls
   are cancelled), `acceptMountSearchAnswers()` once per loader, `completeMountSearch()` per mount. Every mount is asked
-  for the whole limit (`limit` plus the hits of its page already shown); the merge cuts in mount order (the order and
-  limit of the old serial loop).
+  for the whole limit of its place (`limit` plus the hits of its page already shown); the merge cuts per place at
+  `limit`, the mounts of our drive in mount order (`mergeMountFindOutcomesPerPlace()`), never across places.
+- **Where the time of a call goes** (2.27.1): `AgentDriveFindAnswer::$searchTimings`, stage;dur=<ms> entries joined by commas
+  (`AgentDriveFindAnswer::addSearchTiming()`, `AgentDriveFindAnswer::addSearchTimingMilliseconds()`,
+  `AgentDriveFindAnswer::addStoreSearchTimings()`): `mounts`, `places` (the sources and `in` resolved), `search` and its
+  own stages `search-continuation`, `search-places`, a store's stages per place `search-place<n>-<stage>`
+  (`AgentDriveFindResult::$searchTimings`, filled by a store that measures, e.g. the drive's `plan`, `search`,
+  `rerank`, `nodeReads`, `files`), `search-shortContinuations`, then `actionLines` (the first page of a single hit
+  included), `skippedDrives`, `fileSearch`, `total`. Kept with the stored search (`AgentFileSearchResult::$searchTimings`)
+  and logged at level info with the setting `AI.drives.findFiles.logTimings`
+  (`AgentFilesMCPPackage::SETTING_LOG_FIND_FILES_TIMINGS`, default false; `AgentFilesMCPPackage::logSearchTimings()`).
+  The block's renders check (`isFileSearchBlockRenderedForCall()`) runs only when there is a block (hits and a tool
+  call id).
+- **Read by a person only:** a call with `AgentToolCallProvenance::$isReadByPersonOnly` (the file search widget's
+  "Search again" and next page of a place) reads no first page and sets `AgentDriveFindRequest::$isReadByPersonOnly`
+  for the stores, which leave out the work only a model's answer needs (the drive's model rerank). A direct call of an
+  MCP client does not carry it: a model reads that answer.
 - **Deadline:** setting `AI.drives.findFiles.mountDeadlineSeconds` (default 8, `AgentDriveFindService::getMountDeadlineSeconds()`),
   one deadline from the start for every mount; `AgentDriveFindRequest::$searchDeadlineHr` tells an in-process finder.
   The connected drive's walk stops cooperatively (`AgentConnectionDriveScopeService::setSearchDeadlineHr()`, checked

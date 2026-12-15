@@ -345,7 +345,8 @@ class AgentFileSearchResultsService extends Service
 
     /**
      * The call of "Search again": a direct call of the viewer (no agent, no model) in the conversation's agent space,
-     * naming the conversation, so the mounts are those of the conversation for the viewer.
+     * naming the conversation, so the mounts are those of the conversation for the viewer. Only the widget shows its
+     * answer ({@see AgentToolCallProvenance::$isReadByPersonOnly}): no first page of a single hit, no model rerank.
      */
     protected function buildSearchAgainProvenance(AIConversation $conversation, string $toolCallId): AgentToolCallProvenance
     {
@@ -355,6 +356,7 @@ class AgentFileSearchResultsService extends Service
         $callProvenance->conversationId = isset($conversation->id) ? (int)$conversation->id : null;
         $callProvenance->rootConversationId = $conversation->rootConversationId ?? $callProvenance->conversationId;
         $callProvenance->toolCallId = null;
+        $callProvenance->isReadByPersonOnly = true;
         return $callProvenance;
     }
 

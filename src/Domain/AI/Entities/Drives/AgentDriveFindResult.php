@@ -76,6 +76,13 @@ class AgentDriveFindResult extends ValueObject
      */
     public ?string $partialReason = null;
 
+    /**
+     * @var string|null The store's own stages of this search, `stage;dur=<ms>` joined by `, ` (e.g.
+     *     `search;dur=1003, rerank;dur=1205, files;dur=180`): `findFiles` adds them to the answer's
+     *     {@see AgentDriveFindAnswer::$searchTimings}, prefixed with the place. Null: the store measures none.
+     */
+    public ?string $searchTimings = null;
+
     public function __construct()
     {
         $this->agentDriveFiles = new AgentDriveFiles();

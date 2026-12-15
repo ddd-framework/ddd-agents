@@ -39,7 +39,8 @@ structured form with the call (within the bindable size). Its `fileSearch` is an
 |---|---|
 | `query`, `searchArguments` | the words and the arguments of the call (`AgentFileSearchArguments`: `query`, `in`, `kinds`, `changedSince`, `changedUntil`, `minSizeBytes`, `maxSizeBytes`, `tags`, `limit`; `toToolArguments()` for a new call, `fromStoredArguments()`) |
 | `searchedAt`, `durationMilliseconds` | when the search ran and how long it took |
-| `hitCount`, `belowCutCount`, `isCut` | hits found, hits below the service's quality cut, whether more hits exist than the limit returned |
+| `searchTimings` | where the time of the call went (2.27.1; null before): stage;dur=<ms> entries joined by commas, from `AgentDriveFindAnswer::$searchTimings` (stages in the tools skill › agent-files-and-connected-drives.md, "Where the time of a call goes") |
+| `hitCount`, `belowCutCount`, `isCut` | hits found over all places, hits below the service's quality cut, whether a place has more hits than its page (any set's `hasMore`; `limit` applies per place) |
 | `searchedPlaces` | `AgentDriveSearchedPlaces` of `AgentDriveSearchedPlace` (`name`, `mountPath`, `storeName`, `hitCount`, `belowCutCount`, `scope`; `of()`, `getNames()`) |
 | `skippedPlaces` | `AgentDriveSkippedPlaces` of `AgentDriveSkippedPlace` (`name`, `reason`, `reasonKind`: `REASON_KIND_NOT_MOUNTED`, `REASON_KIND_CONNECTION_REFUSED`, `REASON_KIND_NOT_SEARCHABLE`, `REASON_KIND_REFUSED`; `of()`), filled from the omission notes and the skipped connected drives (`addSkippedPlacesOfNotes()`); a place searched without a hit worth showing is a searched place with `hitCount` 0, never `REASON_KIND_REFUSED` |
 | `resultSets` | `AgentDriveFindResultSets`: one `AgentDriveFindResultSet` per place (our drive, each connected root; `placeKey`, `name`, `mountPath`, `isConnectedDrive`, `placeLine`, `status`, `hits`, `hitCount`, `belowCutCount`, `hasMore`, `continuation`, `isCutByDeadline`, `notes`, `hiddenHitCount`, `hitsOmittedForSize`), as `AgentFileSearchResult::buildStoredResultSet()` keeps it; no merged list |
@@ -76,7 +77,10 @@ that does not):
   without a stored search, or an unknown id. The call is found by `ComposedViewBindingResolutionService::findToolCallResultOfConversation()`
   (loaded rows, then stored rows; null when the id is ambiguous).
 - `searchFilesAgain($conversation, $toolCallId)`: runs `findFiles` again with the stored arguments under the reading
-  account (a direct call, no new message, nothing stored); `BadRequestException` when the search fails.
+  account (a direct call, no new message, nothing stored); `BadRequestException` when the search fails. Its call
+  carries `AgentToolCallProvenance::$isReadByPersonOnly` (2.27.1): only the widget shows the answer, so `findFiles`
+  reads no first page and tells the stores `AgentDriveFindRequest::$isReadByPersonOnly` (the drive then skips its
+  model rerank); the next page of a place below runs the same way.
 - `AgentFileSearchResultsService::findMoreHitsOfResultSet()` (`$conversation, $toolCallId, $continuation`): the next page of ONE place —
   the stored arguments with the continuation of that place's set, run as the same direct call of the viewer
   (`runFindFilesWithArguments()`); the answer holds that place's set only, hits filtered for the viewer. The short

@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **feat: where the time of a `findFiles` call goes.** `AgentDriveFindAnswer::$searchTimings` names every stage of the
+  call (`mounts`, `places`, `search` with its places and each store's own stages `search-place<n>-<stage>`,
+  `actionLines`, `skippedDrives`, `fileSearch`, `total`; `stage;dur=<ms>` joined by `, `), kept with the stored search
+  (`AgentFileSearchResult::$searchTimings`) and logged at level info with the new setting
+  `AI.drives.findFiles.logTimings` (default false). A store reports its own stages in the new
+  `AgentDriveFindResult::$searchTimings` (ddd-clouddrive 2.22.2: `plan`, `search`, `rerank`, `nodeReads`, `files`).
+- **perf: the file search widget's reads skip what only a model needs.** "Search again" and the next page of a place
+  run with the new `AgentToolCallProvenance::$isReadByPersonOnly`; `findFiles` then reads no first page and hands the
+  new `AgentDriveFindRequest::$isReadByPersonOnly` to the stores, so ddd-clouddrive 2.22.2 leaves out its model rerank
+  of such a page (up to 3 s). The agent's own calls and an MCP client's calls are unchanged.
+- **perf: `findFiles` asks whether its block renders only when there is a block** (hits and a tool call id): one
+  database read less for a search without hits and for every widget read.
+
+Host notes: nothing to configure. The measurement of a field call (own drive, 20 hits): the drive service's search
+about 1–2 s, the rest on the host was the path read of every hit one after another (about 1.3 s at 60 ms per read,
+fixed in ddd-clouddrive 2.22.2) and the model rerank of the page (up to 3 s, kept for the agent's own pages). Move to
+ddd-clouddrive 2.22.2 with this version.
+
+
 - **feat(web): composer suggestions on `ConversationMessageInput`.** New props `suggestionProvider`
   (`ComposerSuggestionProvider`: `trigger` — a regular expression over the draft up to the caret or a function answering a
   `SuggestionQuery` — and `getSuggestions(query)` answering `ComposerSuggestion[]` at once or as a promise),

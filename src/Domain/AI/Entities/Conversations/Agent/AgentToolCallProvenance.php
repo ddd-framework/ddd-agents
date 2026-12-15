@@ -129,6 +129,14 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public bool $isDirectCallWithoutAgent = false;
 
     /**
+     * True for a call whose answer only a person's screen shows and no model reads: the file search widget's reads
+     * (the next page of a place, "Search again", {@see \DDD\Domain\AI\Services\Drives\AgentFileSearchResultsService}).
+     * A tool leaves out the work only a model needs (`findFiles`: the first page of a single hit, a store's model rerank).
+     * Not set for a direct call of an MCP client: a model reads that one.
+     */
+    public bool $isReadByPersonOnly = false;
+
+    /**
      * Whether a schedule tool applies the schedule offer of the run purpose the call picks
      * ({@see \DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunOffer}: its task text, permissions and rhythm).
      * True for the agent and an MCP client; false for the owner's settings form, which shows the offer's defaults

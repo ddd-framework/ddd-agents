@@ -24,7 +24,9 @@ declare(strict_types=1);
  * `spaces`: `all` = every place, connected drives (Google Drive) included; `own` = our drive only (the own drive and
  * every mounted space). `findFiles.mountDeadlineSeconds` (default 8): when one call searches several places side by
  * side, each must answer within these seconds; a place that does not is named in the answer as not (completely)
- * searched, the hits of the others still return. A call over one place has no deadline.
+ * searched, the hits of the others still return. A call over one place has no deadline. `findFiles.logTimings`
+ * (default false): logs where the time of every `findFiles` call went (`AgentDriveFindAnswer::$searchTimings`, also
+ * kept with the stored search) at level info.
  */
 return [
     'outwardWritesNeedConsent' => true,
@@ -39,5 +41,6 @@ return [
     'findFiles' => [
         'defaultSources' => 'all',
         'mountDeadlineSeconds' => 8,
+        'logTimings' => false,
     ],
 ];
