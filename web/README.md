@@ -1954,7 +1954,8 @@ other peers as in 2.4):
   host sets the variable on purpose to scale the package's text and room as a whole. Container queries keep `rem`
   thresholds (a custom property cannot stand there). The SCSS sources exported as files still write `rem`.
 - `--agents-terminal-command` (optional) is the colour of the terminal block's command line; unset it is the
-  terminal's text colour `--agents-terminal-fg` (no longer the fixed white of `--agents-fg-on-dark`), so a host that
+  terminal's text colour `--agents-terminal-fg` (#d7dae0 by default; from 2.27.0, no longer the fixed white of
+  `--agents-fg-on-dark`: a visible change of the default look), so a host that
   lightens the panel (`--agents-terminal-bg`, `--agents-terminal-fg`) keeps the command at 4.5:1 or more
   (`_terminal-contrast.spec.ts`).
 - `--agents-view-modes-track` is the rail of the view mode switch (`TraceViewModeSwitch`); unset it is a 6 % tint of

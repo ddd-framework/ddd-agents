@@ -41,6 +41,12 @@
   at least 4.5:1 with the package colours and with a host that lightens the panel (spec `_terminal-contrast.spec.ts`).
   Host notes: a host with a light terminal panel needs nothing more; the default command line is the terminal's text
   colour (#d7dae0) instead of white.
+- **Host notes (2.27.0 as a whole):** web only: the PHP side is unchanged (no schema step, no setting, no env;
+  move the Composer and the npm package together as always). Translate the one new text key `Suggestions` (hint in
+  `i18n-keys.json`). New CSS variables `--agents-font-size-base` (default `16px`) and `--agents-terminal-command`
+  (optional). Visible default changes: the terminal block's command line is #d7dae0 (the terminal's text colour), no
+  longer white; on a host whose root font size is not 16 px the package keeps its own sizes (set
+  `--agents-font-size-base` to scale it). A host that only renders traces imports `@mgamadeus/ddd-agents/trace`.
 
 ## 2.26.1 (2026-12-15)
 
