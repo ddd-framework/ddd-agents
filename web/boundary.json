@@ -22,7 +22,8 @@
   "./admin/connections-api": [
    "@mgamadeus/ddd-admin-ui"
   ],
-  "./connections/pure": []
+  "./connections/pure": [],
+  "./trace": []
  },
  "serverLoadableSubpaths": [
   "./widgets",
@@ -33,6 +34,20 @@
   "./voice/admin",
   "./admin",
   "./admin/connections-api",
-  "./connections/pure"
- ]
+  "./connections/pure",
+  "./trace"
+ ],
+ "pureSubpaths": {
+  "./trace": {
+   "forbiddenPackages": [
+    "apexcharts",
+    "react-apexcharts"
+   ],
+   "forbiddenSources": [
+    "src/widgets/",
+    "src/renderer/conversationWidgetRegistry",
+    "src/kit/"
+   ]
+  }
+ }
 }

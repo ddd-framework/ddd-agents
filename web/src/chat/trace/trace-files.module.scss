@@ -21,7 +21,8 @@
   gap: px(8);
   padding: px(7) px(12);
   background: tint(--agents-terminal-fg, 8%);
-  color: var(--agents-fg-on-dark);
+  // the command line in the terminal's own text colour (a host may lighten the panel; white stayed white on it)
+  color: var(--agents-terminal-command, var(--agents-terminal-fg));
 }
 
 .prompt {

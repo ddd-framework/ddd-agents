@@ -250,8 +250,21 @@
   margin: 0 0 px(4) px(31);
 }
 
+// A text the assistant wrote between two steps (`showIntermediateText`), at its place among the rows: the answer's
+// voice, not a step, so no icon and the chat's text colour.
+.intermediateText {
+  min-width: 0;
+  margin: px(4) 0 px(6) px(31);
+  color: var(--agents-fg);
+  font-size: px(13.5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .compact {
-  .stepFooter {
+  .stepFooter,
+  .intermediateText {
     margin-left: px(6);
   }
 

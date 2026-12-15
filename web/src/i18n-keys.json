@@ -24879,6 +24879,16 @@
       ]
     },
     {
+      "key": "Suggestions",
+      "defaultText": "Suggestions",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessageInput/ConversationMessageInput.tsx"
+      ],
+      "hint": "Accessible name of the list that opens above the chat input while the reader types a command or a mention (e.g. after \"/\"): the entries the reader can pick with the arrow keys and Enter."
+    },
+    {
       "key": "Summaries that stand for older messages in the context, newest first.",
       "defaultText": "Summaries that stand for older messages in the context, newest first.",
       "placeholders": [],

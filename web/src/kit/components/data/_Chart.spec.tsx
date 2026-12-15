@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { ApexOptions } from "apexcharts";
 import { renderDataTree } from "./render-data-tree.spec-helper";
+import { loadApexChart } from "./apex-chart-component";
 import { buildChartModel, readRadarRadius } from "./chart-model";
 
 interface RecordedChart {
@@ -31,6 +32,11 @@ const months = [
 ];
 
 describe("Chart", () => {
+  // ApexCharts loads behind a dynamic import (the first chart of a page waits for it); loaded once, a chart draws at once.
+  beforeAll(async () => {
+    await loadApexChart();
+  });
+
   beforeEach(() => {
     recordedCharts.length = 0;
   });

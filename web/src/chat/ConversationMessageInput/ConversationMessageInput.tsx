@@ -5,9 +5,27 @@ import React, {
   KeyboardEvent,
   useEffect,
   useImperativeHandle,
+  useCallback,
+  useId,
   useLayoutEffect,
   useMemo,
 } from "react";
+import {
+  applyComposerSuggestion,
+  filterComposerSuggestions,
+  groupComposerSuggestions,
+  placeCaretAtOffset,
+  readCaretOffset,
+  replaceComposerTextRange,
+  resolveSuggestionQuery,
+  type ComposerDraft,
+  type ComposerSuggestion,
+  type ComposerSuggestionProvider,
+  type ComposerSuggestionRenderState,
+  type ComposerTextRange,
+  type SuggestionQuery,
+} from "./composer-suggestions";
+import { ComposerSuggestionList, composerSuggestionOptionId } from "./ComposerSuggestionList";
 import { isPasteOfFiles, type PastedFiles, readPastedFiles } from "./pasted-files";
 import styles from "./ConversationMessageInput.module.scss";
 import type { ConversationAttachmentReference } from "../../contract/conversation";
@@ -55,6 +73,12 @@ export interface ConversationMessageInputHandle {
   insertTextIntoInput: (text: string) => void;
   /** Focuses the input, the caret at the end of its text (e.g. after files were dropped on the chat). */
   focusInput?: () => void;
+  /**
+   * Puts `text` into the draft without replacing the rest: in place of `range` (character offsets into the draft), else
+   * at the caret (the draft's end when the input had no caret). The caret stands after the inserted text, the input
+   * has the focus, and the suggestions follow the new draft (a host button that inserts "/" opens the list). Never sends.
+   */
+  insertText?: (text: string, range?: ComposerTextRange) => void;
 }
 
 export interface ConversationMessageInputProps {
@@ -195,6 +219,24 @@ export interface ConversationMessageInputProps {
    * browser hands over no folder content on a paste). Absent: a paste takes its plain text only.
    */
   onFilesPasted?: (pasted: PastedFiles) => void;
+
+  /**
+   * Every change of the draft: its text and the caret's offset into it, after typing, a caret move (keys, click) and
+   * an `insertText`. A notification only; the input keeps its draft.
+   */
+  onDraftChange?: (draft: ComposerDraft) => void;
+
+  /**
+   * The suggestions of the composer (slash commands, mentions): when its `trigger` finds a query before the caret, the
+   * input lists what `getSuggestions` answers, narrowed by the query and grouped (groups in the order of their first
+   * entry), above the text. ↑ ↓ move, Enter or Tab take the active entry (its `insertText` in place of its range), Esc
+   * closes the list until the draft changes; a click takes an entry. The list is a listbox the text names as active
+   * (`aria-activedescendant`).
+   */
+  suggestionProvider?: ComposerSuggestionProvider;
+
+  /** Draws one entry of the list (inside the package's option); default its label and its detail. */
+  renderSuggestion?: (suggestion: ComposerSuggestion, state: ComposerSuggestionRenderState) => React.ReactNode;
 }
 
 export const ConversationMessageInput = (props: ConversationMessageInputProps) => {
@@ -222,6 +264,9 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
     collapsed = false,
     onCollapsedPillWidthChange,
     onFilesPasted,
+    onDraftChange,
+    suggestionProvider,
+    renderSuggestion,
   } = props;
 
   const { removeComposerWidget, replaceComposerWidgetFields } = useConversationWidgetContext();
@@ -299,7 +344,118 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
     }
   };
 
-  useImperativeHandle(apiRef, () => ({ insertTextIntoInput: setInputText, focusInput: focusInputAtEnd }));
+  // ── Draft notifications and suggestions ────────────────────────────────────────────────────────────────────────
+  const suggestionListboxId = `${useId()}-suggestions`;
+  const lastDraftRef = useRef<ComposerDraft>({ text: "", caret: 0 });
+  const onDraftChangeRef = useRef(onDraftChange);
+  onDraftChangeRef.current = onDraftChange;
+  const suggestionProviderRef = useRef(suggestionProvider);
+  suggestionProviderRef.current = suggestionProvider;
+  const [suggestionQuery, setSuggestionQuery] = useState<SuggestionQuery | null>(null);
+  const [suggestions, setSuggestions] = useState<ComposerSuggestion[]>([]);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
+  // The draft text the list was closed for (Esc, an accepted entry): it stays closed until the text changes.
+  const dismissedSuggestionTextRef = useRef<string | null>(null);
+  const suggestionRequestRef = useRef(0);
+
+  const closeSuggestions = useCallback(() => {
+    suggestionRequestRef.current += 1;
+    setSuggestionQuery(null);
+    setSuggestions([]);
+    setActiveSuggestionIndex(0);
+  }, []);
+
+  /** Looks for a query in the draft and asks the provider; a newer draft drops an older answer. */
+  const refreshSuggestions = useCallback(
+    (draft: ComposerDraft) => {
+      const provider = suggestionProviderRef.current;
+      if (!provider) return;
+      if (dismissedSuggestionTextRef.current !== null && dismissedSuggestionTextRef.current !== draft.text) dismissedSuggestionTextRef.current = null;
+      const query = dismissedSuggestionTextRef.current === null ? resolveSuggestionQuery(provider.trigger, draft.text, draft.caret) : null;
+      if (query === null) {
+        closeSuggestions();
+        return;
+      }
+      const request = (suggestionRequestRef.current += 1);
+      const takeAnswer = (answer: ComposerSuggestion[]) => {
+        if (request !== suggestionRequestRef.current) return;
+        const shown = filterComposerSuggestions(answer, query.query);
+        // the order shown is the grouped order: the active position counts through it
+        setSuggestions(groupComposerSuggestions(shown).flatMap((group) => group.suggestions));
+        setSuggestionQuery(query);
+        setActiveSuggestionIndex(0);
+      };
+      let answer: ComposerSuggestion[] | Promise<ComposerSuggestion[]>;
+      try {
+        answer = provider.getSuggestions(query);
+      } catch {
+        closeSuggestions();
+        return;
+      }
+      if (Array.isArray(answer)) takeAnswer(answer);
+      else
+        void Promise.resolve(answer).then(takeAnswer, () => {
+          if (request === suggestionRequestRef.current) closeSuggestions();
+        });
+    },
+    [closeSuggestions],
+  );
+
+  /** The draft moved (typing, a caret move, an insert): tells the host and follows it with the suggestions. */
+  const followDraft = useCallback(
+    (draft: ComposerDraft) => {
+      const lastDraft = lastDraftRef.current;
+      if (lastDraft.text === draft.text && lastDraft.caret === draft.caret) return;
+      lastDraftRef.current = draft;
+      onDraftChangeRef.current?.(draft);
+      refreshSuggestions(draft);
+    },
+    [refreshSuggestions],
+  );
+
+  const readDraft = (): ComposerDraft => {
+    const element = inputRef.current;
+    const text = element?.textContent ?? "";
+    if (!element || document.activeElement !== element) return { text, caret: Math.min(lastDraftRef.current.caret, text.length) };
+    return { text, caret: readCaretOffset(element) };
+  };
+
+  /** Sets the draft and the caret (focusing the input) and follows it. */
+  const setDraft = (draft: ComposerDraft) => {
+    setInputValue(draft.text);
+    const element = inputRef.current;
+    if (element) {
+      element.textContent = draft.text;
+      element.focus();
+      placeCaretAtOffset(element, draft.caret);
+    }
+    followDraft(draft);
+  };
+
+  const insertText = (text: string, range?: ComposerTextRange) => {
+    const current = readDraft();
+    setDraft(replaceComposerTextRange(current.text, range ?? { start: current.caret, end: current.caret }, text));
+  };
+
+  const acceptSuggestion = (suggestion: ComposerSuggestion) => {
+    if (suggestionQuery === null) return;
+    const draft = applyComposerSuggestion(readDraft(), suggestion, suggestionQuery);
+    // the inserted entry may still read as a query ("/commit"): the list stays closed until the draft changes again
+    dismissedSuggestionTextRef.current = draft.text;
+    closeSuggestions();
+    setDraft(draft);
+  };
+
+  const isSuggestionListOpen = suggestionProvider !== undefined && suggestionQuery !== null && suggestions.length > 0;
+
+  useImperativeHandle(apiRef, () => ({
+    insertTextIntoInput: (text: string) => {
+      setInputText(text);
+      followDraft({ text, caret: text.length });
+    },
+    focusInput: focusInputAtEnd,
+    insertText,
+  }));
 
   const handleSendMessage = () => {
     const messageText = buildMessageTextWithComposerWidgets(inputValue, composerWidgetsToSend);
@@ -316,6 +472,7 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
     if (inputRef.current) {
       inputRef.current.textContent = "";
     }
+    followDraft({ text: "", caret: 0 });
   };
 
   // Backspace on an EMPTY input removes the last removable part of the last composer widget (declared via the
@@ -342,6 +499,27 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
   };
 
   const handleKeyPress = (e: KeyboardEvent) => {
+    if (isSuggestionListOpen && !isComposingRef.current) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setActiveSuggestionIndex((index) => (index + step + suggestions.length) % suggestions.length);
+        return;
+      }
+      if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) {
+        e.preventDefault();
+        const activeSuggestion = suggestions[Math.min(activeSuggestionIndex, suggestions.length - 1)];
+        if (activeSuggestion) acceptSuggestion(activeSuggestion);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        dismissedSuggestionTextRef.current = inputRef.current?.textContent ?? "";
+        closeSuggestions();
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       if (isComposingRef.current) return;
       // On a phone's touch keyboard "Return" adds a line; the send button sends.
@@ -360,6 +538,14 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
     if (isComposingRef.current) return;
     if (!inputRef.current) return;
     setInputValue(inputRef.current.textContent || "");
+    followDraft(readDraft());
+  };
+
+  /** A caret move without a change of the text (arrow keys, Home, End, a click into the text). */
+  const handleCaretMove = () => {
+    if (isComposingRef.current) return;
+    if (!onDraftChangeRef.current && !suggestionProviderRef.current) return;
+    followDraft(readDraft());
   };
 
   const handleCompositionStart = () => {
@@ -407,6 +593,10 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
   // The paste listener is bound once; it reads the host's current handler through the ref.
   const onFilesPastedRef = useRef(onFilesPasted);
   onFilesPastedRef.current = onFilesPasted;
+  const followDraftRef = useRef(followDraft);
+  followDraftRef.current = followDraft;
+  const readDraftRef = useRef(readDraft);
+  readDraftRef.current = readDraft;
 
   useEffect(() => {
     const handlePasteEvent = (e: ClipboardEvent) => {
@@ -442,6 +632,7 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
       // The fallback path mutates the DOM directly and fires no input event,
       // so sync state explicitly (harmless duplicate after execCommand).
       setInputValue(inputRef.current?.textContent || "");
+      followDraftRef.current(readDraftRef.current());
     };
     const currentInput = inputRef.current;
     currentInput?.addEventListener("paste", handlePasteEvent);
@@ -505,6 +696,18 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
           {/* Stacked compact form: one flex row, the top slot wraps onto a row of its own above it, and the start
               cluster stands left of the text instead of in the action row. */}
           {isCompactStacked && !!topSlot && <div className={styles.compactTopSlot}>{topSlot}</div>}
+          {isSuggestionListOpen && suggestionQuery !== null ? (
+            <ComposerSuggestionList
+              listboxId={suggestionListboxId}
+              label={texts.translate("Suggestions")}
+              groups={groupComposerSuggestions(suggestions)}
+              activeIndex={activeSuggestionIndex}
+              query={suggestionQuery}
+              onActivate={setActiveSuggestionIndex}
+              onAccept={acceptSuggestion}
+              renderSuggestion={renderSuggestion}
+            />
+          ) : null}
           {!isCompactStacked && !isPhoneLayout && topSlot}
           {isPhoneLayout && (
             <div ref={setTopSlotElement} className={styles.phoneTopSlot}>
@@ -521,6 +724,8 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
             onCompositionStart={handleCompositionStart}
             onCompositionEnd={handleCompositionEnd}
             onKeyDown={handleKeyPress}
+            onKeyUp={handleCaretMove}
+            onMouseUp={handleCaretMove}
             onFocus={isPhoneLayout ? () => setTextEngaged(true) : undefined}
             onBlur={
               isPhoneLayout
@@ -533,6 +738,16 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
             // turn, and a focused empty input without it read as a field without purpose.
             className={`${styles.editableInput} ${!inputValue ? styles.showPlaceholder : ""}`}
             data-placeholder={translatedPlaceholder}
+            {...(suggestionProvider
+              ? {
+                  role: "combobox",
+                  "aria-autocomplete": "list" as const,
+                  "aria-haspopup": "listbox" as const,
+                  "aria-expanded": isSuggestionListOpen,
+                  "aria-controls": isSuggestionListOpen ? suggestionListboxId : undefined,
+                  "aria-activedescendant": isSuggestionListOpen ? composerSuggestionOptionId(suggestionListboxId, activeSuggestionIndex) : undefined,
+                }
+              : {})}
             data-agents-composer-input=""
             data-testid={`${testId}-textarea`}
           ></span>

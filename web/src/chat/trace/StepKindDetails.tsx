@@ -331,6 +331,11 @@ const EFFECT_LABELS: Readonly<Record<string, () => string>> = {
 
 export interface StepFactsLineProps {
   step: TraceStep;
+  /**
+   * The words of the chip of a step that changes data (declared effect `WRITE`): a host whose writes are file edits
+   * names them so ("edits files"). Default: the text key "changes data".
+   */
+  changedFilesLabel?: string;
 }
 
 /**
@@ -339,7 +344,7 @@ export interface StepFactsLineProps {
  * its file edits.
  */
 export const StepFactsLine = (props: StepFactsLineProps) => {
-  const { step } = props;
+  const { step, changedFilesLabel } = props;
   const format = useTraceFormat();
   const startedAt = readTraceMoment(step.startedAt);
   const toolWords = step.toolNameInWords || step.toolName || null;
@@ -352,7 +357,11 @@ export const StepFactsLine = (props: StepFactsLineProps) => {
           {toolWords}
         </span>
       ) : null}
-      {step.effect && EFFECT_LABELS[step.effect] ? <span className={styles.pill}>{EFFECT_LABELS[step.effect]()}</span> : null}
+      {step.effect && EFFECT_LABELS[step.effect] ? (
+        <span className={styles.pill} data-testid={`trace-step-effect-${step.effect.toLowerCase()}`}>
+          {step.effect === "WRITE" && changedFilesLabel ? changedFilesLabel : EFFECT_LABELS[step.effect]()}
+        </span>
+      ) : null}
       {step.kind === "TOOL_CALL" || step.kind === "SKILL_LOAD" ? (
         <span className={classNames(styles.pill, state === "failed" && styles.pillDanger)}>{readTraceStateLabel(state)}</span>
       ) : null}

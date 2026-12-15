@@ -92,6 +92,17 @@ export { TerminalBlock, type TerminalBlockProps } from "./TerminalBlock";
 export { ThinkingBlock, type ThinkingBlockProps } from "./ThinkingBlock";
 export { ToolStepDetail, TraceCodePanel, type ToolStepDetailProps, type TraceCodePanelProps } from "./ToolStepDetail";
 export { selectVisibleTraceSteps, ToolStepGroup, TraceStepRow, type ToolStepGroupProps, type TraceStepRowProps } from "./ToolStepGroup";
+// The host's renderers of trace steps: the first whose match names a step draws it (with the package's row in reach).
+export {
+  findTraceStepRenderer,
+  matchesTraceStep,
+  TraceStepRenderersProvider,
+  useTraceStepRenderers,
+  type TraceStepRenderer,
+  type TraceStepRendererMatch,
+  type TraceStepRenderersOptions,
+  type TraceStepRenderersProviderProps,
+} from "./trace-step-renderers";
 export { ToolStepRow, type ToolStepRowProps } from "./ToolStepRow";
 export {
   createTraceFormat,

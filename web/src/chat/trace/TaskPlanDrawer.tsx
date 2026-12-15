@@ -377,7 +377,7 @@ const PlanDetail = (props: TaskPlanDrawerProps) => {
           <span className={styles.ring} style={{ "--agents-task-plan-part": `${share}%` } as CSSProperties}>
             <b>{`${tree.closedLeafCount}/${tree.leafCount}`}</b>
           </span>
-          <div className={styles.headText} style={{ gap: "0.375rem" }}>
+          <div className={styles.headText} style={{ gap: "calc(0.375 * var(--agents-font-size-base, 16px))" }}>
             <b>{translateText("%done% of %total% steps", { done: format.number(tree.closedLeafCount), total: format.number(tree.leafCount) })}</b>
             <div className={styles.flags}>
               <span className={classNames(styles.chip, isFinished ? styles.chipDone : tree.blockedLeafCount > 0 ? styles.chipBlocked : styles.chipRunning)}>
