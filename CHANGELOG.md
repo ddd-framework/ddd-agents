@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **feat(i18n): translator hints for 1771 more text keys.** `i18n-keys.json` now carries a `hint` for 1814 of
+  its 3486 keys (`web/src/provider/i18n-hints.json`): where the text shows, what a placeholder holds, the tone. The
+  list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. Nothing to
+  adopt; a translation export that reads the manifest gets the hints.
+
 ## 2.28.1 (2026-12-16)
 
 - **perf: `findFiles` lists its folder hits with the mounts of the call.** The first level of the folder hits (stage
