@@ -64,6 +64,32 @@ const withCanvasTransition = (
 };
 
 /**
+ * The state after a reset. The opening request is set from outside before the chat mounts (a cold chat resets as it
+ * comes up); the canvas mount count and the start token count are monotonic sources of identities, the mounted chat
+ * count follows the mounts: all four survive. `keepsPendingStart` keeps a start on its way, so its answer still applies.
+ */
+const withResetState = (state: AgentsChatState, keepsPendingStart: boolean): AgentsChatState => {
+  const resetState: AgentsChatState = {
+    ...INITIAL_AGENTS_CHAT_STATE,
+    openingRequest: state.openingRequest,
+    canvasMountCount: state.canvasMountCount,
+    startTokenCount: state.startTokenCount,
+    mountedChatCount: state.mountedChatCount,
+  };
+  if (!keepsPendingStart || state.pendingStartToken === null) {
+    return resetState;
+  }
+  return {
+    ...resetState,
+    messages: state.messages,
+    conversationLoading: state.conversationLoading,
+    aiThinking: state.aiThinking,
+    startingNewConversation: state.startingNewConversation,
+    pendingStartToken: state.pendingStartToken,
+  };
+};
+
+/**
  * The chat store's reducer: plain functions over the contract types. Each case is the one of the older
  * chat state (a Redux slice and its cases) it replaces, reading the port's answers instead of the
  * generated client's actions; the replay spec feeds both the same recorded sequence.
@@ -71,14 +97,15 @@ const withCanvasTransition = (
 export const reduceAgentsChatState = (state: AgentsChatState, event: AgentsChatEvent): AgentsChatState => {
   switch (event.type) {
     case "reset":
-      // The opening request is set from outside before the chat mounts (a cold chat resets as it comes up); the canvas
-      // mount count and the start token count are monotonic sources of identities: all three survive.
-      return {
-        ...INITIAL_AGENTS_CHAT_STATE,
-        openingRequest: state.openingRequest,
-        canvasMountCount: state.canvasMountCount,
-        startTokenCount: state.startTokenCount,
-      };
+      return withResetState(state, event.keepsPendingStart ?? false);
+
+    case "chatMounted":
+      return { ...state, mountedChatCount: state.mountedChatCount + 1 };
+
+    case "chatUnmounted":
+      // Reopening the chat starts clean, but a start on its way stays: StrictMode unmounts and mounts the chat again
+      // while the start is in flight, and the answer must still land (a real close drops it: `startAbandoned`).
+      return { ...withResetState(state, true), mountedChatCount: Math.max(0, state.mountedChatCount - 1) };
 
     case "conversationMetadataRequested":
     case "messagesPageRequested":
@@ -208,6 +235,21 @@ export const reduceAgentsChatState = (state: AgentsChatState, event: AgentsChatE
         },
         event.error,
       );
+
+    case "startAbandoned":
+      if (event.startToken !== state.pendingStartToken) {
+        return state;
+      }
+      return {
+        ...state,
+        conversation: null,
+        messages: null,
+        conversationLoading: false,
+        conversationLoaded: false,
+        aiThinking: false,
+        startingNewConversation: false,
+        pendingStartToken: null,
+      };
 
     case "errorSet":
       return state.error === event.error ? state : { ...state, error: event.error };
