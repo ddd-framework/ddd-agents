@@ -251,11 +251,19 @@ never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throw
   `limit`, the mounts of our drive in mount order (`mergeMountFindOutcomesPerPlace()`), never across places.
 - **Where the time of a call goes** (2.27.1): `AgentDriveFindAnswer::$searchTimings`, stage;dur=<ms> entries joined by commas
   (`AgentDriveFindAnswer::addSearchTiming()`, `AgentDriveFindAnswer::addSearchTimingMilliseconds()`,
-  `AgentDriveFindAnswer::addStoreSearchTimings()`): `mounts`, `places` (the sources and `in` resolved), `search` and its
-  own stages `search-continuation`, `search-places`, a store's stages per place `search-place<n>-<stage>`
-  (`AgentDriveFindResult::$searchTimings`, filled by a store that measures, e.g. the drive's `plan`, `search`,
-  `rerank`, `nodeReads`, `files`), `search-shortContinuations`, then `actionLines` (the first page of a single hit
-  included), `skippedDrives`, `fileSearch`, `total`. Kept with the stored search (`AgentFileSearchResult::$searchTimings`)
+  `AgentDriveFindAnswer::addStoreSearchTimings()`): `mounts`, `places` (the sources and `in` resolved), `search`, then
+  `search`'s own stages, which add up to it: `search-continuation` (a continuation read back), over several mounts
+  `search-prepare` (the stores build their requests: plans, a grouped request), `search-send` (the Argus requests
+  written), `search-inProcess` (the mounts searched in this process; one mount alone: its whole search),
+  `search-wait` (the Argus answers awaited until the deadline), `search-answers` (each loader reads its answers,
+  `acceptMountSearchAnswers()`: a store's joint rerank, its searches again after a refused answer),
+  `search-complete` (each mount's result built, `completeMountSearch()`, quick answers after the deadline included),
+  then `search-merge` and `search-shortContinuations` (`AgentDriveMountFindOutcomes::$stageTimings`,
+  `AgentDriveMountFindOutcomes::addStageTiming()`). Inside them, as details that do not add to the sum, a store's
+  stages per searched mount `search-place<n>-<stage>` (n counts the searched mounts in order;
+  `AgentDriveFindResult::$searchTimings`, filled by a store that measures, e.g. the drive's `plan`, `search`,
+  `prefetch`, `rerank`, `nodeReads`, `files`). Then `actionLines` (the first page of a single hit included),
+  `skippedDrives`, `fileSearch`, `total`. Kept with the stored search (`AgentFileSearchResult::$searchTimings`)
   and logged at level info with the setting `AI.drives.findFiles.logTimings`
   (`AgentFilesMCPPackage::SETTING_LOG_FIND_FILES_TIMINGS`, default false; `AgentFilesMCPPackage::logSearchTimings()`).
   The block's renders check (`isFileSearchBlockRenderedForCall()`) runs only when there is a block (hits and a tool
@@ -287,7 +295,10 @@ never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throw
   also implements `AgentDriveGroupedMountSearchLoader` gets the first page of two or more of its mounts as ONE request
   (`buildGroupedMountSearch()` over the mounts `isGroupableMount()` accepts, `AgentDriveFindService::addGroupedMountSearches()`, Argus key
   `GROUPED_SEARCH_KEY_PREFIX` + the loader's object id); every mount of the group is completed from that answer
-  (`completeMountSearch()` with the group's search), continued pages go per mount. The mounts
+  (`completeMountSearch()` with the group's search). A continued page is grouped too when the loader has the optional
+  public method `isGroupableContinuation(string $continuation): bool` and answers true
+  (`AgentDriveFindService::isGroupableContinuation()`): the mounts that continue from the same continuation go out as
+  one request with it (Argus key with a hash of the continuation); other continued pages go per mount. The mounts
   searched in this process (connected drives) run side by side (`AgentDriveFindService::findInProcessMountsSideBySide()`):
   each in a fiber of `AgentDriveParallelSearchesService` (`runSideBySide()`); a request of the Google Drive client
   (`GoogleDriveAgentConnectionAdapterTrait::withParallelSearchTransport()`, `buildFiberAwareHandler()`) suspends the
