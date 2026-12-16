@@ -7,7 +7,7 @@
   list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. Nothing to
   adopt; a translation export that reads the manifest gets the hints.
 
-## "version": "3.0.0" (2026-12-16)
+## 3.0.0 (2026-12-16)
 
 ### Breaking changes: what an application changes (3.0.0)
 
