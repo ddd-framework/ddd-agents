@@ -4845,9 +4845,10 @@ class AIConversation extends Entity
     /**
      * The COMPLETION tiling (the idle finalize): every leaf range needed to cover the conversation to its LAST
      * message — unlike {@see self::buildPendingLeafRanges()} there is NO raw-tail reserve and the TRAILING PARTIAL
-     * leaf IS closed (a finalized conversation keeps no verbatim tail; on a resume, new messages simply grow past the
-     * new anchor). The unsettled-delegate floor still holds (a verdict landing later must never be summarized
-     * away) — irrelevant in practice, because the finalize sweep never marks a conversation with a live run. A
+     * leaf IS closed (the completion cover keeps no verbatim tail; its nodes are completion-only, so on a resume the
+     * model still reads the raw rows above the regular edge while they fit below the threshold, see
+     * {@see findModelFacingCompactionCoverNodes()}; new messages grow past the new anchor). The unsettled-delegate
+     * floor still holds (a verdict landing later must never be summarized away) — irrelevant in practice, because the finalize sweep never marks a conversation with a live run. A
      * degenerate token budget (leafSegmentTokens < 1) closes ONE leaf over the whole uncovered range. Pure; the
      * service loops over the result, persisting each leaf.
      *

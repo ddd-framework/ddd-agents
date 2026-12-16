@@ -17,13 +17,15 @@
   finalized before this release (nodes, `finalizeCompactedAt`, no marker) counts as completion-only with no regular
   part: resumed below the threshold it reads all its rows raw, above it keeps its cover. Each call records the cover
   edge it read (`RequestSnapshot::$compactionCoveredUpToIndex`), so the point-in-time rebuild of the context viewer
-  shows a call that read raw rows as sent (`AIConversation::narrowCompactionNodesToCoverSeenBy()`).
+  shows a call that read raw rows as sent: those rows, not the finalize summaries
+  (`AIConversation::narrowCompactionNodesToCoverSeenBy()`); a call stored before this release is rebuilt as before.
   **New setting** `AI.compaction.finalizeMinMessages` (`config/app/AI/compaction.php`, default 6, at least 1;
   `AIConversationCompactionService::getFinalizeMinMessages()`), read by the finalize handler and
   `app:agent:compact-finalized-conversations`. **Hosts:** nothing to change; a resumed short conversation now costs its
-  raw rows instead of the summaries (bounded by the compaction threshold), and `app:agent:compact` names a
-  completion-only cover. A host that calls `finalizeConversationCompaction()` itself passes `getFinalizeMinMessages()`
-  to honour the setting.
+  raw rows instead of the summaries (bounded by the compaction threshold), and `app:agent:compact` (also with
+  `--show-only`) prints a line in its cover section naming a completion-only cover and its regular edge. A host that
+  calls `finalizeConversationCompaction()` itself passes `getFinalizeMinMessages()` to honour the setting (its
+  parameter default is the package default 6, not the setting).
 
 ## 3.1.2 (2026-12-17)
 

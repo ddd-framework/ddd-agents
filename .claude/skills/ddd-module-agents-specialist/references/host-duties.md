@@ -219,6 +219,7 @@ steps past their expiry become EXPIRED, runs of a step that stopped without an o
 | Account | none for the mark; the conversation's own per dispatch. A conversation whose account is not found is dispatched under the account the run started with (none in a cron), not skipped |
 | Envelope | none in the sweep; the finalize message declares `ENVELOPE_AI_CONVERSATION_COMPACTION`, which the host's envelope middleware opens; the handler lifts the budget for this maintenance work only inside that envelope. `--inline` opens that envelope itself |
 | Returns | the number marked (one unbounded UPDATE); bare ids, bounded by the batch size |
+| Setting | `AI.compaction.finalizeMinMessages` (`config/app/AI/compaction.php`, default 6): below it a finalized conversation gets only its summary refreshed, no tree. The tree of the pass is completion-only: a resumed conversation reads its raw rows while they fit below the compaction threshold. A host that calls `AIConversationCompactionService::finalizeConversationCompaction()` itself passes `getFinalizeMinMessages()` |
 | Without it | a finished conversation is never completion-compacted, gets no final display summary and no quality scorecard; recall and search over old conversations stay on their raw rows |
 
 A failed job leaves no stamp, so the next pass dispatches it again. The mark skips a conversation with an unreported

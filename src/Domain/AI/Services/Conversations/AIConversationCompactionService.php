@@ -223,7 +223,10 @@ class AIConversationCompactionService extends Service
         return $nodesLanded;
     }
 
-    /** Below this many messages a finalized conversation gets NO tree (the summary alone carries it) — */
+    /**
+     * The package default of the finalize minimum ({@see SETTING_FINALIZE_MIN_MESSAGES}): below this many messages a
+     * finalized conversation gets NO tree (the summary alone carries it).
+     */
     public const int DEFAULT_FINALIZE_MIN_MESSAGES = 6;
 
     /** The host setting of the finalize minimum ({@see getFinalizeMinMessages()}), `config/app/AI/compaction.php`. */

@@ -29,7 +29,7 @@ the tools and their results to the tools skill.
 | Memories, standing directives, day context, local situation; the package's memory store and its curation | `AgentMemoriesService`, `AgentStandingDirectives`, `AgentSituationalContextService`, `AgentMemory`, `AgentMemoryStoreService`, `AgentMemoryCurationService`, `AgentMemoryMCPPackage` |
 | The goal register: the owner's goals and the agent's commitments, the goal store (host port), the standard goal tree port | `AgentGoal`, `AgentGoalsService`, `AgentGoalStoreService`, `AgentGoalBlueprintProviderService`, `AgentGoalsMCPPackage` |
 | Owner presence, device, time | `OwnerPresence`, `OwnerDevice`, `AgentClock` |
-| The knobs | `ContextRetentionSettings`, `CompactionSettings`, `config/app/AI/contextRetention.php` |
+| The knobs | `ContextRetentionSettings`, `CompactionSettings`, `config/app/AI/contextRetention.php`, `config/app/AI/compaction.php` (`AI.compaction.finalizeMinMessages`) |
 
 ## Rules that always hold
 
@@ -225,7 +225,7 @@ Details, the section rule and replacing `Character.md`: [what-the-model-sees.md]
 | Cached tokens are 0 or low; a deploy or a load costs the whole prompt; choosing the wire API | [prompt-cache-and-stable-prefix.md](references/prompt-cache-and-stable-prefix.md) |
 | Tool pictures (screenshots, workspace images) across turns and a resume; setting up the picture store (Redis/Valkey, object store, lifecycle, `volatile-lru`); the wire profile; older pictures leaving the context; `viewEarlierToolImage` | [tool-picture-store.md](references/tool-picture-store.md) |
 | `call_tool` delivery, a tool called through `call_tool`, `toolDelivery` stamps; cold skills dropped after a compaction | [tool-delivery-and-cold-skill-drop.md](references/tool-delivery-and-cold-skill-drop.md) |
-| The context grows past the model's reliable length; compaction never fires; an id is lost after compaction; old tool results disappear | [context-reduction.md](references/context-reduction.md) |
+| The context grows past the model's reliable length; compaction never fires; an id is lost after compaction; old tool results disappear; a resumed finalized conversation reads summaries instead of its rows; the finalize minimum | [context-reduction.md](references/context-reduction.md) |
 | A skill or tool leaves too early or never; tuning `unloadGranularity`, pins, the hard cap | [skill-and-tool-eviction.md](references/skill-and-tool-eviction.md) |
 | A change of the space's context, the zone or the directives; `[SIGNAL:<kind>]` notes; the 30-minute rule | [volatile-context-once-per-change.md](references/volatile-context-once-per-change.md) |
 | Search returns nothing or everything; adding embeddings; the message context window | [recall-and-search.md](references/recall-and-search.md) |

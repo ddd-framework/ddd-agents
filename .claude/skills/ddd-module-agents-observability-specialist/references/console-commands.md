@@ -149,6 +149,10 @@ would receive; rights lifted, the model calls made as the conversation's account
 | `--ignore-budget` | flag | [the budget grant](#the-budget-grant) |
 
 - **Writes:** the compaction nodes of the round (nothing with `--show-only`).
+- **Completion-only cover:** the cover section of a finalized conversation whose finalize nodes are completion-only
+  carries a line naming the regular edge: while the rows above it fit below the threshold the model reads them raw
+  and the printed cover serves search and summaries only (`ddd-module-agents-context-specialist` ›
+  context-reduction.md › 7a).
 - **Envelope:** `ENVELOPE.AI.CONVERSATION.COMPACTION` for the conversation's account.
 - **Exit codes:** `0`; `1` when the conversation does not exist.
 - **Budget:** `--ignore-budget`.
