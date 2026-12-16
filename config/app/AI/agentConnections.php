@@ -80,6 +80,7 @@ return [
         ],
         'SLACK' => [
             'enabled' => false,
+            // read by every system connection, also one made under another name (that name is only the fallback)
             'botTokenEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN',
             'signingSecretEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_SLACK_SIGNING_SECRET',
             // the app-level token (xapp-…) of Socket Mode; only locally and on dev

@@ -601,7 +601,9 @@ first (`AgentConnection::LAST_ERROR_KIND_GRANT_REVOKED`, `AgentConnection::LAST_
 provider's code in the text (`AgentConnection::LAST_ERROR_KIND_MERGED` for a row merged on a reconnect,
 `AgentConnection::LAST_ERROR_KIND_MISSING_SCOPE`, `AgentConnection::LAST_ERROR_KIND_RATE_LIMITED`,
 `AgentConnection::LAST_ERROR_KIND_AUTHORIZATION`, `AgentConnection::LAST_ERROR_KIND_ITEM_NOT_FOUND` such as Slack's
-`message_not_found`), else `AgentConnection::LAST_ERROR_KIND_PROVIDER_ERROR`; null without a stored error. Nothing is
+`message_not_found`), else `AgentConnection::LAST_ERROR_KIND_PROVIDER_ERROR`; null without a stored error. A CONNECTED
+system connection whose secret is not set in this stage shows `AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING`
+instead (see "The secret of a system connection is read through the configured variable"). Nothing is
 persisted for it (no DDL). The admin screens show a translated summary per kind (an older server without the field:
 the generic one) and the provider's text only as a detail or tooltip.
 
@@ -1003,7 +1005,9 @@ though its status stays CONNECTED: `AgentConnection::isUsable()` asks `AgentConn
 (`AgentConnectionCredentialSetsService::findSystemSecretUnreadableText()`: an environment lookup of the configured
 variable, the row read only when that one is empty), the gate refuses a step before the provider is asked, and the
 connection lists (`AgentConnectionsOverviewMCPPackage::summarize()`) show `lastErrorKind`
-`AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING` with the variable names as `lastErrorText`. No data step:
+`AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING` with the variable names as `lastErrorText` (computed for
+the summary, never stored; the admin screens have no summary of their own for this kind yet and show the generic
+provider-error summary with the names as the detail). Logs, errors and findings name variables, never a value. No data step:
 stale rows heal themselves, new rows store the configured name. `app:agent:check-installation` lists them (check
 `connectionSystemSecrets`, `AgentConnectionSystemSecretsInstallationCheckService`: a stale stored name as WARNING,
 neither variable set as BLOCKING). The pieces a host subclass or check can use:

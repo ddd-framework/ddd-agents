@@ -1,84 +1,72 @@
-# Knowledge check 3.1.0
+# Knowledge check 3.1.1
 
-Version: 3.1.0
-Since: v3.0.1
+Version: 3.1.1
+Since: v3.1.0
 
 ## Changelog entries
 
-- **fix(drives): pictures and contact sheets on hardened ImageMagick policies.** The composed picture of a transparent PNG (`AgentFilePicturesService`) is written through `RasterImageDecoder::setOutputFormat()` (upper-case `PNG`) instead of `setImageFormat('png')`: an allow-list `policy.xml` that lists upper-case names only refused the lower-case name in a fresh process. `AgentContactSheetService` logs once per process (warning, not per tile) when ImageMagick draws no text (no Freetype or no font) and the tile numbers are left out, instead of dropping them silently; new seams `annotateTileNumber()`, `logTextRenderingUnavailableOnce()`, `writeTextRenderingUnavailableLog()`. Nothing to do on update; Core's `app:untrusted-input:check-runtime` reports both conditions (`imagemagick-lower-case-output-format`, `text-rendering`) from its next release. — `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md › "Many pictures at a glance" (one warning per process, `drawTileNumber()` / `annotateTileNumber()`, Core's `text-rendering`; composed pictures written upper-case through `RasterImageDecoder::setOutputFormat()`; added in this pass); docblocks of `AgentContactSheetService`; Core skill `ddd-untrusted-input-specialist` (both runtime-check entries, policy template)
-- **feat(consent): the owner's typed agreement also confirms a waiting step.** New setting `AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms` (`config/app/AI/ownerConsent.php`, default **false**: nothing changes on update). With it and `byButtonInChat` on, a gated step stays a card with its run button AND the owner's own typed agreement in the chat confirms the same stored step: at the start of the turn of the owner's next message, while exactly one step of the conversation waits, the platform (never the chat model, which has no tool for it) asks the owner-consent decision whether that message agrees to the step — the card counts as the explanation, only `minimumProbability.ownerAgreed` is judged — and at or above it runs the stored step exactly as the click does (`AgentStepConfirmationsService::execute()`: owner, hash, compare-and-set; `answeredByAccountId` = the owner). The step records how (`AgentStepConfirmation::$confirmationChannel` = `TYPED`, `$confirmingOwnerMessageIndex`, stored in the `targetText` JSON column: no DDL) and the card reads "Confirmed by your message in the chat". A question, a conditional yes, a yes to something else, a long or pasted message, a click-only step (`confirmsInDirectMessage`, chat cards) or two waiting steps run nothing; the model reads that the step still waits (signal source `STEP_NOT_CONFIRMED_BY_MESSAGE`, owes no work). Only the owner's own typed text row that starts the turn counts — never a signal, a tool result, a delegation, a row the platform wrote, a phone transcript or a filtered row. Works for any held step, the host's tools included. **To turn it on:** set `'typedAgreementAlsoConfirms' => true` under `stepConfirmation` in the host's `config/app/AI/ownerConsent.php` (with `byButtonInChat` true and `ownerConsent` `on` in `decisionModel.php`), and translate the new web key `Confirmed by your message in the chat`. Eval cases: `tests/Fixtures/Decisions/OwnerConsent.TypedAgreement.json` (`"shownAs": "stepCard"` of `app:agent:decision-fixtures`). Residual risk: when the agent asks a different question right under the card and the owner answers "yes", a misjudged decision runs the card's step (only exactly that step); measure the case `typed.no.yesToSomethingElse` on the host's decision model before switching it on (skill reference `owner-consent.md` › "The owner's typed agreement"). — `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md › "The owner's typed agreement to a stored step" (rules table; this pass added "Default and switching it on", "What never counts", "Residual risk"), routing row and description trigger "runs on a typed yes" (this pass); `ddd-module-agents-specialist` › references/host-duties.md row "Typed agreement"; README › owner consent; `config/app/AI/ownerConsent.php` docblock (this pass: prerequisites and residual risk); widget doc `OwnerStepConfirmationConversationWidget.md`; web key hint in `web/src/provider/i18n-hints.json`; fixture `tests/Fixtures/Decisions/OwnerConsent.TypedAgreement.json`
+- **fix(connections): a system connection reads its secret through the configured variable.** A system connection's credentials row (ENVIRONMENT_REFERENCE) stores the variable name it was made with; after the env-key rename of the 1.0 line those names were stale (`AGENT_CONNECTIONS_SLACK_BOT_TOKEN` while the host configures `AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN`), every adapter call threw "The system secret of this connection (…) is not set in this stage", and the connection still showed CONNECTED and usable. Now the variable the adapter is configured with (`adapters.SLACK.botTokenEnvironmentVariable`, `AgentConnectionAdapterSettings::getSystemSecretEnvironmentVariable()`) is read first, the stored name only when that one has no value (a warning once per process and connection); with neither set the error names both variables. Such a connection is no longer usable (`AgentConnection::isUsable()`, new `isSystemSecretUnreadable()`), the gate refuses it before the provider call and the connection lists show `lastErrorKind` `SYSTEM_SECRET_MISSING` (new `AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING`; the admin screens have no summary of their own for it yet and show the generic provider-error summary, the variable names in the detail). New installation check `connectionSystemSecrets` (`AgentConnectionSystemSecretsInstallationCheckService`). Logs, errors and findings name variables, never a value. **Hosts:** no data step needed; stale names self-heal; `app:agent:check-installation` lists them (a stale stored name as WARNING, neither variable set as BLOCKING). **CI:** a host whose suite runs `AgentInstallationCheckTestCase` against a test database holding a Slack system connection (Slack adapter enabled) with neither variable set in the test environment now gets a BLOCKING `connectionSystemSecrets` finding and a red test: set the configured variable in the test environment (any non-empty value), or return `AgentConnectionSystemSecretsInstallationCheckService::CHECK_NAME` from `getCheckNamesNotFailingTheTest()` (a suite without a database only gets the WARNING that the check could not run). — `ddd-module-agents-tools-specialist` › references/agent-connections.md › "The secret of a system connection is read through the configured variable" (order configured → stored, one warning, both names in the error, `isUsable()` / `isSystemSecretUnreadable()`, the gate, `lastErrorKind`, the public pieces; this pass: computed not stored, the admin screens show the generic summary, names never values) and › "The last error on the screens" (this pass: the new kind); `ddd-module-agents-specialist` › references/installation-check.md › table row `connectionSystemSecrets` and (this pass) "A system connection in the test database" under the `AgentInstallationCheckTestCase` section; docblocks of `AgentConnectionCredentials::$environmentVariableName`, `SlackAgentConnectionAdapter` and the `botTokenEnvironmentVariable` line of `config/app/AI/agentConnections.php` (this pass)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionChatStepCardsService::isConversationAnsweredInChatThread()` | src/Domain/AI/Services/Connections/AgentConnectionChatStepCardsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmation::$confirmationChannel` | src/Domain/AI/Entities/Conversations/StepConfirmations/AgentStepConfirmation.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmation::$confirmingOwnerMessageIndex` | src/Domain/AI/Entities/Conversations/StepConfirmations/AgentStepConfirmation.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmation::CONFIRMATION_CHANNEL_TYPED` | src/Domain/AI/Entities/Conversations/StepConfirmations/AgentStepConfirmation.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmation::isConfirmedByTypedAgreement()` | src/Domain/AI/Entities/Conversations/StepConfirmations/AgentStepConfirmation.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::MAXIMUM_TYPED_AGREEMENT_CHARACTERS` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::SIGNAL_CHANGED_BY_MESSAGE` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::SIGNAL_EXECUTED_BY_MESSAGE` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::SIGNAL_FAILED_BY_MESSAGE` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::SIGNAL_NOT_CONFIRMED_BY_MESSAGE` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::SIGNAL_SEVERAL_STEPS_NOT_CONFIRMED_BY_MESSAGE` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::WAITING_STEP_LINE` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::answerOpenStepByTypedAgreement()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::executeConfirmedByTypedAgreement()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::findTypedAgreementOwnerRow()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `DBAgentStepConfirmation::TARGET_TEXT_CONFIRMATION_KEY` | src/Domain/AI/Repo/DB/Conversations/StepConfirmations/DBAgentStepConfirmation.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `DBAgentStepConfirmation::applyStoredConfirmation()` | src/Domain/AI/Repo/DB/Conversations/StepConfirmations/DBAgentStepConfirmation.php | left out: DB* |
-| `OwnerConsentSettings::$typedAgreementAlsoConfirms` | src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentSettings.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentsService::STEP_CARD_LINE` | src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentsService::TYPED_AGREEMENT_ACTION_KIND` | src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentsService::buildTypedAgreementDialogue()` | src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentsService::buildTypedAgreementRequest()` | src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentsService::decideTypedAgreementToStoredStep()` | src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `StepConfirmationConversationSignalSource::STEP_NOT_CONFIRMED_BY_MESSAGE` | src/Domain/AI/Entities/Conversations/SignalSources/StepConfirmationConversationSignalSource.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
+| `AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING` | src/Domain/AI/Entities/Connections/AgentConnection.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnection::isSystemSecretUnreadable()` | src/Domain/AI/Entities/Connections/AgentConnection.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionAdapterSettings::getSystemSecretEnvironmentVariable()` | src/Domain/AI/Entities/Connections/AgentConnectionAdapterSettings.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCredentialSetsService::SYSTEM_SECRET_NOT_SET` | src/Domain/AI/Services/Connections/AgentConnectionCredentialSetsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCredentialSetsService::SYSTEM_SECRET_NOT_SET_UNDER_EITHER_NAME` | src/Domain/AI/Services/Connections/AgentConnectionCredentialSetsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCredentialSetsService::buildSystemSecretNotSetText()` | src/Domain/AI/Services/Connections/AgentConnectionCredentialSetsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCredentialSetsService::findConfiguredSystemSecretVariableName()` | src/Domain/AI/Services/Connections/AgentConnectionCredentialSetsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCredentialSetsService::findStoredSystemSecretVariableName()` | src/Domain/AI/Services/Connections/AgentConnectionCredentialSetsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCredentialSetsService::findSystemSecretUnreadableText()` | src/Domain/AI/Services/Connections/AgentConnectionCredentialSetsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCredentialSetsService::isSystemSecretReadable()` | src/Domain/AI/Services/Connections/AgentConnectionCredentialSetsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionSystemSecretsInstallationCheckService` | src/Domain/AI/Services/Connections/Installation/AgentConnectionSystemSecretsInstallationCheckService.php | .claude/skills/ddd-module-agents-specialist/references/installation-check.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Checked by: a fresh session that did not build the change. `git log v3.0.1..HEAD`: `6925c9d1` feat(consent),
-  `14653aad` fix(drives). Loaded `ddd-composer-update-version` (Step 5a); read `## Unreleased`, the net diff
-  `v3.0.1..HEAD` (services, entities, repository, command, tests, fixture, web contract and widget, skills, README,
-  config) and the Core change these fixes pair with (`app:untrusted-input:check-runtime`, next Core patch).
-- Verified against code (consent): `AgentStepConfirmationsService::answerOpenStepByTypedAgreement()` returns at once
-  unless `OwnerConsentSettings::$typedAgreementAlsoConfirms` (default false); without `byButtonInChat` no step is
-  stored, so nothing is judged; `OwnerConsentsService::decideTypedAgreementToStoredStep()` fails closed (site not `on`,
-  delegation, no live owner, synthesised owner text, no eligible newest owner row, any error); the request sets the
-  step-explained threshold 0 and judges `minimumProbability.ownerAgreed`; the run goes through `execute()` (owner,
-  hash, compare-and-set); the channel is a side key of `targetText` (no DDL); message cap
-  `AgentStepConfirmationsService::MAXIMUM_TYPED_AGREEMENT_CHARACTERS` 300.
-- Consent docs check: default false — stated (reference, README, CHANGELOG, config); how to turn it on (with
-  `byButtonInChat`, site `ownerConsent` `on`) — CHANGELOG and host-duties had it, the reference did not: added
-  "Default and switching it on"; what never counts — stated in the table, now also as one list; residual risk (a yes
-  meant for a different question the agent asked right under the card) — stated nowhere: added to the reference
-  (bounded to the card's exact step, measured with fixture case `typed.no.yesToSomethingElse`), the CHANGELOG entry
-  and the config docblock.
-- Verified against code (drives): `AgentFilePicturesService` writes the composed PNG through
-  `RasterImageDecoder::setOutputFormat()`; `AgentContactSheetService::drawTileNumber()` catches a throwing
-  `annotateTileNumber()` and logs once per process (protected static flag; logger failure swallowed). Note: a build
-  that draws nothing without throwing logs nothing; the reference says "the failure", not "no text".
-- Gaps fixed (knowledge): the contact-sheet reference did not mention the log line or the upper-case write (added);
-  the consent gaps above; the decisions skill description gained the trigger "runs on a typed yes" (1,024 characters,
-  limit 1,024, no hash character; wording shortened, no capability dropped). CHANGELOG: the blank line between the
-  two Unreleased entries removed (the report read only the first entry).
-- Skills new or updated, their `description` triggers: no new skill; `ddd-module-agents-decisions-and-guards-specialist`
-  (description, reference), `ddd-module-agents-tools-specialist` (reference; description already routes "checking 30
-  pictures at once"), `ddd-module-agents-specialist` (host-duties row, in the change).
-- References and READMEs updated: owner-consent.md, host-duties.md, agent-files-and-connected-drives.md, README,
-  widget doc, config docblock.
-- Stale knowledge removed: searched skills, references, README and web docs for "only the click", "byButtonInChat",
-  `setImageFormat`, "font for the numbers"; no text claims a typed yes can never run a stored step without the
-  setting's qualification, except `ddd-module-agents-observability-specialist` › building-evaluation-in-the-host.md
-  ("a typed yes runs nothing"): qualified with the setting in this pass; agent-connections.md (chat-thread steps are
-  click-only) stays true. The contact-sheet sentence extended, not contradicted. No renamed or removed symbol
-  (`git diff v3.0.1 -- src web/src`: additions only, `drawTileNumber()` body moved into `annotateTileNumber()`).
-- Standards (`ddd-standards`): the new setting is a config setting (`config/app/AI/ownerConsent.php`, read by
-  `OwnerConsentSettings` from config like its siblings), no env variable, no secret, no token or HMAC format; the step
-  runs through the existing hash and compare-and-set, no own signature.
-- Server messages: no new exception text; see Gate.
+- Checked by: a fresh session that did not build the change. `git log v3.1.0..HEAD`: one commit,
+  fix(connections) (a system connection reads its secret through the configured variable). Loaded
+  `ddd-composer-update-version` (Step 5a); read `## Unreleased` and the net diff `v3.1.0..HEAD` (credential sets
+  service, entity, adapter settings, connects service, operations gate, overview MCP package and summary DTO, the new
+  installation check, tests and test supports, two skill references).
+- Verified against code: `AgentConnectionCredentialSetsService::readSecrets()` for ENVIRONMENT_REFERENCE reads
+  `AgentConnectionAdapterSettings::getSystemSecretEnvironmentVariable()` first, then the stored name when it differs
+  and the configured one is empty (warning once per process and connection id + name, names only), else throws
+  `AgentConnectionCredentialsUnavailableException` with `buildSystemSecretNotSetText()` (both names when they differ);
+  `AgentConnection::isUsable()` = CONNECTED and not `isSystemSecretUnreadable()` (agent-owned only; an unreadable row
+  counts as readable so `readSecrets()` reports the real failure); the gate (`requireReadableSystemSecret()` after
+  the status checks) refuses with REFUSED_BY_GUARD; `AgentConnectionsOverviewMCPPackage` overrides `lastErrorText` /
+  `lastErrorKind` for a CONNECTED system connection only and leaves it out of the usable chat channels; the check
+  (`AgentConnectionSystemSecretsInstallationCheckService`) walks the stage's connections of enabled adapters: BLOCKING
+  when unreadable, WARNING when the stored name differs; a check that throws (no database) becomes a WARNING
+  "could not run" through `AgentInstallationCheckService`. New connections store the configured name
+  (`connectSlackBot()`).
+- Gaps fixed (knowledge): (1) CHANGELOG said "screens of older versions show it as a provider error"; the web screens
+  of this version have no `SYSTEM_SECRET_MISSING` summary either (`AGENT_CONNECTION_LAST_ERROR_SUMMARY` falls back to
+  PROVIDER_ERROR) — CHANGELOG and reference now say so; (2) the CI consequence for hosts running
+  `AgentInstallationCheckTestCase` with a Slack system connection in the test database and neither variable set
+  (BLOCKING, red test) and the two ways out — added to the CHANGELOG and installation-check.md; (3) "names, never a
+  value" stated in the CHANGELOG and the reference; (4) the new kind added to "The last error on the screens".
+  Open (code, not knowledge): a translated web summary for `SYSTEM_SECRET_MISSING` would need a new web key.
+- Skills new or updated, their `description` triggers: no new skill; `ddd-module-agents-tools-specialist` (reference;
+  description already routes "the agent in Slack", about 1,020 of 1,024 characters) and `ddd-module-agents-specialist`
+  (reference; description routes "checking an installation"). No description change.
+- References and READMEs updated: agent-connections.md, installation-check.md (both in the change, extended in this
+  pass); README needs nothing (it names `AgentInstallationCheckTestCase` only as a hook, no check list).
+- Stale knowledge removed: searched skills, references, README, web docs, config and docblocks for
+  `environmentVariableName`, `botTokenEnvironmentVariable`, "bot token", "is not set in this stage", "environment
+  reference". Three places still said the stored name is what is read: `AgentConnectionCredentials::$environmentVariableName`
+  ("the variable that holds the host secret"), the `SlackAgentConnectionAdapter` class docblock ("an environment
+  variable named by the connection's credentials") and the config line — all three now say the configured variable
+  wins and the stored name is the fallback. No renamed or removed symbol (additions only; the old inline text moved
+  into `AgentConnectionCredentialSetsService::SYSTEM_SECRET_NOT_SET`).
+- Standards (`ddd-standards`): the secret comes from the environment (`AgentConnectionsConfiguration::readEnvironmentValue()`),
+  the variable's NAME is a config setting (`adapters.SLACK.botTokenEnvironmentVariable`, `config/app/AI/agentConnections.php`),
+  no new env variable, no setting read from env; the warning log, the exception texts, the summary and the findings
+  carry variable names, the connection id and the provider only, never a value. No token or HMAC format.
+- Server messages: two new exception texts (`SYSTEM_SECRET_NOT_SET`, `SYSTEM_SECRET_NOT_SET_UNDER_EITHER_NAME`); see
+  Gate.
 
 ## Trigger questions
 
@@ -86,17 +74,17 @@ A session given only the skill descriptions; the skill it picked:
 
 | Question | Picked | Expected |
 |---|---|---|
-| The owner typed "ja" under a step card and nothing ran; can a typed yes run the waiting step, and how do I switch it on? | ddd-module-agents-decisions-and-guards-specialist | ddd-module-agents-decisions-and-guards-specialist |
-| After enabling typed confirmation a step ran although the owner answered "yes" to another question of the agent. Is that expected? | ddd-module-agents-decisions-and-guards-specialist | ddd-module-agents-decisions-and-guards-specialist |
-| The viewImages contact sheet has no numbers under its tiles and the log says "contact sheets carry no tile numbers". What is missing? | ddd-module-agents-tools-specialist | ddd-module-agents-tools-specialist |
+| Our Slack bot connection shows CONNECTED but every call fails with "The system secret of this connection (AGENT_CONNECTIONS_SLACK_BOT_TOKEN) is not set in this stage"; do we have to migrate the stored name? | ddd-module-agents-tools-specialist | ddd-module-agents-tools-specialist |
+| After the update our CI test of the installation check fails with a BLOCKING `connectionSystemSecrets` finding; how do we fix the suite? | ddd-module-agents-specialist | ddd-module-agents-specialist |
 
 ## Gate
 
-Run with `composer.json` and `web/package.json` temporarily at 3.1.0 (reverted; the release commit bumps them):
+Run with `composer.json` and `web/package.json` temporarily at 3.1.1 (reverted; the release commit bumps them):
 
-- `vendor/bin/ddd-knowledge-check release`: coverage since v3.0.1: 24 new symbols (24 members of classes the tag
-  had), 23 named by the knowledge, 1 left out with a reason (`DBAgentStepConfirmation::applyStoredConfirmation()`,
-  DB*), 0 not named; consistency: 9182 symbols and 266 links checked, 0 findings; OK.
-- `vendor/bin/ddd-server-messages build --check`: 44 server messages, 0 problems.
-- `vendor/bin/phpunit`: 11174 tests, 65116 assertions, 484 skipped, no failures.
-- `web`: `npm run typecheck` clean; `npm test`: 386 files, 3342 tests passed.
+- `vendor/bin/ddd-knowledge-check release`: coverage since v3.1.0: 11 new symbols (10 members of classes the tag
+  had), 11 named by the knowledge, 0 left out, 0 not named; consistency: 9199 symbols and 266 links checked, 0
+  findings; OK.
+- `vendor/bin/ddd-server-messages build --check`: 44 server messages, 0 problems (the two new texts are built through
+  `sprintf()` of constants and are not literal messages of the manifest).
+- `vendor/bin/phpunit`: 11180 tests, 65157 assertions, 484 skipped, no failures.
+- `web`: unchanged since v3.1.0 (no typecheck or test run needed).

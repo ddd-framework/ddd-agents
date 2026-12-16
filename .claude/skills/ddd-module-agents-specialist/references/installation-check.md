@@ -116,7 +116,13 @@ class AgentInstallationCheckTest extends AgentInstallationCheckTestCase
 | `getCheckNamesNotFailingTheTest()` | `[]` | checks that need what a test run does not have (`missingTables` without a database) |
 
 A finding is accepted where the command reads it (`config/app/AI/installationCheck.php`), so the test and the command
-always agree. The class boots nothing (the application's test bootstrap boots its kernel) and lives below
+always agree.
+
+**A system connection in the test database.** `connectionSystemSecrets` is BLOCKING when a Slack system connection of
+the stage (adapter enabled) has neither the configured nor the stored variable set, and the test environment usually
+sets no Slack token: such a suite turns red. Set the configured variable (`botTokenEnvironmentVariable`) in the test
+environment to any non-empty value, or return `AgentConnectionSystemSecretsInstallationCheckService::CHECK_NAME` from
+`getCheckNamesNotFailingTheTest()`. A suite without a database gets only the WARNING that the check could not run. The class boots nothing (the application's test bootstrap boots its kernel) and lives below
 `DDD\Testing\Agents\`, which the module excludes from the container: a production build never loads it.
 
 ## Adding a check from a package
