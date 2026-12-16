@@ -74,8 +74,15 @@ jobs:
       - name: Publish (trusted publishing, provenance)
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          case "$VERSION" in *-*) DIST_TAG=next ;; *) DIST_TAG=latest ;; esac
           unset NODE_AUTH_TOKEN
+          # A release of an older line (e.g. 2.x after 3.0.0) must not move "latest": it gets "release-<major>".
+          LATEST=$(npm view @mgamadeus/ddd-agents dist-tags.latest --registry https://registry.npmjs.org 2>/dev/null || echo 0.0.0)
+          IS_NEWEST=$(node -e 'const [a,b]=process.argv.slice(1).map(v=>v.split("-")[0].split(".").map(Number));for(let i=0;i<3;i++){if(a[i]!==b[i]){console.log(a[i]>b[i]?"yes":"no");process.exit(0)}}console.log("yes")' "$VERSION" "$LATEST")
+          case "$VERSION" in
+            *-*) DIST_TAG=next ;;
+            *) if [ "$IS_NEWEST" = yes ]; then DIST_TAG=latest; else DIST_TAG="release-${VERSION%%.*}"; fi ;;
+          esac
+          echo "Publishing ${VERSION} with dist-tag ${DIST_TAG} (latest is ${LATEST})"
           if npm view "@mgamadeus/ddd-agents@${VERSION}" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
             echo "@mgamadeus/ddd-agents@${VERSION} is already on npm, nothing to publish"
             exit 0
