@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **feat(consent): the owner's typed agreement also confirms a waiting step.** New setting
+  `AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms` (`config/app/AI/ownerConsent.php`, default **false**:
+  nothing changes on update). With it and `byButtonInChat` on, a gated step stays a card with its run button AND the
+  owner's own typed agreement in the chat confirms the same stored step: at the start of the turn of the owner's next
+  message, while exactly one step of the conversation waits, the platform (never the chat model, which has no tool for
+  it) asks the owner-consent decision whether that message agrees to the step — the card counts as the explanation, only
+  `minimumProbability.ownerAgreed` is judged — and at or above it runs the stored step exactly as the click does
+  (`AgentStepConfirmationsService::execute()`: owner, hash, compare-and-set; `answeredByAccountId` = the owner). The step
+  records how (`AgentStepConfirmation::$confirmationChannel` = `TYPED`, `$confirmingOwnerMessageIndex`, stored in the
+  `targetText` JSON column: no DDL) and the card reads "Confirmed by your message in the chat". A question, a
+  conditional yes, a yes to something else, a long or pasted message, a click-only step (`confirmsInDirectMessage`, chat
+  cards) or two waiting steps run nothing; the model reads that the step still waits (signal source
+  `STEP_NOT_CONFIRMED_BY_MESSAGE`, owes no work). Only the owner's own typed text row that starts the turn counts — never
+  a signal, a tool result, a delegation, a row the platform wrote, a phone transcript or a filtered row. Works for any
+  held step, the host's tools included. **To turn it on:** set `'typedAgreementAlsoConfirms' => true` under
+  `stepConfirmation` in the host's `config/app/AI/ownerConsent.php` (with `byButtonInChat` true and `ownerConsent` `on`
+  in `decisionModel.php`), and translate the new web key `Confirmed by your message in the chat`. Eval cases:
+  `tests/Fixtures/Decisions/OwnerConsent.TypedAgreement.json` (`"shownAs": "stepCard"` of `app:agent:decision-fixtures`).
+
 ## 3.0.1 (2026-12-16)
 
 - **fix(web): a start on its way survives a remount of the chat.** A host that set the opening request before

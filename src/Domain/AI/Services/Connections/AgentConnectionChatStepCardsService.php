@@ -700,6 +700,31 @@ class AgentConnectionChatStepCardsService
         return null;
     }
 
+    /**
+     * Whether the conversation answers in a chat thread of a connection (shared or read by its owner only): there a
+     * stored step is answered by its approval card and the card's strict text answer, never by the typed agreement of
+     * the app chat (`AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms`). False when connections are off or
+     * the chat tables are not there (no thread can exist).
+     */
+    public function isConversationAnsweredInChatThread(int $aiConversationId): bool
+    {
+        if (!AgentConnectionsConfiguration::current()->isEnabled() || !$this->isChatSchemaComplete()) {
+            return false;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionThreads::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :conversationId")->setParameter('conversationId', $aiConversationId)
+                ->setMaxResults(1);
+            $agentConnectionThreads = $repository->find($queryBuilder, false) ?? AgentConnectionThreads::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $agentConnectionThreads->first() instanceof AgentConnectionThread;
+    }
+
     /** The running chat thread others read that this conversation answers in; null when there is none */
     protected function findSharedThreadOfConversation(int $aiConversationId): ?AgentConnectionThread
     {

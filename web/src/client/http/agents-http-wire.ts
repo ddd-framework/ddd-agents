@@ -371,6 +371,8 @@ export interface WireStepConfirmation {
   preview?: WireStepPreview | null;
   bundleStepConfirmationId?: number | null;
   bundleKey?: string | null;
+  /** How the step was confirmed: `TYPED` = the owner's typed message in the chat; absent / null = a click. */
+  confirmationChannel?: string | null;
 }
 
 /** `AgentStepPreview`. */

@@ -76,6 +76,15 @@ class OwnerConsentsService extends Service
     /** @var string The SQL of the stored working state in the statements of this service */
     protected const string WORKING_STATE_COLUMN_SQL = '`agentWorkingState`';
 
+    /** @var string The kind of step on the turn event of a typed agreement to a stored step (telemetry) */
+    public const string TYPED_AGREEMENT_ACTION_KIND = 'typedAgreementToStoredStep';
+
+    /**
+     * @var string The WIDGET line of a stored step's card in the dialogue of a typed agreement (`%s` = the step's target
+     *     line, then its consequence line): what the owner saw above the button
+     */
+    public const string STEP_CARD_LINE = 'step card shown to the owner, with a button that carries it out: %s — what follows: %s · buttons: Run | Discard';
+
     /**
      * The owner-consent step of a tool's write in one call: the tool's window and refusal floor are
      * read from the row, the decision model judges the owner rows after them, a decided refusal raises the floor,
@@ -840,6 +849,137 @@ class OwnerConsentsService extends Service
         $verdict = OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
         $verdict->isBundleHead = $agentStepConfirmation->isBundleHead();
         return $verdict;
+    }
+
+    /**
+     * The owner's typed agreement to a stored step (`AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms`): asks
+     * the owner-consent decision whether the owner's message row `$ownerMessageIndex` agrees to the step stored as
+     * `$agentStepConfirmation`, whose card the conversation shows at row `$stepMessageIndex`. The card is the explanation
+     * the owner read ({@see buildTypedAgreementRequest()}: the step-explained threshold is 0, as for shown content); only
+     * whether the owner agreed to exactly this step is judged, against `minimumProbability.ownerAgreed`. Called by the
+     * platform ({@see AgentStepConfirmationsService::answerOpenStepByTypedAgreement()}), never by a tool or the chat
+     * model. FAIL-CLOSED like every consent: the site not `on`, no live owner, a delegation, no eligible owner row, any
+     * failure of the call is no consent. Writes one turn event (site `ownerConsent`, kind of step
+     * {@see TYPED_AGREEMENT_ACTION_KIND}); records no use (the stored step runs once through its compare-and-set).
+     *
+     * @throws AgentRunClaimLostException
+     */
+    public function decideTypedAgreementToStoredStep(
+        AIConversation $conversation,
+        AgentStepConfirmation $agentStepConfirmation,
+        int $stepMessageIndex,
+        int $ownerMessageIndex
+    ): OwnerConsentVerdict {
+        $request = static::buildTypedAgreementRequest($agentStepConfirmation);
+        $startedAt = hrtime(true);
+        try {
+            $ownerConsentDecisionResult = $this->decideTypedAgreement($conversation, $request, $stepMessageIndex, $ownerMessageIndex);
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $checkError) {
+            $this->logCheckFailedInOurCode($checkError);
+            $ownerConsentDecisionResult = OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ERROR));
+        }
+        $this->recordTurnEvent(
+            $conversation,
+            $request,
+            $ownerConsentDecisionResult->verdict,
+            $ownerConsentDecisionResult->dialogue,
+            $ownerConsentDecisionResult->callOutcome,
+            (int)round((hrtime(true) - $startedAt) / 1e6),
+            $ownerConsentDecisionResult
+        );
+        return $ownerConsentDecisionResult->verdict;
+    }
+
+    /**
+     * The decision of {@see decideTypedAgreementToStoredStep()}: the gates of a consent (site `on`, the root
+     * conversation of a live owner who writes their own words), the dialogue of that one owner row and the decision.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function decideTypedAgreement(
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        int $stepMessageIndex,
+        int $ownerMessageIndex
+    ): OwnerConsentDecisionResult {
+        if ($conversation->isDelegation()) {
+            return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_DELEGATION_CHILD));
+        }
+        $siteMode = AgentDecisionModelSettings::current()->siteModeForConversation(AgentDecisionModelSettings::SITE_OWNER_CONSENT, $conversation);
+        if ($siteMode !== AgentDecisionModelSettings::MODE_ON) {
+            return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_SITE_OFF));
+        }
+        if (!$conversation->isUserPresentRun() || $conversation->findPurpose()?->usesSynthesizedOwnerText === true) {
+            return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_LIVE_OWNER));
+        }
+        $messages = isset($conversation->messages) ? $conversation->messages : null;
+        if (!$messages instanceof AIConversationMessages) {
+            return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_OWNER_ROW));
+        }
+        $dialogue = $this->buildTypedAgreementDialogue($messages, $request, $stepMessageIndex, $ownerMessageIndex, $conversation->getAgentWorkingState());
+        if ($dialogue->getNewestOwnerMessageIndex() !== $ownerMessageIndex) {
+            return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_OWNER_ROW), $dialogue);
+        }
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        return $this->decideDialogue(
+            $request,
+            $dialogue,
+            ArgusAgentOwnerConsentDecision::CHANNEL_CHAT,
+            $agentSpacesService->findLoadedBillingEntityOfConversation($conversation),
+            isset($conversation->account) ? $conversation->account : null,
+            OwnerConsentVerdict::DECIDED_BY_DECISION_MODEL
+        );
+    }
+
+    /**
+     * The consent request of a stored step as its card shows it: the stored target and consequence lines and target key.
+     * The card is what explained the step to the owner, so the step-explained threshold is 0 (as for shown content,
+     * {@see addShownContentLine()}); the owner-agreed threshold is the setting's. Pure.
+     */
+    public static function buildTypedAgreementRequest(AgentStepConfirmation $agentStepConfirmation): OwnerConsentRequest
+    {
+        $request = OwnerConsentRequest::forAction(
+            $agentStepConfirmation->toolName ?? '',
+            static::TYPED_AGREEMENT_ACTION_KIND,
+            $agentStepConfirmation->targetLine ?? '',
+            $agentStepConfirmation->consequenceLine ?? '',
+            $agentStepConfirmation->targetKey ?? ('step:' . ($agentStepConfirmation->id ?? 0))
+        );
+        $request->minimumStepExplainedProbability = 0.0;
+        $request->minimumProbability = $request->minimumOwnerAgreedProbability;
+        return $request;
+    }
+
+    /**
+     * The dialogue of a typed agreement: the ONE owner row `$ownerMessageIndex` (an eligible owner text row as
+     * {@see buildOwnerConsentDialogue()} reads them: never a platform-written, filtered or agent-authored row), the
+     * assistant text right before it, the `askOwner` question it answers if any, and the stored step's card as a WIDGET
+     * line at `$stepMessageIndex` ({@see STEP_CARD_LINE}) when the card stood before the owner's row. Empty when that row
+     * is not eligible or a newer owner row exists (only the newest message is judged). Pure — the live check and the
+     * decision fixtures build the same dialogue.
+     */
+    public function buildTypedAgreementDialogue(
+        AIConversationMessages $messages,
+        OwnerConsentRequest $request,
+        int $stepMessageIndex,
+        int $ownerMessageIndex,
+        ?AgentWorkingState $agentWorkingState
+    ): OwnerConsentDialogue {
+        $dialogue = $this->buildOwnerConsentDialogue($messages, $ownerMessageIndex - 1, $agentWorkingState);
+        if ($dialogue->getNewestOwnerMessageIndex() !== $ownerMessageIndex || $stepMessageIndex >= $ownerMessageIndex) {
+            return new OwnerConsentDialogue();
+        }
+        $stepCardLine = OwnerConsentDialogueLine::create(
+            OwnerConsentDialogueLine::SPEAKER_WIDGET,
+            $stepMessageIndex,
+            sprintf(static::STEP_CARD_LINE, $request->targetLine, $request->consequenceLine)
+        );
+        $dialogue->add($stepCardLine);
+        $dialogue->sortByMessageIndex();
+        return $dialogue;
     }
 
     /** Hook: whether this step is confirmed by the owner's click instead of the decision model reading the chat. */

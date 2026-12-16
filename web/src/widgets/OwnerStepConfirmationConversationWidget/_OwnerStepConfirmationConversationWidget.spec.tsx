@@ -105,6 +105,22 @@ describe("OwnerStepConfirmation widget", () => {
     expect(sentMessages).toEqual([]);
   });
 
+  it("shows a step the owner's typed message confirmed as confirmed in the chat, and a clicked one without the line", async () => {
+    renderWidget(buildClient({ ...openStep, status: "EXECUTED", resultExcerpt: "Closed.", answeredAt: "2026-12-16 10:00:00", confirmationChannel: "TYPED" }));
+    expect(await screen.findByTestId("owner-step-confirmation-widget-confirmed-in-chat")).toHaveTextContent("«Confirmed by your message in the chat»");
+    expect(screen.queryByTestId("owner-step-confirmation-widget-run")).toBeNull();
+    cleanup();
+    renderWidget(buildClient({ ...openStep, status: "EXECUTED", resultExcerpt: "Closed.", answeredAt: "2026-12-16 10:00:00" }));
+    expect(await screen.findByTestId("owner-step-confirmation-widget-result")).toBeInTheDocument();
+    expect(screen.queryByTestId("owner-step-confirmation-widget-confirmed-in-chat")).toBeNull();
+  });
+
+  it("shows no confirmation line while the step waits", async () => {
+    renderWidget(buildClient({ ...openStep, confirmationChannel: "TYPED" }));
+    expect(await screen.findByTestId("owner-step-confirmation-widget-run")).toBeInTheDocument();
+    expect(screen.queryByTestId("owner-step-confirmation-widget-confirmed-in-chat")).toBeNull();
+  });
+
   it("discards the step", async () => {
     renderWidget(buildClient(openStep));
     const discardButton = await screen.findByTestId("owner-step-confirmation-widget-discard");

@@ -65,6 +65,12 @@ class AgentStepConfirmation extends Entity
     /** @var int Minutes after which a RUNNING step without an outcome counts as failed (a run of one tool call is far shorter) */
     public const int RUNNING_TIMEOUT_MINUTES = 15;
 
+    /**
+     * @var string How a run step was confirmed: the owner's own typed agreement in the chat
+     *     (`AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms`); a step without a channel was clicked
+     */
+    public const string CONFIRMATION_CHANNEL_TYPED = 'TYPED';
+
     public const array STATUSES = [
         self::STATUS_OPEN, self::STATUS_RUNNING, self::STATUS_EXECUTED, self::STATUS_FAILED, self::STATUS_DISCARDED,
         self::STATUS_EXPIRED, self::STATUS_SUPERSEDED,
@@ -187,6 +193,22 @@ class AgentStepConfirmation extends Entity
     #[DatabaseColumn(ignoreProperty: true)]
     public ?AgentStepChatCard $chatCard;
 
+    /**
+     * @var string|null How the step was confirmed: {@see CONFIRMATION_CHANNEL_TYPED} when the owner's typed message in
+     *     the chat confirmed it; null for a click (and every row written before). No column of its own: the repository
+     *     keeps it under the key {@see DBAgentStepConfirmation::TARGET_TEXT_CONFIRMATION_KEY} of the `targetText` JSON
+     *     column, so it needs no schema change
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $confirmationChannel;
+
+    /**
+     * @var int|null The owner's message row (its index in the conversation) that confirmed the step
+     *     ({@see CONFIRMATION_CHANNEL_TYPED}); null for a click. Stored like {@see $confirmationChannel}
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?int $confirmingOwnerMessageIndex;
+
     #[Length(max: 16)]
     #[Choice(choices: self::STATUSES)]
     public string $status = self::STATUS_OPEN;
@@ -207,6 +229,12 @@ class AgentStepConfirmation extends Entity
     public function isOpen(): bool
     {
         return $this->status === self::STATUS_OPEN && !$this->isExpired();
+    }
+
+    /** Whether the owner's typed message in the chat confirmed the step (not a click) */
+    public function isConfirmedByTypedAgreement(): bool
+    {
+        return ($this->confirmationChannel ?? null) === self::CONFIRMATION_CHANNEL_TYPED;
     }
 
     public function isExpired(): bool

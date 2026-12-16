@@ -377,6 +377,7 @@ const mapWireStepConfirmationRow = (wireStep: WireStepConfirmation | null | unde
     preview: mapWireStepPreview(wireStep.preview),
     bundleStepConfirmationId: readNumberOrNull(wireStep.bundleStepConfirmationId),
     bundleKey: readStringOrNull(wireStep.bundleKey),
+    confirmationChannel: readStringOrNull(wireStep.confirmationChannel),
     bundleSteps: [],
     bundleHash: null,
   };

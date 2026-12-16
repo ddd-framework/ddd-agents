@@ -722,6 +722,11 @@ export interface ConversationStepConfirmation {
   answeredByName?: string | null;
   /** generic — where the step was answered, as a display line of the reader (e.g. the chat channel and the button); absent / null when unknown */
   answeredVia?: string | null;
+  /**
+   * generic — how the step was confirmed: `TYPED` when the owner's own typed message in the chat confirmed it
+   * (`AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms`); absent / null for a click and from a server before it
+   */
+  confirmationChannel?: string | null;
 }
 
 /** A typed picture of what a stored step changes (`AgentStepPreview`): a kind and its fields, data only. */

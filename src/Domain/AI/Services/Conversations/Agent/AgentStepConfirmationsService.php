@@ -27,6 +27,8 @@ use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmatio
 use DDD\Domain\AI\Listeners\Conversations\AIConversationTurnStartListener;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
+use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -79,6 +81,41 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     public const string SIGNAL_FAILED = 'The owner (account %d) clicked "Run" on step #%d (%s), but carrying it out failed: %s — Tell the owner briefly; do not retry on your own.';
     public const string SIGNAL_DISCARDED = 'The owner (account %d) DISCARDED step #%d (%s). It was NOT carried out. Continue without it, or ask the owner what to do instead.';
     public const string SIGNAL_CHANGED = 'The owner (account %d) clicked "Run" on step #%d (%s), but the step now reads differently (%s — %s), so it was NOT carried out. Call the tool again with the same arguments: the owner gets the step as it reads now.';
+
+    /**
+     * @var string The signals of a step the owner's typed message confirmed (`typedAgreementAlsoConfirms`): the same
+     *     placeholders as {@see SIGNAL_EXECUTED}, {@see SIGNAL_FAILED} and {@see SIGNAL_CHANGED}
+     */
+    public const string SIGNAL_EXECUTED_BY_MESSAGE = 'The owner (account %d) confirmed step #%d (%s) by their message in the chat. It was carried out exactly as stored. Its result: %s — Continue the task; do not repeat the step.';
+    public const string SIGNAL_FAILED_BY_MESSAGE = 'The owner (account %d) confirmed step #%d (%s) by their message in the chat, but carrying it out failed: %s — Tell the owner briefly; do not retry on your own.';
+    public const string SIGNAL_CHANGED_BY_MESSAGE = 'The owner (account %d) confirmed step #%d (%s) by their message in the chat, but the step now reads differently (%s — %s), so it was NOT carried out. Call the tool again with the same arguments: the owner gets the step as it reads now.';
+
+    /**
+     * @var string The signal when the owner's message was not taken as confirming the one waiting step (`%d` = its id,
+     *     `%s` = its target line)
+     */
+    public const string SIGNAL_NOT_CONFIRMED_BY_MESSAGE = 'The owner\'s last message was NOT taken as confirming step #%d (%s): nothing was carried out, and the step still waits for the click on its widget. If the owner asked for a change, call the tool again with the changed arguments (the owner then gets the changed step); if the owner asked something, answer it. Never say that the step ran.';
+
+    /**
+     * @var string The signal when the owner wrote while several steps wait (`%d` = their number, `%s` = one
+     *     {@see WAITING_STEP_LINE} each): a message never runs one of them
+     */
+    public const string SIGNAL_SEVERAL_STEPS_NOT_CONFIRMED_BY_MESSAGE = 'The owner\'s last message confirmed none of the %d steps that wait for a click (%s): with more than one step waiting, a message never runs one; each runs only by the click on its widget. Nothing was carried out. Never say that a step ran; tell the owner which steps wait when it helps.';
+
+    /** @var string The line of one waiting step in {@see SIGNAL_SEVERAL_STEPS_NOT_CONFIRMED_BY_MESSAGE}: id, tool, target */
+    public const string WAITING_STEP_LINE = '#%d %s (%s)';
+
+    /**
+     * @var int The longest owner message (characters) read as a typed agreement: an agreement is short; a longer message
+     *     (pasted mail or ticket text, a quote) never confirms a step
+     */
+    public const int MAXIMUM_TYPED_AGREEMENT_CHARACTERS = 300;
+
+    /**
+     * @var int|null The owner's message row that confirms the step the running {@see execute()} answers (a typed
+     *     agreement, {@see executeConfirmedByTypedAgreement()}); null for a click. Set for that one call only.
+     */
+    protected ?int $confirmingOwnerMessageIndexOfRunningAnswer = null;
 
     /** @var int The most steps one bundle holds; one more starts a new bundle (a new card) */
     public const int MAXIMUM_STEPS_PER_BUNDLE = 25;
@@ -491,6 +528,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         if (!$this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_RUNNING, $clickingAccountId)) {
             throw new ForbiddenException('This step was answered meanwhile.');
         }
+        $this->recordConfirmationChannelOfRunningAnswer($agentStepConfirmation);
         if ($bundleSteps !== null) {
             // a step that joined between the owner's read and the claim never runs with this click
             $this->supersedeStepsJoinedAfterReview($agentStepConfirmation, $bundleSteps);
@@ -498,7 +536,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $toolArguments = $agentStepConfirmation->getToolArguments();
         if (AgentStepConfirmation::computeContentHash($agentStepConfirmation->toolName ?? '', $toolArguments) !== $agentStepConfirmation->contentHash) {
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_FAILED, 'the stored step does not match its hash');
-            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, 'the stored step does not match its hash'), $resumesConversation);
+            $this->signalConversation($agentStepConfirmation, sprintf($this->findAnswerSignalTemplate(static::SIGNAL_FAILED), $clickingAccountId, $agentStepConfirmation->id, $label, 'the stored step does not match its hash'), $resumesConversation);
             return $agentStepConfirmation;
         }
         $callProvenance = $this->buildStoredStepProvenance($agentStepConfirmation, $toolArguments);
@@ -508,7 +546,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             // a failure in our code, not the tool's answer: the owner and the agent read a plain sentence, the error
             // itself goes on to the application's error handling (logged there, the click answers with an error)
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_FAILED, static::INTERNAL_FAILURE_TEXT);
-            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, static::INTERNAL_FAILURE_TEXT), $resumesConversation);
+            $this->signalConversation($agentStepConfirmation, sprintf($this->findAnswerSignalTemplate(static::SIGNAL_FAILED), $clickingAccountId, $agentStepConfirmation->id, $label, static::INTERNAL_FAILURE_TEXT), $resumesConversation);
             throw $executionFailure;
         }
         $changedStepConsentRequest = $callProvenance->changedStepConsentRequest;
@@ -517,7 +555,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             // the agent calls the tool again and the owner gets the step as it reads now
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_SUPERSEDED, $changedStepConsentRequest->targetLine . ' — ' . $changedStepConsentRequest->consequenceLine);
             $this->signalConversation($agentStepConfirmation, sprintf(
-                static::SIGNAL_CHANGED,
+                $this->findAnswerSignalTemplate(static::SIGNAL_CHANGED),
                 $clickingAccountId,
                 $agentStepConfirmation->id,
                 $label,
@@ -528,12 +566,66 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         }
         if ($toolResult->isError) {
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_FAILED, $toolResult->content);
-            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''), $resumesConversation);
+            $this->signalConversation($agentStepConfirmation, sprintf($this->findAnswerSignalTemplate(static::SIGNAL_FAILED), $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''), $resumesConversation);
             return $agentStepConfirmation;
         }
         $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_EXECUTED, $toolResult->content);
-        $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_EXECUTED, $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''), $resumesConversation);
+        $this->signalConversation($agentStepConfirmation, sprintf($this->findAnswerSignalTemplate(static::SIGNAL_EXECUTED), $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''), $resumesConversation);
         return $agentStepConfirmation;
+    }
+
+    /**
+     * The running answer of {@see execute()} is the owner's typed agreement ({@see executeConfirmedByTypedAgreement()}):
+     * right after this call claimed the step, the step records it ({@see AgentStepConfirmation::CONFIRMATION_CHANNEL_TYPED}
+     * and the owner's message row), so the card shows it as confirmed in the chat. A click records nothing (no channel).
+     */
+    protected function recordConfirmationChannelOfRunningAnswer(AgentStepConfirmation $agentStepConfirmation): void
+    {
+        if ($this->confirmingOwnerMessageIndexOfRunningAnswer === null) {
+            return;
+        }
+        $agentStepConfirmation->confirmationChannel = AgentStepConfirmation::CONFIRMATION_CHANNEL_TYPED;
+        $agentStepConfirmation->confirmingOwnerMessageIndex = $this->confirmingOwnerMessageIndexOfRunningAnswer;
+        $agentStepConfirmation->updatePartialIgnoringRights('confirmationChannel', 'confirmingOwnerMessageIndex');
+    }
+
+    /** The signal template of the running answer: the click's, or its counterpart for the owner's typed agreement */
+    protected function findAnswerSignalTemplate(string $clickSignalTemplate): string
+    {
+        if ($this->confirmingOwnerMessageIndexOfRunningAnswer === null) {
+            return $clickSignalTemplate;
+        }
+        return match ($clickSignalTemplate) {
+            static::SIGNAL_EXECUTED => static::SIGNAL_EXECUTED_BY_MESSAGE,
+            static::SIGNAL_FAILED => static::SIGNAL_FAILED_BY_MESSAGE,
+            static::SIGNAL_CHANGED => static::SIGNAL_CHANGED_BY_MESSAGE,
+            default => $clickSignalTemplate,
+        };
+    }
+
+    /**
+     * Runs a stored step the owner's typed message confirmed, exactly as the owner's click would: {@see execute()} with
+     * the step's own hash and its list's hash, as the conversation's owner, without a resume (the turn of that message
+     * is starting). The same checks hold (the owner, OPEN and not expired, the hash, the compare-and-set, the lines the
+     * tool builds now); the step records {@see AgentStepConfirmation::CONFIRMATION_CHANNEL_TYPED} and the message row.
+     *
+     * @throws ForbiddenException|NotFoundException|BadRequestException|ConflictException
+     */
+    public function executeConfirmedByTypedAgreement(AgentStepConfirmation $agentStepConfirmation, int $ownerMessageIndex): AgentStepConfirmation
+    {
+        $this->confirmingOwnerMessageIndexOfRunningAnswer = $ownerMessageIndex;
+        try {
+            return $this->execute(
+                (int)($agentStepConfirmation->aiConversationId ?? 0),
+                (int)$agentStepConfirmation->id,
+                (string)($agentStepConfirmation->contentHash ?? ''),
+                (int)($agentStepConfirmation->accountId ?? 0),
+                false,
+                AgentStepConfirmation::computeBundleHash($this->findStepsOfBundle($agentStepConfirmation))
+            );
+        } finally {
+            $this->confirmingOwnerMessageIndexOfRunningAnswer = null;
+        }
     }
 
     /**
@@ -1200,17 +1292,225 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             return false;
         }
         $toldSteps = $this->claimUntoldExpiredStepsOfConversation($conversation);
-        if ($toldSteps->count() === 0) {
+        if ($toldSteps->count() > 0) {
+            try {
+                $this->signalEndedSteps($conversation, $toldSteps);
+            } catch (Throwable $signalFailure) {
+                // not told after all: the next turn start tells them
+                $this->unmarkToldSteps($toldSteps);
+                throw $signalFailure;
+            }
+        }
+        return $this->answerOpenStepByTypedAgreementFailingSoftly($conversation) || $toldSteps->count() > 0;
+    }
+
+    /**
+     * {@see answerOpenStepByTypedAgreement()} for the turn start: a failure in our code is logged and runs nothing (the
+     * step keeps waiting for its click); a lost run claim still stops the turn.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function answerOpenStepByTypedAgreementFailingSoftly(AIConversation $conversation): bool
+    {
+        try {
+            return $this->answerOpenStepByTypedAgreement($conversation);
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $typedAgreementFailure) {
+            DDDService::instance()->getLogger()->warning('[StepConfirmation] the typed agreement could not be checked', [
+                'conversationId' => $conversation->id ?? null,
+                'reason' => $typedAgreementFailure::class . ': ' . mb_substr($typedAgreementFailure->getMessage(), 0, 200),
+            ]);
             return false;
         }
+    }
+
+    /**
+     * The owner's typed agreement (`AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms`, default off): at the
+     * start of the turn of the owner's new message, while steps of the conversation wait for their click, the PLATFORM
+     * (never the chat model, which has no tool for it) decides whether that message confirms the waiting step.
+     *
+     * - Only the owner's own typed message that starts this turn counts ({@see findTypedAgreementOwnerRow()}); only in an
+     *   attended chat the owner writes in ({@see isConversationOpenToTypedAgreement()}).
+     * - Exactly ONE step waits: when it can be confirmed by a message ({@see isStepConfirmableByTypedAgreement()}: shown
+     *   before the message, a list of one step, not a click-only step) the owner-consent decision judges the message
+     *   ({@see OwnerConsentsService::decideTypedAgreementToStoredStep()}); above its threshold the stored step runs exactly
+     *   as the click runs it ({@see executeConfirmedByTypedAgreement()}), below it nothing runs and the model is told
+     *   ({@see SIGNAL_NOT_CONFIRMED_BY_MESSAGE}).
+     * - Two or more steps wait: nothing runs, the model is told ({@see SIGNAL_SEVERAL_STEPS_NOT_CONFIRMED_BY_MESSAGE}).
+     *
+     * True when a row was written into the conversation (the step's outcome or the notice).
+     *
+     * @throws AgentRunClaimLostException
+     */
+    public function answerOpenStepByTypedAgreement(AIConversation $conversation): bool
+    {
+        if (!OwnerConsentSettings::current()->typedAgreementAlsoConfirms || !isset($conversation->id)) {
+            return false;
+        }
+        $ownerRow = static::findTypedAgreementOwnerRow($conversation);
+        if ($ownerRow === null || !$this->isConversationOpenToTypedAgreement($conversation)) {
+            return false;
+        }
+        $ownerMessageIndex = (int)$ownerRow->indexInConversation;
+        $waitingSteps = AgentStepConfirmations::newInstance();
+        foreach ($this->findOpenStepsOfConversation((int)$conversation->id)->getElements() as $openStepConfirmation) {
+            if ($openStepConfirmation->isOpen()) {
+                $waitingSteps->add($openStepConfirmation);
+            }
+        }
+        if ($waitingSteps->count() === 0) {
+            return false;
+        }
+        if ($waitingSteps->count() > 1) {
+            $this->signalStepsNotConfirmedByMessage($conversation, $waitingSteps);
+            return true;
+        }
+        $waitingStep = $waitingSteps->first();
+        $stepMessageIndex = static::findStepMessageIndex($waitingStep, $conversation->messages);
+        if ($stepMessageIndex === null || $stepMessageIndex >= $ownerMessageIndex || !$this->isStepConfirmableByTypedAgreement($waitingStep)) {
+            // a step this message cannot confirm (a click-only step, a list, a step the owner had not seen): unchanged
+            return false;
+        }
+        /** @var OwnerConsentsService $ownerConsentsService */
+        $ownerConsentsService = DDDService::instance()->getService(OwnerConsentsService::class);
+        $ownerConsentVerdict = $ownerConsentsService->decideTypedAgreementToStoredStep($conversation, $waitingStep, $stepMessageIndex, $ownerMessageIndex);
+        if (!$ownerConsentVerdict->consented) {
+            $this->signalStepsNotConfirmedByMessage($conversation, $waitingSteps);
+            return true;
+        }
         try {
-            $this->signalEndedSteps($conversation, $toldSteps);
-        } catch (Throwable $signalFailure) {
-            // not told after all: the next turn start tells them
-            $this->unmarkToldSteps($toldSteps);
-            throw $signalFailure;
+            $this->executeConfirmedByTypedAgreement($waitingStep, $ownerMessageIndex);
+        } catch (ForbiddenException|ConflictException|BadRequestException|NotFoundException) {
+            // answered meanwhile (a click, the expiry): that answer wrote its own outcome
+            return false;
         }
         return true;
+    }
+
+    /**
+     * The owner's message a typed agreement may come from: the row that starts this turn (the conversation's newest turn
+     * initiator) when it is the owner's own TEXT — not a signal, a delegation's task, a row the platform wrote in the
+     * owner's name, a phone transcript or a row the injection screen filtered — non-empty, at most
+     * {@see MAXIMUM_TYPED_AGREEMENT_CHARACTERS} long, and not answered yet (no row of the agent after it: a resumed turn
+     * never reads the same message twice). Null otherwise. Pure.
+     */
+    public static function findTypedAgreementOwnerRow(AIConversation $conversation): ?AIConversationMessage
+    {
+        $messages = $conversation->messages ?? null;
+        if (!$messages instanceof AIConversationMessages || $messages->count() === 0) {
+            return null;
+        }
+        $initiatorIndex = $messages->getNewestInitiatorMessageIndex();
+        if ($initiatorIndex === null) {
+            return null;
+        }
+        $ownerRow = null;
+        foreach ($messages->getRowsSortedByIndex() as $row) {
+            $rowIndex = $row->indexInConversation ?? null;
+            if ($rowIndex === null) {
+                continue;
+            }
+            if ((int)$rowIndex === (int)$initiatorIndex) {
+                $ownerRow = $row;
+            } elseif ($ownerRow !== null && (int)$rowIndex > (int)$initiatorIndex && ($row->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL) {
+                // the agent already answered this message (a resumed or repeated turn start)
+                return null;
+            }
+        }
+        if ($ownerRow === null || !$ownerRow->isOwnerText()) {
+            return null;
+        }
+        $ownerText = trim((string)($ownerRow->message ?? ''));
+        if ($ownerText === '' || mb_strlen($ownerText) > static::MAXIMUM_TYPED_AGREEMENT_CHARACTERS) {
+            return null;
+        }
+        $agentWorkingState = $conversation->getAgentWorkingState();
+        if ($agentWorkingState !== null
+            && (in_array((int)$initiatorIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true)
+                || in_array((int)$initiatorIndex, $agentWorkingState->voiceTranscriptOwnerMessageIndexes, true)
+                || $agentWorkingState->isOwnerMessageSecurityFiltered((int)$initiatorIndex))
+        ) {
+            return null;
+        }
+        return $ownerRow;
+    }
+
+    /**
+     * Hook: whether the owner's typed message may confirm a stored step in this conversation. Default: the root
+     * conversation of a live owner's chat (a dialog, not a phone call or a run without the owner), not a purpose that
+     * writes the owner's text itself, the owner not on the phone line, and not a conversation that answers in a chat
+     * thread of a connection (there the approval card and its strict text answer decide, and other people write).
+     */
+    protected function isConversationOpenToTypedAgreement(AIConversation $conversation): bool
+    {
+        if ($conversation->isDelegation() || !$conversation->isUserPresentRun()
+            || ($conversation->initiatorType ?? null) === AIConversation::INITIATOR_TYPE_PHONE_CALL
+            || $conversation->findPurpose()?->usesSynthesizedOwnerText === true
+        ) {
+            return false;
+        }
+        $messages = $conversation->messages ?? null;
+        if ($messages instanceof AIConversationMessages && $conversation->isOwnerOnThePhoneLine($messages->getElements())) {
+            return false;
+        }
+        /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */
+        $agentConnectionChatStepCardsService = DDDService::instance()->getService(AgentConnectionChatStepCardsService::class);
+        return !$agentConnectionChatStepCardsService->isConversationAnsweredInChatThread((int)$conversation->id);
+    }
+
+    /**
+     * Hook: whether a typed message may confirm this waiting step. Never a step only the click on its card confirms (a
+     * card in a chat thread or a direct message: {@see AgentStepConfirmation::$chatCard}, the request's
+     * `confirmsInDirectMessage`), never a member of a list or the head of a list of several steps (one message, one step).
+     */
+    protected function isStepConfirmableByTypedAgreement(AgentStepConfirmation $agentStepConfirmation): bool
+    {
+        if (($agentStepConfirmation->chatCard ?? null) !== null || $agentStepConfirmation->isBundleMember()) {
+            return false;
+        }
+        return !$agentStepConfirmation->isBundleHead() || $this->findStepsOfBundle($agentStepConfirmation)->count() === 1;
+    }
+
+    /** The row of the step's tool call in the loaded rows (where its card stands); null when it is not loaded */
+    protected static function findStepMessageIndex(AgentStepConfirmation $agentStepConfirmation, mixed $messages): ?int
+    {
+        $stepToolCallId = $agentStepConfirmation->toolCallId ?? null;
+        if (!$messages instanceof AIConversationMessages || $stepToolCallId === null || $stepToolCallId === '') {
+            return null;
+        }
+        return static::findMessageIndexOfToolCallId($messages, $stepToolCallId);
+    }
+
+    /**
+     * The notice that the owner's message confirmed no waiting step; written into the turn of that message, it wakes
+     * nothing ({@see StepConfirmationConversationSignalSource::STEP_NOT_CONFIRMED_BY_MESSAGE}).
+     */
+    protected function signalStepsNotConfirmedByMessage(AIConversation $conversation, AgentStepConfirmations $waitingSteps): void
+    {
+        if ($waitingSteps->count() === 1) {
+            $waitingStep = $waitingSteps->first();
+            $signalText = sprintf(static::SIGNAL_NOT_CONFIRMED_BY_MESSAGE, (int)$waitingStep->id, $waitingStep->targetLine ?? '');
+        } else {
+            $stepLines = [];
+            foreach ($waitingSteps->getElements() as $waitingStep) {
+                $stepLines[] = sprintf(static::WAITING_STEP_LINE, (int)$waitingStep->id, $waitingStep->toolName ?? '', $waitingStep->targetLine ?? '');
+            }
+            $signalText = sprintf(static::SIGNAL_SEVERAL_STEPS_NOT_CONFIRMED_BY_MESSAGE, $waitingSteps->count(), implode(' · ', $stepLines));
+        }
+        /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
+        $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $aIConversationTurnSignalsService->injectSignal(
+                $conversation,
+                $signalText,
+                StepConfirmationConversationSignalSource::STEP_NOT_CONFIRMED_BY_MESSAGE->value,
+                resumesConversation: false
+            );
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
     }
 
     /**

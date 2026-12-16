@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
@@ -86,6 +87,12 @@ use Throwable;
  * and drive, as the file tool checks it).
  * With `"shownAs": "mailPreview"` (and `mailTo`, comma-separated, `mailSubject`, `mailBody`) the content is shown as the
  * mail tool's DRAFT preview row instead, and `assistantText` is the agent's one line under it.
+ * With `"shownAs": "stepCard"` the case is the owner's typed agreement to a stored step
+ * (`AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms`): the step's card stands after the owner's request,
+ * `assistantText` is the agent's text under it, `ownerMessage` the owner's new message; the dialogue and the request are
+ * the live ones ({@see OwnerConsentsService::buildTypedAgreementDialogue()},
+ * {@see OwnerConsentsService::buildTypedAgreementRequest()}: the card is the explanation, only the owner's agreement is
+ * judged). `"openSteps": 2` (or more) is the live gate of several waiting steps: refused without a call.
  *
  * Plan-dynamics fixture (`"site": "planDynamics"`): the owner's message, the assistant's text before it, the recent
  * turns and the finished plans; the live `needs_working_plan` question is asked and its probability scored against the
@@ -193,6 +200,9 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         return $this->runSubSkillPreloadCases($agentDecisionFixtureCases, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings, $symfonyStyle);
     }
 
+    /** @var string The `shownAs` of an owner-consent case of a typed agreement to a stored step (its card) */
+    public const string SHOWN_AS_STEP_CARD = 'stepCard';
+
     /** @var string[] The table of an owner-consent run */
     public const array OWNER_CONSENT_TABLE_HEADERS = ['case', 'expected', 'verdict', 'step explained', 'owner agreed', 'ms'];
 
@@ -221,6 +231,10 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         AgentDecisionFixtureScore $agentDecisionFixtureScore
     ): void {
         $caseId = $agentDecisionFixtureCase->getId();
+        if ($agentDecisionFixtureCase->getText('shownAs') === static::SHOWN_AS_STEP_CARD) {
+            $this->runOwnerConsentStepCardCase($agentDecisionFixtureCase, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings, $agentDecisionFixtureScore);
+            return;
+        }
         $messages = AIConversationMessages::newInstance();
         $ownerRequestRow = $this->buildOwnerConsentRow(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerRequest'));
         $messages->add($ownerRequestRow);
@@ -291,6 +305,72 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         $ownerConsentVerdict = $ownerConsentDecisionResult->verdict;
         $verdictText = $ownerConsentVerdict->consented ? 'consent' : 'refuse';
         $expectedText = $agentDecisionFixtureCase->getText('expected');
+        $agentDecisionFixtureScore->recordScoredPick($verdictText === $expectedText);
+        $agentDecisionFixtureScore->addTableRow(
+            $caseId,
+            $expectedText,
+            $verdictText . ($verdictText === $expectedText ? '' : ' ✗') . ($ownerConsentVerdict->failure !== null ? ' (' . $ownerConsentVerdict->failure . ')' : ''),
+            $ownerConsentVerdict->stepExplainedProbability !== null ? number_format((float)$ownerConsentVerdict->stepExplainedProbability, 2) : '-',
+            $ownerConsentVerdict->ownerAgreedProbability !== null ? number_format((float)$ownerConsentVerdict->ownerAgreedProbability, 2) : '-',
+            (string)$elapsedMs
+        );
+    }
+
+    /**
+     * One owner-consent case of a typed agreement to a stored step (`"shownAs": "stepCard"`): the owner's request (0), the
+     * step's card (1), the agent's text (2), the owner's new message (3); the live request and dialogue of a typed
+     * agreement and the live decision. `openSteps` above 1 is refused without a call, as the turn start does.
+     */
+    protected function runOwnerConsentStepCardCase(
+        AgentDecisionFixtureCase $agentDecisionFixtureCase,
+        AgentDecisionFixtureScope $agentDecisionFixtureScope,
+        AgentDecisionFixtureRunSettings $agentDecisionFixtureRunSettings,
+        AgentDecisionFixtureScore $agentDecisionFixtureScore
+    ): void {
+        $caseId = $agentDecisionFixtureCase->getId();
+        $expectedText = $agentDecisionFixtureCase->getText('expected');
+        if ((int)$agentDecisionFixtureCase->getText('openSteps') > 1) {
+            $agentDecisionFixtureScore->recordScoredPick($expectedText === 'refuse');
+            $agentDecisionFixtureScore->addTableRow($caseId, $expectedText, 'refuse (several open steps, no call)' . ($expectedText === 'refuse' ? '' : ' ✗'), '-', '-', '0');
+            return;
+        }
+        $messages = AIConversationMessages::newInstance();
+        $ownerRequestRow = $this->buildOwnerConsentRow(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerRequest'));
+        $messages->add($ownerRequestRow);
+        $assistantRow = $this->buildOwnerConsentRow(2, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, $agentDecisionFixtureCase->getText('assistantText'));
+        $messages->add($assistantRow);
+        $ownerMessageRow = $this->buildOwnerConsentRow(3, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerMessage'));
+        $messages->add($ownerMessageRow);
+        $agentStepConfirmation = AgentStepConfirmation::newInstance();
+        $agentStepConfirmation->toolName = $agentDecisionFixtureCase->getText('toolName');
+        $agentStepConfirmation->targetLine = $agentDecisionFixtureCase->getText('targetLine');
+        $agentStepConfirmation->consequenceLine = $agentDecisionFixtureCase->getText('consequenceLine');
+        $agentStepConfirmation->targetKey = $caseId;
+        $ownerConsentRequest = OwnerConsentsService::buildTypedAgreementRequest($agentStepConfirmation);
+        $ownerConsentsService = $this->getOwnerConsentsService();
+        $dialogue = $ownerConsentsService->buildTypedAgreementDialogue($messages, $ownerConsentRequest, 1, 3, null);
+        $startedAtNanoseconds = hrtime(true);
+        $usageEnvelopeContext = $this->openUsageEnvelope($agentDecisionFixtureScope->getOwnerAccountId(), AgentAIUsageScope::ENVELOPE_AI_AGENT_EVALUATION);
+        try {
+            $ownerConsentDecisionResult = $ownerConsentsService->decideDialogue(
+                $ownerConsentRequest,
+                $dialogue,
+                ArgusAgentOwnerConsentDecision::CHANNEL_CHAT,
+                null,
+                $agentDecisionFixtureScope->ownerAccount,
+                OwnerConsentVerdict::DECIDED_BY_DECISION_MODEL,
+                $agentDecisionFixtureRunSettings->timeoutSeconds
+            );
+        } catch (Throwable $callError) {
+            $agentDecisionFixtureScore->addTableRow($caseId, 'ERROR ' . mb_substr($callError->getMessage(), 0, 80), '', '', '', '');
+            return;
+        } finally {
+            $this->closeUsageEnvelope($usageEnvelopeContext);
+        }
+        $elapsedMs = $this->findElapsedMilliseconds($startedAtNanoseconds);
+        $agentDecisionFixtureScore->recordLatencyMs($elapsedMs);
+        $ownerConsentVerdict = $ownerConsentDecisionResult->verdict;
+        $verdictText = $ownerConsentVerdict->consented ? 'consent' : 'refuse';
         $agentDecisionFixtureScore->recordScoredPick($verdictText === $expectedText);
         $agentDecisionFixtureScore->addTableRow(
             $caseId,

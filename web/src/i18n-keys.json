@@ -8053,6 +8053,16 @@
       ]
     },
     {
+      "key": "Confirmed by your message in the chat",
+      "defaultText": "Confirmed by your message in the chat",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/step-proposal/StepConfirmedInChatLine.tsx"
+      ],
+      "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): the widget of ONE step the assistant was asked to take, with a Run button. Small line under a step that ran because the admin agreed by typing a message in the chat (e.g. \"yes, do it\") instead of clicking Run. Informal admin voice, short."
+    },
+    {
       "key": "Connect",
       "defaultText": "Connect",
       "placeholders": [],

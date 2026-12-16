@@ -15,6 +15,7 @@ import { readServerMoment, readShownStepStatus, STEP_STATUS_CHIP_TONES, translat
 import { type StepConfirmationPort, useStepConfirmation, useStepConfirmationPort } from "../_shared/step-proposal/use-step-confirmation";
 import { parseOwnerStepConfirmationPayload } from "./owner-step-confirmation-payload";
 import { StepRunButton } from "../_shared/step-proposal/StepRunButton/StepRunButton";
+import { StepConfirmedInChatLine } from "../_shared/step-proposal/StepConfirmedInChatLine";
 import { findStepPreviewBody, findStepPreviewHeader, findStepPreviewRunAction } from "./step-previews/step-preview-bodies";
 import { StepPreviewHead } from "./StepPreviewHead/StepPreviewHead";
 import styles from "./OwnerStepConfirmationConversationWidget.module.scss";
@@ -193,6 +194,7 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
             A newer request replaced this step.
           </Text>
         ) : null}
+        <StepConfirmedInChatLine stepConfirmation={stepConfirmation} shownStatus={shownStatus} testId={TEST_ID} />
         {!isBundle && showsResult && stepConfirmation.resultExcerpt !== null ? (
           <div className={styles.result} data-testid={`${TEST_ID}-result`}>
             <ModelText role="caption" color="var(--agents-fg-light)" allowNewLines>

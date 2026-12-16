@@ -17,6 +17,13 @@ declare(strict_types=1);
  * asked and shown with a run button (widget `OwnerStepConfirmation`); the click runs exactly that step. The decision
  * model then decides only on the phone. Default false. `stepConfirmation.openHours`: how long a stored step waits for
  * the click (default 24).
+ *
+ * `stepConfirmation.typedAgreementAlsoConfirms`: with the run button on, the owner's own typed agreement in the chat
+ * ALSO confirms the stored step. When the owner's next message arrives while exactly one step of the conversation waits
+ * for its click, the platform (never the chat model) asks the owner-consent decision whether that message agrees to that
+ * step (`minimumProbability.ownerAgreed`; the card counts as the explanation); above it the stored step runs exactly as a
+ * click would and its card shows it as confirmed in the chat. A question, a conditional yes, a yes to something else or
+ * two waiting steps run nothing. Default false.
  */
 return [
     'minimumProbability' => [
@@ -25,6 +32,7 @@ return [
     ],
     'stepConfirmation' => [
         'byButtonInChat' => false,
+        'typedAgreementAlsoConfirms' => false,
         'openHours' => 24,
     ],
 ];

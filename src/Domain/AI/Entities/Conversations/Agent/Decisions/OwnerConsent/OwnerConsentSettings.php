@@ -17,6 +17,12 @@ use DDD\Infrastructure\Libs\Config;
  * by the button of a tool-written widget that runs exactly the stored step; the decision model then decides only on
  * the phone. Default false (the decision model reads the chat as before). `stepConfirmation.openHours`: how long a
  * stored step waits for the click (default 24).
+ *
+ * `stepConfirmation.typedAgreementAlsoConfirms`: the card keeps its run button, AND the owner's own typed agreement in
+ * the chat confirms the same stored step: when the owner's next message arrives while exactly one step of the
+ * conversation waits, the platform asks the owner-consent decision whether that message agrees to that step and runs it
+ * as a click would ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService::answerOpenStepByTypedAgreement()}).
+ * Default false (only the click runs a stored step).
  */
 class OwnerConsentSettings extends ValueObject
 {
@@ -30,6 +36,12 @@ class OwnerConsentSettings extends ValueObject
 
     /** @var bool Whether an attended chat confirms a step by the button of a stored step instead of the decision model */
     public bool $confirmsStepsByButtonInChat = false;
+
+    /**
+     * @var bool Whether the owner's own typed agreement in the chat also confirms the one stored step that waits for the
+     *     click (the card keeps its button)
+     */
+    public bool $typedAgreementAlsoConfirms = false;
 
     /** @var int How long a stored step waits for the owner's click, in hours */
     public int $stepConfirmationOpenHours = 24;
@@ -69,6 +81,7 @@ class OwnerConsentSettings extends ValueObject
         );
         $stepConfirmationNode = is_array($configNode['stepConfirmation'] ?? null) ? $configNode['stepConfirmation'] : [];
         $ownerConsentSettings->confirmsStepsByButtonInChat = ($stepConfirmationNode['byButtonInChat'] ?? false) === true;
+        $ownerConsentSettings->typedAgreementAlsoConfirms = ($stepConfirmationNode['typedAgreementAlsoConfirms'] ?? false) === true;
         $openHours = $stepConfirmationNode['openHours'] ?? null;
         if (is_int($openHours) && $openHours > 0) {
             $ownerConsentSettings->stepConfirmationOpenHours = $openHours;

@@ -13,6 +13,7 @@ import type { StepProposalBinding } from "./step-proposal-payload";
 import { StepRunButton } from "./StepRunButton/StepRunButton";
 import { type StepConfirmationPort, useStepConfirmation, useStepConfirmationPort } from "./use-step-confirmation";
 import styles from "./StepProposalShell.module.scss";
+import { StepConfirmedInChatLine } from "./StepConfirmedInChatLine";
 
 /** The states of a step that will not run (any more): the proposal stays readable, dimmed. */
 const DIMMED_STATUSES: ReadonlySet<string> = new Set(["DISCARDED", "EXPIRED", "SUPERSEDED", "FAILED"]);
@@ -175,6 +176,7 @@ const BoundStepProposal = (props: BoundStepProposalProps) => {
             A newer request replaced this step.
           </Text>
         ) : null}
+        <StepConfirmedInChatLine stepConfirmation={stepConfirmation} shownStatus={shownStatus} testId={testId} />
         {showsResult && stepConfirmation?.resultExcerpt ? (
           <div className={styles.result} data-testid={`${testId}-result`}>
             <ModelText role="caption" color="var(--agents-fg-light)" allowNewLines>

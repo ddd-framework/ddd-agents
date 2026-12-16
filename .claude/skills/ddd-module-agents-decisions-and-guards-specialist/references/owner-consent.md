@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · a step that ends without running · bundles of steps · the lines as text keys · checklist
+Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · the owner's typed agreement to a stored step · a step that ends without running · bundles of steps · the lines as text keys · checklist
 
 ## What it protects
 
@@ -278,6 +278,29 @@ RUNNING step past `AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES` (15) turns FA
 decision model (no button there); a transient eval conversation, a call without a tool call id or package keep it too.
 Hook: `isStepConfirmedByButton()`. The stored rows go with their conversation (foreign-key cascade on
 `aiConversationId`).
+
+### The owner's typed agreement to a stored step ("both")
+
+With `AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms` true (package default false;
+`OwnerConsentSettings::$typedAgreementAlsoConfirms`) the card keeps its button AND the owner's own typed agreement in
+the chat confirms the same stored step. It works for any held step, whatever the tool (the package's or a host's): the
+platform reads only the stored step.
+
+| Rule | Where |
+|---|---|
+| When: the start of the turn of the owner's new message (the step service is a turn-start listener), never a tool call; the chat model has no tool for it and only reads the outcome | `AgentStepConfirmationsService::beforeTurnStarts()`, `AgentStepConfirmationsService::answerOpenStepByTypedAgreement()` |
+| The message: the row that starts this turn, the owner's own TEXT (`isOwnerText()`), non-empty, at most `AgentStepConfirmationsService::MAXIMUM_TYPED_AGREEMENT_CHARACTERS` (300) long, with no row of the agent after it (a resumed turn never reads it twice). Never a signal, a tool result, a delegation's task, a row the platform wrote in the owner's name, a phone transcript, a row the injection screen filtered | `AgentStepConfirmationsService::findTypedAgreementOwnerRow()` |
+| The conversation (hook `isConversationOpenToTypedAgreement()`): the stored root conversation of a live owner's chat, not a phone call, not a purpose that writes the owner's text, the owner not on the phone line, no chat thread of a connection (there the card's strict text answer decides) | `AgentConnectionChatStepCardsService::isConversationAnsweredInChatThread()` |
+| Exactly ONE step waits (OPEN, not expired): its card stood before the message (its tool call's row is in the loaded rows and older), it is no click-only step (a chat card or `confirmsInDirectMessage`) and no list of several steps (hook `isStepConfirmableByTypedAgreement()`) | — |
+| The decision: `OwnerConsentsService::decideTypedAgreementToStoredStep()` over `OwnerConsentsService::buildTypedAgreementRequest()` (the stored lines and target key; the card is the explanation: `minimumStepExplainedProbability` 0, as for shown content) and `OwnerConsentsService::buildTypedAgreementDialogue()` (the card as a WIDGET line `OwnerConsentsService::STEP_CARD_LINE`, the agent's text before the message, that one owner line); `ownerConsent` must be `on`; one turn event, kind of step `OwnerConsentsService::TYPED_AGREEMENT_ACTION_KIND` | `decideTypedAgreement()` |
+| At or above `minimumProbability.ownerAgreed`: the stored step runs exactly as a click — `AgentStepConfirmationsService::executeConfirmedByTypedAgreement()` calls `execute()` as the conversation's owner with the step's hash and its list's hash, no resume (the turn is starting); the same checks (owner, OPEN, expiry, hash, compare-and-set, the lines the tool builds now). The step records `AgentStepConfirmation::$confirmationChannel` = `AgentStepConfirmation::CONFIRMATION_CHANNEL_TYPED` and `AgentStepConfirmation::$confirmingOwnerMessageIndex` (`AgentStepConfirmation::isConfirmedByTypedAgreement()`; side key `DBAgentStepConfirmation::TARGET_TEXT_CONFIRMATION_KEY` of `targetText`, no DDL; a click and every older row read null); the signal is `AgentStepConfirmationsService::SIGNAL_EXECUTED_BY_MESSAGE` / `AgentStepConfirmationsService::SIGNAL_FAILED_BY_MESSAGE` / `AgentStepConfirmationsService::SIGNAL_CHANGED_BY_MESSAGE` | `recordConfirmationChannelOfRunningAnswer()` |
+| Below the threshold, any failure of the decision, or a message that asks for a change ("yes, but 20 km"): nothing runs, the step stays OPEN and the model reads `AgentStepConfirmationsService::SIGNAL_NOT_CONFIRMED_BY_MESSAGE`; two or more waiting steps: no decision, `AgentStepConfirmationsService::SIGNAL_SEVERAL_STEPS_NOT_CONFIRMED_BY_MESSAGE` (`AgentStepConfirmationsService::WAITING_STEP_LINE` each). Source `StepConfirmationConversationSignalSource::STEP_NOT_CONFIRMED_BY_MESSAGE`, owes no work | `signalStepsNotConfirmedByMessage()` |
+| A step answered meanwhile (a click won): the message runs nothing | — |
+| Setting off, a click-only step, a step the message cannot confirm: nothing is asked and nothing written — unchanged | — |
+
+The web card shows "Confirmed by your message in the chat" for a run step whose channel is `TYPED`
+(`ConversationStepConfirmation.confirmationChannel`). Fixture: `tests/Fixtures/Decisions/OwnerConsent.TypedAgreement.json`
+(`"shownAs": "stepCard"`, `openSteps` of `app:agent:decision-fixtures`).
 
 ### When a step ends without running: the agent is told at the next turn
 

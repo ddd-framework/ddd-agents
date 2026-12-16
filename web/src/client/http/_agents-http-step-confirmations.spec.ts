@@ -69,6 +69,7 @@ describe("step confirmations over HTTP", () => {
       preview: null,
       bundleStepConfirmationId: null,
       bundleKey: null,
+      confirmationChannel: null,
       // a server before bundles: the list is the step alone, no hash
       bundleSteps: [
         {
@@ -86,6 +87,7 @@ describe("step confirmations over HTTP", () => {
           preview: null,
           bundleStepConfirmationId: null,
           bundleKey: null,
+      confirmationChannel: null,
           bundleSteps: [],
           bundleHash: null,
         },
@@ -114,6 +116,11 @@ describe("step confirmations over HTTP", () => {
     });
     expect(mapWireStepConfirmation({ agentStepConfirmation: { status: "OPEN" } })).toBeNull();
     expect(mapWireStepConfirmation(null)).toBeNull();
+  });
+
+  test("the mapper reads how a step was confirmed; a step without the field reads as a click", () => {
+    expect(mapWireStepConfirmation({ agentStepConfirmation: { ...wireStep, status: "EXECUTED", confirmationChannel: "TYPED" } })?.confirmationChannel).toBe("TYPED");
+    expect(mapWireStepConfirmation({ agentStepConfirmation: { ...wireStep, status: "EXECUTED" } })?.confirmationChannel).toBeNull();
   });
 });
 

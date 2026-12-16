@@ -390,7 +390,11 @@ orders are listed and revoked through `AdminAgentMandatesTrait`.
 
 With `AI.ownerConsent.stepConfirmation.byButtonInChat` (`config/app/AI/ownerConsent.php`, off by default) a step that
 needs the owner's confirmation in a chat is stored as asked (`AgentStepConfirmation`) and shown as the widget
-`OwnerStepConfirmation`; the owner's click runs exactly that step (`AgentConversationStepConfirmationsTrait`). Its
+`OwnerStepConfirmation`; the owner's click runs exactly that step (`AgentConversationStepConfirmationsTrait`). With
+`AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms` as well (off by default) the card keeps its button AND the
+owner's own typed agreement in the chat confirms the same stored step: at the start of the turn of the owner's next
+message, while exactly one step of the conversation waits, the platform asks the owner-consent decision whether that
+message agrees to it and runs it as the click would; the card then reads "Confirmed by your message in the chat". Its
 lines are text keys (`OwnerConsentLine`; the package's templates in `OwnerConsentStepTexts`, listed in
 `i18n/server-messages.json`). The npm package renders both widgets: `OwnerStepConfirmation` through the conversation
 client, `ScheduleOrderApproval` once the host calls `registerScheduleOrderApprovalWidget` of
