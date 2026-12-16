@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## "version": "3.0.0" (2026-12-16)
 
 ### Breaking changes: what an application changes (3.0.0)
 
