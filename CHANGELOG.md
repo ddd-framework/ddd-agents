@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.28.2 (2026-12-16)
 
 - **fix(web): a start on its way survives a remount of the chat.** A host that set the opening request before
   `AgentChat` mounted saw the empty state under React StrictMode although the conversation existed: the extra unmount
