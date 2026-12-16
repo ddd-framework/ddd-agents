@@ -611,7 +611,8 @@ class AgentFilePicturesService extends Service
             $composed = clone $picture;
             $composed->setImageBackgroundColor(new ImagickPixel($background));
             $flattened = $composed->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
-            $flattened->setImageFormat('png');
+            // upper-case coder name: an allow-list policy.xml may match names case-sensitively
+            RasterImageDecoder::setOutputFormat($flattened, RasterImageDecoder::FORMAT_PNG);
             $composedBytes = $flattened->getImageBlob();
             $flattened->clear();
             $composed->clear();

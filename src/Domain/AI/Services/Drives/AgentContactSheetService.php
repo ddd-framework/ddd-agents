@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Drives;
 use DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Untrusted\RasterImageDecoder;
 use Imagick;
@@ -33,6 +34,12 @@ class AgentContactSheetService extends Service
 
     /** @var int The JPEG quality of a sheet */
     public const int SHEET_JPEG_QUALITY = 82;
+
+    /**
+     * @var bool Whether this process has logged that ImageMagick draws no text (a property of the host's ImageMagick,
+     *     the same for every scope: logged once per process, not per tile)
+     */
+    protected static bool $isTextRenderingUnavailableLogged = false;
 
     /** The columns of a sheet of `$pictureCount` pictures: a near-square grid */
     public static function findColumnCount(int $pictureCount): int
@@ -120,17 +127,51 @@ class AgentContactSheetService extends Service
         }
     }
 
-    /** The number under a tile; a sheet without a usable font keeps its tiles and the text names their order */
+    /**
+     * The number under a tile; a sheet without a usable font keeps its tiles and the text names their order. Where
+     * ImageMagick draws no text (built without Freetype, no font: `text-rendering` UNAVAILABLE in Core's
+     * `app:untrusted-input:check-runtime`) the numbers are left out and the process logs it once.
+     */
     protected function drawTileNumber(Imagick $sheet, string $label, int $cellLeft, int $bandTop, int $tileEdgePixels): void
     {
         try {
-            $imagickDraw = new ImagickDraw();
-            $imagickDraw->setFillColor(new ImagickPixel('black'));
-            $imagickDraw->setFontSize(self::LABEL_BAND_PIXELS - 8);
-            $imagickDraw->setTextAlignment(Imagick::ALIGN_CENTER);
-            $sheet->annotateImage($imagickDraw, $cellLeft + intdiv($tileEdgePixels, 2), $bandTop + self::LABEL_BAND_PIXELS - 7, 0, $label);
-        } catch (Throwable) {
+            $this->annotateTileNumber($sheet, $label, $cellLeft, $bandTop, $tileEdgePixels);
+        } catch (Throwable $textRenderingFailure) {
             // no font on this host: the numbers are in the tool's text, row by row
+            $this->logTextRenderingUnavailableOnce($textRenderingFailure);
+        }
+    }
+
+    /** Draws the number of a tile into its band */
+    protected function annotateTileNumber(Imagick $sheet, string $label, int $cellLeft, int $bandTop, int $tileEdgePixels): void
+    {
+        $imagickDraw = new ImagickDraw();
+        $imagickDraw->setFillColor(new ImagickPixel('black'));
+        $imagickDraw->setFontSize(self::LABEL_BAND_PIXELS - 8);
+        $imagickDraw->setTextAlignment(Imagick::ALIGN_CENTER);
+        $sheet->annotateImage($imagickDraw, $cellLeft + intdiv($tileEdgePixels, 2), $bandTop + self::LABEL_BAND_PIXELS - 7, 0, $label);
+    }
+
+    /** Logs the first text-rendering failure of this process; later ones stay silent */
+    protected function logTextRenderingUnavailableOnce(Throwable $textRenderingFailure): void
+    {
+        if (static::$isTextRenderingUnavailableLogged) {
+            return;
+        }
+        static::$isTextRenderingUnavailableLogged = true;
+        $this->writeTextRenderingUnavailableLog(
+            '[AgentDrive] contact sheets carry no tile numbers: ImageMagick draws no text here (build it with Freetype and install a font package)',
+            mb_substr($textRenderingFailure->getMessage(), 0, 300)
+        );
+    }
+
+    /** Writes the one log line; a logger failure never costs the sheet */
+    protected function writeTextRenderingUnavailableLog(string $logMessage, string $reason): void
+    {
+        try {
+            DDDService::instance()->getLogger()->warning($logMessage, ['reason' => $reason]);
+        } catch (Throwable) {
+            // no logger in this process: the sheet is still returned
         }
     }
 }

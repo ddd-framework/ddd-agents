@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **fix(drives): pictures and contact sheets on hardened ImageMagick policies.** The composed picture of a transparent
+  PNG (`AgentFilePicturesService`) is written through `RasterImageDecoder::setOutputFormat()` (upper-case `PNG`)
+  instead of `setImageFormat('png')`: an allow-list `policy.xml` that lists upper-case names only refused the
+  lower-case name in a fresh process. `AgentContactSheetService` logs once per process (warning, not per tile) when
+  ImageMagick draws no text (no Freetype or no font) and the tile numbers are left out, instead of dropping them
+  silently; new seams `annotateTileNumber()`, `logTextRenderingUnavailableOnce()`,
+  `writeTextRenderingUnavailableLog()`. Nothing to do on update; Core's `app:untrusted-input:check-runtime` reports
+  both conditions (`imagemagick-lower-case-output-format`, `text-rendering`) from its next release.
+
 ## 2.28.2 (2026-12-16)
 
 - **fix(web): a start on its way survives a remount of the chat.** A host that set the opening request before
