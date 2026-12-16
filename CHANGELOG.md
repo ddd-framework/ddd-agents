@@ -11,10 +11,17 @@
   is read first, the stored name only when that one has no value (a warning once per process and connection); with
   neither set the error names both variables. Such a connection is no longer usable (`AgentConnection::isUsable()`,
   new `isSystemSecretUnreadable()`), the gate refuses it before the provider call and the connection lists show
-  `lastErrorKind` `SYSTEM_SECRET_MISSING` (new `AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING`; screens of
-  older versions show it as a provider error with the text). New installation check `connectionSystemSecrets`
-  (`AgentConnectionSystemSecretsInstallationCheckService`). **Hosts:** no data step needed; stale names self-heal;
-  `app:agent:check-installation` lists them (a stale stored name as WARNING, neither variable set as BLOCKING).
+  `lastErrorKind` `SYSTEM_SECRET_MISSING` (new `AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING`; the admin
+  screens have no summary of their own for it yet and show the generic provider-error summary, the variable names in
+  the detail). New installation check `connectionSystemSecrets`
+  (`AgentConnectionSystemSecretsInstallationCheckService`). Logs, errors and findings name variables, never a value.
+  **Hosts:** no data step needed; stale names self-heal; `app:agent:check-installation` lists them (a stale stored
+  name as WARNING, neither variable set as BLOCKING). **CI:** a host whose suite runs `AgentInstallationCheckTestCase`
+  against a test database holding a Slack system connection (Slack adapter enabled) with neither variable set in the
+  test environment now gets a BLOCKING `connectionSystemSecrets` finding and a red test: set the configured variable
+  in the test environment (any non-empty value), or return
+  `AgentConnectionSystemSecretsInstallationCheckService::CHECK_NAME` from `getCheckNamesNotFailingTheTest()` (a suite
+  without a database only gets the WARNING that the check could not run).
 
 ## 2.28.3 (2026-12-16)
 

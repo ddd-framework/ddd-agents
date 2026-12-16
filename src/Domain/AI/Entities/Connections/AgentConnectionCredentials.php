@@ -80,7 +80,10 @@ class AgentConnectionCredentials extends Entity
     /** @var DateTime|null When the access token expires; refreshed shortly before */
     public ?DateTime $accessTokenExpiresAt = null;
 
-    /** @var string|null ENVIRONMENT_REFERENCE: the name of the variable that holds the host secret */
+    /**
+     * @var string|null ENVIRONMENT_REFERENCE: the name of the variable the connection was made with. Not authoritative:
+     * the adapter's configured variable is read first, this name only when that one has no value (a legacy name)
+     */
     #[Length(max: 128)]
     public ?string $environmentVariableName = null;
 

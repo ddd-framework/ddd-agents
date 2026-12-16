@@ -48,8 +48,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Throwable;
 
 /**
- * Slack in mode 2: the agent's own bot. Posts and threads through the Web API with the bot token (an environment
- * variable named by the connection's credentials), buttons as Block Kit actions whose value names an approval request
+ * Slack in mode 2: the agent's own bot. Posts and threads through the Web API with the bot token (the environment
+ * variable `botTokenEnvironmentVariable` names; the name stored in the connection's credentials only as a fallback),
+ * buttons as Block Kit actions whose value names an approval request
  * by its token, and inbound through the Events API (production: a signed HTTPS delivery, answered within 3 s) or
  * Socket Mode (local and dev: the same payloads over a WebSocket, see the Socket Mode runner).
  *
