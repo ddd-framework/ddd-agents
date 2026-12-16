@@ -92,6 +92,47 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         self::assertSame(['More hits exist: pass the continuation only if these are not enough.'], $agentDriveFindAnswer->guidanceLines);
     }
 
+    public function testAFolderHitIsListedWithTheMountsTheCallResolvedNotWithASecondResolution(): void
+    {
+        $inMemoryAgentDriveStore = new InMemoryAgentDriveStore();
+        $inMemoryAgentDriveStore->referencesByPath = ['reports' => 'drive/9', 'reports/Plan.md' => 'drive/1'];
+        $inMemoryAgentDriveStore->folderPaths = ['reports'];
+        $agentDriveStoresService = new class () extends AgentDriveStoresService {
+            public int $mountResolutionCount = 0;
+
+            public function findMountsOfCall(AgentToolCallProvenance $callProvenance): AgentDriveMounts
+            {
+                $this->mountResolutionCount++;
+                return parent::findMountsOfCall($callProvenance);
+            }
+        };
+        $agentDriveStoresService->setAgentDriveStores([$inMemoryAgentDriveStore]);
+        $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
+            public function addActionLinesOfCallForTest(AgentDriveFindAnswer $agentDriveFindAnswer, AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, ?AgentToolCallProvenance $resolvedCallProvenance): void
+            {
+                if ($resolvedCallProvenance !== null) {
+                    $this->findCallProvenance = $resolvedCallProvenance;
+                    $this->mountsOfFindCall = $agentDriveStoresService->findMountsOfCall($resolvedCallProvenance);
+                }
+                $this->addActionLines($agentDriveFindAnswer, new AgentDriveFilesFindRequestDto(), $agentDriveStoresService, new AgentDocumentTextExtractionService(), $callProvenance);
+            }
+        };
+        $callProvenance = AgentToolCallProvenance::forEvalHarness(null);
+
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        $folderHit = $this->buildHit('reports', 'drive/9', true);
+        $agentDriveFindAnswer->hits->add($folderHit);
+        $agentDriveMCPPackage->addActionLinesOfCallForTest($agentDriveFindAnswer, $agentDriveStoresService, $callProvenance, $callProvenance);
+        self::assertSame(1, $agentDriveStoresService->mountResolutionCount, 'the folder hit is listed with the mounts of the call: no second resolution of every store');
+        self::assertStringContainsString('Inside reports/: Plan.md drive/1', implode("\n", $agentDriveFindAnswer->lines));
+
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        $folderHit = $this->buildHit('reports', 'drive/9', true);
+        $agentDriveFindAnswer->hits->add($folderHit);
+        $agentDriveMCPPackage->addActionLinesOfCallForTest($agentDriveFindAnswer, $agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), null);
+        self::assertSame(2, $agentDriveStoresService->mountResolutionCount, 'another call resolves its own mounts');
+    }
+
     public function testTheGuidanceIsThePlatformNoteAndNeverPartOfTheScreenedResult(): void
     {
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
