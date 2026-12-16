@@ -6,7 +6,6 @@
   its 3486 keys (`web/src/provider/i18n-hints.json`): where the text shows, what a placeholder holds, the tone. The
   list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. Nothing to
   adopt; a translation export that reads the manifest gets the hints.
-
 - **fix: a queued job whose row was deleted is skipped, never an error.** `AIConversationMessageEmbeddingHandler` threw a
   foreign key violation (logged as an error and an issue) when the message was deleted while its embedding was
   generated: `AIConversationMessageEmbeddingsService::createEmbeddingForMessage()` now catches the refused write,
@@ -15,6 +14,12 @@
   of a conversation or message deleted meanwhile as a skip at info level (`AIDomainMessageHandler::isForeignKeyViolation()`,
   `logSkippedForDeletedRow()`); the narrated activity lines of a deleted conversation are skipped at info level instead
   of a warning. A failure of a row that still exists stays an error. Nothing to adopt.
+- **fix(i18n): every web text key fits a host's translation key.** The explanation of the skill catalog's "Loads by
+  source" card was 266 characters long, too long for the key column (255) of a host's app translations; it now reads
+  "… or loaded by the chat model with load_skills. A skill the model loads that no preload brought is a preload
+  candidate." (252 characters, same meaning). A host that translated the old key translates the new one.
+  `scripts/i18n-keys.mjs --check` (and the build) now fails on a key longer than 255 characters and on a key holding
+  markup like `<id>`, which a host's import strips.
 
 ## 2.28.1 (2026-12-16)
 

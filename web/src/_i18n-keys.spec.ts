@@ -32,6 +32,12 @@ describe("i18n-keys.json", () => {
     expect(committedManifestText()).toBe(generateManifestText());
   });
 
+  test("every key can be stored as a host's translation key: at most 255 characters, no markup", () => {
+    const { keys } = JSON.parse(committedManifestText()) as { keys: I18nKeyEntry[] };
+    const unstorableKeys = keys.filter((entry) => [...entry.key].length > 255 || /<[A-Za-z!/][^<>]*>/.test(entry.key)).map((entry) => entry.key);
+    expect(unstorableKeys).toEqual([]);
+  });
+
   test("lists the chat's texts with their English default, placeholders, contexts and files", () => {
     const { keys } = JSON.parse(committedManifestText()) as { keys: I18nKeyEntry[] };
     const entryOf = (key: string) => keys.find((entry) => entry.key === key);
