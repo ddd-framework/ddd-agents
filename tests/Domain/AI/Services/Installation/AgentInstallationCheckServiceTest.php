@@ -211,6 +211,27 @@ class AgentInstallationCheckServiceTest extends UnitTestCase
         self::assertStringContainsString("renamed to 'AI.installationCheckDemoNewKey' in acme/agent-demo 0.3.0", $findings->getElements()[0]->message);
     }
 
+    public function testTheRemovedOptimisationGoalsKeyStillSetIsReportedAsRemoved(): void
+    {
+        $this->setAIConfigValue('optimisationGoals', ['default' => ['COST']]);
+
+        $findings = $this->runOnlyCheck(AgentInstallationCheckService::CHECK_RENAMED_CONFIG_KEYS);
+
+        self::assertContains('AI.optimisationGoals', $findings->getSubjects());
+        $optimisationGoalsFinding = array_values(array_filter(
+            $findings->getElements(),
+            static fn($agentInstallationFinding) => $agentInstallationFinding->subject === 'AI.optimisationGoals'
+        ))[0];
+        self::assertStringContainsString('removed in 3.0.0', $optimisationGoalsFinding->message);
+    }
+
+    public function testTheRemovedOptimisationGoalsKeyIsNotReportedWhenTheApplicationDoesNotSetIt(): void
+    {
+        $findings = $this->runOnlyCheck(AgentInstallationCheckService::CHECK_RENAMED_CONFIG_KEYS);
+
+        self::assertNotContains('AI.optimisationGoals', $findings->getSubjects());
+    }
+
     public function testRenamesNewerThanTheRecordAndNotNewerThanTheInstalledVersionArePending(): void
     {
         $agentInstallationCheckService = new AgentInstallationCheckServiceWithFixtureRenamesDouble();

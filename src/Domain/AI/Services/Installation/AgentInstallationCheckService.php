@@ -158,7 +158,10 @@ class AgentInstallationCheckService extends Service
      * @var array<string, string[]> release => config keys that release removed without a successor (a renamed key is a
      * `configKey` entry of `renames.json`). Still set in the application = a WARNING of `renamedConfigKeys`.
      */
-    public const array REMOVED_CONFIG_KEYS_BY_VERSION = [];
+    public const array REMOVED_CONFIG_KEYS_BY_VERSION = [
+        // the optimisation goals of a conversation (COST, QUALITY, SPEED)
+        '3.0.0' => ['AI.optimisationGoals'],
+    ];
 
     /** @var string The rename map a package ships at its root */
     public const string RENAMES_FILE_NAME = 'renames.json';
