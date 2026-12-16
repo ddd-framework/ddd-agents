@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.2.0 (2026-12-17)
 
 - **feat(context): a completion compaction below the threshold no longer shortens a resumed conversation.** The
   finalize pass (`AIConversationCompactionService::finalizeConversationCompaction()`) covers an idle conversation to
