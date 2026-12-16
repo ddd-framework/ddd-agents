@@ -38,6 +38,12 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
      */
     public const string MORE_HITS_WITH_BLOCK_GUIDANCE_LINE = 'More hits exist. To SHOW the hits, ONE findFiles call is enough: the block pages each place itself, never call findFiles again for it. Use the continuation of a place (in its heading) only when you answer in words and its page does not suffice; it pages that place only.';
 
+    /**
+     * @var string The platform note of a cut answer: the counts per place stand in the headings; paging never counts
+     *     (one place paged eleven times to count its hits)
+     */
+    public const string COUNT_HITS_GUIDANCE_LINE = 'Never page to count hits: a place\'s heading states its total when the place knows it ("40 of 340 hits"); "total unknown" means it cannot be counted here, so say "more than N" instead of paging.';
+
     /** @var string The platform note where no block renders (the phone line, a chat app's thread): the hits in words */
     public const string FILE_SEARCH_WITHOUT_WIDGET_GUIDANCE_LINE = 'The owner reads this where no block renders (a phone call or a chat app\'s thread): name the three best hits in one or two short sentences, never a list of all of them.';
 
@@ -125,6 +131,7 @@ class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdow
         $noteLines = $this->guidanceLines;
         if ($this->continuation !== null || ($this->fileSearch?->resultSets->hasMore() ?? false)) {
             $noteLines[] = $this->fileSearchResultsWidget !== null ? static::MORE_HITS_WITH_BLOCK_GUIDANCE_LINE : static::MORE_HITS_GUIDANCE_LINE;
+            $noteLines[] = static::COUNT_HITS_GUIDANCE_LINE;
         }
         if ($this->fileSearchResultsWidget !== null) {
             $noteLines[] = sprintf(static::FILE_SEARCH_WIDGET_GUIDANCE_LINE, $this->fileSearchResultsWidget);

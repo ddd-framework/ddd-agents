@@ -27,6 +27,10 @@ class FindFilesDescriptionTest extends TestCase
         self::assertStringContainsString('a question about our', $description);
         self::assertStringContainsString('Google Drive only (a Google Doc, Sheet or Slides, "in Google") → `["google"]`', $description);
         self::assertStringContainsString('"in unserem Laufwerk"', $description);
+        self::assertStringContainsString('only when the owner says OUR', $description);
+        self::assertStringContainsString('"The drive" / "im Drive" without "our" may be a connected Google Drive: omit `sources`', $description);
+        self::assertStringContainsString('never page to count hits', $description);
+        self::assertStringContainsString('before telling the owner nothing was found', $description);
         self::assertStringContainsString('To SHOW hits (the `FileSearchResults` block): ONE call, then the block; it pages each place itself.', $description);
         self::assertStringContainsString('A continuation (in a', $description, 'paging per place');
         foreach (['"unsere Unterlagen"', 'a file you saved or made', 'a recent upload', 'a space or a folder of one', 'Google Doc', '`spaces`', '`inContent: false`', '`uploadedBy`', '`origins`', '`createdSince`'] as $expectedText) {

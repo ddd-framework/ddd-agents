@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **fix(drives): a `findFiles` narrowed by `sources` no longer reads "nothing found" for a place it did not search,
+  and a place states its total.** The skill `Agent.Files` sent "im Drive" (in the drive) to `sources: ["own"]`
+  although the owner meant the connected Google Drive; the agent searched our drive only, found 0 hits and said nothing
+  was found. Now (1) `Agent.Files`, the `findFiles` description and the `sources` parameter say: "the drive" / "im
+  Drive" without "our / unser" is not our drive while a connected drive is mounted (omit `sources`); only an explicit
+  OUR drive, files or documents means `own`. (2) A search restricted by `sources` or `spaces` names the mounted places
+  it left out in its result (`AgentDriveFindService::NOT_SEARCHED_PLACES_NOTE`, `buildNotSearchedPlaceNames()`,
+  `addNotSearchedPlaces()`) and, with no hit, its platform note says to search every place before telling the owner
+  nothing was found (`NOT_SEARCHED_NOTHING_FOUND_GUIDANCE_LINE`; with hits the shorter
+  `NOT_SEARCHED_WITH_HITS_GUIDANCE_LINE`). (3) Counting hits per place no longer pages: a finder may set
+  `AgentDriveFindResult::$totalHitCount` / `$isTotalHitCountAtLeast`, summed per place into
+  `AgentDriveFindResultSet::$totalHitCount` / `$isTotalHitCountAtLeast`; the heading reads `2 of 352 hits, more exist`
+  (`RESULT_SET_MORE_WITH_TOTAL_STATE`, `RESULT_SET_TOTAL_AT_LEAST`), else `100 hits, more exist, total unknown`
+  (`RESULT_SET_MORE_STATE` changed), and the platform note of a cut answer says never to page to count
+  (`AgentDriveFindMcpResponseDto::COUNT_HITS_GUIDANCE_LINE`). **Hosts:** nothing to change. A drive store whose search
+  knows its total sets the two new fields of `AgentDriveFindResult` (the clouddrive finder does once it asks the drive
+  service for `placeCounts`); a subclass that renders `RESULT_SET_MORE_STATE` itself gets the new wording.
+
 ## 3.2.0 (2026-12-17)
 
 - **feat(context): a completion compaction below the threshold no longer shortens a resumed conversation.** The

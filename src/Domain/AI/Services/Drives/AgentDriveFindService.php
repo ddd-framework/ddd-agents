@@ -782,8 +782,20 @@ class AgentDriveFindService extends Service
     /** @var string The heading of a result set; %1$d its number, %2$d the number of sets, %3$s the place, %4$s its state */
     public const string RESULT_SET_HEADING = '## Place %1$d of %2$d: %3$s · %4$s';
 
-    /** @var string The state of a set with hits and more; %1$d the hits, %2$s its continuation */
-    public const string RESULT_SET_MORE_STATE = '%1$d hits, more exist (continuation of this place only: %2$s)';
+    /**
+     * @var string The state of a set with hits and more whose total is unknown; %1$d the hits, %2$s its continuation
+     *     (the total is said to be unknown, so the model never pages just to count)
+     */
+    public const string RESULT_SET_MORE_STATE = '%1$d hits, more exist, total unknown (continuation of this place only: %2$s)';
+
+    /**
+     * @var string The state of a set with hits and more whose store knows the total; %1$d the hits, %2$s its
+     *     continuation, %3$s the total ({@see RESULT_SET_TOTAL_AT_LEAST} for a lower bound)
+     */
+    public const string RESULT_SET_MORE_WITH_TOTAL_STATE = '%1$d of %3$s hits, more exist (continuation of this place only: %2$s)';
+
+    /** @var string A total that is a lower bound; %d the count */
+    public const string RESULT_SET_TOTAL_AT_LEAST = 'at least %d';
 
     /** @var string The state of a set without more; %1$d the hits */
     public const string RESULT_SET_DONE_STATE = '%1$d hits, no more';
@@ -899,8 +911,41 @@ class AgentDriveFindService extends Service
         $agentDriveFindResultSet->continuation = $placeAnswer->continuation;
         $agentDriveFindResultSet->hasMore = $placeAnswer->continuation !== null;
         $agentDriveFindResultSet->notes = $placeNotes;
+        $this->applyTotalHitCountOfPlace($agentDriveFindResultSet, $searchedOutcomes, $timedOutOutcomes);
         $agentDriveFindResultSet->setLlmLines($placeAnswer->lines);
         return $agentDriveFindResultSet;
+    }
+
+    /**
+     * The total of a place over every page: the sum of its mounts' totals ({@see AgentDriveFindResult::$totalHitCount})
+     * when every searched mount told one and none missed the deadline; else unknown (null). A total below the hits
+     * already shown is no total (left unknown).
+     *
+     * @param AgentDriveMountFindOutcome[] $searchedOutcomes
+     * @param AgentDriveMountFindOutcome[] $timedOutOutcomes
+     */
+    protected function applyTotalHitCountOfPlace(AgentDriveFindResultSet $agentDriveFindResultSet, array $searchedOutcomes, array $timedOutOutcomes): void
+    {
+        $agentDriveFindResultSet->totalHitCount = null;
+        $agentDriveFindResultSet->isTotalHitCountAtLeast = false;
+        if ($searchedOutcomes === [] || $timedOutOutcomes !== []) {
+            return;
+        }
+        $totalHitCount = 0;
+        $isTotalHitCountAtLeast = false;
+        foreach ($searchedOutcomes as $agentDriveMountFindOutcome) {
+            $agentDriveFindResult = $agentDriveMountFindOutcome->agentDriveFindResult;
+            if ($agentDriveFindResult->totalHitCount === null || $agentDriveFindResult->isCutByDeadline) {
+                return;
+            }
+            $totalHitCount += max(0, $agentDriveFindResult->totalHitCount);
+            $isTotalHitCountAtLeast = $isTotalHitCountAtLeast || $agentDriveFindResult->isTotalHitCountAtLeast;
+        }
+        if ($totalHitCount < $agentDriveFindResultSet->hitCount) {
+            return;
+        }
+        $agentDriveFindResultSet->totalHitCount = $totalHitCount;
+        $agentDriveFindResultSet->isTotalHitCountAtLeast = $isTotalHitCountAtLeast;
     }
 
     /**
@@ -919,6 +964,12 @@ class AgentDriveFindService extends Service
             $placeText = $agentDriveFindResultSet->name . ($agentDriveFindResultSet->mountPath !== '' && $agentDriveFindResultSet->mountPath !== $agentDriveFindResultSet->name ? ' (' . $agentDriveFindResultSet->mountPath . ')' : '');
             $stateText = match (true) {
                 $agentDriveFindResultSet->isTimedOut() => sprintf(static::RESULT_SET_TIMED_OUT_STATE, (string)$agentDriveFindResultSet->continuation),
+                $agentDriveFindResultSet->hasMore && $agentDriveFindResultSet->totalHitCount !== null => sprintf(
+                    static::RESULT_SET_MORE_WITH_TOTAL_STATE,
+                    $agentDriveFindResultSet->hitCount,
+                    (string)$agentDriveFindResultSet->continuation,
+                    $agentDriveFindResultSet->isTotalHitCountAtLeast ? sprintf(static::RESULT_SET_TOTAL_AT_LEAST, $agentDriveFindResultSet->totalHitCount) : (string)$agentDriveFindResultSet->totalHitCount
+                ),
                 $agentDriveFindResultSet->hasMore => sprintf(static::RESULT_SET_MORE_STATE, $agentDriveFindResultSet->hitCount, (string)$agentDriveFindResultSet->continuation),
                 default => sprintf(static::RESULT_SET_DONE_STATE, $agentDriveFindResultSet->hitCount),
             };
@@ -1382,6 +1433,84 @@ class AgentDriveFindService extends Service
             throw new BadRequestException(sprintf('`%s` names places (a mount, `own` or `all`), "%s" is a folder: put a folder into `in`.', $parameterName, $placeArgument));
         }
         return $agentDrivePath->agentDriveMount;
+    }
+
+    /** @var string The note of a search restricted by `sources` / `spaces`: the mounted places it left out; %s the places */
+    public const string NOT_SEARCHED_PLACES_NOTE = 'Not searched (left out by `sources`/`spaces`): %s.';
+
+    /** The platform note beside a restricted search that found nothing while other places are mounted */
+    public const string NOT_SEARCHED_NOTHING_FOUND_GUIDANCE_LINE = 'Nothing found in the places `sources`/`spaces` named; the places named as not searched may hold it. Search every place (omit `sources` and `spaces`) before you tell the owner nothing was found.';
+
+    /** The platform note beside a restricted search with hits while other places are mounted */
+    public const string NOT_SEARCHED_WITH_HITS_GUIDANCE_LINE = 'The hits come only from the places `sources`/`spaces` named: when the owner did not name the place, say which places you searched.';
+
+    /** @var string The name of our drive (the own drive and every space of ours) among the places not searched */
+    public const string NOT_SEARCHED_OUR_DRIVE_NAME = 'our drive';
+
+    /**
+     * The mounted places a search restricted by `sources` / `spaces` left out, as people read them: `our drive` when
+     * no mount of ours was searched, else each space of ours left out; each connected root left out as
+     * `<title> (drivespaces/<name>)`. Empty when every mounted place was searched.
+     *
+     * @return string[]
+     */
+    public function buildNotSearchedPlaceNames(AgentDriveMounts $agentDriveMounts, AgentDriveMounts $searchedMounts): array
+    {
+        $searchedMountKeys = [];
+        foreach ($searchedMounts->getElements() as $searchedMount) {
+            $searchedMountKeys[$searchedMount->uniqueKey()] = true;
+        }
+        $ownMountCount = 0;
+        $searchedOwnMountCount = 0;
+        $notSearchedOwnPlaceNames = [];
+        $notSearchedConnectedPlaceNames = [];
+        foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+            $isSearched = isset($searchedMountKeys[$agentDriveMount->uniqueKey()]);
+            if (!$agentDriveMount->isConnectedDrive) {
+                $ownMountCount++;
+                if ($isSearched) {
+                    $searchedOwnMountCount++;
+                } else {
+                    $notSearchedOwnPlaceNames[] = $this->namePlaceWithPath($agentDriveMount);
+                }
+                continue;
+            }
+            if (!$isSearched) {
+                $notSearchedConnectedPlaceNames[] = $this->namePlaceWithPath($agentDriveMount);
+            }
+        }
+        if ($ownMountCount > 1 && $searchedOwnMountCount === 0) {
+            $notSearchedOwnPlaceNames = [static::NOT_SEARCHED_OUR_DRIVE_NAME];
+        }
+        return [...$notSearchedOwnPlaceNames, ...$notSearchedConnectedPlaceNames];
+    }
+
+    /**
+     * Names the mounted places a search restricted by `sources` / `spaces` left out ({@see buildNotSearchedPlaceNames()})
+     * in the answer's notes; the platform note asks to search every place before telling the owner nothing was found
+     * (no hits) or to say which places were searched (hits). Nothing when every place was searched.
+     */
+    public function addNotSearchedPlaces(AgentDriveFindAnswer $agentDriveFindAnswer, AgentDriveMounts $agentDriveMounts, AgentDriveMounts $searchedMounts): void
+    {
+        $notSearchedPlaceNames = $this->buildNotSearchedPlaceNames($agentDriveMounts, $searchedMounts);
+        if ($notSearchedPlaceNames === []) {
+            return;
+        }
+        $agentDriveFindAnswer->notes[] = sprintf(static::NOT_SEARCHED_PLACES_NOTE, implode(', ', $notSearchedPlaceNames));
+        static::addGuidanceLineOnce(
+            $agentDriveFindAnswer,
+            $agentDriveFindAnswer->hits->isEmpty() ? static::NOT_SEARCHED_NOTHING_FOUND_GUIDANCE_LINE : static::NOT_SEARCHED_WITH_HITS_GUIDANCE_LINE
+        );
+    }
+
+    /** The place as people read it with its path: `<title> (drivespaces/<name>)`, `own drive` for the own drive */
+    protected function namePlaceWithPath(AgentDriveMount $agentDriveMount): string
+    {
+        if ($agentDriveMount->isOwnDrive) {
+            return 'own drive';
+        }
+        $mountPath = rtrim($agentDriveMount->getPathPrefix(), '/');
+        return $agentDriveMount->title !== '' && $agentDriveMount->title !== $mountPath ? $agentDriveMount->title . ' (' . $mountPath . ')' : $mountPath;
     }
 
     /** The place as people read it: `own drive`, else the mount's title (its path when it has none) */

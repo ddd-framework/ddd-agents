@@ -28,9 +28,10 @@ a mount ("der Drive-Ordner Vertrieb"): `listFiles drivespaces/<name>` at once, n
 
 **Tools, never `ls`/`find`/`grep`.** Find by name, topic or content: `findFiles`. Without `sources` it searches every
 place, connected Google Drives included, and that is slow (seconds per connected drive). Place unknown: OMIT
-`sources`; never list the places one by one. Our drive, files, documents or content ("unsere Unterlagen", "unsere
-Dateien", "in unserem Laufwerk", "in welcher unserer Dateien steht …"), a file you saved or made earlier in this
-conversation, a recent upload → `"sources": ["own"]`. A space of ours or a folder of one goes into `"spaces"` (this
+`sources`; never list the places one by one. "The drive", "im Drive", "in the drive" WITHOUT "our/unser" is not our
+drive while a connected drive is mounted (the owner may mean their Google Drive): omit `sources`. Only an explicit OUR
+drive, files, documents or content ("unsere Unterlagen", "unsere Dateien", "in unserem Laufwerk", "in welcher unserer
+Dateien steht …"), a file you saved or made earlier in this conversation, a recent upload → `"sources": ["own"]`. A space of ours or a folder of one goes into `"spaces"` (this
 conversation's space is `own`), never into `sources`. Only Google Drive (a Google Doc, Sheet or Slides, "in Google")
 → `"sources": ["google"]` (every mounted Google root; one connection: its name). An exact file name → `"inContent": false`; "where does it say …" → keep the content search.
 Uploaded by the owner → `"uploadedBy": "me"`, when → `createdSince`/`createdUntil`; changed → `changedSince`/`changedUntil`.
@@ -43,6 +44,9 @@ One `findFiles`, then act; search again only with another term.
 one after another (`## Place n of m: …`), each with its hits, count and "more"; `limit` applies per place. A
 continuation stands in a place's heading and pages THAT place only: pass it to read more of that place, the other
 places stay as they are. A place named as not searched in time has its own continuation that searches it again.
+A search narrowed by `sources`/`spaces` names the places it left out ("Not searched: …"): found nothing → search
+every place before you say nothing was found. **Counting hits per place**: the heading says it ("40 of 340 hits",
+"100 hits, more exist, total unknown"); never page to count, say "more than 100" when the total is unknown.
 
 **Showing search hits.** The owner wants to SEE what was found or choose among the hits ("zeig mir, was du
 findest", "welche Dateien gibt es zu …"): one short line, then the `FileSearchResults` block the `findFiles` result

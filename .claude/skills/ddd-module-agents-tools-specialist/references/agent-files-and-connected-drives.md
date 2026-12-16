@@ -238,6 +238,24 @@ result with `AgentDriveFindResult::$nothingFoundNote` (e.g. `1 weak hit left out
 names it "searched, nothing found (…)" (`AgentDriveFindService::NOTHING_FOUND_NOTE`; in `searchedPlaces` with 0 hits,
 never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throws).
 
+**Totals per place.** A finder that knows how many hits the whole place holds over every page sets
+`AgentDriveFindResult::$totalHitCount` (and `AgentDriveFindResult::$isTotalHitCountAtLeast` for a lower bound); null = it cannot tell (a
+connected provider without a total). `applyTotalHitCountOfPlace()` sums the totals of a place's mounts into
+`AgentDriveFindResultSet::$totalHitCount` / `AgentDriveFindResultSet::$isTotalHitCountAtLeast` only when every searched mount told one and none
+missed the deadline. The heading then reads `2 of 352 hits, more exist (…)` (`AgentDriveFindService::RESULT_SET_MORE_WITH_TOTAL_STATE`,
+`AgentDriveFindService::RESULT_SET_TOTAL_AT_LEAST`: `2 of at least 500 hits`), else `100 hits, more exist, total unknown (…)`
+(`RESULT_SET_MORE_STATE`); the platform note of a cut answer adds `AgentDriveFindMcpResponseDto::COUNT_HITS_GUIDANCE_LINE`
+(never page to count; say "more than N"). The drive service of the package mgamadeus/ddd-clouddrive answers place counts on
+request (`placeCounts`); its finder fills the total once it asks for them.
+
+**Places left out by `sources` / `spaces`.** `findFiles` restricted by `sources` or `spaces` (no `in`, no continuation)
+names the mounted places it did not search: `AgentDriveFindService::addNotSearchedPlaces()` adds
+`AgentDriveFindService::NOT_SEARCHED_PLACES_NOTE` ("Not searched (left out by `sources`/`spaces`): Google Drive (drivespaces/google-drive).",
+the names from `AgentDriveFindService::buildNotSearchedPlaceNames()`: `our drive` (`AgentDriveFindService::NOT_SEARCHED_OUR_DRIVE_NAME`) when no mount of ours was searched, each connected root as
+`<title> (<path>)`) to the result, and to the platform note `AgentDriveFindService::NOT_SEARCHED_NOTHING_FOUND_GUIDANCE_LINE` (no hit: search
+every place before telling the owner nothing was found) or `AgentDriveFindService::NOT_SEARCHED_WITH_HITS_GUIDANCE_LINE` (hits: say which
+places were searched). A search over every place names nothing.
+
 - **One mount:** its finder (`AgentDriveFileFinder::findFiles()`) is asked directly, no deadline, no Argus layer.
 - **Several mounts — side by side through Argus** (`findInMountsSideBySide()`): a store whose search of a mount is ONE
   HTTP request offers it through the optional tagged port `AgentDriveMountSearchLoader`

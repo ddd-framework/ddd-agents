@@ -199,6 +199,16 @@ class FindFilesSourceSelectionLiveTest extends TestCase
                         : 'not exactly the two Google roots: ' . json_encode([$arguments['sources'] ?? null, $arguments['spaces'] ?? null]);
                 },
             ],
+            'the drive without our' => [
+                'messages' => [['role' => 'user', 'content' => 'Such mal im Drive nach Zertifikaten.']],
+                'check' => static function (array $arguments): ?string {
+                    $sources = array_map('strtolower', (array)($arguments['sources'] ?? []));
+                    if (($arguments['spaces'] ?? []) !== []) {
+                        return 'narrowed to spaces: ' . json_encode($arguments['spaces']);
+                    }
+                    return $sources === [] || in_array('all', $sources, true) ? null : '"im Drive" without "unser" narrowed to: ' . json_encode($sources);
+                },
+            ],
             'place unknown' => [
                 'messages' => [['role' => 'user', 'content' => 'Hast du irgendwo eine Datei zum Messestand 2027?']],
                 'check' => static function (array $arguments): ?string {

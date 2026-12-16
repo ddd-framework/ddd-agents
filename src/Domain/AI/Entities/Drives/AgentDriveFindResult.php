@@ -83,6 +83,16 @@ class AgentDriveFindResult extends ValueObject
      */
     public ?string $searchTimings = null;
 
+    /**
+     * @var int|null How many hits the whole place holds for this search (every page, not only this one), when the
+     *     store knows it cheaply (e.g. a drive service's count of the place); null: the store cannot tell (a connected
+     *     provider without a total). `findFiles` states it in the place's heading, so the model never pages to count.
+     */
+    public ?int $totalHitCount = null;
+
+    /** @var bool {@see $totalHitCount} is a lower bound: the place holds at least that many hits */
+    public bool $isTotalHitCountAtLeast = false;
+
     public function __construct()
     {
         $this->agentDriveFiles = new AgentDriveFiles();

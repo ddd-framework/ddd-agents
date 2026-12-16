@@ -53,6 +53,15 @@ class AgentDriveFindResultSet extends ValueObject
     /** @var int Weaker hits the stores left below their quality cut in this place (not among the hits) */
     public int $belowCutCount = 0;
 
+    /**
+     * @var int|null The hits of the whole place over every page, when its stores know it
+     *     ({@see AgentDriveFindResult::$totalHitCount}, summed over the place's mounts); null: unknown
+     */
+    public ?int $totalHitCount = null;
+
+    /** @var bool {@see $totalHitCount} is a lower bound (at least that many) */
+    public bool $isTotalHitCountAtLeast = false;
+
     /** @var bool More hits of this place exist: {@see $continuation} reads them */
     public bool $hasMore = false;
 
