@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **fix(connections): a system connection reads its secret through the configured variable.** A system connection's
+  credentials row (ENVIRONMENT_REFERENCE) stores the variable name it was made with; after the env-key rename of the
+  1.0 line those names were stale (`AGENT_CONNECTIONS_SLACK_BOT_TOKEN` while the host configures
+  `AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN`), every adapter call threw "The system secret of this connection (…) is not
+  set in this stage", and the connection still showed CONNECTED and usable. Now the variable the adapter is configured
+  with (`adapters.SLACK.botTokenEnvironmentVariable`, `AgentConnectionAdapterSettings::getSystemSecretEnvironmentVariable()`)
+  is read first, the stored name only when that one has no value (a warning once per process and connection); with
+  neither set the error names both variables. Such a connection is no longer usable (`AgentConnection::isUsable()`,
+  new `isSystemSecretUnreadable()`), the gate refuses it before the provider call and the connection lists show
+  `lastErrorKind` `SYSTEM_SECRET_MISSING` (new `AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING`; screens of
+  older versions show it as a provider error with the text). New installation check `connectionSystemSecrets`
+  (`AgentConnectionSystemSecretsInstallationCheckService`). **Hosts:** no data step needed; stale names self-heal;
+  `app:agent:check-installation` lists them (a stale stored name as WARNING, neither variable set as BLOCKING).
+
 ## 3.1.0 (2026-12-16)
 
 - **fix(drives): pictures and contact sheets on hardened ImageMagick policies.** The composed picture of a transparent
