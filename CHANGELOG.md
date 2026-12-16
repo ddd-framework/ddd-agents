@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.28.1 (2026-12-16)
 
 - **perf: `findFiles` lists its folder hits with the mounts of the call.** The first level of the folder hits (stage
   `actionLines`) resolved the call's mounts a second time (every store asked again, about as long as the stage
