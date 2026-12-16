@@ -1052,5 +1052,10 @@ says so (`AgentFilesMCPPackage::VIEW_IMAGES_CONTACT_SHEET_LINE`) and lists `Tile
 `AgentFileSourceSettings::DEFAULT_MAX_PER_CONTACT_SHEET` 36, at most `AgentFileSourceSettings::MAX_PER_CONTACT_SHEET_CEILING`);
 `layout` `AgentDriveImagesViewRequestDto::LAYOUT_SEPARATE` keeps the pictures one by one (at most `viewImages.maxPerCall`, default 8, for detail); more pictures than a sheet holds are refused with the limit ("call again for the rest"). A
 picture that does not decode keeps an empty tile with its number crossed out; a host without a font for the numbers
-keeps the tiles and the order of the lines.
+keeps the tiles and the order of the lines, and the process logs one warning ("contact sheets carry no tile numbers",
+the first failure's reason; `AgentContactSheetService::drawTileNumber()` catches the failure of
+`annotateTileNumber()`), not one per tile; Core's `app:untrusted-input:check-runtime` reports it as `text-rendering`
+UNAVAILABLE (fix: ImageMagick with Freetype and a font package). Pictures composed for the model (a transparent PNG
+laid on a background) are written with Core's `RasterImageDecoder::setOutputFormat()` (upper-case `PNG`), so an
+allow-list `policy.xml` that lists only upper-case names does not refuse them.
 

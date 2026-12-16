@@ -1,31 +1,49 @@
-# Knowledge check 2.28.2
+# Knowledge check 2.28.3
 
-Version: 2.28.2
-Since: v2.28.1
+Version: 2.28.3
+Since: v2.28.2
 
 ## Changelog entries
 
-- **fix(web): a start on its way survives a remount of the chat.** A host that set the opening request before `AgentChat` mounted saw the empty state under React StrictMode although the conversation existed: the extra unmount reset the chat store, cleared the pending start's token, and its answer was ignored (`onNewConversation` never fired). The unmount (`chatUnmounted`) and the empty chat's reset (`reset` with `keepsPendingStart`) now keep a start on its way; the start is sent once, its answer lands and `onNewConversation` fires once. The store counts the mounted chats (`AgentsChatState.mountedChatCount`, events `chatMounted` / `chatUnmounted`): an answer that comes while no chat is mounted (the chat was really closed) is dropped (`startAbandoned`), so it never opens the conversation in a closed window and leaves no error card behind; the conversation stays in the history. Nothing to adopt; a host that handed the opening request over only after the chat mounted may drop that workaround. — this pass: web/README.md › the `AgentChat` props table, row `onNewConversation` (a start on its way survives a remount, `AgentsChatState.mountedChatCount`, `startAbandoned`); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md now points to that table and states the remount rule (added in this pass)
-- **feat(i18n): translator hints for 1771 more text keys.** `i18n-keys.json` now carries a `hint` for 1814 of its 3486 keys (`web/src/provider/i18n-hints.json`): where the text shows, what a placeholder holds, the tone. The list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. No key text changes, so no translation is lost; a translation export that reads the manifest gets the hints. — this pass: web/README.md › texts and translation (`hint` from `src/provider/i18n-hints.json`, the shrinking list `scripts/i18n-keys-without-hint.json`); no key text changed
-- **fix: a queued job whose row was deleted is skipped, never an error.** `AIConversationMessageEmbeddingHandler` threw a foreign key violation (logged as an error and an issue) when the message was deleted while its embedding was generated: `AIConversationMessageEmbeddingsService::createEmbeddingForMessage()` now catches the refused write, logs it at debug level and returns false. The compaction and finalize workers skip a conversation they cannot load (before, a missing conversation failed with an error) and, like the embedding worker, treat a foreign key violation of a conversation or message deleted meanwhile as a skip at info level (`AIDomainMessageHandler::isForeignKeyViolation()`, `logSkippedForDeletedRow()`); the narrated activity lines of a deleted conversation are skipped at info level instead of a warning. A failure of a row that still exists stays an error. Nothing to adopt. — this pass: skill `ddd-module-agents-specialist` › references/transports-and-workers.md (a row deleted after its job was queued is no error); cross-link added in `ddd-module-agents-context-specialist` › references/recall-and-search.md › message embeddings
-- **fix(i18n): every web text key fits a host's translation key.** The explanation of the skill catalog's "Loads by source" card was 266 characters long, too long for the key column (255) of a host's app translations; it now reads "… or loaded by the chat model with load_skills. A skill the model loads that no preload brought is a preload candidate." (252 characters, same meaning). **Hosts: this one changed text key needs a new translation** (the old key is gone, a host that translated it shows the English text until the new key is translated); no other key changed. `scripts/i18n-keys.mjs --check` (and the build) now fails on a key longer than 255 characters and on a key holding markup like `<id>`, which a host's import strips. — this pass: web/README.md › texts and translation (255 characters, no markup); the changelog tells hosts the one changed key needs a new translation
-- **ci: a 2.x release after 3.0.0 is published to npm under the dist-tag `release-2`, not `latest`.** The release workflow gives `latest` only to a version at least as new as the current `latest`; a release of an older major line gets `release-<major>`. `npm install @mgamadeus/ddd-agents@latest` keeps the newest major; a host on 2.x pins the exact version (or installs `@release-2`). Nothing to adopt for a host that pins exact versions. — this pass: web/README.md › install section (pin the exact version; `latest` is the newest major line, an older line published after it carries `release-<major>`)
+- **fix(drives): pictures and contact sheets on hardened ImageMagick policies.** The composed picture of a transparent PNG (`AgentFilePicturesService`) is written through `RasterImageDecoder::setOutputFormat()` (upper-case `PNG`) instead of `setImageFormat('png')`: an allow-list `policy.xml` that lists upper-case names only refused the lower-case name in a fresh process. `AgentContactSheetService` logs once per process (warning, not per tile) when ImageMagick draws no text (no Freetype or no font) and the tile numbers are left out, instead of dropping them silently; new seams `annotateTileNumber()`, `logTextRenderingUnavailableOnce()`, `writeTextRenderingUnavailableLog()`. Nothing to do on update; Core's `app:untrusted-input:check-runtime` reports both conditions (`imagemagick-lower-case-output-format`, `text-rendering`) from its next release. — `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md › "Many pictures at a glance" (one warning per process, `drawTileNumber()` / `annotateTileNumber()`, Core's `text-rendering`; composed pictures written upper-case through `RasterImageDecoder::setOutputFormat()`; added in this pass); docblocks of `AgentContactSheetService`; Core skill `ddd-untrusted-input-specialist` (both runtime-check entries, policy template)
 
 ## New symbols
 
-None: no public symbol is new since v2.28.1.
+None: no public symbol is new since v2.28.2.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no skill new. `ddd-module-agents-specialist` › references/transports-and-workers.md documents the skip of a deleted row (its description already routes workers and background jobs); `ddd-module-agents-context-specialist` › references/recall-and-search.md links it from the message embeddings. No description change needed: no new capability beyond the routed topics.
-- References and READMEs updated: web/README.md (install: exact pin and the `release-<major>` dist-tag, replacing the stale 0.x advice and `@~0.1.1`; texts: key length and markup; `onNewConversation` row), references/chat-window-parts.md (pointer to the chat props, the remount rule), references/transports-and-workers.md, references/recall-and-search.md; CHANGELOG entries for the CI dist-tag and the one changed text key needing a new translation.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the web README's "while the package is 0.x, pin `~0.1.0`" and the install line `@~0.1.1` (the package is at 2.x). No public symbol renamed or removed; the new members (`isForeignKeyViolation()`, `logSkippedForDeletedRow()`, `conversationExists()`, `conversationMessageExists()`, `writeEmbeddingRow()`, `isMessageDeletedViolation()`) are protected.
-- Standards (`ddd-standards`): no setting, env variable, secret, token or link format touched; logging goes through the package's existing logger and issues path.
-- Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Under React StrictMode the agent chat shows the empty state although the opening request created a conversation. Why?" → web/README.md › `AgentChat` props, `onNewConversation` (`ddd-module-agents-widgets-specialist` › references/chat-window-parts.md).
-  - "Does `onNewConversation` fire when the user closes the chat window while the first request still runs?" → same row (`startAbandoned`, no chat mounted).
-  - "The embedding worker logs a foreign key violation for a deleted message. Is that a bug?" → `ddd-module-agents-specialist` › references/transports-and-workers.md (skipped at info level since 2.28.2).
-  - "The compaction worker fails for a conversation that was purged meanwhile." → `ddd-module-agents-specialist` (same section).
-  - "Which text keys need a translator note and how long may a key be?" → web/README.md › texts and translation (`i18n-keys.mjs --check`: a hint, at most 255 characters, no markup).
-  - "Our app translation of the skill catalog's 'Loads by source' explanation disappeared after the update." → CHANGELOG 2.28.2 (the key was shortened; translate the new key).
-  - "Why does `npm view @mgamadeus/ddd-agents dist-tags` show `release-2` and `latest` on 3.x?" → web/README.md › install section.
+- Checked by: a fresh session that did not build the change. `git log v2.28.2..HEAD`: `11e99abd` fix(drives), the
+  same source change as on `main` (3.1.0); no other change on this maintenance line. Loaded
+  `ddd-composer-update-version` (Step 5a); read `## Unreleased` and the net diff `v2.28.2..HEAD`.
+- Verified against code: `AgentFilePicturesService` writes the composed PNG through
+  `RasterImageDecoder::setOutputFormat()`; `AgentContactSheetService::drawTileNumber()` catches a throwing
+  `annotateTileNumber()` and logs once per process (protected static flag; a logger failure never costs the sheet).
+  New methods are protected; no public symbol new.
+- Gap fixed (knowledge): the contact-sheet reference did not mention the log line or the upper-case write (added, the
+  same text as on `main`).
+- Skills new or updated, their `description` triggers: no new skill; `ddd-module-agents-tools-specialist` reference
+  only (its description already routes "checking 30 pictures at once", "showing pictures").
+- References and READMEs updated: agent-files-and-connected-drives.md.
+- Stale knowledge removed: searched skills and README for `setImageFormat` and "font for the numbers"; the one
+  sentence was extended, nothing contradicts the change. No renamed or removed symbol.
+- Standards (`ddd-standards`): no setting, env variable, secret, token or HMAC format added.
+- Server messages: no new exception text; see Gate.
+
+## Trigger questions
+
+A session given only the skill descriptions; the skill it picked:
+
+| Question | Picked | Expected |
+|---|---|---|
+| The viewImages contact sheet has no numbers under its tiles and the log says "contact sheets carry no tile numbers". What is missing? | ddd-module-agents-tools-specialist | ddd-module-agents-tools-specialist |
+| Pictures of transparent PNGs fail with "not authorized by the security policy `png'" in a fresh worker. Which side must change? | ddd-untrusted-input-specialist (Core, policy) | ddd-untrusted-input-specialist |
+
+## Gate
+
+Run with `composer.json` and `web/package.json` temporarily at 2.28.3 (reverted; the release commit bumps them):
+
+- `vendor/bin/ddd-knowledge-check release`: coverage since v2.28.2: 0 new symbols; consistency: 9270 symbols and 267
+  links checked, 0 findings; OK.
+- `vendor/bin/ddd-server-messages build --check`: 44 server messages, 0 problems.
+- `vendor/bin/phpunit`: 11208 tests, 65221 assertions, 478 skipped, no failures.
