@@ -91,7 +91,10 @@ describe("i18n-keys.json", () => {
     for (const key of ["1 file shown here was removed, or you may not open it."]) {
       expect(entryOf(key)?.hint, key).toMatch(/\w/);
     }
-    expect(entryOf("Ask anything")?.hint).toBeUndefined();
+    // a key without a note in the hints file has none in the manifest
+    const keyWithoutHint = keys.find((entry) => !Object.hasOwn(translatorHints, entry.key));
+    expect(keyWithoutHint, "a key without a hint").toBeDefined();
+    expect(keyWithoutHint?.hint).toBeUndefined();
     for (const [key, hint] of Object.entries(translatorHints)) expect(entryOf(key)?.hint, key).toBe(hint);
   });
 

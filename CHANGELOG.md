@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **feat(i18n): translator hints for 1771 more text keys.** `i18n-keys.json` now carries a `hint` for 1812 of
+  its 3484 keys (`web/src/provider/i18n-hints.json`): where the text shows, what a placeholder holds, the tone. The
+  list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. Nothing to
+  adopt; a translation export that reads the manifest gets the hints.
+
 ## "version": "3.0.0" (2026-12-16)
 
 ### Breaking changes: what an application changes (3.0.0)
