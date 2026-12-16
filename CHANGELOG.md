@@ -2,6 +2,70 @@
 
 ## Unreleased
 
+### Breaking changes: what an application changes (3.0.0)
+
+Optimisation goals (`COST`, `QUALITY`, `SPEED` per conversation) are removed from the package: every conversation runs
+as one without goals did. An application that used them:
+
+1. **Chat controller: the trait and its routes.** Drop `use AgentConversationOptimisationGoalsTrait;` (the trait no
+   longer exists: the controller class fails to load while it names it). Its routes
+   `GET …/{aiConversationId}/optimisationGoals` and `POST …/{aiConversationId}/optimisationGoals` and the DTOs
+   `AIConversationOptimisationGoalsGetRequestDto`, `AIConversationOptimisationGoalsPostRequestDto`,
+   `AIConversationOptimisationGoalsResponseDto` are gone (a client that still calls a route gets 404). The start
+   request no longer takes `optimisationGoals` (an old client's field is ignored, no 400) and the start answer no
+   longer carries `conversationOptimisationGoals`, `defaultOptimisationGoals`, `mayChangeOptimisationGoals`.
+2. **Access hook.** Remove the override of `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` from the host
+   controller: the hook of `AgentConversationControllerHooksTrait` is gone (its parameter type
+   `AgentOptimisationGoalsService` no longer exists; with `#[\Override]` the class fails to load). Remove overrides
+   of the other removed protected methods too: of the start trait `buildRunSettingsWithStartOptimisationGoals()`,
+   `addOptimisationGoalsStateToStartedResponse()`, `findOptimisationGoalNamesOfStartedConversation()`,
+   `findOptimisationGoalsServiceOfStart()`; of the goals trait `buildOptimisationGoalsResponse()`,
+   `mayChangeOptimisationGoals()`; of `AgentImageGenerationMCPPackage` `resolvePictureQualityOfCall()`,
+   `findOptimisationGoalsOfCall()`, `findOwnerTextOfCurrentTurn()`, `findOwnerTextOfRootConversation()`,
+   `findPictureQualityLoweredByCostGoal()`, `findLoweredQualityOfCall()`, `addQualityLoweredLine()`,
+   `doesOwnerTextAskForPictureQuality()`, `foldTextForPictureQualityTerms()` and the constants `OWNER_PICTURE_QUALITY_TERMS`,
+   `PICTURE_QUALITY_RANKS`, `QUALITY_LOWERED_BY_COST_GOAL_LINE`; of `AgentFilesMCPPackage`
+   `findContactSheetAboveOfCall()`.
+3. **The right and its mapping.** `AgentAccountRights::SET_OPTIMISATION_GOALS` (`setOptimisationGoals`) is gone and
+   `AgentAccountRights::OPERATOR_RIGHTS` no longer lists it. Delete the line
+   `AgentAccountRights::SET_OPTIMISATION_GOALS => [...]` from the host's `config/app/AI/accountRights.php` (the
+   constant is undefined: the file fails to load and no right is held); a host rights object that answers
+   `setOptimisationGoals` drops that branch.
+4. **The setting.** Delete the host's `config/app/AI/optimisationGoals.php` (`AI.optimisationGoals`); it is no longer
+   read. The installation check (`app:agent:check-installation`, check `renamedConfigKeys`) reports the key as a
+   WARNING while the host still sets it (`AgentInstallationCheckService::REMOVED_CONFIG_KEYS_BY_VERSION`). What the
+   goals set comes from the regular settings now: the picture quality default is `medium`, `viewImages` takes its
+   contact sheet threshold from the file source settings, a sub-agent without a tier runs on
+   `AI.delegation.defaultTier`, the advisor keeps its cap of 3 consultations per turn.
+5. **Removed classes and members** a host may reference: `AgentOptimisationGoal`, `AgentOptimisationGoals`,
+   `AgentOptimisationGoalSettings`, `AgentOptimisationGoalsService`, `MCPToolCallCostArgumentsResolver` (with
+   `resolveArgumentsOfCostEstimate()`), the goal fields of `RunSettings`, `AgentToolCallFork::$conversation`,
+   `AgentModelInputTailEntry::KIND_OPTIMISATION_GOALS`, `AgentAdvisorConsultationsService::findGoalLimitingConsultations()`
+   with `MAX_CONSULTATIONS_PER_TURN_BY_GOAL` and `GOAL_LIMIT_REFUSAL`.
+   `AgentDelegationModelTiersService::FINAL_CHECK_FACT` is renamed `ADVISOR_WHEN_UNSURE_FACT` (`renames.json`; its
+   text changed: the advisor is asked only when the model is unsure, no routine final check).
+6. **Web controls.** Remove the goal picker or chips and every use of the removed exports: `./chat`
+   `AgentOptimisationGoalsPicker` (+ props, `formatAgentOptimisationGoalLabel`, `toggleAgentOptimisationGoal`),
+   `useConversationOptimisationGoals`, `useStartOptimisationGoals`, `AgentChatStartOptimisationGoalsSource` and the
+   prop `startOptimisationGoalsSource`, `AgentsChatStartedOptimisationGoals` /
+   `AgentsChatState.startedOptimisationGoals`, `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH`; `./contract`
+   `CONVERSATION_OPTIMISATION_GOALS`, `ConversationOptimisationGoal(s)`, `StartedConversation.optimisationGoals`;
+   `./client` `mapWireConversationOptimisationGoals`, `WireConversationOptimisationGoalsResponse`, the option
+   `hasOptimisationGoalsRoute`, the port methods `getConversationOptimisationGoals` /
+   `changeConversationOptimisationGoals`. A host that implements the conversation client port drops those two methods.
+7. **Hints and texts.** The i18n keys "Optimise for" and "Speed" are removed: drop the host's translations of them.
+   "Cost" and "Quality" stay (other screens use them) with new translator hints that no longer name the goals; a
+   host that copied the old hints updates them. The model-facing texts no longer carry the goals' fact line, rule and
+   tail (`[SIGNAL:optimisation-goal]`); a host skill or prompt that names a goal or a routine final check by the
+   advisor is rewritten (skills Agent.Advisor and Agent.ImageGeneration show the new wording).
+8. **Evaluations.** The case key `optimisationGoals` is ignored (no `GOALS` mismatch report any more); drop it and
+   cases copied from the removed template `Agent.ImageGeneration.OptimisationGoals.json`.
+
+Stored data needs no step: run settings that still carry goal fields load, the fields are ignored and the next write
+leaves them out.
+
+### Changes
+
 - **perf: `findFiles` lists its folder hits with the mounts of the call.** The first level of the folder hits (stage
   `actionLines`) resolved the call's mounts a second time (every store asked again, about as long as the stage
   `mounts`); it now takes the mounts the call resolved before its search (`AgentFilesMCPPackage::findMountsOfFindCall()`).
@@ -300,12 +364,7 @@ ddd-clouddrive 2.22.2 with this version.
   `AGENT_OPTIMISATION_GOALS_CHIP_COMPACT_BELOW_ROW_WIDTH`. The chat controller no longer sends `optimisationGoals`
   with a start. i18n keys removed: "Optimise for", "Speed" ("Cost" and "Quality" stay: other screens use them).
 
-  BREAKING CHANGE: a host drops its `use AgentConversationOptimisationGoalsTrait` in its chat controller; the line
-  `AgentAccountRights::SET_OPTIMISATION_GOALS` (`setOptimisationGoals`) in its own `config/app/AI/accountRights.php`
-  (the constant is gone: the file fails to load); its `config/app/AI/optimisationGoals.php`; an override of
-  `throwForbiddenUnlessOptimisationGoalsChangeAllowed()` or of a removed protected method; its goal chips or picker
-  and the web parts named above; the key `optimisationGoals` in its eval cases (ignored if kept) and cases copied from
-  the template `Agent.ImageGeneration.OptimisationGoals.json`; and its own texts for the removed i18n keys.
+  BREAKING CHANGE: the steps an application takes are listed under "Breaking changes" at the top of this section.
 - **feat: the hits of `findFiles` as a widget bound to the call (`FileSearchResults`).** A `findFiles` answer with hits
   carries a ready block `{"type":"FileSearchResults","query":…,"hitsFromToolCallId":…}` and the platform note tells
   the model to copy it after one short sentence and never list the hits again (one clear file: `showFiles`; no block
