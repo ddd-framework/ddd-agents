@@ -350,7 +350,7 @@ the message as after a compaction, cases `typed.compacted.*`).
 
 A step that expires while nobody clicks it (its `openHours` pass: the reaper's `expireOpenSteps()`, the owner's read
 of the step in `requireStepOfOwner()`, or the turn start itself) leaves the model with only the step's old result
-("do not call this tool again … waits for the owner's click"). Without more the agent keeps pointing the owner at a
+("NOT DONE YET … waits for the owner's click", "do not call this tool again for it in this turn"). Without more the agent keeps pointing the owner at a
 widget that can no longer be clicked. So `AgentStepConfirmationsService` is a turn-start listener
 (`AIConversationTurnStartListener`, `beforeTurnStarts()`): before the first model call of every turn of a stored root
 conversation it expires the OPEN steps past their expiry and tells the EXPIRED steps it has not told yet in ONE signal

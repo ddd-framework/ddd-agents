@@ -112,8 +112,10 @@ The web half is not released yet; this is the contract the backend writes for. T
 leaf produces: `type` becomes the node name, all other fields one `payload` JSON string; the space key is lifted into
 its own attribute too. The name resolves with the same legacy rule (exact name; else strip `Directive` once). An unknown
 name or malformed JSON renders nothing — the block is dropped, never shown as raw JSON. The component receives the
-payload plus three injected flags: interactive (controls usable: a live message, or the newest reply after a reload),
-justDelivered (delivered live right now — the only gate for one-shot side effects) and the host message id.
+payload plus the injected flags: interactive (controls usable: a live message, or the newest reply after a reload),
+justDelivered (delivered live right now — the only gate for one-shot side effects), inOpenChat (the message sits in the
+chat of a conversation that is not closed, whatever its age — read through `mayUseServerGuardedControls()` by controls
+the server guards; [interaction contracts](interaction-contracts.md)) and the host message id.
 
 ## Adding a syntax
 

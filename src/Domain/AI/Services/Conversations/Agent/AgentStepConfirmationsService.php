@@ -69,7 +69,7 @@ use Throwable;
  * Steps that end without running while nobody clicks them (EXPIRED: the reaper's sweep, the owner's read of a step past
  * its expiry, or the turn start itself) are told to the agent at the start of the next turn of their conversation
  * ({@see beforeTurnStarts()}, a turn-start listener): one `STEP_CONFIRMATIONS_ENDED` signal that owes no work and wakes
- * nothing, so the model no longer acts only on the step's old result ("do not call this tool again"). A told step
+ * nothing, so the model no longer acts only on the step's old result ("waits for the owner's click"). A told step
  * carries {@see EXPIRED_AND_TOLD_TEXT} as its outcome; an EXPIRED row without an outcome (also one written before this
  * notice existed) is told once, when its tool call is in the turn's context.
  *
