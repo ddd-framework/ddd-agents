@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.2 (2026-12-17)
 
 - **fix(web): a waiting step keeps its buttons in an older reply.** `OwnerStepConfirmation`, every proposal widget of
   `StepProposalShell` (`MailDraftPreview` bound to a step, `CalendarEventProposal`, `ContactChangeProposal`,
