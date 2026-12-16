@@ -57,10 +57,15 @@ class OwnerConsentVerdict extends ValueObject
     /** @var string[] The failures that mean "the confirmation could not be checked" — not "the owner did not agree". */
     public const array UNCHECKABLE_FAILURES = [self::FAILURE_SITE_OFF, self::FAILURE_BREAKER, self::FAILURE_TRANSPORT, self::FAILURE_REFUSED, self::FAILURE_UNPARSABLE, self::FAILURE_ERROR];
 
-    /** @var string What the step result says about calling the tool again: scoped to the time the step waits */
-    public const string CALL_AGAIN_WHILE_WAITING_TEXT = 'do not call this tool again for it while it waits for the owner\'s click. '
-        . 'If you are told later that the step expired or no longer waits, nothing of it was done and its widget can no '
-        . 'longer be clicked: never point the owner at it then; call the tool again when the owner still wants the step';
+    /**
+     * @var string What the step result says about calling the tool again: not in this turn; in a later turn the same
+     *     call shows the same waiting step again (nothing new is stored), and after the step ended it asks anew
+     */
+    public const string CALL_AGAIN_WHILE_WAITING_TEXT = 'do not call this tool again for it in this turn. If the owner '
+        . 'later says the widget cannot be clicked, or asks to see the step again, call this tool again with exactly the same '
+        . 'arguments: the same waiting step is shown again (nothing new is stored, nothing runs). If you are told later that '
+        . 'the step expired or no longer waits, nothing of it was done and its widget can no longer be clicked: never point '
+        . 'the owner at it then; call the tool again when the owner still wants the step';
 
     /** Whether the step may run NOW — only a binding (`jev`) or `ungated` verdict; a `shadow` verdict never consents. */
     public bool $consented = false;
@@ -113,6 +118,13 @@ class OwnerConsentVerdict extends ValueObject
      *     OPEN): nothing new was stored and no widget was written again; the model reads that the step already waits
      */
     public bool $isRepeatOfStepStoredInThisTurn = false;
+
+    /**
+     * @var bool Whether the call asked again, in a LATER owner turn, for a step that still waits (same tool, same
+     *     arguments, OPEN and not expired): nothing new was stored, and the widget of the SAME step (for a step of a list:
+     *     the card of its list) was written again into this reply
+     */
+    public bool $isWaitingStepShownAgain = false;
 
     /** The step runs under a standing mandate: no consent question was asked. */
     public static function coveredByMandate(int $mandateId, string $actionClass): static
@@ -250,7 +262,19 @@ class OwnerConsentVerdict extends ValueObject
             return 'NOT DONE YET — nothing was changed, and nothing new was stored: you already called this tool with exactly '
                 . 'these arguments in this turn. That step (#' . ($this->stepConfirmationId ?? 0) . ') — ' . $request->targetLine
                 . ' — still waits for the owner\'s click in the widget of step #' . $widgetStepId . ', which is already shown; '
-                . 'no second widget was written. Do not show the step again and ' . static::CALL_AGAIN_WHILE_WAITING_TEXT . '.';
+                . 'no second widget was written. Do not show the step again in this turn and ' . static::CALL_AGAIN_WHILE_WAITING_TEXT . '.';
+        }
+        if ($this->failure === self::FAILURE_AWAITING_OWNER_CLICK && $this->isWaitingStepShownAgain) {
+            $shownWidgetLine = $this->bundleHeadStepConfirmationId !== null
+                ? 'the card of step #' . $this->bundleHeadStepConfirmationId . ', which lists it with the other steps of its list ('
+                    . $this->bundleStepCount . ' steps), is shown again now in this reply'
+                : 'its widget is shown again now in this reply';
+            return 'NOT DONE YET — nothing was changed, and nothing new was stored: this step (#' . ($this->stepConfirmationId ?? 0)
+                . ') — ' . $request->targetLine . ' — was asked earlier and still waits for the owner\'s click; ' . $shownWidgetLine
+                . ' (the same step: the owner can click it here). It runs as stored only when the owner clicks it; you then get '
+                . 'the result as a message. The button is the question: do not ask for a yes in your text (no "Shall I …?", in no '
+                . 'language), do not show the step again in this turn and ' . static::CALL_AGAIN_WHILE_WAITING_TEXT . '. Tell the '
+                . 'owner in one short sentence, as a statement, that the waiting step is shown again and waits for their click.';
         }
         if ($this->failure === self::FAILURE_AWAITING_OWNER_CLICK && $this->bundleHeadStepConfirmationId !== null) {
             return 'NOT DONE YET — nothing was changed in this call. The step is stored exactly as you called it (#'
@@ -258,7 +282,7 @@ class OwnerConsentVerdict extends ValueObject
                 . $this->bundleHeadStepConfirmationId . ' (' . $this->bundleStepCount . ' steps, waiting for the owner): the card of '
                 . 'step #' . $this->bundleHeadStepConfirmationId . ' in the chat lists every step, and the owner runs or discards '
                 . 'the whole list with one click; you then get the outcome of every step as one message. The card is the '
-                . 'question: do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again and '
+                . 'question: do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again in this turn and '
                 . static::CALL_AGAIN_WHILE_WAITING_TEXT . '. Once all steps of the task are asked, tell the owner in one short '
                 . 'sentence, as a statement, that the ' . $this->bundleStepCount . ' steps wait for their click.';
         }
@@ -267,7 +291,7 @@ class OwnerConsentVerdict extends ValueObject
                 . ($this->stepConfirmationId ?? 0) . ') — ' . $request->targetLine . ' — and '
                 . ($this->isStepConfirmationShownInChat ? 'the owner sees it in the chat now with a button to run it' : 'waits for the owner\'s click')
                 . '. It runs as stored only when the owner clicks it; you then get the result as a message. The button is the '
-                . 'question: do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again and '
+                . 'question: do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again in this turn and '
                 . static::CALL_AGAIN_WHILE_WAITING_TEXT . '. Tell the owner in one short sentence, as a statement, that the step waits '
                 . 'for their click and what follows from it: ' . $request->consequenceLine . '.'
                 . ($this->isBundleHead ? ' Further steps of the same kind in this turn join this card as a list; the owner runs them with the same click.' : '');

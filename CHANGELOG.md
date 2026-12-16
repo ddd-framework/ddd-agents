@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **fix(web): a waiting step keeps its buttons in an older reply.** `OwnerStepConfirmation`, every proposal widget of
+  `StepProposalShell` (`MailDraftPreview` bound to a step, `CalendarEventProposal`, `ContactChangeProposal`,
+  `MailSignatureChange`) and `ScheduleOrderApproval` showed Run / Discard (Change / Discard / Approve) only while their
+  message was interactive: the live reply, or the newest reply after a reload. A step waits `openHours` (24): once the
+  owner wrote anything after it and reloaded, the card showed "waiting for your answer" without a button, and the step
+  could not be confirmed at all. Their controls now follow the SERVER's state in the chat of a conversation that is not
+  closed, whatever the message's age: new widget flag `inOpenChat` (forwarded by `ConversationMessageList` /
+  `ConversationMessageWidgets` / `ConversationMarkdown`) and `mayUseServerGuardedControls(props)`; the click stays
+  checked by the server (owner, OPEN, expiry, hash, compare-and-set). Expired, run, failed, discarded and replaced
+  steps, a closed conversation, a read-only transcript and voice captions show no buttons. One-shot side effects stay
+  on `justDelivered`; widgets whose click only posts a sentence keep `interactive`. **Hosts:** nothing to change; a
+  host's own server-guarded widget reads `mayUseServerGuardedControls(props)` instead of `interactive`.
+- **fix(consent): the agent can show a waiting step again.** The answer of a stored step told the model "do not show
+  the step again and do not call this tool again for it while it waits", so when the owner said the card could not be
+  clicked, the agent refused to show it. Now `OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT` says: not again in
+  this turn; in a later turn, call the tool again with exactly the same arguments and the same waiting step is shown
+  again. Such a call (same tool and arguments, step OPEN and not expired, asked in an earlier owner turn) stores
+  nothing and supersedes nothing: the widget of the SAME step (same id, same hash; for a member of a list the card of
+  its list) is written into the new reply (`AgentStepConfirmationsService::showOpenStepAgain()`,
+  `showBundleHeadInChat()`), the step keeps the call that showed it again (`toolCallId`, `updated`; no DDL), and the
+  model reads that the waiting step was shown again (`OwnerConsentVerdict::$isWaitingStepShownAgain`). A repeat in the
+  same turn, also of the re-show, stays refused (`isOpenStepOfAnEarlierCall()`,
+  `isWaitingStepShownAgainInTheSameOwnerTurn()`); an expired step is asked anew as a new step; a click on either card
+  runs the step once. **Hosts:** nothing to change.
+
 ## 3.1.1 (2026-12-16)
 
 - **fix(connections): a system connection reads its secret through the configured variable.** A system connection's

@@ -829,6 +829,13 @@ class OwnerConsentsService extends Service
         // the same step called again in this owner turn (same tool, same arguments, still open): nothing new is stored
         // and no second widget is written; the model reads that the step already waits
         $isRepeatOfStepStoredInThisTurn = $agentStepConfirmationsService->isOpenStepAskedEarlierInTheSameOwnerTurn($agentStepConfirmation, $callProvenance, $messages);
+        if (!$isRepeatOfStepStoredInThisTurn && $agentStepConfirmationsService->isOpenStepOfAnEarlierCall($agentStepConfirmation, $callProvenance)) {
+            // a step asked in an earlier owner turn that still waits: shown again (same step), once per turn
+            $isRepeatOfStepStoredInThisTurn = $agentStepConfirmationsService->isWaitingStepShownAgainInTheSameOwnerTurn($agentStepConfirmation, $callProvenance, $messages);
+            if (!$isRepeatOfStepStoredInThisTurn) {
+                return $this->showWaitingStepAgain($callProvenance, $agentStepConfirmation, $request);
+            }
+        }
         if ($agentStepConfirmation->isBundleMember()) {
             // a step that joined the open card of its bundle: no card of its own, the head's card lists it
             $verdict = OwnerConsentVerdict::awaitingOwnerClickInBundle(
@@ -848,6 +855,37 @@ class OwnerConsentsService extends Service
         $isShownInChat = $agentStepConfirmationsService->showStepInChat($callProvenance, $agentStepConfirmation, $request);
         $verdict = OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
         $verdict->isBundleHead = $agentStepConfirmation->isBundleHead();
+        return $verdict;
+    }
+
+    /**
+     * A step asked again in a LATER owner turn while it still waits (same tool and arguments, OPEN, not expired): nothing
+     * is stored and nothing superseded; the widget of the SAME step — for a member of a list, the card of its list — is
+     * written into this reply again ({@see AgentStepConfirmationsService::showOpenStepAgain()}), so the owner can click it
+     * where the conversation now stands, and the model reads that the waiting step was shown again
+     * ({@see OwnerConsentVerdict::$isWaitingStepShownAgain}). When nothing could be written the model reads the plain
+     * "waits for the owner's click".
+     */
+    protected function showWaitingStepAgain(
+        AgentToolCallProvenance $callProvenance,
+        AgentStepConfirmation $agentStepConfirmation,
+        OwnerConsentRequest $request
+    ): OwnerConsentVerdict {
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        $isShownInChat = $agentStepConfirmationsService->showOpenStepAgain($callProvenance, $agentStepConfirmation, $request);
+        if ($agentStepConfirmation->isBundleMember()) {
+            $verdict = OwnerConsentVerdict::awaitingOwnerClickInBundle(
+                (int)$agentStepConfirmation->id,
+                (int)$agentStepConfirmation->bundleStepConfirmationId,
+                $agentStepConfirmationsService->findStepsOfBundle($agentStepConfirmation)->count()
+            );
+            $verdict->isStepConfirmationShownInChat = $isShownInChat;
+        } else {
+            $verdict = OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
+            $verdict->isBundleHead = $agentStepConfirmation->isBundleHead();
+        }
+        $verdict->isWaitingStepShownAgain = $isShownInChat;
         return $verdict;
     }
 

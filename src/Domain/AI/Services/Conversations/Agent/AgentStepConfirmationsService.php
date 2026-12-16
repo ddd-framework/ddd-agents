@@ -23,12 +23,14 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture;
 use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmation;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationTurnStartListener;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -1264,6 +1266,127 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $stepCreatedTime = $agentStepConfirmation->getCreatedTime();
         $turnStartTime = $callProvenance->sourceUserMessage?->getCreatedTime();
         return $stepCreatedTime !== null && $turnStartTime !== null && $stepCreatedTime >= $turnStartTime;
+    }
+
+    /**
+     * Whether `$agentStepConfirmation` — the OPEN step {@see openForStep()} returned for this call — was stored, or last
+     * shown again, by an EARLIER tool call (another call id): the step waited already when this call asked for it. False
+     * for a step this call stored, for the same tool call retried, and when either side has no call id.
+     */
+    public function isOpenStepOfAnEarlierCall(AgentStepConfirmation $agentStepConfirmation, AgentToolCallProvenance $callProvenance): bool
+    {
+        $stepToolCallId = $agentStepConfirmation->toolCallId ?? null;
+        $callToolCallId = $callProvenance->toolCallId !== null ? mb_substr($callProvenance->toolCallId, 0, 120) : null;
+        return $agentStepConfirmation->isOpen() && $stepToolCallId !== null && $callToolCallId !== null && $stepToolCallId !== $callToolCallId;
+    }
+
+    /**
+     * Whether the widget of a waiting step asked in an EARLIER owner turn was already written again in THIS owner turn
+     * ({@see showOpenStepAgain()}): for a step of a list, whether any open step of its list was (they share one card).
+     * Read from the call id the re-show stored on the step (its row in the loaded rows at or after the newest owner turn
+     * start), else from the step's modification time against the owner message that started this call. A repeat of the
+     * re-show in the same turn then stores nothing and writes no further widget.
+     */
+    public function isWaitingStepShownAgainInTheSameOwnerTurn(
+        AgentStepConfirmation $agentStepConfirmation,
+        AgentToolCallProvenance $callProvenance,
+        ?AIConversationMessages $messages = null
+    ): bool {
+        $messages ??= $callProvenance->conversationMessages;
+        $turnStartTime = $callProvenance->sourceUserMessage?->getCreatedTime();
+        foreach ($this->findStepsOfBundle($agentStepConfirmation)->getElements() as $bundleStep) {
+            if (!$this->isOpenStepOfAnEarlierCall($bundleStep, $callProvenance)) {
+                continue;
+            }
+            $shownCallMessageIndex = $messages instanceof AIConversationMessages
+                ? static::findMessageIndexOfToolCallId($messages, (string)$bundleStep->toolCallId)
+                : null;
+            if ($shownCallMessageIndex !== null) {
+                if ($shownCallMessageIndex >= $messages->getNewestOwnerTurnStartIndex()) {
+                    return true;
+                }
+                continue;
+            }
+            $stepModifiedTime = $bundleStep->getModifiedTime();
+            if ($stepModifiedTime !== null && $turnStartTime !== null && $stepModifiedTime >= $turnStartTime) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Writes the widget of a step that still waits (OPEN, not expired) into the chat again, for a call of a LATER owner
+     * turn with the same tool and arguments: the SAME step — same id, same hash, nothing new stored, nothing superseded
+     * — so the owner can click it in the newest reply. A single step or the head of a list gets its own widget again
+     * ({@see showStepInChat()}); a member of a list gets the card of its head ({@see showBundleHeadInChat()}), which lists
+     * it. The step then carries this call's id and the time of the re-show ({@see markShownAgain()}): a repeat in the same
+     * turn is recognised, and the typed agreement and the turn start read the newest card. False when nothing was
+     * written (the head of the list no longer waits, the widget did not reach the chat).
+     */
+    public function showOpenStepAgain(AgentToolCallProvenance $callProvenance, AgentStepConfirmation $agentStepConfirmation, OwnerConsentRequest $request): bool
+    {
+        if ($agentStepConfirmation->isBundleMember()) {
+            $bundleHead = $this->findIgnoringRights((int)$agentStepConfirmation->bundleStepConfirmationId);
+            if (!$bundleHead instanceof AgentStepConfirmation || !$bundleHead->isOpen() || $bundleHead->isExpired()) {
+                return false;
+            }
+            $isShownInChat = $this->showBundleHeadInChat($callProvenance, $bundleHead);
+        } else {
+            $isShownInChat = $this->showStepInChat($callProvenance, $agentStepConfirmation, $request);
+        }
+        if ($isShownInChat) {
+            $this->markShownAgain($agentStepConfirmation, $callProvenance);
+        }
+        return $isShownInChat;
+    }
+
+    /**
+     * Writes the generic card of the head of a list ({@see OwnerStepConfirmationConversationWidget}, which reads and lists
+     * every step of the list) as the tool's row: a member of the list shown again in a later turn.
+     *
+     * @return bool whether the widget reached the chat
+     */
+    public function showBundleHeadInChat(AgentToolCallProvenance $callProvenance, AgentStepConfirmation $bundleHead): bool
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $conversationWidgetDelivery = $aIConversationMessagesService->appendWidget(
+            $callProvenance,
+            OwnerStepConfirmationConversationWidget::forStep((int)$bundleHead->id, (string)$bundleHead->contentHash)
+        );
+        return $conversationWidgetDelivery->type === ConversationWidgetDelivery::TYPE_WRITTEN;
+    }
+
+    /**
+     * Stores on a still OPEN step the call that showed it again and the time (`toolCallId`, `updated`) with one
+     * conditional UPDATE, mirrors both on the entity and forgets the row's cached reads. Nothing else of the step
+     * changes: its hash, lines, expiry and list stay.
+     */
+    protected function markShownAgain(AgentStepConfirmation $agentStepConfirmation, AgentToolCallProvenance $callProvenance): void
+    {
+        if ($callProvenance->toolCallId === null || !isset($agentStepConfirmation->id)) {
+            return;
+        }
+        $shownAgainAt = new DateTime();
+        $toolCallId = mb_substr($callProvenance->toolCallId, 0, 120);
+        $updateQuery = EntityManagerFactory::getInstance()->createQuery(
+            'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation'
+            . ' SET stepConfirmation.toolCallId = :toolCallId, stepConfirmation.updated = :shownAgainAt'
+            . ' WHERE stepConfirmation.id = :stepConfirmationId AND stepConfirmation.status = :openStatus'
+        );
+        $updateQuery->setParameters([
+            'toolCallId' => $toolCallId, 'shownAgainAt' => $shownAgainAt,
+            'stepConfirmationId' => (int)$agentStepConfirmation->id, 'openStatus' => AgentStepConfirmation::STATUS_OPEN,
+        ]);
+        if ((int)$updateQuery->execute() !== 1) {
+            return;
+        }
+        DoctrineEntityRegistry::getInstance()->forgetEntity(DBAgentStepConfirmation::class, (int)$agentStepConfirmation->id);
+        $agentStepConfirmation->toolCallId = $toolCallId;
+        if (isset($agentStepConfirmation->changeHistory)) {
+            $agentStepConfirmation->changeHistory->modifiedTime = $shownAgainAt;
+        }
     }
 
     /** The index of the row that carries the tool call `$toolCallId` in the loaded rows; null when none does */

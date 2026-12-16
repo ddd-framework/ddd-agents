@@ -72,8 +72,17 @@ class AgentStepConfirmationTest extends UnitTestCase
         self::assertStringStartsWith('NOT DONE YET', $modelText);
         self::assertStringContainsString('#41', $modelText);
         self::assertStringContainsString('Reply to ticket #7', $modelText);
-        self::assertStringContainsString('do not call this tool again', $modelText);
+        self::assertStringContainsString('do not call this tool again for it in this turn', $modelText);
+        self::assertStringContainsString('asks to see the step again, call this tool again with exactly the same arguments', $modelText, 'a later turn may show the waiting step again');
         self::assertStringContainsString('The button is the question', $modelText, 'no second "Shall I …?" beside the button');
+
+        $shownAgainVerdict = OwnerConsentVerdict::awaitingOwnerClick(41, true);
+        $shownAgainVerdict->isWaitingStepShownAgain = true;
+        $shownAgainText = $shownAgainVerdict->buildModelFacingText($request);
+        self::assertStringStartsWith('NOT DONE YET', $shownAgainText);
+        self::assertStringContainsString('nothing new was stored: this step (#41)', $shownAgainText);
+        self::assertStringContainsString('its widget is shown again now in this reply', $shownAgainText);
+        self::assertStringNotContainsString('stored exactly as you called it', $shownAgainText);
 
         $reservation = OwnerConsentReservation::notReserved($request, $verdict);
         self::assertTrue($reservation->isAwaitingOwnerClick(), 'a tool adds no question of its own to a stored step');

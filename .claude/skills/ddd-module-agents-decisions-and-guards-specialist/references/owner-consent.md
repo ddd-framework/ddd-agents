@@ -238,14 +238,29 @@ reaches the decision path (no mandate or order decided it) is stored as asked �
 (`AgentToolCallProvenance::$toolPackageClass`, set by the executor), arguments and their hash
 (`AgentStepConfirmation`, table `AgentStepConfirmations`) — and the tool writes the widget `OwnerStepConfirmation`
 (tools only). The call changes nothing: `OwnerConsentVerdict::FAILURE_AWAITING_OWNER_CLICK`, the model reads "NOT DONE
-YET … waits for the owner's click" and must not ask for a yes in its text or call the tool again while the step waits
-(`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`: once told that the step expired or no longer waits, it calls the
-tool again when the owner still wants the step). The same step still
+YET … waits for the owner's click" and must not ask for a yes in its text or call the tool again in the same turn
+(`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`: not again in this turn; in a later turn the same arguments show
+the waiting step again; once told that the step expired or no longer waits, it calls the tool again when the owner still
+wants the step). The same step still
 open is reused; a repeat of it in the same owner turn (same tool and arguments, called again by a later tool call:
 `AgentStepConfirmationsService::isOpenStepAskedEarlierInTheSameOwnerTurn()`, read from the step's bundle turn key, else
 the row of the step's tool call at or after the newest owner turn start, else the creation times) stores nothing and
 writes no second widget — the model reads "nothing new was stored … still waits … in the widget of step #N"
-(`OwnerConsentVerdict::$isRepeatOfStepStoredInThisTurn`); in a later owner turn the reused step gets its widget again. A newer step replaces an open step of the same tool only when it means the same target
+(`OwnerConsentVerdict::$isRepeatOfStepStoredInThisTurn`). In a LATER owner turn the same call shows the waiting step
+again (`AgentStepConfirmationsService::isOpenStepOfAnEarlierCall()`): nothing is stored or superseded, the widget of
+the SAME step — same id and hash; for a member of a list the card of its head
+(`AgentStepConfirmationsService::showBundleHeadInChat()`) — is written
+into the new reply (`AgentStepConfirmationsService::showOpenStepAgain()`), the step keeps the call that showed it again
+(`toolCallId`, `updated`), and the model reads "its widget is shown again now in this reply"
+(`OwnerConsentVerdict::$isWaitingStepShownAgain`). Once per turn: a further call in that turn — of the step or of
+another step of its list — is a repeat (`AgentStepConfirmationsService::isWaitingStepShownAgainInTheSameOwnerTurn()`:
+the re-showing call's row in the turn, else the step's modification time against the turn's owner message). That is
+how the agent answers "the button does not work" or "show it again": the step result
+(`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`) tells it not to call the tool again in THIS turn and to call it
+with exactly the same arguments in a later one. Both cards act on the one stored step (the compare-and-set runs it
+once); the web keeps Run / Discard on every card of an OPEN, unexpired step in an open chat, whatever the message's
+age (`mayUseServerGuardedControls`; skill `ddd-module-agents-widgets-specialist` › interaction contracts). An expired
+step is asked anew as a new step. A newer step replaces an open step of the same tool only when it means the same target
 (`AgentStepConfirmation::$targetKey`, the request's `targetKey`; `AgentStepConfirmationsService::supersedeOpenOfTarget()`
 marks the older one SUPERSEDED; the database compares the key under the column's collation) — open steps on different
 records stand side by side. A tool asks

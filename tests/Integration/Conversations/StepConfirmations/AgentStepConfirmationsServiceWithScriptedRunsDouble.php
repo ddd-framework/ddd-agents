@@ -42,6 +42,9 @@ class AgentStepConfirmationsServiceWithScriptedRunsDouble extends AgentStepConfi
     /** @var int How many widgets the consent step showed */
     public int $shownWidgetCount = 0;
 
+    /** @var int[] The ids of the steps whose widget was written, in order (a list's card: its head) */
+    public array $shownWidgetStepIds = [];
+
     /** A step opened right before the list is claimed (it joins after the owner's read) */
     public ?AgentToolCallProvenance $provenanceToOpenBeforeClaim = null;
 
@@ -74,6 +77,14 @@ class AgentStepConfirmationsServiceWithScriptedRunsDouble extends AgentStepConfi
     public function showStepInChat(AgentToolCallProvenance $callProvenance, AgentStepConfirmation $agentStepConfirmation, OwnerConsentRequest $request): bool
     {
         $this->shownWidgetCount++;
+        $this->shownWidgetStepIds[] = (int)$agentStepConfirmation->id;
+        return true;
+    }
+
+    public function showBundleHeadInChat(AgentToolCallProvenance $callProvenance, AgentStepConfirmation $bundleHead): bool
+    {
+        $this->shownWidgetCount++;
+        $this->shownWidgetStepIds[] = (int)$bundleHead->id;
         return true;
     }
 
