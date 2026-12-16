@@ -103,6 +103,9 @@ Trap: the message context window (section 5) loads the anchor message by id unde
   messages and the messages it publishes through `AIConversationMessagesService::embedMessage()`: asynchronously when
   the turn options say so (one `AIConversationMessageEmbeddingMessage` per message on the embedding transport), else
   inline; the row is upserted. No vector = no row, never a zero vector.
+  A message deleted while its embedding is generated writes no row: the refused write (foreign key) is a skip, not an
+  error (`AIConversationMessageEmbeddingsService::createEmbeddingForMessage()` returns false; the workers' side:
+  ddd-module-agents-specialist › references/transports-and-workers.md).
 - **Compaction node embeddings**: written at node creation; a failure stores the zero vector, which the node search
   excludes until repaired.
 - **The provider**: `AITextEmbeddingsService::generateEmbeddingForText()` throws `TextEmbeddingNotGeneratedException`

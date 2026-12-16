@@ -14,8 +14,8 @@
 
 - **feat(i18n): translator hints for 1771 more text keys.** `i18n-keys.json` now carries a `hint` for 1814 of
   its 3486 keys (`web/src/provider/i18n-hints.json`): where the text shows, what a placeholder holds, the tone. The
-  list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. Nothing to
-  adopt; a translation export that reads the manifest gets the hints.
+  list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. No key text
+  changes, so no translation is lost; a translation export that reads the manifest gets the hints.
 - **fix: a queued job whose row was deleted is skipped, never an error.** `AIConversationMessageEmbeddingHandler` threw a
   foreign key violation (logged as an error and an issue) when the message was deleted while its embedding was
   generated: `AIConversationMessageEmbeddingsService::createEmbeddingForMessage()` now catches the refused write,
@@ -27,9 +27,14 @@
 - **fix(i18n): every web text key fits a host's translation key.** The explanation of the skill catalog's "Loads by
   source" card was 266 characters long, too long for the key column (255) of a host's app translations; it now reads
   "… or loaded by the chat model with load_skills. A skill the model loads that no preload brought is a preload
-  candidate." (252 characters, same meaning). A host that translated the old key translates the new one.
+  candidate." (252 characters, same meaning). **Hosts: this one changed text key needs a new translation** (the old
+  key is gone, a host that translated it shows the English text until the new key is translated); no other key changed.
   `scripts/i18n-keys.mjs --check` (and the build) now fails on a key longer than 255 characters and on a key holding
   markup like `<id>`, which a host's import strips.
+- **ci: a 2.x release after 3.0.0 is published to npm under the dist-tag `release-2`, not `latest`.** The release
+  workflow gives `latest` only to a version at least as new as the current `latest`; a release of an older major line
+  gets `release-<major>`. `npm install @mgamadeus/ddd-agents@latest` keeps the newest major; a host on 2.x pins the
+  exact version (or installs `@release-2`). Nothing to adopt for a host that pins exact versions.
 
 ## 2.28.1 (2026-12-16)
 

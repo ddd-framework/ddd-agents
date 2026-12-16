@@ -17,6 +17,11 @@ in `./chat` (the chat's look, for a host that embeds the chat in its own app) an
 tooltip is the native `title` unless the host passes `renderTooltip` (`AgentChatPartTooltipRenderer`: the trigger and
 its label in, the trigger wrapped in the host's tooltip out; the trigger then has no `title`).
 
+The chat's own props (the opening request, `onNewConversation`, `onMessageSent`, the slots) are in the web README ›
+"AgentChat in a host window". A start on its way survives a remount of `AgentChat` (React StrictMode's extra unmount
+and mount): the host may set the opening request before the chat mounts; a chat really closed while its start runs
+drops the answer (`AgentsChatState.mountedChatCount` 0, `startAbandoned`).
+
 ## Placement standard
 
 Where the parts sit in every host's window (web README › "Chat controls: placement"): the composer holds what goes
