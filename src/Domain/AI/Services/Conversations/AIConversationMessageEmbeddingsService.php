@@ -13,7 +13,9 @@ use DDD\Domain\AI\Services\Texts\Embeddings\AITextEmbeddingsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use ReflectionClass;
+use Throwable;
 
 /**
  * EntitiesService for {@see AIConversationMessageEmbedding} — owns creating a message's recall embedding ROW (the
@@ -47,7 +49,12 @@ class AIConversationMessageEmbeddingsService extends EntitiesService
      * of this message that holds no vector (written before this guard) is deleted then, so the backfill finds the
      * message again; a row with a real, older vector stays. The failure is logged as a warning.
      *
-     * @return bool true when the row holds a fresh vector, false when the message is not embeddable or no vector came back
+     * A message deleted while its vector was generated (the queued embedding ran after the delete) gets no row: the
+     * write's foreign key violation is caught, the skip is logged at debug level, never as an error
+     * ({@see isMessageDeletedViolation()}).
+     *
+     * @return bool true when the row holds a fresh vector, false when the message is not embeddable, no vector came
+     *     back or the message was deleted before its row was written
      * @throws InternalErrorException
      */
     public function createEmbeddingForMessage(AIConversationMessage $message): bool
@@ -75,8 +82,40 @@ class AIConversationMessageEmbeddingsService extends EntitiesService
             ?? (new ReflectionClass(AIConversationMessageEmbedding::class))->newInstanceWithoutConstructor();
         $embedding->aiConversationMessageId = (int)$message->id;
         $embedding->embedding = $vector;
-        $embedding->update();
+        try {
+            $this->writeEmbeddingRow($embedding);
+        } catch (Throwable $writeError) {
+            if (!static::isMessageDeletedViolation($writeError)) {
+                throw $writeError;
+            }
+            DDDService::instance()->getLogger()->debug(
+                'AIConversationMessageEmbeddingsService: message ' . $message->id . ' was deleted before its embedding row was written; skipped',
+                ['aiConversationMessageId' => (int)$message->id, 'aiConversationId' => $message->aiConversationId ?? null]
+            );
+            return false;
+        }
         return true;
+    }
+
+    /** Writes (upserts) the embedding row: the override point of the tests. */
+    protected function writeEmbeddingRow(AIConversationMessageEmbedding $embedding): void
+    {
+        $embedding->update();
+    }
+
+    /**
+     * Whether a write failed because the message the row references is gone: a foreign key violation anywhere in the
+     * exception chain. The embedding row has one foreign key only (its message), so the violation names a deleted
+     * message on MariaDB and PostgreSQL alike.
+     */
+    protected static function isMessageDeletedViolation(Throwable $writeError): bool
+    {
+        for ($currentError = $writeError; $currentError !== null; $currentError = $currentError->getPrevious()) {
+            if ($currentError instanceof ForeignKeyConstraintViolationException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
