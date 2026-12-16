@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.0 (2026-12-16)
 
 - **fix(drives): pictures and contact sheets on hardened ImageMagick policies.** The composed picture of a transparent
   PNG (`AgentFilePicturesService`) is written through `RasterImageDecoder::setOutputFormat()` (upper-case `PNG`)
