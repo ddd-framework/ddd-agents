@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.28.4 (2026-12-16)
 
 - **fix(connections): a system connection reads its secret through the configured variable.** A system connection's
   credentials row (ENVIRONMENT_REFERENCE) stores the variable name it was made with; after the env-key rename of the
