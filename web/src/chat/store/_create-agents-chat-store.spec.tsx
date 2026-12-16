@@ -35,6 +35,35 @@ describe("createAgentsChatStore", () => {
     expect(chatStore.getState().conversation).toBeNull();
   });
 
+  it("an unmount keeps the start on its way; its answer applies after the next mount", () => {
+    const chatStore = createAgentsChatStore();
+    chatStore.dispatch({ type: "chatMounted" });
+    chatStore.dispatch({ type: "startRequested", message: { message: "First.", role: "USER" } });
+    const startToken = chatStore.getState().pendingStartToken as number;
+    chatStore.dispatch({ type: "chatUnmounted" });
+    chatStore.dispatch({ type: "chatMounted" });
+    chatStore.dispatch({ type: "reset", keepsPendingStart: true });
+    expect(chatStore.getState().pendingStartToken).toBe(startToken);
+    expect(chatStore.getState().startingNewConversation).toBe(true);
+    expect(chatStore.getState().mountedChatCount).toBe(1);
+    chatStore.dispatch({
+      type: "startReceived",
+      startToken,
+      started: { conversation: { id: 101 } as never, messages: [], reopenedExisting: false },
+    });
+    expect(chatStore.getState().conversation?.id).toBe(101);
+  });
+
+  it("an abandoned start leaves a cold chat", () => {
+    const chatStore = createAgentsChatStore();
+    chatStore.dispatch({ type: "startRequested", message: { message: "First.", role: "USER" } });
+    const startToken = chatStore.getState().pendingStartToken as number;
+    chatStore.dispatch({ type: "startAbandoned", startToken });
+    expect(chatStore.getState().pendingStartToken).toBeNull();
+    expect(chatStore.getState().startingNewConversation).toBe(false);
+    expect(chatStore.getState().messages).toBeNull();
+  });
+
   it("two chat instances never share state", () => {
     const firstChatStore = createAgentsChatStore();
     const secondChatStore = createAgentsChatStore();

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **fix(web): a start on its way survives a remount of the chat.** A host that set the opening request before
+  `AgentChat` mounted saw the empty state under React StrictMode although the conversation existed: the extra unmount
+  reset the chat store, cleared the pending start's token, and its answer was ignored (`onNewConversation` never
+  fired). The unmount (`chatUnmounted`) and the empty chat's reset (`reset` with `keepsPendingStart`) now keep a start on
+  its way; the start is sent once, its answer lands and `onNewConversation` fires once. The store counts the mounted
+  chats (`AgentsChatState.mountedChatCount`, events `chatMounted` / `chatUnmounted`): an answer that comes while no chat
+  is mounted (the chat was really closed) is dropped (`startAbandoned`), so it never opens the conversation in a closed
+  window and leaves no error card behind; the conversation stays in the history. Nothing to adopt; a host that handed
+  the opening request over only after the chat mounted may drop that workaround.
 - **feat(i18n): translator hints for 1771 more text keys.** `i18n-keys.json` now carries a `hint` for 1812 of
   its 3484 keys (`web/src/provider/i18n-hints.json`): where the text shows, what a placeholder holds, the tone. The
   list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. Nothing to

@@ -58,6 +58,12 @@ export interface AgentsChatState extends CanvasSliceState {
    * `canvasMountCount`): the store outlives a remount of the chat, so a token is never reused for another start.
    */
   startTokenCount: number;
+  /**
+   * How many chat controllers show this store right now (`chatMounted` / `chatUnmounted`). Survives a reset. A start
+   * whose answer comes while it is 0 — the chat was closed — is dropped (`startAbandoned`) instead of opening its
+   * conversation in a closed window.
+   */
+  mountedChatCount: number;
   openingRequest: AgentsChatOpeningRequest;
 }
 
@@ -81,6 +87,7 @@ export const INITIAL_AGENTS_CHAT_STATE: AgentsChatState = {
   startingNewConversation: false,
   pendingStartToken: null,
   startTokenCount: 0,
+  mountedChatCount: 0,
   openingRequest: EMPTY_AGENTS_CHAT_OPENING_REQUEST,
   canvas: null,
   lastClosedCanvas: null,
@@ -93,8 +100,16 @@ export const INITIAL_AGENTS_CHAT_STATE: AgentsChatState = {
  * with the answer.
  */
 export type AgentsChatEvent =
-  /** A conversation switch, an empty chat, the chat's unmount: everything goes except the opening request and the two counters. */
-  | { type: "reset" }
+  /**
+   * A conversation switch, an empty chat: everything goes except the opening request and the three counters. With
+   * `keepsPendingStart` a start on its way stays (its token, the optimistic message, the starting flags): an empty chat
+   * that comes up again (React StrictMode's extra unmount and mount) keeps the start it sent, and its answer lands.
+   */
+  | { type: "reset"; keepsPendingStart?: boolean }
+  /** A chat controller shows this store (its mount). */
+  | { type: "chatMounted" }
+  /** A chat controller no longer shows this store (its unmount): a reset that keeps a start on its way. */
+  | { type: "chatUnmounted" }
   | { type: "conversationMetadataRequested"; conversationId: number }
   | { type: "conversationMetadataReceived"; conversationId: number; conversation: AgentsConversation }
   | { type: "conversationMetadataFailed"; conversationId: number }
@@ -113,6 +128,11 @@ export type AgentsChatEvent =
   | { type: "startRequested"; message: ChatMessage }
   | { type: "startReceived"; startToken: number; started: StartedConversation }
   | { type: "startFailed"; error: AgentsClientError }
+  /**
+   * The answer of the pending start came while no chat showed the store (the chat was closed): the start goes, the
+   * chat stays cold; the conversation the server opened is not shown.
+   */
+  | { type: "startAbandoned"; startToken: number }
   | { type: "errorSet"; error: ConversationErrorType | null }
   | { type: "aiThinkingSet"; aiThinking: boolean }
   /** Sets the named parts of the opening request; the others stay. */

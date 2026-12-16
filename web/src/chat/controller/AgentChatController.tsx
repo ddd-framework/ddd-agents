@@ -387,8 +387,9 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
   // never clears — no skeleton flash). A refused metadata read drops the host to the empty chat.
   useEffect(() => {
     if (!conversationId) {
-      // Empty chat: reset so a stale conversation can't linger; the first owner message lazy-starts a new one.
-      chatStore.dispatch({ type: "reset" });
+      // Empty chat: reset so a stale conversation can't linger; the first owner message lazy-starts a new one. A start
+      // on its way stays: it is what gives this empty chat its conversation (a remount must not drop its answer).
+      chatStore.dispatch({ type: "reset", keepsPendingStart: true });
       return;
     }
     if (String(conversation?.id) === String(conversationId)) return;
@@ -400,13 +401,15 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
-  // Reset the chat state on unmount so reopening the chat starts clean.
+  // Count the chat as shown; reset the chat state on unmount so reopening the chat starts clean — except a start on its
+  // way: StrictMode's extra unmount and mount must not drop its answer. A start answered while no chat is mounted (the
+  // chat was really closed) is abandoned in the send's answer handler instead.
   useEffect(() => {
+    chatStore.dispatch({ type: "chatMounted" });
     return () => {
-      chatStore.dispatch({ type: "reset" });
+      chatStore.dispatch({ type: "chatUnmounted" });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [chatStore]);
 
   const liveConversationId = conversation?.id ?? conversationId;
 
@@ -585,6 +588,11 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
         })
         .then((started) => {
           const isAnswerOfPendingStart = chatStore.getState().pendingStartToken === startToken;
+          // The chat was closed while the start was on its way: no window to open the conversation in.
+          if (isAnswerOfPendingStart && chatStore.getState().mountedChatCount === 0) {
+            chatStore.dispatch({ type: "startAbandoned", startToken });
+            return;
+          }
           chatStore.dispatch({ type: "startReceived", startToken, started });
           if (!isAnswerOfPendingStart) return;
           // A start that reopened its entry point's recent conversation brings no messages: read its newest page.
@@ -594,7 +602,13 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
           onNewConversation?.(started.conversation.id, started);
         })
         .catch((failure: unknown) => {
-          chatStore.dispatch({ type: "startFailed", error: toAgentsClientErrorOfPort(failure) });
+          const wasPendingStart = chatStore.getState().pendingStartToken === startToken;
+          if (wasPendingStart && chatStore.getState().mountedChatCount === 0) {
+            // A closed chat gets no error card into its next opening.
+            chatStore.dispatch({ type: "startAbandoned", startToken });
+          } else {
+            chatStore.dispatch({ type: "startFailed", error: toAgentsClientErrorOfPort(failure) });
+          }
         });
       reportAcceptedSend();
       return true;
