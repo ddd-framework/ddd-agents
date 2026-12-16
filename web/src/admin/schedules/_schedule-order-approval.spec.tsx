@@ -222,6 +222,7 @@ describe("the ScheduleOrderApproval chat widget", () => {
     confirm: () => Promise<boolean> = async () => true,
     extraOptions: Partial<ScheduleOrderApprovalWidgetOptions> = {},
     api: AgentSchedulesApi = createStaticAgentSchedulesApi(data),
+    messageFlags: { interactive?: boolean; inOpenChat?: boolean } = { interactive: true },
   ) => {
     const prefillComposer = vi.fn();
     const options: ScheduleOrderApprovalWidgetOptions = { api, useViewerAccountId: () => 5, ...extraOptions };
@@ -229,7 +230,7 @@ describe("the ScheduleOrderApproval chat widget", () => {
     render(
       withProviders(
         <ConversationWidgetContext.Provider value={{ ...defaultConversationWidgetCallbacks, prefillComposer }}>
-          <Widget payload={JSON.stringify({ scheduleId: 12, draftHash: "draft-1" })} interactive />
+          <Widget payload={JSON.stringify({ scheduleId: 12, draftHash: "draft-1" })} {...messageFlags} />
         </ConversationWidgetContext.Provider>,
         confirm,
       ),
@@ -285,6 +286,20 @@ describe("the ScheduleOrderApproval chat widget", () => {
       fireEvent.click(document.querySelector("[data-slot='schedule-order-approval-discard']") as HTMLElement);
     });
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ description: "The task is deleted and does not run any more." }));
+  });
+
+  it("keeps its buttons in an older reply of an open chat while the task waits, and drops them once it no longer waits", () => {
+    const data: StaticAgentSchedulesData = { draft: () => ({ draft: waitingDraft }) };
+    const api = createStaticAgentSchedulesApi(data);
+    renderWidget(data, undefined, {}, api, { interactive: false, inOpenChat: true });
+    expect(document.querySelector("[data-slot='schedule-order-approval-discard']")).not.toBeNull();
+    expect(document.querySelector("[data-slot='agent-schedule-order-approve']")).not.toBeDisabled();
+    cleanup();
+    renderWidget({ draft: () => ({ draft: { ...waitingDraft, scheduleStatus: "ACTIVE" } }) }, undefined, {}, undefined, { interactive: false, inOpenChat: true });
+    expect(document.querySelector("[data-slot='schedule-order-approval-discard']")).toBeNull();
+    cleanup();
+    renderWidget(data, undefined, {}, api, { interactive: false, inOpenChat: false });
+    expect(document.querySelector("[data-slot='schedule-order-approval-discard']")).toBeNull();
   });
 
   it("shows Change and Discard to the owner only", () => {

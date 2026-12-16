@@ -18,7 +18,7 @@ are data, shown as written.
 
 | State | Chip | Shown |
 |---|---|---|
-| `OPEN` | "Waiting for you" | "Run" (or the verb a preview names) and "Discard" while the message is interactive |
+| `OPEN` | "Waiting for you" | "Run" (or the verb a preview names) and "Discard", in any reply of an open chat (also an older one after a reload) |
 | `RUNNING` | "Running" | read again every 3 s until it ran |
 | `EXECUTED` | "Done" | the start of the result |
 | `FAILED` | "Failed" | the start of the failure |
@@ -32,6 +32,13 @@ changed), shows "This step changed meanwhile. Check it again before you run it."
 refused with 403 (no longer open) and every other failure reads the step again, so the chip tells why; a failed action
 adds a line ("The step could not be run." / "The step could not be discarded."). A second click while an action runs
 does nothing; after each action the step is read again. Not in an e-mail capture: there the buttons are left out.
+
+The buttons follow the step as read from the SERVER, not the age of the message (`mayUseServerGuardedControls`): in the
+chat of a conversation that is not closed (`inOpenChat`) they show while the step is `OPEN` and not past `expiresAt`,
+also in an older reply the owner wrote past and after a reload — a step waits `openHours`. The click is checked by the
+server (owner, OPEN, expiry, hash, compare-and-set). A read-only transcript, a closed conversation and voice captions
+show no buttons. The agent may show the same waiting step again in a later reply (same id and hash): both cards act on
+the one stored step, which runs once.
 
 The widget reports `failed` (`INVALID_PROP`) and shows "This step cannot be confirmed here." when the block names no
 step or hash, the chat names no conversation (`conversationId` of the widget callbacks), or the conversation client

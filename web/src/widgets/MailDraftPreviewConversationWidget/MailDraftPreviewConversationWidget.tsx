@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { textKey } from "../../provider/text-key";
-import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
+import { mayUseServerGuardedControls, type PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { StepProposalShell } from "../_shared/step-proposal/StepProposalShell";
 import { parseMailDraftPreviewPayload } from "./mail-draft-preview-payload";
@@ -20,7 +20,7 @@ const MAIL_DRAFT_PREVIEW_TEST_ID = "mail-draft-preview-widget";
  * Bound to a stored step (`stepConfirmationId` + `contentHash`, the send step held for the owner's click): drawn in the
  * `StepProposalShell` — the step's state, Run ("Send") and Discard through the step-confirmation port, no chat message.
  * The step's life is the stored step's state (the shell's chip): a discarded, expired, replaced or failed step dims
- * the mail. Bound to an approval request (a run without the owner): the mail with "Awaiting approval" and the note
+ * the mail. Its buttons follow the stored step in an open chat, whatever the message's age (`mayUseServerGuardedControls`). Bound to an approval request (a run without the owner): the mail with "Awaiting approval" and the note
  * that it goes out only after a person approved exactly this mail.
  *
  * Unbound `DRAFT` (the gate's preview when the owner confirms in words): ONE send button; its click posts the button's
@@ -51,7 +51,7 @@ export const MailDraftPreviewConversationWidget = (props: PayloadConversationWid
         binding={parsedPayload.binding}
         runLabel={textKey("Send")}
         runIcon="arrowRight"
-        interactive={interactive}
+        interactive={mayUseServerGuardedControls(props)}
         testId={MAIL_DRAFT_PREVIEW_TEST_ID}
         header={<MailDraftPreviewHead preview={parsedPayload} testId={MAIL_DRAFT_PREVIEW_TEST_ID} />}
       >

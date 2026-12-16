@@ -14,6 +14,7 @@ export type ConversationWidgetRenderProps = Record<string, unknown> & {
   fresh?: boolean;
   interactive?: boolean;
   justDelivered?: boolean;
+  inOpenChat?: boolean;
   messageId?: string | number;
 };
 
@@ -23,6 +24,8 @@ interface ConversationWidgetHostProps {
   interactive: boolean;
   /** Forwarded into the widget: the host message was delivered live right now — the one-shot side-effect gate. */
   justDelivered: boolean;
+  /** Forwarded into the widget: the host message sits in the chat of a conversation that is not closed (any age). */
+  inOpenChat?: boolean;
   /** Id of the host message, forwarded so a widget can identify the canvas it opens. */
   messageId?: string | number;
   /** When true, the widget renders as a lightweight placeholder (cheap scroll). */
@@ -47,6 +50,7 @@ export const ConversationWidgetHost = ({
   widget,
   interactive,
   justDelivered,
+  inOpenChat = false,
   messageId,
   hideWidgets,
   conversationWidgetRenderProps,
@@ -78,6 +82,7 @@ export const ConversationWidgetHost = ({
       fresh={interactive}
       interactive={interactive}
       justDelivered={justDelivered}
+      inOpenChat={inOpenChat}
       messageId={messageId}
     />
   );

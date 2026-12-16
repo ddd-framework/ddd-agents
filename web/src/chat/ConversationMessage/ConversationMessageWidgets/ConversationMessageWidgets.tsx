@@ -27,6 +27,11 @@ export interface ConversationMessageWidgetsProps {
    * only gate for one-shot side effects (canvas open, draft creation), and the gate of the block reveal.
    */
   justDelivered?: boolean;
+  /**
+   * The reply sits in the chat of a conversation that is not closed, whatever its age. Forwarded to every widget as
+   * `inOpenChat`: a widget whose action the server guards (a stored step) shows its controls from the server's state.
+   */
+  inOpenChat?: boolean;
   hideWidgets?: boolean;
   /** Id of the host message: once-only guard of the block reveal, and the identity of a canvas opened from it. */
   messageId?: string | number | null;
@@ -47,6 +52,7 @@ export const ConversationMessageWidgets = memo((props: ConversationMessageWidget
     message,
     interactive = false,
     justDelivered = false,
+    inOpenChat = false,
     hideWidgets = false,
     hideAssistantMeta = false,
     enableFreshMessageBlockReveal = false,
@@ -121,6 +127,7 @@ export const ConversationMessageWidgets = memo((props: ConversationMessageWidget
             markdown={textToRender}
             interactive={interactive}
             justDelivered={justDelivered}
+            inOpenChat={inOpenChat}
             messageId={messageId ?? undefined}
             hideWidgets={hideWidgets}
           />

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { AgentsIconName } from "../../provider/components";
 import { textKey } from "../../provider/text-key";
 import { ModelText } from "../../kit/ModelText/ModelText";
-import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
+import { mayUseServerGuardedControls, type PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { StepProposalShell } from "../_shared/step-proposal/StepProposalShell";
 import { ContactChangeProposalHead } from "./ContactChangeProposalHead/ContactChangeProposalHead";
@@ -37,7 +37,9 @@ const CHANGE_KIND_LOOK: Readonly<Record<ContactChangeKind, { kindLabel: string; 
  * Delete and merge are drawn as destructive. A block bound to nothing renders nothing.
  */
 export const ContactChangeProposalConversationWidget = (props: PayloadConversationWidgetProps) => {
-  const { payload, interactive = false } = props;
+  const { payload } = props;
+  // a stored step: the server's state decides the buttons, not the age of the message
+  const interactive = mayUseServerGuardedControls(props);
   const parsedPayload = useMemo(() => parseContactChangeProposalPayload(payload), [payload]);
   useReportWidgetRenderStatus(
     parsedPayload === null ? "failed" : "mounted",

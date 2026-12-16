@@ -13,6 +13,11 @@
  *
  * `fresh` is kept as a deprecated alias of `interactive` so existing widgets keep working; a widget that opens a
  * canvas or mutates anything on mount must read `justDelivered`.
+ *
+ * A third flag, `inOpenChat`, says where the message sits, not how old it is: in the chat of a conversation that is
+ * not closed (any reply, also an older one after a reload). A widget whose action the SERVER guards (a stored step:
+ * owner, OPEN, expiry, content hash, compare-and-set) lets the server's state decide its controls there — see
+ * `mayUseServerGuardedControls()`.
  */
 export interface BaseConversationWidgetProps {
   /** @deprecated alias of `interactive` — read `interactive` (controls usable) or `justDelivered` (one-shot side effects). */
@@ -21,6 +26,12 @@ export interface BaseConversationWidgetProps {
   interactive?: boolean;
   /** The host message was delivered live right now; the only gate for one-shot side effects. */
   justDelivered?: boolean;
+  /**
+   * The host message sits in the chat of a conversation that is not closed, whatever its age (an older reply after a
+   * reload too). False (absent) in a read-only transcript, voice captions, previews, image renders and a closed
+   * conversation. Read it through `mayUseServerGuardedControls()`, never for one-shot side effects.
+   */
+  inOpenChat?: boolean;
   /** Id of the host message (undefined while it streams / for a composer echo). Identifies a canvas opened from it. */
   messageId?: string | number;
   /**
@@ -29,6 +40,17 @@ export interface BaseConversationWidgetProps {
    */
   openedByPage?: boolean;
 }
+
+/**
+ * Whether a widget whose action the SERVER guards may show its controls: the message is interactive, or it sits in an
+ * open chat (`inOpenChat`). Such a widget then shows them only while the state it read from the server still allows
+ * the action (a stored step OPEN and not expired, a task still waiting for its approval): a step waits for hours, and
+ * a reply the owner wrote past, or a reload, must not take its buttons away (the click is checked by the server — the
+ * owner, the content hash, the compare-and-set — so an older card runs nothing the owner did not see). Widgets whose
+ * click only posts a sentence into the chat keep `interactive`.
+ */
+export const mayUseServerGuardedControls = (props: Pick<BaseConversationWidgetProps, "interactive" | "inOpenChat">): boolean =>
+  props.interactive === true || props.inOpenChat === true;
 
 /*
  * The key of a block's agent space is NOT a member of this interface: it arrives as a prop under the block field the

@@ -20,6 +20,11 @@ export interface ConversationMarkdownProps {
    * for one-shot side effects (canvas open, draft creation); never true after a reload or on replay.
    */
   justDelivered?: boolean;
+  /**
+   * Forwarded into every widget instance as `inOpenChat`: the message sits in the chat of a conversation that is not
+   * closed, whatever its age. A widget whose action the server guards shows its controls from the server's state there.
+   */
+  inOpenChat?: boolean;
   /** Id of the host message, forwarded so a widget can identify the canvas it opens. */
   messageId?: string | number;
   /**
@@ -39,11 +44,13 @@ export interface ConversationMarkdownProps {
 const ConversationWidgetRenderContext = React.createContext<{
   interactive: boolean;
   justDelivered: boolean;
+  inOpenChat: boolean;
   hideWidgets: boolean;
   messageId?: string | number;
 }>({
   interactive: false,
   justDelivered: false,
+  inOpenChat: false,
   hideWidgets: false,
 });
 
@@ -54,13 +61,14 @@ const buildConversationWidgetComponents = () =>
   conversationWidgetRegistry.widgets.reduce<Record<string, React.ComponentType<ConversationWidgetRenderProps>>>(
     (acc, widget) => {
       const Wrapped: React.ComponentType<ConversationWidgetRenderProps> = (innerProps) => {
-        const { interactive, justDelivered, hideWidgets, messageId } = useContext(ConversationWidgetRenderContext);
+        const { interactive, justDelivered, inOpenChat, hideWidgets, messageId } = useContext(ConversationWidgetRenderContext);
 
         return (
           <ConversationWidgetHost
             widget={widget}
             interactive={interactive}
             justDelivered={justDelivered}
+            inOpenChat={inOpenChat}
             messageId={messageId}
             hideWidgets={hideWidgets}
             conversationWidgetRenderProps={innerProps}
@@ -102,11 +110,11 @@ const remarkPlugins = [
 ];
 
 export const ConversationMarkdown = (props: ConversationMarkdownProps) => {
-  const { markdown, interactive = false, justDelivered = false, hideWidgets = false, messageId } = props;
+  const { markdown, interactive = false, justDelivered = false, inOpenChat = false, hideWidgets = false, messageId } = props;
 
   const renderContext = useMemo(
-    () => ({ interactive, justDelivered, hideWidgets, messageId }),
-    [interactive, justDelivered, hideWidgets, messageId],
+    () => ({ interactive, justDelivered, inOpenChat, hideWidgets, messageId }),
+    [interactive, justDelivered, inOpenChat, hideWidgets, messageId],
   );
 
   return (

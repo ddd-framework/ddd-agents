@@ -255,6 +255,7 @@ export const ConversationMessageList = ({
             ((message.fresh ?? false) || (message.id != null && message.id === reloadReopenMessageIdRef.current))
           }
           justDelivered={message.fresh ?? false}
+          inOpenChat={!isConversationClosed}
           aiPromptExtensionCategory={currentCategory}
           aiPromptExtension={aiPromptExtension}
           message={message.message}

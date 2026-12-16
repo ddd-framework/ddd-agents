@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { textKey } from "../../provider/text-key";
-import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
+import { mayUseServerGuardedControls, type PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { StepProposalShell } from "../_shared/step-proposal/StepProposalShell";
 import { CalendarEventProposalBody } from "./CalendarEventProposalBody/CalendarEventProposalBody";
@@ -24,7 +24,9 @@ const RUN_LABEL: Readonly<Record<CalendarEventChangeKind, string>> = {
  * only says that it waits for a person's approval.
  */
 export const CalendarEventProposalConversationWidget = (props: PayloadConversationWidgetProps) => {
-  const { payload, interactive = false } = props;
+  const { payload } = props;
+  // a stored step: the server's state decides the buttons, not the age of the message
+  const interactive = mayUseServerGuardedControls(props);
   const parsedPayload = useMemo(() => parseCalendarEventProposalPayload(payload), [payload]);
   useReportWidgetRenderStatus(
     parsedPayload === null ? "failed" : "mounted",

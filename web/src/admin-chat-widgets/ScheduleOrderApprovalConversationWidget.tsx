@@ -5,7 +5,7 @@ import { Button } from "@mgamadeus/ddd-admin-ui/primitives";
 import { MessageSquareText, Trash2 } from "lucide-react";
 import { type ComponentType, useMemo, useRef, useState } from "react";
 import { useConversationWidgetContext } from "../renderer/ConversationWidgetCallbacksContext";
-import type { PayloadConversationWidgetProps } from "../renderer/conversation-widget-props";
+import { mayUseServerGuardedControls, type PayloadConversationWidgetProps } from "../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../renderer/render-report/widget-render-report";
 import type { AgentSchedulesApi } from "../admin/schedules/agent-schedules-api";
 import { AgentScheduleOrderDraftPanel, type AgentScheduleOrderDraftPanelProps, type AgentScheduleOrderTexts } from "../admin/schedules/AgentScheduleOrderDraftPanel";
@@ -61,12 +61,17 @@ const useNoDescribePermission = (): AgentScheduleOrderDraftPanelProps["describeP
  * model) on the host's api and words: the order from the stored rows (`AgentScheduleOrderDraftPanel`), approved with the
  * hash the block carries — a draft that changed since is announced and shown only on request. While the task waits:
  * "Change" puts a request into the composer (the owner says what to change; it is not sent), "Discard" deletes the task
- * after a confirmation. Writes follow an `@mgamadeus/ddd-admin-ui` `WriteAccessProvider` above the chat.
+ * after a confirmation. The buttons follow the stored task in an open chat, whatever the message's age
+ * (`mayUseServerGuardedControls`): while it waits for its approval. Writes follow an `@mgamadeus/ddd-admin-ui` `WriteAccessProvider` above the chat.
  */
 export const createScheduleOrderApprovalConversationWidget = (
   readOptions: () => ScheduleOrderApprovalWidgetOptions,
 ): ComponentType<PayloadConversationWidgetProps> => {
-  const ScheduleOrderApprovalConversationWidget = ({ payload, interactive = false }: PayloadConversationWidgetProps) => {
+  const ScheduleOrderApprovalConversationWidget = (props: PayloadConversationWidgetProps) => {
+    const { payload } = props;
+    // the server's state decides (the stored draft waits for its approval; the approval sends the draft's hash), not
+    // the age of the message
+    const interactive = mayUseServerGuardedControls(props);
     const { t } = useTranslate();
     const parsedPayload = useMemo(() => parseScheduleOrderApprovalPayload(payload), [payload]);
     useReportWidgetRenderStatus(

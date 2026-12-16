@@ -17,6 +17,8 @@ export type {
   ComposerConversationWidgetProps,
   PayloadConversationWidgetProps,
 } from "../renderer/conversation-widget-props";
+// controls whose action the server guards (a stored step) follow the server's state in an open chat, not the message's age
+export { mayUseServerGuardedControls } from "../renderer/conversation-widget-props";
 export {
   conversationWidgetRegistry,
   getConversationWidgetRegistryRevision,

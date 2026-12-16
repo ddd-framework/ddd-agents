@@ -34,7 +34,10 @@ export interface StepProposalShellProps {
   runIcon?: AgentsIconName;
   /** The step removes or cancels something: the run button is drawn in the danger tone with the warning icon. */
   isDestructive?: boolean;
-  /** Whether the owner may act here (the renderer's `interactive`). */
+  /**
+   * Whether the owner may act here: `mayUseServerGuardedControls(props)` of the widget (the message is interactive,
+   * or it sits in an open chat — the stored step's state decides, whatever the message's age).
+   */
   interactive: boolean;
   /** The widget's root QA test id (`<kebab wire name>-widget`); the shell's parts are `<testId>-<part>`. */
   testId: string;

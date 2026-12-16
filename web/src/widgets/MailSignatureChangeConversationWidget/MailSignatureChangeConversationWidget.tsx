@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Icon, Text } from "../../provider/components";
 import { escapePlainTextForText } from "../../provider/environment";
 import { textKey } from "../../provider/text-key";
-import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
+import { mayUseServerGuardedControls, type PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { ConnectionChip } from "../_shared/connections/ConnectionChip";
 import { MailSignaturePreview } from "../_shared/mail-signature/MailSignaturePreview";
@@ -60,7 +60,9 @@ const FactRow = (props: { label: string; value: string; testId: string }) => (
  * nothing renders nothing.
  */
 export const MailSignatureChangeConversationWidget = (props: PayloadConversationWidgetProps) => {
-  const { payload, interactive = false } = props;
+  const { payload } = props;
+  // a stored step: the server's state decides the buttons, not the age of the message
+  const interactive = mayUseServerGuardedControls(props);
   const change = useMemo(() => parseMailSignatureChangePayload(payload), [payload]);
   useReportWidgetRenderStatus(
     change === null ? "failed" : "mounted",

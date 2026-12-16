@@ -157,10 +157,20 @@ These are the web half's (not released yet); the backend does not see them.
 |---|---|---|
 | interactive | a message delivered live, or the newest reply after a reload | enabling controls |
 | justDelivered | delivered live right now; never after a reload or on replay | one-shot side effects (open a canvas, create a draft) |
+| inOpenChat | the message sits in the chat of a conversation that is not closed, whatever its age (false in a read-only transcript, voice captions, previews, image renders, a closed conversation) | controls whose action the SERVER guards, through `mayUseServerGuardedControls(props)` |
 | openedByPage | a page mounted the widget by name, without a message | no creation side effects |
 | `useIsReadOnlyTranscript()` | the widget renders inside a read-only transcript (section "Widgets in a read-only transcript") | showing the stored answer, never a control |
 
 A widget that acts on mount without checking justDelivered acts again on every replay.
+
+**Server-guarded controls.** A widget whose action the server checks against a stored state — a stored step
+(`OwnerStepConfirmation` and every proposal widget in `StepProposalShell`: owner, OPEN, expiry, content hash,
+compare-and-set) or a task waiting for its approval (`ScheduleOrderApproval`: the draft's hash) — shows its controls
+from that state, not from the age of the message: `mayUseServerGuardedControls(props)` (`interactive || inOpenChat`)
+and then the state it read (a step OPEN and not expired). A step waits `openHours` (24 by default); an owner who wrote
+past its card, or reloaded, still finds Run and Discard on it while it waits, and none once it expired, ran, failed,
+was discarded or replaced. Widgets whose click only posts a sentence into the chat (answer pills, a release approval)
+keep `interactive`; one-shot side effects stay on `justDelivered`.
 
 ## Widgets in a read-only transcript
 

@@ -8,7 +8,7 @@ import { textKey } from "../../provider/text-key";
 import { ModelText } from "../../kit/ModelText/ModelText";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
 import { useIsEmailWidgetRender } from "../../renderer/ConversationWidgetRenderContext";
-import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
+import { mayUseServerGuardedControls, type PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { WidgetStatusChip, WidgetSurface, WidgetSurfaceSkeleton } from "../_shared/modern";
 import { readServerMoment, readShownStepStatus, STEP_STATUS_CHIP_TONES, translateStepStatusLabel } from "../_shared/step-proposal/step-confirmation-state";
@@ -36,9 +36,15 @@ const TEST_ID = "owner-step-confirmation-widget";
  * number of steps and the list of every step with its two lines and, once run, its own state and result. "Run" runs
  * the list as read (it sends the list's `bundleHash`), "Discard" discards all of it. A list that changed since it was
  * read (HTTP 409) is read again and shown with a notice; the owner reviews it and clicks again — nothing runs on its own.
+ *
+ * The SERVER's state decides the buttons, not the age of the message: in an open chat (`inOpenChat`) "Run" and
+ * "Discard" show while the step read from the server is OPEN and not expired — also in an older reply the owner wrote
+ * past, and after a reload (a step waits `openHours`). The click is checked by the server (owner, OPEN, expiry, hash,
+ * compare-and-set). EXPIRED, EXECUTED, FAILED, DISCARDED and SUPERSEDED steps show no buttons anywhere.
  */
 export const OwnerStepConfirmationConversationWidget = (props: PayloadConversationWidgetProps) => {
-  const { payload, interactive = false } = props;
+  const { payload } = props;
+  const interactive = mayUseServerGuardedControls(props);
   const { conversationId } = useConversationWidgetContext();
   const parsedPayload = useMemo(() => parseOwnerStepConfirmationPayload(payload), [payload]);
   const port = useStepConfirmationPort();
@@ -123,7 +129,7 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
   const isBundle = bundleSteps.length > 1;
   const targetLine = translateLine(stepConfirmation.targetLine, stepConfirmation.targetText);
   const consequenceLine = translateLine(stepConfirmation.consequenceLine, stepConfirmation.consequenceText);
-  const showsActions = isOpen && interactive && canAct && !isEmailRender;
+  const showsActions = isOpen && interactive && canAct && !isEmailRender && !isReadOnlyTranscript;
   const statusChip = shownStatus === null ? null : { tone: STEP_STATUS_CHIP_TONES[shownStatus], label: translateStepStatusLabel(shownStatus, texts) };
   const showsResult =
     (shownStatus === "EXECUTED" || shownStatus === "FAILED") &&
