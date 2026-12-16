@@ -209,6 +209,18 @@ class AgentStepConfirmation extends Entity
     #[DatabaseColumn(ignoreProperty: true)]
     public ?int $confirmingOwnerMessageIndex;
 
+    /**
+     * @var int|null The row of the step's tool call in the conversation (its index), where the step's card stands; set
+     *     when the step is stored, null for a step stored before (its row is then read by its tool call id,
+     *     {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService::findToolCallMessageIndexOfStep()}).
+     *     Independent of the rows a turn has loaded: a compacted conversation no longer loads it. No column of its own:
+     *     the repository keeps it under the key {@see DBAgentStepConfirmation::TARGET_TEXT_TOOL_CALL_ROW_KEY} of the
+     *     `targetText` JSON column, so it needs no schema change
+     */
+    #[HideProperty]
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?int $toolCallMessageIndex;
+
     #[Length(max: 16)]
     #[Choice(choices: self::STATUSES)]
     public string $status = self::STATUS_OPEN;

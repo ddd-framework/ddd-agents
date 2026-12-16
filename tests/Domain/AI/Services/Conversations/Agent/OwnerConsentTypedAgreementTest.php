@@ -208,18 +208,31 @@ class OwnerConsentTypedAgreementTest extends UnitTestCase
         foreach ($fixture['cases'] as $fixtureCase) {
             self::assertSame(AgentDecisionFixturesCommand::SHOWN_AS_STEP_CARD, $fixtureCase['shownAs']);
             $expectedVerdicts[$fixtureCase['expected']][] = $fixtureCase['ownerMessage'];
+            $isCompacted = ($fixtureCase['compacted'] ?? null) === 'true';
+            $stepCardRow = $isCompacted ? AgentDecisionFixturesCommand::COMPACTED_STEP_CARD_ROW : AgentDecisionFixturesCommand::STEP_CARD_ROW;
+            $agentTextRow = $isCompacted ? AgentDecisionFixturesCommand::COMPACTED_STEP_CARD_AGENT_TEXT_ROW : AgentDecisionFixturesCommand::STEP_CARD_AGENT_TEXT_ROW;
+            $ownerMessageRow = $isCompacted ? AgentDecisionFixturesCommand::COMPACTED_STEP_CARD_OWNER_MESSAGE_ROW : AgentDecisionFixturesCommand::STEP_CARD_OWNER_MESSAGE_ROW;
+            $hasAgentText = trim($fixtureCase['assistantText']) !== '';
             $messages = new AIConversationMessages();
-            foreach ([[0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'ownerRequest'], [2, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, 'assistantText'], [3, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'ownerMessage']] as [$rowIndex, $role, $authorType, $field]) {
+            foreach ([[0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'ownerRequest'], [$agentTextRow, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, 'assistantText'], [$ownerMessageRow, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, 'ownerMessage']] as [$rowIndex, $role, $authorType, $field]) {
+                if ($field === 'assistantText' && !$hasAgentText) {
+                    continue;
+                }
                 $fixtureRow = $this->buildRow($rowIndex, $role, $authorType, $fixtureCase[$field]);
                 $messages->add($fixtureRow);
             }
             $agentStepConfirmation = $this->buildStep();
             $agentStepConfirmation->targetLine = $fixtureCase['targetLine'];
             $agentStepConfirmation->consequenceLine = $fixtureCase['consequenceLine'];
-            $dialogue = $this->getOwnerConsentsService()->buildTypedAgreementDialogue($messages, OwnerConsentsService::buildTypedAgreementRequest($agentStepConfirmation), 1, 3, null);
+            $dialogue = $this->getOwnerConsentsService()->buildTypedAgreementDialogue($messages, OwnerConsentsService::buildTypedAgreementRequest($agentStepConfirmation), $stepCardRow, $ownerMessageRow, null);
             $speakers = array_map(static fn (OwnerConsentDialogueLine $dialogueLine): string => $dialogueLine->speaker, $dialogue->getElements());
-            self::assertSame(['WIDGET', 'ASSISTANT', 'OWNER'], $speakers, $fixtureCase['id']);
+            self::assertSame($hasAgentText ? ['WIDGET', 'ASSISTANT', 'OWNER'] : ['WIDGET', 'OWNER'], $speakers, $fixtureCase['id']);
+            if ($isCompacted) {
+                $compactedCaseIds[] = $fixtureCase['id'];
+            }
         }
+        self::assertContains('typed.compacted.order', $compactedCaseIds ?? [], 'the compacted conversation is covered');
+        self::assertContains('typed.compacted.yesToSomethingElse', $compactedCaseIds ?? []);
         self::assertContains('ja', $expectedVerdicts['consent']);
         self::assertContains('mach', $expectedVerdicts['consent']);
         self::assertContains('ok, ausführen', $expectedVerdicts['consent']);

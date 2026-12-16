@@ -96,6 +96,7 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\ORM\Exception\ORMException;
 use Psr\Cache\InvalidArgumentException;
@@ -2404,12 +2405,31 @@ class AgentConversationTraceService extends Service
         $signalStep->isSignalTextCut = $signalStep->signalTextChars > AgentTraceStep::EXCERPT_MAX_CHARS;
         $signalStep->signalText = $signalStep->isSignalTextCut ? mb_substr($signalText, 0, AgentTraceStep::EXCERPT_MAX_CHARS) : $signalText;
         $signalStep->signalTag = preg_match('/^\s*\[SIGNAL:([^\]\s]{1,60})\]/', $signalText, $signalTagMatch) === 1 ? $signalTagMatch[1] : null;
-        $signalStep->signalKind = $signalStep->signalTag ?? $this->describeToolNameInWords((string)($signalStep->signalSource ?? ''));
+        $signalStep->signalKind = $signalStep->signalTag ?? $this->describeSignalKindOfSource($message);
         $firstLine = trim((string)strtok(trim($signalText), "\n"));
         if ($firstLine !== '') {
             $signalStep->line = mb_strlen($firstLine) > AgentTraceStep::SIGNAL_LINE_MAX_CHARS ? mb_substr($firstLine, 0, AgentTraceStep::SIGNAL_LINE_MAX_CHARS - 1) . '…' : $firstLine;
         }
         return $signalStep;
+    }
+
+    /**
+     * The kind of a signal without a tag: its source in words; a step's outcome that the owner's typed message
+     * confirmed (it shares the click's source `STEP_CONFIRMATION`) reads
+     * {@see AgentStepConfirmationsService::TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE}, so the trace names the owner's
+     * message instead of a click.
+     */
+    protected function describeSignalKindOfSource(AIConversationMessage $message): string
+    {
+        $signalSource = (string)($message->signalSource ?? '');
+        if ($signalSource === AIConversationMessage::SIGNAL_SOURCE_STEP_CONFIRMATION) {
+            /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+            $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+            if ($agentStepConfirmationsService::isSignalTextOfStepConfirmedByMessage((string)($message->message ?? ''))) {
+                return $agentStepConfirmationsService::TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE;
+            }
+        }
+        return $this->describeToolNameInWords($signalSource);
     }
 
     /**

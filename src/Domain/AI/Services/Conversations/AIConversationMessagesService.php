@@ -288,6 +288,36 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * The `indexInConversation` of the persisted, not truncated row that carries the tool call `$toolCallId` (its
+     * `toolCall.toolCallId`) in the conversation `$aiConversationId`, below `$beforeIndex` when given; the lowest such
+     * index (the call's own row, before any row written for it later). Null when no such row is stored. One scalar read,
+     * whatever window the caller has loaded: the persisted twin of a lookup in the loaded rows, for a row the compaction
+     * cover hides from the turn's context tail ({@see findContextTailMessages()}).
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findIndexOfRowCarryingToolCallId(int $aiConversationId, string $toolCallId, ?int $beforeIndex = null): ?int
+    {
+        if ($aiConversationId <= 0 || $toolCallId === '') {
+            return null;
+        }
+        $parameters = ['conversationId' => $aiConversationId, 'toolCallId' => $toolCallId];
+        $beforeIndexSql = '';
+        if ($beforeIndex !== null) {
+            $beforeIndexSql = ' AND `indexInConversation` < :beforeIndex';
+            $parameters['beforeIndex'] = $beforeIndex;
+        }
+        $rowIndex = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT MIN(`indexInConversation`) FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :conversationId AND `truncatedAt` IS NULL AND `toolCall` IS NOT NULL'
+            . ' AND ' . EntityManagerFactory::getDialect()->jsonText('`toolCall`', JsonPath::fromKeys('toolCallId')) . ' = :toolCallId'
+            . $beforeIndexSql,
+            $parameters
+        );
+        return is_numeric($rowIndex) ? (int)$rowIndex : null;
+    }
+
+    /**
      * A fork-join child claims the call row it was started for: `PENDING → RUNNING` plus its lease, in ONE statement
      * (the fork-join claim of the call row). Affected rows = 1 is the owner; 0 means another delivery claimed it, the
      * row was truncated, or the turn already closed it — the child stops without executing.

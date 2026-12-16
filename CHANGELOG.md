@@ -27,6 +27,32 @@
   `isWaitingStepShownAgainInTheSameOwnerTurn()`); an expired step is asked anew as a new step; a click on either card
   runs the step once. **Hosts:** nothing to change.
 
+- **fix(consent): the owner's typed agreement works in a compacted conversation, and every skip says why.** With
+  `AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms` on, the turn start looked for the waiting step's card
+  (the row of its tool call) only in the turn's loaded rows. A compacted conversation loads only the rows above its
+  cover edge, so once the card fell below the edge the owner's "yes" was silently ignored: no decision, no signal, no
+  turn event, no log line, and the model told the owner the click was still needed. Now the card's row is found
+  independently of the loaded rows: a new step keeps the row of its tool call (`AgentStepConfirmation::$toolCallMessageIndex`,
+  side key `DBAgentStepConfirmation::TARGET_TEXT_TOOL_CALL_ROW_KEY` of `targetText`, no DDL), a step stored before is
+  resolved by one bounded read (`AIConversationMessagesService::findIndexOfRowCarryingToolCallId()`,
+  `AgentStepConfirmationsService::findToolCallMessageIndexOfStep()`), and a step shown again in a later turn points at
+  its newest card (`markShownAgain()` writes the row in the same conditional UPDATE as the new call id). The dialogue of the decision reads up to
+  `OwnerConsentsService::TYPED_AGREEMENT_PRECEDING_ROWS` (12) stored rows before the owner's message when the turn did
+  not load them (`OwnerConsentsService::findTypedAgreementDialogueMessages()`), so a yes to another question of the agent
+  is still recognised after a compaction. While a step waits, every exit before the decision writes a turn event (kind
+  `decision`, site `ownerConsent`, payload `skipReason`: one of the `AgentStepConfirmationsService::TYPED_AGREEMENT_SKIP_*`
+  constants, e.g. `stepRowNotFound`, `conversationNotOpenToTypedAgreement`, `severalStepsWait`, `ownerMessageTooLong`);
+  the setting off, a turn a signal started and a resumed turn write only an agent-trace line. A failure while checking
+  goes to the issues log (WARNING) instead of only the application log. The same row lookup now also serves the
+  repeat check of a step in the same owner turn (`isOpenStepAskedEarlierInTheSameOwnerTurn()`), and an EXPIRED step
+  whose tool call lies below the cover edge is told to the model (before, it was never told and read again at every
+  turn start). The trace names the outcome of a step confirmed by a typed message "Step confirmed by the owner's
+  message" instead of "Click on a step" (signal kind `step confirmed by message`; web key
+  `Step confirmed by the owner's message`, with a translator hint). The decision fixture `OwnerConsent.TypedAgreement.json`
+  has compacted cases (`"compacted": "true"`, `typed.compacted.*`). **Hosts:** nothing to change; translate the new web
+  key. A host that overrides `OwnerConsentsService::decideTypedAgreement()` builds its dialogue from
+  `findTypedAgreementDialogueMessages()` to get the compacted case.
+
 ## 3.1.1 (2026-12-16)
 
 - **fix(connections): a system connection reads its secret through the configured variable.** A system connection's

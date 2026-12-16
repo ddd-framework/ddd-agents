@@ -518,7 +518,11 @@ class AgentTraceStep extends ValueObject
     /** @var string|null DEBUG: the source of a SIGNAL step */
     public ?string $signalSource = null;
 
-    /** @var string|null DEBUG: the kind of a SIGNAL step in words: the tag of a text that starts with `[SIGNAL:<kind>]`, else its source in words */
+    /**
+     * @var string|null DEBUG: the kind of a SIGNAL step in words: the tag of a text that starts with `[SIGNAL:<kind>]`,
+     *     else its source in words; `step confirmed by message` for a step's outcome the owner's typed message confirmed
+     *     (source `STEP_CONFIRMATION`, shared with the click)
+     */
     public ?string $signalKind = null;
 
     /** @var string|null DEBUG: the tag of a SIGNAL step whose text starts with `[SIGNAL:<tag>]`, as written; null otherwise (the source stays in {@see $signalSource}) */

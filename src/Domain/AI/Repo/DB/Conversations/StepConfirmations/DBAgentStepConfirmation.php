@@ -19,7 +19,8 @@ use DDD\Infrastructure\Services\AuthService;
  *
  * The step's typed preview ({@see AgentStepConfirmation::$preview}), its approval card in a chat thread
  * ({@see AgentStepConfirmation::$chatCard}, key {@see TARGET_TEXT_CHAT_CARD_KEY}), how it was confirmed
- * ({@see AgentStepConfirmation::$confirmationChannel}, key {@see TARGET_TEXT_CONFIRMATION_KEY}) and its bundle ({@see AgentStepConfirmation::$bundleStepConfirmationId},
+ * ({@see AgentStepConfirmation::$confirmationChannel}, key {@see TARGET_TEXT_CONFIRMATION_KEY}), the row of its tool call
+ * ({@see AgentStepConfirmation::$toolCallMessageIndex}, key {@see TARGET_TEXT_TOOL_CALL_ROW_KEY}) and its bundle ({@see AgentStepConfirmation::$bundleStepConfirmationId},
  * `$bundleKey`, `$bundleTurnKey`) have no column of their own: they are stored under the keys
  * {@see TARGET_TEXT_STEP_PREVIEW_KEY} and {@see TARGET_TEXT_STEP_BUNDLE_KEY} of the `targetText` JSON column, beside the
  * target line's text key. A row written before (or without a preview or a bundle) has no such key and reads
@@ -51,11 +52,17 @@ class DBAgentStepConfirmation extends DBEntity
      */
     public const string TARGET_TEXT_CONFIRMATION_KEY = 'stepConfirmedBy';
 
+    /**
+     * @var string The key of the `targetText` JSON column that holds the row of the step's tool call (`index`):
+     *     {@see AgentStepConfirmation::$toolCallMessageIndex}; a step stored before has none
+     */
+    public const string TARGET_TEXT_TOOL_CALL_ROW_KEY = 'stepToolCallRow';
+
     /** @var string[] The keys of the `targetText` JSON column that are no part of the target line's text key */
-    public const array TARGET_TEXT_SIDE_KEYS = [self::TARGET_TEXT_STEP_PREVIEW_KEY, self::TARGET_TEXT_STEP_BUNDLE_KEY, self::TARGET_TEXT_CHAT_CARD_KEY, self::TARGET_TEXT_CONFIRMATION_KEY];
+    public const array TARGET_TEXT_SIDE_KEYS = [self::TARGET_TEXT_STEP_PREVIEW_KEY, self::TARGET_TEXT_STEP_BUNDLE_KEY, self::TARGET_TEXT_CHAT_CARD_KEY, self::TARGET_TEXT_CONFIRMATION_KEY, self::TARGET_TEXT_TOOL_CALL_ROW_KEY];
 
     /** @var string[] The entity properties stored in the `targetText` column besides the target line's text key */
-    public const array SIDE_PROPERTY_NAMES = ['preview', 'bundleStepConfirmationId', 'bundleKey', 'bundleTurnKey', 'chatCard', 'confirmationChannel', 'confirmingOwnerMessageIndex'];
+    public const array SIDE_PROPERTY_NAMES = ['preview', 'bundleStepConfirmationId', 'bundleKey', 'bundleTurnKey', 'chatCard', 'confirmationChannel', 'confirmingOwnerMessageIndex', 'toolCallMessageIndex'];
 
     /** @var string The entity property (and model column) the preview and the bundle are stored in */
     protected const string PREVIEW_HOLDING_PROPERTY_NAME = 'targetText';
@@ -76,6 +83,7 @@ class DBAgentStepConfirmation extends DBEntity
         $storedBundle = static::convertToArray($storedTargetText)[static::TARGET_TEXT_STEP_BUNDLE_KEY] ?? null;
         $storedChatCard = static::convertToArray($storedTargetText)[static::TARGET_TEXT_CHAT_CARD_KEY] ?? null;
         $storedConfirmation = static::convertToArray($storedTargetText)[static::TARGET_TEXT_CONFIRMATION_KEY] ?? null;
+        $storedToolCallRow = static::convertToArray($storedTargetText)[static::TARGET_TEXT_TOOL_CALL_ROW_KEY] ?? null;
         $this->ormInstance->$holdingPropertyName = static::removePreviewFromStoredTargetText($storedTargetText);
         try {
             $agentStepConfirmation = parent::mapToEntity($useEntityRegistryCache, $initiatorClasses);
@@ -87,6 +95,7 @@ class DBAgentStepConfirmation extends DBEntity
             static::applyStoredBundle($agentStepConfirmation, $storedBundle);
             $agentStepConfirmation->chatCard = AgentStepChatCard::fromStoredValue($storedChatCard);
             static::applyStoredConfirmation($agentStepConfirmation, $storedConfirmation);
+            static::applyStoredToolCallRow($agentStepConfirmation, $storedToolCallRow);
         }
         return $agentStepConfirmation;
     }
@@ -119,6 +128,27 @@ class DBAgentStepConfirmation extends DBEntity
             'channel' => AgentStepConfirmation::CONFIRMATION_CHANNEL_TYPED,
             'ownerMessageIndex' => ReflectionClass::isPropertyInitialized($agentStepConfirmation, 'confirmingOwnerMessageIndex') ? $agentStepConfirmation->confirmingOwnerMessageIndex : null,
         ];
+    }
+
+    /**
+     * The row of the step's tool call from a stored value; a missing or odd value reads as unknown (a step stored before).
+     */
+    public static function applyStoredToolCallRow(AgentStepConfirmation $agentStepConfirmation, mixed $storedToolCallRow): void
+    {
+        $storedIndex = is_array($storedToolCallRow) ? ($storedToolCallRow['index'] ?? null) : null;
+        $agentStepConfirmation->toolCallMessageIndex = is_int($storedIndex) && $storedIndex >= 0 ? $storedIndex : null;
+    }
+
+    /**
+     * The stored value of the row of the step's tool call (the JSON object under {@see TARGET_TEXT_TOOL_CALL_ROW_KEY});
+     * null while it is not known.
+     *
+     * @return array<string, int>|null
+     */
+    protected static function buildStoredToolCallRowValue(AgentStepConfirmation $agentStepConfirmation): ?array
+    {
+        $toolCallMessageIndex = ReflectionClass::isPropertyInitialized($agentStepConfirmation, 'toolCallMessageIndex') ? $agentStepConfirmation->toolCallMessageIndex : null;
+        return $toolCallMessageIndex !== null && $toolCallMessageIndex >= 0 ? ['index' => $toolCallMessageIndex] : null;
     }
 
     /**
@@ -179,7 +209,10 @@ class DBAgentStepConfirmation extends DBEntity
         $storedBundleValue = static::buildStoredBundleValue($entity);
         $chatCard = ReflectionClass::isPropertyInitialized($entity, 'chatCard') ? $entity->chatCard : null;
         $storedConfirmationValue = static::buildStoredConfirmationValue($entity);
-        if (!$targetTextInitialized && $preview === null && $storedBundleValue === null && $chatCard === null && $storedConfirmationValue === null) {
+        $storedToolCallRowValue = static::buildStoredToolCallRowValue($entity);
+        if (!$targetTextInitialized && $preview === null && $storedBundleValue === null && $chatCard === null && $storedConfirmationValue === null
+            && $storedToolCallRowValue === null
+        ) {
             // nothing of the column is known here: the column is not written, its stored value stays
             return $mapped;
         }
@@ -205,6 +238,9 @@ class DBAgentStepConfirmation extends DBEntity
         }
         if ($storedConfirmationValue !== null) {
             $targetTextColumnValue[static::TARGET_TEXT_CONFIRMATION_KEY] = $storedConfirmationValue;
+        }
+        if ($storedToolCallRowValue !== null) {
+            $targetTextColumnValue[static::TARGET_TEXT_TOOL_CALL_ROW_KEY] = $storedToolCallRowValue;
         }
         $this->ormInstance->$holdingPropertyName = $targetTextColumnValue === [] ? null : $targetTextColumnValue;
         return $mapped;

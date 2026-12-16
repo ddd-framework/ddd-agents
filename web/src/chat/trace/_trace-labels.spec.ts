@@ -5,9 +5,11 @@ import {
   describeTraceDecisionSummary,
   describeTraceDetachedCallLine,
   describeTraceSignal,
+  describeTraceSignalSource,
   describeTraceSignalText,
   describeTraceWakeCondition,
   isTraceBackgroundJobLabel,
+  TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE,
   type TraceLabelTranslate,
 } from "./trace-labels";
 
@@ -48,6 +50,14 @@ describe("the name of a signal", () => {
       "«Background job finished, read later (repeated)»",
     );
     expect(describeTraceSignal("background job ended", null, null, translate)).toBe("«Background job finished»");
+  });
+
+  it("names a step the owner's typed message confirmed after the message, not after a click", () => {
+    expect(describeTraceSignal(TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE, "STEP_CONFIRMATION", null, translate)).toBe("«Step confirmed by the owner's message»");
+    expect(describeTraceSignal("step confirmation", "STEP_CONFIRMATION", null, translate)).toBe("«Click on a step»");
+    expect(describeTraceSignalSource("STEP_CONFIRMATION", TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE, translate)).toBe("«Step confirmed by the owner's message»");
+    expect(describeTraceSignalSource("STEP_CONFIRMATION", "step confirmation", translate)).toBe("«Click on a step»");
+    expect(describeTraceSignalSource("LOOP_NUDGE", "plan", translate)).toBe("«Nudge of the loop»");
   });
 
   it("finds the source in the words the server wrote for it", () => {

@@ -71,8 +71,15 @@ export const describeTraceDecisionSite = (
   return readText(fallbackLabel) ?? (site ? readValueInWords(site) : null);
 };
 
+/**
+ * The kind the server sends for a step's outcome that the owner's typed message confirmed: the signal shares the
+ * click's source (`STEP_CONFIRMATION`), so the kind names it.
+ */
+export const TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE = "step confirmed by message";
+
 /** The tags of a platform note (`[SIGNAL:<tag>]`), which the server sends as the kind of the signal. */
 export const TRACE_SIGNAL_TAG_LABELS: Readonly<Record<string, string>> = {
+  [TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE]: textKey("Step confirmed by the owner's message"),
   ui: textKey("Screen of the owner"),
   situation: textKey("Situation of the owner"),
   "client-context": textKey("Context of the client"),
@@ -170,6 +177,20 @@ export const describeTraceSignal = (
     (kind ? readLabel(TRACE_SIGNAL_SOURCE_LABELS, readSignalSourceOfWords(kind)) : null);
   if (key !== null) return translate(key);
   return readText(fallbackLabel) ?? readText(kind) ?? (source ? readValueInWords(source) : null);
+};
+
+/**
+ * The source of a signal in the reader's language, for a "source" fact: the stored source, except a step's outcome the
+ * owner's typed message confirmed (`kind` = {@link TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE}), which shares the
+ * click's source but was no click. Null when nothing names it.
+ */
+export const describeTraceSignalSource = (
+  source: string | null | undefined,
+  kind?: string | null,
+  translate: TraceLabelTranslate = translateWithChatTexts,
+): string | null => {
+  if (kind === TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE) return describeTraceSignal(kind, source, null, translate);
+  return describeTraceSignal(null, source, null, translate);
 };
 
 /** When a delegation wakes its conversation, by the stored condition, as a whole sentence. */

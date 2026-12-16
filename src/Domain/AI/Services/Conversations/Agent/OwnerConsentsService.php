@@ -46,6 +46,7 @@ use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonValueKind;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -84,6 +85,14 @@ class OwnerConsentsService extends Service
      *     line, then its consequence line): what the owner saw above the button
      */
     public const string STEP_CARD_LINE = 'step card shown to the owner, with a button that carries it out: %s — what follows: %s · buttons: Run | Discard';
+
+    /**
+     * @var int The stored rows read right before the owner's message of a typed agreement when the turn did not load
+     *     them (a compacted conversation loads only the rows above its cover edge): enough for the agent's text the owner
+     *     answered and a question widget in between ({@see findTypedAgreementDialogueMessages()}); each line is cut by
+     *     the decision's own line limits
+     */
+    public const int TYPED_AGREEMENT_PRECEDING_ROWS = 12;
 
     /**
      * The owner-consent step of a tool's write in one call: the tool's window and refusal floor are
@@ -952,7 +961,7 @@ class OwnerConsentsService extends Service
         if (!$conversation->isUserPresentRun() || $conversation->findPurpose()?->usesSynthesizedOwnerText === true) {
             return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_LIVE_OWNER));
         }
-        $messages = isset($conversation->messages) ? $conversation->messages : null;
+        $messages = $this->findTypedAgreementDialogueMessages($conversation, $stepMessageIndex, $ownerMessageIndex);
         if (!$messages instanceof AIConversationMessages) {
             return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_OWNER_ROW));
         }
@@ -970,6 +979,56 @@ class OwnerConsentsService extends Service
             isset($conversation->account) ? $conversation->account : null,
             OwnerConsentVerdict::DECIDED_BY_DECISION_MODEL
         );
+    }
+
+    /**
+     * The rows the dialogue of a typed agreement is built from: the turn's loaded rows, and — when they do not reach back
+     * to the step's card or {@see TYPED_AGREEMENT_PRECEDING_ROWS} rows before the owner's message (a compacted
+     * conversation loads only the rows above its cover edge) — the stored rows right before the owner's message, at most
+     * {@see TYPED_AGREEMENT_PRECEDING_ROWS} (one bounded read, truncated rows excluded). So the agent's text the owner
+     * answered, or a question widget it answered, is still read after a compaction, and a yes to something else is not
+     * taken for a yes to the step. Null when the turn loaded no rows.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findTypedAgreementDialogueMessages(AIConversation $conversation, int $stepMessageIndex, int $ownerMessageIndex): ?AIConversationMessages
+    {
+        $loadedMessages = isset($conversation->messages) ? $conversation->messages : null;
+        if (!$loadedMessages instanceof AIConversationMessages || !isset($conversation->id)) {
+            return $loadedMessages instanceof AIConversationMessages ? $loadedMessages : null;
+        }
+        $loadedIndexes = [];
+        foreach ($loadedMessages->getElements() as $loadedMessage) {
+            if (isset($loadedMessage->indexInConversation)) {
+                $loadedIndexes[(int)$loadedMessage->indexInConversation] = true;
+            }
+        }
+        $lowestNeededIndex = max($stepMessageIndex + 1, $ownerMessageIndex - static::TYPED_AGREEMENT_PRECEDING_ROWS, 0);
+        $lowestLoadedIndex = $loadedIndexes === [] ? null : min(array_keys($loadedIndexes));
+        if ($lowestNeededIndex >= $ownerMessageIndex || ($lowestLoadedIndex !== null && $lowestLoadedIndex <= $lowestNeededIndex)) {
+            return $loadedMessages;
+        }
+        $ownerMessageProbe = AIConversationMessage::newInstance();
+        $ownerMessageProbe->aiConversationId = (int)$conversation->id;
+        $ownerMessageProbe->indexInConversation = $ownerMessageIndex;
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $precedingMessages = $aIConversationMessagesService->findMessagesBefore($ownerMessageProbe, static::TYPED_AGREEMENT_PRECEDING_ROWS);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        $dialogueMessages = AIConversationMessages::newInstance();
+        foreach ($precedingMessages->getElements() as $precedingMessage) {
+            if (isset($precedingMessage->indexInConversation) && !isset($loadedIndexes[(int)$precedingMessage->indexInConversation])) {
+                $dialogueMessages->add($precedingMessage);
+            }
+        }
+        foreach ($loadedMessages->getElements() as $loadedMessage) {
+            $dialogueMessages->add($loadedMessage);
+        }
+        return $dialogueMessages;
     }
 
     /**

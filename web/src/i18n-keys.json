@@ -25451,6 +25451,16 @@
       "hint": "Work plan tab beside the assistant's chat (the agent's task plan as a tree of steps with subtasks), detail view of one plan step or of the whole plan: eyebrow with the step number, e.g. 2.4. Informal admin voice, short."
     },
     {
+      "key": "Step confirmed by the owner's message",
+      "defaultText": "Step confirmed by the owner's message",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/trace-labels.ts"
+      ],
+      "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): name of a signal, a note the platform wrote into the conversation for the agent; shown after the word \"Signal · \". Meaning: a stored step waited for the owner's click on its card, and the owner's typed message in the chat confirmed it instead (no click); the step then ran. Short technical label, no full stop."
+    },
+    {
       "key": "Step details",
       "defaultText": "Step details",
       "placeholders": [],

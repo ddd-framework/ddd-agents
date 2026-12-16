@@ -31,6 +31,10 @@ use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
+use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
+use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -74,6 +78,8 @@ use Throwable;
  */
 class AgentStepConfirmationsService extends EntitiesService implements AIConversationTurnStartListener
 {
+    use AITraceLogTrait;
+
     public const string DEFAULT_ENTITY_CLASS = AgentStepConfirmation::class;
 
     /** @var int Characters of a step's result kept on the row and handed to the agent */
@@ -112,6 +118,34 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      *     (pasted mail or ticket text, a quote) never confirms a step
      */
     public const int MAXIMUM_TYPED_AGREEMENT_CHARACTERS = 300;
+
+    /**
+     * Why the owner's typed message was not judged as an agreement to a waiting step: the payload key `skipReason` of
+     * the turn event the turn start writes then ({@see recordTypedAgreementSkipped()}: kind `decision`, site
+     * `ownerConsent`, action kind {@see OwnerConsentsService::TYPED_AGREEMENT_ACTION_KIND}). Written only while a step
+     * waits and only for a turn the owner's own message started; the setting off, a turn a signal started and a resumed
+     * turn of a message already answered write a trace line instead (the agent trace, `DEV_AI_AGENT_TRACE_ENABLED`;
+     * {@see TYPED_AGREEMENT_SKIP_SETTING_OFF}, {@see TYPED_AGREEMENT_SKIP_NOT_OWNER_MESSAGE},
+     * {@see TYPED_AGREEMENT_SKIP_ALREADY_ANSWERED}): with the feature off nothing is read. A decision that ran (also one that failed: site off, no live
+     * owner, an error) writes its own event with its `failure`.
+     */
+    public const string TYPED_AGREEMENT_SKIP_SETTING_OFF = 'settingOff';
+    public const string TYPED_AGREEMENT_SKIP_NOT_OWNER_MESSAGE = 'notOwnerMessage';
+    public const string TYPED_AGREEMENT_SKIP_ALREADY_ANSWERED = 'ownerMessageAlreadyAnswered';
+    public const string TYPED_AGREEMENT_SKIP_OWNER_MESSAGE_EMPTY = 'ownerMessageEmpty';
+    public const string TYPED_AGREEMENT_SKIP_OWNER_MESSAGE_TOO_LONG = 'ownerMessageTooLong';
+    public const string TYPED_AGREEMENT_SKIP_WRITTEN_BY_PLATFORM = 'ownerMessageWrittenByPlatform';
+    public const string TYPED_AGREEMENT_SKIP_VOICE_TRANSCRIPT = 'ownerMessageVoiceTranscript';
+    public const string TYPED_AGREEMENT_SKIP_SECURITY_FILTERED = 'ownerMessageSecurityFiltered';
+    public const string TYPED_AGREEMENT_SKIP_CONVERSATION_NOT_OPEN = 'conversationNotOpenToTypedAgreement';
+    public const string TYPED_AGREEMENT_SKIP_SEVERAL_STEPS = 'severalStepsWait';
+    public const string TYPED_AGREEMENT_SKIP_STEP_ROW_NOT_FOUND = 'stepRowNotFound';
+    public const string TYPED_AGREEMENT_SKIP_STEP_AFTER_OWNER_MESSAGE = 'stepShownAfterOwnerMessage';
+    public const string TYPED_AGREEMENT_SKIP_STEP_CONFIRMABLE_ONLY_BY_CLICK = 'stepConfirmableOnlyByClick';
+    public const string TYPED_AGREEMENT_SKIP_STEP_ANSWERED_MEANWHILE = 'stepAnsweredMeanwhile';
+
+    /** @var string The kind of a SIGNAL trace step of a step the owner's typed message confirmed ({@see isSignalTextOfStepConfirmedByMessage()}) */
+    public const string TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE = 'step confirmed by message';
 
     /**
      * @var int|null The owner's message row that confirms the step the running {@see execute()} answers (a typed
@@ -201,6 +235,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $agentStepConfirmation->accountId = isset($conversation->accountId) ? (int)$conversation->accountId : null;
         $agentStepConfirmation->aiConversationId = (int)$conversation->id;
         $agentStepConfirmation->toolCallId = $callProvenance->toolCallId !== null ? mb_substr($callProvenance->toolCallId, 0, 120) : null;
+        $agentStepConfirmation->toolCallMessageIndex = $this->findToolCallMessageIndexOfCall($callProvenance, (int)$conversation->id, $agentStepConfirmation->toolCallId);
         $agentStepConfirmation->toolName = mb_substr($toolName, 0, 120);
         $agentStepConfirmation->toolPackageClass = $callProvenance->toolPackageClass;
         $agentStepConfirmation->toolArgumentsJson = (string)json_encode($toolArguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -1236,13 +1271,46 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     }
 
     /**
+     * Whether a signal text of {@see getSignalSource()} is the outcome of a step the owner's typed message confirmed
+     * ({@see SIGNAL_EXECUTED_BY_MESSAGE}, {@see SIGNAL_FAILED_BY_MESSAGE}, {@see SIGNAL_CHANGED_BY_MESSAGE}) rather than of
+     * a click: the trace names it after the owner's message ({@see TRACE_SIGNAL_KIND_STEP_CONFIRMED_BY_MESSAGE}). The
+     * signal shares the click's source, so the text tells them apart: its start up to the words after the step's
+     * target line (the result that follows may be cut). Pure.
+     */
+    public static function isSignalTextOfStepConfirmedByMessage(string $signalText): bool
+    {
+        foreach ([static::SIGNAL_EXECUTED_BY_MESSAGE, static::SIGNAL_FAILED_BY_MESSAGE, static::SIGNAL_CHANGED_BY_MESSAGE] as $signalTemplate) {
+            $templatePattern = '';
+            $placeholderCount = 0;
+            foreach (preg_split('/(%[ds])/', $signalTemplate, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [] as $templatePart) {
+                if ($templatePart === '%d' || $templatePart === '%s') {
+                    $templatePattern .= $templatePart === '%d' ? '-?\d+' : '.*?';
+                    $placeholderCount++;
+                    continue;
+                }
+                $templatePattern .= preg_quote($templatePart, '/');
+                if ($placeholderCount >= 3) {
+                    // account, step, target line: the words after them tell a typed confirmation from a click
+                    break;
+                }
+            }
+            if (preg_match('/^' . $templatePattern . '/su', ltrim($signalText)) === 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether `$agentStepConfirmation` — the OPEN step {@see openForStep()} returned for this call — was stored by an
      * EARLIER call of the same owner turn with the same tool and arguments: then the call is a repeat, stores nothing and
      * writes no second widget (the first one is still shown and clickable). Not a repeat: a step this call stored, the
      * same tool call retried, and the same step asked again in a later owner turn (its widget is written again there).
      * The turn is read from the step's stored turn key (a step of a bundle), else from the row of the step's tool call
-     * in the loaded rows (at or after the newest owner turn start), else from the creation times of the step and of the
-     * owner message that started this call.
+     * (at or after the newest owner turn start): in the loaded rows, else the row stored on the step
+     * ({@see AgentStepConfirmation::$toolCallMessageIndex}) while the loaded rows hold the newest owner turn start (a
+     * compacted conversation loads only the rows above its cover edge), else from the creation times of the step and of
+     * the owner message that started this call.
      */
     public function isOpenStepAskedEarlierInTheSameOwnerTurn(
         AgentStepConfirmation $agentStepConfirmation,
@@ -1262,6 +1330,11 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $stepCallMessageIndex = $messages instanceof AIConversationMessages ? static::findMessageIndexOfToolCallId($messages, $stepToolCallId) : null;
         if ($stepCallMessageIndex !== null) {
             return $stepCallMessageIndex >= $messages->getNewestOwnerTurnStartIndex();
+        }
+        $storedStepCallMessageIndex = $agentStepConfirmation->toolCallMessageIndex ?? null;
+        $newestOwnerTurnStartIndex = $messages instanceof AIConversationMessages ? $messages->getNewestOwnerTurnStartIndex() : -1;
+        if ($storedStepCallMessageIndex !== null && $newestOwnerTurnStartIndex >= 0) {
+            return $storedStepCallMessageIndex >= $newestOwnerTurnStartIndex;
         }
         $stepCreatedTime = $agentStepConfirmation->getCreatedTime();
         $turnStartTime = $callProvenance->sourceUserMessage?->getCreatedTime();
@@ -1284,7 +1357,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      * Whether the widget of a waiting step asked in an EARLIER owner turn was already written again in THIS owner turn
      * ({@see showOpenStepAgain()}): for a step of a list, whether any open step of its list was (they share one card).
      * Read from the call id the re-show stored on the step (its row in the loaded rows at or after the newest owner turn
-     * start), else from the step's modification time against the owner message that started this call. A repeat of the
+     * start; the row stored on the step while the loaded rows hold that turn start), else from the step's modification time against the owner message that started this call. A repeat of the
      * re-show in the same turn then stores nothing and writes no further widget.
      */
     public function isWaitingStepShownAgainInTheSameOwnerTurn(
@@ -1301,6 +1374,10 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             $shownCallMessageIndex = $messages instanceof AIConversationMessages
                 ? static::findMessageIndexOfToolCallId($messages, (string)$bundleStep->toolCallId)
                 : null;
+            if ($shownCallMessageIndex === null && $messages instanceof AIConversationMessages && $messages->getNewestOwnerTurnStartIndex() >= 0) {
+                // not loaded (a compacted conversation): the row of the newest card stored on the step
+                $shownCallMessageIndex = $bundleStep->toolCallMessageIndex ?? null;
+            }
             if ($shownCallMessageIndex !== null) {
                 if ($shownCallMessageIndex >= $messages->getNewestOwnerTurnStartIndex()) {
                     return true;
@@ -1359,9 +1436,11 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     }
 
     /**
-     * Stores on a still OPEN step the call that showed it again and the time (`toolCallId`, `updated`) with one
-     * conditional UPDATE, mirrors both on the entity and forgets the row's cached reads. Nothing else of the step
-     * changes: its hash, lines, expiry and list stay.
+     * Stores on a still OPEN step the call that showed it again, the row of that call (the NEWEST card,
+     * {@see AgentStepConfirmation::$toolCallMessageIndex}, side key {@see DBAgentStepConfirmation::TARGET_TEXT_TOOL_CALL_ROW_KEY}
+     * of `targetText`; removed when the row is not known yet, so the read by the new call id finds it) and the time
+     * (`toolCallId`, `updated`) with one conditional UPDATE, mirrors them on the entity and forgets the row's cached
+     * reads. Nothing else of the step changes: its hash, lines, expiry, list and the other side keys stay.
      */
     protected function markShownAgain(AgentStepConfirmation $agentStepConfirmation, AgentToolCallProvenance $callProvenance): void
     {
@@ -1370,20 +1449,26 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         }
         $shownAgainAt = new DateTime();
         $toolCallId = mb_substr($callProvenance->toolCallId, 0, 120);
-        $updateQuery = EntityManagerFactory::getInstance()->createQuery(
-            'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation'
-            . ' SET stepConfirmation.toolCallId = :toolCallId, stepConfirmation.updated = :shownAgainAt'
-            . ' WHERE stepConfirmation.id = :stepConfirmationId AND stepConfirmation.status = :openStatus'
-        );
-        $updateQuery->setParameters([
-            'toolCallId' => $toolCallId, 'shownAgainAt' => $shownAgainAt,
-            'stepConfirmationId' => (int)$agentStepConfirmation->id, 'openStatus' => AgentStepConfirmation::STATUS_OPEN,
+        $toolCallMessageIndex = $this->findToolCallMessageIndexOfCall($callProvenance, (int)($agentStepConfirmation->aiConversationId ?? 0), $toolCallId);
+        $toolCallRowPatch = (string)json_encode([
+            DBAgentStepConfirmation::TARGET_TEXT_TOOL_CALL_ROW_KEY => $toolCallMessageIndex !== null ? ['index' => $toolCallMessageIndex] : null,
         ]);
-        if ((int)$updateQuery->execute() !== 1) {
+        $targetTextUpdateSql = EntityManagerFactory::getDialect()->jsonUpdate("COALESCE(`targetText`, '{}')")->mergePatch(':toolCallRowPatch')->toSql();
+        $updatedRows = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAgentStepConfirmationModel::getTableName() . '`'
+            . ' SET `toolCallId` = :toolCallId, `updated` = :shownAgainAt, `targetText` = ' . $targetTextUpdateSql
+            . ' WHERE `id` = :stepConfirmationId AND `status` = :openStatus',
+            [
+                'toolCallId' => $toolCallId, 'shownAgainAt' => $shownAgainAt->format('Y-m-d H:i:s'), 'toolCallRowPatch' => $toolCallRowPatch,
+                'stepConfirmationId' => (int)$agentStepConfirmation->id, 'openStatus' => AgentStepConfirmation::STATUS_OPEN,
+            ]
+        );
+        if ($updatedRows !== 1) {
             return;
         }
         DoctrineEntityRegistry::getInstance()->forgetEntity(DBAgentStepConfirmation::class, (int)$agentStepConfirmation->id);
         $agentStepConfirmation->toolCallId = $toolCallId;
+        $agentStepConfirmation->toolCallMessageIndex = $toolCallMessageIndex;
         if (isset($agentStepConfirmation->changeHistory)) {
             $agentStepConfirmation->changeHistory->modifiedTime = $shownAgainAt;
         }
@@ -1402,11 +1487,72 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     }
 
     /**
+     * The row of the tool call a step is stored for, at the time it is stored: in the call's loaded rows, else the
+     * assistant row that emitted the call when it carries it, else one read of the stored rows
+     * ({@see AIConversationMessagesService::findIndexOfRowCarryingToolCallId()}). Null when none is known yet (the call's
+     * row is not stored yet, or the read failed): the step is then resolved when it is read
+     * ({@see findToolCallMessageIndexOfStep()}). Never throws: storing the step does not depend on it.
+     */
+    protected function findToolCallMessageIndexOfCall(AgentToolCallProvenance $callProvenance, int $aiConversationId, ?string $toolCallId): ?int
+    {
+        if ($toolCallId === null || $toolCallId === '') {
+            return null;
+        }
+        $callMessages = $callProvenance->conversationMessages;
+        $loadedIndex = $callMessages instanceof AIConversationMessages ? static::findMessageIndexOfToolCallId($callMessages, $toolCallId) : null;
+        if ($loadedIndex !== null) {
+            return $loadedIndex;
+        }
+        $originMessage = $callProvenance->toolCallOriginMessage;
+        $originToolCall = $originMessage?->toolCall ?? null;
+        if ($originToolCall instanceof ToolCall && ($originToolCall->toolCallId ?? null) === $toolCallId && isset($originMessage->indexInConversation)) {
+            return (int)$originMessage->indexInConversation;
+        }
+        try {
+            /** @var AIConversationMessagesService $aIConversationMessagesService */
+            $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+            return $aIConversationMessagesService->findIndexOfRowCarryingToolCallId($aiConversationId, $toolCallId);
+        } catch (Throwable) {
+            // resolved when the step is read
+            return null;
+        }
+    }
+
+    /**
+     * The row of the step's tool call in its conversation — where its card stands — independent of the rows a turn has
+     * loaded: the row stored on the step ({@see AgentStepConfirmation::$toolCallMessageIndex}), else the row in
+     * `$messages`, else one bounded read of the stored rows by the step's tool call id (below `$beforeIndex` when given;
+     * a step stored before the row was kept on it). A compacted conversation loads only the rows above its cover edge,
+     * so a lookup in the loaded rows alone misses a card the owner saw long ago. Null when no row carries the call.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findToolCallMessageIndexOfStep(AgentStepConfirmation $agentStepConfirmation, ?AIConversationMessages $messages = null, ?int $beforeIndex = null): ?int
+    {
+        $storedIndex = $agentStepConfirmation->toolCallMessageIndex ?? null;
+        if ($storedIndex !== null) {
+            return $storedIndex;
+        }
+        $stepToolCallId = $agentStepConfirmation->toolCallId ?? null;
+        if ($stepToolCallId === null || $stepToolCallId === '') {
+            return null;
+        }
+        $loadedIndex = $messages instanceof AIConversationMessages ? static::findMessageIndexOfToolCallId($messages, $stepToolCallId) : null;
+        if ($loadedIndex !== null) {
+            return $loadedIndex;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        return $aIConversationMessagesService->findIndexOfRowCarryingToolCallId((int)($agentStepConfirmation->aiConversationId ?? 0), $stepToolCallId, $beforeIndex);
+    }
+
+    /**
      * The turn start of a conversation ({@see AIConversationTurnStartListener}): its OPEN steps past their expiry become
      * EXPIRED, and the EXPIRED steps the agent was not told about yet are told in ONE signal
      * ({@see SIGNAL_STEPS_ENDED}, source `STEP_CONFIRMATIONS_ENDED`, owes no work), so this turn's model reads that the
      * widgets can no longer be clicked and that it may call the tools again. Only steps whose tool call is in the
-     * turn's loaded rows (the model still reads their old result); without loaded rows every untold step. A transient
+     * turn's context: in its loaded rows (the model still reads their old result), or below the compaction cover edge
+     * (the model reads the cover's summary of them); without loaded rows every untold step. A transient
      * conversation and a sub-agent's conversation have no steps. True when the signal was written.
      */
     public function beforeTurnStarts(AIConversation $conversation): bool
@@ -1440,11 +1586,31 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         } catch (AgentRunClaimLostException $claimLost) {
             throw $claimLost;
         } catch (Throwable $typedAgreementFailure) {
-            DDDService::instance()->getLogger()->warning('[StepConfirmation] the typed agreement could not be checked', [
-                'conversationId' => $conversation->id ?? null,
-                'reason' => $typedAgreementFailure::class . ': ' . mb_substr($typedAgreementFailure->getMessage(), 0, 200),
-            ]);
+            $this->logTypedAgreementCheckFailure($conversation, $typedAgreementFailure);
             return false;
+        }
+    }
+
+    /**
+     * A typed agreement that could not be checked goes to the issues log (production sees it); the step keeps waiting for
+     * its click. When the issues log itself fails, the application log gets the warning.
+     */
+    protected function logTypedAgreementCheckFailure(AIConversation $conversation, Throwable $typedAgreementFailure): void
+    {
+        $context = ['conversationId' => $conversation->id ?? null];
+        try {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $issuesLogService->logThrowable(
+                new RuntimeException('[StepConfirmation] the typed agreement could not be checked: ' . $typedAgreementFailure->getMessage(), 0, $typedAgreementFailure),
+                LogLevel::WARNING,
+                $context
+            );
+        } catch (Throwable $loggingFailure) {
+            DDDService::instance()->getLogger()->warning('[StepConfirmation] the typed agreement could not be checked', $context + [
+                'reason' => $typedAgreementFailure::class . ': ' . mb_substr($typedAgreementFailure->getMessage(), 0, 200),
+                'issuesLogFailure' => mb_substr($loggingFailure->getMessage(), 0, 200),
+            ]);
         }
     }
 
@@ -1461,6 +1627,11 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      *   as the click runs it ({@see executeConfirmedByTypedAgreement()}), below it nothing runs and the model is told
      *   ({@see SIGNAL_NOT_CONFIRMED_BY_MESSAGE}).
      * - Two or more steps wait: nothing runs, the model is told ({@see SIGNAL_SEVERAL_STEPS_NOT_CONFIRMED_BY_MESSAGE}).
+     * - The step's card is found by the row stored on the step, else by one read of its tool call's row
+     *   ({@see findToolCallMessageIndexOfStep()}), never only in the loaded rows: a compacted conversation loads only the
+     *   rows above its cover edge.
+     * - While a step waits, every exit before the decision records its reason as a turn event
+     *   ({@see recordTypedAgreementSkipped()}, `skipReason`); the decision records its own event.
      *
      * True when a row was written into the conversation (the step's outcome or the notice).
      *
@@ -1468,14 +1639,20 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      */
     public function answerOpenStepByTypedAgreement(AIConversation $conversation): bool
     {
-        if (!OwnerConsentSettings::current()->typedAgreementAlsoConfirms || !isset($conversation->id)) {
+        if (!isset($conversation->id)) {
             return false;
         }
-        $ownerRow = static::findTypedAgreementOwnerRow($conversation);
-        if ($ownerRow === null || !$this->isConversationOpenToTypedAgreement($conversation)) {
+        if (!OwnerConsentSettings::current()->typedAgreementAlsoConfirms) {
+            // the feature is off: no read, no event (a trace line on a run with the agent trace switched on)
+            $this->aiTrace('stepConfirmation.typedAgreement.skipped', ['conversationId' => (int)$conversation->id, 'skipReason' => static::TYPED_AGREEMENT_SKIP_SETTING_OFF]);
             return false;
         }
-        $ownerMessageIndex = (int)$ownerRow->indexInConversation;
+        $ownerRowRejection = static::findTypedAgreementOwnerRowRejection($conversation);
+        if (in_array($ownerRowRejection, [static::TYPED_AGREEMENT_SKIP_NOT_OWNER_MESSAGE, static::TYPED_AGREEMENT_SKIP_ALREADY_ANSWERED], true)) {
+            // no new message of the owner starts this turn: nothing to judge, nothing to record
+            $this->aiTrace('stepConfirmation.typedAgreement.skipped', ['conversationId' => (int)$conversation->id, 'skipReason' => $ownerRowRejection]);
+            return false;
+        }
         $waitingSteps = AgentStepConfirmations::newInstance();
         foreach ($this->findOpenStepsOfConversation((int)$conversation->id)->getElements() as $openStepConfirmation) {
             if ($openStepConfirmation->isOpen()) {
@@ -1485,14 +1662,39 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         if ($waitingSteps->count() === 0) {
             return false;
         }
+        $messages = $conversation->messages ?? null;
+        $ownerMessageIndex = $messages instanceof AIConversationMessages ? $messages->getNewestInitiatorMessageIndex() : null;
+        if ($ownerRowRejection !== null) {
+            $this->recordTypedAgreementSkipped($conversation, $ownerRowRejection, $waitingSteps, $ownerMessageIndex);
+            return false;
+        }
+        $ownerRow = static::findTypedAgreementOwnerRow($conversation);
+        if ($ownerRow === null) {
+            return false;
+        }
+        $ownerMessageIndex = (int)$ownerRow->indexInConversation;
+        if (!$this->isConversationOpenToTypedAgreement($conversation)) {
+            $this->recordTypedAgreementSkipped($conversation, static::TYPED_AGREEMENT_SKIP_CONVERSATION_NOT_OPEN, $waitingSteps, $ownerMessageIndex);
+            return false;
+        }
         if ($waitingSteps->count() > 1) {
+            $this->recordTypedAgreementSkipped($conversation, static::TYPED_AGREEMENT_SKIP_SEVERAL_STEPS, $waitingSteps, $ownerMessageIndex);
             $this->signalStepsNotConfirmedByMessage($conversation, $waitingSteps);
             return true;
         }
         $waitingStep = $waitingSteps->first();
-        $stepMessageIndex = static::findStepMessageIndex($waitingStep, $conversation->messages);
-        if ($stepMessageIndex === null || $stepMessageIndex >= $ownerMessageIndex || !$this->isStepConfirmableByTypedAgreement($waitingStep)) {
-            // a step this message cannot confirm (a click-only step, a list, a step the owner had not seen): unchanged
+        // independent of the loaded rows: a compacted conversation no longer loads the row of a card shown long ago
+        $stepMessageIndex = $this->findToolCallMessageIndexOfStep($waitingStep, $messages instanceof AIConversationMessages ? $messages : null, $ownerMessageIndex);
+        if ($stepMessageIndex === null) {
+            $this->recordTypedAgreementSkipped($conversation, static::TYPED_AGREEMENT_SKIP_STEP_ROW_NOT_FOUND, $waitingSteps, $ownerMessageIndex);
+            return false;
+        }
+        if ($stepMessageIndex >= $ownerMessageIndex) {
+            $this->recordTypedAgreementSkipped($conversation, static::TYPED_AGREEMENT_SKIP_STEP_AFTER_OWNER_MESSAGE, $waitingSteps, $ownerMessageIndex, $stepMessageIndex);
+            return false;
+        }
+        if (!$this->isStepConfirmableByTypedAgreement($waitingStep)) {
+            $this->recordTypedAgreementSkipped($conversation, static::TYPED_AGREEMENT_SKIP_STEP_CONFIRMABLE_ONLY_BY_CLICK, $waitingSteps, $ownerMessageIndex, $stepMessageIndex);
             return false;
         }
         /** @var OwnerConsentsService $ownerConsentsService */
@@ -1506,9 +1708,63 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             $this->executeConfirmedByTypedAgreement($waitingStep, $ownerMessageIndex);
         } catch (ForbiddenException|ConflictException|BadRequestException|NotFoundException) {
             // answered meanwhile (a click, the expiry): that answer wrote its own outcome
+            $this->recordTypedAgreementSkipped($conversation, static::TYPED_AGREEMENT_SKIP_STEP_ANSWERED_MEANWHILE, $waitingSteps, $ownerMessageIndex, $stepMessageIndex);
             return false;
         }
         return true;
+    }
+
+    /**
+     * Records why the owner's typed message was not judged although steps wait: one turn event (kind `decision`, site
+     * `ownerConsent`, action kind {@see OwnerConsentsService::TYPED_AGREEMENT_ACTION_KIND}, payload `skipReason`, one of
+     * the `TYPED_AGREEMENT_SKIP_*` constants), idempotent per turn and owner message, read by the trace's decisions and
+     * the decision statistics ("Skip reasons"). Telemetry only: never fails the turn, except a lost run claim.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function recordTypedAgreementSkipped(
+        AIConversation $conversation,
+        string $skipReason,
+        AgentStepConfirmations $waitingSteps,
+        ?int $ownerMessageIndex,
+        ?int $stepMessageIndex = null
+    ): void {
+        $waitingStep = $waitingSteps->count() === 1 ? $waitingSteps->first() : null;
+        $this->aiTrace('stepConfirmation.typedAgreement.skipped', [
+            'conversationId' => (int)$conversation->id, 'skipReason' => $skipReason, 'stepConfirmationId' => $waitingStep->id ?? null,
+        ]);
+        try {
+            $messages = $conversation->messages ?? null;
+            $event = AIConversationTurnEvent::newInstance();
+            $event->aiConversationId = (int)$conversation->id;
+            $event->initiatorMessageIndex = $messages instanceof AIConversationMessages ? $messages->getNewestInitiatorMessageIndex() : null;
+            $event->evaluationMessageIndex = $ownerMessageIndex;
+            $event->kind = AIConversationTurnEvent::KIND_DECISION;
+            $event->site = AgentDecisionModelSettings::SITE_OWNER_CONSENT;
+            // one event per reason and owner message: a resumed turn start of the same message writes no twin
+            $event->subject = mb_substr(OwnerConsentsService::TYPED_AGREEMENT_ACTION_KIND . ' skipped: ' . $skipReason, 0, 180);
+            $event->evalRun = isset($conversation->runSettings) ? ($conversation->runSettings->evalRun ?? null) : null;
+            $event->setPayloadArray([
+                'decidedBy' => 'skipped',
+                'applied' => false,
+                'consented' => false,
+                'actionKind' => OwnerConsentsService::TYPED_AGREEMENT_ACTION_KIND,
+                'skipReason' => $skipReason,
+                'waitingSteps' => $waitingSteps->count(),
+                'stepConfirmationId' => $waitingStep !== null ? (int)$waitingStep->id : null,
+                'toolName' => $waitingStep->toolName ?? null,
+                'targetLine' => $waitingStep !== null ? mb_substr((string)($waitingStep->targetLine ?? ''), 0, 200) : null,
+                'stepMessageIndex' => $stepMessageIndex,
+                'ownerMessageIndex' => $ownerMessageIndex,
+            ]);
+            /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
+            $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
+            $aIConversationTurnEventsService->recordEvent($event, isset($conversation->runToken) ? $conversation->runToken : null);
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable) {
+            // telemetry only
+        }
     }
 
     /**
@@ -1516,17 +1772,37 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      * initiator) when it is the owner's own TEXT — not a signal, a delegation's task, a row the platform wrote in the
      * owner's name, a phone transcript or a row the injection screen filtered — non-empty, at most
      * {@see MAXIMUM_TYPED_AGREEMENT_CHARACTERS} long, and not answered yet (no row of the agent after it: a resumed turn
-     * never reads the same message twice). Null otherwise. Pure.
+     * never reads the same message twice). Null otherwise ({@see findTypedAgreementOwnerRowRejection()} names why). Pure.
      */
     public static function findTypedAgreementOwnerRow(AIConversation $conversation): ?AIConversationMessage
     {
+        if (static::findTypedAgreementOwnerRowRejection($conversation) !== null) {
+            return null;
+        }
+        $initiatorIndex = $conversation->messages->getNewestInitiatorMessageIndex();
+        foreach ($conversation->messages->getElements() as $row) {
+            if (isset($row->indexInConversation) && (int)$row->indexInConversation === (int)$initiatorIndex) {
+                return $row;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Why the row that starts this turn is no owner message a typed agreement may come from
+     * ({@see findTypedAgreementOwnerRow()}): one of the `TYPED_AGREEMENT_SKIP_*` constants of the owner's message
+     * ({@see TYPED_AGREEMENT_SKIP_NOT_OWNER_MESSAGE} when no own text of the owner starts the turn,
+     * {@see TYPED_AGREEMENT_SKIP_ALREADY_ANSWERED} for a resumed turn), null when it is one. Pure.
+     */
+    public static function findTypedAgreementOwnerRowRejection(AIConversation $conversation): ?string
+    {
         $messages = $conversation->messages ?? null;
         if (!$messages instanceof AIConversationMessages || $messages->count() === 0) {
-            return null;
+            return static::TYPED_AGREEMENT_SKIP_NOT_OWNER_MESSAGE;
         }
         $initiatorIndex = $messages->getNewestInitiatorMessageIndex();
         if ($initiatorIndex === null) {
-            return null;
+            return static::TYPED_AGREEMENT_SKIP_NOT_OWNER_MESSAGE;
         }
         $ownerRow = null;
         foreach ($messages->getRowsSortedByIndex() as $row) {
@@ -1538,25 +1814,32 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
                 $ownerRow = $row;
             } elseif ($ownerRow !== null && (int)$rowIndex > (int)$initiatorIndex && ($row->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL) {
                 // the agent already answered this message (a resumed or repeated turn start)
-                return null;
+                return static::TYPED_AGREEMENT_SKIP_ALREADY_ANSWERED;
             }
         }
         if ($ownerRow === null || !$ownerRow->isOwnerText()) {
-            return null;
+            return static::TYPED_AGREEMENT_SKIP_NOT_OWNER_MESSAGE;
         }
         $ownerText = trim((string)($ownerRow->message ?? ''));
-        if ($ownerText === '' || mb_strlen($ownerText) > static::MAXIMUM_TYPED_AGREEMENT_CHARACTERS) {
-            return null;
+        if ($ownerText === '') {
+            return static::TYPED_AGREEMENT_SKIP_OWNER_MESSAGE_EMPTY;
+        }
+        if (mb_strlen($ownerText) > static::MAXIMUM_TYPED_AGREEMENT_CHARACTERS) {
+            return static::TYPED_AGREEMENT_SKIP_OWNER_MESSAGE_TOO_LONG;
         }
         $agentWorkingState = $conversation->getAgentWorkingState();
-        if ($agentWorkingState !== null
-            && (in_array((int)$initiatorIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true)
-                || in_array((int)$initiatorIndex, $agentWorkingState->voiceTranscriptOwnerMessageIndexes, true)
-                || $agentWorkingState->isOwnerMessageSecurityFiltered((int)$initiatorIndex))
-        ) {
-            return null;
+        if ($agentWorkingState !== null) {
+            if (in_array((int)$initiatorIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true)) {
+                return static::TYPED_AGREEMENT_SKIP_WRITTEN_BY_PLATFORM;
+            }
+            if (in_array((int)$initiatorIndex, $agentWorkingState->voiceTranscriptOwnerMessageIndexes, true)) {
+                return static::TYPED_AGREEMENT_SKIP_VOICE_TRANSCRIPT;
+            }
+            if ($agentWorkingState->isOwnerMessageSecurityFiltered((int)$initiatorIndex)) {
+                return static::TYPED_AGREEMENT_SKIP_SECURITY_FILTERED;
+            }
         }
-        return $ownerRow;
+        return null;
     }
 
     /**
@@ -1595,9 +1878,16 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         return !$agentStepConfirmation->isBundleHead() || $this->findStepsOfBundle($agentStepConfirmation)->count() === 1;
     }
 
-    /** The row of the step's tool call in the loaded rows (where its card stands); null when it is not loaded */
+    /**
+     * The row of the step's tool call (where its card stands) without a read: the row stored on the step, else the row
+     * in the loaded rows; null when neither knows it. The turn start resolves it with a read as well
+     * ({@see findToolCallMessageIndexOfStep()}).
+     */
     protected static function findStepMessageIndex(AgentStepConfirmation $agentStepConfirmation, mixed $messages): ?int
     {
+        if (($agentStepConfirmation->toolCallMessageIndex ?? null) !== null) {
+            return $agentStepConfirmation->toolCallMessageIndex;
+        }
         $stepToolCallId = $agentStepConfirmation->toolCallId ?? null;
         if (!$messages instanceof AIConversationMessages || $stepToolCallId === null || $stepToolCallId === '') {
             return null;
@@ -1638,13 +1928,16 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
 
     /**
      * The steps of the conversation to tell about now: every OPEN step past its expiry is expired first (one
-     * compare-and-set each), then every EXPIRED step without an outcome whose tool call is in the loaded rows is marked
-     * told ({@see EXPIRED_AND_TOLD_TEXT}, a compare-and-set, so two turn starts never tell one step twice), at most
-     * {@see MAXIMUM_STEPS_PER_ENDED_SIGNAL}.
+     * compare-and-set each), then every EXPIRED step without an outcome whose tool call is in the turn's context is
+     * marked told ({@see EXPIRED_AND_TOLD_TEXT}, a compare-and-set, so two turn starts never tell one step twice), at
+     * most {@see MAXIMUM_STEPS_PER_ENDED_SIGNAL}. In the context: the tool call is in the loaded rows, or the
+     * conversation is compacted (the rows below its cover edge reach the model as the cover's summary, which may still
+     * name the step as waiting) — else such a step was never told and was read again at every turn start.
      */
     protected function claimUntoldExpiredStepsOfConversation(AIConversation $conversation): AgentStepConfirmations
     {
         $toolCallIdsInContext = static::findToolCallIdsOfLoadedMessages($conversation);
+        $compactionCoveredUpToIndex = $conversation->getCompactionCoveredUpToIndex();
         $toldSteps = AgentStepConfirmations::newInstance();
         foreach ($this->findOpenOrExpiredStepsOfConversation((int)$conversation->id)->getElements() as $agentStepConfirmation) {
             if ($toldSteps->count() >= static::MAXIMUM_STEPS_PER_ENDED_SIGNAL) {
@@ -1654,7 +1947,8 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
                 $this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_EXPIRED, null);
             }
             if ($agentStepConfirmation->status !== AgentStepConfirmation::STATUS_EXPIRED || trim((string)($agentStepConfirmation->resultExcerpt ?? '')) !== ''
-                || ($toolCallIdsInContext !== null && !isset($toolCallIdsInContext[(string)($agentStepConfirmation->toolCallId ?? '')]))
+                || ($toolCallIdsInContext !== null && !isset($toolCallIdsInContext[(string)($agentStepConfirmation->toolCallId ?? '')])
+                    && !static::isStepCallBelowCompactionCoverEdge($agentStepConfirmation, $compactionCoveredUpToIndex))
             ) {
                 continue;
             }
@@ -1663,6 +1957,20 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             }
         }
         return $toldSteps;
+    }
+
+    /**
+     * Whether the step's tool call lies below the compaction cover edge `$compactionCoveredUpToIndex` (null = not
+     * compacted): the model reads it as the cover's summary. A step without its row stored on it counts as below: its
+     * call is not in the loaded rows, which hold every row above the edge. Pure.
+     */
+    protected static function isStepCallBelowCompactionCoverEdge(AgentStepConfirmation $agentStepConfirmation, ?int $compactionCoveredUpToIndex): bool
+    {
+        if ($compactionCoveredUpToIndex === null) {
+            return false;
+        }
+        $toolCallMessageIndex = $agentStepConfirmation->toolCallMessageIndex ?? null;
+        return $toolCallMessageIndex === null || $toolCallMessageIndex <= $compactionCoveredUpToIndex;
     }
 
     /**

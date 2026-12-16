@@ -93,6 +93,8 @@ use Throwable;
  * the live ones ({@see OwnerConsentsService::buildTypedAgreementDialogue()},
  * {@see OwnerConsentsService::buildTypedAgreementRequest()}: the card is the explanation, only the owner's agreement is
  * judged). `"openSteps": 2` (or more) is the live gate of several waiting steps: refused without a call.
+ * `"compacted": "true"` places the card far above the owner's message, as after a compaction (the agent's text right
+ * before the message read from the stored rows; an empty `assistantText` leaves only the card and the message).
  *
  * Plan-dynamics fixture (`"site": "planDynamics"`): the owner's message, the assistant's text before it, the recent
  * turns and the finished plans; the live `needs_working_plan` question is asked and its probability scored against the
@@ -202,6 +204,20 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
 
     /** @var string The `shownAs` of an owner-consent case of a typed agreement to a stored step (its card) */
     public const string SHOWN_AS_STEP_CARD = 'stepCard';
+
+    /** @var int The rows of a step-card case: the step's card, the agent's text under it, the owner's message */
+    public const int STEP_CARD_ROW = 1;
+    public const int STEP_CARD_AGENT_TEXT_ROW = 2;
+    public const int STEP_CARD_OWNER_MESSAGE_ROW = 3;
+
+    /**
+     * @var int The rows of a step-card case with `"compacted": "true"`: the card far above the owner's message, as after
+     *     a compaction whose cover edge lies between them (the live turn reads the agent's text right before the message
+     *     from the stored rows, {@see OwnerConsentsService::findTypedAgreementDialogueMessages()})
+     */
+    public const int COMPACTED_STEP_CARD_ROW = 3;
+    public const int COMPACTED_STEP_CARD_AGENT_TEXT_ROW = 8;
+    public const int COMPACTED_STEP_CARD_OWNER_MESSAGE_ROW = 9;
 
     /** @var string[] The table of an owner-consent run */
     public const array OWNER_CONSENT_TABLE_HEADERS = ['case', 'expected', 'verdict', 'step explained', 'owner agreed', 'ms'];
@@ -318,8 +334,10 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
 
     /**
      * One owner-consent case of a typed agreement to a stored step (`"shownAs": "stepCard"`): the owner's request (0), the
-     * step's card (1), the agent's text (2), the owner's new message (3); the live request and dialogue of a typed
-     * agreement and the live decision. `openSteps` above 1 is refused without a call, as the turn start does.
+     * step's card (1), the agent's text (2), the owner's new message (3); with `"compacted": "true"` the card at 3, the
+     * agent's text at 8 (none when `assistantText` is empty: only the card and the message) and the message at 9
+     * ({@see COMPACTED_STEP_CARD_ROW}). The live request and dialogue of a typed agreement and the live decision.
+     * `openSteps` above 1 is refused without a call, as the turn start does.
      */
     protected function runOwnerConsentStepCardCase(
         AgentDecisionFixtureCase $agentDecisionFixtureCase,
@@ -334,12 +352,18 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
             $agentDecisionFixtureScore->addTableRow($caseId, $expectedText, 'refuse (several open steps, no call)' . ($expectedText === 'refuse' ? '' : ' ✗'), '-', '-', '0');
             return;
         }
+        $isCompacted = $agentDecisionFixtureCase->getText('compacted') === 'true';
+        $stepCardRow = $isCompacted ? static::COMPACTED_STEP_CARD_ROW : static::STEP_CARD_ROW;
+        $agentTextRow = $isCompacted ? static::COMPACTED_STEP_CARD_AGENT_TEXT_ROW : static::STEP_CARD_AGENT_TEXT_ROW;
+        $ownerMessageRowIndex = $isCompacted ? static::COMPACTED_STEP_CARD_OWNER_MESSAGE_ROW : static::STEP_CARD_OWNER_MESSAGE_ROW;
         $messages = AIConversationMessages::newInstance();
         $ownerRequestRow = $this->buildOwnerConsentRow(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerRequest'));
         $messages->add($ownerRequestRow);
-        $assistantRow = $this->buildOwnerConsentRow(2, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, $agentDecisionFixtureCase->getText('assistantText'));
-        $messages->add($assistantRow);
-        $ownerMessageRow = $this->buildOwnerConsentRow(3, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerMessage'));
+        if (trim($agentDecisionFixtureCase->getText('assistantText')) !== '') {
+            $assistantRow = $this->buildOwnerConsentRow($agentTextRow, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, $agentDecisionFixtureCase->getText('assistantText'));
+            $messages->add($assistantRow);
+        }
+        $ownerMessageRow = $this->buildOwnerConsentRow($ownerMessageRowIndex, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerMessage'));
         $messages->add($ownerMessageRow);
         $agentStepConfirmation = AgentStepConfirmation::newInstance();
         $agentStepConfirmation->toolName = $agentDecisionFixtureCase->getText('toolName');
@@ -348,7 +372,7 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         $agentStepConfirmation->targetKey = $caseId;
         $ownerConsentRequest = OwnerConsentsService::buildTypedAgreementRequest($agentStepConfirmation);
         $ownerConsentsService = $this->getOwnerConsentsService();
-        $dialogue = $ownerConsentsService->buildTypedAgreementDialogue($messages, $ownerConsentRequest, 1, 3, null);
+        $dialogue = $ownerConsentsService->buildTypedAgreementDialogue($messages, $ownerConsentRequest, $stepCardRow, $ownerMessageRowIndex, null);
         $startedAtNanoseconds = hrtime(true);
         $usageEnvelopeContext = $this->openUsageEnvelope($agentDecisionFixtureScope->getOwnerAccountId(), AgentAIUsageScope::ENVELOPE_AI_AGENT_EVALUATION);
         try {

@@ -8,7 +8,7 @@ import { LoadedSkillsDisclosure } from "../../chat/trace/LoadedSkillsDisclosure"
 import { TerminalBlock } from "../../chat/trace/TerminalBlock";
 import { readTaskPlanCountsOfStep } from "../../chat/trace/task-plan-counts";
 import { ToolStepDetail } from "../../chat/trace/ToolStepDetail";
-import { describeTraceDetachedCallLine, describeTraceSignal, describeTraceSignalText } from "../../chat/trace/trace-labels";
+import { describeTraceDetachedCallLine, describeTraceSignal, describeTraceSignalSource, describeTraceSignalText } from "../../chat/trace/trace-labels";
 import { createTraceFormat, describeTraceModelName, readTraceMoment, readTraceStepState } from "../../chat/trace/trace-format";
 import { UntrustedContentText } from "../../chat/trace/UntrustedContentText";
 import { CodeBlock } from "../blocks/CodeBlock";
@@ -494,7 +494,7 @@ const PlainStepDetail = ({ step }: { step: AgentInspectStep }) => {
         facts={[
           [
             t("Source", { context: "agent-step-fact" }),
-            signalSource ? <span title={signalSource}>{describeTraceSignal(null, signalSource, null, translateLabel) ?? signalSource}</span> : null,
+            signalSource ? <span title={signalSource}>{describeTraceSignalSource(signalSource, step.signal?.kind ?? null, translateLabel) ?? signalSource}</span> : null,
           ],
           [t("Signal kind", { context: "agent-step-fact" }), step.signal?.kind],
           [t("Widget", { context: "agent-step-fact" }), step.widget?.type],

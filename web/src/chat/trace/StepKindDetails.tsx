@@ -7,7 +7,7 @@ import { TaskPlanRow, type TaskPlanItem } from "./TaskPlanRow";
 import { TraceCodePanel } from "./ToolStepDetail";
 import { describeCheckCount, describeMessageCount } from "./trace-counts";
 import { describeTraceSkillCause, prettyPrintTraceJson, readTraceIdInWords, readTraceMoment, readTraceStepIcon, readTraceStepState, useTraceFormat } from "./trace-format";
-import { describeTraceDecisionSite, describeTraceDecisionSummary, describeTraceSignal } from "./trace-labels";
+import { describeTraceDecisionSite, describeTraceDecisionSummary, describeTraceSignalSource } from "./trace-labels";
 import { readTraceStateLabel } from "./trace-parts";
 import type {
   TraceBackgroundJob,
@@ -205,7 +205,7 @@ export const SignalDetail = (props: SignalDetailProps) => {
           {signal.source ? (
             <span className={styles.pill}>
               <Icon name="signal" pixelSize={12} className={styles.pillIcon} />
-              {describeTraceSignal(null, signal.source)}
+              {describeTraceSignalSource(signal.source, signal.kind)}
             </span>
           ) : null}
         </div>
