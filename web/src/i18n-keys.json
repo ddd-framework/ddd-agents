@@ -12853,8 +12853,8 @@
       ]
     },
     {
-      "key": "How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model itself with load_skills. A skill the model loads itself that no preload brought is a preload candidate.",
-      "defaultText": "How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model itself with load_skills. A skill the model loads itself that no preload brought is a preload candidate.",
+      "key": "How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model with load_skills. A skill the model loads that no preload brought is a preload candidate.",
+      "defaultText": "How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model with load_skills. A skill the model loads that no preload brought is a preload candidate.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [

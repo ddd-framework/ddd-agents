@@ -69,7 +69,7 @@ export const SkillLoadSourcesPanel = ({ api, period, className }: SkillLoadSourc
           <div className="max-w-2xl">
             <h2 className="text-lg font-semibold">{t("Loads by source")}</h2>
             <p className="text-sm text-muted-foreground">
-              {t("How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model itself with load_skills. A skill the model loads itself that no preload brought is a preload candidate.")}
+              {t("How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model with load_skills. A skill the model loads that no preload brought is a preload candidate.")}
             </p>
           </div>
           <div data-slot="skill-preload-outcome" className="w-60 shrink-0">

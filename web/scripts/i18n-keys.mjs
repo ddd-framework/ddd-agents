@@ -40,6 +40,9 @@
 // `scripts/i18n-keys-without-hint.json`; the list only shrinks (`--write` drops the keys that got a note or are gone, it
 // never adds one), and `--check` fails when it is not the pruned list.
 //
+// A key is stored by a host as an app translation key: at most 255 characters (the key column) and no markup like `<id>`
+// (the import strips it). The build fails on a key that breaks either rule.
+//
 // Usage: node scripts/i18n-keys.mjs           (prints the manifest)
 //        node scripts/i18n-keys.mjs --write   (writes src/i18n-keys.json)
 //        node scripts/i18n-keys.mjs --check   (fails when src/i18n-keys.json is not what the sources give)
@@ -316,6 +319,23 @@ export const findMissingTranslatorHintProblems = (manifest, keysAllowedWithoutHi
     .map((entry) => `"${entry.key}" has no translator hint: add one to src/provider/i18n-hints.json (where it shows, what it means)`);
 };
 
+/** The longest key a host stores as an app translation: the key column of its translations holds 255 characters. */
+export const MAXIMUM_KEY_LENGTH = 255;
+
+/** Markup in a key (`<id>`, `<b>`, `</p>`): a host's import into its translations strips it, the key arrives changed. */
+export const MARKUP_IN_KEY_PATTERN = /<[A-Za-z!/][^<>]*>/;
+
+/** The keys a host cannot store as app translation keys: longer than 255 characters, or holding markup. */
+export const findUnstorableKeyProblems = (manifest) =>
+  manifest.keys.flatMap((entry) => [
+    ...([...entry.key].length > MAXIMUM_KEY_LENGTH
+      ? [`"${entry.key}" is longer than ${MAXIMUM_KEY_LENGTH} characters (${[...entry.key].length}): a host cannot store it as a translation key, shorten it`]
+      : []),
+    ...(MARKUP_IN_KEY_PATTERN.test(entry.key)
+      ? [`"${entry.key}" holds markup, which a host's import strips: write ID or a %placeholder% instead`]
+      : []),
+  ]);
+
 export const serializeKeysAllowedWithoutHint = (keys) => `${JSON.stringify(keys, null, 2)}\n`;
 
 /** What is wrong with the English plurals against the manifest's keys (an empty list when nothing is). */
@@ -387,6 +407,7 @@ if (isRunDirectly) {
     ...findEnglishPluralProblems(manifest, readEnglishPluralTexts(path.join(packageDir, "src"))),
     ...findTranslatorHintProblems(manifest, readTranslatorHints(path.join(packageDir, "src"))),
     ...findMissingTranslatorHintProblems(manifest, readKeysAllowedWithoutHint()),
+    ...findUnstorableKeyProblems(manifest),
   ];
   if (pluralProblems.length > 0) {
     for (const problem of pluralProblems) console.error(problem);
