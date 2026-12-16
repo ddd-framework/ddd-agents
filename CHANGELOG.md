@@ -5,7 +5,9 @@
 - **perf: `findFiles` lists its folder hits with the mounts of the call.** The first level of the folder hits (stage
   `actionLines`) resolved the call's mounts a second time (every store asked again, about as long as the stage
   `mounts`); it now takes the mounts the call resolved before its search (`AgentFilesMCPPackage::findMountsOfFindCall()`).
-  Nothing to adopt.
+  Nothing to adopt; works with every ddd-clouddrive it allows. Together with ddd-clouddrive 2.24.0 (no node read per hit, no space
+  read before a search) and drive server 3.19.0 (passages of a continued page in time) a `findFiles` call over the
+  drive answers without the repeated reads.
 
 ## 2.28.0 (2026-12-16)
 

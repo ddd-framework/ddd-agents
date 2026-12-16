@@ -262,7 +262,9 @@ never a skipped place `REASON_KIND_REFUSED`, which stays for a finder that throw
   `AgentDriveMountFindOutcomes::addStageTiming()`). Inside them, as details that do not add to the sum, a store's
   stages per searched mount `search-place<n>-<stage>` (n counts the searched mounts in order;
   `AgentDriveFindResult::$searchTimings`, filled by a store that measures, e.g. the drive's `plan`, `search`,
-  `prefetch`, `rerank`, `nodeReads`, `files`). Then `actionLines` (the first page of a single hit included),
+  `prefetch`, `rerank`, `nodeReads`, `files`). Then `actionLines` (the first page of a single hit included; the first level of up to
+  `AgentFilesMCPPackage::FIND_FOLDERS_EXPANDED` folder hits listed with the mounts the call resolved for its search,
+  `findMountsOfFindCall()`, from 2.28.1: no second resolution of the mounts),
   `skippedDrives`, `fileSearch`, `total`. Kept with the stored search (`AgentFileSearchResult::$searchTimings`)
   and logged at level info with the setting `AI.drives.findFiles.logTimings`
   (`AgentFilesMCPPackage::SETTING_LOG_FIND_FILES_TIMINGS`, default false; `AgentFilesMCPPackage::logSearchTimings()`).
