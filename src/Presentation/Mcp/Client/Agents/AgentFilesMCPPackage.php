@@ -475,6 +475,9 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFindRequest->tags = array_values(array_unique($tags));
         $mountsStartedAt = hrtime(true);
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
+        // the action lines below list folder hits with these mounts (one resolution of the mounts per call)
+        $this->findCallProvenance = $callProvenance;
+        $this->mountsOfFindCall = $agentDriveMounts;
         $mountsMilliseconds = (int)round((hrtime(true) - $mountsStartedAt) / 1_000_000);
         $placesStartedAt = hrtime(true);
         // the places as the search reads them: context suffixes stripped, a space of ours moved from `sources` to
@@ -1573,6 +1576,24 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         );
     }
 
+    /** @var AgentToolCallProvenance|null The `findFiles` call whose mounts {@see $mountsOfFindCall} are (compared by identity) */
+    protected ?AgentToolCallProvenance $findCallProvenance = null;
+
+    /** @var AgentDriveMounts|null The mounts the running `findFiles` call resolved (implementation cache of one call) */
+    protected ?AgentDriveMounts $mountsOfFindCall = null;
+
+    /**
+     * The mounts of a `findFiles` call: the ones the call resolved before its search, not a second resolution (every
+     * store asked again: about as long as the stage `mounts`); resolved here for another call
+     */
+    protected function findMountsOfFindCall(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveMounts
+    {
+        if ($this->findCallProvenance === $callProvenance && $this->mountsOfFindCall !== null) {
+            return $this->mountsOfFindCall;
+        }
+        return $agentDriveStoresService->findMountsOfCall($callProvenance);
+    }
+
     /** @var int Folder hits whose first level comes along */
     public const int FIND_FOLDERS_EXPANDED = 3;
 
@@ -1599,7 +1620,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     ): void {
         $fileHits = array_values(array_filter($agentDriveFindAnswer->hits->getElements(), static fn (AgentDriveFile $agentDriveFile): bool => !$agentDriveFile->isFolder));
         $folderHits = array_values(array_filter($agentDriveFindAnswer->hits->getElements(), static fn (AgentDriveFile $agentDriveFile): bool => $agentDriveFile->isFolder));
-        $agentDriveMounts = $folderHits !== [] ? $agentDriveStoresService->findMountsOfCall($callProvenance) : null;
+        $agentDriveMounts = $folderHits !== [] ? $this->findMountsOfFindCall($agentDriveStoresService, $callProvenance) : null;
         $folderSandboxHints = [];
         foreach (array_slice($folderHits, 0, static::FIND_FOLDERS_EXPANDED) as $folderHit) {
             try {

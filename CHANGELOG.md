@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **perf: `findFiles` lists its folder hits with the mounts of the call.** The first level of the folder hits (stage
+  `actionLines`) resolved the call's mounts a second time (every store asked again, about as long as the stage
+  `mounts`); it now takes the mounts the call resolved before its search (`AgentFilesMCPPackage::findMountsOfFindCall()`).
+  Nothing to adopt.
 - **perf: a continued page of our drive is one request again.** A grouped mount search loader may now group a continued
   page: when it has the optional public method `isGroupableContinuation(string $continuation): bool` and answers
   true, the mounts that continue from the same continuation go out as ONE request
