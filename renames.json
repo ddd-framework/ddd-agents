@@ -587,6 +587,13 @@
             "old": "AGENT_EGRESS",
             "new": "DEV_AI_AGENT_EGRESS",
             "note": "a developer switch set inline for one process, never in a server env"
+        },
+        {
+            "version": "3.0.0",
+            "kind": "constant",
+            "old": "DDD\\Domain\\AI\\Services\\Conversations\\Agent\\AgentDelegationModelTiersService::FINAL_CHECK_FACT",
+            "new": "DDD\\Domain\\AI\\Services\\Conversations\\Agent\\AgentDelegationModelTiersService::ADVISOR_WHEN_UNSURE_FACT",
+            "note": "the advisor is asked only when the model is unsure; the text changed with the name"
         }
     ]
 }
