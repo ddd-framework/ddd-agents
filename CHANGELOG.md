@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.28.0 (2026-12-16)
 
 - **perf: a continued page of our drive is one request again.** A grouped mount search loader may now group a continued
   page: when it has the optional public method `isGroupableContinuation(string $continuation): bool` and answers
