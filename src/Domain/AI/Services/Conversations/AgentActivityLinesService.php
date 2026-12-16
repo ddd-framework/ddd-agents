@@ -26,6 +26,7 @@ use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsServ
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Throwable;
 
 /**
@@ -624,7 +625,8 @@ class AgentActivityLinesService extends Service
      * the turn shows them after the cache forgot them. One event per tool-call message and state (a repeat is a
      * duplicate key and writes nothing); the turn-start line and the lines of helpers have no tool-call message and are
      * not kept. Append-only and outside every claim: nothing is written while a claim-fenced write is open, and a
-     * failure is logged and never reaches the caller.
+     * failure is logged and never reaches the caller (a conversation deleted meanwhile at info level, any other failure
+     * as a warning).
      *
      * @param AIConversation $conversation
      * @param AgentActivityLines $narratedElements the batch the narrator just filled
@@ -661,6 +663,13 @@ class AgentActivityLinesService extends Service
                 $turnEventsService->recordEvent($turnEvent);
             }
         } catch (Throwable $failure) {
+            if ($failure instanceof ForeignKeyConstraintViolationException || $failure->getPrevious() instanceof ForeignKeyConstraintViolationException) {
+                // the conversation was deleted while its lines were narrated: nothing to keep, no warning
+                DDDService::instance()->getLogger()->info('[AgentActivityLines] conversation deleted before its narrated lines were kept; skipped', [
+                    'conversationId' => $conversation->id ?? null,
+                ]);
+                return;
+            }
             DDDService::instance()->getLogger()->warning('[AgentActivityLines] narrated line not kept as a turn event', [
                 'conversationId' => $conversation->id ?? null,
                 'reason' => $failure::class . ': ' . mb_substr($failure->getMessage(), 0, 200),

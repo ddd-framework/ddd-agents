@@ -6,6 +6,14 @@
   its 3484 keys (`web/src/provider/i18n-hints.json`): where the text shows, what a placeholder holds, the tone. The
   list of keys allowed without a hint (`web/scripts/i18n-keys-without-hint.json`) shrinks accordingly. Nothing to
   adopt; a translation export that reads the manifest gets the hints.
+- **fix: a queued job whose row was deleted is skipped, never an error.** `AIConversationMessageEmbeddingHandler` threw a
+  foreign key violation (logged as an error and an issue) when the message was deleted while its embedding was
+  generated: `AIConversationMessageEmbeddingsService::createEmbeddingForMessage()` now catches the refused write,
+  logs it at debug level and returns false. The compaction and finalize workers skip a conversation they cannot load
+  (before, a missing conversation failed with an error) and, like the embedding worker, treat a foreign key violation
+  of a conversation or message deleted meanwhile as a skip at info level (`AIDomainMessageHandler::isForeignKeyViolation()`,
+  `logSkippedForDeletedRow()`); the narrated activity lines of a deleted conversation are skipped at info level instead
+  of a warning. A failure of a row that still exists stays an error. Nothing to adopt.
 
 ## 3.0.0 (2026-12-16)
 

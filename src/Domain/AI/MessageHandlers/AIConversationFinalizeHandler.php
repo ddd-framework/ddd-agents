@@ -38,11 +38,15 @@ class AIConversationFinalizeHandler extends AIDomainMessageHandler
         $this->aiTrace('compaction.finalize.received', ['conversationId' => $message->aiConversationId]);
         try {
             $conversation = AIConversation::getService()->find($message->aiConversationId, useEntityRegistrCache: false);
+            if (!$conversation instanceof AIConversation) {
+                $this->aiTrace('compaction.finalize.skipped', ['conversationId' => $message->aiConversationId, 'reason' => 'conversation not found']);
+                return;
+            }
             // this handler lifts the BUDGET check unconditionally below, so the budget gate can
             // never stop it — ONLY this entry check (and the model-call eligibility gate) does on a deleted / locked scope.
             /** @var AIConversationsService $aIConversationsService */
             $aIConversationsService = AIConversation::getService();
-            if ($conversation instanceof AIConversation && $aIConversationsService->refusesAutomationForConversation($conversation, 'finalize')) {
+            if ($aIConversationsService->refusesAutomationForConversation($conversation, 'finalize')) {
                 $this->aiTrace('compaction.finalize.suppressed', ['conversationId' => $message->aiConversationId]);
                 return;
             }
@@ -65,7 +69,7 @@ class AIConversationFinalizeHandler extends AIDomainMessageHandler
                 // the conversation's scorecard + quality analysis as its OWN message — nothing here waits for
                 // it, and it reads the tree this compaction just completed. Dispatched whether or not the compaction
                 // succeeded (the metrics need no tree); a failed dispatch is logged, the scorecard sweep catches up.
-                if ($conversation instanceof AIConversation && !$conversation->isDelegation()) {
+                if (!$conversation->isDelegation()) {
                     try {
                         (new AIConversationScorecardMessage((int)$conversation->id))->dispatch();
                     } catch (Throwable $scorecardDispatchError) {
@@ -74,6 +78,10 @@ class AIConversationFinalizeHandler extends AIDomainMessageHandler
                 }
             }
         } catch (Throwable $t) {
+            if ($this->isForeignKeyViolation($t) && !$this->conversationExists($message->aiConversationId)) {
+                $this->logSkippedForDeletedRow('AIConversationFinalizeHandler', 'conversation', $message->aiConversationId);
+                return;
+            }
             $this->aiTrace('compaction.finalize.error', ['conversationId' => $message->aiConversationId, 'message' => $t->getMessage()]);
             $this->logShortException($this->getLogger(), "AIConversationFinalizeHandler: finalize failed for conversation {$message->aiConversationId}", $t);
             $this->logIssue($t, $message, "AIConversationFinalizeHandler: finalize failed for conversation {$message->aiConversationId}");

@@ -21,6 +21,13 @@ handler binds to its transport with `AsMessageHandler(fromTransport: …)` and e
 | `ai_background_jobs` (`BACKGROUND_JOBS`) | `AgentBackgroundJobCheckMessage`: one check of a background job, a delayed message in four fixed steps (2, 5, 10, 30 s, `AgentBackgroundJobCheckMessage::CHECK_DELAYS_SECONDS`); a check takes milliseconds, the end of a sandbox job (saving its files) up to about 90 s; `max_retries: 0` (the handler never throws; a lost check is redispatched by the reaper) | the framework's defaults |
 | `ai_tool_call_jobs` (`TOOL_CALL_JOBS`) | `AgentToolCallBackgroundJobMessage`: one tool call that runs as a background job (`MCPToolRunsAsBackgroundJob`, kind `tool.call`), as long as the tool's own limit; `max_retries: 1`, never 0 (section Retries) | 1024M; the tool's own limit (SIGALRM) |
 
+**A row deleted after its job was queued is no error.** The embedding, compaction and finalize workers skip a message
+or conversation they cannot load, and a write that a foreign key refuses because the row was deleted while the job
+ran (a purged conversation, a deleted message, an eval run torn down) is skipped at info level
+(`AIDomainMessageHandler::isForeignKeyViolation()`, confirmed by a fresh read, `logSkippedForDeletedRow()`); the
+embedding service returns false for it (`AIConversationMessageEmbeddingsService::createEmbeddingForMessage()`). Only a
+row that still exists makes such a failure an error and an issue.
+
 The message classes are persisted names: a message waiting in a queue during a deploy carries its class name
 ([tables-and-persisted-names.md](tables-and-persisted-names.md)).
 

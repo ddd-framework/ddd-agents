@@ -38,11 +38,15 @@ class AIConversationCompactionHandler extends AIDomainMessageHandler
         try {
             // Fresh load (no registry cache) — must roll up the authoritative current row, not a prior-turn clone.
             $conversation = AIConversation::getService()->find($message->aiConversationId, useEntityRegistrCache: false);
+            if (!$conversation instanceof AIConversation) {
+                $this->aiTrace('compaction.skipped', ['conversationId' => $message->aiConversationId, 'reason' => 'conversation not found']);
+                return;
+            }
             // independently queued work is checked at its OWN entry — a deleted / locked scope
             // ends here as a suppressed no-op, not as a budget error in the log.
             /** @var AIConversationsService $aIConversationsService */
             $aIConversationsService = AIConversation::getService();
-            if ($conversation instanceof AIConversation && $aIConversationsService->refusesAutomationForConversation($conversation, 'compaction')) {
+            if ($aIConversationsService->refusesAutomationForConversation($conversation, 'compaction')) {
                 $this->aiTrace('compaction.suppressed', ['conversationId' => $message->aiConversationId]);
                 return;
             }
@@ -60,6 +64,10 @@ class AIConversationCompactionHandler extends AIDomainMessageHandler
             }
             $compactionService->compactConversation($conversation, async: false);
         } catch (Throwable $t) {
+            if ($this->isForeignKeyViolation($t) && !$this->conversationExists($message->aiConversationId)) {
+                $this->logSkippedForDeletedRow('AIConversationCompactionHandler', 'conversation', $message->aiConversationId);
+                return;
+            }
             $this->aiTrace('compaction.error', ['conversationId' => $message->aiConversationId, 'message' => $t->getMessage()]);
             $this->logShortException($this->getLogger(), "AIConversationCompactionHandler: compaction failed for conversation {$message->aiConversationId}", $t);
             $this->logIssue($t, $message, "AIConversationCompactionHandler: compaction failed for conversation {$message->aiConversationId}");

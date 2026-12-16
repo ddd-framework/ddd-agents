@@ -19,7 +19,8 @@ use Throwable;
  * in {@see AIConversationMessagesService::embedMessage()}. The AI-usage envelope (scope `ENVELOPE.AI.CONVERSATION.EMBEDDING`)
  * is opened around this handler by `AIEnvelopeMiddleware` (the message's `#[WithAIEnvelope]`). Best-effort: an embedding
  * failure just leaves the message without an embedding row (simply not yet recall-searchable — the backfill
- * command catches it later).
+ * command catches it later). A message deleted before the job ran, or while its vector was generated, is skipped
+ * quietly (the service catches the refused write; {@see AIDomainMessageHandler::logSkippedForDeletedRow()}).
  */
 #[AsMessageHandler(fromTransport: AgentMessengerTransports::MESSAGE_EMBEDDING)]
 class AIConversationMessageEmbeddingHandler extends AIDomainMessageHandler
@@ -55,6 +56,11 @@ class AIConversationMessageEmbeddingHandler extends AIDomainMessageHandler
             $messagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
             $messagesService->embedMessage($conversationMessage, async: false);
         } catch (Throwable $t) {
+            // the message was deleted while its embedding was generated: no row to write, no error
+            if ($this->isForeignKeyViolation($t) && !$this->conversationMessageExists($message->aiConversationMessageId)) {
+                $this->logSkippedForDeletedRow('AIConversationMessageEmbeddingHandler', 'message', $message->aiConversationMessageId);
+                return;
+            }
             $this->aiTrace('embedding.error', ['messageId' => $message->aiConversationMessageId, 'message' => $t->getMessage()]);
             $this->logShortException($this->getLogger(), "AIConversationMessageEmbeddingHandler: embedding failed for message {$message->aiConversationMessageId}", $t);
             $this->logIssue($t, $message, "AIConversationMessageEmbeddingHandler: embedding failed for message {$message->aiConversationMessageId}");
