@@ -36,6 +36,7 @@ class FindFilesSearchTimingsTest extends IntegrationTestCase
 
     public function testTheCallKeepsItsStagesAndTheStoresStagesPerPlace(): void
     {
+        $this->stageReportingAgentDriveFileFinder->sleepMilliseconds = 40;
         $findRequestDto = new AgentDriveFilesFindRequestDto();
         $findRequestDto->query = 'report';
         $findRequestDto->sources = ['own'];
@@ -46,8 +47,21 @@ class FindFilesSearchTimingsTest extends IntegrationTestCase
 
         $searchTimings = (string)$agentDriveFindMcpResponseDto->fileSearch?->searchTimings;
         $stageNames = array_map(static fn (string $searchTiming): string => explode(';', $searchTiming)[0], explode(', ', $searchTimings));
-        self::assertSame(['mounts', 'places', 'search', 'search-places', 'search-place1-search', 'search-place1-rerank', 'search-place2-search', 'search-place2-rerank', 'search-shortContinuations', 'actionLines', 'skippedDrives', 'fileSearch', 'total'], $stageNames, $searchTimings);
+        self::assertSame(['mounts', 'places', 'search', 'search-prepare', 'search-send', 'search-inProcess', 'search-merge', 'search-place1-search', 'search-place1-rerank', 'search-place2-search', 'search-place2-rerank', 'search-shortContinuations', 'actionLines', 'skippedDrives', 'fileSearch', 'total'], $stageNames, $searchTimings);
         self::assertStringContainsString('search-place1-search;dur=40', $searchTimings, 'a store\'s stage as it measured it');
+        $millisecondsByStage = [];
+        foreach (explode(', ', $searchTimings) as $searchTiming) {
+            [$stageName, $duration] = explode(';dur=', $searchTiming);
+            $millisecondsByStage[$stageName] = (int)$duration;
+        }
+        $namedStagesOfSearch = 0;
+        foreach ($millisecondsByStage as $stageName => $milliseconds) {
+            if (str_starts_with($stageName, 'search-') && !str_starts_with($stageName, 'search-place')) {
+                $namedStagesOfSearch += $milliseconds;
+            }
+        }
+        self::assertGreaterThanOrEqual(40, $millisecondsByStage['search-inProcess'], 'the places searched in this process (40 ms each, side by side or one after another) are inside inProcess');
+        self::assertEqualsWithDelta($millisecondsByStage['search'], $namedStagesOfSearch, 5, 'the named stages add up to search: ' . $searchTimings);
         self::assertFalse($this->stageReportingAgentDriveFileFinder->askedRequests[0]->isReadByPersonOnly, 'a model reads the agent\'s call');
     }
 

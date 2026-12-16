@@ -144,19 +144,25 @@ class AgentDriveFindService extends Service
         if ($agentDriveMountFindOutcomes->countAsked() > 1) {
             $mountDeadlineSeconds = $this->getMountDeadlineSeconds();
             $this->findInMountsSideBySide($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcomes, $agentDriveFindRequest, $limit, $searchStartedAt + (int)round($mountDeadlineSeconds * 1e9));
+            $mergeStartedAt = hrtime(true);
             $agentDriveFindAnswer = $this->mergeMountFindOutcomesPerPlace($agentDriveMountFindOutcomes, $limit, $mountDeadlineSeconds);
         } else {
+            $stageStartedAt = hrtime(true);
             foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
                 if (!$agentDriveMountFindOutcome->isDone) {
                     $this->findInMount($agentDriveStoresService, $callProvenance, $agentDriveMountFindOutcome, $agentDriveFindRequest, $limit);
                 }
             }
+            $mergeStartedAt = $agentDriveMountFindOutcomes->addStageTiming('inProcess', $stageStartedAt);
             $agentDriveFindAnswer = $this->mergeMountFindOutcomesPerPlace($agentDriveMountFindOutcomes, $limit, 0.0);
         }
+        // the stages add up to the call's `search`: continuation, the stages of the mounts' search, merge, short
+        // continuations; the places' own stages (`place<n>-…`) are details inside `answers`, `complete` and `inProcess`
         if ($continuationByMountKey !== null) {
             $agentDriveFindAnswer->addSearchTimingMilliseconds('continuation', (int)round(($continuationResolvedAt - $searchStartedAt) / 1_000_000));
         }
-        $stageStartedAt = $agentDriveFindAnswer->addSearchTiming('places', $continuationResolvedAt);
+        $agentDriveFindAnswer->addStoreSearchTimings('', $agentDriveMountFindOutcomes->stageTimings);
+        $stageStartedAt = $agentDriveFindAnswer->addSearchTiming('merge', $mergeStartedAt);
         $this->addStoreSearchTimingsOfPlaces($agentDriveFindAnswer, $agentDriveMountFindOutcomes);
         foreach ($agentDriveFindAnswer->resultSets->getElements() as $agentDriveFindResultSet) {
             if ($agentDriveFindResultSet->continuation !== null) {
@@ -201,6 +207,7 @@ class AgentDriveFindService extends Service
         int $limit,
         int $deadlineHr
     ): void {
+        $stageStartedAt = hrtime(true);
         $argusAgentDriveMountSearches = ArgusAgentDriveMountSearches::newInstance();
         $argusAgentDriveMountSearches->getArgusSettings()->keepFulfilledCallsWhenOneIsRejected = true;
         $argusAgentDriveMountSearches->getArgusSettings()->timeout = max(1.0, ($deadlineHr - hrtime(true)) / 1e9);
@@ -234,6 +241,7 @@ class AgentDriveFindService extends Service
             $argusAgentDriveMountSearches->add($argusAgentDriveMountSearch);
             $loadersByMountKey[$agentDriveMount->uniqueKey()] = $agentDriveMountSearchLoader;
         }
+        $stageStartedAt = $agentDriveMountFindOutcomes->addStageTiming('prepare', $stageStartedAt);
         $isArgusLoadInFlight = false;
         if ($argusAgentDriveMountSearches->count() > 0) {
             $argusAgentDriveMountSearches->setPropertiesToLoad(ArgusAgentDriveMountSearch::class);
@@ -244,13 +252,16 @@ class AgentDriveFindService extends Service
                 $argusAgentDriveMountSearches->advanceArgusLoadRequestsUntilWritten(min($this->findArgusRequestWriteSeconds($argusAgentDriveMountSearches), max(0.0, ($deadlineHr - hrtime(true)) / 1e9)));
             }
         }
+        $stageStartedAt = $agentDriveMountFindOutcomes->addStageTiming('send', $stageStartedAt);
         $this->findInProcessMountsSideBySide($agentDriveStoresService, $callProvenance, $inProcessOutcomes, $agentDriveFindRequest, $limit, $deadlineHr, $isArgusLoadInFlight ? $argusAgentDriveMountSearches : null);
+        $stageStartedAt = $agentDriveMountFindOutcomes->addStageTiming('inProcess', $stageStartedAt);
         if ($argusAgentDriveMountSearches->count() === 0) {
             return;
         }
         if ($isArgusLoadInFlight) {
             $argusAgentDriveMountSearches->receiveArgusLoadResponses(max($deadlineHr, hrtime(true) + (int)round(static::ARGUS_RECEIVE_GRACE_SECONDS * 1e9)));
         }
+        $stageStartedAt = $agentDriveMountFindOutcomes->addStageTiming('wait', $stageStartedAt);
         $searchesByLoader = [];
         foreach ($argusAgentDriveMountSearches->getElements() as $argusAgentDriveMountSearch) {
             $loaderObjectId = spl_object_id($loadersByMountKey[$argusAgentDriveMountSearch->mountKey]);
@@ -264,6 +275,31 @@ class AgentDriveFindService extends Service
                 unset($searchesByLoader[$loaderObjectId]);
             }
         }
+        $stageStartedAt = $agentDriveMountFindOutcomes->addStageTiming('answers', $stageStartedAt);
+        try {
+            $this->completeArgusMountSearches($callProvenance, $agentDriveMountFindOutcomes, $agentDriveFindRequest, $limit, $deadlineHr, $argusAgentDriveMountSearches, $loadersByMountKey, $groupKeyByMountKey);
+        } finally {
+            $agentDriveMountFindOutcomes->addStageTiming('complete', $stageStartedAt);
+        }
+    }
+
+    /**
+     * Every mount searched through Argus completed by its loader with its answer (a mount of a group with the group's
+     * answer); a mount still unanswered at the deadline gets the store's quick answer or is timed out
+     *
+     * @param array<string, AgentDriveMountSearchLoader> $loadersByMountKey method-local map of the caller
+     * @param array<string, string> $groupKeyByMountKey method-local map of the caller
+     */
+    protected function completeArgusMountSearches(
+        AgentToolCallProvenance $callProvenance,
+        AgentDriveMountFindOutcomes $agentDriveMountFindOutcomes,
+        AgentDriveFindRequest $agentDriveFindRequest,
+        int $limit,
+        int $deadlineHr,
+        ArgusAgentDriveMountSearches $argusAgentDriveMountSearches,
+        array $loadersByMountKey,
+        array $groupKeyByMountKey
+    ): void {
         foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
             $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
             $mountKey = $groupKeyByMountKey[$agentDriveMount->uniqueKey()] ?? $agentDriveMount->uniqueKey();
@@ -489,7 +525,8 @@ class AgentDriveFindService extends Service
 
     /**
      * The grouped searches of the call ({@see AgentDriveGroupedMountSearchLoader}): per loader that groups, its mounts
-     * on their first page (two or more) as ONE prepared request added to `$argusAgentDriveMountSearches`; a refusal of
+     * on their first page (two or more), and its mounts that continue from the same continuation the loader groups
+     * ({@see isGroupableContinuation()}), each as ONE prepared request added to `$argusAgentDriveMountSearches`; a refusal of
      * the group is the refusal of each of its mounts. Answers the group key by mount key of the grouped mounts.
      *
      * @param array<string, AgentDriveMountSearchLoader> $loadersByMountKey method-local map of the caller, the group key added
@@ -508,7 +545,7 @@ class AgentDriveFindService extends Service
         $outcomesByLoaderId = [];
         $groupingLoaders = [];
         foreach ($agentDriveMountFindOutcomes->getElements() as $agentDriveMountFindOutcome) {
-            if ($agentDriveMountFindOutcome->isDone || $agentDriveMountFindOutcome->askedContinuation !== static::CONTINUATION_START || $agentDriveMountFindOutcome->askedSkipCount > 0) {
+            if ($agentDriveMountFindOutcome->isDone || $agentDriveMountFindOutcome->askedSkipCount > 0) {
                 continue;
             }
             $agentDriveMount = $agentDriveMountFindOutcome->agentDriveMount;
@@ -516,18 +553,21 @@ class AgentDriveFindService extends Service
                 continue;
             }
             $agentDriveMountSearchLoader = $agentDriveStoresService->findMountSearchLoaderOfMount($agentDriveMount);
-            if (!$agentDriveMountSearchLoader instanceof AgentDriveGroupedMountSearchLoader || !$agentDriveMountSearchLoader->isGroupableMount($agentDriveMount)) {
+            if (!$agentDriveMountSearchLoader instanceof AgentDriveGroupedMountSearchLoader || !$agentDriveMountSearchLoader->isGroupableMount($agentDriveMount)
+                || !static::isGroupableContinuation($agentDriveMountSearchLoader, $agentDriveMountFindOutcome->askedContinuation)) {
                 continue;
             }
+            // a group is one loader and one continuation (the first page, or the same continued page of every mount)
             $loaderObjectId = spl_object_id($agentDriveMountSearchLoader);
             $groupingLoaders[$loaderObjectId] = $agentDriveMountSearchLoader;
-            $outcomesByLoaderId[$loaderObjectId][] = $agentDriveMountFindOutcome;
+            $outcomesByLoaderId[$loaderObjectId . "\n" . $agentDriveMountFindOutcome->askedContinuation][] = $agentDriveMountFindOutcome;
         }
         $groupKeyByMountKey = [];
-        foreach ($outcomesByLoaderId as $loaderObjectId => $groupOutcomes) {
+        foreach ($outcomesByLoaderId as $loaderAndContinuationKey => $groupOutcomes) {
             if (count($groupOutcomes) < 2) {
                 continue;
             }
+            $loaderObjectId = (int)explode("\n", (string)$loaderAndContinuationKey)[0];
             $groupMounts = new AgentDriveMounts();
             foreach ($groupOutcomes as $groupOutcome) {
                 $groupMounts->add($groupOutcome->agentDriveMount);
@@ -544,7 +584,7 @@ class AgentDriveFindService extends Service
             if ($groupedMountSearch === null) {
                 continue;
             }
-            $groupKey = static::GROUPED_SEARCH_KEY_PREFIX . $loaderObjectId;
+            $groupKey = static::GROUPED_SEARCH_KEY_PREFIX . $loaderObjectId . ($groupOutcomes[0]->askedContinuation !== static::CONTINUATION_START ? ':' . hash('crc32b', $groupOutcomes[0]->askedContinuation) : '');
             $argusAgentDriveMountSearch = ArgusAgentDriveMountSearch::fromMountSearch($groupedMountSearch);
             $argusAgentDriveMountSearch->mountKey = $groupKey;
             $argusAgentDriveMountSearch->applyPreparedRequest();
@@ -555,6 +595,20 @@ class AgentDriveFindService extends Service
             }
         }
         return $groupKeyByMountKey;
+    }
+
+    /**
+     * Whether a mount may join a group with this continuation: the first page always; a continued page only when the
+     * loader says it searches that continuation for several mounts at once (its optional public method
+     * `isGroupableContinuation(string $continuation): bool`, {@see AgentDriveGroupedMountSearchLoader}); mounts with the
+     * same continuation then go out as one request
+     */
+    public static function isGroupableContinuation(AgentDriveGroupedMountSearchLoader $agentDriveGroupedMountSearchLoader, string $askedContinuation): bool
+    {
+        if ($askedContinuation === static::CONTINUATION_START) {
+            return true;
+        }
+        return method_exists($agentDriveGroupedMountSearchLoader, 'isGroupableContinuation') && $agentDriveGroupedMountSearchLoader->isGroupableContinuation($askedContinuation) === true;
     }
 
     /** {@see findInMount()} for a search of a parallel run ({@see AgentDriveInProcessMountSearch}) */

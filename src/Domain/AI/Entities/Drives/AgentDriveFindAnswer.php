@@ -57,8 +57,10 @@ class AgentDriveFindAnswer extends ValueObject
 
     /**
      * @var string|null Where the time of the call went, `stage;dur=<ms>` joined by `, ` in the order the stages ran
-     *     (`mounts`, `places`, `search`, its places' own stages `place1-…`, `actionLines`, `skippedDrives`, `fileSearch`,
-     *     `total`): kept with the call ({@see AgentFileSearchResult::$searchTimings}) and logged with the setting
+     *     (`mounts`, `places`, `search` and its own stages, which add up to it: `search-continuation`, `search-prepare`,
+     *     `search-send`, `search-inProcess`, `search-wait`, `search-answers`, `search-complete`, `search-merge`,
+     *     `search-shortContinuations`; the stores' stages per searched mount `search-place<n>-…` as details inside them;
+     *     then `actionLines`, `skippedDrives`, `fileSearch`, `total`): kept with the call ({@see AgentFileSearchResult::$searchTimings}) and logged with the setting
      *     `AI.drives.findFiles.logTimings`
      */
     public ?string $searchTimings = null;

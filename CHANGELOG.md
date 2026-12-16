@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **perf: a continued page of our drive is one request again.** A grouped mount search loader may now group a continued
+  page: when it has the optional public method `isGroupableContinuation(string $continuation): bool` and answers
+  true, the mounts that continue from the same continuation go out as ONE request
+  (`AgentDriveFindService::isGroupableContinuation()`), as the first page does. Before, the next page of our drive
+  ("more" of the agent, the widget's `moreOfPlace`) sent one request per space at once, which a drive service with
+  few slots refused for most spaces; those were then searched one after another. ddd-clouddrive gives every space of
+  a grouped page the same continuation with its next release.
+- **feat: the stages of `findFiles` add up to `search`.** The stage `search-places` is replaced by
+  `search-prepare`, `search-send`, `search-inProcess`, `search-wait`, `search-answers`, `search-complete` and
+  `search-merge` (new `AgentDriveMountFindOutcomes::$stageTimings`); with `search-continuation` and
+  `search-shortContinuations` they make `search`. The stores' stages per searched mount (`search-place<n>-…`) stay as
+  details inside them. A dashboard that read `search-places` reads the sum of the new stages.
+
 ## 2.27.1 (2026-12-15)
 
 - **feat: where the time of a `findFiles` call goes.** `AgentDriveFindAnswer::$searchTimings` names every stage of the

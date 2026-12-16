@@ -20,6 +20,7 @@ use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
+use DDD\Tests\Agents\Support\Drives\ContinuationGroupingDriveMountSearchLoader;
 use DDD\Tests\Agents\Support\Drives\GroupedRecordingDriveMountSearchLoader;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -200,6 +201,50 @@ class AgentDriveFindSideBySideTest extends UnitTestCase
 
         self::assertSame(0, $groupedLoader->builtGroupCount, 'only first pages are grouped');
         self::assertSame(2, $groupedLoader->builtSearchCount);
+    }
+
+    public function testAContinuedPageOfAGroupIsOneRequestWhenTheLoaderGroupsItsContinuation(): void
+    {
+        $port = static::startTestServer();
+        $groupedLoader = new ContinuationGroupingDriveMountSearchLoader('http://127.0.0.1:' . $port . '/');
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveFileFinders([new RecordingDriveFileFinder([])]);
+        $agentDriveStoresService->setAgentDriveMountSearchLoaders([$groupedLoader]);
+        $agentDriveMounts = $this->buildMounts(['space-1', 'space-2', 'space-3', 'space-4']);
+        $continuationByMountKey = [];
+        foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
+            // the grouped page gave three mounts the same continuation; the fourth goes on from a page of its own
+            $continuationByMountKey[$agentDriveMount->uniqueKey()] = $agentDriveMount->spaceKey === 'space-4' ? '5' : 'x20';
+        }
+
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $agentDriveMounts, $this->buildRequest(20), AgentDriveFindService::encodeContinuation($continuationByMountKey));
+
+        self::assertSame(1, $groupedLoader->builtGroupCount, 'the three mounts of the continued group: one request');
+        self::assertSame(['space-1', 'space-2', 'space-3'], $groupedLoader->groupedSpaceKeys);
+        self::assertSame('x20', $groupedLoader->lastGroupedRequest?->continuation, 'the group asks its continuation');
+        self::assertSame(1, $groupedLoader->builtSearchCount, 'the mount with a continuation of its own goes alone');
+        self::assertSame(4, $agentDriveFindAnswer->searchedPlaces->count());
+    }
+
+    public function testTheStagesOfASearchThroughArgusAddUpToTheSearch(): void
+    {
+        $port = static::startTestServer();
+        $groupedLoader = new GroupedRecordingDriveMountSearchLoader('http://127.0.0.1:' . $port . '/');
+        $groupedLoader->sleepMilliseconds = 150;
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveFileFinders([new RecordingDriveFileFinder([])]);
+        $agentDriveStoresService->setAgentDriveMountSearchLoaders([$groupedLoader]);
+
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->buildMounts(['own', 'space-1', 'space-2']), $this->buildRequest(20), null);
+
+        $millisecondsByStage = [];
+        foreach (explode(', ', (string)$agentDriveFindAnswer->searchTimings) as $searchTiming) {
+            [$stageName, $duration] = explode(';dur=', $searchTiming);
+            $millisecondsByStage[$stageName] = (int)$duration;
+        }
+        self::assertSame(['prepare', 'send', 'inProcess', 'wait', 'answers', 'complete', 'merge', 'shortContinuations'], array_keys($millisecondsByStage), (string)$agentDriveFindAnswer->searchTimings);
+        self::assertGreaterThanOrEqual(100, $millisecondsByStage['send'] + $millisecondsByStage['wait'], 'the time the grouped request travels is named');
+        self::assertEqualsWithDelta($agentDriveFindAnswer->durationMilliseconds, array_sum($millisecondsByStage), 5, 'the stages add up to the search');
     }
 
     public function testSourcesAndSpacesSelectTheMounts(): void

@@ -20,6 +20,9 @@ class StageReportingAgentDriveFileFinder implements AgentDriveFileFinder
     /** @var AgentDriveFindRequest[] */
     public array $askedRequests = [];
 
+    /** @var int Milliseconds each search takes */
+    public int $sleepMilliseconds = 0;
+
     public function getStoreName(): string
     {
         return InMemoryAgentDriveStore::STORE_NAME;
@@ -33,6 +36,7 @@ class StageReportingAgentDriveFileFinder implements AgentDriveFileFinder
     public function findFiles(AgentToolCallProvenance $callProvenance, AgentDriveMount $agentDriveMount, AgentDriveFindRequest $agentDriveFindRequest): AgentDriveFindResult
     {
         $this->askedRequests[] = $agentDriveFindRequest;
+        usleep($this->sleepMilliseconds * 1000);
         $agentDriveFindResult = new AgentDriveFindResult();
         $agentDriveFindResult->agentDriveMount = $agentDriveMount;
         $agentDriveFindResult->placeLine = $agentDriveMount->isOwnDrive ? 'own drive' : $agentDriveMount->mountName;
