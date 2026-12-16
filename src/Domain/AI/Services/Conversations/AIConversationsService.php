@@ -2570,7 +2570,7 @@ class AIConversationsService extends EntitiesService
         if (!(isset($conversation->compactionNodes) && isset($conversation->messages))) {
             /** @var AIConversationMessagesService $aIConversationMessagesService */
             $aIConversationMessagesService = AIConversationMessage::getService();
-            $conversation->compactionNodes = $conversation->findCompactionCoverNodes() ?? \DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes::newInstance();
+            $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? \DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes::newInstance();
             $conversation->messages = $aIConversationMessagesService->findContextTailMessages($conversation);
         }
         // A FULL rebuild ignores staleness AND the previous summary: the repair path for summaries generated
@@ -3973,7 +3973,7 @@ class AIConversationsService extends EntitiesService
         }
         // The same bounded load the resume preamble does: with the cover nodes in place the tail load stops at the
         // compaction edge instead of paging the whole history.
-        $conversation->compactionNodes = $conversation->findCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
+        $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
         $conversation->messages = $aIConversationMessagesService->findContextTailMessages($conversation);
         if (!$conversation->hasUnansweredInboundMessage()) {
             return false;

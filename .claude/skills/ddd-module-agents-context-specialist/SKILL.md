@@ -107,6 +107,11 @@ the tools and their results to the tools skill.
   `AIConversation::getTimezone()` or, in a tool, from `AgentToolCallProvenance::getTimezone()`.
 - **Compaction never runs on a delegation child**, and the async path loads its own rows; a transient (id-less)
   conversation compacts in memory only.
+- **The finalize cover is completion-only.** The nodes the finalize pass adds serve search and summaries; a resumed
+  conversation reads its raw rows above the regular edge while they fit below the threshold. Load the context with
+  `AIConversation::findModelFacingCompactionCoverNodes()` (or `findContextTailMessages()`), never
+  `findCompactionCoverNodes()`, which answers the whole cover
+  ([context-reduction.md](references/context-reduction.md), section 7a).
 - **The base prompt cache never sees a host write by itself.** The package calls no
   `AgentBaseSystemPromptCacheService::bumpInputsVersionOfAgentSpace()`; a host that changes what its space contributes
   to the prompt calls it (or `bumpInputsVersionForAccountId()`), else the old text stays for up to one hour. This host

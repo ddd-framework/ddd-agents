@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **feat(context): a completion compaction below the threshold no longer shortens a resumed conversation.** The
+  finalize pass (`AIConversationCompactionService::finalizeConversationCompaction()`) covers an idle conversation to
+  its last row for the closing analytics: the search within compactions, the episodic memory and the final summary.
+  Up to now that cover was also the model-facing edge: a 9-row conversation resumed on two leaf summaries plus the new
+  message, lost exact details (ids, amounts, tool answers) and could forget a waiting step. Now the nodes of the pass
+  are marked completion-only (`AIConversationCompactionCoverMarker`, kept in the working-state slice
+  `compactionCoverMarker` of the existing JSON column: no DDL). The context build of every live path
+  (`AIConversation::findModelFacingCompactionCoverNodes()`, used by `AIConversationMessagesService::findContextTailMessages()`)
+  loads only the regular part of the cover and the raw rows above it while they fit below the same threshold the
+  threshold round uses (`AIConversationCompactionService::findModelFacingCoverNodes()`); once they do not fit, or the
+  threshold round runs, the cover is promoted to regular and replaces the rows as before (the decision never flips
+  back). The completion tree itself (nodes, embeddings, final summary, retrieval) is unchanged. A conversation
+  finalized before this release (nodes, `finalizeCompactedAt`, no marker) counts as completion-only with no regular
+  part: resumed below the threshold it reads all its rows raw, above it keeps its cover. Each call records the cover
+  edge it read (`RequestSnapshot::$compactionCoveredUpToIndex`), so the point-in-time rebuild of the context viewer
+  shows a call that read raw rows as sent (`AIConversation::narrowCompactionNodesToCoverSeenBy()`).
+  **New setting** `AI.compaction.finalizeMinMessages` (`config/app/AI/compaction.php`, default 6, at least 1;
+  `AIConversationCompactionService::getFinalizeMinMessages()`), read by the finalize handler and
+  `app:agent:compact-finalized-conversations`. **Hosts:** nothing to change; a resumed short conversation now costs its
+  raw rows instead of the summaries (bounded by the compaction threshold), and `app:agent:compact` names a
+  completion-only cover. A host that calls `finalizeConversationCompaction()` itself passes `getFinalizeMinMessages()`
+  to honour the setting.
+
 ## 3.1.2 (2026-12-17)
 
 - **fix(web): a waiting step keeps its buttons in an older reply.** `OwnerStepConfirmation`, every proposal widget of

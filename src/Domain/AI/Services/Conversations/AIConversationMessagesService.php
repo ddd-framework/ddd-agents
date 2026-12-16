@@ -2096,7 +2096,8 @@ class AIConversationMessagesService extends EntitiesService
      * the compaction cover edge when the conversation is compacted (the older rows are represented by the cover
      * nodes), else the full ordered window (an uncompacted conversation stays below the compaction trigger). The cover
      * nodes are loaded first when the conversation carries none — without them the edge is unknown and the load would
-     * fall back to the whole history. Never the lazy `messages` relation (the OLDEST 50 rows). Registry-bypassed: the
+     * fall back to the whole history. They are the MODEL-FACING cover ({@see AIConversation::findModelFacingCompactionCoverNodes()}):
+     * a completion-only cover of a resumed conversation below the threshold leaves the rows above its regular edge raw. Never the lazy `messages` relation (the OLDEST 50 rows). Registry-bypassed: the
      * caller wants the persisted state. The one loader of every turn, worker, voice, tool-subprocess and drive path.
      *
      * @throws BadRequestException
@@ -2107,7 +2108,7 @@ class AIConversationMessagesService extends EntitiesService
     public function findContextTailMessages(AIConversation $conversation): AIConversationMessages
     {
         if (isset($conversation->id) && !isset($conversation->compactionNodes)) {
-            $conversation->compactionNodes = $conversation->findCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
+            $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
         }
         $coveredUpToIndex = $conversation->getCompactionCoveredUpToIndex();
         return ($coveredUpToIndex !== null

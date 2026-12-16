@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionSummary;
+use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionCoverMarker;
 use DDD\Domain\AI\MessageHandlers\AIConversationCompactionMessage;
 use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIConversationCompaction;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
@@ -22,6 +23,7 @@ use DDD\Domain\AI\Services\Texts\Embeddings\AITextEmbeddingsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Infrastructure\Libs\Config;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Throwable;
 
@@ -101,6 +103,8 @@ class AIConversationCompactionService extends Service
         // (the cover edge needs them), then the settle-able tail past that edge.
         $this->ensureCompactionNodesLoaded($conversation);
         $this->ensureRoundMessagesLoaded($conversation);
+        // The threshold round compacts: a completion-only cover becomes the regular cover from here on.
+        $this->promoteCompletionOnlyCoverToRegular($conversation);
 
         // The round's settings: the token budget derived from the ABSOLUTE threshold — the model's
         // effectiveContextTokens, or the per-conversation triggerTokens override — or the message-count fallback on a
@@ -222,6 +226,115 @@ class AIConversationCompactionService extends Service
     /** Below this many messages a finalized conversation gets NO tree (the summary alone carries it) — */
     public const int DEFAULT_FINALIZE_MIN_MESSAGES = 6;
 
+    /** The host setting of the finalize minimum ({@see getFinalizeMinMessages()}), `config/app/AI/compaction.php`. */
+    public const string SETTING_FINALIZE_MIN_MESSAGES = 'AI.compaction.finalizeMinMessages';
+
+    /**
+     * The fewest messages a finalized conversation needs for the completion pass: the setting
+     * {@see SETTING_FINALIZE_MIN_MESSAGES} (`AI.compaction.finalizeMinMessages`), else
+     * {@see DEFAULT_FINALIZE_MIN_MESSAGES}; at least 1. The finalize handler and `app:agent:compact-finalized-conversations`
+     * pass it to {@see finalizeConversationCompaction()}.
+     */
+    public function getFinalizeMinMessages(): int
+    {
+        $configuredMinMessages = Config::getSetting(self::SETTING_FINALIZE_MIN_MESSAGES);
+        if (!is_numeric($configuredMinMessages)) {
+            return self::DEFAULT_FINALIZE_MIN_MESSAGES;
+        }
+        return max(1, (int)$configuredMinMessages);
+    }
+
+    /**
+     * The cover nodes the model reads for the next call of a persisted conversation
+     * ({@see AIConversation::findModelFacingCompactionCoverNodes()}). A completion-only cover
+     * ({@see AIConversation::getCompletionOnlyCoverRegularEdgeIndex()}) counts for retrieval only while the rows above
+     * its regular edge fit below the compaction threshold — the same absolute threshold the threshold round uses
+     * ({@see AIConversation::getEffectiveCompactionThreshold()}): then the answer is the regular part of the cover
+     * (empty when no row is regularly covered) and the rows above it reach the model raw. The fit is the larger of the
+     * newest measured call input of those rows and the estimate fixed overhead + rows (chars / 4) + the regular cover's
+     * text. Once they do not fit, the cover is promoted to regular ({@see promoteCompletionOnlyCoverToRegular()}) and
+     * the whole cover replaces the rows as before; rows only grow, so the decision never flips back.
+     *
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws \ReflectionException
+     */
+    public function findModelFacingCoverNodes(AIConversation $conversation): AIConversationCompactionNodes
+    {
+        $nodesService = AIConversationCompactionNodes::getService();
+        $fullCoverNodes = $nodesService->findCoverNodesForConversation($conversation);
+        $regularEdgeIndex = $conversation->getCompletionOnlyCoverRegularEdgeIndex();
+        $coveredUpToIndex = $fullCoverNodes->getCoveredUpToIndex();
+        if ($regularEdgeIndex === null || $coveredUpToIndex === null || $coveredUpToIndex <= $regularEdgeIndex) {
+            return $fullCoverNodes;
+        }
+        $regularCoverNodes = $nodesService->findCoverNodesForConversationUpToIndex($conversation, $regularEdgeIndex);
+        $regularCoveredUpToIndex = $regularCoverNodes->getCoveredUpToIndex() ?? -1;
+        $rawRows = $conversation->findRawTailMessagesInOrder($regularCoveredUpToIndex, useEntityRegistrCache: false);
+        $estimatedTokens = (int)ceil(mb_strlen((string)$regularCoverNodes->buildSummaryText()) / 4)
+            + ($rawRows?->getNewestFixedOverheadTokens() ?? 0);
+        foreach ($rawRows?->getElements() ?? [] as $rawRow) {
+            $estimatedTokens += $rawRow->getEstimatedTokenCount();
+        }
+        $contextTokens = max($estimatedTokens, $rawRows?->getNewestInputTokens() ?? 0);
+        $thresholdTokens = $conversation->getEffectiveCompactionThreshold($conversation->findCompactionModelLimits()->effectiveContextTokens);
+        $traceFields = [
+            'conversationId' => $conversation->id ?? null,
+            'regularCoveredUpToIndex' => $regularCoveredUpToIndex,
+            'coveredUpToIndex' => $coveredUpToIndex,
+            'tokens' => $contextTokens,
+            'threshold' => $thresholdTokens,
+        ];
+        if ($thresholdTokens > 0 && $contextTokens < $thresholdTokens) {
+            $this->aiTrace('compaction.completionOnlyCover.rawRows', $traceFields);
+            return $regularCoverNodes;
+        }
+        $this->aiTrace('compaction.completionOnlyCover.promoted', $traceFields);
+        $this->promoteCompletionOnlyCoverToRegular($conversation, $coveredUpToIndex);
+        return $fullCoverNodes;
+    }
+
+    /**
+     * Marks a completion-only cover (or the unmarked cover of a conversation finalized before the marker existed) as
+     * the regular cover: from now on it replaces the rows it covers, as a cover of the threshold round does. Called by
+     * the threshold round and by the context build once the raw rows no longer fit. A regular cover is left alone.
+     * Best-effort: a failed write is logged; the next build or round promotes again.
+     *
+     * @param int|null $coveredUpToIndex the edge of the whole cover; null = the edge of the loaded nodes
+     */
+    protected function promoteCompletionOnlyCoverToRegular(AIConversation $conversation, ?int $coveredUpToIndex = null): void
+    {
+        if ($conversation->getCompletionOnlyCoverRegularEdgeIndex() === null) {
+            return;
+        }
+        $this->persistCompactionCoverMarker(
+            $conversation,
+            AIConversationCompactionCoverMarker::regular($coveredUpToIndex ?? $conversation->getCompactionCoveredUpToIndex() ?? -1)
+        );
+    }
+
+    /**
+     * Sets the marker on the conversation's working state and writes only its slice (`compactionCoverMarker`, a key of
+     * the JSON merge column — no column of its own). An unpersisted conversation keeps it in memory. Best-effort: a
+     * failed write is logged and never breaks the finalize, the round or the context build.
+     */
+    protected function persistCompactionCoverMarker(AIConversation $conversation, AIConversationCompactionCoverMarker $compactionCoverMarker): void
+    {
+        $conversation->getOrCreateAgentWorkingState()->compactionCoverMarker = $compactionCoverMarker;
+        if (!isset($conversation->id)) {
+            return;
+        }
+        try {
+            /** @var AIConversationsService $aIConversationsService */
+            $aIConversationsService = AIConversation::getService();
+            $aIConversationsService->persistAgentWorkingStateSlice($conversation, 'compactionCoverMarker');
+            $this->aiTrace('compaction.coverMarker', ['conversationId' => $conversation->id] + $compactionCoverMarker->toRepositoryArray());
+        } catch (Throwable $markerWriteError) {
+            $this->logCompactionAnomaly($conversation, 'compaction cover marker (' . $compactionCoverMarker->kind . ') not written: ' . $markerWriteError->getMessage());
+        }
+    }
+
     /**
      * The COMPLETION compaction (the idle finalize): cover the conversation to its LAST message — threshold
      * IGNORED (runs far below it), NO raw-tail reserve, the trailing partial leaf closed
@@ -245,9 +358,12 @@ class AIConversationCompactionService extends Service
 
     /**
      * The finalize worker's whole chain: completion compaction (skipped below `$finalizeMinMessages` — a
-     * 3-message chat needs no tree, its summary carries it) → the staleness-gated summary refresh (the FINAL
-     * outcome/importance over everything) → stamp `finalizeCompactedAt`. Idempotent per `finalizedAt` generation:
-     * the compact-finalized sweep selects only rows whose stamp is older than their finalizedAt.
+     * 3-message chat needs no tree, its summary carries it; the package's callers pass {@see getFinalizeMinMessages()})
+     * → the cover marker ({@see AIConversationCompactionCoverMarker}: the nodes of the pass are completion-only, so a
+     * resumed conversation below the threshold reads its raw rows again, {@see findModelFacingCoverNodes()}) → the
+     * staleness-gated summary refresh (the FINAL outcome/importance over everything) → stamp `finalizeCompactedAt`.
+     * Idempotent per `finalizedAt` generation: the compact-finalized sweep selects only rows whose stamp is older than
+     * their finalizedAt.
      */
     public function finalizeConversationCompaction(AIConversation $conversation, int $finalizeMinMessages = self::DEFAULT_FINALIZE_MIN_MESSAGES): void
     {
@@ -257,9 +373,21 @@ class AIConversationCompactionService extends Service
         // message; covered messages count via the index, not the loaded-row count).
         $totalMessageCount = $conversation->messages->getNextIndex();
         if ($totalMessageCount >= $finalizeMinMessages) {
+            // The regular edge before the pass: a completion-only cover keeps its regular edge (a re-finalize after a
+            // resume), an unmarked cover of an earlier finalize counts as completion-only (-1), else the cover so far is
+            // the threshold round's.
+            $regularEdgeIndex = $conversation->getCompletionOnlyCoverRegularEdgeIndex() ?? ($conversation->getCompactionCoveredUpToIndex() ?? -1);
             $this->compactConversationToCompletion($conversation);
+            $this->persistCompactionCoverMarker(
+                $conversation,
+                AIConversationCompactionCoverMarker::completionOnly($regularEdgeIndex, $conversation->getCompactionCoveredUpToIndex() ?? -1)
+            );
         } else {
             $this->aiTrace('compaction.completion.skippedTooShort', ['conversationId' => $conversation->id ?? null, 'messages' => $totalMessageCount]);
+            if ($conversation->getCompactionCoverMarker() === null) {
+                // the cover (if any) is the threshold round's: marked, so it never reads as one of an earlier finalize
+                $this->persistCompactionCoverMarker($conversation, AIConversationCompactionCoverMarker::regular($conversation->getCompactionCoveredUpToIndex() ?? -1));
+            }
         }
         // The FINAL summary for the episodic layer — staleness-gated (a summary already covering the newest index is
         // NOT re-generated), best-effort like every summary refresh.

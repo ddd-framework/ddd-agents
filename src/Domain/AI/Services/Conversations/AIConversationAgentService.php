@@ -567,7 +567,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // in-memory cover/summary methods reproduce the identical result. PERSISTED only — never reset an ephemeral
             // conversation's in-memory tree (the sync round maintains it).
             if (isset($conversation->id)) {
-                $conversation->compactionNodes = $conversation->findCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
+                $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
             }
             // Then load the messages the context build needs, BOUNDED: the raw tail past the cover edge
             // when compacted (older messages are already in the cover nodes — loading them is pure O(N) waste), else the
@@ -1816,7 +1816,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 // failure the truncatedAt filter exists to prevent).
                 if ($truncateFromIndex !== null) {
                     AIConversationMessage::getService()->truncateFrom($conversation, $truncateFromIndex);
-                    $conversation->compactionNodes = $conversation->findCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
+                    $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
                     $conversation->messages = $aIConversationMessagesService->findContextTailMessages($conversation);
                     // The abandoned branch's TASK PLAN must not survive into the new
                     // branch — after truncation the re-issued message indices can REUSE the pruned initiator's index,

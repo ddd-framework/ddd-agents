@@ -1678,7 +1678,7 @@ class AIConversationDelegationSpawnService extends Service
             $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
             $agentSpacesService->attachAgentSpaceRelations($childConversation, false);
         }
-        $childConversation->compactionNodes = $childConversation->findCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
+        $childConversation->compactionNodes = $childConversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
         $childConversation->messages = $this->messagesService()->findContextTailMessages($childConversation);
         return $childConversation;
     }

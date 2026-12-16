@@ -89,7 +89,7 @@ class AIConversationResumeDiagnosis extends ValueObject implements LlmMarkdownRe
             AIConversationResumeDiagnosisStateRow::forLabelAndValue('messages (FULL tail)', (string)count($fullMessages->getElements())),
         ];
         // 1. The claim preamble: the cover, then the BOUNDED derive tail — the same two loads the resume path makes.
-        $conversation->compactionNodes = $conversation->findCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
+        $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
         $diagnosis->coveredUpToIndex = $conversation->getCompactionCoveredUpToIndex();
         foreach ($conversation->compactionNodes->getElements() as $compactionNode) {
             $diagnosis->coverNodes[] = AIConversationResumeDiagnosisCoverNode::forCompactionNode($compactionNode);

@@ -120,6 +120,39 @@ class ConversationCompactionNodesService extends EntitiesService
      */
     public function findCoverNodesForConversation(AIConversation $aIConversation, ?DateTime $asOf = null): AIConversationCompactionNodes
     {
+        return $this->walkCoverNodesForConversation($aIConversation, $asOf, null);
+    }
+
+    /**
+     * The cover of the nodes that end at or below `$maxCoveredToMessageIndex` — the regular part of a completion-only
+     * cover ({@see \DDD\Domain\AI\Services\Conversations\AIConversationCompactionService::findModelFacingCoverNodes()}).
+     * The same staircase walk as {@see findCoverNodesForConversation()}, each step restricted to nodes ending at or
+     * below the edge; an edge below 0 answers an empty set without a query.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findCoverNodesForConversationUpToIndex(AIConversation $aIConversation, int $maxCoveredToMessageIndex): AIConversationCompactionNodes
+    {
+        if ($maxCoveredToMessageIndex < 0) {
+            return AIConversationCompactionNodes::newInstance();
+        }
+        return $this->walkCoverNodesForConversation($aIConversation, null, $maxCoveredToMessageIndex);
+    }
+
+    /**
+     * The staircase walk of {@see findCoverNodesForConversation()}: point in time `$asOf` (null = now), nodes ending at
+     * or below `$maxCoveredToMessageIndex` only (null = every node).
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function walkCoverNodesForConversation(AIConversation $aIConversation, ?DateTime $asOf, ?int $maxCoveredToMessageIndex): AIConversationCompactionNodes
+    {
         $aiConversationId = (int)($aIConversation->id ?? 0);
         $repoClass = $this->getEntitySetRepoClassInstance();
         $baseModelAlias = $repoClass::getBaseModelAlias();
@@ -139,6 +172,11 @@ class ConversationCompactionNodesService extends EntitiesService
                 $queryBuilder
                     ->andWhere("$baseModelAlias.created <= :asOf")
                     ->setParameter('asOf', $asOf);
+            }
+            if ($maxCoveredToMessageIndex !== null) {
+                $queryBuilder
+                    ->andWhere("$baseModelAlias.coveredToMessageIndex <= :maxCoveredToMessageIndex")
+                    ->setParameter('maxCoveredToMessageIndex', $maxCoveredToMessageIndex);
             }
             $stepResultPage = $repoClass->find($queryBuilder);
             $coverNode = $stepResultPage->getElements()[0] ?? null;

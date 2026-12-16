@@ -64,7 +64,7 @@ class AIConversationFinalizeHandler extends AIDomainMessageHandler
             $aIUsageEnvelopesService = DDDService::instance()->getService(AIUsageEnvelopesService::class);
             $aIUsageEnvelopesService->grantBudgetBypassIfAnEnvelopeIsOpen(AIBudgetBypassGrant::forReason(AIBudgetBypassGrant::REASON_SYSTEM_MAINTENANCE));
             try {
-                $compactionService->finalizeConversationCompaction($conversation);
+                $compactionService->finalizeConversationCompaction($conversation, $compactionService->getFinalizeMinMessages());
             } finally {
                 // the conversation's scorecard + quality analysis as its OWN message — nothing here waits for
                 // it, and it reads the tree this compaction just completed. Dispatched whether or not the compaction

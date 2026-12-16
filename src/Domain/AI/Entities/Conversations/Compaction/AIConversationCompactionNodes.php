@@ -71,6 +71,23 @@ class AIConversationCompactionNodes extends EntitySet
     }
 
     /**
+     * A copy of this set with only the nodes that end at or below `$maxCoveredToMessageIndex` (an edge below 0: none) —
+     * the cover of the copy is the cover a call read when the cover was completion-only
+     * ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::narrowCompactionNodesToCoverSeenBy()}).
+     */
+    public function buildNodesCoveringUpToIndex(int $maxCoveredToMessageIndex): AIConversationCompactionNodes
+    {
+        $nodesUpToIndex = AIConversationCompactionNodes::newInstance();
+        foreach ($this->getElements() as $node) {
+            if (($node->coveredToMessageIndex ?? PHP_INT_MAX) <= $maxCoveredToMessageIndex) {
+                $nodeToAdd = $node;
+                $nodesUpToIndex->add($nodeToAdd);
+            }
+        }
+        return $nodesUpToIndex;
+    }
+
+    /**
      * Memo for {@see self::buildCover()} — within ONE context build, `getCoveredUpToIndex` + `buildSummaryText` (and the
      * admin inspector's `buildMessageCompactionContext`) each rebuild the cover for the SAME `$asOf` over the SAME nodes.
      * Keyed on the asOf timestamp + the node count, so an append (a roll-up landing this round) re-derives. Not persisted.

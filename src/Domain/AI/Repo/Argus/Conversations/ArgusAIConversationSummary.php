@@ -165,7 +165,7 @@ class ArgusAIConversationSummary extends AIConversationSummary
         // in-memory, so re-querying cover + tail there is pure waste). isset() stays in-memory (no lazy-load fire) and is
         // true only for an explicitly-loaded set. Both must be present — load both otherwise.
         if (isset($conversation->id) && !(isset($conversation->compactionNodes) && isset($conversation->messages))) {
-            $conversation->compactionNodes = $conversation->findCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
+            $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
             /** @var AIConversationMessagesService $aIConversationMessagesService */
             $aIConversationMessagesService = AIConversationMessages::getService();
             $conversation->messages = $aIConversationMessagesService->findContextTailMessages($conversation);

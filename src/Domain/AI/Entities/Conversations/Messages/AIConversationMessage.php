@@ -2340,7 +2340,15 @@ class AIConversationMessage extends Entity
      */
     public function buildModelInputThatProducedThisMessage(AIConversation $conversation, string $baseSystemPrompt): AgentModelInput
     {
-        $sortedContext = $conversation->buildModelInputUpToAndIncludingMessage($this, $baseSystemPrompt, (isset($this->requestSnapshot) ? $this->requestSnapshot : null)?->sentAt);
+        // a call that read raw rows under a completion-only cover is rebuilt on the cover it read
+        $compactionNodesBeforeNarrowing = $conversation->narrowCompactionNodesToCoverSeenBy($this);
+        try {
+            $sortedContext = $conversation->buildModelInputUpToAndIncludingMessage($this, $baseSystemPrompt, (isset($this->requestSnapshot) ? $this->requestSnapshot : null)?->sentAt);
+        } finally {
+            if ($compactionNodesBeforeNarrowing !== null) {
+                $conversation->compactionNodes = $compactionNodesBeforeNarrowing;
+            }
+        }
         // Drop THIS message from the tail: the call that produced it saw only its predecessors.
         if ($sortedContext->messages !== [] && end($sortedContext->messages) === $this) {
             array_pop($sortedContext->messages);

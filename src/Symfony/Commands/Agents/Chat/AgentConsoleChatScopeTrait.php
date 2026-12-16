@@ -236,8 +236,10 @@ trait AgentConsoleChatScopeTrait
 
     /**
      * Loads what the next turn of a resumed conversation reads: the whole node tree of the compaction (the console
-     * compacts inline) and the bounded message tail above the cover edge the worker loads too — never the lazily
-     * loaded `messages` relation, which holds the oldest rows only — then the relations of its space.
+     * compacts inline) — or, while a completion-only cover still leaves the rows above its regular edge raw, the
+     * model-facing cover the worker loads ({@see AIConversation::findModelFacingCompactionCoverNodes()}) — and the
+     * bounded message tail above the cover edge the worker loads too — never the lazily loaded `messages` relation,
+     * which holds the oldest rows only — then the relations of its space.
      *
      * @param AIConversation $conversation a stored conversation
      * @return void
@@ -245,7 +247,12 @@ trait AgentConsoleChatScopeTrait
      */
     protected function loadStateOfResumedConversation(AIConversation $conversation): void
     {
-        $conversation->compactionNodes = $conversation->findCompactionNodesInOrder() ?? AIConversationCompactionNodes::newInstance();
+        // a completion-only cover: the decision of the worker's load; still completion-only after it (a promotion
+        // clears it) → the rows above the regular edge stay raw
+        $modelFacingCoverNodes = $conversation->getCompletionOnlyCoverRegularEdgeIndex() !== null ? $conversation->findModelFacingCompactionCoverNodes() : null;
+        $conversation->compactionNodes = $conversation->getCompletionOnlyCoverRegularEdgeIndex() !== null && $modelFacingCoverNodes !== null
+            ? $modelFacingCoverNodes
+            : ($conversation->findCompactionNodesInOrder() ?? AIConversationCompactionNodes::newInstance());
         $aIConversationMessagesService = $this->getAIConversationMessagesService();
         $conversation->messages = $aIConversationMessagesService->findContextTailMessages($conversation);
         $agentSpacesService = $this->getAgentSpacesService();

@@ -239,6 +239,13 @@ class AgentCompactConversationCommand extends AgentConsoleCommand
     {
         $coverLabel = $asOf !== null ? ' (as of ' . $asOf->format('Y-m-d H:i:s') . ')' : '';
         $output->writeln("\n<comment>Model-facing cover$coverLabel</comment>");
+        $completionOnlyRegularEdgeIndex = $conversation->getCompletionOnlyCoverRegularEdgeIndex();
+        if ($asOf === null && $completionOnlyRegularEdgeIndex !== null) {
+            $output->writeln(sprintf(
+                '<comment>completion-only cover (regular edge: %s): while the rows above the regular edge fit below the threshold, the model reads them raw and this cover serves search and summaries only</comment>',
+                $completionOnlyRegularEdgeIndex >= 0 ? 'message ' . $completionOnlyRegularEdgeIndex : 'none'
+            ));
+        }
         $compactionCover = $conversation->buildCompactionCover($asOf);
         $coveredUpToIndex = $conversation->getCompactionCoveredUpToIndex($asOf);
         if ($compactionCover->isEmpty()) {

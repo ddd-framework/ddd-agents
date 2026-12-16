@@ -50,6 +50,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
 use DDD\Domain\AI\Entities\Conversations\Agent\Progress\CustomerProgressSteps;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionCover;
+use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionCoverMarker;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionPreservedFacts;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationMessageCompactionContext;
@@ -4503,6 +4504,41 @@ class AIConversation extends Entity
      */
     public function buildMessageCompactionContext(AIConversationMessage $message): AIConversationMessageCompactionContext
     {
+        $compactionNodesBeforeNarrowing = $this->narrowCompactionNodesToCoverSeenBy($message);
+        try {
+            return $this->buildMessageCompactionContextOverLoadedNodes($message);
+        } finally {
+            if ($compactionNodesBeforeNarrowing !== null) {
+                $this->compactionNodes = $compactionNodesBeforeNarrowing;
+            }
+        }
+    }
+
+    /**
+     * Narrows the loaded {@see $compactionNodes} to the cover `$message`'s call read, when its request snapshot recorded
+     * a cover edge ({@see \DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot::$compactionCoveredUpToIndex})
+     * below the point-in-time cover: a call of a resumed conversation that read raw rows under a completion-only cover.
+     * Returns the set before the narrowing, which the caller puts back; null when nothing was narrowed (no recorded
+     * edge — a call before the field existed —, no loaded tree, or the recorded edge is the point-in-time edge).
+     */
+    public function narrowCompactionNodesToCoverSeenBy(AIConversationMessage $message): ?AIConversationCompactionNodes
+    {
+        $requestSnapshot = isset($message->requestSnapshot) ? $message->requestSnapshot : null;
+        $recordedCoveredUpToIndex = $requestSnapshot?->compactionCoveredUpToIndex;
+        if ($recordedCoveredUpToIndex === null || !isset($this->compactionNodes)) {
+            return null;
+        }
+        if (($this->getCompactionCoveredUpToIndex($requestSnapshot->sentAt) ?? -1) <= $recordedCoveredUpToIndex) {
+            return null;
+        }
+        $compactionNodesBeforeNarrowing = $this->compactionNodes;
+        $this->compactionNodes = $compactionNodesBeforeNarrowing->buildNodesCoveringUpToIndex($recordedCoveredUpToIndex);
+        return $compactionNodesBeforeNarrowing;
+    }
+
+    /** {@see buildMessageCompactionContext()} over the nodes as loaded. */
+    protected function buildMessageCompactionContextOverLoadedNodes(AIConversationMessage $message): AIConversationMessageCompactionContext
+    {
         $asOf = (isset($message->requestSnapshot) ? $message->requestSnapshot : null)?->sentAt;
         $coveredUpToMessageIndex = $this->getCompactionCoveredUpToIndex($asOf);
 
@@ -4551,7 +4587,8 @@ class AIConversation extends Entity
     /**
      * The recency-graded COVER nodes only (the endless-scaling read) — the ~log_K(N) staircase the
      * context build consumes, loaded by walking the implicit tree one indexed lookup per step instead of loading the
-     * whole node set. Set this onto {@see $compactionNodes} on the live turn path: the cover is a disjoint contiguous
+     * whole node set — every node, a completion-only cover included; the live turn path loads
+     * {@see findModelFacingCompactionCoverNodes()} instead. The cover is a disjoint contiguous
      * tiling, so the in-memory {@see buildCompactionCover} / {@see buildCompactionSummaryText} /
      * {@see getCompactionCoveredUpToIndex} reproduce the IDENTICAL result over just these nodes. NOT for the forensic
      * asOf inspector — a cover-only LIVE load can't reconstruct a past cover; that path keeps the full
@@ -4563,6 +4600,53 @@ class AIConversation extends Entity
             return null;
         }
         return AIConversationCompactionNodes::getService()->findCoverNodesForConversation($this, $asOf);
+    }
+
+    /**
+     * The cover nodes the MODEL reads for the next call — the loader of every live turn path
+     * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationMessagesService::findContextTailMessages()}). The same
+     * as {@see findCompactionCoverNodes()} unless the cover is completion-only
+     * ({@see getCompletionOnlyCoverRegularEdgeIndex()}) and the raw rows above its regular edge still fit below the
+     * compaction threshold: then only the regular part of the cover, so those rows stay raw
+     * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationCompactionService::findModelFacingCoverNodes()}).
+     * Null on an unpersisted conversation.
+     */
+    public function findModelFacingCompactionCoverNodes(): ?AIConversationCompactionNodes
+    {
+        if (!isset($this->id)) {
+            return null;
+        }
+        /** @var \DDD\Domain\AI\Services\Conversations\AIConversationCompactionService $aIConversationCompactionService */
+        $aIConversationCompactionService = DDDService::instance()->getService(\DDD\Domain\AI\Services\Conversations\AIConversationCompactionService::class);
+        return $aIConversationCompactionService->findModelFacingCoverNodes($this);
+    }
+
+    /** The stored marker of what the compaction cover is for ({@see AIConversationCompactionCoverMarker}); null when never written. */
+    public function getCompactionCoverMarker(): ?AIConversationCompactionCoverMarker
+    {
+        return $this->getAgentWorkingState()?->compactionCoverMarker;
+    }
+
+    /**
+     * The regular edge of a COMPLETION-ONLY cover: the highest message index a regular (threshold-round) cover covers,
+     * -1 when no row is regularly covered. Null when the cover is regular (or there is none to tell): the model reads
+     * the whole cover as today.
+     *
+     * - marker `COMPLETION_ONLY` → its regular edge;
+     * - marker `REGULAR` → null;
+     * - no marker on a conversation the finalize pass has compacted ({@see $finalizeCompactedAt} set; finalized before
+     *   the marker existed) → -1: its nodes count as completion-only, which nodes the threshold round made is not
+     *   known. The fit check of the context build then decides on the whole raw conversation; a long conversation
+     *   does not fit and keeps its cover;
+     * - no marker otherwise → null.
+     */
+    public function getCompletionOnlyCoverRegularEdgeIndex(): ?int
+    {
+        $compactionCoverMarker = $this->getCompactionCoverMarker();
+        if ($compactionCoverMarker !== null) {
+            return $compactionCoverMarker->isCompletionOnly() ? $compactionCoverMarker->regularCoveredUpToIndex : null;
+        }
+        return isset($this->finalizeCompactedAt) ? -1 : null;
     }
 
     /**

@@ -160,6 +160,14 @@ class RequestSnapshot extends ValueObject
      */
     public ?string $appendedToolsHash = null;
 
+    /**
+     * @var int|null The edge of the compaction cover this call read (-1 = none: every row raw). Null = not recorded
+     *      (a call stored before the field existed). A point-in-time rebuild narrows the tree to it, so a call that read
+     *      raw rows under a completion-only cover is rebuilt as sent
+     *      ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::narrowCompactionNodesToCoverSeenBy()}).
+     */
+    public ?int $compactionCoveredUpToIndex = null;
+
     /** @var string|null The fingerprint of the compaction cover this call's prefix epoch was built on. */
     public ?string $epochCoverFingerprint = null;
 

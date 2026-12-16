@@ -3,7 +3,8 @@
 **Reader:** host developer and package maintainer
 
 Contents: 1. Three growing parts · 2. Tool-result stubbing · 3. The threshold · 4. The budgets · 5. The compaction
-tree · 6. Preserved facts · 7. When and where it runs · 8. Cost of the reads · 9. Settings and symptoms
+tree · 6. Preserved facts · 7. When and where it runs · 7a. Completion-only cover vs regular cover · 8. Cost of the
+reads · 9. Settings and symptoms
 
 ## 1. Three growing parts
 
@@ -161,8 +162,12 @@ delegation sub-task) so the summary is anchored in it; the prompt is `AgentAIPro
   ranges in one pass, summarize and persist each leaf, then cascade the roll-ups bottom-up. An empty summarizer answer
   stops that pass and is logged; the next round retries.
 - **Finalize**: `finalizeConversationCompaction()` (handler `AIConversationFinalizeHandler`) covers a finished
-  conversation to its last row with no raw tail and retention 0, below `DEFAULT_FINALIZE_MIN_MESSAGES` (6) only the
-  summary is refreshed, then stamps `finalizeCompactedAt`. The handler runs budget-exempt (system maintenance, still
+  conversation to its last row with no raw tail and retention 0, below the finalize minimum only the summary is
+  refreshed, then stamps `finalizeCompactedAt`. The minimum is the setting `AI.compaction.finalizeMinMessages`
+  (`config/app/AI/compaction.php`, `AIConversationCompactionService::SETTING_FINALIZE_MIN_MESSAGES`, default
+  `DEFAULT_FINALIZE_MIN_MESSAGES` = 6, at least 1), read by
+  `AIConversationCompactionService::getFinalizeMinMessages()`; the handler and `app:agent:compact-finalized-conversations`
+  pass it. The cover of this pass is completion-only (section 7a). The handler runs budget-exempt (system maintenance, still
   logged) and is suppressed when automation is refused for the conversation; afterwards it dispatches the
   conversation's scorecard, which belongs to the observability skill `ddd-module-agents-observability-specialist`.
 - **Which conversations are finalized.** `AIConversationsService::markIdleConversationsFinalized($idleMinutes)` stamps
@@ -178,6 +183,44 @@ delegation sub-task) so the summary is anchored in it; the prompt is `AgentAIPro
   `ddd-module-agents-specialist`, host duties).
 - After a node landed, the display summary refresh runs, staleness-gated (it skips when the summary already covers
   the newest row).
+
+## 7a. Completion-only cover vs regular cover
+
+The completion pass serves the closing analytics (search within compactions, episodic memory, the final summary). It
+never shortens what the model reads while the conversation would not have been compacted anyway.
+
+| Cover | Made by | What the model reads |
+|---|---|---|
+| regular | the threshold round (section 7), or a completion-only cover promoted | the cover in place of the rows it covers, the raw tail after it |
+| completion-only | the finalize pass, past the regular edge | the regular part of the cover and every row above it raw, while they fit below the threshold; then promoted |
+
+- **The marker** (`AIConversationCompactionCoverMarker`: `kind` `REGULAR` / `COMPLETION_ONLY`, `regularCoveredUpToIndex`,
+  `coveredUpToIndex`) is the working-state slice `compactionCoverMarker` (`AgentWorkingState::$compactionCoverMarker`,
+  a key of the JSON merge column, no column of its own; read with `AIConversation::getCompactionCoverMarker()`). The finalize writes `COMPLETION_ONLY` with the regular edge before the pass (a re-finalize keeps it); a
+  finalize below the minimum writes `REGULAR` when nothing is marked yet.
+- **The read** (`AIConversation::getCompletionOnlyCoverRegularEdgeIndex()`): the marker's regular edge for
+  `COMPLETION_ONLY`; null (the whole cover) for `REGULAR`; -1 for a conversation without the marker whose
+  `finalizeCompactedAt` is set (finalized before the marker existed: which nodes the threshold round made is not
+  known); null otherwise.
+- **The context build** (`AIConversation::findModelFacingCompactionCoverNodes()` →
+  `AIConversationCompactionService::findModelFacingCoverNodes()`, the loader of every live path through
+  `AIConversationMessagesService::findContextTailMessages()`): with a completion-only cover it loads the cover of the
+  nodes ending at or below the regular edge (`ConversationCompactionNodesService::findCoverNodesForConversationUpToIndex()`)
+  and the rows above it. They fit when the larger of the newest measured call input of those rows and the estimate
+  (the newest fixed overhead + the rows' `getEstimatedTokenCount()` + the regular cover's text / 4) is below the
+  threshold of section 3. Fit: the model reads them raw (trace `compaction.completionOnlyCover.rawRows`). No fit: the
+  cover is promoted to `REGULAR` (trace `compaction.completionOnlyCover.promoted`) and replaces the rows as before;
+  rows only grow, so the decision never flips back.
+- **The threshold round promotes** a completion-only cover before it plans (`runCompactionTreeRound()`): from then on
+  the nodes count as regular and the round tiles on from their edge.
+- The tree, the node embeddings, the search and the summaries read every node whatever the marker; the finalize
+  re-run after a resume closes only the range past the last node.
+- **Point in time**: each call records the cover edge it read (`RequestSnapshot::$compactionCoveredUpToIndex`, -1 =
+  none). The rebuild of a past call (`AIConversationMessage::buildModelInputThatProducedThisMessage()`,
+  `AIConversation::buildMessageCompactionContext()`) narrows the tree to it
+  (`AIConversation::narrowCompactionNodesToCoverSeenBy()` over `AIConversationCompactionNodes::buildNodesCoveringUpToIndex()`); a call stored before the field existed is rebuilt on the
+  point-in-time cover as before.
+- `app:agent:compact --show-only` names a completion-only cover and its regular edge.
 
 ## 8. Cost of the reads
 
@@ -203,6 +246,8 @@ delegation sub-task) so the summary is anchored in it; the prompt is `AgentAIPro
 |---|---|
 | Compaction never fires | `CompactionSettings::$enabled`; the newest call's input tokens vs the threshold of section 3; a delegation child |
 | It fires but nothing lands | logged empty summarizer answers; a degenerate budget (huge overhead) |
+| A resumed conversation reads summaries instead of its rows | its raw rows passed the threshold, so the completion-only cover was promoted (section 7a; trace `compaction.completionOnlyCover.promoted`), or the marker is `REGULAR` |
+| A finalized short conversation got no tree | it has fewer rows than `AI.compaction.finalizeMinMessages` |
 | A fact or id is gone after compaction | it was not under an identifier-named key of a tool argument or a top-level JSON result (section 6), nor a 2–80-character quoted phrase in the owner's own text: return it under such a key or have the owner quote it |
 | Old tool results vanish at the next owner turn | the token budget by fit (it walks the earlier kept turns only, never the running one); raise `toolResultTokenBudget` for the purpose or shrink the results (tools skill) |
 | A long research turn loses its page reads at the next turn | the read tools declare `MCPToolResultIsNeverStubbedByTheBudget`: the budget never stubs their results inside the kept turns, and they take no room from the other results |

@@ -614,6 +614,8 @@ class AIConversationModelCallsService extends Service
                 $requestSnapshot->previousReasoningCutFromMessageIndex = $argusAIAgentConversation->lastPreviousReasoningCut->cutFromMessageIndex;
                 $requestSnapshot->previousReasoningSentTokens = $argusAIAgentConversation->lastPreviousReasoningCut->sentReasoningTokens;
             }
+            // the cover edge the model read (the model-facing cover: completion-only nodes excluded while rows fit)
+            $requestSnapshot->compactionCoveredUpToIndex = $conversation->getCompactionCoveredUpToIndex() ?? -1;
             $prefixEpochOfCall = $argusAIAgentConversation->modelInput->prefixEpoch;
             if ($prefixEpochOfCall !== null) {
                 $requestSnapshot->epochCoverFingerprint = $prefixEpochOfCall->coverFingerprint;

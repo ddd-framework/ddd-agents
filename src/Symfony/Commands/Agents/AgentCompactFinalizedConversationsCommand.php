@@ -133,7 +133,7 @@ class AgentCompactFinalizedConversationsCommand extends AgentConsoleCommand
             AIUsageInitiator::ACCOUNT
         );
         try {
-            $aIConversationCompactionService->finalizeConversationCompaction($conversation);
+            $aIConversationCompactionService->finalizeConversationCompaction($conversation, $aIConversationCompactionService->getFinalizeMinMessages());
             if ($rebuildSummary) {
                 // a summary written before an input improvement is carried forward unchanged by an incremental refresh
                 $aIConversationsService->generateAndPersistSummary($conversation, async: false, forceFullRebuild: true);

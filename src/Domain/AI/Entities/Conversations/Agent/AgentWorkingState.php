@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentStallRecoveryDecis
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentSkillPreloadDecision;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentTurnClosingDecision;
 use DDD\Domain\AI\Entities\Conversations\Variants\AIConversationVariants;
+use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionCoverMarker;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -348,6 +349,15 @@ class AgentWorkingState extends ValueObject
      */
     public ?AgentColdCapabilityDrops $coldCapabilityDrops = null;
 
+    /**
+     * @var AIConversationCompactionCoverMarker|null What the compaction cover is for: regular, or completion-only (made
+     *      by the finalize completion pass; the model keeps reading the raw rows above its regular edge while they fit
+     *      below the threshold). Written by {@see \DDD\Domain\AI\Services\Conversations\AIConversationCompactionService}
+     *      through {@see \DDD\Domain\AI\Services\Conversations\AIConversationsService::persistAgentWorkingStateSlice()}.
+     *      Null = never written (a conversation finalized before the marker existed, or never finalized).
+     */
+    public ?AIConversationCompactionCoverMarker $compactionCoverMarker = null;
+
     /** The recorded cold unloading of the epoch starting at `$epochStartIndex`, or null. */
     public function findColdCapabilityDropOfEpoch(int $epochStartIndex): ?AgentColdCapabilityDrop
     {
@@ -466,6 +476,7 @@ class AgentWorkingState extends ValueObject
         'platformWrittenOwnerMessageIndexes',
         'voiceTranscriptOwnerMessageIndexes',
         'coldCapabilityDrops',
+        'compactionCoverMarker',
     ];
 
     /** @return array<string, mixed> */
@@ -512,6 +523,7 @@ class AgentWorkingState extends ValueObject
                 'platformWrittenOwnerMessageIndexes' => $this->platformWrittenOwnerMessageIndexes,
                 'voiceTranscriptOwnerMessageIndexes' => $this->voiceTranscriptOwnerMessageIndexes,
                 'coldCapabilityDrops' => $this->getColdCapabilityDrops()->toRepositoryList(),
+                'compactionCoverMarker' => $this->compactionCoverMarker?->toRepositoryArray(),
                 default => throw new \InvalidArgumentException('Not a top-level key of the agent working state: ' . $key),
             };
         }
@@ -624,6 +636,9 @@ class AgentWorkingState extends ValueObject
         $this->coldCapabilityDrops = AgentColdCapabilityDrops::fromRepositoryList(
             is_array($repoArray['coldCapabilityDrops'] ?? null) ? $repoArray['coldCapabilityDrops'] : []
         );
+        $this->compactionCoverMarker = is_array($repoArray['compactionCoverMarker'] ?? null)
+            ? AIConversationCompactionCoverMarker::fromRepositoryArray($repoArray['compactionCoverMarker'])
+            : null;
         $this->ownerConsentUses = is_array($repoArray['ownerConsentUses'] ?? null) && $repoArray['ownerConsentUses'] !== []
             ? OwnerConsentUses::fromRepositoryObject($repoArray['ownerConsentUses'])
             : null;
