@@ -361,7 +361,7 @@ class AgentConnectionConnectsService
     public function connectSlackBot(int $accountId, ?string $displayName, int $agentSpaceId): AgentConnection
     {
         $slackSettings = AgentConnectionsConfiguration::current()->getAdapterSettings(AgentConnection::PROVIDER_SLACK);
-        $botTokenVariable = (string)($slackSettings->botTokenEnvironmentVariable);
+        $botTokenVariable = (string)$slackSettings->getSystemSecretEnvironmentVariable();
         $agentConnectionsService = $this->getAgentConnectionsService();
         $agentConnection = $agentConnectionsService->createPendingConnection(AgentConnection::OWNERSHIP_AGENT_OWNED, AgentConnection::PROVIDER_SLACK, null, $accountId, $displayName, $agentSpaceId);
         $this->getCredentialSetsService()->storeSecrets($agentConnection, AgentConnectionCredentials::TYPE_ENVIRONMENT_REFERENCE, new AgentConnectionSecretPayload([]), null, $botTokenVariable);

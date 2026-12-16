@@ -60,6 +60,17 @@ class AgentConnectionAdapterSettings extends ValueObject
         return $adapterSettings;
     }
 
+    /**
+     * The environment variable a system connection (AGENT_OWNED, credentials ENVIRONMENT_REFERENCE) of this adapter
+     * reads its secret from: the Slack bot token (`botTokenEnvironmentVariable`); null for an adapter without a system
+     * secret. Read at every use, so a renamed variable reaches the connections made under the old name.
+     */
+    public function getSystemSecretEnvironmentVariable(): ?string
+    {
+        $botTokenEnvironmentVariable = trim($this->botTokenEnvironmentVariable);
+        return $botTokenEnvironmentVariable !== '' ? $botTokenEnvironmentVariable : null;
+    }
+
     /** The approval card's settings: the configured ones, else the package defaults */
     public function getStepApprovalSettings(): AgentConnectionStepApprovalSettings
     {

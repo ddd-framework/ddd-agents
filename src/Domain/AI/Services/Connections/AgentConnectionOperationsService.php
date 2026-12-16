@@ -679,6 +679,27 @@ class AgentConnectionOperationsService
             $statusShown = $this->showConnectionStatus($agentConnectionOperation, (string)$agentConnection->status);
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" is {$agentConnection->status} and cannot be used now." . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
         }
+        $this->requireReadableSystemSecret($agentConnectionOperation);
+    }
+
+    /**
+     * A system connection whose secret (an environment variable) has no value in this stage cannot be used: refused
+     * before the provider is asked, with the names of the variables (never a value).
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requireReadableSystemSecret(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        if (!$agentConnection->isAgentOwned()) {
+            return;
+        }
+        /** @var AgentConnectionCredentialSetsService $agentConnectionCredentialSetsService */
+        $agentConnectionCredentialSetsService = DDDService::instance()->getService(AgentConnectionCredentialSetsService::class);
+        $unreadableText = $agentConnectionCredentialSetsService->findSystemSecretUnreadableText($agentConnection);
+        if ($unreadableText !== null) {
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" cannot be used now. " . $unreadableText);
+        }
     }
 
     /**

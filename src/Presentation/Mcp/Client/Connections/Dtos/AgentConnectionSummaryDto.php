@@ -68,7 +68,9 @@ class AgentConnectionSummaryDto extends ValueObject
     public ?string $lastErrorText = null;
     /**
      * @var string|null the kind of the last error (`AgentConnection::LAST_ERROR_KIND_*`: GRANT_REVOKED, EXPIRED, MERGED,
-     * AUTHORIZATION, MISSING_SCOPE, RATE_LIMITED, ITEM_NOT_FOUND, PROVIDER_ERROR); null without one. Since 0.33.2
+     * AUTHORIZATION, MISSING_SCOPE, RATE_LIMITED, ITEM_NOT_FOUND, PROVIDER_ERROR; SYSTEM_SECRET_MISSING for a CONNECTED
+     * system connection whose secret is not set in this stage, with the variable names in `lastErrorText`); null without
+     * one. Since 0.33.2
      */
     public ?string $lastErrorKind = null;
     /** @var DateTime|null when the agent last read or wrote through the connection */

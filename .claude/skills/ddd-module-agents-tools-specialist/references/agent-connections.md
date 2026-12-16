@@ -990,6 +990,29 @@ its config key: the encryption key of the credentials (`credentialsKeyEnvironmen
 carried over unchanged from an older name, else every stored credential is unreadable), the Google client secret and the Slack tokens
 (`AI_AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET`, `AI_AGENT_CONNECTIONS_SLACK_BOT_TOKEN`,
 `AI_AGENT_CONNECTIONS_SLACK_SIGNING_SECRET`, `AI_AGENT_CONNECTIONS_SLACK_APP_TOKEN`).
+**The secret of a system connection is read through the configured variable.** A system connection (AGENT_OWNED,
+the Slack bot) keeps no secret: its credentials row (`AgentConnectionCredentials::TYPE_ENVIRONMENT_REFERENCE`) stores
+the name of the environment variable it was made with. That stored name is not authoritative: at every read
+`AgentConnectionCredentialSetsService::readSecrets()` takes the variable the adapter is configured with now
+(`AgentConnectionAdapterSettings::getSystemSecretEnvironmentVariable()`, the Slack `botTokenEnvironmentVariable`; the
+only adapter with a system secret), then the stored name when the configured one has no value — a connection made
+before a rename, logged once per process and connection as a warning naming both variables, never a value. With
+neither set the read throws `AgentConnectionCredentialsUnavailableException` naming both
+(`AgentConnectionCredentialSetsService::SYSTEM_SECRET_NOT_SET_UNDER_EITHER_NAME`). Such a connection is not usable
+though its status stays CONNECTED: `AgentConnection::isUsable()` asks `AgentConnection::isSystemSecretUnreadable()`
+(`AgentConnectionCredentialSetsService::findSystemSecretUnreadableText()`: an environment lookup of the configured
+variable, the row read only when that one is empty), the gate refuses a step before the provider is asked, and the
+connection lists (`AgentConnectionsOverviewMCPPackage::summarize()`) show `lastErrorKind`
+`AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING` with the variable names as `lastErrorText`. No data step:
+stale rows heal themselves, new rows store the configured name. `app:agent:check-installation` lists them (check
+`connectionSystemSecrets`, `AgentConnectionSystemSecretsInstallationCheckService`: a stale stored name as WARNING,
+neither variable set as BLOCKING). The pieces a host subclass or check can use:
+`AgentConnectionCredentialSetsService::findConfiguredSystemSecretVariableName()`,
+`AgentConnectionCredentialSetsService::findStoredSystemSecretVariableName()`,
+`AgentConnectionCredentialSetsService::isSystemSecretReadable()`,
+`AgentConnectionCredentialSetsService::buildSystemSecretNotSetText()` (one name:
+`AgentConnectionCredentialSetsService::SYSTEM_SECRET_NOT_SET`).
+
 `oAuthCallbackPath` (`getOAuthCallbackPath()`) is the path of the OAuth callback when the application mounts the
 connection routes under another prefix: it starts with `/`, holds `%s` exactly once (the provider in lower case) and
 must match the mounted route and the redirect URI registered at the provider; any other value falls back to

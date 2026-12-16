@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Connections;
 
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnection;
+use DDD\Domain\AI\Services\Connections\AgentConnectionCredentialSetsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Entities\ChangeHistory\ChangeHistoryTrait;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoad;
@@ -117,6 +119,9 @@ class AgentConnection extends Entity
 
     /** @var string any other failed provider call */
     public const string LAST_ERROR_KIND_PROVIDER_ERROR = 'PROVIDER_ERROR';
+
+    /** @var string a system connection's secret (an environment variable) is not set in this stage; shown, never stored */
+    public const string LAST_ERROR_KIND_SYSTEM_SECRET_MISSING = 'SYSTEM_SECRET_MISSING';
 
     /** @var string A personal account of its owner: the agent uses it for that person; spaces get nothing unless the owner releases it */
     public const string PURPOSE_PERSONAL = 'PERSONAL';
@@ -301,9 +306,28 @@ class AgentConnection extends Entity
         return $this->environment !== null && $this->environment === $currentStage;
     }
 
+    /**
+     * Whether the agent may use the connection now: CONNECTED, and for a system connection its secret is readable in
+     * this stage ({@see isSystemSecretUnreadable()}).
+     */
     public function isUsable(): bool
     {
-        return $this->status === self::STATUS_CONNECTED;
+        return $this->status === self::STATUS_CONNECTED && !$this->isSystemSecretUnreadable();
+    }
+
+    /**
+     * Whether this is a system connection (AGENT_OWNED) whose secret, an environment variable, has no value in this
+     * stage under the adapter's configured name nor under the name stored when it was made. Cheap: an environment
+     * lookup; the credentials row is read only when the configured variable is empty. False for any other connection.
+     */
+    public function isSystemSecretUnreadable(): bool
+    {
+        if (!$this->isAgentOwned()) {
+            return false;
+        }
+        /** @var AgentConnectionCredentialSetsService $agentConnectionCredentialSetsService */
+        $agentConnectionCredentialSetsService = DDDService::instance()->getService(AgentConnectionCredentialSetsService::class);
+        return !$agentConnectionCredentialSetsService->isSystemSecretReadable($this);
     }
 
     /** Whether the account must connect again: the grant expired or the provider refused its refresh */

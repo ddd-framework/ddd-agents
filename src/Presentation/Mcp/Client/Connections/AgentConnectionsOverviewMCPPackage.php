@@ -16,6 +16,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolNotParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
+use DDD\Domain\AI\Services\Connections\AgentConnectionCredentialSetsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionsListMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionsListRequestDto;
@@ -155,10 +156,12 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
      */
     protected function describeChatChannelsUsableHere(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, int $accountId): ?string
     {
-        // usable: the checks of the gate's requireUsableConnection() (stage, status, a pause after provider errors)
+        // usable: the checks of the gate's requireUsableConnection() (stage, status, a pause after provider errors,
+        // the system secret of a system connection)
         if ($agentConnection->status !== AgentConnection::STATUS_CONNECTED
             || !$agentConnection->belongsToStage(AgentConnectionsConfiguration::current()->getCurrentStage())
-            || $this->getAgentConnectionsService()->isPausedAfterProviderErrors($agentConnection)) {
+            || $this->getAgentConnectionsService()->isPausedAfterProviderErrors($agentConnection)
+            || $agentConnection->isSystemSecretUnreadable()) {
             return null;
         }
         $chatLevel = $this->getAgentConnectionsService()->getEffectiveLevel($agentConnection, AgentConnectionPermission::CAPABILITY_CHAT, $accountId, AgentConnectionReach::ofCall($callProvenance));
@@ -211,6 +214,16 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
         $summaryDto->isDefault = $agentConnectionsService->isOwnerMainOfAnyCapability($agentConnection);
         $summaryDto->lastErrorText = $agentConnection->lastErrorText;
         $summaryDto->lastErrorKind = $agentConnection->getLastErrorKind();
+        if ($agentConnection->isAgentOwned() && $agentConnection->status === AgentConnection::STATUS_CONNECTED) {
+            // a CONNECTED system connection whose secret is not set here is not usable: say so instead of the stored error
+            /** @var AgentConnectionCredentialSetsService $agentConnectionCredentialSetsService */
+            $agentConnectionCredentialSetsService = DDDService::instance()->getService(AgentConnectionCredentialSetsService::class);
+            $systemSecretUnreadableText = $agentConnectionCredentialSetsService->findSystemSecretUnreadableText($agentConnection);
+            if ($systemSecretUnreadableText !== null) {
+                $summaryDto->lastErrorText = $systemSecretUnreadableText;
+                $summaryDto->lastErrorKind = AgentConnection::LAST_ERROR_KIND_SYSTEM_SECRET_MISSING;
+            }
+        }
         $summaryDto->lastUsedAt = $agentConnection->lastUsedAt;
         $summaryDto->connectedAt = $agentConnection->changeHistory->createdTime ?? null;
         return $summaryDto;
