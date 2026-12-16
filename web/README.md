@@ -4,10 +4,11 @@ React frontend of [mgamadeus/ddd-agents](https://github.com/ddd-framework/ddd-ag
 built with mgamadeus/ddd: the agent chat, the widget renderer and the composed-view kit. Released together with the
 Composer package of the same version.
 
-While the package is 0.x, a minor release may break: pin `~0.1.0` or the exact version.
+Pin the exact version, the same as the Composer package's. `latest` on npm is the newest major line; a release of an
+older line published after it (a 2.x after 3.0.0) carries the dist-tag `release-<major>` (`release-2`) instead.
 
 ```bash
-npm install @mgamadeus/ddd-agents@~0.1.1 @types/google.maps@^3.55.0 apexcharts@^3.41.0 dompurify@^3.4.0 \
+npm install @mgamadeus/ddd-agents@X.Y.Z @types/google.maps@^3.55.0 apexcharts@^3.41.0 dompurify@^3.4.0 \
   highlight.js@^11.12.0 katex@^0.19.0 mermaid@^12.2.0 react-apexcharts@'>=1.4.0 <1.6.0' react-markdown@^10.1.0 \
   remark-directive@^4.0.0 remark-gfm@^4.0.1 remark-parse@^11.0.0 unified@^11.0.5 unist-util-visit@^5.0.0
 ```
