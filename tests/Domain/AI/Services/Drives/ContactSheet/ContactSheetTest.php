@@ -45,6 +45,46 @@ class ContactSheetTest extends TestCase
         (new AgentContactSheetService())->composeContactSheet([base64_encode('<svg/>')]);
     }
 
+    public function testAHostWithoutTextRenderingKeepsTheSheetAndLogsOncePerProcess(): void
+    {
+        if (!extension_loaded('imagick')) {
+            self::markTestSkipped('Imagick is not installed.');
+        }
+        $textlessContactSheetService = new class extends AgentContactSheetService {
+            /** @var string[] */
+            public static array $logLines = [];
+
+            public static function forgetLoggedTextRendering(): void
+            {
+                static::$isTextRenderingUnavailableLogged = false;
+                static::$logLines = [];
+            }
+
+            protected function annotateTileNumber(Imagick $sheet, string $label, int $cellLeft, int $bandTop, int $tileEdgePixels): void
+            {
+                throw new \ImagickException("delegate library support not built-in (Freetype); not authorized `PS'");
+            }
+
+            protected function writeTextRenderingUnavailableLog(string $logMessage, string $reason): void
+            {
+                static::$logLines[] = $logMessage . ' ' . $reason;
+            }
+        };
+        $textlessContactSheetService::forgetLoggedTextRendering();
+        try {
+            $picturesBase64 = [$this->buildPictureBase64('red', 60, 40), $this->buildPictureBase64('blue', 60, 40), $this->buildPictureBase64('red', 40, 60)];
+            $firstSheet = $textlessContactSheetService->composeContactSheet($picturesBase64);
+            $secondSheet = $textlessContactSheetService->composeContactSheet($picturesBase64);
+            self::assertSame('image/jpeg', $firstSheet->mimeType);
+            self::assertSame('image/jpeg', $secondSheet->mimeType);
+            self::assertCount(1, $textlessContactSheetService::$logLines, 'one line per process, not per tile or sheet');
+            self::assertStringContainsString('ImageMagick draws no text', $textlessContactSheetService::$logLines[0]);
+            self::assertStringContainsString('Freetype', $textlessContactSheetService::$logLines[0]);
+        } finally {
+            $textlessContactSheetService::forgetLoggedTextRendering();
+        }
+    }
+
     public function testTheSheetIsTheDefaultAboveTheThreshold(): void
     {
         self::assertFalse(AgentFilesMCPPackage::showsViewedPicturesAsContactSheet(null, 6, 6));
@@ -60,7 +100,7 @@ class ContactSheetTest extends TestCase
     {
         $imagick = new Imagick();
         $imagick->newImage($width, $height, new ImagickPixel($colour));
-        $imagick->setImageFormat('png');
+        RasterImageDecoder::setOutputFormat($imagick, RasterImageDecoder::FORMAT_PNG);
         $pictureBytes = $imagick->getImageBlob();
         $imagick->clear();
         return base64_encode($pictureBytes);

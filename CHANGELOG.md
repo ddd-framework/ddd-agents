@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **fix(drives): pictures and contact sheets on hardened ImageMagick policies.** The composed picture of a transparent
+  PNG (`AgentFilePicturesService`) is written through `RasterImageDecoder::setOutputFormat()` (upper-case `PNG`)
+  instead of `setImageFormat('png')`: an allow-list `policy.xml` that lists upper-case names only refused the
+  lower-case name in a fresh process. `AgentContactSheetService` logs once per process (warning, not per tile) when
+  ImageMagick draws no text (no Freetype or no font) and the tile numbers are left out, instead of dropping them
+  silently; new seams `annotateTileNumber()`, `logTextRenderingUnavailableOnce()`,
+  `writeTextRenderingUnavailableLog()`. Nothing to do on update; Core's `app:untrusted-input:check-runtime` reports
+  both conditions (`imagemagick-lower-case-output-format`, `text-rendering`) from its next release.
+
 - **feat(consent): the owner's typed agreement also confirms a waiting step.** New setting
   `AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms` (`config/app/AI/ownerConsent.php`, default **false**:
   nothing changes on update). With it and `byButtonInChat` on, a gated step stays a card with its run button AND the
