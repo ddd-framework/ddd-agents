@@ -298,6 +298,27 @@ platform reads only the stored step.
 | A step answered meanwhile (a click won): the message runs nothing | — |
 | Setting off, a click-only step, a step the message cannot confirm: nothing is asked and nothing written — unchanged | — |
 
+**Default and switching it on.** Off by default: only the click runs a waiting step, and a typed "yes" is read by the
+agent while the step keeps waiting. To turn it on, the host sets in its `config/app/AI/ownerConsent.php`
+`'stepConfirmation' => ['byButtonInChat' => true, 'typedAgreementAlsoConfirms' => true]` (the second has no effect
+without the first) and keeps the decision site `ownerConsent` `on` in `decisionModel.php` (any other mode: no typed
+message ever confirms; the click still works); then it translates the web key `Confirmed by your message in the chat`.
+No DDL.
+
+**What never counts:** a signal, a tool result, a delegation's task, a row the platform wrote in the owner's name, a
+phone transcript, a row the injection screen filtered, a message longer than 300 characters (pasted text), a message
+of an earlier turn, a question, a conditional or later yes, a yes with a change, a no; nothing is judged while two or
+more steps wait, for a click-only step, or in a connection's chat thread.
+
+**Residual risk:** the decision sees the card, the agent's text right before the message and an `askOwner` question,
+and must tell which of them a short "yes" answers. When the agent asks a different question right under the card
+("Shall I also mail you the current matches?") and the owner answers "yes", a misjudged decision runs the card's step
+although the yes was meant for the other question. The damage is bounded to exactly the step the card shows (stored
+lines, hash, compare-and-set; never another or a changed step) and the run is visible on the card and in the turn
+event, but it is a run the owner did not mean. Measure it before switching on: `app:agent:decision-fixtures` with
+`OwnerConsent.TypedAgreement.json`, case `typed.no.yesToSomethingElse`, on the host's decision model; keep the setting
+off where a step must never run on an ambiguous yes (the click stays exact).
+
 The web card shows "Confirmed by your message in the chat" for a run step whose channel is `TYPED`
 (`ConversationStepConfirmation.confirmationChannel`). Fixture: `tests/Fixtures/Decisions/OwnerConsent.TypedAgreement.json`
 (`"shownAs": "stepCard"`, `openSteps` of `app:agent:decision-fixtures`).

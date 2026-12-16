@@ -23,7 +23,9 @@ declare(strict_types=1);
  * for its click, the platform (never the chat model) asks the owner-consent decision whether that message agrees to that
  * step (`minimumProbability.ownerAgreed`; the card counts as the explanation); above it the stored step runs exactly as a
  * click would and its card shows it as confirmed in the chat. A question, a conditional yes, a yes to something else or
- * two waiting steps run nothing. Default false.
+ * two waiting steps run nothing. Needs `byButtonInChat` true and the decision site `ownerConsent` `on`. Residual risk: a
+ * "yes" the owner meant for a different question the agent asked right under the card may be judged as agreement and run
+ * the card's step. Default false.
  */
 return [
     'minimumProbability' => [

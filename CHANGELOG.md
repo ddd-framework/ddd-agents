@@ -10,7 +10,6 @@
   silently; new seams `annotateTileNumber()`, `logTextRenderingUnavailableOnce()`,
   `writeTextRenderingUnavailableLog()`. Nothing to do on update; Core's `app:untrusted-input:check-runtime` reports
   both conditions (`imagemagick-lower-case-output-format`, `text-rendering`) from its next release.
-
 - **feat(consent): the owner's typed agreement also confirms a waiting step.** New setting
   `AI.ownerConsent.stepConfirmation.typedAgreementAlsoConfirms` (`config/app/AI/ownerConsent.php`, default **false**:
   nothing changes on update). With it and `byButtonInChat` on, a gated step stays a card with its run button AND the
@@ -29,6 +28,9 @@
   `stepConfirmation` in the host's `config/app/AI/ownerConsent.php` (with `byButtonInChat` true and `ownerConsent` `on`
   in `decisionModel.php`), and translate the new web key `Confirmed by your message in the chat`. Eval cases:
   `tests/Fixtures/Decisions/OwnerConsent.TypedAgreement.json` (`"shownAs": "stepCard"` of `app:agent:decision-fixtures`).
+  Residual risk: when the agent asks a different question right under the card and the owner answers "yes", a
+  misjudged decision runs the card's step (only exactly that step); measure the case `typed.no.yesToSomethingElse` on
+  the host's decision model before switching it on (skill reference `owner-consent.md` › "The owner's typed agreement").
 
 ## 3.0.1 (2026-12-16)
 
