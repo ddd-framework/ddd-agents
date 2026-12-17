@@ -26,7 +26,7 @@ without screens, icons or texts), `/connections/pure` (the request builders, wir
 the connections without any package), `/admin/chat-widgets`, `/trace` (the trace blocks alone: no widget, no chart
 library; "The trace blocks alone" below), and the stylesheet `@mgamadeus/ddd-agents/styles.css`
 (import it once). Non-code files (widget documentation, preview fixtures, contracts, the node schema, the
-sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. Every widget the package
+sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. Every widget the package registers ships its widget doc (`<Name>ConversationWidget.md` with frontmatter `name` = the wire name, `emitter`, `summary`, optional `canvas`, `status`, `featureFlag`): the widgets of `/widgets` and `/kit` below `dist/files/widgets/` and `dist/files/kit/`, the opt-in widgets of `/admin/chat-widgets` (`FileSearchResults`, `ScheduleOrderApproval`; frontmatter `registeredBy` names the registration function) below `dist/files/admin-chat-widgets/`; `src/_widget-docs.spec.ts` keeps registry, docs and exports in step. Every widget the package
 registers has preview fixtures (`<name>.preview-fixtures.json` next to it) or is named with its reason in
 `src/preview/_widget-preview-fixture-coverage.spec.ts` (today `AttachedFiles` and `ImageGallery`). React 19 and the libraries listed under `peerDependencies` come from the application.
 
