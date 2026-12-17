@@ -318,7 +318,11 @@ belongs to the loop skill `ddd-module-agents-loop-specialist`.
 ## The run end
 
 The child's worker ends through `AIConversationAgentService::finishDelegationChild()` →
-`AIConversationDelegationResultsService::recordSubAgentRunEnd()`, one transaction:
+`AIConversationDelegationResultsService::recordSubAgentRunEnd()`. An end without a verdict (FAILED) first settles the
+calls the child left open: each tool-call row still PENDING or RUNNING is written FAILED with
+`AIConversationAgentService::CALL_ENDED_WITH_ITS_SUB_AGENT_RESULT`, under the child's run. A tool run writes its call
+row settled (COMPLETED or FAILED) itself. The parent's activity shows a step a terminal helper left open as failed
+(`AgentActivityLinesService`, rows stored before this). Then the run end, one transaction:
 
 1. the `delegate` row locked first;
 2. the child's terminal update, guarded by its run token and by the accepted-input fence: an owner row or signal newer

@@ -491,7 +491,8 @@ class AgentActivityLinesService extends Service
      * The helpers' own steps: a delegation is one element for the delegate call, and
      * every tool call a helper runs follows it as an element of its own with the helper's number, so the customer
      * reads what the helpers do while they run, not only that they run. One level deep: a helper's own delegate
-     * rows are skipped.
+     * rows are skipped. A step a helper left queued or running after it ended (FAILED, COMPLETED, CANCELLED) shows as
+     * failed: no helper works on it any more.
      */
     protected function withHelperElements(AIConversation $conversation, AgentActivityLines $elements): AgentActivityLines
     {
@@ -521,6 +522,7 @@ class AgentActivityLinesService extends Service
             $helperIndexByDelegateId[$delegateId] = ($helperIndexByDelegateId[$delegateId] ?? 0) + 1;
             // a helper's newest rows, never its whole history
             $childMessages = $messagesService->findNewestMessages($child, self::HELPER_NEWEST_ROWS);
+            $childIsTerminal = AIConversationRunState::of($child->runState ?? '')->isTerminal();
             foreach ($childMessages?->getElements() ?? [] as $message) {
                 if (($message->toolCall->name ?? null) === DelegateTool::NAME) {
                     continue;
@@ -530,6 +532,13 @@ class AgentActivityLinesService extends Service
                     continue;
                 }
                 $helperElement->helperIndex = $helperIndexByDelegateId[$delegateId];
+                // a helper that ended runs no step any more: a row it left queued or running has ended with it
+                if ($childIsTerminal
+                    && ($helperElement->state === AgentActivityLine::STATE_QUEUED || $helperElement->state === AgentActivityLine::STATE_RUNNING)
+                ) {
+                    $helperElement->state = AgentActivityLine::STATE_FAILED;
+                    $helperElement->narratorResultHead = null;
+                }
                 $helperElementsByDelegateId[$delegateId][] = $helperElement;
             }
         }

@@ -3613,6 +3613,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         AIConversationDelegationBatchesService $batchesService,
         AgentRun $agentRun
     ): bool {
+        if ($terminalRunState !== AIConversationRunState::COMPLETED) {
+            $this->settleOpenToolCallRowsOfEndedChild($agentRun, $childConversation);
+        }
         /** @var AIConversationDelegationSpawnService $aIConversationDelegationSpawnService */
         $aIConversationDelegationSpawnService = DDDService::instance()->getService(AIConversationDelegationSpawnService::class);
         /** @var AIConversationDelegationResultsService $aIConversationDelegationResultsService */
@@ -3626,6 +3629,56 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         }
         $aIConversationDelegationResultsService->notifyParentAfterRunEnd($agentSubAgentRunEnd, $batchesService);
         return false;
+    }
+
+    /** @var string The result a tool-call row gets when its delegation child ended before the call finished */
+    public const string CALL_ENDED_WITH_ITS_SUB_AGENT_RESULT = 'The sub-agent ended before this call finished.';
+
+    /**
+     * A delegation child that ends without its verdict (FAILED, stopped) answers no call it left open: each tool-call
+     * row of its loaded messages still PENDING or RUNNING is marked FAILED with {@see CALL_ENDED_WITH_ITS_SUB_AGENT_RESULT}
+     * (when it has no result yet) and written under the child's run, before the run end releases the claim. A row left
+     * open showed as a queued helper step and kept the owner's turn running for good. Never throws: a write that fails
+     * (the claim lost meanwhile) is traced and the run end goes on; the activity lines show such a row as ended anyway.
+     */
+    protected function settleOpenToolCallRowsOfEndedChild(AgentRun $agentRun, AIConversation $childConversation): void
+    {
+        if (!isset($childConversation->messages)) {
+            return;
+        }
+        $aIConversationMessagesService = $this->messagesServiceOfOpenCallSettle();
+        foreach ($childConversation->messages->getElements() as $message) {
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || !isset($message->toolCall)) {
+                continue;
+            }
+            $toolCall = $message->toolCall;
+            $callStatus = $toolCall->status ?? null;
+            if ($callStatus !== null && $callStatus !== AIConversationMessage::STATUS_PENDING && $callStatus !== AIConversationMessage::STATUS_RUNNING) {
+                continue;
+            }
+            $toolCall->markFailed();
+            if (($toolCall->result ?? '') === '') {
+                $toolCall->result = self::CALL_ENDED_WITH_ITS_SUB_AGENT_RESULT;
+            }
+            try {
+                $aIConversationMessagesService->persistMessageUnderRun($agentRun, $message, null);
+            } catch (Throwable $settleError) {
+                $this->aiTrace('turn.delegation.openCallSettleFailed', [
+                    'conversationId' => $childConversation->id ?? null,
+                    'messageId' => $message->id ?? null,
+                    'exceptionClass' => $settleError::class,
+                ]);
+                return;
+            }
+        }
+    }
+
+    /** The messages service the open-call settle writes through — resolved inline (DI rule); a test double replaces it. */
+    protected function messagesServiceOfOpenCallSettle(): AIConversationMessagesService
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        return $aIConversationMessagesService;
     }
 
     /** Run an inline (sync) delegation child's loop — no further nesting (the one-level delegation policy). */

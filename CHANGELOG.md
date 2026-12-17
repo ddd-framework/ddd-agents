@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **fix(delegation): a helper that ends leaves no call open.** A tool run wrote its tool-call row through
+  `appendPendingToolCallRow()`, which set the call back to PENDING after its outcome was marked: every tool-run row
+  (also a successful one) stayed PENDING and showed as a queued helper step. The row now keeps its outcome (COMPLETED
+  or FAILED). A delegation child that ends FAILED marks each tool-call row it left PENDING or RUNNING FAILED with a
+  reason (`AIConversationAgentService::CALL_ENDED_WITH_ITS_SUB_AGENT_RESULT`) before its run end. The activity lines
+  show a step of a terminal helper that is still open in the stored rows (rows written before this version) as failed,
+  so "1 helper working" no longer counts it. **Hosts:** nothing to change.
+
 ## 3.3.1 (2026-12-17)
 
 - **fix(activity): a helper that failed mid-call no longer keeps the turn "running".** A tool-run helper that ended
