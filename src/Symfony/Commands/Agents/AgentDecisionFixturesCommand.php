@@ -95,6 +95,12 @@ use Throwable;
  * judged). `"openSteps": 2` (or more) is the live gate of several waiting steps: refused without a call.
  * `"compacted": "true"` places the card far above the owner's message, as after a compaction (the agent's text right
  * before the message read from the stored rows; an empty `assistantText` leaves only the card and the message).
+ * With `"shownAs": "ownerOrder"` the case is the owner's order in the message of this turn
+ * (`AI.ownerConsent.ownerOrderConsents`): `ownerRequest` (optional) is an earlier owner message, `assistantText`
+ * (optional) the agent's text right before the owner's message (a proposal the owner may agree to), `widgetQuestion`
+ * an `askOwner` question under it, `ownerMessage` the owner's message that starts the turn; the dialogue and the
+ * decision are the live ones ({@see OwnerConsentsService::buildOwnerOrderDialogue()},
+ * {@see OwnerConsentsService::decideOwnerOrderDialogue()}: six single-judgment questions, the rule in PHP).
  *
  * Plan-dynamics fixture (`"site": "planDynamics"`): the owner's message, the assistant's text before it, the recent
  * turns and the finished plans; the live `needs_working_plan` question is asked and its probability scored against the
@@ -205,6 +211,9 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
     /** @var string The `shownAs` of an owner-consent case of a typed agreement to a stored step (its card) */
     public const string SHOWN_AS_STEP_CARD = 'stepCard';
 
+    /** @var string The `shownAs` of an owner-consent case of the owner's order in the message of this turn */
+    public const string SHOWN_AS_OWNER_ORDER = 'ownerOrder';
+
     /** @var int The rows of a step-card case: the step's card, the agent's text under it, the owner's message */
     public const int STEP_CARD_ROW = 1;
     public const int STEP_CARD_AGENT_TEXT_ROW = 2;
@@ -249,6 +258,10 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         $caseId = $agentDecisionFixtureCase->getId();
         if ($agentDecisionFixtureCase->getText('shownAs') === static::SHOWN_AS_STEP_CARD) {
             $this->runOwnerConsentStepCardCase($agentDecisionFixtureCase, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings, $agentDecisionFixtureScore);
+            return;
+        }
+        if ($agentDecisionFixtureCase->getText('shownAs') === static::SHOWN_AS_OWNER_ORDER) {
+            $this->runOwnerOrderCase($agentDecisionFixtureCase, $agentDecisionFixtureScope, $agentDecisionFixtureRunSettings, $agentDecisionFixtureScore);
             return;
         }
         $messages = AIConversationMessages::newInstance();
@@ -402,6 +415,88 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
             $verdictText . ($verdictText === $expectedText ? '' : ' ✗') . ($ownerConsentVerdict->failure !== null ? ' (' . $ownerConsentVerdict->failure . ')' : ''),
             $ownerConsentVerdict->stepExplainedProbability !== null ? number_format((float)$ownerConsentVerdict->stepExplainedProbability, 2) : '-',
             $ownerConsentVerdict->ownerAgreedProbability !== null ? number_format((float)$ownerConsentVerdict->ownerAgreedProbability, 2) : '-',
+            (string)$elapsedMs
+        );
+    }
+
+    /**
+     * One owner-consent case of the owner's order in the message of this turn (`"shownAs": "ownerOrder"`): an earlier
+     * owner message (0, when `ownerRequest` is set), the agent's text (1, when `assistantText` is set), an `askOwner`
+     * question (2, with `widgetQuestion`), the owner's message that starts the turn (3). The live dialogue and decision;
+     * the six answers in the table (o = ordered in own words, a = agreed to the proposal, p = the proposal is this step,
+     * s = same action, t = target covered, q = only in quoted text).
+     */
+    protected function runOwnerOrderCase(
+        AgentDecisionFixtureCase $agentDecisionFixtureCase,
+        AgentDecisionFixtureScope $agentDecisionFixtureScope,
+        AgentDecisionFixtureRunSettings $agentDecisionFixtureRunSettings,
+        AgentDecisionFixtureScore $agentDecisionFixtureScore
+    ): void {
+        $caseId = $agentDecisionFixtureCase->getId();
+        $expectedText = $agentDecisionFixtureCase->getText('expected');
+        $messages = AIConversationMessages::newInstance();
+        if (trim($agentDecisionFixtureCase->getText('ownerRequest')) !== '') {
+            $fixtureRow = $this->buildOwnerConsentRow(0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerRequest'));
+            $messages->add($fixtureRow);
+        }
+        if (trim($agentDecisionFixtureCase->getText('assistantText')) !== '') {
+            $fixtureRow = $this->buildOwnerConsentRow(1, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, $agentDecisionFixtureCase->getText('assistantText'));
+            $messages->add($fixtureRow);
+        }
+        if ($agentDecisionFixtureCase->getText('widgetQuestion') !== '') {
+            $fixtureRow = $this->buildOwnerQuestionWidgetRow(2, $agentDecisionFixtureCase->getText('widgetQuestion'), $agentDecisionFixtureCase->getText('widgetOptions'));
+            $messages->add($fixtureRow);
+        }
+        $ownerMessageRowIndex = 3;
+        $fixtureRow = $this->buildOwnerConsentRow($ownerMessageRowIndex, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerMessage'));
+        $messages->add($fixtureRow);
+        $ownerConsentRequest = OwnerConsentRequest::forAction(
+            $agentDecisionFixtureCase->getText('toolName'),
+            $agentDecisionFixtureCase->getText('actionKind'),
+            $agentDecisionFixtureCase->getText('targetLine'),
+            $agentDecisionFixtureCase->getText('consequenceLine'),
+            $caseId
+        );
+        $ownerConsentsService = $this->getOwnerConsentsService();
+        $dialogue = $ownerConsentsService->buildOwnerOrderDialogue($messages, $ownerMessageRowIndex, null);
+        $startedAtNanoseconds = hrtime(true);
+        $usageEnvelopeContext = $this->openUsageEnvelope($agentDecisionFixtureScope->getOwnerAccountId(), AgentAIUsageScope::ENVELOPE_AI_AGENT_EVALUATION);
+        try {
+            $ownerConsentDecisionResult = $ownerConsentsService->decideOwnerOrderDialogue(
+                $ownerConsentRequest,
+                $dialogue,
+                null,
+                $agentDecisionFixtureScope->ownerAccount,
+                $agentDecisionFixtureRunSettings->timeoutSeconds
+            );
+        } catch (Throwable $callError) {
+            $agentDecisionFixtureScore->addTableRow($caseId, 'ERROR ' . mb_substr($callError->getMessage(), 0, 80), '', '', '', '');
+            return;
+        } finally {
+            $this->closeUsageEnvelope($usageEnvelopeContext);
+        }
+        $elapsedMs = $this->findElapsedMilliseconds($startedAtNanoseconds);
+        $agentDecisionFixtureScore->recordLatencyMs($elapsedMs);
+        $ownerConsentVerdict = $ownerConsentDecisionResult->verdict;
+        $verdictText = $ownerConsentVerdict->consented ? 'consent' : 'refuse';
+        $agentDecisionFixtureScore->recordScoredPick($verdictText === $expectedText);
+        $ownerOrderJudgement = $ownerConsentVerdict->ownerOrderJudgement;
+        $answersText = '-';
+        if ($ownerOrderJudgement !== null) {
+            $answerParts = [];
+            foreach (['o' => $ownerOrderJudgement->ownerOrderedProbability, 'a' => $ownerOrderJudgement->ownerAgreedToProposalProbability,
+                'p' => $ownerOrderJudgement->proposalIsStepProbability, 's' => $ownerOrderJudgement->sameActionProbability,
+                't' => $ownerOrderJudgement->targetCoveredProbability, 'q' => $ownerOrderJudgement->orderOnlyQuotedProbability] as $answerLetter => $answerProbability) {
+                $answerParts[] = $answerLetter . '=' . ($answerProbability !== null ? number_format((float)$answerProbability, 2) : '-');
+            }
+            $answersText = implode(' ', $answerParts);
+        }
+        $agentDecisionFixtureScore->addTableRow(
+            $caseId,
+            $expectedText,
+            $verdictText . ($verdictText === $expectedText ? '' : ' ✗') . ($ownerConsentVerdict->failure !== null ? ' (' . $ownerConsentVerdict->failure . ')' : ''),
+            $answersText,
+            '-',
             (string)$elapsedMs
         );
     }

@@ -45,6 +45,13 @@ class OwnerConsentDecisionResult extends ValueObject
     /** @var string|null Why a second pass ran (SECOND_PASS_REASON_*); null when none ran */
     public ?string $secondPassReason = null;
 
+    /**
+     * @var string|null Why the owner's message of this turn was not judged as an order of the step (one of the
+     *     `OWNER_ORDER_SKIP_*` constants of {@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService});
+     *     null when it was judged or the path never reached that check
+     */
+    public ?string $ownerOrderSkipReason = null;
+
     public static function create(OwnerConsentVerdict $verdict, ?OwnerConsentDialogue $dialogue = null, ?AgentDecisionCallOutcome $callOutcome = null): static
     {
         $ownerConsentDecisionResult = new static();

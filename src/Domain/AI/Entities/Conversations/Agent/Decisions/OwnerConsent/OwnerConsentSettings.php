@@ -23,6 +23,13 @@ use DDD\Infrastructure\Libs\Config;
  * conversation waits, the platform asks the owner-consent decision whether that message agrees to that step and runs it
  * as a click would ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService::answerOpenStepByTypedAgreement()}).
  * Default false (only the click runs a stored step).
+ *
+ * `ownerOrderConsents`: the owner's own typed message that started THIS turn and orders exactly the step (the action
+ * and its target: records, or a set the owner defines), or plainly agrees to the agent's proposal of exactly this step
+ * right before, is the consent — no card, no second yes. The platform asks the owner-order decision before a step would
+ * be stored for the click or refused for a missing yes
+ * ({@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService::decideOwnerOrderOfThisTurn()}). Default
+ * TRUE. A tool that must always show its card declares `MCPToolRequiresOwnerConfirmation(orderInMessageConsents: false)`.
  */
 class OwnerConsentSettings extends ValueObject
 {
@@ -42,6 +49,12 @@ class OwnerConsentSettings extends ValueObject
      *     click (the card keeps its button)
      */
     public bool $typedAgreementAlsoConfirms = false;
+
+    /**
+     * @var bool Whether the owner's own typed order in the message of this turn (or a plain go-ahead to the agent's
+     *     proposal of exactly this step right before it) consents to the step that carries it out
+     */
+    public bool $ownerOrderConsents = true;
 
     /** @var int How long a stored step waits for the owner's click, in hours */
     public int $stepConfirmationOpenHours = 24;
@@ -79,6 +92,8 @@ class OwnerConsentSettings extends ValueObject
             $minimumProbabilityNode['ownerAgreed'] ?? null,
             $ownerConsentSettings->minimumOwnerAgreedProbability
         );
+        // only an explicit false switches it off: a missing or invalid value keeps the default
+        $ownerConsentSettings->ownerOrderConsents = ($configNode['ownerOrderConsents'] ?? true) !== false;
         $stepConfirmationNode = is_array($configNode['stepConfirmation'] ?? null) ? $configNode['stepConfirmation'] : [];
         $ownerConsentSettings->confirmsStepsByButtonInChat = ($stepConfirmationNode['byButtonInChat'] ?? false) === true;
         $ownerConsentSettings->typedAgreementAlsoConfirms = ($stepConfirmationNode['typedAgreementAlsoConfirms'] ?? false) === true;

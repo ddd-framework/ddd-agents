@@ -14,6 +14,11 @@ use DDD\Domain\Base\Entities\ValueObject;
  * statements ({@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService::recordOwnerConsentReservation()}), never by a
  * write of the whole working state.
  *
+ * A use of the owner's ORDER in the message of a turn ({@see OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN})
+ * is keyed per target, `<tool>:<owner row>:order:<target hash>`, and moves no window: one order may name several records
+ * (one call each), but each target runs once on it
+ * ({@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService::recordOwnerOrderReservation()}).
+ *
  * @phpstan-consistent-constructor
  */
 class OwnerConsentUse extends ValueObject
@@ -38,6 +43,9 @@ class OwnerConsentUse extends ValueObject
 
     public string $state = self::STATE_RESERVED;
 
+    /** @var string|null {@see OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN} for a use of the owner's order; null otherwise (older records too) */
+    public ?string $consentSource = null;
+
     /** Y-m-d H:i:s, server-local, when the state was written. */
     public string $at = '';
 
@@ -45,6 +53,20 @@ class OwnerConsentUse extends ValueObject
     public static function reservedFor(OwnerConsentRequest $request, int $ownerMessageIndex, int $windowStart, string $toolCallId): self
     {
         return self::recordedFor($request, $ownerMessageIndex, $windowStart, $toolCallId, self::STATE_RESERVED);
+    }
+
+    /** A step the owner ordered in the message `$ownerMessageIndex` of this turn, reserved for the call `$toolCallId`. */
+    public static function reservedForOwnerOrder(OwnerConsentRequest $request, int $ownerMessageIndex, string $toolCallId): self
+    {
+        $ownerConsentUse = self::recordedFor($request, $ownerMessageIndex, $ownerMessageIndex, $toolCallId, self::STATE_RESERVED);
+        $ownerConsentUse->consentSource = OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN;
+        return $ownerConsentUse;
+    }
+
+    /** Whether this records a use of the owner's order in the message of a turn (keyed per target, no window). */
+    public function isOwnerOrderUse(): bool
+    {
+        return $this->consentSource === OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN;
     }
 
     /** A step the decision model refused on these owner rows — the next check reads only the rows after them. */
@@ -75,10 +97,14 @@ class OwnerConsentUse extends ValueObject
         return $ownerConsentUse;
     }
 
-    /** `<tool>:<owner row>` — the key in the working state's `ownerConsentUses` object. */
+    /**
+     * `<tool>:<owner row>` — the key in the working state's `ownerConsentUses` object; a use of the owner's order
+     * `<tool>:<owner row>:order:<first 16 hex characters of the target key's sha256>` (one per target of the order).
+     */
     public function getKey(): string
     {
-        return $this->toolName . ':' . $this->ownerMessageIndex;
+        $key = $this->toolName . ':' . $this->ownerMessageIndex;
+        return $this->isOwnerOrderUse() ? $key . ':order:' . substr(hash('sha256', $this->targetKey), 0, 16) : $key;
     }
 
     /**
@@ -112,6 +138,7 @@ class OwnerConsentUse extends ValueObject
             'toolCallId' => $this->toolCallId,
             'state' => $this->state,
             'at' => $this->at,
+            'consentSource' => $this->consentSource,
         ];
     }
 
@@ -129,6 +156,8 @@ class OwnerConsentUse extends ValueObject
         // an unreadable state fails closed: it blocks like a use
         $ownerConsentUse->state = in_array($state, [self::STATE_RESERVED, self::STATE_USED, self::STATE_REFUSED], true) ? $state : self::STATE_USED;
         $ownerConsentUse->at = (string)($repositoryFields['at'] ?? '');
+        $consentSource = $repositoryFields['consentSource'] ?? null;
+        $ownerConsentUse->consentSource = $consentSource === OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN ? $consentSource : null;
         return $ownerConsentUse;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
@@ -269,6 +270,7 @@ class AgentToolCallExecutionService extends Service
         // a picture without a store of its own goes to the durable spool first, so the reference built next names it
         // and the next worker invocation re-reads the same bytes (the frozen result stays byte-identical)
         $this->findToolCallImageStoreService()->storeInlineToolResultImages($toolResult, $conversation);
+        $this->applyOwnerOrderReportNote($toolResult, $provenance);
         $toolCall->applyExecutionOutcome($toolResult);
         // what the call did as facts for a reader, with the phases it reported
         $toolCall->applyOutcome($toolResult->outcome, $provenance->reportedOutcome, $provenance->reportedPhases);
@@ -282,6 +284,19 @@ class AgentToolCallExecutionService extends Service
         // the records the call worked on: stamped on the call, one row per conversation and record (fail-open)
         $aIConversationWorkedSubjectsService->recordWorkedSubjectsOfToolCall($toolCall, $toolResult, $provenance);
         return $toolResult;
+    }
+
+    /**
+     * A call whose write ran on the owner's order of this turn, without a card
+     * ({@see AgentToolCallProvenance::$isWriteConsentedByOwnerOrder}): the model reads beside the result that it says what
+     * it did, with the records, so the owner can take it back ({@see OwnerConsentVerdict::ORDERED_IN_THIS_TURN_REPORT_TEXT}).
+     */
+    protected function applyOwnerOrderReportNote(ToolResult $toolResult, AgentToolCallProvenance $provenance): void
+    {
+        if (!$provenance->isWriteConsentedByOwnerOrder || $toolResult->isError) {
+            return;
+        }
+        $toolResult->platformNoteForModel = trim(($toolResult->platformNoteForModel ?? '') . "\n" . OwnerConsentVerdict::ORDERED_IN_THIS_TURN_REPORT_TEXT);
     }
 
     protected function findLivePhasesService(): AgentToolCallLivePhasesService

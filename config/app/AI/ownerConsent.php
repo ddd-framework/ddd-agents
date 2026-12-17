@@ -26,8 +26,20 @@ declare(strict_types=1);
  * two waiting steps run nothing. Needs `byButtonInChat` true and the decision site `ownerConsent` `on`. Residual risk: a
  * "yes" the owner meant for a different question the agent asked right under the card may be judged as agreement and run
  * the card's step. Default false.
+ *
+ * `ownerOrderConsents`: the owner's word is the consent. When the owner's own typed message that started THIS turn
+ * orders exactly the step a gated tool is about to take — the action and its target (records, or a set the owner
+ * defines: "all open tickets about rejected rides") — or plainly agrees to the agent's proposal of exactly this step in
+ * its text right before ("ja, mach das so"), the step runs in this turn without a card and without a second yes. The
+ * platform decides it (the owner-order decision, six single-judgment questions, `minimumProbability.ownerAgreed`), never
+ * the chat model. Never for: a step the agent proposes itself without the owner's go-ahead, a call on other records or
+ * another action than ordered, a run without the owner (schedules, background, delegations, channels without the
+ * owner, the phone), a click-only step, an order that stands only in quoted or pasted text, a platform-written,
+ * voice-transcribed or filtered owner row, a tool declaring `MCPToolRequiresOwnerConfirmation(orderInMessageConsents:
+ * false)`. The agent then says what it did, with the records, so the owner can take it back. Default true.
  */
 return [
+    'ownerOrderConsents' => true,
     'minimumProbability' => [
         'stepExplained' => 0.90,
         'ownerAgreed' => 0.90,

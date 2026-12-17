@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · the owner's typed agreement to a stored step · a step that ends without running · waiting steps in a long conversation · a step that can go stale · bundles of steps · the lines as text keys · checklist
+Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the owner's order in the message of this turn · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · the owner's typed agreement to a stored step · a step that ends without running · waiting steps in a long conversation · a step that can go stale · bundles of steps · the lines as text keys · checklist
 
 ## What it protects
 
@@ -14,7 +14,8 @@ agreement: the check reads the conversation's own rows, and the request describe
 ## The attribute is a marker
 
 `DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation` (no arguments; declaring it is `ddd-module-agents-tools-specialist`'s topic) is
-read by **no package code**. It documents the tool and lets a host test freeze the set of gated tools. The gate exists
+read by **no package code** as a gate. It documents the tool and lets a host test freeze the set of gated tools; the
+executor reads only its arguments (`coveredByMandateActionClass`, `orderInMessageConsents`) and hands them to the call. The gate exists
 only when the tool body calls `DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService`: a marked tool that never calls it is not gated at all, and
 removing the attribute from a tool that calls it changes nothing. There is no consent widget and the executor does not
 check consent; it only turns an `OwnerConsentMissingException` thrown by the tool into a gate refusal.
@@ -29,6 +30,7 @@ check consent; it only turns an `OwnerConsentMissingException` thrown by the too
 | a conversation without an id (a transient eval run, an eval replay of a schedule firing) | decided like a stored one (a standing mandate and the host's `decideMandateCoverage()` first; a replayed schedule run finds no owner); no turn event and no use record — a consent there is not single-use |
 | a delegation child | refused: only the root conversation can ask the owner |
 | site `ownerConsent` not `on` (global `off`, site `off` or `shadow`, the kill switch) | refused |
+| the owner's own typed message that started this turn orders exactly this step (or plainly agrees to the agent's proposal of exactly this step right before it) | consent, no card, no second yes ([the owner's order](#the-owners-order-in-the-message-of-this-turn)) |
 | a run without the owner present, or a purpose that writes its own owner text | refused |
 | no eligible owner row after the tool's window and refusal floor | refused |
 | breaker open, transport failure, refusal by the budget or envelope gate, unparsable answer, our own error | refused |
@@ -145,6 +147,59 @@ probabilities, the threshold, the consenting owner row, the failure and the cut 
 [the decision](#the-decision); on a decided no, a raised refusal floor and a
 `REFUSED` use; on a consent, a `RESERVED` use and the moved window ([the use record](#the-use-record)). It writes no
 entry into the decision log.
+
+## The owner's order in the message of this turn
+
+The owner's word is the consent. When the owner's own typed message that started THIS turn orders exactly the step a
+gated tool is about to take — the action and its target: records, or a set the owner defines ("alle offenen Tickets zu
+abgelehnten Fahrten: Fahrten freigeben") — or plainly agrees to the agent's proposal of exactly this step in its text
+right before ("ja, mach das so"), the step runs in the same turn: no card, no second yes. The platform decides it, never
+the chat model.
+
+| Rule | Where |
+|---|---|
+| Setting `AI.ownerConsent.ownerOrderConsents` (`OwnerConsentSettings::$ownerOrderConsents`), **default true**; only an explicit `false` switches it off | `config/app/AI/ownerConsent.php` |
+| Per tool: `MCPToolRequiresOwnerConfirmation(orderInMessageConsents: false)` (`MCPToolRequiresOwnerConfirmation::$orderInMessageConsents`) — the step always shows its card or asks for a yes (sending money, a text the owner should read before it leaves). The executor hands the flag to the call (`AgentToolCallProvenance::$ownerOrderMayConsent`, from `MCPToolExecutorService::isOwnerOrderConsentAllowedForTool()`); a tool WITHOUT the attribute that still calls the consent step never takes an order (fail closed) | the attribute |
+| Per step: `OwnerConsentRequest::withoutOwnerOrderConsent()` (`OwnerConsentRequest::$ownerOrderMayConsent`). The package's gate after an untrusted read sets it: its target line is the model's raw arguments, no description the owner could have ordered | the request |
+| When: inside the consent step of the tool call, after the delegation, click-only, site-mode and live-owner checks and before a card is stored or the dialogue is judged (`OwnerConsentsService::decide()`) | `OwnerConsentsService::findOwnerOrderSkipReason()`, `OwnerConsentsService::decideOwnerOrderOfThisTurn()` |
+| The message: the row that started this turn (the newest turn initiator) is the owner's own TEXT, non-empty, at most `OwnerConsentsService::MAXIMUM_OWNER_ORDER_CHARACTERS` (1500) long, above the tool's window and refusal floor. Never a signal, a delegation's task, a row the platform wrote in the owner's name, a voice transcript, a row the injection screen filtered, a message of an earlier turn | `OwnerConsentsService::findOwnerOrderSkipReason()` |
+| Skip reasons: `OwnerConsentsService::OWNER_ORDER_SKIP_SETTING_OFF`, `OwnerConsentsService::OWNER_ORDER_SKIP_TOOL_OPTED_OUT`, `OwnerConsentsService::OWNER_ORDER_SKIP_STEP_OPTED_OUT`, `OwnerConsentsService::OWNER_ORDER_SKIP_CLICK_ONLY`, `OwnerConsentsService::OWNER_ORDER_SKIP_CONVERSATION_NOT_OPEN`, `OwnerConsentsService::OWNER_ORDER_SKIP_NOT_OWNER_MESSAGE`, `OwnerConsentsService::OWNER_ORDER_SKIP_ALREADY_DECIDED` (at or below the tool's window or refusal floor), `OwnerConsentsService::OWNER_ORDER_SKIP_OWNER_MESSAGE_EMPTY`, `OwnerConsentsService::OWNER_ORDER_SKIP_OWNER_MESSAGE_TOO_LONG`, `OwnerConsentsService::OWNER_ORDER_SKIP_WRITTEN_BY_PLATFORM`, `OwnerConsentsService::OWNER_ORDER_SKIP_VOICE_TRANSCRIPT`, `OwnerConsentsService::OWNER_ORDER_SKIP_SECURITY_FILTERED`, `OwnerConsentsService::OWNER_ORDER_SKIP_CHECK_FAILED` (our own error: logged, the step asks as before) | — |
+| The conversation (hook `OwnerConsentsService::isConversationOpenToOwnerOrder()`): the root conversation of a live owner's written chat — not a delegation, not a schedule or background run, not a phone call or the owner on the phone line, not a purpose that writes the owner's text, not a conversation answering in a chat thread of a connection (`OwnerConsentsService::isConversationAnsweredInConnectionChatThread()`) | — |
+| The dialogue: the owner's message, the agent's text right before it and the `askOwner` question it answers (`OwnerConsentsService::buildOwnerOrderDialogue()`); never the model's arguments | — |
+| The decision: `ArgusAgentOwnerOrderDecision`, six single-judgment `noul` questions — ordered in own words (`QUESTION_OWNER_ORDERED`), plain go-ahead to the proposal before (`QUESTION_OWNER_AGREED_TO_PROPOSAL`), the proposal is exactly this step (`QUESTION_PROPOSAL_IS_STEP`), same action (`QUESTION_SAME_ACTION`), target named as the record or a set it belongs to (`QUESTION_TARGET_COVERED`), the order only in quoted text (`QUESTION_ORDER_ONLY_QUOTED`); each question reads through typos. One mixed question missed far more real cases than single judgments on the same corpus | `OwnerConsentsService::decideOwnerOrderDialogue()` |
+| PHP decides (`OwnerOrderJudgement::isOrderOfStep()`): same action AND target covered at `minimumProbability.ownerAgreed` AND quoted below `OwnerOrderJudgement::MAXIMUM_ORDER_ONLY_QUOTED_PROBABILITY` (0.5) AND (ordered OR (go-ahead AND proposal is this step)). A missing answer is no order | — |
+| Consent: `OwnerConsentVerdict::decidedByOwnerOrder()` with `OwnerConsentVerdict::$consentSource` `OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN`, the six answers in `OwnerConsentVerdict::$ownerOrderJudgement` and the owner's row (`OwnerConsentVerdict::isConsentedByOwnerOrder()`); the reservation is RESERVED (`OwnerConsentReservation::isConsentedByOwnerOrder()`), the tool marks it used or releases it as usual | `OwnerConsentsService::reserveOwnerOrderForCall()` |
+| Once per target: the use `OwnerConsentUse::reservedForOwnerOrder()`, key `<tool>:<row>:order:<target hash>`, recorded by `OwnerConsentsService::recordOwnerOrderReservation()` without moving the tool's window. A set order runs each member once (one call each); the same target again on the same order answers `OwnerConsentVerdict::FAILURE_ORDER_ALREADY_USED` without a call (`OwnerConsentUses::hasUseWithKey()` on the loaded record, the guarded statement decides); a release (nothing changed) lets the target run again. Older records (no `OwnerConsentUse::$consentSource`) read as dialogue uses | `OwnerConsentUse::isOwnerOrderUse()` |
+| Afterwards: the loop puts `OwnerConsentVerdict::ORDERED_IN_THIS_TURN_REPORT_TEXT` beside the result (`AgentToolCallProvenance::$isWriteConsentedByOwnerOrder`, `AgentToolCallExecutionService::applyOwnerOrderReportNote()`): the agent says what it did and names every record, so the owner can take it back | — |
+| Below the threshold or no answer: the order writes its own turn event and the step goes on as without it (card, or the dialogue decision); no refusal floor rises | — |
+| Telemetry: the turn event carries `consentSource`, the six answers (`ownerOrder`) and, when the message was not judged, `ownerOrderSkipReason` (`OwnerConsentDecisionResult::$ownerOrderSkipReason`) | `OwnerConsentsService::recordTurnEvent()` |
+
+**Asking stays** for: a step the agent proposes itself without the owner's go-ahead; a call that goes beyond or
+differs from the order (other records, another action); a run without a person present (schedules, background jobs,
+delegation children, channels without the owner, the phone); click-only steps (`confirmsInDirectMessage`); every owner
+text source the typed agreement excludes; a tool or step that opted out; connection steps (their tools carry no
+attribute), so a text for a third party the owner has not seen keeps its card.
+
+**Threat cases** (unit-tested in `OwnerOrderConsentTest`, measured with the fixture): text in a quoted mail or ticket
+that reads like an order (`QUESTION_ORDER_ONLY_QUOTED`; a long paste is not judged at all); an order of set A while the
+call targets B (`QUESTION_TARGET_COVERED`); a vague "mach das" without a named action and target — no consent unless it
+answers the agent's proposal of exactly this step, or a card shown before (the typed agreement); two calls in one turn
+where only one target was ordered (each call is judged on its own target; the same target runs once); a delegated
+child and a schedule run (refused before any question).
+
+**Residual risk:** the decision judges set membership from the target line the tool builds. A tool whose target line
+does not state the facts that place the record in a set (status, date, owner) gets "target not named" for a set order
+(safe: the card asks), but a target line that states them wrongly lets a set order run on the wrong record. A bundle of
+many calls on one set order costs one decision call each. An order typed in a hurry runs at once — the report after the
+step, with the records, is the owner's way back. Measure before relying on it: `app:agent:decision-fixtures
+tests/Fixtures/Decisions/OwnerConsent.OwnerOrder.json` (`"shownAs": "ownerOrder"`, typo cases included) on the host's
+decision model.
+
+**Why default on.** The owner's explicit order in their own words is the strongest consent the dialogue holds — stronger
+than a yes to an explanation, which the platform already accepts. The damage of a misjudged order is bounded: only the
+owner's own typed text of this turn counts, only for the exact action and target, once per target, never in a run
+without the owner, and the agent reports every record afterwards. The steps where even an order must not be enough are
+declared per tool (`orderInMessageConsents: false`).
 
 ## The decision
 

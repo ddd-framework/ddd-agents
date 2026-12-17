@@ -1122,6 +1122,8 @@ class MCPToolExecutorService extends Service
                 $serverProvidedInput->ownerConsentCoveringMandateActionClass = $mCPToolGatePass->coveredByMandateActionClass;
                 $serverProvidedInput->toolPackageClass = $mCPToolGatePass->toolPackageClass;
                 $serverProvidedInput->isBackgroundContinuationOfTurnCall = $mCPToolGatePass->isContinuationOfTurnCall;
+                // whether the owner's order in the message of this turn may consent to the tool's step (its attribute)
+                $serverProvidedInput->ownerOrderMayConsent = $this->isOwnerOrderConsentAllowedForTool($method);
             }
 
             // Prefer Symfony DI to create the package (so constructor DI works), fallback to plain instantiation.
@@ -2364,6 +2366,17 @@ class MCPToolExecutorService extends Service
         $serverProvidedInput->ownerConsentCoveringMandateActionClass = $coveredByMandateActionClass;
     }
 
+    /**
+     * Whether the owner's order in the message of this turn may consent to the owner-consent step of this tool: only a
+     * tool marked {@see MCPToolRequiresOwnerConfirmation} whose `orderInMessageConsents` is not false. A tool without the
+     * attribute that still calls the consent step keeps asking.
+     */
+    protected function isOwnerOrderConsentAllowedForTool(ReflectionMethod $method): bool
+    {
+        $ownerConfirmationAttributes = $method->getAttributes(MCPToolRequiresOwnerConfirmation::class);
+        return $ownerConfirmationAttributes !== [] && $ownerConfirmationAttributes[0]->newInstance()->orderInMessageConsents;
+    }
+
     /** @var int Characters of the arguments the consent request names */
     public const int UNTRUSTED_READ_CONSENT_ARGUMENTS_CHARS = 400;
 
@@ -2449,6 +2462,8 @@ class MCPToolExecutorService extends Service
             ]),
             $toolName . ':' . md5($argumentsJson)
         );
+        // the step names the model's raw arguments, not a target the owner could have ordered: it always asks
+        $ownerConsentRequest->withoutOwnerOrderConsent();
         $ownerConsentReservation = $this->getOwnerConsentsService()->reserveOwnerConsentForStep($serverProvidedInput, $ownerConsentRequest);
         if (!$ownerConsentReservation->isWriteAllowed()) {
             return MCPToolResponse::gateRefusal(

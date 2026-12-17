@@ -18,7 +18,7 @@ use DDD\Domain\Base\Entities\ObjectSet;
  * the transport level (timeout, connection) gets a null result and its reason instead of voiding its siblings, and
  * the trait classifies it as `transportFailed`. Never drive `ArgusApiOperations` by hand from a service.
  *
- * @property ArgusAgentTurnStartDecision[]|ArgusAgentTurnClosingDecision[]|ArgusAgentStallRecoveryDecision[]|ArgusAgentOwnerMessageInjectionDecision[]|ArgusAgentToolResultInjectionDecision[]|ArgusAgentOwnerConsentDecision[] $elements
+ * @property ArgusAgentTurnStartDecision[]|ArgusAgentTurnClosingDecision[]|ArgusAgentStallRecoveryDecision[]|ArgusAgentOwnerMessageInjectionDecision[]|ArgusAgentToolResultInjectionDecision[]|ArgusAgentOwnerConsentDecision[]|ArgusAgentOwnerOrderDecision[] $elements
  * @phpstan-consistent-constructor
  */
 class ArgusAgentDecisions extends ObjectSet
@@ -40,6 +40,7 @@ class ArgusAgentDecisions extends ObjectSet
         ArgusAgentOwnerMessageInjectionDecision::class,
         ArgusAgentToolResultInjectionDecision::class,
         ArgusAgentOwnerConsentDecision::class,
+        ArgusAgentOwnerOrderDecision::class,
         ArgusAgentChatAddressedDecision::class,
     ];
 

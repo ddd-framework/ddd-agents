@@ -55,6 +55,27 @@ class OwnerConsentVerdict extends ValueObject
      */
     public const string FAILURE_NO_CLICK_CARD = 'noClickCard';
 
+    /**
+     * The owner's message of this turn ordered exactly this step and that order already ran it once for the same target
+     * (a second call with the same target in the same turn): nothing runs a second time on the same order
+     */
+    public const string FAILURE_ORDER_ALREADY_USED = 'orderAlreadyUsed';
+
+    /**
+     * @var string The consent source of a step the owner ordered in the message that started this turn
+     *     ({@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService::decideOwnerOrderOfThisTurn()}): the
+     *     order is the consent, no card and no second yes
+     */
+    public const string CONSENT_SOURCE_ORDERED_IN_THIS_TURN = 'orderedInThisTurn';
+
+    /**
+     * @var string What the model reads beside the result of a call that ran on the owner's order of this turn: say what
+     *     was done, on which records, so the owner can take it back
+     */
+    public const string ORDERED_IN_THIS_TURN_REPORT_TEXT = 'This step ran on the owner\'s order in their message of this turn '
+        . '(no confirmation card was shown). In your reply, say plainly what you did and name every record it changed (name, '
+        . 'number or date as the owner knows it), so the owner can check it and ask you to take it back.';
+
     /** @var string[] The failures that mean "the confirmation could not be checked" — not "the owner did not agree". */
     public const array UNCHECKABLE_FAILURES = [self::FAILURE_SITE_OFF, self::FAILURE_BREAKER, self::FAILURE_TRANSPORT, self::FAILURE_REFUSED, self::FAILURE_UNPARSABLE, self::FAILURE_ERROR];
 
@@ -139,6 +160,41 @@ class OwnerConsentVerdict extends ValueObject
 
     /** @var string|null The line of the waiting step the held call names ({@see $isHeldForEarlierWaitingStepOfSameTool}) */
     public ?string $earlierWaitingStepLine = null;
+
+    /**
+     * @var string|null Where the consent came from: {@see CONSENT_SOURCE_ORDERED_IN_THIS_TURN} for the owner's order in the
+     *     message of this turn; null for every other verdict (the dialogue after an explanation, a mandate, a click)
+     */
+    public ?string $consentSource = null;
+
+    /** @var OwnerOrderJudgement|null The answers of the owner-order decision, when it was asked */
+    public ?OwnerOrderJudgement $ownerOrderJudgement = null;
+
+    /**
+     * The owner-order decision's answer over the owner's message of this turn: it consents when the judgement orders
+     * exactly this step at the owner-agreed threshold ({@see OwnerOrderJudgement::isOrderOfStep()}). The consent source
+     * is {@see CONSENT_SOURCE_ORDERED_IN_THIS_TURN}, the consenting row the owner's message.
+     */
+    public static function decidedByOwnerOrder(OwnerConsentRequest $request, OwnerOrderJudgement $ownerOrderJudgement, int $ownerMessageIndex): static
+    {
+        $verdict = new static();
+        $verdict->ownerOrderJudgement = $ownerOrderJudgement;
+        $verdict->consentingOwnerMessageIndex = $ownerMessageIndex;
+        $verdict->decidedBy = self::DECIDED_BY_DECISION_MODEL;
+        $verdict->consentSource = self::CONSENT_SOURCE_ORDERED_IN_THIS_TURN;
+        $verdict->ownerAgreedProbability = $ownerOrderJudgement->isOrderInOwnWords($request->minimumOwnerAgreedProbability)
+            ? $ownerOrderJudgement->ownerOrderedProbability
+            : $ownerOrderJudgement->ownerAgreedToProposalProbability;
+        $verdict->wouldConsent = $ownerOrderJudgement->isOrderOfStep($request->minimumOwnerAgreedProbability);
+        $verdict->consented = $verdict->wouldConsent;
+        return $verdict;
+    }
+
+    /** Whether the step runs on the owner's order in the message of this turn. */
+    public function isConsentedByOwnerOrder(): bool
+    {
+        return $this->consented && $this->consentSource === self::CONSENT_SOURCE_ORDERED_IN_THIS_TURN;
+    }
 
     /** The step runs under a standing mandate: no consent question was asked. */
     public static function coveredByMandate(int $mandateId, string $actionClass): static
@@ -337,6 +393,10 @@ class OwnerConsentVerdict extends ValueObject
         if ($this->failure === self::FAILURE_STEP_CHANGED_SINCE_SHOWN) {
             return 'NOT DONE — nothing was changed. The step the owner clicked now reads differently: ' . $request->targetLine
                 . ' — ' . $request->consequenceLine . '. It needs the owner\'s click on the step as it reads now.';
+        }
+        if ($this->failure === self::FAILURE_ORDER_ALREADY_USED) {
+            return 'NOT DONE — nothing was changed. The owner\'s order in this turn already ran this step once for this target — '
+                . $request->targetLine . '. It does not run a second time on the same order. If the owner wants it again, ask them.';
         }
         if ($this->failure === self::FAILURE_NO_CLICK_CARD) {
             return 'NOT DONE — nothing was changed. This step runs only on the owner\'s click on its card, and no card can '

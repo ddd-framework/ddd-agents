@@ -91,6 +91,13 @@ class OwnerConsentRequest extends ValueObject
     public bool $confirmsInDirectMessage = false;
 
     /**
+     * @var bool Whether the owner's order in the message of this turn may consent to this step
+     *     (`AI.ownerConsent.ownerOrderConsents`). False for a step whose target line is no description the owner could
+     *     have ordered (the gate after an untrusted read names the model's raw arguments): it always asks.
+     */
+    public bool $ownerOrderMayConsent = true;
+
+    /**
      * The typed proposal the owner's screen shows for this step INSTEAD of the generic step-confirmation widget (an
      * event to create, a contact change): bound to the stored step when it is held for the owner's click. Not
      * serialized with the request (telemetry and the decision dialogue read the two lines).
@@ -161,6 +168,13 @@ class OwnerConsentRequest extends ValueObject
     public static function buildDriveWriteBundleKey(string $storeName, string $spaceKey): string
     {
         return 'drive-write|' . $storeName . '|' . $spaceKey;
+    }
+
+    /** The step always asks: the owner's order in the message of this turn never consents to it ({@see $ownerOrderMayConsent}). */
+    public function withoutOwnerOrderConsent(): static
+    {
+        $this->ownerOrderMayConsent = false;
+        return $this;
     }
 
     /** Takes the thresholds of the settings. */

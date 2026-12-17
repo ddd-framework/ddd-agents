@@ -35,6 +35,14 @@ use Attribute;
  *
  *   #[MCPTool, MCPToolRequiresOwnerConfirmation(coveredByMandateActionClass: AgentMandate::ACTION_SUPPORT_REPLY)]
  *   public function replyToSupportTicket(...): ... {}
+ *
+ * `orderInMessageConsents`: the owner's own typed message that started this turn and orders exactly this step (or
+ * plainly agrees to the agent's proposal of exactly this step right before) is the consent — no card, no second yes
+ * (`AI.ownerConsent.ownerOrderConsents`, default on). False for a tool whose step must always show its card, whatever the
+ * owner wrote (sending money, a step whose content the owner should read before it leaves):
+ *
+ *   #[MCPTool, MCPToolRequiresOwnerConfirmation(orderInMessageConsents: false)]
+ *   public function transferPayout(...): ... {}
  */
 #[Attribute(Attribute::TARGET_METHOD)]
 readonly class MCPToolRequiresOwnerConfirmation
@@ -42,9 +50,12 @@ readonly class MCPToolRequiresOwnerConfirmation
     /**
      * @param string|null $coveredByMandateActionClass the action class whose standing mandate covers the step; null = the
      *     step always asks the owner
+     * @param bool $orderInMessageConsents whether the owner's order in the message of this turn consents to the step;
+     *     false = the step always shows its card (or asks for a yes)
      */
     public function __construct(
-        public ?string $coveredByMandateActionClass = null
+        public ?string $coveredByMandateActionClass = null,
+        public bool $orderInMessageConsents = true
     ) {
     }
 }

@@ -24,6 +24,17 @@ class OwnerConsentUses extends ObjectSet
         $this->add($ownerConsentUse);
     }
 
+    /** Whether a record of `$key` is held (any state). */
+    public function hasUseWithKey(string $key): bool
+    {
+        foreach ($this->getElements() as $recordedUse) {
+            if ($recordedUse->getKey() === $key) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function removeUseWithKey(string $key): void
     {
         foreach ($this->getElements() as $recordedUse) {

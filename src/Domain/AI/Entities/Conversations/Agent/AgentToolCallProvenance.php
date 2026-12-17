@@ -278,6 +278,23 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public ?string $ownerConsentCoveringMandateActionClass = null;
 
     /**
+     * Set by the executor from the tool's {@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation::$orderInMessageConsents}:
+     * whether the owner's order in the message of this turn may consent to this call's owner-consent step. False for a
+     * call of a tool without the attribute (fail closed: such a tool keeps asking).
+     */
+    #[HideProperty]
+    public bool $ownerOrderMayConsent = false;
+
+    /**
+     * Set by {@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService::reserveOwnerConsentForStep()} when
+     * this call's write runs on the owner's order in the message of this turn: the loop puts
+     * {@see \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict::ORDERED_IN_THIS_TURN_REPORT_TEXT}
+     * beside the result, so the agent says what it did, with the records.
+     */
+    #[HideProperty]
+    public bool $isWriteConsentedByOwnerOrder = false;
+
+    /**
      * Set by the executor: the MCP package class whose tool this call runs. A step held for the owner's click
      * ({@see \DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation}) is run later through it.
      */

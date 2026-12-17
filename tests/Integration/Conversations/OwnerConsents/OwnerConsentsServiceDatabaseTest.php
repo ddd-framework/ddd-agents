@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Integration\Conversations\OwnerConsents;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentUse;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
@@ -119,6 +121,41 @@ class OwnerConsentsServiceDatabaseTest extends DatabaseTestCase
         self::assertSame('this environment', $this->findStoredWorkingState()['environment']);
     }
 
+    public function testAUseOfTheOwnersOrderIsRecordedOncePerTargetAndMovesNoWindow(): void
+    {
+        $this->insertConversationWithWorkingState(['environment' => 'this environment']);
+        $conversation = $this->buildConversation();
+
+        $orderOfTargetA = $this->buildOrderUse(6, 'ride:4711', 'call-1');
+        self::assertTrue($this->ownerConsentsService->recordOwnerOrderReservation($conversation, $orderOfTargetA, null));
+        self::assertSame(-1, $this->ownerConsentsService->findOwnerConsentWindowStart($conversation, self::TOOL_NAME), 'the window stays');
+        $storedUses = $this->findStoredWorkingState()['ownerConsentUses'];
+        self::assertSame(OwnerConsentUse::STATE_RESERVED, $storedUses[$orderOfTargetA->getKey()]['state']);
+        self::assertSame(OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN, $storedUses[$orderOfTargetA->getKey()]['consentSource']);
+
+        self::assertFalse($this->ownerConsentsService->recordOwnerOrderReservation($conversation, $this->buildOrderUse(6, 'ride:4711', 'call-2'), null), 'the same target runs once on the order');
+        $orderOfTargetB = $this->buildOrderUse(6, 'ride:4730', 'call-3');
+        self::assertTrue($this->ownerConsentsService->recordOwnerOrderReservation($conversation, $orderOfTargetB, null), 'another target of the same order');
+
+        // a dialogue reservation of the same row beside it: keys differ, the window moves only for that one
+        self::assertTrue($this->ownerConsentsService->recordOwnerConsentReservation($conversation, $this->buildUse(self::TOOL_NAME, 6, -1, 'call-4', OwnerConsentUse::STATE_RESERVED), null));
+        self::assertSame(6, $this->ownerConsentsService->findOwnerConsentWindowStart($conversation, self::TOOL_NAME));
+
+        self::assertTrue($this->ownerConsentsService->markOwnerConsentUseUsed($conversation, $orderOfTargetA, null));
+        self::assertFalse($this->ownerConsentsService->releaseOwnerConsentUse($conversation, $orderOfTargetA, null), 'a used order is never released');
+        self::assertTrue($this->ownerConsentsService->releaseOwnerConsentUse($conversation, $orderOfTargetB, null), 'nothing changed: the record goes');
+        $storedWorkingState = $this->findStoredWorkingState();
+        self::assertArrayNotHasKey($orderOfTargetB->getKey(), $storedWorkingState['ownerConsentUses']);
+        self::assertSame(OwnerConsentUse::STATE_USED, $storedWorkingState['ownerConsentUses'][$orderOfTargetA->getKey()]['state']);
+        self::assertSame(6, $this->ownerConsentsService->findOwnerConsentWindowStart($conversation, self::TOOL_NAME), 'the release of an order leaves the window');
+        self::assertTrue($this->ownerConsentsService->recordOwnerOrderReservation($conversation, $this->buildOrderUse(6, 'ride:4730', 'call-5'), null), 'the released target may run again');
+        self::assertSame('this environment', $storedWorkingState['environment']);
+
+        // a row the decision model refused for the tool never takes an order
+        self::assertTrue($this->ownerConsentsService->recordOwnerConsentRefusal($conversation, $this->buildUse(self::TOOL_NAME, 9, 6, 'call-6', OwnerConsentUse::STATE_REFUSED), null));
+        self::assertFalse($this->ownerConsentsService->recordOwnerOrderReservation($conversation, $this->buildOrderUse(9, 'ride:4800', 'call-7'), null));
+    }
+
     public function testAWriteUnderALostRunClaimThrows(): void
     {
         $this->insertConversationWithWorkingState(null, ['runState' => AIConversationRunState::RUNNING, 'runToken' => 'token-of-this-worker']);
@@ -170,6 +207,12 @@ class OwnerConsentsServiceDatabaseTest extends DatabaseTestCase
         $ownerConsentUse->state = $state;
         $ownerConsentUse->at = '2026-11-11 10:00:00';
         return $ownerConsentUse;
+    }
+
+    protected function buildOrderUse(int $ownerMessageIndex, string $targetKey, string $toolCallId): OwnerConsentUse
+    {
+        $request = OwnerConsentRequest::forAction(self::TOOL_NAME, 'PUBLISH', 'publish ' . $targetKey, 'it is public', $targetKey);
+        return OwnerConsentUse::reservedForOwnerOrder($request, $ownerMessageIndex, $toolCallId);
     }
 
     /** @return array<string, mixed> */

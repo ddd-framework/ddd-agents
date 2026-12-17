@@ -36,6 +36,9 @@ use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentDecisions;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentOwnerConsentDecision;
+use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentOwnerOrderDecision;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerOrderJudgement;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionContextSettings;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
@@ -95,6 +98,27 @@ class OwnerConsentsService extends Service
     public const int TYPED_AGREEMENT_PRECEDING_ROWS = 12;
 
     /**
+     * @var int The longest owner message the owner-order decision judges: a longer one is mostly pasted text (a mail, a
+     *     ticket), where an order may stand in someone else's words; the step then asks as before
+     */
+    public const int MAXIMUM_OWNER_ORDER_CHARACTERS = 1500;
+
+    /** Why the owner's message of this turn was not judged as an order ({@see findOwnerOrderSkipReason()}) */
+    public const string OWNER_ORDER_SKIP_SETTING_OFF = 'settingOff';
+    public const string OWNER_ORDER_SKIP_TOOL_OPTED_OUT = 'toolOptedOut';
+    public const string OWNER_ORDER_SKIP_STEP_OPTED_OUT = 'stepOptedOut';
+    public const string OWNER_ORDER_SKIP_CLICK_ONLY = 'clickOnly';
+    public const string OWNER_ORDER_SKIP_CONVERSATION_NOT_OPEN = 'conversationNotOpen';
+    public const string OWNER_ORDER_SKIP_NOT_OWNER_MESSAGE = 'notOwnerMessage';
+    public const string OWNER_ORDER_SKIP_ALREADY_DECIDED = 'alreadyDecided';
+    public const string OWNER_ORDER_SKIP_OWNER_MESSAGE_EMPTY = 'ownerMessageEmpty';
+    public const string OWNER_ORDER_SKIP_OWNER_MESSAGE_TOO_LONG = 'ownerMessageTooLong';
+    public const string OWNER_ORDER_SKIP_WRITTEN_BY_PLATFORM = 'writtenByPlatform';
+    public const string OWNER_ORDER_SKIP_VOICE_TRANSCRIPT = 'voiceTranscript';
+    public const string OWNER_ORDER_SKIP_SECURITY_FILTERED = 'securityFiltered';
+    public const string OWNER_ORDER_SKIP_CHECK_FAILED = 'checkFailed';
+
+    /**
      * The owner-consent step of a tool's write in one call: the tool's window and refusal floor are
      * read from the row, the decision model judges the owner rows after them, a decided refusal raises the floor,
      * and a consent is reserved for this call in one guarded statement. UNGATED (no provenance, a harness call) and
@@ -109,6 +133,10 @@ class OwnerConsentsService extends Service
     public function reserveOwnerConsentForStep(?AgentToolCallProvenance $callProvenance, OwnerConsentRequest $request): OwnerConsentReservation
     {
         $reservation = $this->findOwnerConsentReservationForStep($callProvenance, $request);
+        if ($callProvenance !== null && $reservation->isConsentedByOwnerOrder()) {
+            // the write runs on the owner's order of this turn: the agent reports it with the records afterwards
+            $callProvenance->isWriteConsentedByOwnerOrder = true;
+        }
         if (!$reservation->isWriteAllowed() && $callProvenance !== null && !$reservation->isRefusedWithoutOwnerQuestion()) {
             // the call's write was held: the answer contract asks for the confirmation, never reports it as done
             $callProvenance->isWriteHeldForOwnerConsent = true;
@@ -149,6 +177,9 @@ class OwnerConsentsService extends Service
                 || $verdict->consentingOwnerMessageIndex === null
             ) {
                 return OwnerConsentReservation::notReserved($request, $verdict);
+            }
+            if ($verdict->isConsentedByOwnerOrder()) {
+                return $this->reserveOwnerOrderForCall($conversation, $request, $verdict, $toolCallId);
             }
             if (!isset($conversation->id)) {
                 // a transient conversation (an eval run) has no row to record the use on: the yes is decided and the
@@ -488,6 +519,61 @@ class OwnerConsentsService extends Service
     }
 
     /**
+     * The reservation of a step the owner ordered in the message of this turn: one use per tool, owner row and TARGET
+     * ({@see OwnerConsentUse::reservedForOwnerOrder()}), recorded without moving the tool's window — the same order may
+     * name several records, one call each, but each target runs once on it. A transient conversation (an eval run) has
+     * no row: the step may run, not single-use there. A target the order already ran answers
+     * {@see OwnerConsentVerdict::FAILURE_ORDER_ALREADY_USED}.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function reserveOwnerOrderForCall(AIConversation $conversation, OwnerConsentRequest $request, OwnerConsentVerdict $verdict, ?string $toolCallId): OwnerConsentReservation
+    {
+        $ownerMessageIndex = (int)$verdict->consentingOwnerMessageIndex;
+        if ($toolCallId === null) {
+            return OwnerConsentReservation::notReserved($request, OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ERROR, $ownerMessageIndex));
+        }
+        $reservedUse = OwnerConsentUse::reservedForOwnerOrder($request, $ownerMessageIndex, $toolCallId);
+        if (!isset($conversation->id)) {
+            return OwnerConsentReservation::reserved($request, $verdict, $reservedUse);
+        }
+        return $this->recordOwnerOrderReservation($conversation, $reservedUse, $this->runClaimsService()->getRunTokenClaimedInThisProcess($conversation))
+            ? OwnerConsentReservation::reserved($request, $verdict, $reservedUse)
+            : OwnerConsentReservation::notReserved($request, OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ORDER_ALREADY_USED, $ownerMessageIndex));
+    }
+
+    /**
+     * Reserves a use of the owner's ORDER in ONE guarded statement: only while the owner row lies above the tool's
+     * refusal floor and no record of the same tool, row and target exists. The tool's window does NOT move (a further
+     * call of the same order on another target is judged on the same row). True = reserved. Token-fenced like every
+     * owner-consent record.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    public function recordOwnerOrderReservation(AIConversation $conversation, OwnerConsentUse $reservedUse, ?string $runToken): bool
+    {
+        if (!isset($conversation->id) || !$reservedUse->isOwnerOrderUse() || $reservedUse->toolCallId === null) {
+            return false;
+        }
+        $reserved = $this->executeOwnerConsentStatement(
+            $conversation,
+            EntityManagerFactory::getDialect()->jsonUpdate(self::WORKING_STATE_COLUMN_SQL)->mergePatch(':slice')->toSql(),
+            [
+                'slice' => (string)json_encode([
+                    self::USES_KEY => [$reservedUse->getKey() => $reservedUse->toRepositoryArray()],
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            ],
+            self::buildStoredRefusedThroughOrMinusOneSql() . ' < :ownerMessageIndex AND ' . self::buildUseIsNotStoredSql(),
+            self::buildToolNameAndUseKeyParameters($reservedUse) + ['ownerMessageIndex' => $reservedUse->ownerMessageIndex],
+            $runToken
+        );
+        if ($reserved) {
+            $conversation->getOrCreateAgentWorkingState()->getOrCreateOwnerConsentUses()->replaceUse($reservedUse);
+        }
+        return $reserved;
+    }
+
+    /**
      * Records a decision-model REFUSAL of the tool on owner rows up to `$refusedUse->ownerMessageIndex`: the
      * refusal floor rises to that row (GREATEST — never lowered, not even by a release racing it), so the next decision
      * reads only the rows after it and no reservation can use them. Independent of the window and of a reservation of
@@ -561,6 +647,21 @@ class OwnerConsentsService extends Service
     public function releaseOwnerConsentUse(AIConversation $conversation, OwnerConsentUse $reservedUse, ?string $runToken): bool
     {
         $sqlDialect = EntityManagerFactory::getDialect();
+        if ($reservedUse->isOwnerOrderUse()) {
+            // a use of the owner's order moved no window: only the record goes, the same order may run the target again
+            $released = $this->executeOwnerConsentStatement(
+                $conversation,
+                $sqlDialect->jsonUpdate(self::WORKING_STATE_COLUMN_SQL)->remove(self::buildUsePath())->toSql(),
+                [],
+                self::buildOwnerConsentReservedByTheCallGuard(),
+                $this->buildOwnerConsentReservationParameters($reservedUse),
+                $runToken
+            );
+            if ($released) {
+                $conversation->getOrCreateAgentWorkingState()->getOrCreateOwnerConsentUses()->removeUseWithKey($reservedUse->getKey());
+            }
+            return $released;
+        }
         $storedWindowSql = self::buildStoredWindowSql();
         // the record is removed, so a matched row is a changed row
         $released = $this->executeOwnerConsentStatement(
@@ -741,6 +842,52 @@ class OwnerConsentsService extends Service
         if (!$messages instanceof AIConversationMessages) {
             return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_OWNER_ROW));
         }
+        // the owner's word: an order of exactly this step in the owner's message of THIS turn is the consent — before a
+        // card is stored or a yes is asked for. Below the threshold everything goes on as without it.
+        try {
+            $ownerOrderSkipReason = $this->findOwnerOrderSkipReason($callProvenance, $conversation, $request, $messages, $afterOwnerMessageIndex);
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $checkError) {
+            // the order check failed in our code: the step asks as without it
+            $this->logCheckFailedInOurCode($checkError);
+            $ownerOrderSkipReason = static::OWNER_ORDER_SKIP_CHECK_FAILED;
+        }
+        if ($ownerOrderSkipReason === null) {
+            $startedAt = hrtime(true);
+            $ownerOrderResult = $this->decideOwnerOrderOfThisTurn($callProvenance, $conversation, $request, $messages);
+            if ($ownerOrderResult->verdict->consented || $ownerOrderResult->verdict->failure === OwnerConsentVerdict::FAILURE_ORDER_ALREADY_USED) {
+                return $ownerOrderResult;
+            }
+            // the order's own no (or no answer): its event, then the step asks as before
+            $this->recordTurnEvent(
+                $conversation,
+                $request,
+                $ownerOrderResult->verdict,
+                $ownerOrderResult->dialogue,
+                $ownerOrderResult->callOutcome,
+                (int)round((hrtime(true) - $startedAt) / 1e6),
+                $ownerOrderResult
+            );
+        }
+        $ownerConsentDecisionResult = $this->decideAfterOwnerOrder($callProvenance, $conversation, $request, $messages, $afterOwnerMessageIndex);
+        $ownerConsentDecisionResult->ownerOrderSkipReason = $ownerOrderSkipReason;
+        return $ownerConsentDecisionResult;
+    }
+
+    /**
+     * The decision path after the owner's order did not consent ({@see decide()}): the owner's click on a stored step,
+     * else the decision model over the dialogue since the tool's window (explanation and yes).
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function decideAfterOwnerOrder(
+        AgentToolCallProvenance $callProvenance,
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        AIConversationMessages $messages,
+        int $afterOwnerMessageIndex
+    ): OwnerConsentDecisionResult {
         $stepConfirmationVerdict = $this->holdStepForOwnerClick($callProvenance, $conversation, $request, $messages);
         if ($stepConfirmationVerdict !== null) {
             return OwnerConsentDecisionResult::create($stepConfirmationVerdict);
@@ -775,6 +922,199 @@ class OwnerConsentsService extends Service
             $this->logCheckFailedInOurCode($checkError);
             return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ERROR), $dialogue);
         }
+    }
+
+    /**
+     * Why the owner's message of this turn is not judged as an order of this step, null when it is
+     * (`AI.ownerConsent.ownerOrderConsents`). Judged only: with the setting on; for a tool that allows it
+     * ({@see AgentToolCallProvenance::$ownerOrderMayConsent}, from the attribute) and a step that allows it
+     * ({@see OwnerConsentRequest::$ownerOrderMayConsent}); never for a click-only step; in a conversation open to it
+     * ({@see isConversationOpenToOwnerOrder()}); when the row that started THIS turn is the owner's own typed text — not a
+     * signal, a delegation's task, a row the platform wrote in the owner's name, a voice transcript or a row the injection
+     * screen filtered —, non-empty, at most {@see MAXIMUM_OWNER_ORDER_CHARACTERS} long, and above the tool's window and
+     * refusal floor (`$afterOwnerMessageIndex`: a yes of this row used or refused for the tool already). Pure but for the
+     * hook.
+     */
+    protected function findOwnerOrderSkipReason(
+        AgentToolCallProvenance $callProvenance,
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        AIConversationMessages $messages,
+        int $afterOwnerMessageIndex
+    ): ?string {
+        if (!OwnerConsentSettings::current()->ownerOrderConsents) {
+            return static::OWNER_ORDER_SKIP_SETTING_OFF;
+        }
+        if (!$callProvenance->ownerOrderMayConsent) {
+            return static::OWNER_ORDER_SKIP_TOOL_OPTED_OUT;
+        }
+        if (!$request->ownerOrderMayConsent) {
+            return static::OWNER_ORDER_SKIP_STEP_OPTED_OUT;
+        }
+        if ($request->confirmsInDirectMessage) {
+            return static::OWNER_ORDER_SKIP_CLICK_ONLY;
+        }
+        if (!$this->isConversationOpenToOwnerOrder($conversation, $messages)) {
+            return static::OWNER_ORDER_SKIP_CONVERSATION_NOT_OPEN;
+        }
+        $ownerRow = $messages->getNewestInitiatorMessage();
+        if ($ownerRow === null || !$ownerRow->isOwnerText()) {
+            return static::OWNER_ORDER_SKIP_NOT_OWNER_MESSAGE;
+        }
+        $ownerMessageIndex = (int)$ownerRow->indexInConversation;
+        if ($ownerMessageIndex <= $afterOwnerMessageIndex) {
+            return static::OWNER_ORDER_SKIP_ALREADY_DECIDED;
+        }
+        $ownerText = trim((string)($ownerRow->message ?? ''));
+        if ($ownerText === '') {
+            return static::OWNER_ORDER_SKIP_OWNER_MESSAGE_EMPTY;
+        }
+        if (mb_strlen($ownerText) > static::MAXIMUM_OWNER_ORDER_CHARACTERS) {
+            return static::OWNER_ORDER_SKIP_OWNER_MESSAGE_TOO_LONG;
+        }
+        $agentWorkingState = $conversation->getAgentWorkingState();
+        if ($agentWorkingState !== null) {
+            if (in_array($ownerMessageIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true)) {
+                return static::OWNER_ORDER_SKIP_WRITTEN_BY_PLATFORM;
+            }
+            if (in_array($ownerMessageIndex, $agentWorkingState->voiceTranscriptOwnerMessageIndexes, true)) {
+                return static::OWNER_ORDER_SKIP_VOICE_TRANSCRIPT;
+            }
+            if ($agentWorkingState->isOwnerMessageSecurityFiltered($ownerMessageIndex)) {
+                return static::OWNER_ORDER_SKIP_SECURITY_FILTERED;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Hook: whether the owner's typed message may order a step in this conversation. Default: the root conversation of
+     * a live owner's written chat — not a delegation, not a run without the owner (a schedule, a background run), not a
+     * phone call or the owner on the phone line, not a purpose that writes the owner's text itself, and not a
+     * conversation that answers in a chat thread of a connection (others write there, and a yes posted through an app
+     * with the owner's token reads as the owner's).
+     */
+    protected function isConversationOpenToOwnerOrder(AIConversation $conversation, AIConversationMessages $messages): bool
+    {
+        if ($conversation->isDelegation() || !$conversation->isUserPresentRun()
+            || ($conversation->initiatorType ?? null) === AIConversation::INITIATOR_TYPE_PHONE_CALL
+            || $conversation->findPurpose()?->usesSynthesizedOwnerText === true
+            || $conversation->isOwnerOnThePhoneLine($messages->getElements())
+        ) {
+            return false;
+        }
+        return !isset($conversation->id) || !$this->isConversationAnsweredInConnectionChatThread($conversation);
+    }
+
+    /** Whether the stored conversation answers in a chat thread of a connection (others write there). */
+    protected function isConversationAnsweredInConnectionChatThread(AIConversation $conversation): bool
+    {
+        /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */
+        $agentConnectionChatStepCardsService = DDDService::instance()->getService(AgentConnectionChatStepCardsService::class);
+        return $agentConnectionChatStepCardsService->isConversationAnsweredInChatThread((int)$conversation->id);
+    }
+
+    /**
+     * The owner-order decision over the owner's message that started this turn ({@see findOwnerOrderSkipReason()} passed):
+     * a target this order already ran is {@see OwnerConsentVerdict::FAILURE_ORDER_ALREADY_USED} without a call; else the
+     * dialogue (the owner's message, the agent's text and `askOwner` question right before it) and the decision
+     * ({@see decideOwnerOrderDialogue()}). Never throws for our own error: a failed verdict (no consent).
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function decideOwnerOrderOfThisTurn(
+        AgentToolCallProvenance $callProvenance,
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        AIConversationMessages $messages
+    ): OwnerConsentDecisionResult {
+        $ownerMessageIndex = (int)$messages->getNewestInitiatorMessageIndex();
+        try {
+            $orderUseKey = OwnerConsentUse::reservedForOwnerOrder($request, $ownerMessageIndex, (string)$callProvenance->toolCallId)->getKey();
+            if ($conversation->getAgentWorkingState()?->ownerConsentUses?->hasUseWithKey($orderUseKey) === true) {
+                return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ORDER_ALREADY_USED, $ownerMessageIndex));
+            }
+            $dialogue = $this->buildOwnerOrderDialogue($messages, $ownerMessageIndex, $conversation->getAgentWorkingState());
+            if ($dialogue->getNewestOwnerMessageIndex() !== $ownerMessageIndex) {
+                return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_OWNER_ROW), $dialogue);
+            }
+            /** @var AgentSpacesService $agentSpacesService */
+            $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+            return $this->decideOwnerOrderDialogue(
+                $request,
+                $dialogue,
+                $agentSpacesService->findLoadedBillingEntityOfConversation($conversation),
+                isset($conversation->account) ? $conversation->account : null
+            );
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $checkError) {
+            $this->logCheckFailedInOurCode($checkError);
+            return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ERROR, $ownerMessageIndex));
+        }
+    }
+
+    /**
+     * The dialogue of the owner-order decision: the ONE owner row `$ownerMessageIndex` (eligible as
+     * {@see buildOwnerConsentDialogue()} reads owner rows), the agent's text right before it and the `askOwner` question
+     * it answers, if any. Empty when that row is not eligible. Pure — the live check and the decision fixtures build the
+     * same dialogue.
+     */
+    public function buildOwnerOrderDialogue(AIConversationMessages $messages, int $ownerMessageIndex, ?AgentWorkingState $agentWorkingState): OwnerConsentDialogue
+    {
+        $dialogue = $this->buildOwnerConsentDialogue($messages, $ownerMessageIndex - 1, $agentWorkingState);
+        return $dialogue->getNewestOwnerMessageIndex() === $ownerMessageIndex ? $dialogue : new OwnerConsentDialogue();
+    }
+
+    /**
+     * The owner-order decision itself over a built dialogue — no gate, no turn event; the caller supplies the usage
+     * envelope (the live tool runs inside the turn's, the fixtures open one). Six single-judgment questions
+     * ({@see ArgusAgentOwnerOrderDecision}); PHP decides ({@see OwnerOrderJudgement::isOrderOfStep()} at
+     * `minimumProbability.ownerAgreed`). Through the one runner ({@see AgentDecisionCallsService::runDecisionBatch()}: the
+     * breaker applies). A call without an answer is a failed verdict: no consent.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    public function decideOwnerOrderDialogue(
+        OwnerConsentRequest $request,
+        OwnerConsentDialogue $dialogue,
+        ?Entity $billingEntity,
+        ?Account $budgetAccount,
+        ?float $timeoutSeconds = null
+    ): OwnerConsentDecisionResult {
+        $ownerMessageIndex = $dialogue->getNewestOwnerMessageIndex();
+        if ($ownerMessageIndex === null) {
+            return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_OWNER_ROW), $dialogue);
+        }
+        $argusDecision = ArgusAgentOwnerOrderDecision::forRequest($request, $dialogue);
+        $argusDecision->billingEntity = $billingEntity;
+        $argusDecision->budgetAccount = $budgetAccount;
+        $decisionModelSettings = AgentDecisionModelSettings::current();
+        $outcome = $this->decisionCallsService()->runDecisionBatch(
+            ArgusAgentDecisions::forChild($argusDecision, AgentDecisionModelSettings::SITE_OWNER_CONSENT),
+            $argusDecision,
+            $timeoutSeconds ?? $decisionModelSettings->timeoutSeconds,
+            $decisionModelSettings->breakerSeconds,
+            AgentDecisionModelSettings::SITE_OWNER_CONSENT
+        );
+        $this->decisionCallsService()->closeCircuitBreakerAfter($outcome, $argusDecision->decided);
+        $failure = match ($outcome->outcome) {
+            AgentDecisionCallOutcome::OUTCOME_BREAKER_OPEN => OwnerConsentVerdict::FAILURE_BREAKER,
+            AgentDecisionCallOutcome::OUTCOME_TRANSPORT_FAILED => OwnerConsentVerdict::FAILURE_TRANSPORT,
+            AgentDecisionCallOutcome::OUTCOME_REFUSED => OwnerConsentVerdict::FAILURE_REFUSED,
+            AgentDecisionCallOutcome::OUTCOME_ERROR => OwnerConsentVerdict::FAILURE_ERROR,
+            default => $argusDecision->decided && $argusDecision->judgement !== null ? null : OwnerConsentVerdict::FAILURE_UNPARSABLE,
+        };
+        if ($failure !== null) {
+            $failedVerdict = OwnerConsentVerdict::failed($failure, $ownerMessageIndex);
+            $failedVerdict->consentSource = OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN;
+            return OwnerConsentDecisionResult::create($failedVerdict, $dialogue, $outcome);
+        }
+        return OwnerConsentDecisionResult::create(
+            OwnerConsentVerdict::decidedByOwnerOrder($request, $argusDecision->judgement, $ownerMessageIndex),
+            $dialogue,
+            $outcome
+        );
     }
 
     /**
@@ -1525,6 +1865,10 @@ class OwnerConsentsService extends Service
                 'secondPassReason' => $ownerConsentDecisionResult?->secondPassReason,
                 'firstStepExplainedProbability' => $ownerConsentDecisionResult?->firstStepExplainedProbability,
                 'firstOwnerAgreedProbability' => $ownerConsentDecisionResult?->firstOwnerAgreedProbability,
+                // the owner's order of this turn: where the consent came from, the six answers, or why it was not judged
+                'consentSource' => $verdict->consentSource,
+                'ownerOrder' => $verdict->ownerOrderJudgement?->toPayloadArray(),
+                'ownerOrderSkipReason' => $ownerConsentDecisionResult?->ownerOrderSkipReason,
             ]);
             /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
             $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);

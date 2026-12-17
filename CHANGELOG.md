@@ -52,6 +52,32 @@
   of `ai_tool_call_jobs` run the copies. The per-file flow of a drive store is unchanged (a file written and released
   later by its scan included).
 
+- **feat(consent): the owner's order is the consent — behaviour change, on by default.** A gated tool stored a step card
+  although the owner's own message had ordered exactly that step. Now, before a card is stored or a yes is asked for, the platform asks the owner-order
+  decision whether the owner's own typed message that started THIS turn orders exactly the step — the action and its
+  target (records, or a set the owner defines) in the owner's own words, or a plain go-ahead ("ja, mach das so") to the
+  agent's proposal of exactly this step in its text right before (`OwnerConsentsService::decideOwnerOrderOfThisTurn()`,
+  `decideOwnerOrderDialogue()`, `buildOwnerOrderDialogue()`). Six single-judgment questions that read through typos
+  (`ArgusAgentOwnerOrderDecision`); PHP decides (`OwnerOrderJudgement::isOrderOfStep()`: same action, target covered,
+  not only quoted, and an order or a go-ahead to a proposal of this step, at `minimumProbability.ownerAgreed`). Above it
+  the call runs in the same turn without a card, recorded with `consentSource` `orderedInThisTurn` and the owner's row
+  (`OwnerConsentVerdict::decidedByOwnerOrder()`, `OwnerConsentReservation::isConsentedByOwnerOrder()`), once per target
+  (`OwnerConsentUse::reservedForOwnerOrder()`, `OwnerConsentsService::recordOwnerOrderReservation()`; the same target again
+  answers `FAILURE_ORDER_ALREADY_USED`); the agent reads `ORDERED_IN_THIS_TURN_REPORT_TEXT` beside the result and names
+  the records it changed. Below it everything behaves as before. Never for: a step the agent proposes itself, other
+  records or another action, a run without the owner (schedules, background, delegations, connection chat threads, the
+  phone), click-only steps, signals, platform-written, voice or filtered rows, messages over
+  `MAXIMUM_OWNER_ORDER_CHARACTERS`, the gate after an untrusted read (`OwnerConsentRequest::withoutOwnerOrderConsent()`),
+  tools without `MCPToolRequiresOwnerConfirmation`. Setting `AI.ownerConsent.ownerOrderConsents` (default true);
+  per tool `MCPToolRequiresOwnerConfirmation(orderInMessageConsents: false)`. Turn events carry `consentSource`,
+  `ownerOrder` and `ownerOrderSkipReason`. Fixture `tests/Fixtures/Decisions/OwnerConsent.OwnerOrder.json`
+  (`"shownAs": "ownerOrder"` of `app:agent:decision-fixtures`). **Hosts:** a gated tool now runs on the owner's order
+  without its card. Mark every tool whose step must always show its card with `orderInMessageConsents: false` (money,
+  texts for third parties the owner has not read), make the target line state the facts that place a record in a set
+  (status, date, who), run the fixture on your decision model, or set `ownerOrderConsents` false to keep the old
+  behaviour. No DDL. Skill: `ddd-module-agents-decisions-and-guards-specialist` › owner-consent, "The owner's order in
+  the message of this turn".
+
 ## 3.3.0 (2026-12-17)
 
 - **Release pairing and host steps.** Ships together with **mgamadeus/ddd-clouddrive 2.27.0** (place totals of

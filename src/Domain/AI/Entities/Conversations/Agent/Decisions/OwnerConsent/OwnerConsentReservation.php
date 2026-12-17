@@ -70,6 +70,15 @@ class OwnerConsentReservation extends ValueObject
     }
 
     /**
+     * Whether this call holds the owner's ORDER of this turn ({@see OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN}):
+     * the step runs without a card, and the agent reports afterwards what it did, with the records.
+     */
+    public function isConsentedByOwnerOrder(): bool
+    {
+        return $this->outcome === self::OUTCOME_RESERVED && $this->verdict->isConsentedByOwnerOrder();
+    }
+
+    /**
      * Whether the step is refused for this run without a question to the owner: a standing mandate's host refused it
      * ({@see OwnerConsentVerdict::FAILURE_REFUSED_UNDER_MANDATE}) or the approved order of a schedule does not cover it
      * ({@see OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER}). Nothing waits for the owner; calling again changes nothing.
