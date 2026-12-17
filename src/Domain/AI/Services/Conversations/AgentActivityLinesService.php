@@ -455,21 +455,32 @@ class AgentActivityLinesService extends Service
 
     /**
      * Whether the turn the elements belong to is still in flight. The parent conversation is IDLE while its helpers
-     * run (the async re-entry model), so the run state alone says nothing: a step still queued or running, or a
-     * helper not yet terminal, keeps the turn open.
+     * run (the async re-entry model), so the run state alone says nothing: a helper not yet terminal, or a step of
+     * the parent's own still queued or running, keeps the turn open. A helper's step still marked queued or running
+     * after every helper ended (a helper that failed mid-call) does not.
      */
     public function isTurnRunning(AIConversation $conversation, AgentActivityLines $elements): bool
     {
         if ($conversation->isRunInProgress()) {
             return true;
         }
-        foreach ($elements->getElements() as $element) {
-            if ($element->state === AgentActivityLine::STATE_QUEUED || $element->state === AgentActivityLine::STATE_RUNNING) {
-                return true;
-            }
-        }
+        $hasActiveHelper = false;
         foreach ($this->lastDelegationChildren?->getElements() ?? [] as $child) {
             if (!AIConversationRunState::of($child->runState ?? '')->isTerminal()) {
+                $hasActiveHelper = true;
+                break;
+            }
+        }
+        if ($hasActiveHelper) {
+            return true;
+        }
+        foreach ($elements->getElements() as $element) {
+            // a helper's step left queued or running by a helper that already ended (failed, stopped) no longer
+            // keeps the turn open: with every helper terminal, only the parent's own steps count
+            if ($element->helperIndex !== null) {
+                continue;
+            }
+            if ($element->state === AgentActivityLine::STATE_QUEUED || $element->state === AgentActivityLine::STATE_RUNNING) {
                 return true;
             }
         }

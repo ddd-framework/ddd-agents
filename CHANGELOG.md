@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **fix(activity): a helper that failed mid-call no longer keeps the turn "running"** (released as 3.3.1).
+  `AgentActivityLinesService::isTurnRunning()` no longer counts a helper's step still marked queued or running once
+  every helper is terminal; an active helper or a step of the parent's own still keeps the turn open.
+
 - **fix(delegation): a helper that ends leaves no call open.** A tool run wrote its tool-call row through
   `appendPendingToolCallRow()`, which set the call back to PENDING after its outcome was marked: every tool-run row
   (also a successful one) stayed PENDING and showed as a queued helper step. The row now keeps its outcome (COMPLETED
