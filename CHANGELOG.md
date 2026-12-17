@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.3.0 (2026-12-17)
 
 - **Release pairing and host steps.** Ships together with **mgamadeus/ddd-clouddrive 2.27.0** (place totals of
   `findFiles`, file cards for `external/<id>`) and needs **mgamadeus/ddd-ai 4.7.0** (floor `^4.7`:
