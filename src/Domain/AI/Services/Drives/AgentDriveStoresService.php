@@ -612,6 +612,30 @@ class AgentDriveStoresService extends Service
         }
     }
 
+    /**
+     * The file card rows of one store as the owner's chat will read them, for a writer that must know before it claims
+     * a card shows its files (`showFiles`): the rows the viewer may read; null when the store is not installed or its
+     * read failed (then nothing is known — the caller must not treat the files as unreadable, nor as shown).
+     *
+     * @param string[] $references
+     */
+    public function findFileCardsUnlessTheStoreFails(string $storeName, array $references, ?int $widgetSelfHydrationKey): ?AgentDriveFiles
+    {
+        $agentDriveStore = $this->findDriveStoreByName($storeName);
+        if ($agentDriveStore === null) {
+            return null;
+        }
+        if ($references === []) {
+            return new AgentDriveFiles();
+        }
+        try {
+            return $agentDriveStore->findFileCards($references, $widgetSelfHydrationKey);
+        } catch (Throwable $throwable) {
+            DDDService::instance()->getLogger()->warning('[AgentDrive] file cards could not be checked', ['store' => $storeName, 'reason' => $throwable->getMessage()]);
+            return null;
+        }
+    }
+
     protected function getFileSourcesService(): FileSourcesService
     {
         /** @var FileSourcesService $fileSourcesService */

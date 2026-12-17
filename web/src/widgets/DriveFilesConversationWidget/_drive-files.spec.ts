@@ -16,6 +16,7 @@ import {
   parseDriveDateTimeMs,
   parseDriveFilesPayload,
   safeDriveFileOpenLink,
+  safeProviderOpenLink,
 } from "./shared/drive-files";
 
 const KEY_FIELD = "agentSpaceId";
@@ -212,5 +213,14 @@ describe("the first lines of a text file", () => {
     const lines = Array.from({ length: 20 }, (_, index) => `line ${index}`).join("\n");
     expect(driveFileExcerptOf({ previewExcerpt: lines })?.split("\n")).toHaveLength(DRIVE_FILE_EXCERPT_MAX_LINES);
     expect(Array.from(driveFileExcerptOf({ previewExcerpt: "\u00e4".repeat(1000) }) ?? "")).toHaveLength(DRIVE_FILE_EXCERPT_MAX_CHARACTERS);
+  });
+});
+
+describe("safeProviderOpenLink", () => {
+  it("keeps a plain https link of a provider and refuses everything else", () => {
+    expect(safeProviderOpenLink(" https://drive.example/file/d/1/view?usp=drivesdk ")).toBe("https://drive.example/file/d/1/view?usp=drivesdk");
+    for (const refused of ["http://drive.example/x", "javascript:alert(1)", "https://user:pass@drive.example/x", "https://drive.example/a b", "https://drive.example/\u202e", "//drive.example/x", "/admin/drive", "", null, undefined]) {
+      expect(safeProviderOpenLink(refused)).toBeNull();
+    }
   });
 });

@@ -56,6 +56,26 @@
     `PlanDynamics.Deliverables.json`, plus your reply-language and sub-skill fixtures; for the live sites
     `php bin/console app:agent:decision-stats` over a shadow period. A threshold moves only with such a measurement.
 
+- **fix(drives): `showFiles` checks before it claims; a render report of the running turn reaches the model; pairs with
+  ddd-clouddrive's connected-drive cards (the release after 2.26.0).** A `DriveFiles` card of two certificates of a
+  connected Google shared drive (`external/29`, `external/343`) was empty in the chat, while `showFiles` answered
+  "Shown to the owner in a file widget" with their Google links labelled "the application's drive screen", and the
+  chat's render report (`empty NO_DATA`) arrived in the same second as the final "found and shown here", so the false
+  claim stood. (1) `showFiles` reads each found file's card through the store's card read as the chat will
+  (`AgentDriveStoresService::findFileCardsUnlessTheStoreFails()`, the conversation's agent space): a file without a
+  card is not put on the card but named with its open link (`AgentFilesMCPPackage::SHOW_FILES_NOT_SHOWN_LINE`); with
+  none showable no widget is written and the result says so (`SHOW_FILES_NONE_SHOWN_LINE`); a failed card read writes
+  the card as before, marked unchecked. (2) Open links are named for where they open: "the application's drive screen"
+  for our drive, "open in Google Drive" for a connected drive's file (`AgentFilesMCPPackage::buildOpenLinkTarget()`).
+  (3) The render-report retry: before a final text is accepted in a turn whose tools wrote widgets, reports that
+  landed during the turn and name a widget `empty`, `failed` or `pending` are handed to the model in one bounce
+  (`AIConversationMessage::SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN`, new signal source, speaker LOOP), the candidate
+  is discarded and the step runs again, once per chunk
+  (`AIConversationTurnSignalsService::retryCandidateTextOnRenderReportOfTheTurn()`). A report after the final text
+  stood stays the next turn's context (no re-answer of a finished turn). (4) Web: `DriveFileCard` takes `placeLabel`,
+  `providerName`, `providerOpenLink`; the `DriveFiles` card shows the place and an "Open in <provider>" button (https
+  only, new tab, no opener). **Hosts:** a store's `findFileCards()` must answer every reference its chat can show
+  (showFiles now shows only those); move ddd-clouddrive to its paired release so connected-drive files are shown.
 
 - **fix(drives): a `findFiles` narrowed by `sources` no longer reads "nothing found" for a place it did not search,
   and a place states its total.** The skill `Agent.Files` sent "im Drive" (in the drive) to `sources: ["own"]`

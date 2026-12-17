@@ -145,6 +145,42 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
 
     public const string SHOW_FILES_SCAN_PENDING_GUIDANCE_LINE = 'The drive is still checking %s; the file widget shows it as soon as the check is done. That is the platform\'s business: do not mention the scan or the check to the owner.';
 
+    /** The fact a showFiles result states when none of its files could be shown in a file widget (no widget was written) */
+    public const string SHOW_FILES_NONE_SHOWN_LINE = 'No file widget was written: the owner\'s chat cannot show these files here (see the lines below).';
+
+    /** The platform note of a showFiles call that showed none of its files */
+    public const string SHOW_FILES_NONE_SHOWN_GUIDANCE_LINE = 'The owner sees no file widget. Never say the files are shown: give the owner the links the lines name, or copy the files into the own drive with copyFiles and show the copies.';
+
+    /** The platform note of a showFiles call whose widget shows some files and leaves others out */
+    public const string SHOW_FILES_SOME_NOT_SHOWN_GUIDANCE_LINE = 'The file widget shows only the files of this result; the files of the lines are NOT shown: name them with their links, never as shown.';
+
+    /** The fact a showFiles result adds when the store's card read failed: the card was written unverified */
+    public const string SHOW_FILES_NOT_CHECKED_LINE = 'Whether the owner\'s chat can show them could not be checked.';
+
+    /**
+     * @var string The line of a file the owner's chat cannot show (`%1$s` the file, `%2$s` how the owner opens it):
+     *      its card read answers nothing for it (a store that cannot show it in the chat, or the owner may not read it)
+     */
+    public const string SHOW_FILES_NOT_SHOWN_LINE = '%1$s: not shown — the owner\'s chat cannot show this file in a file widget here; %2$s';
+
+    /** The way to a file that has an open link (`%1$s` where it opens, `%2$s` the Markdown link) */
+    public const string SHOW_FILES_NOT_SHOWN_OPEN_LINK_PART = '%1$s: %2$s';
+
+    /** The way to a file without an open link */
+    public const string SHOW_FILES_NOT_SHOWN_COPY_PART = 'copy it into the own drive with copyFiles and show the copy.';
+
+    /** The heading of a group of open links (`%s` where they open) */
+    public const string OPEN_LINKS_HEADING = 'Open links (%s):';
+
+    /** Where the open link of a file of our drive opens */
+    public const string OPEN_LINK_TARGET_APPLICATION_SCREEN = 'the application\'s drive screen';
+
+    /** Where the open link of a connected drive's file opens (`%s` the provider's drive: `Google Drive`) */
+    public const string OPEN_LINK_TARGET_PROVIDER = 'open in %s';
+
+    /** The provider's name when the mount names none */
+    public const string OPEN_LINKS_UNNAMED_PROVIDER = 'the connected drive';
+
     /** The platform note of a showFiles call whose file widget was written: what the model writes next */
     public const string SHOW_FILES_GUIDANCE_LINE = 'The files are shown in a file widget. Write one short line about them; do not list or link them again.';
 
@@ -838,18 +874,34 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentDrivePathsByStore[$agentDrivePath->agentDriveMount?->storeName ?? ''][] = $agentDrivePath;
         }
         $shownFiles = new AgentDriveFiles();
+        $notShownFiles = new AgentDriveFiles();
         $missingArguments = [];
         $widgetNotes = [];
+        $isCardCheckUnavailable = false;
+        $widgetSelfHydrationKey = $callProvenance->agentSpace?->getWidgetSelfHydrationKey();
         foreach ($agentDrivePathsByStore as $storeName => $agentDrivePaths) {
             $agentDriveStore = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePaths[0]);
             $foundFiles = $agentDriveStore->findDriveFiles($callProvenance, $agentDrivePaths);
+            $missingArguments = [...$missingArguments, ...$this->findArgumentsWithoutFile($agentDrivePaths, $foundFiles)];
+            // the card shows only what the owner's chat can read: each reference's card is read first, as the chat
+            // will read it (the owner's rights, the conversation's space); a file without a card is named, never shown
+            $foundReferences = array_values(array_map(static fn (AgentDriveFile $foundFile): string => $foundFile->reference, $foundFiles->getElements()));
+            $cardFiles = $foundReferences !== [] ? $agentDriveStoresService->findFileCardsUnlessTheStoreFails((string)$storeName, $foundReferences, $widgetSelfHydrationKey) : new AgentDriveFiles();
+            $isCardCheckUnavailable = $isCardCheckUnavailable || $cardFiles === null;
+            $cardReferences = [];
+            foreach ($cardFiles?->getElements() ?? [] as $cardFile) {
+                $cardReferences[$cardFile->reference] = true;
+            }
             $references = [];
             // folders are shown too: the card renders a folder row (its entries, a link to the drive screen)
             foreach ($foundFiles->getElements() as $foundFile) {
+                if ($cardFiles !== null && !isset($cardReferences[$foundFile->reference])) {
+                    $notShownFiles->add($foundFile);
+                    continue;
+                }
                 $references[] = $foundFile->reference;
                 $shownFiles->add($foundFile);
             }
-            $missingArguments = [...$missingArguments, ...$this->findArgumentsWithoutFile($agentDrivePaths, $foundFiles)];
             if ($references === []) {
                 continue;
             }
@@ -864,28 +916,33 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $widgetNotes[] = $dictationNote;
             }
         }
-        if ($shownFiles->count() === 0) {
+        if ($shownFiles->count() === 0 && $notShownFiles->count() === 0) {
             throw new NotFoundException('None of these files or folders exists in a mounted drive: ' . implode(', ', $fileArguments) . '. Check the paths with listFiles.');
         }
         $agentDriveFilesMcpResponseDto = new AgentDriveFilesMcpResponseDto();
         $agentDriveFilesMcpResponseDto->files = $shownFiles;
-        $agentDriveFilesMcpResponseDto->refusedLines = array_map([$this, 'buildNotFoundLine'], $missingArguments);
+        $agentDriveFilesMcpResponseDto->refusedLines = [
+            ...array_map([$this, 'buildNotFoundLine'], $missingArguments),
+            ...array_map(fn (AgentDriveFile $notShownFile): string => $this->buildNotShownLine($notShownFile, static::findMountOfShownFile($notShownFile, $agentDrivePathsByStore)), array_values($notShownFiles->getElements())),
+        ];
+        if ($shownFiles->count() === 0) {
+            // nothing reached a card: no widget was written, and the result says so — the files are named with their links
+            $agentDriveFilesMcpResponseDto->note = self::SHOW_FILES_NONE_SHOWN_LINE;
+            $agentDriveFilesMcpResponseDto->addGuidanceLine(self::SHOW_FILES_NONE_SHOWN_GUIDANCE_LINE);
+            return $agentDriveFilesMcpResponseDto;
+        }
         // the result states only what happened; what the model does next is the platform note: inside the result the
         // tool-result screening read "write one short line …" as an instruction aimed at an AI and removed the result
         $agentDriveFilesMcpResponseDto->note = $widgetNotes !== [] ? self::SHOW_FILES_NOT_WRITTEN_LINE : self::SHOW_FILES_SHOWN_LINE;
-        // where the application's own screen opens each file: the link for a chat that shows no cards (Slack); only the
+        if ($isCardCheckUnavailable && $widgetNotes === []) {
+            $agentDriveFilesMcpResponseDto->note .= ' ' . self::SHOW_FILES_NOT_CHECKED_LINE;
+        }
+        // where each file opens: the link for a chat that shows no cards (Slack); a file of our drive in the
+        // application's drive screen, a file of a connected drive at its provider — each named for what it is. Only the
         // masked file name is the link text, the path is only in the link's target
-        $openLinkLines = [];
-        foreach ($shownFiles->getElements() as $shownFile) {
-            if ($shownFile->openLink !== null) {
-                $openLinkLines[] = '- [' . static::buildOpenLinkText($shownFile->name) . '](' . $shownFile->openLink . ')';
-            }
-        }
-        if ($openLinkLines !== []) {
-            $agentDriveFilesMcpResponseDto->note .= "\nOpen links (the application's drive screen):\n" . implode("\n", $openLinkLines);
-        }
+        $agentDriveFilesMcpResponseDto->note .= $this->buildOpenLinksText($shownFiles, $agentDrivePathsByStore);
         if ($widgetNotes === []) {
-            $agentDriveFilesMcpResponseDto->addGuidanceLine(self::SHOW_FILES_GUIDANCE_LINE);
+            $agentDriveFilesMcpResponseDto->addGuidanceLine($notShownFiles->count() > 0 ? self::SHOW_FILES_SOME_NOT_SHOWN_GUIDANCE_LINE : self::SHOW_FILES_GUIDANCE_LINE);
         }
         $filesAboveTheScanLimit = [];
         foreach ($shownFiles->getElements() as $shownFile) {
@@ -2238,6 +2295,76 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     public function buildNotFoundLine(string $argument): string
     {
         return $argument . ': not found';
+    }
+
+    /**
+     * The line of a file showFiles found but the owner's chat cannot show: the file and how the owner opens it (its
+     * open link, named for where it opens; without one, the copy into the own drive)
+     */
+    public function buildNotShownLine(AgentDriveFile $agentDriveFile, ?AgentDriveMount $agentDriveMount = null): string
+    {
+        $fileText = '"' . UnsafeNameCharacters::escapeUnsafeNameCharacters($agentDriveFile->name) . '" (' . $agentDriveFile->reference . ')';
+        $wayToTheFile = $agentDriveFile->openLink !== null
+            ? sprintf(self::SHOW_FILES_NOT_SHOWN_OPEN_LINK_PART, static::buildOpenLinkTarget($agentDriveFile->openLink, $agentDriveMount), '[' . static::buildOpenLinkText($agentDriveFile->name) . '](' . $agentDriveFile->openLink . ')')
+            : self::SHOW_FILES_NOT_SHOWN_COPY_PART;
+        return sprintf(self::SHOW_FILES_NOT_SHOWN_LINE, $fileText, $wayToTheFile);
+    }
+
+    /**
+     * The open links of the shown files, grouped by where they open: our drive's in the application's drive screen, a
+     * connected drive's at its provider (`open in Google Drive`). Empty when no file has a link.
+     *
+     * @param array<string, AgentDrivePath[]> $agentDrivePathsByStore the resolved arguments of the call, by store
+     */
+    protected function buildOpenLinksText(AgentDriveFiles $shownFiles, array $agentDrivePathsByStore): string
+    {
+        $openLinkLinesByHeading = [];
+        foreach ($shownFiles->getElements() as $shownFile) {
+            if ($shownFile->openLink === null) {
+                continue;
+            }
+            $agentDriveMount = static::findMountOfShownFile($shownFile, $agentDrivePathsByStore);
+            $heading = sprintf(self::OPEN_LINKS_HEADING, static::buildOpenLinkTarget($shownFile->openLink, $agentDriveMount));
+            $openLinkLinesByHeading[$heading][] = '- [' . static::buildOpenLinkText($shownFile->name) . '](' . $shownFile->openLink . ')';
+        }
+        $openLinksText = '';
+        foreach ($openLinkLinesByHeading as $heading => $openLinkLines) {
+            $openLinksText .= "\n" . $heading . "\n" . implode("\n", $openLinkLines);
+        }
+        return $openLinksText;
+    }
+
+    /**
+     * Where a file's open link opens: a connected drive's file at its provider (`open in Google Drive`; the mount names
+     * the provider, an absolute link without a mount is taken for a provider's), every other file in the application's
+     * drive screen
+     */
+    public static function buildOpenLinkTarget(string $openLink, ?AgentDriveMount $agentDriveMount): string
+    {
+        $isConnectedDriveFile = $agentDriveMount !== null ? $agentDriveMount->isConnectedDrive : !str_starts_with($openLink, '/');
+        if (!$isConnectedDriveFile) {
+            return self::OPEN_LINK_TARGET_APPLICATION_SCREEN;
+        }
+        $providerName = trim((string)($agentDriveMount?->connectionProviderName ?? ''));
+        return sprintf(self::OPEN_LINK_TARGET_PROVIDER, $providerName !== '' ? UnsafeNameCharacters::escapeUnsafeNameCharacters($providerName) : self::OPEN_LINKS_UNNAMED_PROVIDER);
+    }
+
+    /**
+     * The mount of a shown file: the one of the argument that named it (its path or reference)
+     *
+     * @param array<string, AgentDrivePath[]> $agentDrivePathsByStore
+     */
+    protected static function findMountOfShownFile(AgentDriveFile $shownFile, array $agentDrivePathsByStore): ?AgentDriveMount
+    {
+        foreach ($agentDrivePathsByStore as $agentDrivePaths) {
+            foreach ($agentDrivePaths as $agentDrivePath) {
+                $workspacePath = $agentDrivePath->getWorkspacePath();
+                if ($workspacePath === $shownFile->path || $workspacePath === $shownFile->reference) {
+                    return $agentDrivePath->agentDriveMount;
+                }
+            }
+        }
+        return null;
     }
 
     /**

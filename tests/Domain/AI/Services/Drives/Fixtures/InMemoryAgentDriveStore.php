@@ -68,6 +68,21 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
     /** @var string[] The mount names the named-mount port was asked for, in order */
     public array $askedMountNames = [];
 
+    /** @var bool A connected drive `gdrive` (Google Drive) is mounted */
+    public bool $mountsConnectedDrive = false;
+
+    /** @var string[] References the card read leaves out (the owner's chat cannot show them) */
+    public array $referencesWithoutCard = [];
+
+    /** @var bool The card read fails */
+    public bool $failsCardRead = false;
+
+    /** @var array<string, string> The open link of a file, path => link */
+    public array $openLinksByPath = [];
+
+    /** @var array<int, int|null> The hydration keys the card read was asked with, in order */
+    public array $cardHydrationKeysAsked = [];
+
     public function getStoreName(): string
     {
         return self::STORE_NAME;
@@ -100,6 +115,16 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
             $partners->isOutwardVisible = $this->partnersIsOutwardVisible;
             $partners->audienceDescription = $this->partnersAudienceDescription;
             $agentDriveMounts->add($partners);
+        }
+        if ($this->mountsConnectedDrive) {
+            $connectedDrive = new AgentDriveMount();
+            $connectedDrive->storeName = self::STORE_NAME;
+            $connectedDrive->mountName = 'gdrive';
+            $connectedDrive->title = 'Team drive';
+            $connectedDrive->mode = AgentDriveMount::MODE_READ_ONLY;
+            $connectedDrive->isConnectedDrive = true;
+            $connectedDrive->connectionProviderName = 'Google Drive';
+            $agentDriveMounts->add($connectedDrive);
         }
         return $agentDriveMounts;
     }
@@ -179,9 +204,13 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
 
     public function findFileCards(array $references, ?int $widgetSelfHydrationKey): AgentDriveFiles
     {
+        $this->cardHydrationKeysAsked[] = $widgetSelfHydrationKey;
+        if ($this->failsCardRead) {
+            throw new \RuntimeException('the card read failed');
+        }
         $agentDriveFiles = new AgentDriveFiles();
         foreach ($this->referencesByPath as $path => $reference) {
-            if (in_array($reference, $references, true)) {
+            if (in_array($reference, $references, true) && !in_array($reference, $this->referencesWithoutCard, true)) {
                 $agentDriveFile = $this->buildFile($path, $reference);
                 $agentDriveFiles->add($agentDriveFile);
             }
@@ -199,6 +228,9 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
         $agentDriveFile->isFolder = in_array($path, $this->folderPaths, true);
         $agentDriveFile->sizeBytes = $agentDriveFile->isFolder ? null : 2048;
         $agentDriveFile->versionNumber = $agentDriveFile->isFolder ? null : 1;
+        if (isset($this->openLinksByPath[$path])) {
+            $agentDriveFile->setOpenLinkIfSafe($this->openLinksByPath[$path]);
+        }
         return $agentDriveFile;
     }
 }

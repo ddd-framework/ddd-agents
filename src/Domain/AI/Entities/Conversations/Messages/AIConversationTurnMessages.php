@@ -1293,6 +1293,27 @@ class AIConversationTurnMessages extends ValueObject
         return $pendingCallMessages;
     }
 
+    /**
+     * WIDGET_RENDER_REPORT_IN_TURN bounces appended in the current chunk (reset by a TURN_CONTINUATION) — the cap of the
+     * render-report retry: one per chunk.
+     */
+    public function countWidgetRenderReportBouncesInCurrentChunk(): int
+    {
+        $bounceCount = 0;
+        foreach ($this->rows as $message) {
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL) {
+                continue;
+            }
+            $signalSource = $message->signalSource ?? null;
+            if ($signalSource === AIConversationMessage::SIGNAL_SOURCE_TURN_CONTINUATION) {
+                $bounceCount = 0;
+            } elseif ($signalSource === AIConversationMessage::SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN) {
+                $bounceCount++;
+            }
+        }
+        return $bounceCount;
+    }
+
     /** MID_TURN_OWNER_INBOUND notes appended in the current chunk (reset by a TURN_CONTINUATION) — the freshness retry's cap. */
     public function countMidTurnOwnerInboundNotesInCurrentChunk(): int
     {

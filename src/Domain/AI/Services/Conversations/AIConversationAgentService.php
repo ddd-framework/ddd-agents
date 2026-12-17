@@ -2726,6 +2726,19 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 }
             }
 
+            // RENDER-REPORT RETRY: the owner's chat reported, while the model wrote this text, that a widget of this
+            // turn did not show (an empty file card): the report reaches the model before the final text stands, the
+            // candidate is discarded and the step runs again — once per chunk. Only a turn whose tools wrote widgets
+            // is probed (a report can only concern those; the text's own widgets are shown after it).
+            if ($noToolCall && !$stallClassification->isStall && !$loopCorrectionState->budgetClosingStep
+                && $conversation->messages->findToolEmittedWidgetTypesInCurrentTurn() !== []
+                && $conversation->messages->buildCurrentTurn()->countWidgetRenderReportBouncesInCurrentChunk() < 1
+            ) {
+                if ($aIConversationTurnSignalsService->retryCandidateTextOnRenderReportOfTheTurn($agentRun, $conversation, $transientMessageIds, $loopStartHighestIndex, $modelResponse, $modelName, $consoleStream, $emitRealtimeSignal)) {
+                    continue;
+                }
+            }
+
             // an ACCEPTED final answer on a FINISHED plan retires the plan into the finished set (only while
             // the plan-dynamics site guides; recorded under shadow) — the next owner turn starts plan-less.
             if ($noToolCall && !$stallClassification->isStall && !$stallClassification->turnRecordedOwnerQuestion) {

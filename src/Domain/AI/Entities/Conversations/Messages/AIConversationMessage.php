@@ -780,6 +780,13 @@ class AIConversationMessage extends Entity
     public const string SIGNAL_SOURCE_FRONTEND_WIDGET_RENDER_REPORT = 'FRONTEND_WIDGET_RENDER_REPORT';
 
     /**
+     * @var string The loop's bounce of a candidate final text when the chat reported, while the turn ran, that a widget
+     * of this turn did not show (`empty`, `failed`, `pending`): the report reaches the model before the final text
+     * stands, the candidate is discarded and the step runs again (once per chunk). Model-visible, user-invisible.
+     */
+    public const string SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN = 'WIDGET_RENDER_REPORT_IN_TURN';
+
+    /**
      * @var string Invisible START context injected when a DASHBOARD widget starts a NEW conversation: the customer
      * clicks a dashboard widget and the FE sends the widget's data/state (e.g. the statistics the widget shows) as a
      * SIGNAL alongside — or instead of — the visible first user message, so the agent's FIRST turn already has that

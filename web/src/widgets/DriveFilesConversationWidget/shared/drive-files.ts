@@ -68,6 +68,18 @@ export interface DriveFileCard {
    * canvas opener that can open a file at a place (`registerDriveFileCanvasOpener`); absent or null: the start.
    */
   openAtLocation?: DriveFileLocation | null;
+  /**
+   * A connected drive's file (`external/412`): where it lies for people (the connection, the released folder). Foreign
+   * text: shown as text. Absent for a file of the store's own drive.
+   */
+  placeLabel?: string | null;
+  /** A connected drive's file: the provider's drive (`Google Drive`), for "Open in Google Drive". */
+  providerName?: string | null;
+  /**
+   * A connected drive's file: the provider's own https link. Opened in a new tab without opener
+   * ({@link safeProviderOpenLink}); never a content URL of the store.
+   */
+  providerOpenLink?: string | null;
 }
 
 /** A place in a file: a page, a slide, a sheet or a line (1-based). */
@@ -162,6 +174,21 @@ export const nodeIdOfReference = (reference: string): string | null => {
 
 /** A control character (C0 or DEL): the browser drops tab, line feed and carriage return before it parses a URL. */
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/**
+ * A connected drive's link at its provider, when it is safe to open in a new tab: an absolute https URL without user
+ * info, white space or control characters, at most 2048 characters. `null` otherwise.
+ */
+export const safeProviderOpenLink = (link: string | null | undefined): string | null => {
+  const trimmed = (link ?? "").trim();
+  if (trimmed === "" || trimmed.length > 2048 || !/^[\x21-\x7e]+$/.test(trimmed)) return null;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "" ? trimmed : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * The card's own link into the host's drive screen, when it is safe to follow inside the app: a path of this origin

@@ -128,7 +128,8 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
    `providerError`). A response written on a tool result the background screening removed is discarded and the step
    re-run once.
 6. Provider error → `failFastOnProviderError()` (an ERROR row, then `AIModelCallFailedException`).
-7. Stall classification and recovery; the checked stop; open tool obligations; the freshness retry
+7. Stall classification and recovery; the checked stop; open tool obligations; the freshness retry; the render-report
+   retry
    ([stall-and-final-text](stall-and-final-text.md)).
 8. `appendTurn()`: a final text becomes the assistant TEXT row; a tool step writes its prose head (only when not
    empty — a tool call the model echoed as text beside the same real call is removed first, so an echo-only prose

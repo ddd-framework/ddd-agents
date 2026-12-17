@@ -18463,6 +18463,31 @@
       ]
     },
     {
+      "key": "Open %name% in %provider%",
+      "defaultText": "Open %name% in %provider%",
+      "placeholders": [
+        "name",
+        "provider"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ],
+      "hint": "Button tooltip on a file card of the chat (DriveFiles) for a file of a connected drive: opens the file at its provider in a new tab. %name% is the file name, %provider% the provider's drive, e.g. Google Drive."
+    },
+    {
+      "key": "Open %name% in its drive",
+      "defaultText": "Open %name% in its drive",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ],
+      "hint": "Button tooltip on a file card of the chat (DriveFiles) for a file of a connected drive whose provider is not named: opens the file at its provider in a new tab. %name% is the file name."
+    },
+    {
       "key": "Open at %provider%",
       "defaultText": "Open at %provider%",
       "placeholders": [
@@ -21440,6 +21465,16 @@
       "usedIn": [
         "src/admin/conversations/outcome-words.ts"
       ]
+    },
+    {
+      "key": "Render report during the run",
+      "defaultText": "Render report during the run",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/trace-labels.ts"
+      ],
+      "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run): name of a signal the platform wrote into the conversation: while the agent wrote its answer, the chat reported that a widget of this run did not show (e.g. an empty file card), so the agent answered again. Short technical label, no full stop."
     },
     {
       "key": "Render report of the widgets",

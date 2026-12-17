@@ -24,6 +24,11 @@ blocked …) and the actions:
   same-origin URL, else the source's `buildDriveScreenHref(card)`; hidden when neither gives a link. A link with a
   control character (tab, line feed, carriage return) is refused: the browser drops it and could leave the app.
   Opened through the host's `onNavigate`.
+- **Open in the provider's drive** (a connected drive's file, `external/412`) — the card's `providerOpenLink`, only a
+  plain https URL (`safeProviderOpenLink()`), opened in a new tab without opener (`noopener,noreferrer`), labelled
+  "Open %name% in %provider%" with `providerName` (Google Drive), test id `drive-files-widget-open-at-provider`. The
+  card's `placeLabel` (where it lies: connection and folder) is shown beside the facts as text
+  (`drive-files-widget-place`).
 
 **The tile, name and facts line are the preview.** A click on them (or Enter / Space: they are ONE button, named
 "Preview <name>", test id `drive-files-widget-preview`) does exactly what the row's open button does — the store's

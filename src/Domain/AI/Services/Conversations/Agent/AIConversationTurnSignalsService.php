@@ -982,6 +982,116 @@ class AIConversationTurnSignalsService extends Service
         return false;
     }
 
+    /** @var string The lead of the render-report bounce; the chat's reports follow it */
+    public const string WIDGET_RENDER_REPORT_IN_TURN_LEAD = 'While you were writing your answer, the owner\'s chat reported on widgets of this turn. It is what the owner saw; your answer must not claim more — say in one line what the owner did not see and give it another way (a link, the content in prose):';
+
+    /** @var string A line of a render report naming a widget the owner did not see as intended (the web's report format) */
+    public const string WIDGET_RENDER_REPORT_NOT_SHOWN_LINE_PATTERN = '/^- widget \d+ \([A-Za-z]+ #\d+\): (?:empty|failed|pending)\b/m';
+
+    /** @var string The header of a render report, with the id of the message it reports on */
+    public const string WIDGET_RENDER_REPORT_HEADER_PATTERN = '/^Widget render report for message (\S+):$/m';
+
+    /**
+     * The chat's render reports that arrived WHILE this turn ran and that the model has not read: persisted after the
+     * loop started (`$loopStartHighestIndex`; the loop never reloads, so none of them is on its wire), not about a
+     * message of an earlier turn, naming a widget the owner did not see (`empty`, `failed`, `pending`), not handed over by an earlier
+     * bounce of this turn. Re-read from the persisted rows like the freshness probe; fail-soft: a failed read is
+     * "none".
+     */
+    public function findRenderReportsOfTheTurnNotSeenBeforeFinalText(AIConversation $conversation, int $loopStartHighestIndex): AIConversationMessages
+    {
+        $renderReports = AIConversationMessages::newInstance();
+        if (!isset($conversation->id)) {
+            return $renderReports;
+        }
+        try {
+            $freshMessages = $this->messagesService()->findContextTailMessages($conversation);
+        } catch (Throwable) {
+            return $renderReports;
+        }
+        $earlierMessageIds = [];
+        $handedOverTexts = [];
+        foreach ($freshMessages->getElements() as $freshMessage) {
+            if (($freshMessage->indexInConversation ?? -1) <= $loopStartHighestIndex && isset($freshMessage->id)) {
+                $earlierMessageIds[(string)$freshMessage->id] = true;
+            }
+            if (($freshMessage->signalSource ?? null) === AIConversationMessage::SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN) {
+                $handedOverTexts[] = (string)($freshMessage->message ?? '');
+            }
+        }
+        foreach ($conversation->messages?->getElements() ?? [] as $loadedMessage) {
+            if (($loadedMessage->signalSource ?? null) === AIConversationMessage::SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN) {
+                $handedOverTexts[] = (string)($loadedMessage->message ?? '');
+            }
+        }
+        foreach ($freshMessages->getElements() as $freshMessage) {
+            $reportText = (string)($freshMessage->message ?? '');
+            if (($freshMessage->indexInConversation ?? -1) <= $loopStartHighestIndex
+                || ($freshMessage->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL
+                || ($freshMessage->signalSource ?? null) !== AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_RENDER_REPORT
+                || preg_match(self::WIDGET_RENDER_REPORT_NOT_SHOWN_LINE_PATTERN, $reportText) !== 1
+            ) {
+                continue;
+            }
+            // a report on a message of an earlier turn is the next turn's business (it never reaches this loop's text)
+            if (preg_match(self::WIDGET_RENDER_REPORT_HEADER_PATTERN, $reportText, $headerMatches) === 1 && isset($earlierMessageIds[$headerMatches[1]])) {
+                continue;
+            }
+            foreach ($handedOverTexts as $handedOverText) {
+                if ($reportText !== '' && str_contains($handedOverText, $reportText)) {
+                    continue 2;
+                }
+            }
+            $renderReport = $freshMessage;
+            $renderReports->add($renderReport);
+        }
+        return $renderReports;
+    }
+
+    /**
+     * RENDER-REPORT RETRY: the chat reported, while the model wrote its final text, that a widget of this turn did not
+     * show (the owner sees an empty card): the reports are handed to the model in ONE bounce (source
+     * WIDGET_RENDER_REPORT_IN_TURN), the candidate text is discarded (its usage rides the bounce) and the step runs
+     * again, so the final text never claims what the owner did not see. The caller caps it at one per chunk. A report
+     * that arrives after the final text stood is the next turn's context (the platform does not re-answer a finished
+     * turn for it). Answers whether the step is retried.
+     *
+     * @throws AgentRunClaimLostException the run claim was lost while a claim-fenced write ran
+     */
+    public function retryCandidateTextOnRenderReportOfTheTurn(
+        AgentRun $agentRun,
+        AIConversation $conversation,
+        AgentTransientMessageIds $transientMessageIds,
+        int $loopStartHighestIndex,
+        ModelResponse $modelResponse,
+        ?string $modelName,
+        ?AgentConsoleStream $consoleStream,
+        bool $emitRealtimeSignal
+    ): bool {
+        $renderReports = $this->findRenderReportsOfTheTurnNotSeenBeforeFinalText($conversation, $loopStartHighestIndex);
+        if ($renderReports->count() === 0) {
+            return false;
+        }
+        $reportTexts = array_map(static fn (AIConversationMessage $renderReport): string => trim((string)($renderReport->message ?? '')), array_values($renderReports->getElements()));
+        $this->messagesService()->appendLoopSignalWithStepUsage(
+            $agentRun,
+            $conversation,
+            $transientMessageIds,
+            self::WIDGET_RENDER_REPORT_IN_TURN_LEAD . "\n" . implode("\n", $reportTexts),
+            AIConversationMessage::SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN,
+            $modelName,
+            $modelResponse,
+            false,
+            $consoleStream,
+            $emitRealtimeSignal
+        );
+        $this->aiTrace('turn.widgetRenderReport.retry', [
+            'conversationId' => $conversation->id ?? null,
+            'reportIds' => array_map(static fn (AIConversationMessage $renderReport): int => (int)($renderReport->id ?? 0), array_values($renderReports->getElements())),
+        ]);
+        return true;
+    }
+
     /** The messages service — resolved inline (DI rule); a test double replaces it. */
     protected function messagesService(): AIConversationMessagesService
     {

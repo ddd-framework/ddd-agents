@@ -129,6 +129,33 @@ describe("DriveFilesConversationWidget", () => {
     openSpy.mockRestore();
   });
 
+  it("shows a connected drive's file with its place and opens it at its provider in a new tab without opener", async () => {
+    const certificate: DriveFileCard = {
+      reference: "external/29",
+      name: "Certificate.pdf",
+      path: "/Certificates/Certificate.pdf",
+      contentType: "application/pdf",
+      placeLabel: "Team drive · Certificates",
+      providerName: "Google Drive",
+      providerOpenLink: "https://drive.example/file/d/29/view",
+    };
+    const unsafe: DriveFileCard = { reference: "external/30", name: "x.pdf", contentType: "application/pdf", providerOpenLink: "javascript:alert(1)" };
+    registerDriveFileCardsSource(buildSource([certificate, unsafe]));
+    const openWindow = vi.spyOn(window, "open").mockImplementation(() => null);
+    try {
+      render(<DriveFilesConversationWidget payload={JSON.stringify({ store: "clouddrive", references: ["external/29", "external/30"] })} />);
+      await waitFor(() => expect(screen.getAllByTestId("drive-files-widget-card")).toHaveLength(2));
+      expect(screen.getAllByTestId("drive-files-widget-place")[0]?.textContent).toBe("Team drive · Certificates");
+      const openAtProvider = screen.getAllByTestId("drive-files-widget-open-at-provider");
+      expect(openAtProvider).toHaveLength(1);
+      expect(openAtProvider[0]?.getAttribute("aria-label")).toBe("Open Certificate.pdf in Google Drive");
+      fireEvent.click(openAtProvider[0]!);
+      expect(openWindow).toHaveBeenCalledWith("https://drive.example/file/d/29/view", "_blank", "noopener,noreferrer");
+    } finally {
+      openWindow.mockRestore();
+    }
+  });
+
   it("shows no file when none is readable", async () => {
     registerDriveFileCardsSource(buildSource([]));
     render(<DriveFilesConversationWidget payload={PAYLOAD} />);

@@ -32,6 +32,7 @@ import {
   parseDriveDateTimeMs,
   parseDriveFilesPayload,
   safeDriveFileOpenLink,
+  safeProviderOpenLink,
   driveFileExcerptOf,
   driveFileThumbnailUrlOf,
   isDriveFileBrowserPicture,
@@ -207,6 +208,9 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
   const name = card.name ?? "";
   const openName = openCard?.name ?? name;
   const driveHref = safeDriveFileOpenLink(card.openLink, readOrigin()) ?? source?.buildDriveScreenHref?.(card) ?? null;
+  // a connected drive's file opens at its provider in a new tab (never inside the app, never with an opener)
+  const providerHref = safeProviderOpenLink(card.providerOpenLink);
+  const providerName = (card.providerName ?? "").trim();
 
   /** The content URL; expired card URLs make the block read its cards again afterwards. */
   const readContent = async (disposition: "inline" | "attachment", target: DriveFileCard) => {
@@ -278,6 +282,11 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
   const meta = (
     <span className={styles.meta}>
       {facts !== "" ? <span className={styles.facts}>{facts}</span> : null}
+      {card.placeLabel ? (
+        <span className={styles.facts} data-testid={`${TEST_ID}-place`}>
+          {escapePlainTextForText(card.placeLabel)}
+        </span>
+      ) : null}
       {card.state ? (
         <StatusChip tone="warning" compact translate={false}>
           {escapePlainTextForText(card.state)}
@@ -348,6 +357,27 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             disabled={busy}
             onClick={() => void downloadFile()}
             testId={`${TEST_ID}-download`}
+          />
+        </Tooltip>
+      ) : null}
+      {providerHref !== null ? (
+        <Tooltip
+          text={providerName !== "" ? "Open %name% in %provider%" : "Open %name% in its drive"}
+          replacements={{ name, provider: providerName }}
+        >
+          <Button
+            variant="muted"
+            size="small"
+            icon="external"
+            ariaLabel={
+              providerName !== ""
+                ? translateText("Open %name% in %provider%", { name, provider: providerName })
+                : translateText("Open %name% in its drive", { name })
+            }
+            onClick={() => {
+              window.open(providerHref, "_blank", "noopener,noreferrer");
+            }}
+            testId={`${TEST_ID}-open-at-provider`}
           />
         </Tooltip>
       ) : null}

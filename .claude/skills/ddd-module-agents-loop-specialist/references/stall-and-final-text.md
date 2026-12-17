@@ -27,6 +27,7 @@ After the model call of a step, in `runConversationLoopSteps()`:
 8. the checked stop (bounce once per chunk);
 9. open tool-declared obligations (bounce once per chunk);
 10. the freshness retry for owner rows that landed while the model worked (once per chunk);
+10a. the render-report retry for a widget of this turn the owner's chat reported as not shown (once per chunk);
 11. accepted: retire a finished plan when due ([task-plan-and-long-tasks](task-plan-and-long-tasks.md) §10), the purpose's answer appendix, the budget closing step's footer;
 12. `appendTurn()`.
 
@@ -124,6 +125,22 @@ turn reported work that is not done and no later result cleared it → bounce on
 has not seen → the note quoting them (`SIGNAL_SOURCE_MID_TURN_OWNER_INBOUND`) is the bounce; once per chunk; never under
 an autonomous purpose. A candidate carrying an owner-interaction widget is discarded too and regenerated with the
 owner's words in context.
+
+**The render-report retry** (`AIConversationTurnSignalsService::retryCandidateTextOnRenderReportOfTheTurn()`): the chat
+posts a render report (`FRONTEND_WIDGET_RENDER_REPORT`) about 1.5 s after a delivered message's widgets settle; it owes
+no work and is never picked up by a running turn, so a report on a tool-written widget (an empty `DriveFiles` card)
+could land while the model wrote "shown here" and the false claim stood. Before a final text is accepted in a turn
+whose tools wrote widgets, `AIConversationTurnSignalsService::findRenderReportsOfTheTurnNotSeenBeforeFinalText()`
+re-reads the persisted rows: reports above the loop's start mark that name a widget `empty`, `failed` or `pending`
+(`AIConversationTurnSignalsService::WIDGET_RENDER_REPORT_NOT_SHOWN_LINE_PATTERN`), not about a message of an earlier
+turn (`AIConversationTurnSignalsService::WIDGET_RENDER_REPORT_HEADER_PATTERN`) and not handed over yet. Found → ONE
+bounce (`AIConversationMessage::SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN`, speaker LOOP,
+`AIConversationTurnSignalsService::WIDGET_RENDER_REPORT_IN_TURN_LEAD` + the reports), the candidate is discarded and the
+step runs again; at most one per chunk (`AIConversationTurnMessages::countWidgetRenderReportBouncesInCurrentChunk()`).
+**Limit:** a report that arrives after the final text was accepted is not answered in that turn (no re-answer of a
+finished turn: it would need a turn the render report must never drive); it sits after the answer and the next turn
+reads it with its sentence "In your next answer say so". The tools are the first fence: `showFiles` reads the cards
+before it claims anything (tools skill, agent-files-and-connected-drives).
 
 ## 6. Writing the final text
 

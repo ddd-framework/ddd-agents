@@ -137,7 +137,8 @@ build.
 | `FRONTEND_WIDGET_CLICK` | the client | the owner acted on a widget; picked up by a running turn |
 | `FRONTEND_CHANNEL_CONNECTION`, `OWNER_ACTION_CONFIRM` | the client | an account connected, an action confirmed; picked up by a running turn |
 | `FRONTEND_NAVIGATION` | the client | a flow outside the chat opened or left; owes work and is not picked up, so each post resumes an idle conversation |
-| `FRONTEND_WIDGET_RENDER_REPORT` | the client | what did not render; owes no work |
+| `FRONTEND_WIDGET_RENDER_REPORT` | the client | what did not render; owes no work. A report of a widget of the RUNNING turn that lands before its final text stands is handed to the model by the loop's render-report retry |
+| `WIDGET_RENDER_REPORT_IN_TURN` (`AIConversationSignalSource::WIDGET_RENDER_REPORT_IN_TURN`) | the loop | that retry's bounce: the reports, the candidate final text discarded, the step run again (once per chunk; loop skill, stall-and-final-text) |
 | `FRONTEND_WIDGET_INVALID` | the client | a block the client cannot render; owes work, each post resumes the conversation |
 | `DASHBOARD_WIDGET_CONTEXT` | the client | the context a page hands to the conversation it starts |
 | `PLATFORM_WIDGET_EMITTED` | the platform | a widget the platform wrote on its own; owes no work |

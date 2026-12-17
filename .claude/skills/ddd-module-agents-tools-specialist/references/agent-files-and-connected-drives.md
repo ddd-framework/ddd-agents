@@ -138,6 +138,26 @@ version is above the drive's scan limit reads `AgentDriveFile::STATE_ABOVE_SCAN_
 showFiles adds `AgentFilesMCPPackage::SHOW_FILES_ABOVE_SCAN_LIMIT_GUIDANCE_LINE` — the task is not done until a
 smaller file is saved.
 
+**showFiles shows only what the owner's chat can show.** Before it writes a `DriveFiles` widget, showFiles reads each
+found file's card through the store's card read, as the chat will read it (the owner's rights, the conversation's
+agent space as hydration key): `AgentDriveStoresService::findFileCardsUnlessTheStoreFails()` (null when the store
+failed, then nothing is known). A file without a card (a connected drive's file a store cannot show in the chat, a file
+the owner may not read) is not put on the card: it gets a refused line `AgentFilesMCPPackage::SHOW_FILES_NOT_SHOWN_LINE`
+(`AgentFilesMCPPackage::buildNotShownLine()`) with its open link (`AgentFilesMCPPackage::SHOW_FILES_NOT_SHOWN_OPEN_LINK_PART`), else `AgentFilesMCPPackage::SHOW_FILES_NOT_SHOWN_COPY_PART`
+(copy it into the own drive). With no showable file no widget is written: the note is
+`AgentFilesMCPPackage::SHOW_FILES_NONE_SHOWN_LINE`, the guidance `AgentFilesMCPPackage::SHOW_FILES_NONE_SHOWN_GUIDANCE_LINE`
+(never say the files are shown); with some left out `AgentFilesMCPPackage::SHOW_FILES_SOME_NOT_SHOWN_GUIDANCE_LINE`.
+A failed card read writes the widget as before and adds `AgentFilesMCPPackage::SHOW_FILES_NOT_CHECKED_LINE`. A store
+answers `findFileCards()` for every reference its `findDriveFiles()` resolves that the chat can show (ddd-clouddrive
+answers `external/<id>` from the release paired with this version); a store whose card read answers nothing makes
+showFiles show nothing.
+
+Open links are named for where they open (`AgentFilesMCPPackage::buildOpenLinkTarget()`, headings
+`AgentFilesMCPPackage::OPEN_LINKS_HEADING`): a file of our drive `AgentFilesMCPPackage::OPEN_LINK_TARGET_APPLICATION_SCREEN`,
+a connected drive's file `AgentFilesMCPPackage::OPEN_LINK_TARGET_PROVIDER` with the mount's provider ("open in Google
+Drive"; without a name `AgentFilesMCPPackage::OPEN_LINKS_UNNAMED_PROVIDER`). Before 3.3.0 a Google link was labelled
+"the application's drive screen".
+
 ## Named mounts (a space the call did not mount)
 
 `AgentDriveStoresService::resolveDrivePath($agentDriveMounts, $argument, $callProvenance)` refuses
