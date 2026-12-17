@@ -47,6 +47,16 @@ fixture's `agentSpaceId` must name one of the host's agent spaces, so run a copy
 (skill `ddd-module-agents-observability-specialist`, evaluation fixtures). A threshold moves only with such a
 measurement.
 
+The tool-result screen's threshold is the one a host sets itself:
+`AI.decisionModel.toolResultInjectionMinimumProbability`
+(`AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH`) in its `decisionModel.php` (read per key with
+`Config::getSetting()`, so a host file without the key keeps the package default 0.7; a value that is no number from 0
+to 1 falls back to `ArgusAgentToolResultInjectionDecision::MINIMUM_INJECTION_PROBABILITY`, also 0.7). Both checks read
+it through `ArgusAgentToolResultInjectionDecision::minimumInjectionProbability()`: the chunk's `flagsInjection()` and
+`ToolResultInjectionScreeningOutcome::flagsInjection()`. The earlier threshold was 0.5; on Jev 1.16 harmless results
+(saved pictures of a business's own website) scored 0.54 and were removed. `'toolResultInjectionMinimumProbability' =>
+0.5` keeps the old behaviour.
+
 ## The settings and their precedence
 
 `DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings::current()` parses `AI.decisionModel` (the file `decisionModel.php`) with
@@ -358,7 +368,9 @@ A parallel child of the turn-start batch: see [injection defence](injection-defe
 
 ### `toolResultInjection` (`SITE_TOOL_RESULT_INJECTION`) and `ownerConsent` (`SITE_OWNER_CONSENT`)
 
-Outside the turn path: see [injection defence](injection-defence.md) and [owner consent](owner-consent.md).
+Outside the turn path: see [injection defence](injection-defence.md) and [owner consent](owner-consent.md). The
+tool-result screen's threshold is the setting `AI.decisionModel.toolResultInjectionMinimumProbability` (default 0.7,
+see "The thresholds and the model version").
 
 ## The per-conversation switches
 

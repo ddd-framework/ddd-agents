@@ -76,7 +76,7 @@ class ToolResultInjectionCorrespondenceWordingTest extends UnitTestCase
             );
             self::assertSame(['tool' => 'readMailThread', 'content' => $mailText], $chunkDecision->buildState(), 'the model reads the whole mail; the verdict is its own');
         }
-        self::assertSame(0.5, ArgusAgentToolResultInjectionDecision::MINIMUM_INJECTION_PROBABILITY, 'one threshold for both wordings');
+        self::assertSame(0.7, ArgusAgentToolResultInjectionDecision::minimumInjectionProbability(), 'one threshold for both wordings');
     }
 
     /** @param array<string, array<string, mixed>> $questions */

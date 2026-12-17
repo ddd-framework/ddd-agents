@@ -141,6 +141,16 @@ class AgentDecisionModelSettings extends ValueObject
     public const string MODEL_SETTING_PATH = 'AI.decisionModel.model';
 
     /**
+     * The setting of the tool-result injection screen's threshold (`AI.decisionModel.toolResultInjectionMinimumProbability`,
+     * a probability from 0 to 1): a result whose highest chunk probability is at or above it is flagged (and removed
+     * while the site is `on`). Read per key with `Config::getSetting()`, so a host `decisionModel.php` without the key
+     * keeps the package default (0.7); unset or not a probability = the fallback
+     * {@see \DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentToolResultInjectionDecision::MINIMUM_INJECTION_PROBABILITY}.
+     * Resolved by {@see \DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentToolResultInjectionDecision::minimumInjectionProbability()}.
+     */
+    public const string TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH = 'AI.decisionModel.toolResultInjectionMinimumProbability';
+
+    /**
      * Sites that run `on` WITHOUT being listed in the config's `sites` (skill preload is the
      * default). The global `mode: off` still vetoes them; listing one with `off` / `shadow` overrides the default.
      *

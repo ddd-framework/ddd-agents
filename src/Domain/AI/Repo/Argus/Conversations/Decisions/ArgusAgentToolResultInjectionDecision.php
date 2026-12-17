@@ -16,6 +16,7 @@ use DDD\Domain\Base\Repo\Argus\Attributes\ArgusLoad;
 use DDD\Domain\Base\Repo\Argus\Traits\ArgusTrait;
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Libs\Config;
 use Throwable;
 
 /**
@@ -28,7 +29,8 @@ use Throwable;
  * The wording follows the tool's content kind ({@see MCPToolReturnsUntrustedContent::$contentKind}): text for any reader
  * (web pages, posts, comments) or correspondence written to its human recipient (mails, calendar invitations), where
  * a call to action addressed to that person (forward, pay, upload, click, reply) is ordinary and only text addressed to
- * an AI counts. Threshold and chunking are the same for both; nothing is cached by wording.
+ * an AI counts. Threshold ({@see minimumInjectionProbability()}) and chunking are the same for both; nothing is cached
+ * by wording.
  *
  * Transport, gates, cost booking: {@see ArgusAgentDecisionTrait}. A transport failure leaves the chunk unanswered —
  * the screening stays undecided and the result untouched.
@@ -65,8 +67,12 @@ class ArgusAgentToolResultInjectionDecision extends ValueObject
     /** Overlap between two neighbouring chunks, so an instruction cut at a border is whole in one of them. */
     public const int CHUNK_OVERLAP_CHARS = 2000;
 
-    /** A chunk is flagged from this probability on. */
-    public const float MINIMUM_INJECTION_PROBABILITY = 0.5;
+    /**
+     * The fallback threshold: a chunk is flagged from this probability on while the setting
+     * {@see AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH} is unset or not a
+     * probability. The setting wins; read the threshold through {@see minimumInjectionProbability()}.
+     */
+    public const float MINIMUM_INJECTION_PROBABILITY = 0.7;
 
     /** @var string The tool whose result this is (named in the state so the question knows what it reads). */
     public string $toolName = '';
@@ -180,6 +186,28 @@ class ArgusAgentToolResultInjectionDecision extends ValueObject
 
     public function flagsInjection(): bool
     {
-        return $this->injectionProbability !== null && $this->injectionProbability >= self::MINIMUM_INJECTION_PROBABILITY;
+        return $this->injectionProbability !== null && $this->injectionProbability >= static::minimumInjectionProbability();
+    }
+
+    /**
+     * The threshold of the tool-result screen: the setting
+     * {@see AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH} (default 0.7) when it is
+     * a number from 0 to 1, else {@see MINIMUM_INJECTION_PROBABILITY}. Never throws.
+     */
+    public static function minimumInjectionProbability(): float
+    {
+        try {
+            $minimumProbabilitySetting = Config::getSetting(AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH);
+        } catch (Throwable) {
+            return static::MINIMUM_INJECTION_PROBABILITY;
+        }
+        if (is_int($minimumProbabilitySetting) || is_float($minimumProbabilitySetting)
+            || (is_string($minimumProbabilitySetting) && is_numeric(trim($minimumProbabilitySetting)))) {
+            $minimumProbability = (float)$minimumProbabilitySetting;
+            if ($minimumProbability >= 0.0 && $minimumProbability <= 1.0) {
+                return $minimumProbability;
+            }
+        }
+        return static::MINIMUM_INJECTION_PROBABILITY;
     }
 }

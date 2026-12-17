@@ -31,6 +31,10 @@ return [
     // only with a release). A host that pins another version (e.g. 'TYPESAFE.JEV_1_13' until it has re-measured its
     // thresholds) sets it here; an unknown name is logged once and ignored.
     'model' => null,
+    // the tool-result injection screen's threshold (read with Config::getSetting(), so a host file without the key
+    // keeps this default): a result whose highest chunk probability is at or above it is flagged, and removed while
+    // `toolResultInjection` is on (0.5 keeps the earlier threshold).
+    'toolResultInjectionMinimumProbability' => 0.7,
     // the outage contract: per-call timeout and the shared circuit breaker's open time
     'timeoutSeconds' => 2.0,
     'breakerSeconds' => 60,

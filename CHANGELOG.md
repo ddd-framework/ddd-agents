@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **feat(decisions): the tool-result injection threshold is a setting, default 0.7 (was 0.5).** New setting
+  `AI.decisionModel.toolResultInjectionMinimumProbability` (`AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH`),
+  read per key with `Config::getSetting()` through the new
+  `ArgusAgentToolResultInjectionDecision::minimumInjectionProbability()` by both checks: the chunk's
+  `flagsInjection()` and `ToolResultInjectionScreeningOutcome::flagsInjection()`.
+  `ArgusAgentToolResultInjectionDecision::MINIMUM_INJECTION_PROBABILITY` is now 0.7 and only the fallback for an unset
+  value or one that is no number from 0 to 1; the setting wins. Why: on Jev 1.16 a harmless `saveWebFile` result
+  (pictures of a business's own website) scored 0.54 and was removed. **Behaviour change:** a tool result whose
+  highest chunk probability lies from 0.5 up to below 0.7 is no longer flagged, so no longer removed under
+  `toolResultInjection: on` (also the background-job outcome and connection read-along screens, which read the same
+  outcome). **Hosts:** nothing to change for the new default; a host `decisionModel.php` without the key gets 0.7. To
+  keep the earlier threshold, add `'toolResultInjectionMinimumProbability' => 0.5` to `config/app/AI/decisionModel.php`
+  (a stage file works too). — `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md, references/injection-defence.md
+
 ## 3.4.0 (2026-12-17)
 
 - **fix(activity): a helper that failed mid-call no longer keeps the turn "running"** (released as 3.3.1).

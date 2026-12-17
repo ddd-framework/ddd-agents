@@ -49,7 +49,10 @@ breaker, and the statistics that show whether a decision earns its place.
    no verdict is no consent, and `off` or `shadow` on `ownerConsent` refuses every gated write.
 6. **The model answers facts; PHP decides.** The question never asks for a precedence, a threshold or the action. The
    thresholds are constants on the decision value objects (for example
-   `AgentTurnClosingDecision::MINIMUM_ANNOUNCE_PROBABILITY`), changed only with a new measurement.
+   `AgentTurnClosingDecision::MINIMUM_ANNOUNCE_PROBABILITY`), changed only with a new measurement. A threshold a host
+   tunes is a setting with the constant as fallback: the tool-result screen's
+   `AI.decisionModel.toolResultInjectionMinimumProbability` (default 0.7,
+   `ArgusAgentToolResultInjectionDecision::minimumInjectionProbability()`).
 7. **Every turn-path call goes through the runner.** The turn start, skill preload passes, turn closing, stall
    recovery and owner consent call `AgentDecisionCallsService` (`runDecisionBatch()`, or `isCircuitBreakerOpen()` then
    `runDecisionBatchWithoutBreakerCheck()`): breaker check, outcome classification, fallback stamp. A new site does the
@@ -145,6 +148,7 @@ return [
     ],
     'turnClosingMode' => 'deterministicCounter',
     'model' => null,          // null = AIModel::DEFAULT_DECISION_MODEL; e.g. 'TYPESAFE.JEV_1_13' to stay on a version
+    'toolResultInjectionMinimumProbability' => 0.7,   // the tool-result screen's threshold (0.5 = the earlier value)
     'timeoutSeconds' => 2.0,
     'breakerSeconds' => 60,
 ];
@@ -161,7 +165,7 @@ return [
 | Switch the layer or one site for a single conversation (kill switch, row, admin override) | [decision sites](references/decision-sites.md) |
 | Add a decision of the host's own (a tool-side check, a host service) | [adding a decision site](references/adding-a-decision-site.md) |
 | Write or tune a question; probe it on recorded cases before wiring | [adding a decision site](references/adding-a-decision-site.md) |
-| Mark a tool whose result carries third-party text or declare one trusted; switch the write gate after an untrusted read on (default off) or the unseen-URL refusal off; a write answers OWNER_CONFIRMATION_REQUIRED or WRITE_AFTER_UNTRUSTED_READ after a web read; a URL fetch is refused as unseen; replace the gate rules; a result reads "removed for security" | [injection defence](references/injection-defence.md) |
+| Mark a tool whose result carries third-party text or declare one trusted; a harmless result is removed (raise or lower `AI.decisionModel.toolResultInjectionMinimumProbability`, default 0.7); switch the write gate after an untrusted read on (default off) or the unseen-URL refusal off; a write answers OWNER_CONFIRMATION_REQUIRED or WRITE_AFTER_UNTRUSTED_READ after a web read; a URL fetch is refused as unseen; replace the gate rules; a result reads "removed for security" | [injection defence](references/injection-defence.md) |
 | An owner message shows the filter notice to the model | [injection defence](references/injection-defence.md) |
 | A tool must not act without the owner's explicit yes; the tool answers NOT DONE, also after a clear explanation and a yes (step or consequence line the owner never saw; shown content) | [owner consent](references/owner-consent.md) |
 | A step waits for the owner's click (`byButtonInChat`, widget `OwnerStepConfirmation`); the click runs nothing or the step was SUPERSEDED; the agent keeps saying an expired step waits in its widget and calls no tool (`STEP_CONFIRMATIONS_ENDED`, told at the next turn start); the same step called twice in one turn shows two widgets; a waiting step's card has no button after a reload or the agent refuses to show a waiting step again (`isWaitingStepShownAgain`, `mayUseServerGuardedControls`); many cards for the steps of one turn, a step "added to step #N", a click answers 409 (bundles: `bundleKey`, `bundleHash`); translate a step's lines (`OwnerConsentLine`, `OwnerConsentStepTexts`); a consent step in a run under an approved order (NOT_COVERED_BY_ORDER); the owner typed "yes" to a waiting step and it ran, or did not (`typedAgreementAlsoConfirms`, STEP_NOT_CONFIRMED_BY_MESSAGE) | [owner consent](references/owner-consent.md) |

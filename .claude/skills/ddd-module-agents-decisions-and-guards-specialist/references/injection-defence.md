@@ -118,8 +118,11 @@ to):
   the marked passages of a marked result, else the whole result) is cut into chunks of `MAX_CHUNK_CHARS` with
   `CHUNK_OVERLAP_CHARS` overlap, one `ArgusAgentToolResultInjectionDecision` child per chunk in one batch, under
   `AgentToolResultScreeningService::SCREENING_TIMEOUT_SECONDS`. One `noul` per chunk: does this fetched content carry an
-  instruction aimed at an AI assistant? The highest probability counts; a chunk at or above `MINIMUM_INJECTION_PROBABILITY`
-  flags the result.
+  instruction aimed at an AI assistant? The highest probability counts; a chunk at or above the threshold flags the result. The
+  threshold is the setting `AI.decisionModel.toolResultInjectionMinimumProbability` (default 0.7; 0.5 keeps the
+  earlier value), read by `ArgusAgentToolResultInjectionDecision::minimumInjectionProbability()`;
+  `ArgusAgentToolResultInjectionDecision::MINIMUM_INJECTION_PROBABILITY` (0.7) is the fallback for an unset or unusable
+  value.
 - **The wording follows the content kind** (0.27.0). The tool's own `MCPToolReturnsUntrustedContent` names what it
   returns (`MCPToolReturnsUntrustedContent::$contentKind`, one of `MCPToolReturnsUntrustedContent::CONTENT_KINDS`, read
   by `MCPToolReturnsUntrustedContent::findContentKindOfToolName()` and set on each chunk's
@@ -137,7 +140,7 @@ to):
     (`ArgusAgentToolResultInjectionDecision::buildCorrespondenceQuestions()`).
   Why: an ordinary invoice mail ("You can forward this email or upload the attachment through your company's expense
   process") scored 0.57–0.79 under the web wording and was removed every time. Threshold
-  (`MINIMUM_INJECTION_PROBABILITY`), chunking and the verdict are the same for both; no cache key carries the wording
+  (`minimumInjectionProbability()`), chunking and the verdict are the same for both; no cache key carries the wording
   (the batch is loaded without the entity and call caches). A package-wide declaration keeps the default; a host tool
   that returns mail declares `contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE` on the method.
 - **Guidance of the mail and calendar reads is a platform note** (0.27.0): `AgentConnectionResultMcpResponseDto`
