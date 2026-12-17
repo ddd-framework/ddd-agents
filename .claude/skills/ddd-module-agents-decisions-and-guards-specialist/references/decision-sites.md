@@ -35,8 +35,8 @@ scope `AgentAIUsageScope::AI_AGENT_DECIDE_TURN`, except the tool-result screen, 
 file documents the questions and is never sent.
 
 **The thresholds and the model version.** The thresholds of the sites (owner consent 0.90, plan dynamics 0.80 / 0.10,
-turn closing 0.8, stall recovery, skill preload, reasoning effort, reply language, injection filters, chat addressed)
-were fitted on Jev 1.13 and are not yet re-measured on Jev 1.16, the default since ddd-agents 3.3.0 (ddd-ai 4.7.0). A
+turn closing 0.8, stall recovery, skill preload, reasoning effort, reply language, the owner-message injection filter,
+chat addressed) were fitted on Jev 1.13 and are not yet re-measured on Jev 1.16, the default since ddd-agents 3.3.0 (ddd-ai 4.7.0). A
 host that wants the measured state stays on 1.13 with `'model' => 'TYPESAFE.JEV_1_13'` in its
 `config/app/AI/decisionModel.php` (a stage file works too). Re-measuring runs the package fixtures and the host's own
 on the configured model and compares with the 1.13 scorecards:
@@ -44,8 +44,9 @@ on the configured model and compares with the 1.13 scorecards:
 for `OwnerConsent.ConnectionFile`, `OwnerConsent.ConnectionSend`, `OwnerConsent.TypedAgreement`,
 `OwnerConsent.OwnerOrder` (the owner's order in this turn, on by default, measured on Jev 1.16 at 75 of 75; the
 fixture's `agentSpaceId` must name one of the host's agent spaces, so run a copy) and `PlanDynamics.Deliverables`, and `php bin/console app:agent:decision-stats` over a shadow period on live sites
-(skill `ddd-module-agents-observability-specialist`, evaluation fixtures). A threshold moves only with such a
-measurement.
+(skill `ddd-module-agents-observability-specialist`, evaluation fixtures). A threshold constant moves only with such a
+measurement; the exception is the tool-result screen below, whose default (0.7) was raised on Jev 1.16 after harmless
+results were removed, and which a host sets itself.
 
 The tool-result screen's threshold is the one a host sets itself:
 `AI.decisionModel.toolResultInjectionMinimumProbability`
