@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.1 (2026-12-17)
 
 - **feat(decisions): the tool-result injection threshold is a setting, default 0.7 (was 0.5).** New setting
   `AI.decisionModel.toolResultInjectionMinimumProbability` (`AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH`),
