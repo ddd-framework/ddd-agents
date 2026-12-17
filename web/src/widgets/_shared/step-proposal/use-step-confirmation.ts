@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentsConversationClient } from "../../../client/AgentsConversationClient";
 import { useOptionalAgentsConversationClient } from "../../../client/AgentsConversationClientContext";
 import {
@@ -6,6 +6,7 @@ import {
   type ConversationStepConfirmation,
   type ConversationStepConfirmationStatus,
 } from "../../../contract/conversation";
+import { StepConfirmationRefreshContext } from "./step-confirmation-refresh";
 import { hashToConfirm, readShownStepStatus } from "./step-confirmation-state";
 
 /** How often a RUNNING step is read again until it ran. */
@@ -83,7 +84,10 @@ export interface StepConfirmationState {
 /**
  * The life of one stored step a widget shows (the generic `OwnerStepConfirmation` and every proposal widget): reads it
  * through the port, reads a RUNNING step again until it ran, runs it with the hash of the step as read (never the
- * block's), discards it, and after each action reads the stored state again. A step that hashes otherwise than the
+ * block's), discards it, and after each action reads the stored state again. When a step-state signal arrives in the
+ * chat (the refresh key of {@see StepConfirmationRefreshContext} changes: the owner's typed agreement ran a step, a
+ * click in another tab, a step expired), a step that still waits or runs is read again, so its card shows the server's
+ * state without a reload. A step that hashes otherwise than the
  * block's `contentHash`, or that the server refuses as changed (HTTP 400), is `isChanged`: shown with a notice and
  * confirmed anew. No chat message is ever sent: the server signals the conversation.
  */
@@ -148,6 +152,18 @@ export const useStepConfirmation = (
     const timer = setTimeout(() => void readStep(), RUNNING_STEP_READ_INTERVAL_MS);
     return () => clearTimeout(timer);
   }, [shownStatus, busyAction, finishedReadCount, readStep]);
+
+  // A step-state signal arrived in the chat: a card whose step still waits (or runs) reads it again — an ended step
+  // never changes. Not the first render (the mount reads anyway) and not during the card's own action.
+  const refreshKey = useContext(StepConfirmationRefreshContext);
+  const readRefreshKeyRef = useRef(refreshKey);
+  const storedStatus = stepConfirmation?.status ?? null;
+  useEffect(() => {
+    if (readRefreshKeyRef.current === refreshKey) return;
+    readRefreshKeyRef.current = refreshKey;
+    if (busyActionRef.current !== null || (storedStatus !== null && storedStatus !== "OPEN" && storedStatus !== "RUNNING")) return;
+    void readStep();
+  }, [refreshKey, storedStatus, readStep]);
 
   const reload = useCallback(() => {
     setIsLoading(true);

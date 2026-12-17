@@ -172,6 +172,15 @@ past its card, or reloaded, still finds Run and Discard on it while it waits, an
 was discarded or replaced. Widgets whose click only posts a sentence into the chat (answer pills, a release approval)
 keep `interactive`; one-shot side effects stay on `justDelivered`.
 
+**A step's state changed without a click on this card.** The owner's typed yes runs a step at the start of a turn, a
+click in another tab answers it, a step expires: the cards mounted before still hold the step as they read it. The
+message list therefore provides a refresh key (`StepConfirmationRefreshContext`, built by
+`buildStepConfirmationRefreshKey()` from the ids of the SIGNAL rows of `STEP_STATE_SIGNAL_SOURCES`: `STEP_CONFIRMATION`,
+`STEP_NOT_CONFIRMED_BY_MESSAGE`, `STEP_CONFIRMATIONS_ENDED`), and `useStepConfirmation` reads its step again when the
+key changes while the step still waits or runs (never an ended step, never during its own action). A host widget bound
+to a stored step reads it through `useStepConfirmation` (or reads the context itself) to follow these signals; a list of
+its own that renders step cards provides the context.
+
 ## Widgets in a read-only transcript
 
 An admin who only looks at a conversation (the inspection, the transcript of a Slack conversation) sees the

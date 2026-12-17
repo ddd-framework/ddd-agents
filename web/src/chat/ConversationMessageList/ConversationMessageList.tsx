@@ -22,6 +22,7 @@ import { PHONE_CALL_LIFECYCLE_SIGNAL_SOURCES } from "../last-wire-message-is-una
 import styles from "../Conversation.module.scss";
 import timeStyles from "./ConversationMessageTimes.module.scss";
 import { buildMessageTimeMarks, type MessageTimeMarks, type MessageTimesMode, useMessageTimeFormat } from "./message-times";
+import { buildStepConfirmationRefreshKey, StepConfirmationRefreshContext } from "../../widgets/_shared/step-proposal/step-confirmation-refresh";
 import { Ref, RefObject } from "react";
 
 interface ConversationMessageListProps {
@@ -208,6 +209,9 @@ export const ConversationMessageList = ({
   // search wrote a new widget; the superseded one must not accept a confirm for the wrong business). Recomputed as
   // the list grows, so it also applies in-session where the slice keeps the earlier message `fresh`.
   const supersededWidgetMessageIds = useMemo(() => findSupersededWidgetMessageIds(messages ?? []), [messages]);
+  // A step-state signal (the owner's typed agreement ran a step, a click elsewhere, steps expired): the mounted step
+  // cards read their step again, so a card mounted before the turn never keeps showing a step as waiting
+  const stepConfirmationRefreshKey = useMemo(() => buildStepConfirmationRefreshKey(messages), [messages]);
   const renderMessageRow = (message: ChatMessage, index: number): React.ReactNode => {
     const hideWidgets = index < hideWidgetsBeforeIndex;
     // Phone-call lifecycle signals are the ONE user-visible signal kind: the timeline renders them as a
@@ -371,43 +375,45 @@ export const ConversationMessageList = ({
   };
 
   return (
-    <div className={classNames(styles.chatMessages, className)} ref={messagesListRef}>
-      {list.map((message, index) =>
-        renderAfterMessage || timeMarks !== null ? (
-          // Keyed like the row itself and present for every row, so a node that appears after a message never
-          // changes the row's position in the tree (and never remounts the message and its widgets).
-          <Fragment key={message.id ?? `pending-${message.role}-${index}`}>
-            {renderTimeBefore(index)}
-            {renderMessageRow(message, index)}
-            {renderAfterMessage?.(message)}
-          </Fragment>
-        ) : (
-          renderMessageRow(message, index)
-        ),
-      )}
-      {/* A custom indicator is always mounted (it idles between turns); the
-          default one only appears while the agent is thinking. */}
-      {thinkingIndicator ?? (
-        (aiThinking ? (
-          <ConversationMessageThinking
-            aiPromptExtensionCategory={currentCategory}
-            aiPromptExtension={aiPromptExtension}
-          />
-        ) : null)
-      )}
+    <StepConfirmationRefreshContext.Provider value={stepConfirmationRefreshKey}>
+      <div className={classNames(styles.chatMessages, className)} ref={messagesListRef}>
+        {list.map((message, index) =>
+          renderAfterMessage || timeMarks !== null ? (
+            // Keyed like the row itself and present for every row, so a node that appears after a message never
+            // changes the row's position in the tree (and never remounts the message and its widgets).
+            <Fragment key={message.id ?? `pending-${message.role}-${index}`}>
+              {renderTimeBefore(index)}
+              {renderMessageRow(message, index)}
+              {renderAfterMessage?.(message)}
+            </Fragment>
+          ) : (
+            renderMessageRow(message, index)
+          ),
+        )}
+        {/* A custom indicator is always mounted (it idles between turns); the
+            default one only appears while the agent is thinking. */}
+        {thinkingIndicator ?? (
+          (aiThinking ? (
+            <ConversationMessageThinking
+              aiPromptExtensionCategory={currentCategory}
+              aiPromptExtension={aiPromptExtension}
+            />
+          ) : null)
+        )}
 
-      {error !== null ? (
-        <ConversationErrorWidget
-          errorType={error!}
-          rateLimitRetryAfterSeconds={rateLimitRetryAfterSeconds}
-          onRetry={
-            error === ConversationErrorType.AGENT_ERROR && lastWireMessageIsUnansweredUserMessage(messages)
-              ? onRetryFailedRun
-              : undefined
-          }
-        />
-      ) : null}
-      <div className={styles.messagesBottom} ref={messagesBottomRef} />
-    </div>
+        {error !== null ? (
+          <ConversationErrorWidget
+            errorType={error!}
+            rateLimitRetryAfterSeconds={rateLimitRetryAfterSeconds}
+            onRetry={
+              error === ConversationErrorType.AGENT_ERROR && lastWireMessageIsUnansweredUserMessage(messages)
+                ? onRetryFailedRun
+                : undefined
+            }
+          />
+        ) : null}
+        <div className={styles.messagesBottom} ref={messagesBottomRef} />
+      </div>
+    </StepConfirmationRefreshContext.Provider>
   );
 };
