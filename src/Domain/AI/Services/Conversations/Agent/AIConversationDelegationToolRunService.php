@@ -230,7 +230,8 @@ class AIConversationDelegationToolRunService extends Service
      * carries what the call booked outside a model call ({@see ToolCall::$executionCosts}, a picture's price; both tries
      * of a retried call), so the child's stored cost holds it and from there the run's cost on the sub-agent record, the
      * parent's turn cost and the eval figures (`toolCostUsd`), each once. A tool run has no model call: without the row
-     * its cost reached the ledger only. The row is a slim copy (name, arguments, status, result text, cost, duration).
+     * its cost reached the ledger only. The row is a slim copy (name, arguments, status, result text, cost, duration) and
+     * is written settled (COMPLETED or FAILED), never PENDING.
      */
     protected function persistToolCallRowOfToolRun(
         AgentRun $agentRun,
@@ -258,6 +259,9 @@ class AIConversationDelegationToolRunService extends Service
         }
         $recordedToolCall->applyExecutionCosts($bookedCosts);
         $toolCallMessage = $this->messagesService()->appendPendingToolCallRow($conversation, $transientMessageIds, $recordedToolCall, null, null);
+        // appendPendingToolCallRow() attaches the call as PENDING: the row records a call that already ran, so it keeps
+        // its outcome (a PENDING row showed as a queued helper step and kept the owner's turn "running" for good)
+        $operationFailed ? $recordedToolCall->markFailed() : $recordedToolCall->markCompleted();
         $this->messagesService()->persistMessageUnderRun($agentRun, $toolCallMessage, null);
     }
 

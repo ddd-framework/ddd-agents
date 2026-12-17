@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **fix(delegation): a helper that ends leaves no call open.** A tool run wrote its tool-call row through
+  `appendPendingToolCallRow()`, which set the call back to PENDING after its outcome was marked: every tool-run row
+  (also a successful one) stayed PENDING and showed as a queued helper step. The row now keeps its outcome (COMPLETED
+  or FAILED). A delegation child that ends FAILED marks each tool-call row it left PENDING or RUNNING FAILED with a
+  reason (`AIConversationAgentService::CALL_ENDED_WITH_ITS_SUB_AGENT_RESULT`) before its run end. The activity lines
+  show a step of a terminal helper that is still open in the stored rows (rows written before this version) as failed,
+  so "1 helper working" no longer counts it. **Hosts:** nothing to change.
 - **fix(voice): a voice turn keeps the widget a tool dictates; speech never reads a block.** In an in-app voice call a
   tool result (e.g. `getLocalSignals`) dictated a widget block, and the answer carried none, also after the
   DICTATED-BLOCK-MISSING nudge — the start signal of the delegated turn said "answer as if you were speaking to them",
