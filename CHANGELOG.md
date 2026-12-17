@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.1 (2026-12-17)
+
+- **fix(activity): a helper that failed mid-call no longer keeps the turn "running".** A tool-run helper that ended
+  FAILED (e.g. a fetch timeout) could leave its tool-call row QUEUED; `AgentActivityLinesService::isTurnRunning()`
+  read that row and answered running, so the chat showed "1 helper working" with the stop button after the answer was
+  delivered. Now a helper's step still marked queued or running no longer counts once every helper is terminal; an
+  active helper or a step of the parent's own still keeps the turn open. **Hosts:** nothing to change.
+
 ## 3.3.0 (2026-12-17)
 
 - **Release pairing and host steps.** Ships together with **mgamadeus/ddd-clouddrive 2.27.0** (place totals of
