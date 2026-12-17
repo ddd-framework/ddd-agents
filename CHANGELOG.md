@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **fix(tools): a tool's time limit inside a provider call reaches the model as the timeout, not as "internal
+  error".** The connection gate (`AgentConnectionOperationsService::callProvider()`) wrapped
+  `AgentToolExecutionTimeoutException` as `AgentConnectionProviderException` ("answered with an error: tool … exceeded
+  the 60s execution timeout"), an internal error, so the model read "an internal error occurred … retrying will most
+  likely fail again", the timeout counted against the connection and was logged as a provider error. Now the gate
+  rethrows the timeout (also one an adapter wrapped: `AgentToolExecutionTimeoutException::findInChain()`) and a lost run
+  claim as they are; a timeout is audited as FAILED ("aborted by the time limit"), never counted, never logged. The
+  catch-alls that wrapped it on tool paths let it pass too: the Google token refresh, the Slack upload, download and
+  API call, the cron expression checks of the schedule tools. **Hosts:** nothing to change; a host adapter's own
+  catch-all around a remote call rethrows `AgentToolExecutionTimeoutException` before it wraps.
+- **fix(connections): provider errors no longer merge into one issues group.** `AgentConnectionProviderException`
+  implements Core's `IssuesGroupDiscriminatorInterface`: its group names the classes of its causes and the provider's
+  status (`getIssuesGroupDiscriminator()`), never the message. Existing groups of this exception split once by cause.
+- **fix(decisions): a refused owner order no longer reads "ordered in this turn".** The ownerConsent turn event of the
+  owner-order decision carries `consentSource` (`orderedInThisTurn`) only when it consented, and the new
+  `askedSource` `ownerOrder` (`OwnerConsentVerdict::$askedSource`, `OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER`)
+  whatever the answer, so a refusal or a failed decision still names the question that ran. Readers of the payload
+  that took `consentSource` as "the order decision ran" read `askedSource` instead.
+  — `ddd-module-agents-tools-specialist` › references/time-limits-and-parallel-calls.md, references/agent-connections.md;
+  `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md
+
 ## 3.4.1 (2026-12-17)
 
 - **feat(decisions): the tool-result injection threshold is a setting, default 0.7 (was 0.5).** New setting

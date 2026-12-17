@@ -69,6 +69,12 @@ class OwnerConsentVerdict extends ValueObject
     public const string CONSENT_SOURCE_ORDERED_IN_THIS_TURN = 'orderedInThisTurn';
 
     /**
+     * @var string The question the owner-order decision asked ({@see $askedSource}): whether the owner's message of this
+     *     turn orders the step, asked whatever its answer
+     */
+    public const string ASKED_SOURCE_OWNER_ORDER = 'ownerOrder';
+
+    /**
      * @var string What the model reads beside the result of a call that ran on the owner's order of this turn: say what
      *     was done, on which records, so the owner can take it back
      */
@@ -163,9 +169,17 @@ class OwnerConsentVerdict extends ValueObject
 
     /**
      * @var string|null Where the consent came from: {@see CONSENT_SOURCE_ORDERED_IN_THIS_TURN} for the owner's order in the
-     *     message of this turn; null for every other verdict (the dialogue after an explanation, a mandate, a click)
+     *     message of this turn; null for every other verdict (the dialogue after an explanation, a mandate, a click) and
+     *     for every verdict that did not consent (a refused or failed order names its question in {@see $askedSource})
      */
     public ?string $consentSource = null;
+
+    /**
+     * @var string|null Which consent question was asked, whatever its answer: {@see ASKED_SOURCE_OWNER_ORDER} for the
+     *     owner-order decision (consented, refused or failed); null for the other paths. A refusal names its question here
+     *     and carries no {@see $consentSource}
+     */
+    public ?string $askedSource = null;
 
     /** @var OwnerOrderJudgement|null The answers of the owner-order decision, when it was asked */
     public ?OwnerOrderJudgement $ownerOrderJudgement = null;
@@ -173,7 +187,8 @@ class OwnerConsentVerdict extends ValueObject
     /**
      * The owner-order decision's answer over the owner's message of this turn: it consents when the judgement orders
      * exactly this step at the owner-agreed threshold ({@see OwnerOrderJudgement::isOrderOfStep()}). The consent source
-     * is {@see CONSENT_SOURCE_ORDERED_IN_THIS_TURN}, the consenting row the owner's message.
+     * is {@see CONSENT_SOURCE_ORDERED_IN_THIS_TURN} (set only when it consents), the asked question
+     * {@see ASKED_SOURCE_OWNER_ORDER} (always), the consenting row the owner's message.
      */
     public static function decidedByOwnerOrder(OwnerConsentRequest $request, OwnerOrderJudgement $ownerOrderJudgement, int $ownerMessageIndex): static
     {
@@ -181,12 +196,14 @@ class OwnerConsentVerdict extends ValueObject
         $verdict->ownerOrderJudgement = $ownerOrderJudgement;
         $verdict->consentingOwnerMessageIndex = $ownerMessageIndex;
         $verdict->decidedBy = self::DECIDED_BY_DECISION_MODEL;
-        $verdict->consentSource = self::CONSENT_SOURCE_ORDERED_IN_THIS_TURN;
+        $verdict->askedSource = self::ASKED_SOURCE_OWNER_ORDER;
         $verdict->ownerAgreedProbability = $ownerOrderJudgement->isOrderInOwnWords($request->minimumOwnerAgreedProbability)
             ? $ownerOrderJudgement->ownerOrderedProbability
             : $ownerOrderJudgement->ownerAgreedToProposalProbability;
         $verdict->wouldConsent = $ownerOrderJudgement->isOrderOfStep($request->minimumOwnerAgreedProbability);
         $verdict->consented = $verdict->wouldConsent;
+        // only a consent has a source: a refused order is no "ordered in this turn"
+        $verdict->consentSource = $verdict->consented ? self::CONSENT_SOURCE_ORDERED_IN_THIS_TURN : null;
         return $verdict;
     }
 

@@ -77,6 +77,7 @@ class OwnerOrderConsentTest extends DecisionSiteOutcomeTestCase
         self::assertCount(1, $this->decisionModelDouble->sentRequests, 'one call: the order decided');
         $payload = $this->onlyOwnerConsentEventPayload();
         self::assertSame(OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN, $payload['consentSource']);
+        self::assertSame(OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER, $payload['askedSource'], 'a consent names its question too');
         self::assertSame(self::OWNER_ROW, $payload['consentingOwnerMessageIndex']);
         self::assertTrue($payload['consented']);
         self::assertSame(0.97, $payload['ownerOrder']['ownerOrdered']);
@@ -124,6 +125,37 @@ class OwnerOrderConsentTest extends DecisionSiteOutcomeTestCase
         self::assertStringStartsWith('NOT DONE', $reservation->buildModelFacingText());
         self::assertSame(['primary', 'primary'], $this->decisionModelDouble->sentLabels(), 'the order\'s no, then the dialogue path');
         self::assertCount(2, $this->ownerConsentEventPayloads(), 'the order\'s own event and the dialogue path\'s event');
+    }
+
+    public function testARefusedOrderNamesItsQuestionButNoConsentSource(): void
+    {
+        $this->scriptOrderAnswers(ordered: 0.15, agreedToProposal: 0.95, proposalIsStep: 0.05, targetCovered: 0.1);
+        $callProvenance = $this->callProvenance([$this->ownerText(self::OWNER_ROW, 'mach das')]);
+
+        $reservation = $this->ownerConsentsService->reserveOwnerConsentForStep($callProvenance, $this->request('ride:4711'));
+
+        self::assertFalse($reservation->isWriteAllowed());
+        $orderPayload = $this->ownerConsentEventPayloads()[0];
+        self::assertFalse($orderPayload['consented']);
+        self::assertSame(OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER, $orderPayload['askedSource'], 'the refusal says which decision ran');
+        self::assertNull($orderPayload['consentSource'], 'a refusal is no "ordered in this turn"');
+        $dialoguePayload = $this->ownerConsentEventPayloads()[1];
+        self::assertNull($dialoguePayload['askedSource']);
+        self::assertNull($dialoguePayload['consentSource']);
+    }
+
+    public function testAFailedOrderDecisionNamesItsQuestionButNoConsentSource(): void
+    {
+        $this->decisionModelDouble->defaultMode = DecisionModelNetworkDouble::MODE_HTTP_503;
+        $callProvenance = $this->callProvenance([$this->ownerText(self::OWNER_ROW, self::ORDER)]);
+
+        $reservation = $this->ownerConsentsService->reserveOwnerConsentForStep($callProvenance, $this->request('ride:4711'));
+
+        self::assertFalse($reservation->isWriteAllowed());
+        $orderPayload = $this->ownerConsentEventPayloads()[0];
+        self::assertSame(OwnerConsentVerdict::FAILURE_TRANSPORT, $orderPayload['failure']);
+        self::assertSame(OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER, $orderPayload['askedSource']);
+        self::assertNull($orderPayload['consentSource']);
     }
 
     public function testAnOrderThatStandsOnlyInQuotedTextIsNoOrder(): void

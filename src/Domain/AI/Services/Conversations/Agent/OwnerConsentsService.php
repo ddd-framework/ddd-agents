@@ -1107,7 +1107,7 @@ class OwnerConsentsService extends Service
         };
         if ($failure !== null) {
             $failedVerdict = OwnerConsentVerdict::failed($failure, $ownerMessageIndex);
-            $failedVerdict->consentSource = OwnerConsentVerdict::CONSENT_SOURCE_ORDERED_IN_THIS_TURN;
+            $failedVerdict->askedSource = OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER;
             return OwnerConsentDecisionResult::create($failedVerdict, $dialogue, $outcome);
         }
         return OwnerConsentDecisionResult::create(
@@ -1865,8 +1865,10 @@ class OwnerConsentsService extends Service
                 'secondPassReason' => $ownerConsentDecisionResult?->secondPassReason,
                 'firstStepExplainedProbability' => $ownerConsentDecisionResult?->firstStepExplainedProbability,
                 'firstOwnerAgreedProbability' => $ownerConsentDecisionResult?->firstOwnerAgreedProbability,
-                // the owner's order of this turn: where the consent came from, the six answers, or why it was not judged
-                'consentSource' => $verdict->consentSource,
+                // the owner's order of this turn: which question ran (also on a refusal), where a consent came from (only
+                // when consented), the six answers, or why it was not judged
+                'askedSource' => $verdict->askedSource,
+                'consentSource' => $verdict->consented ? $verdict->consentSource : null,
                 'ownerOrder' => $verdict->ownerOrderJudgement?->toPayloadArray(),
                 'ownerOrderSkipReason' => $ownerConsentDecisionResult?->ownerOrderSkipReason,
             ]);
