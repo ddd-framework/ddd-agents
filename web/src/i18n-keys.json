@@ -4034,7 +4034,6 @@
         "duration"
       ],
       "contexts": [
-        "",
         "agent-notable-issue"
       ],
       "usedIn": [
@@ -39000,7 +38999,8 @@
         "agent-notable-issue"
       ],
       "usedIn": [
-        "src/admin/conversations/outcome-words.ts"
+        "src/admin/conversations/outcome-words.ts",
+        "src/chat/trace/TurnNotableLine.tsx"
       ]
     },
     {
@@ -39024,7 +39024,8 @@
         "agent-notable-issue"
       ],
       "usedIn": [
-        "src/admin/conversations/outcome-words.ts"
+        "src/admin/conversations/outcome-words.ts",
+        "src/chat/trace/TurnNotableLine.tsx"
       ]
     },
     {
@@ -39146,7 +39147,8 @@
         "agent-notable-issue"
       ],
       "usedIn": [
-        "src/admin/conversations/outcome-words.ts"
+        "src/admin/conversations/outcome-words.ts",
+        "src/chat/trace/TurnNotableLine.tsx"
       ]
     },
     {
@@ -39415,7 +39417,8 @@
         "agent-notable-issue"
       ],
       "usedIn": [
-        "src/admin/conversations/outcome-words.ts"
+        "src/admin/conversations/outcome-words.ts",
+        "src/chat/trace/TurnNotableLine.tsx"
       ]
     },
     {

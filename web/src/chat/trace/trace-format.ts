@@ -37,6 +37,8 @@ export interface TraceFormat {
   cost: (costInUsd: number) => string;
   /** A clock time of a moment (`15:42`). */
   time: (moment: number) => string;
+  /** The locale of the formatters (undefined: the runtime's), e.g. for the plural form of a counted text. */
+  locale?: string;
 }
 
 /** Builds the formatters of a locale (undefined: the runtime's). */
@@ -68,6 +70,7 @@ export const createTraceFormat = (locale?: string | null, timeZone?: string | nu
     },
     cost: (costInUsd) => (Math.abs(costInUsd) < 1 ? smallCost.format(costInUsd) : largeCost.format(costInUsd)),
     time: (moment) => clockTime.format(moment),
+    locale: localeOrDefault,
   };
 };
 

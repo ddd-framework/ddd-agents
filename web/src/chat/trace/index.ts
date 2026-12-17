@@ -211,4 +211,4 @@ export {
   traceViewModesOfPolicy,
 } from "./trace-view-policy";
 export { TurnMetaLine, type TurnMetaLineProps } from "./TurnMetaLine";
-export { TurnNotableLine, type TurnNotableLineProps, describeTurnNotableIssue } from "./TurnNotableLine";
+export { TurnNotableLine, type TurnNotableLineProps, describeTurnNotableIssue, mergeTurnNotableIssues, NOTABLE_ISSUE_TEXT_CONTEXT } from "./TurnNotableLine";

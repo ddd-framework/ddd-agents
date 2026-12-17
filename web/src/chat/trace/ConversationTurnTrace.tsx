@@ -317,7 +317,7 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
 
   // The round's notable issues (from STEPS on; RESULT reduces the summary to none), once the round is over.
   const notableLine =
-    !isLive && turn !== null ? <TurnNotableLine issues={turn.summary?.notableIssues} formatDuration={format.duration} formatNumber={format.number} /> : null;
+    !isLive && turn !== null ? <TurnNotableLine issues={turn.summary?.notableIssues} formatDuration={format.duration} formatNumber={format.number} locale={format.locale} /> : null;
 
   // Short: nothing of a turn without steps; one line that opens the steps of a turn with some.
   if (shownViewMode === "summary" && !isSummaryOpened) {
