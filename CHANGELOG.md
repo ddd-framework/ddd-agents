@@ -4,7 +4,8 @@
 
 - **fix(activity): a helper that failed mid-call no longer keeps the turn "running"** (released as 3.3.1).
   `AgentActivityLinesService::isTurnRunning()` no longer counts a helper's step still marked queued or running once
-  every helper is terminal; an active helper or a step of the parent's own still keeps the turn open.
+  every helper is terminal; an active helper or a step of the parent's own still keeps the turn open. **Hosts:** nothing
+  to change.
 
 - **fix(delegation): a helper that ends leaves no call open.** A tool run wrote its tool-call row through
   `appendPendingToolCallRow()`, which set the call back to PENDING after its outcome was marked: every tool-run row
@@ -15,11 +16,11 @@
   so "1 helper working" no longer counts it. **Hosts:** nothing to change.
 - **fix(voice): a voice turn keeps the widget a tool dictates; speech never reads a block.** In an in-app voice call a
   tool result (e.g. `getLocalSignals`) dictated a widget block, and the answer carried none, also after the
-  DICTATED-BLOCK-MISSING nudge — the start signal of the delegated turn said "answer as if you were speaking to them",
+  dictated-block nudge (`AgentStallRecoveryDecision::SHAPE_DICTATED_BLOCK_MISSING`) — the start signal of the delegated turn said "answer as if you were speaking to them",
   so the model wrote speech only. (1) The start signal (`AgentCallTasksService::buildDelegationStartSignalText()`, new
   override point `buildWrittenAnswerCarriesDictatedBlocksSentence()`) and the presence segment
   `OwnerPresence::PRESENT_IN_APP_VOICE_CALL` now say that only the sentences are spoken and the chat shows the whole
-  written answer, so every dictated block stays in it. (2) The DICTATED-BLOCK-MISSING nudge of an in-app call ends with
+  written answer, so every dictated block stays in it. (2) The dictated-block nudge of an in-app call ends with
   `AgentStallRecoveryService::DICTATED_BLOCK_IN_APP_VOICE_CALL_TAIL`; on the phone line (no screen, fences already
   replaced for the line) it no longer fires. (3) The spoken answer (`AgentVoiceSpokenAnswer::fromAnswerText()`) removes
   fenced code blocks too (`AgentVoiceSpokenAnswer::buildTextWithoutCodeBlocks()`), beside widget blocks, broken ones
@@ -58,9 +59,17 @@
   (targets `IN_BACKGROUND`); the job copies in slices of a few files, `AI.drives.copyFiles.parallelTransfers` (4, at most
   8) side by side in console processes (`app:agent:copy-files-slice`, `AgentFileTransferSlicesService`), under
   `AI.drives.copyFiles.backgroundLimitSeconds` (1800), reads a stop between slices and stops its processes, and reports
-  copied / refused / failed per target. **Hosts:** nothing to change; with the console script of the child processes
-  (`AI.agentToolCallChildProcess`, default `bin/console`) the slices run side by side, else one after the other. Workers
-  of `ai_tool_call_jobs` run the copies. The per-file flow of a drive store is unchanged (a file written and released
+  copied / refused / failed per target. **Hosts:** no DDL and no new route. The workers of `ai_tool_call_jobs` run the
+  copies; to run slices side by side they start `php bin/console app:agent:copy-files-slice <job>` as child processes
+  (the console script of `AI.agentToolCallChildProcess`, default `bin/console`): the worker's user must be able to run
+  that command in the same environment (`APP_ENV`, `.env`, database and cache access, the PHP binary on its path); a
+  worker that cannot start it copies the slices one after the other. Tune `AI.drives.copyFiles.backgroundAboveItems`,
+  `AI.drives.copyFiles.parallelTransfers` and `AI.drives.copyFiles.backgroundLimitSeconds` in
+  `config/app/AI/drives.php` if the defaults do not fit. **Pairing and rollout:** `mgamadeus/ddd-clouddrive-server`
+  3.21.0 first, then `mgamadeus/ddd-clouddrive` 2.28.0 (its write slots keep the parallel slices within the drive
+  service's write budget; its copies no longer wait for the scan) together with this release. Security note (from the
+  drive packages): copies from Google Drive up to 100 MB that are no archive are released on Google's malware verdict
+  and skip the drive's own scan (ddd-clouddrive 2.28.0 › Copy into our spaces). The per-file flow of a drive store is unchanged (a file written and released
   later by its scan included).
 
 - **feat(consent): the owner's order is the consent — behaviour change, on by default.** A gated tool stored a step card
@@ -83,10 +92,14 @@
   per tool `MCPToolRequiresOwnerConfirmation(orderInMessageConsents: false)`. Turn events carry `consentSource`,
   `ownerOrder` and `ownerOrderSkipReason`. Fixture `tests/Fixtures/Decisions/OwnerConsent.OwnerOrder.json`
   (`"shownAs": "ownerOrder"` of `app:agent:decision-fixtures`). **Hosts:** a gated tool now runs on the owner's order
-  without its card. Mark every tool whose step must always show its card with `orderInMessageConsents: false` (money,
-  texts for third parties the owner has not read), make the target line state the facts that place a record in a set
-  (status, date, who), run the fixture on your decision model, or set `ownerOrderConsents` false to keep the old
-  behaviour. No DDL. Skill: `ddd-module-agents-decisions-and-guards-specialist` › owner-consent, "The owner's order in
+  without its card. Its threshold (`AI.ownerConsent.minimumProbability.ownerAgreed`, 0.90) is NOT yet measured on Jev
+  1.16, the default decision model since 3.3.0: measure it on your decision model before relying on it — copy the
+  fixture `vendor/mgamadeus/ddd-agents/tests/Fixtures/Decisions/OwnerConsent.OwnerOrder.json`, set its `agentSpaceId`
+  to one of your agent spaces, then `php bin/console app:agent:decision-fixtures <your copy> --repeat=3`. Per tool,
+  mark every tool whose step must always show its card with `orderInMessageConsents: false` on its
+  `MCPToolRequiresOwnerConfirmation` attribute (money, texts for third parties the owner has not read), and make the
+  target line state the facts that place a record in a set (status, date, who). To keep the old behaviour everywhere,
+  set `'ownerOrderConsents' => false` in the host's `config/app/AI/ownerConsent.php` (a stage file works too). No DDL. Skill: `ddd-module-agents-decisions-and-guards-specialist` › owner-consent, "The owner's order in
   the message of this turn".
 
 ## 3.3.0 (2026-12-17)

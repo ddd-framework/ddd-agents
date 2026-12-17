@@ -193,7 +193,9 @@ does not state the facts that place the record in a set (status, date, owner) ge
 many calls on one set order costs one decision call each. An order typed in a hurry runs at once — the report after the
 step, with the records, is the owner's way back. Measure before relying on it: `app:agent:decision-fixtures
 tests/Fixtures/Decisions/OwnerConsent.OwnerOrder.json` (`"shownAs": "ownerOrder"`, typo cases included) on the host's
-decision model.
+decision model. The 0.90 threshold is not yet measured on Jev 1.16 (the default decision model): a host runs a copy of
+that fixture (in a host below vendor/mgamadeus/ddd-agents/) with its own `agentSpaceId`
+(`--repeat=3`), or switches the order off (`'ownerOrderConsents' => false`) until it has.
 
 **Why default on.** The owner's explicit order in their own words is the strongest consent the dialogue holds — stronger
 than a yes to an explanation, which the platform already accepts. The damage of a misjudged order is bounded: only the

@@ -41,8 +41,9 @@ host that wants the measured state stays on 1.13 with `'model' => 'TYPESAFE.JEV_
 `config/app/AI/decisionModel.php` (a stage file works too). Re-measuring runs the package fixtures and the host's own
 on the configured model and compares with the 1.13 scorecards:
 `php bin/console app:agent:decision-fixtures vendor/mgamadeus/ddd-agents/tests/Fixtures/Decisions/<fixture>.json --repeat=3`
-for `OwnerConsent.ConnectionFile`, `OwnerConsent.ConnectionSend`, `OwnerConsent.TypedAgreement` and
-`PlanDynamics.Deliverables`, and `php bin/console app:agent:decision-stats` over a shadow period on live sites
+for `OwnerConsent.ConnectionFile`, `OwnerConsent.ConnectionSend`, `OwnerConsent.TypedAgreement`,
+`OwnerConsent.OwnerOrder` (the owner's order in this turn, on by default and not yet measured on Jev 1.16; the
+fixture's `agentSpaceId` must name one of the host's agent spaces, so run a copy) and `PlanDynamics.Deliverables`, and `php bin/console app:agent:decision-stats` over a shadow period on live sites
 (skill `ddd-module-agents-observability-specialist`, evaluation fixtures). A threshold moves only with such a
 measurement.
 

@@ -183,9 +183,11 @@ The details a host relies on when it builds a client or a voice reader on top:
 - The turn feed is cached under `AgentActivityTurnFeed::buildCacheKey()` (root conversation and turn initiator index)
   with a pointer `AgentActivityTurnFeed::buildCurrentTurnPointerKey()`; `AgentActivityLinesService::findTurnFeedForTaskAtOrAfterIndex()`
   reads it with two cache reads and no database query.
-- `AgentActivityLinesService::isTurnRunning()` treats a turn as running while a run is in progress, an element is
-  queued or running, or a sub-agent is not terminal — the parent conversation is idle while its sub-agents work, so the
-  run state alone says nothing.
+- `AgentActivityLinesService::isTurnRunning()` treats a turn as running while a run is in progress, a sub-agent is not
+  terminal, or a step of the parent's own is queued or running — the parent conversation is idle while its sub-agents
+  work, so the run state alone says nothing. A helper's step still marked queued or running once every helper is
+  terminal (a helper that failed mid-call) no longer keeps the turn open (3.3.1), so the chat never shows "1 helper
+  working" for an ended helper.
 
 **The opening line** ("I'm looking at …", kind `turnStart`, identity = the owner message's id) is built by
 `AgentActivityLinesService::buildTurnStartElement()` only when the turn-start decision of that owner message was

@@ -322,7 +322,8 @@ The child's worker ends through `AIConversationAgentService::finishDelegationChi
 calls the child left open: each tool-call row still PENDING or RUNNING is written FAILED with
 `AIConversationAgentService::CALL_ENDED_WITH_ITS_SUB_AGENT_RESULT`, under the child's run. A tool run writes its call
 row settled (COMPLETED or FAILED) itself. The parent's activity shows a step a terminal helper left open as failed
-(`AgentActivityLinesService`, rows stored before this). Then the run end, one transaction:
+(`AgentActivityLinesService`, rows stored before this), and once every helper is terminal such a step no longer keeps
+the turn running (`AgentActivityLinesService::isTurnRunning()`). Then the run end, one transaction:
 
 1. the `delegate` row locked first;
 2. the child's terminal update, guarded by its run token and by the accepted-input fence: an owner row or signal newer
