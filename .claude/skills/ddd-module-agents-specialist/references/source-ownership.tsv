@@ -321,6 +321,7 @@ config/app/AI/agentToolCallChildProcess.php	tools
 config/app/AI/concurrency.php	tools
 # entry (ddd-module-agents-specialist): install, wire and run; spaces, entitlements, scopes, rights, environments, channels, transports, listeners, API
 src/Modules/**	entry
+src/Domain/AI/Libs/Execution/**	tools
 src/Domain/AI/Libs/Settings/**	entry
 src/Domain/AI/Libs/Caches/**	entry
 src/Domain/AI/**/AgentSpaces/**	entry

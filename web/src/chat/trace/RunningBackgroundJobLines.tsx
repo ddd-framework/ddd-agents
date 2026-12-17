@@ -31,8 +31,9 @@ const describeJobTime = (backgroundJob: ConversationBackgroundJob, now: number):
 /**
  * The background jobs of the conversation that still run beside the turns (a command after the detach window, a
  * wake-up the agent set): one status line each, as the running turn's own line looks — a spinner, the job's label
- * and its clock (a wake-up: the time until it rings), the hint when the job waits for the host, and a Stop for that
- * job alone. A stopped job's end reaches the agent in its next turn; the turn's Stop stays the stop of everything.
+ * and its clock (a wake-up: the time until it rings), the hint when the job waits for the host, the progress its work
+ * reports (`liveNote` of a running job, e.g. a background copy's "12 of 45 files done …") below the label, and a Stop
+ * for that job alone. A stopped job's end reaches the agent in its next turn; the turn's Stop stays the stop of everything.
  * The owner reads a job by its label (which carries the provider's own reference, e.g. a download's `dl-38`), never
  * by the row's number; the number stays only in `data-background-job-id` and in the trace's step facts.
  */
@@ -67,6 +68,8 @@ export const RunningBackgroundJobLines = (props: RunningBackgroundJobLinesProps)
         const isStopping = stoppingJobIds.includes(backgroundJob.id);
         const jobTime = describeJobTime(backgroundJob, now);
         const jobName = backgroundJob.label || translateText("Background job");
+        // the progress a job's work reports on its line (a background copy: "12 of 45 files done …"); data, never translated
+        const progressNote = !isWaitingForHost && backgroundJob.liveStatus === "RUNNING" ? (backgroundJob.liveNote ?? "").trim() : "";
         return (
           <div
             key={backgroundJob.id}
@@ -90,6 +93,11 @@ export const RunningBackgroundJobLines = (props: RunningBackgroundJobLinesProps)
                     </span>
                   ))}
               </span>
+              {progressNote !== "" ? (
+                <span className={styles.jobProgress} title={progressNote} data-testid="running-background-job-progress">
+                  {progressNote}
+                </span>
+              ) : null}
             </span>
             {isWaitingForHost ? (
               <span className={classNames(styles.badge, styles.badgeWarning)} title={backgroundJob.liveNote ?? undefined} data-testid="background-job-waiting-for-host">

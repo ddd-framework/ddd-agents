@@ -31,6 +31,7 @@ use DDD\Domain\AI\Entities\UsageLogs\Enums\AIUsageInitiator;
 use DDD\Domain\AI\Exceptions\Conversations\AgentBackgroundJobRefusedException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
+use DDD\Domain\AI\Libs\Execution\AgentToolExecutionAlarm;
 use DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentToolCallBackgroundJobMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJob;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
@@ -363,24 +364,31 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
     protected function executeAfterGatesInTurnUnderTheTurnsAlarm(ToolCall $toolCall, AIConversation $conversation, MCPToolGateOutcome $mCPToolGateOutcome): ToolResult
     {
         $executionService = $this->executionService();
-        if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_alarm')) {
+        if (!AgentToolExecutionAlarm::isSupported()) {
             return $executionService->executeToolCallAfterGatesInTurn($toolCall, $conversation, $mCPToolGateOutcome);
         }
-        $timeoutSeconds = $this->findTurnTimeoutSeconds((string)($toolCall->name ?? '?'), $conversation);
-        $previousAsyncSignals = pcntl_async_signals(true);
-        $previousAlarmHandler = pcntl_signal_get_handler(SIGALRM);
-        $this->toolNameUnderAlarm = (string)($toolCall->name ?? '?');
-        $this->alarmSeconds = $timeoutSeconds;
-        pcntl_signal(SIGALRM, [$this, 'abortExecutionOnAlarm']);
-        pcntl_alarm($timeoutSeconds);
+        $agentToolExecutionAlarm = new AgentToolExecutionAlarm();
+        $agentToolExecutionAlarm->arm((string)($toolCall->name ?? '?'), $this->findTurnTimeoutSeconds((string)($toolCall->name ?? '?'), $conversation));
         try {
-            return $executionService->executeToolCallAfterGatesInTurn($toolCall, $conversation, $mCPToolGateOutcome);
+            $toolResult = $executionService->executeToolCallAfterGatesInTurn($toolCall, $conversation, $mCPToolGateOutcome);
         } finally {
-            pcntl_alarm(0);
-            $this->toolNameUnderAlarm = null;
-            pcntl_signal(SIGALRM, $previousAlarmHandler);
-            pcntl_async_signals($previousAsyncSignals);
+            $agentToolExecutionAlarm->disarm();
         }
+        return $this->buildResultOfCallThatReachedItsLimit($agentToolExecutionAlarm, $toolResult);
+    }
+
+    /**
+     * The result of a call whose limit was reached while its body still returned (it swallowed the abort): the timeout
+     * failure with what the body reported, never a result that hides the abort.
+     *
+     * @throws AgentToolExecutionTimeoutException
+     */
+    protected function buildResultOfCallThatReachedItsLimit(AgentToolExecutionAlarm $agentToolExecutionAlarm, ToolResult $toolResult): ToolResult
+    {
+        if (!$agentToolExecutionAlarm->hasFired() || $toolResult->isError) {
+            return $toolResult;
+        }
+        throw AgentToolExecutionTimeoutException::afterTheBodyWentOn($agentToolExecutionAlarm->getToolName(), $agentToolExecutionAlarm->getTimeoutSeconds(), (string)$toolResult->content);
     }
 
     /** The time limit of a call in the turn: the tool's #[MCPToolExecutionTimeout], else the default. */
@@ -414,6 +422,177 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
         $duplicateToolResult = new ToolResult(sprintf(self::DUPLICATE_CALL_ANSWER, $runningJobId), false);
         $duplicateToolResult->returnedUntrustedContent = false;
         return $duplicateToolResult;
+    }
+
+    // ---- a running call hands its rest to a job ----
+
+    /** @var string The answer of a call that handed its rest to a background job (`%s` = the job's detached text) */
+    public const string CONTINUED_IN_BACKGROUND_ANSWER = '%s ' . self::DETACHED_RESULT_FOLLOWS_SENTENCE;
+
+    /**
+     * Hands the rest of a running call to a background job (`tool.call`): for a tool whose body decides in the turn
+     * what must be decided there (the owner's consent, the plan) and finds that the work itself is long (copying many
+     * files). The job runs the SAME tool in a worker with `$continuationArguments` as its gated arguments and the pass
+     * marked as a continuation ({@see MCPToolGatePass::$isContinuationOfTurnCall}, read by the body as
+     * {@see AgentToolCallProvenance::$isBackgroundContinuationOfTurnCall}: nothing the turn decided is asked again); its
+     * limit is `$limitSeconds` (at most `AI.backgroundJobs.maxRunSeconds`), not the tool's turn ceiling. The call is
+     * detached at once: its end is a notification, the full result a result row of the same tool, as for any detached
+     * call. The turn's call row is stamped detached through the provenance
+     * ({@see AgentToolCallProvenance::$continuedAsBackgroundJobId}).
+     *
+     * Null — the caller does the work in the turn as before — when the call is no stored agent call of a root that the
+     * admission admits as a detach (an evaluation, the console, a sub-agent, a parallel child, a call that already runs
+     * as a job or as a stored step's click, a recorded-run comparison), or when the job could not be started.
+     *
+     * @param array<array-key, mixed> $continuationArguments the tool's own argument shape: what the worker's body reads
+     * @throws AgentRunClaimLostException
+     */
+    public function continueCallAsBackgroundJob(
+        AgentToolCallProvenance $agentToolCallProvenance,
+        string $toolPackageClass,
+        array $continuationArguments,
+        int $limitSeconds
+    ): ?AgentBackgroundJob {
+        $conversation = $agentToolCallProvenance->conversation ?? null;
+        $callMessage = $agentToolCallProvenance->toolCallOriginMessage;
+        $sourceUserMessage = $agentToolCallProvenance->sourceUserMessage;
+        if (!$conversation instanceof AIConversation || !isset($conversation->id) || $conversation->isEvalRun()
+            || MCPToolExecutorService::$toolResultRecording !== null || $agentToolCallProvenance->isInParallelToolCallChild
+            || $agentToolCallProvenance->isBackgroundContinuationOfTurnCall || $agentToolCallProvenance->stepConfirmationId !== null
+            || AgentBackgroundToolCallWriteGuard::isOpen() || $this->jobUnderShutdownGuard !== null
+            || !$callMessage instanceof AIConversationMessage || !isset($callMessage->id) || !($callMessage->toolCall ?? null) instanceof ToolCall
+            || !$sourceUserMessage instanceof AIConversationMessage || !isset($sourceUserMessage->id) || !isset($conversation->messages)
+        ) {
+            return null;
+        }
+        $loadedCapabilitiesMessage = $conversation->messages->getNewestMessageWithLoadedCapabilities();
+        if (!isset($loadedCapabilitiesMessage->id)) {
+            return null;
+        }
+        $agentBackgroundJobAdmission = $this->jobsService()->decideAdmission($agentToolCallProvenance, AgentToolCallBackgroundJobProviderService::KIND, true);
+        if (!$agentBackgroundJobAdmission->isAdmitted) {
+            $this->aiTrace('backgroundToolCall.continuationRefused', ['toolName' => $agentToolCallProvenance->toolName, 'reason' => $agentBackgroundJobAdmission->refusalReason]);
+            return null;
+        }
+        /** @var ToolCall $toolCall */
+        $toolCall = $callMessage->toolCall;
+        $toolName = (string)($toolCall->name ?? $agentToolCallProvenance->toolName ?? '');
+        $limitSeconds = max(1, min($limitSeconds, $this->jobsService()->getMaxRunSeconds()));
+        try {
+            $agentBackgroundJob = $this->jobsService()->startJob($agentToolCallProvenance, AgentBackgroundJobStart::create(
+                AgentToolCallBackgroundJobProviderService::KIND,
+                (string)$callMessage->id,
+                $toolName,
+                $this->createMomentAfter($this->createNow(), $limitSeconds + self::DEADLINE_GRACE_AFTER_LIMIT_SECONDS)
+            ));
+        } catch (AgentBackgroundJobRefusedException $agentBackgroundJobRefused) {
+            $this->aiTrace('backgroundToolCall.continuationRefused', ['toolName' => $toolName, 'reason' => $agentBackgroundJobRefused->agentBackgroundJobAdmission->refusalReason]);
+            return null;
+        }
+        $mCPToolGatePass = MCPToolGatePass::forContinuationOfTurnCall($toolPackageClass, $continuationArguments, $limitSeconds);
+        try {
+            $agentBackgroundToolCall = $this->insertToolCallRow($agentBackgroundJob, $toolCall, $callMessage, $mCPToolGatePass, $sourceUserMessage, $loadedCapabilitiesMessage);
+        } catch (Throwable $insertFailure) {
+            $this->endJobAsReportedByTheTurn($agentBackgroundJob, AgentBackgroundJob::STATE_FAILED);
+            $this->logFailure($insertFailure, 'the continuation of a call could not be stored; the call goes on in the turn', $agentBackgroundJob);
+            return null;
+        }
+        // detached before any worker can store an outcome: the end is always the notification, never the turn's adoption
+        $this->updateDetached($agentBackgroundToolCall, $this->createNow());
+        try {
+            $this->dispatchJobMessage($agentBackgroundJob);
+        } catch (Throwable $dispatchFailure) {
+            if ($this->takeOverUnclaimedCall($agentBackgroundToolCall, $this->createNow())) {
+                $this->logFailure($dispatchFailure, 'the message of a continued call was not dispatched; the call goes on in the turn', $agentBackgroundJob);
+                $this->endJobAsReportedByTheTurn($agentBackgroundJob, AgentBackgroundJob::STATE_FAILED);
+                return null;
+            }
+            $this->logFailure($dispatchFailure, 'the dispatch of a continued call failed, but a worker claimed it', $agentBackgroundJob);
+        }
+        $agentToolCallProvenance->continuedAsBackgroundJobId = (int)$agentBackgroundJob->id;
+        $this->aiTrace('backgroundToolCall.continued', ['agentBackgroundJobId' => $agentBackgroundJob->id ?? null, 'toolName' => $toolName]);
+        return $agentBackgroundJob;
+    }
+
+    /** The answer a call gives after it handed its rest to `$agentBackgroundJob` ({@see continueCallAsBackgroundJob()}) */
+    public static function buildContinuedInBackgroundAnswer(AgentBackgroundJob $agentBackgroundJob, int $limitSeconds): string
+    {
+        return sprintf(self::CONTINUED_IN_BACKGROUND_ANSWER, $agentBackgroundJob->buildDetachedAnswerText($limitSeconds));
+    }
+
+    /**
+     * Records where the body that runs now in this worker stands (`12 of 45 files …`) as the live note of its job: the
+     * owner reads it on the job's line in the chat, the agent in `check_delegations`. A no-op outside a job's body and
+     * after the job ended; never throws (a progress note must not fail the work).
+     */
+    public function recordProgressOfRunningBody(string $progressNote): void
+    {
+        $agentBackgroundJob = $this->jobUnderShutdownGuard;
+        if ($agentBackgroundJob === null || !isset($agentBackgroundJob->id)) {
+            return;
+        }
+        try {
+            $this->jobsService()->recordProgressOfRunningJob($agentBackgroundJob, $progressNote);
+        } catch (Throwable $progressFailure) {
+            DDDService::instance()->getLogger()->warning('[BackgroundToolCall] progress not recorded', ['agentBackgroundJobId' => $agentBackgroundJob->id, 'reason' => $progressFailure->getMessage()]);
+        }
+    }
+
+    /**
+     * Whether the job of the body that runs now in this worker was stopped (the owner, the agent, the turn's stop, a
+     * run cancel): a body that works in steps asks between them and ends early. False outside a job's body.
+     */
+    public function isRunningBodyStopped(): bool
+    {
+        $agentBackgroundToolCall = $this->toolCallUnderShutdownGuard;
+        if ($agentBackgroundToolCall === null || !isset($agentBackgroundToolCall->id)) {
+            return false;
+        }
+        try {
+            return $this->readWindowState($agentBackgroundToolCall)?->isCancelled() ?? false;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * The provenance of the call of a RUNNING background job for a process that works on its behalf (a slice process
+     * of a background copy): the call's row and conversation read with the rights lifted, the conversation's account
+     * authenticated, the provenance the body of the call gets, marked as the continuation its pass says. Null when the
+     * job ended, was stopped or its data is gone (the process then does nothing).
+     *
+     * @throws Throwable
+     */
+    public function buildProvenanceOfJobCall(int $agentBackgroundJobId): ?AgentToolCallProvenance
+    {
+        $agentBackgroundJob = $this->jobsService()->findJobWithoutCache($agentBackgroundJobId);
+        $agentBackgroundToolCall = $this->findToolCallOfJobWithoutCache($agentBackgroundJobId);
+        if (!$agentBackgroundJob instanceof AgentBackgroundJob || !$agentBackgroundJob->isRunning()
+            || !$agentBackgroundToolCall instanceof AgentBackgroundToolCall || $agentBackgroundToolCall->isCancelled()
+        ) {
+            return null;
+        }
+        $agentBackgroundToolCallContext = $this->loadCallMessageAndConversation($agentBackgroundToolCall);
+        $callMessage = $agentBackgroundToolCallContext->callMessage;
+        $conversation = $agentBackgroundToolCallContext->conversation;
+        $toolCall = $callMessage->toolCall;
+        if (!($toolCall->getParent() instanceof AIConversationMessage)) {
+            $toolCall->setParent($callMessage);
+        }
+        $sourceUserMessage = $this->findMessageOfConversation($conversation, (int)($agentBackgroundToolCall->sourceUserMessageId ?? 0));
+        $agentToolCallProvenance = $this->executionService()->buildProvenanceOfStoredToolCall($toolCall, $conversation, $sourceUserMessage);
+        $mCPToolGatePass = $agentBackgroundToolCall->gatePass ?? null;
+        if ($mCPToolGatePass instanceof MCPToolGatePass) {
+            $agentToolCallProvenance->toolPackageClass = $mCPToolGatePass->toolPackageClass;
+            $agentToolCallProvenance->isBackgroundContinuationOfTurnCall = $mCPToolGatePass->isContinuationOfTurnCall;
+        }
+        return $agentToolCallProvenance;
+    }
+
+    /** The job whose body runs now in this worker; null outside one */
+    public function findJobOfRunningBody(): ?AgentBackgroundJob
+    {
+        return $this->jobUnderShutdownGuard;
     }
 
     // ---- in the worker ----
@@ -698,7 +877,11 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
             }
             $toolDefinition = ToolDefinitions::forPackages($conversation->findLoadedAISkills($loadedCapabilitiesMessage)->getPackages())
                 ->getByName((string)($toolCall->name ?? ''));
-            return $this->executeUnderAlarm($toolCall, $conversation, $mCPToolGatePass, $sourceUserMessage, $loadedCapabilitiesMessage, $this->findLimitSeconds($toolDefinition));
+            // a continued call runs under the limit its turn gave it, never the tool's turn ceiling
+            $limitSeconds = $mCPToolGatePass->isContinuationOfTurnCall && $mCPToolGatePass->continuationLimitSeconds !== null
+                ? $mCPToolGatePass->continuationLimitSeconds
+                : $this->findLimitSeconds($toolDefinition);
+            return $this->executeUnderAlarm($toolCall, $conversation, $mCPToolGatePass, $sourceUserMessage, $loadedCapabilitiesMessage, $limitSeconds);
         } finally {
             $aIUsageEnvelopesService->closeEnvelope($usageEnvelopeContext);
         }
@@ -719,23 +902,17 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
         int $limitSeconds
     ): ToolResult {
         $executionService = $this->executionService();
-        if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_alarm')) {
+        if (!AgentToolExecutionAlarm::isSupported()) {
             return $executionService->executeToolCallWithGatePass($toolCall, $conversation, $mCPToolGatePass, $sourceUserMessage, $loadedCapabilitiesMessage);
         }
-        $previousAsyncSignals = pcntl_async_signals(true);
-        $previousAlarmHandler = pcntl_signal_get_handler(SIGALRM);
-        $this->toolNameUnderAlarm = (string)($toolCall->name ?? '?');
-        $this->alarmSeconds = $limitSeconds;
-        pcntl_signal(SIGALRM, [$this, 'abortExecutionOnAlarm']);
-        pcntl_alarm($limitSeconds);
+        $agentToolExecutionAlarm = new AgentToolExecutionAlarm();
+        $agentToolExecutionAlarm->arm((string)($toolCall->name ?? '?'), $limitSeconds);
         try {
-            return $executionService->executeToolCallWithGatePass($toolCall, $conversation, $mCPToolGatePass, $sourceUserMessage, $loadedCapabilitiesMessage);
+            $toolResult = $executionService->executeToolCallWithGatePass($toolCall, $conversation, $mCPToolGatePass, $sourceUserMessage, $loadedCapabilitiesMessage);
         } finally {
-            pcntl_alarm(0);
-            $this->toolNameUnderAlarm = null;
-            pcntl_signal(SIGALRM, $previousAlarmHandler);
-            pcntl_async_signals($previousAsyncSignals);
+            $agentToolExecutionAlarm->disarm();
         }
+        return $this->buildResultOfCallThatReachedItsLimit($agentToolExecutionAlarm, $toolResult);
     }
 
     /**

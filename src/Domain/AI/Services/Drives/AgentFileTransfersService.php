@@ -61,6 +61,50 @@ class AgentFileTransfersService extends Service
         return AgentLimitSettings::readInt(AgentLimitSettings::COPY_FILES_MAX_FOLDER_DEPTH, static::MAXIMUM_FOLDER_DEPTH);
     }
 
+    /** @var int Files above which a copy goes to a background job when `copyFiles.backgroundAboveItems` is not set */
+    public const int BACKGROUND_ABOVE_ITEMS = 5;
+
+    /** @var int The limit of a background copy in seconds when `copyFiles.backgroundLimitSeconds` is not set */
+    public const int BACKGROUND_LIMIT_SECONDS = 1800;
+
+    /**
+     * Files (and empty folders) above which `copyFiles` hands the copying into our drive spaces to a background job:
+     * `AI.drives.copyFiles.backgroundAboveItems`; 0 = never (every copy runs in the turn)
+     */
+    public function getBackgroundAboveItems(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::COPY_FILES_BACKGROUND_ABOVE_ITEMS, static::BACKGROUND_ABOVE_ITEMS, 0);
+    }
+
+    /** The limit of a background copy in seconds: `AI.drives.copyFiles.backgroundLimitSeconds` (at least 60) */
+    public function getBackgroundLimitSeconds(): int
+    {
+        return AgentLimitSettings::readInt(AgentLimitSettings::COPY_FILES_BACKGROUND_LIMIT_SECONDS, static::BACKGROUND_LIMIT_SECONDS, 60);
+    }
+
+    /** Whether a copy of `$plannedEntryCount` files goes to a background job ({@see getBackgroundAboveItems()}) */
+    public function isLargeEnoughForBackground(int $plannedEntryCount): bool
+    {
+        $backgroundAboveItems = $this->getBackgroundAboveItems();
+        return $backgroundAboveItems > 0 && $plannedEntryCount > $backgroundAboveItems;
+    }
+
+    /**
+     * The empty folders of a plan into a target that is no gated store, made by the store ({@see AgentDriveFolderTarget})
+     * or named as left out: the part of {@see executeTransfer()} after the files, for a copy that copies its files in
+     * slices ({@see AgentFileTransferSlicesService}).
+     */
+    public function makeEmptyFoldersOfPlan(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance, AgentFileTransferPlan $agentFileTransferPlan): AgentDriveSaveResult
+    {
+        $agentDriveSaveResult = new AgentDriveSaveResult();
+        $agentDriveSaveResult->savedFiles = new AgentDriveFiles();
+        if ($agentFileTransferPlan->emptyFolderPaths === [] || $agentFileTransferPlan->targetPath === null) {
+            return $agentDriveSaveResult;
+        }
+        $this->makeEmptyFolders($agentDriveStoresService->requireDriveStoreOfPath($agentFileTransferPlan->targetPath), $callProvenance, $agentFileTransferPlan, $agentDriveSaveResult);
+        return $agentDriveSaveResult;
+    }
+
     /**
      * The plan: every source as a part, a folder as its files below it.
      *

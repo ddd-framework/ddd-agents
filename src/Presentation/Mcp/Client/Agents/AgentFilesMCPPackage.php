@@ -18,6 +18,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveCopyTargetResults;
 use DDD\Domain\AI\Entities\Drives\AgentFileTransferPlan;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Infrastructure\Services\IssuesLogService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\StepTexts\OwnerConsentStepTexts;
@@ -88,6 +89,13 @@ use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesFindRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFindMcpResponseDto;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Domain\AI\Services\Drives\AgentFileTransfersService;
+use DDD\Domain\AI\Services\Drives\AgentFileTransferSlicesService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
+use DDD\Domain\AI\Libs\Execution\AgentToolExecutionAlarm;
+use DDD\Domain\AI\Entities\Drives\AgentFileTransferSlices;
+use DDD\Domain\AI\Entities\Drives\AgentFileTransferProgress;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSaveResult;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
 use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
 use Psr\Log\LogLevel;
 use Throwable;
@@ -182,6 +190,15 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     public const string OPEN_LINKS_UNNAMED_PROVIDER = 'the connected drive';
 
     /** The platform note of a showFiles call whose file widget was written: what the model writes next */
+    /** @var string The note of a target a `copyFiles` call handed to its background job (`%d` = its files) */
+    public const string COPY_IN_BACKGROUND_TARGET_NOTE = '%d file(s) are copied by the background job; its result names what was copied, refused or failed here.';
+
+    /** @var string The lead of the answer of a `copyFiles` call whose copying runs in the background (`%d` files, `%d` targets) */
+    public const string COPY_IN_BACKGROUND_ANSWER_LEAD = 'Copying %d file(s) into %d target(s) in the background, several at once; the owner sees the progress on the job\'s line in the chat, and check_delegations shows it to you.';
+
+    /** @var string The refusal of a connected-drive target inside a background copy (such a target is copied by its own step in the turn) */
+    public const string GATED_TARGET_IN_BACKGROUND_REFUSAL = 'a connected drive is copied into by its own step in the turn, not by a background copy: call copyFiles for it alone';
+
     public const string SHOW_FILES_GUIDANCE_LINE = 'The files are shown in a file widget. Write one short line about them; do not list or link them again.';
 
     /** @var string The line of a contact sheet (`%1$d` pictures, `%2$d` columns): tile k is the picture of line k */
@@ -765,6 +782,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * right away. A read-only target refuses, a file that must not lie in the target is refused with the reason, one
      * failing target never stops the others, and the answer counts what was copied and refused per target. At most 200
      * files and empty folders per call over all targets (a refusal names this server's limit).
+     * More than a few files are copied by a background job after the yes, several at once: the call answers at once,
+     * the progress shows on the job's line (check_delegations), the result per target arrives with the job's end.
      *
      * @example {"paths": ["drivespaces/library/Vorlagen"], "to": "projects/offer"}
      * @example {"paths": ["reports/Assignments.xlsx", "images/901"], "to": "drivespaces/team-docs/Reports"}
@@ -781,6 +800,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         OwnerConsentsService $ownerConsentsService,
         AgentToolCallProvenance $callProvenance
     ): AgentDriveFilesMcpResponseDto {
+        if ($callProvenance->isBackgroundContinuationOfTurnCall) {
+            // the rest of a call its turn handed to a background job: the turn planned it and asked the owner; the worker
+            // copies (several files at once, progress on the job's line), never asks again
+            return $this->copyFilesAsBackgroundContinuation($requestDto->copies ?? new AgentDriveCopyOrders(), $agentDriveStoresService, $agentFileTransfersService, $callProvenance);
+        }
         if ($requestDto->copies !== null && !$requestDto->copies->isEmpty()) {
             if ($this->findNonEmptyArguments($requestDto->paths) !== [] || trim($requestDto->to) !== '') {
                 throw new BadRequestException('copyFiles takes either `copies` (several targets) or `paths` + `to` (one target), not both: put every target into `copies`.');
@@ -817,6 +841,24 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentFileTransferPlan->emptyFolderPaths = [];
         }
         $hasPlannedEntries = !$agentFileTransferPlan->parts->isEmpty() || $agentFileTransferPlan->emptyFolderPaths !== [];
+        if ($hasPlannedEntries && !$agentFileTransferPlan->isGatedTarget) {
+            // many files: the copying goes to a background job (the yes above stands for it); the turn answers at once
+            $handedOverOrders = new AgentDriveCopyOrders();
+            $handedOverOrder = AgentDriveCopyOrder::of($sourceArguments, $requestDto->to);
+            $handedOverOrders->add($handedOverOrder);
+            $agentBackgroundJob = $this->handCopyToBackgroundJobWhenLarge($handedOverOrders, $agentFileTransferPlan->countPlannedEntries(), $agentFileTransfersService, $callProvenance);
+            if ($agentBackgroundJob !== null) {
+                if ($ownerConsentReservation !== null) {
+                    $ownerConsentsService->markConsentUsed($callProvenance, $ownerConsentReservation);
+                }
+                $inBackgroundResult = AgentDriveCopyTargetResult::forOrder($handedOverOrders->first(), AgentDriveCopyTargetResult::STATUS_IN_BACKGROUND, sprintf(self::COPY_IN_BACKGROUND_TARGET_NOTE, $agentFileTransferPlan->countPlannedEntries()));
+                $inBackgroundResult->targetPath = $targetPath->getWorkspacePath();
+                $inBackgroundResult->refusedLines = $agentFileTransferPlan->refusedLines;
+                $inBackgroundResults = new AgentDriveCopyTargetResults();
+                $inBackgroundResults->add($inBackgroundResult);
+                return $this->buildResponseOfCopyInBackground($inBackgroundResults, $agentBackgroundJob, $agentFileTransferPlan->countPlannedEntries(), $agentFileTransfersService);
+            }
+        }
         $agentDriveSaveResult = $hasPlannedEntries
             ? $agentFileTransfersService->executeTransfer($agentDriveStoresService, $callProvenance, $agentFileTransferPlan)
             : null;
@@ -1875,8 +1917,9 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $plannedEntryCount += $plansByOrderIndex[$orderIndex]->countPlannedEntries();
             } catch (BadRequestException|ForbiddenException|NotFoundException $planningRefusal) {
                 $resultsByOrderIndex[$orderIndex] = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_REFUSED, $planningRefusal->getMessage());
-            } catch (AgentRunClaimLostException $claimLost) {
-                throw $claimLost;
+            } catch (AgentRunClaimLostException|AgentToolExecutionTimeoutException $mustReachTheLoop) {
+                // a lost claim and the call's time limit end the whole call, never one target
+                throw $mustReachTheLoop;
             } catch (Throwable $planningFailure) {
                 // an internal error while planning one target fails that target only
                 $resultsByOrderIndex[$orderIndex] = $this->buildFailedCopyTargetResult($agentDriveCopyOrder, null, $planningFailure);
@@ -1902,8 +1945,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             if (!$agentFileTransferPlan->parts->isEmpty()) {
                 try {
                     $agentDriveSaveRefusals = $agentDriveStoresService->findSaveRefusals($callProvenance, $agentFileTransferPlan->findSourcePaths()->getElements(), $targetPath->agentDriveMount, $targetPath->pathInMount);
-                } catch (AgentRunClaimLostException $claimLost) {
-                    throw $claimLost;
+                } catch (AgentRunClaimLostException|AgentToolExecutionTimeoutException $mustReachTheLoop) {
+                    throw $mustReachTheLoop;
                 } catch (Throwable $precheckFailure) {
                     // the precheck of one target failed: that target fails, is never put to the owner and never runs
                     $resultsByOrderIndex[$orderIndex] = $this->buildFailedCopyTargetResult($agentDriveCopyOrderList[$orderIndex], $targetPath->getWorkspacePath(), $precheckFailure);
@@ -1931,8 +1974,44 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $isConsentRefusedForThisRun = $ownerConsentReservation !== null && $ownerConsentReservation->isRefusedWithoutOwnerQuestion();
         $hasRunTarget = false;
         $mayHaveWrittenUnderConsent = false;
+        // many files into our drive spaces: the targets that may run now (no yes missing, no gated target) go to ONE
+        // background job; the turn answers at once and the job's end reports them
+        $backgroundAgentJob = null;
+        /** @var array<int, AgentFileTransferPlan> $handedOverPlansByOrderIndex method-local */
+        $handedOverPlansByOrderIndex = [];
+        $handedOverEntryCount = 0;
+        foreach ($plansByOrderIndex as $orderIndex => $agentFileTransferPlan) {
+            $isHeldByConsent = isset($consentPlansByOrderIndex[$orderIndex]) && (!$consentWasGiven || $isConsentRefusedForThisRun);
+            if ($isHeldByConsent || $agentFileTransferPlan->isGatedTarget || $agentFileTransferPlan->countPlannedEntries() === 0) {
+                continue;
+            }
+            $handedOverPlansByOrderIndex[$orderIndex] = $agentFileTransferPlan;
+            $handedOverEntryCount += $agentFileTransferPlan->countPlannedEntries();
+        }
+        if ($handedOverPlansByOrderIndex !== []) {
+            $handedOverOrders = new AgentDriveCopyOrders();
+            foreach (array_keys($handedOverPlansByOrderIndex) as $orderIndex) {
+                $handedOverOrders->add($agentDriveCopyOrderList[$orderIndex]);
+            }
+            $backgroundAgentJob = $this->handCopyToBackgroundJobWhenLarge($handedOverOrders, $handedOverEntryCount, $agentFileTransfersService, $callProvenance);
+            if ($backgroundAgentJob === null) {
+                $handedOverPlansByOrderIndex = [];
+            }
+        }
         foreach ($plansByOrderIndex as $orderIndex => $agentFileTransferPlan) {
             $agentDriveCopyOrder = $agentDriveCopyOrderList[$orderIndex];
+            if (isset($handedOverPlansByOrderIndex[$orderIndex])) {
+                $inBackgroundResult = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_IN_BACKGROUND, sprintf(self::COPY_IN_BACKGROUND_TARGET_NOTE, $agentFileTransferPlan->countPlannedEntries()));
+                $inBackgroundResult->targetPath = $agentFileTransferPlan->targetPath?->getWorkspacePath();
+                $inBackgroundResult->refusedLines = $agentFileTransferPlan->refusedLines;
+                $resultsByOrderIndex[$orderIndex] = $inBackgroundResult;
+                $hasRunTarget = true;
+                // the yes covers the copy that now runs in the job: it counts as used
+                if (isset($consentPlansByOrderIndex[$orderIndex])) {
+                    $mayHaveWrittenUnderConsent = true;
+                }
+                continue;
+            }
             if (isset($consentPlansByOrderIndex[$orderIndex]) && $isConsentRefusedForThisRun) {
                 // refused under a mandate or outside a schedule's order: nothing waits for the owner, a new call changes nothing
                 $refusedResult = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_REFUSED, $ownerConsentReservation->buildModelFacingText());
@@ -1989,7 +2068,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             }
         }
         $agentDriveFilesMcpResponseDto->targets = $agentDriveCopyTargetResults;
-        $agentDriveFilesMcpResponseDto->reportOutcomeAs('files.copied', $agentDriveCopyTargetResults->count() === 1 ? ToolCallOutcomeTarget::of(ToolCallOutcomeTarget::KIND_FOLDER, (string)($agentDriveCopyTargetResults->first()?->targetPath ?? $agentDriveCopyTargetResults->first()?->to)) : null);
+        if ($backgroundAgentJob === null || $agentDriveCopyTargetResults->countCopiedFiles() > 0) {
+            // a copy that runs in the background reports its outcome with its result row
+            $agentDriveFilesMcpResponseDto->reportOutcomeAs('files.copied', $agentDriveCopyTargetResults->count() === 1 ? ToolCallOutcomeTarget::of(ToolCallOutcomeTarget::KIND_FOLDER, (string)($agentDriveCopyTargetResults->first()?->targetPath ?? $agentDriveCopyTargetResults->first()?->to)) : null);
+        }
         $summaryLine = sprintf(
             'Copied %d file(s) in %d target(s): %d copied, %d with nothing copied, %d refused, %d waiting for the owner, %d failed.',
             $agentDriveCopyTargetResults->countCopiedFiles(),
@@ -2002,6 +2084,14 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         );
         if ($mergedEntryCount > 0) {
             $summaryLine .= sprintf(' %d entr%s of `copies` named a target of another entry and were merged into it (each target is copied once).', $mergedEntryCount, $mergedEntryCount === 1 ? 'y' : 'ies');
+        }
+        if ($backgroundAgentJob !== null) {
+            $summaryLine .= sprintf(
+                ' %d target(s) with %d file(s) are copied in the background: %s',
+                $agentDriveCopyTargetResults->countWithStatus(AgentDriveCopyTargetResult::STATUS_IN_BACKGROUND),
+                $handedOverEntryCount,
+                AgentToolCallBackgroundJobsService::buildContinuedInBackgroundAnswer($backgroundAgentJob, $agentFileTransfersService->getBackgroundLimitSeconds())
+            );
         }
         $agentDriveFilesMcpResponseDto->note = $ownerConsentReservation !== null && !$consentWasGiven
             ? $summaryLine . "\n" . $this->buildWaitingTargetsText($ownerConsentReservation, $consentPlansByOrderIndex, $agentDriveCopyOrderList, $otherTargetResults, true)
@@ -2078,8 +2168,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         }
         try {
             $agentDriveSaveResult = $agentFileTransfersService->executeTransfer($agentDriveStoresService, $callProvenance, $agentFileTransferPlan);
-        } catch (AgentRunClaimLostException $claimLost) {
-            throw $claimLost;
+        } catch (AgentRunClaimLostException|AgentToolExecutionTimeoutException $mustReachTheLoop) {
+            // the call's time limit ends the whole call: caught here as a failed target, the other targets ran on
+            // without any limit while the turn waited (one target after the other for minutes)
+            throw $mustReachTheLoop;
         } catch (OwnerConsentMissingException|AgentConnectionApprovalPendingException $waitingForOwner) {
             $waitingResult = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_WAITING_FOR_OWNER, $waitingForOwner->getMessage());
             $waitingResult->targetPath = $targetWorkspacePath;
@@ -2106,6 +2198,212 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveCopyTargetResult->files = $copiedFiles;
         $agentDriveCopyTargetResult->refusedLines = $agentDriveSaveResult->refusedLines;
         return $agentDriveCopyTargetResult;
+    }
+
+    /**
+     * Hands the copying of `$handedOverOrders` to a background job when it is large
+     * ({@see AgentFileTransfersService::isLargeEnoughForBackground()}, more than `AI.drives.copyFiles.backgroundAboveItems`
+     * files): the job runs this tool in a worker with exactly these orders, after what the turn decided (the owner's yes,
+     * the plan); null — the copy runs in the turn as before — for a small copy and wherever no job may start (an
+     * evaluation, the console, a sub-agent, a stored step's click, a parallel child).
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function handCopyToBackgroundJobWhenLarge(
+        AgentDriveCopyOrders $handedOverOrders,
+        int $plannedEntryCount,
+        AgentFileTransfersService $agentFileTransfersService,
+        AgentToolCallProvenance $callProvenance
+    ): ?AgentBackgroundJob {
+        if ($handedOverOrders->isEmpty() || !$agentFileTransfersService->isLargeEnoughForBackground($plannedEntryCount)) {
+            return null;
+        }
+        return $this->findToolCallBackgroundJobsService()->continueCallAsBackgroundJob(
+            $callProvenance,
+            static::class,
+            $handedOverOrders->toToolArguments(),
+            $agentFileTransfersService->getBackgroundLimitSeconds()
+        );
+    }
+
+    /** The answer of a call whose copying runs in the background: each target with its status, the job's detached text */
+    protected function buildResponseOfCopyInBackground(AgentDriveCopyTargetResults $agentDriveCopyTargetResults, AgentBackgroundJob $agentBackgroundJob, int $fileCount, AgentFileTransfersService $agentFileTransfersService): AgentDriveFilesMcpResponseDto
+    {
+        $agentDriveFilesMcpResponseDto = new AgentDriveFilesMcpResponseDto();
+        $agentDriveFilesMcpResponseDto->files = new AgentDriveFiles();
+        $agentDriveFilesMcpResponseDto->targets = $agentDriveCopyTargetResults;
+        foreach ($agentDriveCopyTargetResults->getElements() as $agentDriveCopyTargetResult) {
+            foreach ($agentDriveCopyTargetResult->refusedLines as $refusedLine) {
+                $agentDriveFilesMcpResponseDto->refusedLines[] = ($agentDriveCopyTargetResult->targetPath ?? $agentDriveCopyTargetResult->to) . ' ← ' . $refusedLine;
+            }
+        }
+        $agentDriveFilesMcpResponseDto->note = sprintf(self::COPY_IN_BACKGROUND_ANSWER_LEAD, $fileCount, $agentDriveCopyTargetResults->count())
+            . ' ' . AgentToolCallBackgroundJobsService::buildContinuedInBackgroundAnswer($agentBackgroundJob, $agentFileTransfersService->getBackgroundLimitSeconds());
+        return $agentDriveFilesMcpResponseDto;
+    }
+
+    /**
+     * The body of a background copy (the worker of the job its turn started, {@see handCopyToBackgroundJobWhenLarge()}):
+     * every order planned again (the owner's yes was given in the turn and is not asked again), the files copied in
+     * slices, several side by side ({@see AgentFileTransferSlicesService}), the progress recorded after every slice
+     * (the job's line in the chat, `check_delegations`), a stop of the job read between slices. The answer is the
+     * result per target — copied, refused and failed with their reasons — which reaches the agent with the job's end.
+     * When the job's limit ends the copy, the answer so far is kept: the limit's failure carries it.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function copyFilesAsBackgroundContinuation(
+        AgentDriveCopyOrders $agentDriveCopyOrders,
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentFileTransfersService $agentFileTransfersService,
+        AgentToolCallProvenance $callProvenance
+    ): AgentDriveFilesMcpResponseDto {
+        $agentFileTransferSlicesService = $this->findFileTransferSlicesService();
+        $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
+        $agentDriveCopyOrderList = array_values($agentDriveCopyOrders->getElements());
+        /** @var array<int, AgentDriveCopyTargetResult> $resultsByOrderIndex method-local */
+        $resultsByOrderIndex = [];
+        /** @var array<int, AgentFileTransferPlan> $plansByOrderIndex method-local */
+        $plansByOrderIndex = [];
+        $agentFileTransferProgress = new AgentFileTransferProgress();
+        foreach ($agentDriveCopyOrderList as $orderIndex => $agentDriveCopyOrder) {
+            try {
+                $agentFileTransferPlan = $agentFileTransfersService->planTransfer($agentDriveStoresService, $callProvenance, $agentDriveMounts, $this->findNonEmptyArguments($agentDriveCopyOrder->paths), $agentDriveCopyOrder->to);
+            } catch (AgentRunClaimLostException|AgentToolExecutionTimeoutException $mustReachTheLoop) {
+                throw $mustReachTheLoop;
+            } catch (BadRequestException|ForbiddenException|NotFoundException $planningRefusal) {
+                $resultsByOrderIndex[$orderIndex] = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_REFUSED, $planningRefusal->getMessage());
+                continue;
+            } catch (Throwable $planningFailure) {
+                $resultsByOrderIndex[$orderIndex] = $this->buildFailedCopyTargetResult($agentDriveCopyOrder, null, $planningFailure);
+                continue;
+            }
+            if ($agentFileTransferPlan->isGatedTarget) {
+                $resultsByOrderIndex[$orderIndex] = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_REFUSED, self::GATED_TARGET_IN_BACKGROUND_REFUSAL);
+                continue;
+            }
+            $plansByOrderIndex[$orderIndex] = $agentFileTransferPlan;
+            $agentFileTransferProgress->requireTarget($orderIndex, $agentFileTransferPlan->targetPath?->getWorkspacePath() ?? $agentDriveCopyOrder->to, $agentFileTransferPlan->parts->count());
+        }
+        $parallelTransfers = $agentFileTransferSlicesService->getParallelTransfers();
+        $agentFileTransferSlices = new AgentFileTransferSlices();
+        foreach ($plansByOrderIndex as $orderIndex => $agentFileTransferPlan) {
+            foreach ($agentFileTransferSlicesService->buildSlicesOfPlan($orderIndex, $agentFileTransferPlan, $parallelTransfers)->getElements() as $agentFileTransferSlice) {
+                $agentFileTransferSlices->add($agentFileTransferSlice);
+            }
+        }
+        $this->findToolCallBackgroundJobsService()->recordProgressOfRunningBody($agentFileTransferProgress->buildProgressNote());
+        $limitReachedLine = null;
+        try {
+            $agentFileTransferSlicesService->runSlices($agentDriveStoresService, $callProvenance, $agentFileTransferSlices, $agentFileTransferProgress);
+        } catch (AgentToolExecutionTimeoutException $limitReached) {
+            // the job's limit: the copy stopped (its processes too); the answer so far is built and carried by the failure
+            AgentToolExecutionAlarm::stopRepeatingAfterTheBodyEnded();
+            $limitReachedLine = $limitReached->getMessage();
+        }
+        $isStopped = $limitReachedLine !== null || $this->findToolCallBackgroundJobsService()->isRunningBodyStopped();
+        foreach ($plansByOrderIndex as $orderIndex => $agentFileTransferPlan) {
+            $resultsByOrderIndex[$orderIndex] = $this->buildTargetResultOfSlices(
+                $agentDriveCopyOrderList[$orderIndex],
+                $agentFileTransferPlan,
+                $agentFileTransferSlices->findSlicesOfTarget($orderIndex),
+                $isStopped ? null : $agentFileTransfersService->makeEmptyFoldersOfPlan($agentDriveStoresService, $callProvenance, $agentFileTransferPlan)
+            );
+        }
+        ksort($resultsByOrderIndex);
+        $agentDriveCopyTargetResults = new AgentDriveCopyTargetResults();
+        foreach ($resultsByOrderIndex as $agentDriveCopyTargetResult) {
+            $agentDriveCopyTargetResults->add($agentDriveCopyTargetResult);
+        }
+        $agentDriveFilesMcpResponseDto = new AgentDriveFilesMcpResponseDto();
+        $agentDriveFilesMcpResponseDto->files = new AgentDriveFiles();
+        foreach ($agentDriveCopyTargetResults->getElements() as $agentDriveCopyTargetResult) {
+            foreach (($agentDriveCopyTargetResult->files ?? new AgentDriveFiles())->getElements() as $copiedFile) {
+                $agentDriveFilesMcpResponseDto->files->add($copiedFile);
+            }
+            foreach ($agentDriveCopyTargetResult->refusedLines as $refusedLine) {
+                $agentDriveFilesMcpResponseDto->refusedLines[] = ($agentDriveCopyTargetResult->targetPath ?? $agentDriveCopyTargetResult->to) . ' ← ' . $refusedLine;
+            }
+        }
+        $agentDriveFilesMcpResponseDto->targets = $agentDriveCopyTargetResults;
+        $agentDriveFilesMcpResponseDto->note = sprintf(
+            'Background copy: %d file(s) copied in %d target(s): %d copied, %d with nothing copied, %d refused, %d failed.',
+            $agentDriveCopyTargetResults->countCopiedFiles(),
+            $agentDriveCopyTargetResults->count(),
+            $agentDriveCopyTargetResults->countWithStatus(AgentDriveCopyTargetResult::STATUS_COPIED),
+            $agentDriveCopyTargetResults->countWithStatus(AgentDriveCopyTargetResult::STATUS_NOTHING_COPIED),
+            $agentDriveCopyTargetResults->countWithStatus(AgentDriveCopyTargetResult::STATUS_REFUSED),
+            $agentDriveCopyTargetResults->countWithStatus(AgentDriveCopyTargetResult::STATUS_FAILED)
+        ) . ($limitReachedLine !== null
+            ? ' It stopped at its time limit; what is listed below arrived, the rest did not: copy the rest in another call.'
+            : ($isStopped ? ' It was stopped; what is listed below arrived, the rest did not.' : ''));
+        if ($agentDriveCopyTargetResults->countCopiedFiles() > 0) {
+            $agentDriveFilesMcpResponseDto->reportOutcomeAs('files.copied', $agentDriveCopyTargetResults->count() === 1 ? ToolCallOutcomeTarget::of(ToolCallOutcomeTarget::KIND_FOLDER, (string)($agentDriveCopyTargetResults->first()?->targetPath ?? $agentDriveCopyTargetResults->first()?->to)) : null);
+        }
+        return $agentDriveFilesMcpResponseDto;
+    }
+
+    /**
+     * The result of one target of a background copy from its slices: the files written, the refused lines (the plan's,
+     * the store's, and one line per slice that failed as a whole or that a stop left out, with its reason), the empty
+     * folders made; COPIED when anything arrived, FAILED when nothing arrived and a slice failed, else NOTHING_COPIED.
+     */
+    protected function buildTargetResultOfSlices(
+        AgentDriveCopyOrder $agentDriveCopyOrder,
+        AgentFileTransferPlan $agentFileTransferPlan,
+        AgentFileTransferSlices $slicesOfTarget,
+        ?AgentDriveSaveResult $emptyFoldersResult
+    ): AgentDriveCopyTargetResult {
+        $agentDriveSaveResult = new AgentDriveSaveResult();
+        $agentDriveSaveResult->savedFiles = new AgentDriveFiles();
+        $agentDriveSaveResult->refusedLines = $agentFileTransferPlan->refusedLines;
+        $failedFileCount = 0;
+        foreach ($slicesOfTarget->getElements() as $agentFileTransferSlice) {
+            if ($agentFileTransferSlice->saveResult !== null) {
+                foreach (($agentFileTransferSlice->saveResult->savedFiles ?? new AgentDriveFiles())->getElements() as $savedFile) {
+                    $agentDriveSaveResult->savedFiles->add($savedFile);
+                }
+                $agentDriveSaveResult->refusedLines = [...$agentDriveSaveResult->refusedLines, ...$agentFileTransferSlice->saveResult->refusedLines];
+                continue;
+            }
+            $failedFileCount += $agentFileTransferSlice->countSourceFiles();
+            $agentDriveSaveResult->refusedLines[] = implode(', ', $agentFileTransferSlice->sourceArguments) . ': ' . ($agentFileTransferSlice->failureReason ?? 'not copied');
+        }
+        if ($emptyFoldersResult !== null) {
+            $agentDriveSaveResult->createdFolderPaths = $emptyFoldersResult->createdFolderPaths;
+            $agentDriveSaveResult->refusedLines = [...$agentDriveSaveResult->refusedLines, ...$emptyFoldersResult->refusedLines];
+        }
+        $copiedFiles = $agentDriveSaveResult->savedFiles;
+        $hasCopied = $copiedFiles->count() > 0 || $agentDriveSaveResult->createdFolderPaths !== [];
+        $status = $hasCopied
+            ? AgentDriveCopyTargetResult::STATUS_COPIED
+            : ($failedFileCount > 0 ? AgentDriveCopyTargetResult::STATUS_FAILED : AgentDriveCopyTargetResult::STATUS_NOTHING_COPIED);
+        $agentDriveCopyTargetResult = AgentDriveCopyTargetResult::forOrder(
+            $agentDriveCopyOrder,
+            $status,
+            AgentFileTransfersService::buildSummaryLine($agentFileTransferPlan, $agentDriveSaveResult) . ($failedFileCount > 0 ? sprintf(' %d file(s) failed or were left out (below).', $failedFileCount) : '')
+        );
+        $agentDriveCopyTargetResult->targetPath = $agentFileTransferPlan->targetPath?->getWorkspacePath();
+        $agentDriveCopyTargetResult->copiedCount = $copiedFiles->count();
+        $agentDriveCopyTargetResult->files = $copiedFiles;
+        $agentDriveCopyTargetResult->refusedLines = $agentDriveSaveResult->refusedLines;
+        return $agentDriveCopyTargetResult;
+    }
+
+    /** The background jobs of tool calls — resolved inline (DI rule); a test double replaces it. */
+    protected function findToolCallBackgroundJobsService(): AgentToolCallBackgroundJobsService
+    {
+        /** @var AgentToolCallBackgroundJobsService $agentToolCallBackgroundJobsService */
+        $agentToolCallBackgroundJobsService = DDDService::instance()->getService(AgentToolCallBackgroundJobsService::class);
+        return $agentToolCallBackgroundJobsService;
+    }
+
+    /** The slices of a background copy — resolved inline (DI rule); a test double replaces it. */
+    protected function findFileTransferSlicesService(): AgentFileTransferSlicesService
+    {
+        /** @var AgentFileTransferSlicesService $agentFileTransferSlicesService */
+        $agentFileTransferSlicesService = DDDService::instance()->getService(AgentFileTransferSlicesService::class);
+        return $agentFileTransferSlicesService;
     }
 
     /**

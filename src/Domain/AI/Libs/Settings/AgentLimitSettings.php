@@ -46,6 +46,15 @@ class AgentLimitSettings
     /** @var string Folder levels a `copyFiles` folder expansion walks down (default 12) */
     public const string COPY_FILES_MAX_FOLDER_DEPTH = 'AI.drives.copyFiles.maxFolderDepth';
 
+    /** @var string Files above which a `copyFiles` call hands its copying to a background job (default 5; 0 = never) */
+    public const string COPY_FILES_BACKGROUND_ABOVE_ITEMS = 'AI.drives.copyFiles.backgroundAboveItems';
+
+    /** @var string The limit of a `copyFiles` background job in seconds (default 1800, at most `AI.backgroundJobs.maxRunSeconds`) */
+    public const string COPY_FILES_BACKGROUND_LIMIT_SECONDS = 'AI.drives.copyFiles.backgroundLimitSeconds';
+
+    /** @var string Files a `copyFiles` background job copies at once, each slice in a process of its own (default 4, 1 … 8) */
+    public const string COPY_FILES_PARALLEL_TRANSFERS = 'AI.drives.copyFiles.parallelTransfers';
+
     /** @var string PDF pages the OCR fallback of `readDocument` reads (default 50, at most `maxExtractedPages`) */
     public const string DOCUMENTS_MAX_OCR_PAGES = 'AI.documents.maxOcrPages';
 

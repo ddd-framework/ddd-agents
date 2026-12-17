@@ -461,6 +461,19 @@ the injection screening of the untrusted result (billed to the conversation's `A
 eight rows (`AgentToolCallBackgroundJobsService::RESULT_ROWS_PER_STEP_LIMIT`, `findToolCallsWithResultOwedAfterNotification()` → an `AgentBackgroundToolCalls` set) until none is owed. The repeat guards count the
 detached row and its result row as one call; a failed job may be repeated.
 
+**A call that hands its rest over.** A tool that must decide in the turn (the owner's consent) and only then finds its
+work long hands the rest to a `tool.call` job itself: `AgentToolCallBackgroundJobsService::continueCallAsBackgroundJob()`
+(tools skill, time-limits-and-parallel-calls, "A running call hands its rest to a job"; `copyFiles` above
+`AI.drives.copyFiles.backgroundAboveItems` files). The row is detached from its start, the worker's limit is the one
+the turn gave (`MCPToolGatePass::$continuationLimitSeconds`).
+
+**Progress of a job.** A job whose work reports itself may record where it stands as its live note:
+`AgentBackgroundJobsService::recordProgressOfRunningJob()` (where the job still runs: `liveStatus` RUNNING, `liveNote`
+cut to `LIVE_NOTE_MAX_LENGTH`, then the realtime tick of the root); a `tool.call` body does it through
+`AgentToolCallBackgroundJobsService::recordProgressOfRunningBody()`. The `tool.call` provider's `describeLive()` appends
+the note (`check_delegations`), and the chat's job line shows a running job's note below its label
+(`RunningBackgroundJobLines`, its test id running-background-job-progress).
+
 **What must not run as a job.** `MCPToolRunsAsBackgroundJob::findDeclarationViolations()` (contract test
 `MCPToolRunsAsBackgroundJobDeclarationsTest`, run it over the application's own packages) refuses: an effect other than
 READ, WRITE or DELETE, a meta tool, `MCPToolRequiresOwnerConfirmation` (its consent step decides in the body, which runs

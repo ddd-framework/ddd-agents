@@ -20,6 +20,12 @@ declare(strict_types=1);
  * levels a copied folder is walked down. A copy into a connected drive keeps its own cap
  * (`AI.agentConnections.operationLimits.driveCopyMaxParts`).
  *
+ * `copyFiles.backgroundAboveItems` (default 5; 0 = never): a copy of more files than this into our own drive spaces is
+ * handed to a background job after the owner's yes (the turn answers at once; progress on the job's line, the result
+ * as a notification). `copyFiles.backgroundLimitSeconds` (default 1800, at most `AI.backgroundJobs.maxRunSeconds`): the
+ * limit of that job. `copyFiles.parallelTransfers` (default 4, 1 … 8): files the job copies at once, each slice in a
+ * console process of its own (the console script of `AI.agentToolCallChildProcess`; without it one after the other).
+ *
  * `findFiles.defaultSources` (default `all`): what `findFiles` searches when the call names neither `sources` nor
  * `spaces`: `all` = every place, connected drives (Google Drive) included; `own` = our drive only (the own drive and
  * every mounted space). `findFiles.mountDeadlineSeconds` (default 8): when one call searches several places side by
@@ -37,6 +43,9 @@ return [
         'maxItems' => 200,
         'maxTargets' => 10,
         'maxFolderDepth' => 12,
+        'backgroundAboveItems' => 5,
+        'backgroundLimitSeconds' => 1800,
+        'parallelTransfers' => 4,
     ],
     'findFiles' => [
         'defaultSources' => 'all',

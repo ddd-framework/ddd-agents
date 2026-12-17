@@ -29,7 +29,10 @@ class AgentDriveCopyTargetResult extends ValueObject
     /** Copying into the target failed with an internal error (it was reported) */
     public const string STATUS_FAILED = 'FAILED';
 
-    public const array STATUSES = [self::STATUS_COPIED, self::STATUS_NOTHING_COPIED, self::STATUS_REFUSED, self::STATUS_WAITING_FOR_OWNER, self::STATUS_FAILED];
+    /** @var string The target is copied by a background job the call started; its result follows as a notification */
+    public const string STATUS_IN_BACKGROUND = 'IN_BACKGROUND';
+
+    public const array STATUSES = [self::STATUS_COPIED, self::STATUS_NOTHING_COPIED, self::STATUS_REFUSED, self::STATUS_WAITING_FOR_OWNER, self::STATUS_FAILED, self::STATUS_IN_BACKGROUND];
 
     /** @var string The target as the call named it (`to`) */
     public string $to = '';

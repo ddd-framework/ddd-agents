@@ -45,6 +45,18 @@ class MCPToolGatePass extends ValueObject
     /** @var DateTime|null When the gates passed */
     public ?DateTime $passedAt = null;
 
+    /**
+     * @var bool The pass of a call's REST that its body handed to a background job from the turn
+     *     ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService::continueCallAsBackgroundJob()}):
+     *     the gates and what the body decided in the turn (the owner's consent, the plan) stand; the worker's body reads
+     *     it as {@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance::$isBackgroundContinuationOfTurnCall}.
+     *     Never set from a model's arguments.
+     */
+    public bool $isContinuationOfTurnCall = false;
+
+    /** @var int|null The limit of a continued call in its worker, in seconds (the turn chose it); null for every other pass */
+    public ?int $continuationLimitSeconds = null;
+
     /** The binding object of {@see $firstUseMandateId} in the process that bound it (the mandate loaded); null after a read back */
     #[HidePropertyOnSystemSerialization]
     protected ?AgentMandateFirstUseBinding $firstUseMandateBinding = null;
@@ -79,6 +91,20 @@ class MCPToolGatePass extends ValueObject
         $mCPToolGatePass->untrustedReadConsentReservation = $untrustedReadConsentReservation;
         $mCPToolGatePass->untrustedReadConsentCallProvenance = $untrustedReadConsentCallProvenance;
         $mCPToolGatePass->passedAt = DateTime::fromTimestamp(time());
+        return $mCPToolGatePass;
+    }
+
+    /**
+     * The pass of a call's rest that its body hands to a background job: `$continuationArguments` are what the worker's
+     * body reads (the tool's own argument shape), no mandate binding, no consent reservation (the turn concluded both).
+     *
+     * @param array<array-key, mixed> $continuationArguments
+     */
+    public static function forContinuationOfTurnCall(string $toolPackageClass, array $continuationArguments, int $limitSeconds): static
+    {
+        $mCPToolGatePass = static::create($toolPackageClass, $continuationArguments, null, null, null, null);
+        $mCPToolGatePass->isContinuationOfTurnCall = true;
+        $mCPToolGatePass->continuationLimitSeconds = max(1, $limitSeconds);
         return $mCPToolGatePass;
     }
 

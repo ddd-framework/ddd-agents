@@ -22,4 +22,26 @@ class AgentToolExecutionTimeoutException extends RuntimeException
             $timeoutSeconds
         ));
     }
+
+    /** @var int The most characters of the result a body returned after its abort that the failure keeps */
+    public const int RESULT_AFTER_ABORT_MAX_CHARACTERS = 1500;
+
+    /**
+     * The failure of a call whose body swallowed the abort and still returned a result: the limit stands, and what the
+     * body reported is kept as what it did before it stopped (it may have changed things; the caller checks).
+     */
+    public static function afterTheBodyWentOn(string $toolName, int $timeoutSeconds, string $resultOfTheBody): static
+    {
+        $timeoutException = new static($toolName, $timeoutSeconds);
+        $resultOfTheBody = trim($resultOfTheBody);
+        $timeoutException->message = sprintf(
+            "tool '%s' exceeded the %ds execution timeout and was aborted; it went on for a moment after the abort, so what it did may persist — check before you repeat it.",
+            $toolName,
+            $timeoutSeconds
+        ) . ($resultOfTheBody !== ''
+            ? ' What it reported before it stopped: ' . mb_substr($resultOfTheBody, 0, static::RESULT_AFTER_ABORT_MAX_CHARACTERS)
+                . (mb_strlen($resultOfTheBody) > static::RESULT_AFTER_ABORT_MAX_CHARACTERS ? ' …' : '')
+            : '');
+        return $timeoutException;
+    }
 }

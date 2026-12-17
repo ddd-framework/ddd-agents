@@ -71,6 +71,7 @@ use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\AI\Exceptions\AIScopeNotEligibleException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
+use DDD\Domain\AI\Libs\Execution\AgentToolExecutionAlarm;
 use DDD\Domain\AI\Exceptions\Conversations\MessageIndexLockUnavailableException;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
@@ -1743,30 +1744,42 @@ class AgentToolCallDispatchService extends Service
      * BOUNDED by {@see TOOL_EXECUTION_TIMEOUT_SECONDS}: in a worker/CLI context (pcntl available) a SIGALRM aborts a
      * tool that runs too long — the thrown timeout propagates to dispatchToolCall()'s catch, which turns it into a
      * FAILED tool result fed back to the model, so the loop recovers. Without pcntl (e.g. FPM) the call runs unbounded,
-     * as before — the hang only manifests on the async-worker turn path, where pcntl IS available.
+     * as before — the hang only manifests on the async-worker turn path, where pcntl IS available. The alarm
+     * ({@see AgentToolExecutionAlarm}) throws again every second while the body still runs, so a body that swallowed the
+     * abort stops at its next step, and a result it returned after the abort becomes the timeout failure
+     * ({@see buildResultOfCallThatReachedItsLimit()}).
      */
     protected function executeToolCall(ToolCall $toolCall, AIConversation $conversation): ToolResult
     {
-        if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_alarm')) {
+        if (!AgentToolExecutionAlarm::isSupported()) {
             return $this->toolCallExecutionService()->executeToolCall($toolCall, $conversation);
         }
-        $previousAsyncSignals = pcntl_async_signals(true);
-        $previousAlarmHandler = pcntl_signal_get_handler(SIGALRM);
-        $toolName = $toolCall->name ?? '?';
         // A tool with an honest remote duration (the Argus rebuild) declares its own ceiling — #[MCPToolExecutionTimeout];
         // aborting it mid-build leaves the build running at the executor and the retry collides with it.
         $timeoutSeconds = $this->toolExecutionTimeoutSeconds((string)($toolCall->name ?? ''), $conversation);
-        pcntl_signal(SIGALRM, static function () use ($toolName, $timeoutSeconds): void {
-            throw new AgentToolExecutionTimeoutException($toolName, $timeoutSeconds);
-        });
-        pcntl_alarm($timeoutSeconds);
+        $agentToolExecutionAlarm = new AgentToolExecutionAlarm();
+        $agentToolExecutionAlarm->arm($toolCall->name ?? '?', $timeoutSeconds);
         try {
-            return $this->toolCallExecutionService()->executeToolCall($toolCall, $conversation);
+            $toolResult = $this->toolCallExecutionService()->executeToolCall($toolCall, $conversation);
         } finally {
-            pcntl_alarm(0); // clear the pending alarm
-            pcntl_signal(SIGALRM, $previousAlarmHandler); // pcntl_signal_get_handler returns callable|int — always restorable
-            pcntl_async_signals($previousAsyncSignals);
+            $agentToolExecutionAlarm->disarm();
         }
+        return $this->buildResultOfCallThatReachedItsLimit($agentToolExecutionAlarm, $toolResult);
+    }
+
+    /**
+     * The result of a call whose limit was reached: a body that swallowed the abort and still returned (a catch-all
+     * around one step of a loop) has its result turned into the timeout failure, with what it reported kept — the call
+     * row gets a FAILED final state, never a COMPLETED that hides the abort. Any other result passes unchanged.
+     *
+     * @throws AgentToolExecutionTimeoutException the limit was reached and the body still returned a result
+     */
+    protected function buildResultOfCallThatReachedItsLimit(AgentToolExecutionAlarm $agentToolExecutionAlarm, ToolResult $toolResult): ToolResult
+    {
+        if (!$agentToolExecutionAlarm->hasFired() || $toolResult->isError) {
+            return $toolResult;
+        }
+        throw AgentToolExecutionTimeoutException::afterTheBodyWentOn($agentToolExecutionAlarm->getToolName(), $agentToolExecutionAlarm->getTimeoutSeconds(), (string)$toolResult->content);
     }
 
     /**

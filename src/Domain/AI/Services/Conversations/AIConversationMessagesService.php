@@ -61,6 +61,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessageWindow;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapabilities;
@@ -4454,6 +4455,54 @@ class AIConversationMessagesService extends EntitiesService
             $parameters
         );
         return $endedCallCount;
+    }
+
+    /** @var string The result of a call whose turn stopped answering before it wrote the call's outcome (the reaper's text) */
+    public const string HUNG_RUN_TOOL_CALL_RESULT = 'Tool error: the worker that ran this call stopped answering before it returned a result (no sign of life for minutes). It may or may not have taken effect — check before you repeat it.';
+
+    /**
+     * The tool calls a HUNG turn left without an outcome, ended FAILED by the reaper before it wakes the conversation:
+     * every call row still PENDING or RUNNING gets the status FAILED and {@see HUNG_RUN_TOOL_CALL_RESULT} as its result,
+     * so no row stays PENDING for good when the worker that ran it died or lost its claim (a call that ran for minutes
+     * past its limit: its own write of the outcome was refused). Only while the conversation is still RUNNING with a
+     * heartbeat older than `$hungAfterSeconds` (one statement: a turn that came back to life meanwhile keeps its rows).
+     * Left alone: `delegate` calls (their sub-agent records end them), and a call that runs as a background job (a row
+     * of `AgentBackgroundToolCalls` names it: the reaper of the background jobs answers it). A worker that is in fact
+     * alive and still holds its claim later writes the real outcome over this one. Returns how many rows were ended.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function failToolCallsLeftUnresolvedByHungRun(int $conversationId, int $hungAfterSeconds): int
+    {
+        $sqlDialect = EntityManagerFactory::getDialect();
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $messageTableName = DBAIConversationMessageModel::getTableName();
+        $conversationTableName = DBAIConversationModel::getTableName();
+        $backgroundToolCallTableName = DBAgentBackgroundToolCallModel::getTableName();
+        $statusAndResultWriteSql = $sqlDialect->jsonUpdate('`toolCall`')
+            ->set(JsonPath::fromKeys('status'), ':failed', JsonValueKind::TEXT)
+            ->set(JsonPath::fromKeys('result'), ':resultText', JsonValueKind::TEXT)
+            ->toSql();
+        return (int)$connection->executeStatement(
+            "UPDATE `{$messageTableName}` SET `toolCall` = {$statusAndResultWriteSql}"
+            . ' WHERE `aiConversationId` = :conversationId AND `truncatedAt` IS NULL AND `toolCall` IS NOT NULL'
+            . ' AND ' . $sqlDialect->jsonFieldText('`toolCall`', 'status') . ' IN (:pending, :running)'
+            . ' AND ' . $sqlDialect->jsonFieldText('`toolCall`', 'name') . ' <> :delegateName'
+            . " AND `id` NOT IN (SELECT `bt`.`toolCallMessageId` FROM `{$backgroundToolCallTableName}` `bt`"
+            . ' WHERE `bt`.`toolCallMessageId` IS NOT NULL)'
+            . " AND EXISTS (SELECT 1 FROM `{$conversationTableName}` `c` WHERE `c`.`id` = :conversationId"
+            . ' AND `c`.`runState` = :runningState AND `c`.`runHeartbeatAt` IS NOT NULL AND `c`.`runHeartbeatAt` < :hungBefore)',
+            [
+                'failed' => AIConversationMessage::STATUS_FAILED,
+                'resultText' => static::HUNG_RUN_TOOL_CALL_RESULT,
+                'conversationId' => $conversationId,
+                'pending' => AIConversationMessage::STATUS_PENDING,
+                'running' => AIConversationMessage::STATUS_RUNNING,
+                'delegateName' => DelegateTool::NAME,
+                'runningState' => AIConversationRunState::RUNNING,
+                'hungBefore' => (new DateTime())->modify('-' . max(1, $hungAfterSeconds) . ' seconds')->format('Y-m-d H:i:s'),
+            ]
+        );
     }
 
     /**

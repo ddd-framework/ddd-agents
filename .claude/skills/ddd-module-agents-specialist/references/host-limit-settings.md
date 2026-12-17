@@ -30,6 +30,9 @@ Defaults changed in 0.41.0 are marked with the old value.
 | `AI.drives.copyFiles.maxItems` | **200** (was 50) | ≥ 1 | `AgentFileTransfersService::getMaximumInlineParts()` |
 | `AI.drives.copyFiles.maxTargets` | 10 | ≥ 1 | `AgentFileTransfersService::getMaximumCopyTargets()` |
 | `AI.drives.copyFiles.maxFolderDepth` | 12 | ≥ 1 | `AgentFileTransfersService::getMaximumFolderDepth()` |
+| `AI.drives.copyFiles.backgroundAboveItems` | 5 (new) | ≥ 0 (0 = never) | `AgentFileTransfersService::getBackgroundAboveItems()` |
+| `AI.drives.copyFiles.backgroundLimitSeconds` | 1800 (new) | ≥ 60, at most `AI.backgroundJobs.maxRunSeconds` | `AgentFileTransfersService::getBackgroundLimitSeconds()` |
+| `AI.drives.copyFiles.parallelTransfers` | 4 (new) | 1 … 8 | `AgentFileTransferSlicesService::getParallelTransfers()` |
 | `AI.documents.maxOcrPages` | **50** (was 20) | 1 … `maxExtractedPages` | `AgentDocumentSettings::$maxOcrPages` |
 | `AI.documents.textFileExtensions` | `txt, text, md, markdown, csv, tsv, json, xml, html, htm, log, yaml, yml, ini, rtf, tex, srt, vtt` | letters and digits | `AgentDocumentSettings::$textFileExtensions` |
 | `AI.agentConnections.operationLimits.chatPostMaxFiles` | **20** (was 10) | ≥ 1 | `AgentConnectionChatPostFilesService::getMaximumFiles()` |

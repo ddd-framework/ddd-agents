@@ -8,6 +8,7 @@ declare(strict_types=1);
  * DDD\Infrastructure\Untrusted or is listed here; an entry without a matching call fails too.
  */
 return [
+    ['file' => 'src/Domain/AI/Services/Drives/AgentFileTransferSlicesService.php', 'sink' => 'process', 'reason' => 'our own console script for one slice of a background copy, argument array; the slice travels as JSON on the input'],
     ['file' => 'src/Domain/AI/Services/Conversations/AgentToolCallForkJoinService.php', 'sink' => 'process', 'reason' => 'our own console script for a forked tool call, argument array; the call arguments travel in a file of our own'],
     ['file' => 'src/Domain/AI/Services/Conversations/Agent/AgentToolRunSetsService.php', 'sink' => 'process', 'reason' => 'our own console script for a helper runner of a picture set, argument array of ids, numbers and a result file of our own in the temporary directory; nothing from outside'],
     ['file' => 'src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php', 'sink' => 'http-client', 'reason' => 'the Slack Web API on the fixed host https://slack.com/api/ (API_BASE_URL) with fixed method names; no URL from outside'],

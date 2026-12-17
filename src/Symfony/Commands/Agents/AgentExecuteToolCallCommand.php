@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\UsageLogs\Enums\AIUsageInitiator;
 use DDD\Domain\AI\Exceptions\AiBudgetExceededException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
+use DDD\Domain\AI\Libs\Execution\AgentToolExecutionAlarm;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService;
 use DDD\Domain\AI\Services\Conversations\AgentActivityLinesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
@@ -294,20 +295,22 @@ class AgentExecuteToolCallCommand extends AgentConsoleCommand
     protected function executeUnderTimeout(ToolCall $toolCall, AIConversation $conversation, int $timeoutSeconds): ToolResult
     {
         $agentToolCallExecutionService = $this->getAgentToolCallExecutionService();
-        if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_alarm')) {
+        if (!AgentToolExecutionAlarm::isSupported()) {
             return $agentToolCallExecutionService->executeToolCall($toolCall, $conversation);
         }
-        $this->toolNameUnderTimeout = $toolCall->name ?? '?';
-        $this->timeoutSecondsOfExecution = $timeoutSeconds;
-        pcntl_async_signals(true);
-        pcntl_signal(SIGALRM, [$this, 'abortExecutionOnAlarm']);
-        pcntl_alarm($timeoutSeconds);
+        // the alarm throws again every second while the body still runs (a body that swallowed the abort stops at its
+        // next step); a result returned after the abort becomes the timeout failure, the row's final state
+        $agentToolExecutionAlarm = new AgentToolExecutionAlarm();
+        $agentToolExecutionAlarm->arm($toolCall->name ?? '?', $timeoutSeconds);
         try {
-            return $agentToolCallExecutionService->executeToolCall($toolCall, $conversation);
+            $toolResult = $agentToolCallExecutionService->executeToolCall($toolCall, $conversation);
         } finally {
-            pcntl_alarm(0);
-            $this->toolNameUnderTimeout = null;
+            $agentToolExecutionAlarm->disarm();
         }
+        if ($agentToolExecutionAlarm->hasFired() && !$toolResult->isError) {
+            throw AgentToolExecutionTimeoutException::afterTheBodyWentOn($agentToolExecutionAlarm->getToolName(), $agentToolExecutionAlarm->getTimeoutSeconds(), (string)$toolResult->content);
+        }
+        return $toolResult;
     }
 
     /**

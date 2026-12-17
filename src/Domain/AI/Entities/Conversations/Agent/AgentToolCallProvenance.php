@@ -299,6 +299,23 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public ?int $stepConfirmationId = null;
 
     /**
+     * Set by the executor from the pass ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolGatePass::$isContinuationOfTurnCall})
+     * when the body runs as the background rest of a call that its turn handed over
+     * ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService::continueCallAsBackgroundJob()}):
+     * what the turn decided (the owner's consent, the plan) is not asked again. Never set from a model's call.
+     */
+    #[HideProperty]
+    public bool $isBackgroundContinuationOfTurnCall = false;
+
+    /**
+     * Set when the body handed its rest to a background job (the job's id): the loop stamps the call row detached
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$isDetachedToBackgroundJob}), so the repeat
+     * guards read the row and the job's result row as one call. Null for every other call.
+     */
+    #[HideProperty]
+    public ?int $continuedAsBackgroundJobId = null;
+
+    /**
      * Set by the owner-consent step when the owner's click runs a stored step that the tool, building its consent
      * request again, now describes differently (another target, another consequence): the request as it reads now. The
      * step is not run; {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService} shows it anew.

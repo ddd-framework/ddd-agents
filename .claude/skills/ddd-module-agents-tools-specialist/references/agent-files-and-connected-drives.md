@@ -565,6 +565,59 @@ count toward the item cap): a store that implements `AgentDriveFolderTarget::ens
 the call's own: the tool description tells the model to call `copyFiles` with the whole order and never to ask with
 `askOwner` before it (rule 7 of `Agentic.md`; reference asking-the-owner-a-closed-question).
 
+### A large copy runs in the background
+
+A copy of more than `AI.drives.copyFiles.backgroundAboveItems` files (default 5, `0` = never;
+`AgentFileTransfersService::isLargeEnoughForBackground()`) into our own drive spaces does not hold the turn. The turn
+plans every target and asks the owner's ONE yes as before; then the targets that may run now (no yes missing, no
+connected-drive target) are handed to ONE background job (`AgentToolCallBackgroundJobsService::continueCallAsBackgroundJob()`,
+kind `tool.call`, limit `AI.drives.copyFiles.backgroundLimitSeconds`, default 1800 s) and the call answers at once:
+each handed target `AgentDriveCopyTargetResult::STATUS_IN_BACKGROUND` (`AgentFilesMCPPackage::COPY_IN_BACKGROUND_TARGET_NOTE`),
+the lead `AgentFilesMCPPackage::COPY_IN_BACKGROUND_ANSWER_LEAD` and the job's detached text
+(`AgentToolCallBackgroundJobsService::buildContinuedInBackgroundAnswer()`). The yes counts as used. A target into a
+connected drive keeps its own step in the turn. Where no job may start (an evaluation, the console, a sub-agent, a
+stored step's click, a parallel child) or the copy is small, the turn copies as before.
+
+The worker runs `copyFiles` with the handed orders and the provenance flag
+`AgentToolCallProvenance::$isBackgroundContinuationOfTurnCall` (`AgentFilesMCPPackage::copyFilesAsBackgroundContinuation()`):
+nothing is asked again, every target is planned again, its files are copied in slices of at most
+`AgentFileTransferSlicesService::MAX_FILES_PER_SLICE` (3) files of one folder (`AgentFileTransferSlice`,
+`AgentFileTransferSlices`; files of one name stay in one slice), at most `AI.drives.copyFiles.parallelTransfers`
+(default 4, 1 … 8, `AgentFileTransferSlicesService::getParallelTransfers()`) side by side, each in a console process of
+its own: `app:agent:copy-files-slice <job>` (`AgentCopyFilesSliceCommand`, hidden; the slice as JSON on its input, its
+result as the one line `AgentFileTransferSlicesService::SLICE_RESULT_LINE_PREFIX` + JSON,
+`encodeSliceResultLine()` / `decodeSliceResultOfOutput()`; `runSliceOfJob()` builds the job call's provenance with
+`AgentToolCallBackgroundJobsService::buildProvenanceOfJobCall()`). Side by side only with the console script of the
+child processes (`AI.agentToolCallChildProcess`); without it the slices run one after the other in the worker
+(`runSliceInThisProcess()`). The target folders are made once before slices run side by side
+(`AgentDriveFolderTarget::ensureDriveFolder()`). Each slice is the same store call the turn made
+(`AgentDriveStore::saveDriveFiles()` with fewer files): a store's per-file flow — a file written and released later by
+its scan included — is unchanged. A store that writes into a remote service keeps the concurrent writes of all slices
+within its own budget (ddd-clouddrive: its host write slots).
+
+**Progress.** After every slice `AgentFileTransferProgress` (per target `AgentFileTransferTargetProgress`: planned,
+copied, refused, failed; the last problem) is recorded as the job's live note
+(`AgentToolCallBackgroundJobsService::recordProgressOfRunningBody()` → `AgentBackgroundJobsService::recordProgressOfRunningJob()`,
+`AgentFileTransferProgress::buildProgressNote()`: `12 of 45 files done (10 copied, 1 refused, 1 failed) · customer-a/Plans 9/9 ·
+customer-b/Plans 3/36 · last problem: …`). The owner reads it on the job's line in the chat, the agent in
+`check_delegations`. The end is the job's notification, then the result row: per target COPIED, NOTHING_COPIED,
+REFUSED or FAILED with every refused and failed file and its reason
+(`AgentFilesMCPPackage::buildTargetResultOfSlices()`; a target into a connected drive inside the job is refused with
+`GATED_TARGET_IN_BACKGROUND_REFUSAL`).
+
+**Stop and limit.** A stop of the job (the owner, the agent, the turn's stop) is read between slices
+(`AgentToolCallBackgroundJobsService::isRunningBodyStopped()`): the running slice processes are stopped, the rest is left
+out (`AgentFileTransferSlicesService::SLICE_STOPPED_REASON`), the answer says what arrived. The job's limit throws into the
+wait loop; the processes are stopped on the way out and the answer so far rides on the limit's failure.
+
+Symbols: the settings `AgentLimitSettings::COPY_FILES_BACKGROUND_ABOVE_ITEMS`, `AgentLimitSettings::COPY_FILES_BACKGROUND_LIMIT_SECONDS`,
+`AgentLimitSettings::COPY_FILES_PARALLEL_TRANSFERS` with their defaults `AgentFileTransfersService::BACKGROUND_ABOVE_ITEMS`,
+`AgentFileTransfersService::BACKGROUND_LIMIT_SECONDS`; the empty folders of a sliced copy
+`AgentFileTransfersService::makeEmptyFoldersOfPlan()`; the refusal `AgentFilesMCPPackage::GATED_TARGET_IN_BACKGROUND_REFUSAL`;
+the answer text `AgentToolCallBackgroundJobsService::CONTINUED_IN_BACKGROUND_ANSWER`; the job of the running body
+`AgentToolCallBackgroundJobsService::findJobOfRunningBody()`; the provenance of a slice process
+`AgentToolCallExecutionService::buildProvenanceOfStoredToolCall()`.
+
 **Several targets in one call (`copies`).** `AgentDriveFileSaveRequestDto::$copies` (`AgentDriveCopyOrders` of
 `AgentDriveCopyOrder` `{paths, to}`) replaces `paths` + `to` (both at once is a 400; the single form is unchanged and
 answers as before). At most `AI.drives.copyFiles.maxTargets` (default 10, `AgentFileTransfersService::getMaximumCopyTargets()`) targets;

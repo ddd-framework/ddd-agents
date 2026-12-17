@@ -1368,6 +1368,37 @@ class AgentBackgroundJobsService extends EntitiesService
     }
 
     /**
+     * The progress of a job whose work reports itself (a background tool call that copies many files): `liveStatus`
+     * RUNNING and `liveNote` = `$progressNote` (cut to {@see LIVE_NOTE_MAX_LENGTH}) where the job still runs, then the
+     * realtime tick of its root, so the owner's chat reads the new line (the job's line shows the note) and the agent
+     * reads it in `check_delegations`. False when the job had ended. The end clears `liveStatus` and keeps the note.
+     *
+     * @throws Throwable
+     */
+    public function recordProgressOfRunningJob(AgentBackgroundJob $agentBackgroundJob, string $progressNote): bool
+    {
+        $liveNote = $this->cutText(trim($progressNote), self::LIVE_NOTE_MAX_LENGTH);
+        $recorded = (int)$this->getConnection()->executeStatement(
+            'UPDATE `' . $this->getTableName() . '` SET `liveStatus` = :liveStatus, `liveNote` = :liveNote, `updated` = :updatedAt'
+            . ' WHERE `id` = :id AND `state` = :running',
+            [
+                'liveStatus' => AgentBackgroundJob::LIVE_STATUS_RUNNING,
+                'liveNote' => $liveNote,
+                'updatedAt' => $this->formatMoment($this->createNow()),
+                'id' => (int)$agentBackgroundJob->id,
+                'running' => AgentBackgroundJob::STATE_RUNNING,
+            ]
+        ) === 1;
+        $this->forgetJobInRegistry($agentBackgroundJob);
+        if ($recorded) {
+            $agentBackgroundJob->liveStatus = AgentBackgroundJob::LIVE_STATUS_RUNNING;
+            $agentBackgroundJob->liveNote = $liveNote;
+            $this->publishRunningStatusOfRoot((int)$agentBackgroundJob->rootConversationId);
+        }
+        return $recorded;
+    }
+
+    /**
      * The reading and the next check: `liveStatus`, `liveNote`, `nextCheckAt` where the job is RUNNING and its chain is
      * still the one of `$expectedNextCheckAt`.
      *

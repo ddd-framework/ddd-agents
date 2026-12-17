@@ -70,7 +70,10 @@ class AgentToolCallBackgroundJobProviderService extends Service implements Agent
         $agentBackgroundToolCallsService->cancelToolCallOfJob((int)$agentBackgroundJob->id, $agentBackgroundToolCallsService->createNow());
     }
 
-    /** `` `readDocuments` running 95 s (limit 300 s) ``; `` `readDocuments` waiting for a worker `` before the claim. */
+    /**
+     * `` `readDocuments` running 95 s (limit 300 s) ``, with the progress the body recorded after it
+     * (`` · 12 of 45 files copied … ``); `` `readDocuments` waiting for a worker `` before the claim.
+     */
     public function describeLive(AgentBackgroundJob $agentBackgroundJob): ?string
     {
         $agentBackgroundToolCallsService = $this->toolCallBackgroundJobsService();
@@ -85,7 +88,10 @@ class AgentToolCallBackgroundJobProviderService extends Service implements Agent
         $limitSeconds = max(0, ($agentBackgroundJob->deadlineAt ?? $agentBackgroundToolCallsService->createNow())->getTimestamp()
             - ($agentBackgroundJob->startedAt ?? $agentBackgroundToolCallsService->createNow())->getTimestamp()
             - AgentToolCallBackgroundJobsService::DEADLINE_GRACE_AFTER_LIMIT_SECONDS);
-        return '`' . $toolName . '` running ' . $agentBackgroundToolCall->getRunSeconds($agentBackgroundToolCallsService->createNow()) . ' s (limit ' . $limitSeconds . ' s)';
+        // the progress the body recorded (`12 of 45 files …`, {@see AgentToolCallBackgroundJobsService::recordProgressOfRunningBody()})
+        $progressNote = trim((string)($agentBackgroundJob->liveNote ?? ''));
+        return '`' . $toolName . '` running ' . $agentBackgroundToolCall->getRunSeconds($agentBackgroundToolCallsService->createNow()) . ' s (limit ' . $limitSeconds . ' s)'
+            . ($progressNote !== '' ? ' · ' . $progressNote : '');
     }
 
     protected function toolCallBackgroundJobsService(): AgentToolCallBackgroundJobsService

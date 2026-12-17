@@ -148,6 +148,15 @@ class AgentToolCallExecutionService extends Service
         return $provenance;
     }
 
+    /**
+     * The provenance of a STORED call for work that runs on its behalf outside the executor (a slice process of a
+     * background copy): the same values the body of the call gets ({@see buildProvenanceOfToolCall()}).
+     */
+    public function buildProvenanceOfStoredToolCall(ToolCall $toolCall, AIConversation $conversation, ?AIConversationMessage $sourceUserMessage): AgentToolCallProvenance
+    {
+        return $this->buildProvenanceOfToolCall($toolCall, $conversation, $sourceUserMessage);
+    }
+
     /** @return array<string, mixed> The log context of the executor's failure log */
     protected function buildLogContextOfToolCall(ToolCall $toolCall, AIConversation $conversation): array
     {
@@ -265,6 +274,11 @@ class AgentToolCallExecutionService extends Service
         $toolCall->applyOutcome($toolResult->outcome, $provenance->reportedOutcome, $provenance->reportedPhases);
         $toolCall->wasHeldForOwnerConsent = $provenance->isWriteHeldForOwnerConsent;
         $toolCall->wasHeldForOwnerClick = $provenance->isWriteAwaitingOwnerClick;
+        if ($provenance->continuedAsBackgroundJobId !== null && !$toolResult->isError) {
+            // the body handed its rest to a background job: the row is the detached call, its result follows as a row
+            $toolCall->isDetachedToBackgroundJob = true;
+            $toolCall->backgroundJobId = $provenance->continuedAsBackgroundJobId;
+        }
         // the records the call worked on: stamped on the call, one row per conversation and record (fail-open)
         $aIConversationWorkedSubjectsService->recordWorkedSubjectsOfToolCall($toolCall, $toolResult, $provenance);
         return $toolResult;

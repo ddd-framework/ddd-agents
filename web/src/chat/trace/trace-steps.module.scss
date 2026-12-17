@@ -787,6 +787,15 @@ $job-separator-width: 1.4ch;
   }
 }
 
+.jobProgress {
+  @include ellipsis;
+  display: block;
+  margin-top: px(2);
+  font-size: 0.85em;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
 .stopButton {
   @include plain-button;
   display: inline-flex;

@@ -47,6 +47,22 @@ describe("RunningBackgroundJobLines", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("shows the progress a running job reports below its label, never the note of a job that waits for the host", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-04T10:01:05Z") });
+    render(
+      <RunningBackgroundJobLines
+        backgroundJobs={[
+          buildJob({ label: "copyFiles", liveNote: "12 of 45 files done (11 copied, 0 refused, 1 failed)" }),
+          buildJob({ id: 13, label: "dl-38", liveStatus: "WAITING_FOR_HOST", liveNote: "the host approves the download" }),
+        ]}
+      />,
+    );
+    const progressLines = screen.getAllByTestId("running-background-job-progress");
+    expect(progressLines).toHaveLength(1);
+    expect(progressLines[0].textContent).toBe("12 of 45 files done (11 copied, 0 refused, 1 failed)");
+    expect(screen.getAllByTestId("running-background-job")[0].contains(progressLines[0])).toBe(true);
+  });
+
   it("keeps the clock outside the label, so a long label never cuts it off", () => {
     vi.useFakeTimers({ now: Date.parse("2026-12-04T10:01:05Z") });
     render(<RunningBackgroundJobLines backgroundJobs={[buildJob({ label: "sleep 120 && echo a-very-long-label-of-a-command" })]} />);

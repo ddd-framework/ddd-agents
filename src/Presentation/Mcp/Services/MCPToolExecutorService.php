@@ -49,6 +49,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPExposedSortProperties;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolCallRefusedTemporarilyException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
+use DDD\Domain\AI\Libs\Execution\AgentToolExecutionAlarm;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\Base\Entities\QueryOptions\FiltersOptions;
 use DDD\Domain\Base\Entities\QueryOptions\OrderByOptions;
@@ -1120,6 +1121,7 @@ class MCPToolExecutorService extends Service
                 // what the gates handed the provenance (the same values inline; a worker's provenance gets them here)
                 $serverProvidedInput->ownerConsentCoveringMandateActionClass = $mCPToolGatePass->coveredByMandateActionClass;
                 $serverProvidedInput->toolPackageClass = $mCPToolGatePass->toolPackageClass;
+                $serverProvidedInput->isBackgroundContinuationOfTurnCall = $mCPToolGatePass->isContinuationOfTurnCall;
             }
 
             // Prefer Symfony DI to create the package (so constructor DI works), fallback to plain instantiation.
@@ -1152,7 +1154,13 @@ class MCPToolExecutorService extends Service
             $outerToolCallProvenance = $agentToolCallScopeService?->enterToolCall($serverProvidedInput);
             try {
                 // The tool body runs with NO registry value set: its DB loads, Argus calls and persists see UTC as today.
-                $result = $method->invokeArgs($package, $params);
+                try {
+                    $result = $method->invokeArgs($package, $params);
+                } finally {
+                    // the body ended (returned or threw): a reached time limit stops repeating its abort, so the
+                    // platform's own work after the body (the failure answer, the rendering, the records) is never hit
+                    AgentToolExecutionAlarm::stopRepeatingAfterTheBodyEnded();
+                }
                 // A tool that ALREADY built its own MCPToolResponse — the way to return IMAGE content parts via
                 // addImageContent (e.g. viewPageScreenshot) — passes through verbatim. Without this it would
                 // fall through to the json_encode below and be double-wrapped, losing its image parts; the image split

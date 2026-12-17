@@ -20,6 +20,29 @@ Contents
 | How | in the agent loop, with pcntl available (workers, console): SIGALRM after the ceiling throws `AgentToolExecutionTimeoutException` inside whatever the tool is doing; the dispatch records a FAILED call and the model reads the message |
 | Not bounded | without pcntl (a web request) and on the HTTP MCP path — the package sets no limit there |
 
+**The abort really stops the call.** The alarm is `AgentToolExecutionAlarm` (`arm()`, `disarm()`, `hasFired()`) on
+every path that bounds a call: the turn's inline call (`AgentToolCallDispatchService::executeToolCall()`), the in-turn
+path and the worker of a background tool call (`AgentToolCallBackgroundJobsService`), the fork-join child
+(`AgentExecuteToolCallCommand`). Once the limit is reached it throws again every `AgentToolExecutionAlarm::REPEAT_SECONDS`
+(1 s) until the tool's body has ended (the executor calls `AgentToolExecutionAlarm::stopRepeatingAfterTheBodyEnded()`
+right after the body), so a body that swallowed the first throw in a catch-all is hit again at its next step. A body
+that still returns a result after the abort gets the timeout failure instead
+(`AgentToolExecutionTimeoutException::afterTheBodyWentOn()`: "… it went on for a moment after the abort … What it
+reported before it stopped: …", at most `AgentToolExecutionTimeoutException::RESULT_AFTER_ABORT_MAX_CHARACTERS` of it): the row's final state is FAILED with what the body reported, never COMPLETED.
+
+**No row stays PENDING.** A turn that stops answering (no heartbeat for `AIConversationRunClaimsService::RUN_HUNG_AFTER_SECONDS`)
+is woken by the reaper; before the resume, the calls it left PENDING or RUNNING end FAILED with
+`AIConversationMessagesService::HUNG_RUN_TOOL_CALL_RESULT` (`AIConversationMessagesService::failToolCallsLeftUnresolvedByHungRun()`, one statement,
+only while the conversation is still RUNNING and hung; `delegate` calls and calls of a background job are left to their
+own machinery). A worker that is in fact alive and still holds its claim writes its real outcome over it.
+
+The incident this answers: a `copyFiles` with six targets caught the abort as one failed target
+(`copyIntoOneTargetOfSeveral()`'s catch-all), copied the other targets for nine more minutes without a limit and
+without a heartbeat, lost its claim to the reaper's resume, and its outcome write was refused: the row stayed PENDING
+while a second call of the resumed turn failed at 60 s and the first call's files kept arriving. The copy loops now let
+the timeout through, the alarm repeats, the reaper ends the row, and a large copy runs as a background job (reference
+agent-files-and-connected-drives, "A large copy runs in the background").
+
 Declare an own ceiling when the tool's honest duration is a remote job (assemble, submit, poll until done). Aborted
 early, the job still completes at the remote side and the model's retry collides with it. Remember that a long
 ceiling holds the turn worker: the reaper treats a run without a heartbeat for a few minutes as hung, which is why the
@@ -72,6 +95,20 @@ background") and the platform's result row (`ToolCall::$isBackgroundJobResult`, 
 and arguments) are one call for `AIConversationToolCallHistory`: the identical-call count skips the result row, the
 read reuse, the failure streak and the "target gone" check skip the detached row and read the result row. A second
 identical call while the job runs is answered `Already running as background job #N` without running.
+
+## A running call hands its rest to a job
+
+A tool whose consent or plan must be decided in the turn (so it cannot declare `MCPToolRunsAsBackgroundJob`, e.g.
+`copyFiles` with `MCPToolRequiresOwnerConfirmation`) and whose work then turns out long calls
+`AgentToolCallBackgroundJobsService::continueCallAsBackgroundJob($callProvenance, static::class, $continuationArguments, $limitSeconds)`
+from its body. Admitted (a stored root call on the worker path, the admission of `tool.call` as a detach), it starts a
+`tool.call` job whose row carries the pass `MCPToolGatePass::forContinuationOfTurnCall()` (`MCPToolGatePass::$isContinuationOfTurnCall`,
+`$continuationLimitSeconds`), detaches it at once and dispatches it; it returns the job (else null: the body works in the
+turn). The body answers `AgentToolCallBackgroundJobsService::buildContinuedInBackgroundAnswer()`; the call row is stamped
+detached through `AgentToolCallProvenance::$continuedAsBackgroundJobId`. The worker runs the same tool with the
+continuation arguments as its gated arguments and `AgentToolCallProvenance::$isBackgroundContinuationOfTurnCall` true,
+under the continuation's limit; the body there may report progress (`recordProgressOfRunningBody()`), read a stop
+(`isRunningBodyStopped()`) and find its job (`findJobOfRunningBody()`). Its end is the usual notification and result row.
 
 ## Writing a tool that respects it
 

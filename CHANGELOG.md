@@ -28,6 +28,30 @@
   `i18n-keys.json`. — `ddd-module-agents-loop-specialist` › references/stall-and-final-text.md (§5);
   `ddd-module-agents-widgets-specialist` › references/block-syntax.md, references/signal-sources.md
 
+- **fix(tools): a tool's time limit really stops it, no call row stays PENDING, and a large `copyFiles` runs as a
+  background job with progress and parallel transfers (pairs with ddd-clouddrive's write slots for connected-drive
+  copies, same Unreleased).** A `copyFiles` with six targets caught the 60 s abort as one failed target
+  (`copyIntoOneTargetOfSeveral()`'s catch-all), copied the remaining targets one file after another for nine more minutes
+  without a limit or heartbeat, lost its claim to the reaper's resume and its outcome write was refused: the row stayed
+  PENDING. Now (1) the alarm (`AgentToolExecutionAlarm`, every path that bounds a call) throws again every second until
+  the body ended (`stopRepeatingAfterTheBodyEnded()`), a result returned after the abort becomes the timeout failure with
+  what the body reported (`AgentToolExecutionTimeoutException::afterTheBodyWentOn()`), and the copy loops let the
+  timeout through. (2) The reaper ends the calls a hung turn left PENDING or RUNNING as FAILED before it wakes the
+  conversation (`AIConversationMessagesService::failToolCallsLeftUnresolvedByHungRun()`, `HUNG_RUN_TOOL_CALL_RESULT`).
+  (3) A tool may hand the rest of a running call to a `tool.call` job after deciding in the turn
+  (`AgentToolCallBackgroundJobsService::continueCallAsBackgroundJob()`, `MCPToolGatePass::forContinuationOfTurnCall()`,
+  `AgentToolCallProvenance::$isBackgroundContinuationOfTurnCall` / `$continuedAsBackgroundJobId`) and record progress as
+  the job's live note (`recordProgressOfRunningBody()`, `AgentBackgroundJobsService::recordProgressOfRunningJob()`; shown
+  by `check_delegations` and on the job's line in the chat). (4) `copyFiles` hands more than
+  `AI.drives.copyFiles.backgroundAboveItems` (5) files into our drive spaces to such a job after the owner's yes
+  (targets `IN_BACKGROUND`); the job copies in slices of a few files, `AI.drives.copyFiles.parallelTransfers` (4, at most
+  8) side by side in console processes (`app:agent:copy-files-slice`, `AgentFileTransferSlicesService`), under
+  `AI.drives.copyFiles.backgroundLimitSeconds` (1800), reads a stop between slices and stops its processes, and reports
+  copied / refused / failed per target. **Hosts:** nothing to change; with the console script of the child processes
+  (`AI.agentToolCallChildProcess`, default `bin/console`) the slices run side by side, else one after the other. Workers
+  of `ai_tool_call_jobs` run the copies. The per-file flow of a drive store is unchanged (a file written and released
+  later by its scan included).
+
 ## 3.3.0 (2026-12-17)
 
 - **Release pairing and host steps.** Ships together with **mgamadeus/ddd-clouddrive 2.27.0** (place totals of

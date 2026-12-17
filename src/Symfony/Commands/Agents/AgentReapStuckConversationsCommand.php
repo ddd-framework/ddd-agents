@@ -23,6 +23,7 @@ use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Voice\AgentVoiceCallsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Infrastructure\Services\DDDService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -153,6 +154,7 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
     protected function executeConsoleWork(InputInterface $input, OutputInterface $output): int
     {
         $hungAfterSeconds = (int)$input->getOption(self::OPTION_HUNG_AFTER) ?: AIConversationRunClaimsService::RUN_HUNG_AFTER_SECONDS;
+        $this->hungAfterSecondsOfRun = $hungAfterSeconds;
         $reviveMaxAgeSeconds = (int)$input->getOption(self::OPTION_REVIVE_MAX_AGE) ?: AIConversationsService::RUN_REVIVE_MAX_AGE_SECONDS;
         $settleOnlyConversationId = $input->getOption(self::OPTION_SETTLE_ONLY) !== null ? (int)$input->getOption(self::OPTION_SETTLE_ONLY) : null;
         $this->dispatchedResumeCount = 0;
@@ -280,6 +282,26 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         );
     }
 
+    /** @var int The hung threshold of the current run (seconds without a heartbeat) */
+    protected int $hungAfterSecondsOfRun = AIConversationRunClaimsService::RUN_HUNG_AFTER_SECONDS;
+
+    /**
+     * The calls a hung turn of the conversation left PENDING or RUNNING, ended FAILED
+     * ({@see AIConversationMessagesService::failToolCallsLeftUnresolvedByHungRun()}); a failure is printed and the resume
+     * is still dispatched.
+     */
+    protected function failToolCallsLeftUnresolvedByHungRun(int $stuckConversationId): int
+    {
+        try {
+            /** @var AIConversationMessagesService $aIConversationMessagesService */
+            $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+            return $aIConversationMessagesService->failToolCallsLeftUnresolvedByHungRun($stuckConversationId, $this->hungAfterSecondsOfRun);
+        } catch (Throwable $settleFailure) {
+            DDDService::instance()->getLogger()->warning('[AgentReaper] unanswered tool calls of a hung run not ended', ['conversationId' => $stuckConversationId, 'reason' => $settleFailure->getMessage()]);
+            return 0;
+        }
+    }
+
     /**
      * Dispatches a fresh resume for every stuck conversation (a crashed worker, a dropped resume); the worker's claim
      * reclaims the stale row.
@@ -297,6 +319,12 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
                 if (!$this->actAsAccount($this->findAccountOfConversation($stuckConversation))) {
                     $output->writeln("<error>Reaper: conversation {$stuckConversationId} has no resolvable account — skipped (never dispatch under a foreign impersonation)</error>");
                     continue;
+                }
+                // the calls the hung turn left PENDING or RUNNING get their final state first: the resumed turn and the
+                // chat read a FAILED call with the reason, never a call that waits for an answer nobody writes
+                $failedToolCallCount = $this->failToolCallsLeftUnresolvedByHungRun((int)$stuckConversationId);
+                if ($failedToolCallCount > 0) {
+                    $output->writeln("Reaper: ended {$failedToolCallCount} unanswered tool call(s) of hung conversation {$stuckConversationId} as FAILED");
                 }
                 $this->dispatchResumeOfConversation((int)$stuckConversationId);
                 $this->dispatchedResumeCount++;
