@@ -17,6 +17,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailLabelsAgentConnectionAdapter;
@@ -235,6 +236,9 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements Mai
         }
         try {
             $tokenAnswer = $this->fetchTokenAnswerWithRefreshToken($refreshToken);
+        } catch (AgentToolExecutionTimeoutException $executionTimeout) {
+            // the tool's time limit reaches the loop as itself, never wrapped as a provider error
+            throw $executionTimeout;
         } catch (Throwable $refreshFailure) {
             throw new AgentConnectionProviderException('Google token refresh failed: ' . $refreshFailure->getMessage(), previous: $refreshFailure);
         }

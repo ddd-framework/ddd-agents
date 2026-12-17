@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
@@ -790,6 +791,9 @@ class AIConversationSchedulesService extends EntitiesService
         }
         try {
             $schedule->nextRunAt = $schedule->computeNextRunAt(new DateTime());
+        } catch (AgentToolExecutionTimeoutException $executionTimeout) {
+            // the tool's time limit reaches the loop as itself, never read as an invalid cron expression
+            throw $executionTimeout;
         } catch (\Throwable) {
             throw new BadRequestException("Invalid cron expression '{$schedule->schedule}'.");
         }
@@ -1010,6 +1014,9 @@ class AIConversationSchedulesService extends EntitiesService
         ) {
             try {
                 $nextRunAtFromEditedCron = $schedule->computeNextRunAt(new DateTime());
+            } catch (AgentToolExecutionTimeoutException $executionTimeout) {
+                // the tool's time limit reaches the loop as itself, never read as an invalid cron expression
+                throw $executionTimeout;
             } catch (\Throwable) {
                 throw new BadRequestException("Invalid cron expression '{$schedule->schedule}'.");
             }

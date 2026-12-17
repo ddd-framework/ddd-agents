@@ -113,7 +113,13 @@ under the continuation's limit; the body there may report progress (`recordProgr
 ## Writing a tool that respects it
 
 - A `catch (Throwable)` around a remote call must rethrow `AgentToolExecutionTimeoutException` — caught there, the
-  tool would carry on without any limit.
+  tool would carry on without any limit. Never wrap it into an exception of your own (a provider error, a
+  `BadRequestException`): the wrapper is an internal error, so the model reads "an internal error occurred … retrying
+  will most likely fail again" instead of the timeout. Put `catch (AgentToolExecutionTimeoutException $executionTimeout)
+  { throw $executionTimeout; }` before the catch-all; a catch-all that may receive a wrapped one rethrows
+  `AgentToolExecutionTimeoutException::findInChain($throwable)` when it is not null. The connection gate
+  (`AgentConnectionOperationsService::callProvider()`) does so: a timeout there is audited as FAILED ("aborted by the
+  time limit"), never counted against the connection and never logged as a provider error.
 - A tool that polls loops with a bound of its own below the ceiling and returns a state the model can act on
   ("still running — check again with …").
 - A tool that only reports changing state on identical arguments declares `MCPToolRefreshesState`, or the repeat guard

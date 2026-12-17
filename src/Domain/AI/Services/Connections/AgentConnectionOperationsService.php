@@ -16,6 +16,8 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWid
 use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerQuestionConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
+use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ContinueInPersonalSpaceConversationWidget;
@@ -2532,7 +2534,17 @@ class AgentConnectionOperationsService
             // a guard of ours or of the adapter: audited as a refusal, never counted
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, $refused->getMessage(), $approvalRequestId);
             throw $refused;
+        } catch (AgentRunClaimLostException $claimLost) {
+            // the loop's own signal, never the provider's failure
+            throw $claimLost;
         } catch (Throwable $providerFailure) {
+            // the tool's time limit (also when an adapter wrapped it): it reaches the loop as itself, which answers the
+            // timeout text with its next move; never counted against the connection, never logged as a provider error
+            $executionTimeout = AgentToolExecutionTimeoutException::findInChain($providerFailure);
+            if ($executionTimeout !== null) {
+                $this->auditExecutionTimeout($agentConnectionOperation, $target, $executionTimeout, $approvalRequestId);
+                throw $executionTimeout;
+            }
             // the one shared rule of every caller: a revoked grant or an expired one sets its status, a failure towards
             // the provider counts toward the pause, a failure on our side is logged, not counted
             $failureOutcome = $agentConnectionsService->recordProviderCallFailure($agentConnectionOperation->agentConnection, $providerFailure, (string)$agentConnectionOperation->toolName);
@@ -2556,6 +2568,19 @@ class AgentConnectionOperationsService
         $agentConnectionsService->recordProviderSuccess($agentConnectionOperation->agentConnection);
         $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_DONE, $target, null, $approvalRequestId);
         return $result;
+    }
+
+    /**
+     * The audit row of a provider call the tool's time limit aborted. Best effort: the alarm may hit again while the row
+     * is written, and nothing here may replace the timeout the caller rethrows.
+     */
+    protected function auditExecutionTimeout(AgentConnectionOperation $agentConnectionOperation, string $target, AgentToolExecutionTimeoutException $executionTimeout, ?int $approvalRequestId): void
+    {
+        try {
+            $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, mb_substr('aborted by the time limit: ' . $executionTimeout->getMessage(), 0, 300), $approvalRequestId);
+        } catch (Throwable) {
+            // the timeout itself is what the caller must see
+        }
     }
 
     /**

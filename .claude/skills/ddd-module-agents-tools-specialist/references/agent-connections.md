@@ -582,7 +582,11 @@ checks, along the exception chain and by type only, never by message:
 Inside the gate an `AgentConnectionRefusedException` stays what it was: an audited guard refusal, not counted. Outside
 the gate a changed password, a dead host or a revoked grant thus stops the trigger polls: the connection pauses or
 gets its status. `recordProviderError()` still counts unconditionally, for a host that already decided. The tool's
-error text says which case it was ("answered with an error" or "failed on our side"). A host adapter throws
+error text says which case it was ("answered with an error" or "failed on our side"). The tool's time limit
+(`AgentToolExecutionTimeoutException`, also behind an adapter's wrapper) and a lost run claim are no provider failure:
+the gate rethrows them as they are, uncounted. The wrapper `AgentConnectionProviderException` names its causes' classes
+(at most `AgentConnectionProviderException::MAX_CAUSES_IN_ISSUES_GROUP`) and the provider's status in its issues group (`AgentConnectionProviderException::getIssuesGroupDiscriminator()`,
+Core's `IssuesGroupDiscriminatorInterface`), so different provider errors never merge into one group. A host adapter throws
 `AgentConnectionInternalFailureException` for a failure of its own around the provider call; an application widens
 the list by overriding `isInternalProviderCallFailure()`.
 

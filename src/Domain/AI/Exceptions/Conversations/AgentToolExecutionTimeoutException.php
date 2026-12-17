@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Exceptions\Conversations;
 
 use RuntimeException;
+use Throwable;
 
 /**
  * Thrown by the agent loop's alarm when a tool runs longer than its execution timeout. It arrives INSIDE whatever
@@ -21,6 +22,21 @@ class AgentToolExecutionTimeoutException extends RuntimeException
             $toolName,
             $timeoutSeconds
         ));
+    }
+
+    /**
+     * The timeout itself, or the first one along the `getPrevious()` chain of an exception that wrapped it (an adapter's
+     * catch-all around a remote call); null when the chain holds none. A catch-all on a tool path rethrows what this
+     * finds instead of its own wrapper, so the loop answers the timeout text and never "internal error".
+     */
+    public static function findInChain(Throwable $throwable): ?self
+    {
+        for ($current = $throwable; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof self) {
+                return $current;
+            }
+        }
+        return null;
     }
 
     /** @var int The most characters of the result a body returned after its abort that the failure keeps */

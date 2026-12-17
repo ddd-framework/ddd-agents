@@ -31,6 +31,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMissingScopeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRateLimitedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
@@ -321,6 +322,9 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
                 'body' => $chatUpload->getContent(),
                 'allow_redirects' => false,
             ]);
+        } catch (AgentToolExecutionTimeoutException $executionTimeout) {
+            // the tool's time limit reaches the loop as itself, never wrapped as a provider error
+            throw $executionTimeout;
         } catch (Throwable $uploadFailure) {
             throw new AgentConnectionProviderException('Slack file upload failed: ' . mb_substr($uploadFailure->getMessage(), 0, 200), previous: $uploadFailure);
         }
@@ -997,6 +1001,9 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             }
         } catch (AgentConnectionRefusedException $tooLarge) {
             throw $tooLarge;
+        } catch (AgentToolExecutionTimeoutException $executionTimeout) {
+            // the tool's time limit reaches the loop as itself, never wrapped as a provider error
+            throw $executionTimeout;
         } catch (Throwable $downloadFailure) {
             throw new AgentConnectionProviderException('Slack file download failed: ' . mb_substr($downloadFailure->getMessage(), 0, 200), previous: $downloadFailure);
         }
@@ -1198,6 +1205,9 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
                 throw AgentConnectionRateLimitedException::afterSeconds("Slack $method answered 429 (rate limited).", static::readRetryAfterSeconds($failedResponse), $requestFailure);
             }
             throw new AgentConnectionProviderException("Slack $method failed: " . mb_substr($requestFailure->getMessage(), 0, 200), previous: $requestFailure);
+        } catch (AgentToolExecutionTimeoutException $executionTimeout) {
+            // the tool's time limit reaches the loop as itself, never wrapped as a provider error
+            throw $executionTimeout;
         } catch (Throwable $requestFailure) {
             throw new AgentConnectionProviderException("Slack $method failed: " . mb_substr($requestFailure->getMessage(), 0, 200), previous: $requestFailure);
         }
