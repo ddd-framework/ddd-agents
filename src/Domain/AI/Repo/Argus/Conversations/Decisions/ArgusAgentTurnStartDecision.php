@@ -51,7 +51,8 @@ use DDD\Domain\Base\Entities\ValueObject;
     timeout: 2.0
 )]
 #[ArgusLanguageModel(
-    defaultAIModelName: AIModel::MODEL_TYPESAFE_JEV_1_13,
+    defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL,
+    modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH,
     // The registry NAME of this call (cost counters are keyed per account × interval × prompt): the .md documents the
     // questions, its text is never sent — the questions are built in code below.
     defaultAIPromptName: AgentAIPromptNames::APP_AI_AGENT_TURN_START_DECISION,

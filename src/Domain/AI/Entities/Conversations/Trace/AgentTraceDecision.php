@@ -10,7 +10,6 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionRecord;
 use DDD\Domain\AI\Entities\Conversations\Agent\EchoedToolCalls\AgentEchoedToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
-use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -398,7 +397,7 @@ class AgentTraceDecision extends ValueObject
             self::ENGINE_DEFAULT => 'Default (no answer)',
             default => self::describeRule($this->decidedBy),
         };
-        $this->modelName = $this->engine === self::ENGINE_RULE ? null : AIModel::MODEL_TYPESAFE_JEV_1_13;
+        $this->modelName = $this->engine === self::ENGINE_RULE ? null : AgentDecisionModelSettings::currentDecisionModelName();
         if ($this->engine === self::ENGINE_RULE) {
             $this->modelVersion = null;
         }

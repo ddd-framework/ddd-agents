@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **feat(decisions): every decision class runs on ONE decision model, now Jev 1.16; the host names it with one
+  setting.** The eight decision classes (`ArgusAgentTurnStartDecision`, `ArgusAgentTurnClosingDecision`,
+  `ArgusAgentStallRecoveryDecision`, `ArgusAgentOwnerConsentDecision`, `ArgusAgentOwnerMessageInjectionDecision`,
+  `ArgusAgentToolResultInjectionDecision`, `ArgusAgentChatAddressedDecision`, `ArgusAgentProbeDecision`) named
+  `AIModel::MODEL_TYPESAFE_JEV_1_13` each; they now name `defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL`
+  (mgamadeus/ddd-ai, pinned to Jev 1.16, moves only with a ddd-ai release) and
+  `modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH` (`AI.decisionModel.model`, new key in
+  `decisionModel.php`, default null). `AgentDecisionModelSettings::currentDecisionModelName()` answers the model for
+  displays; the trace's decision rows name it instead of a fixed 1.13. Floor `mgamadeus/ddd-ai` ^4.7 (the release
+  that carries `DEFAULT_DECISION_MODEL` and `modelNameSettingPath`).
+  **Hosts:**
+  - With the decision layer on, every decision call moves from Jev 1.13 to Jev 1.16 with this update (half the input
+    price on OpenRouter today, $0.021 per 1M). To stay on 1.13 until the thresholds are re-measured, set
+    `'model' => 'TYPESAFE.JEV_1_13'` in your `config/app/AI/decisionModel.php` (a stage file works too); a host file
+    without the key gets the package model.
+  - A decision class of your own: replace its `defaultAIModelName: AIModel::MODEL_TYPESAFE_JEV_1_13` with
+    `defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL, modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH`
+    so it follows the same place. A class that keeps the old line stays on 1.13.
+  - A host that overrides `decisionModel.php` keeps every key it has; `model` is read per key and falls back to the
+    package's null.
+  - **Re-measure on 1.16.** The thresholds were fitted on Jev 1.13 and were NOT re-run on 1.16 for this change: owner
+    consent `OwnerConsentRequest::MINIMUM_PROBABILITY` 0.90; plan dynamics `AgentPlanDynamicsDecision::REQUIRED_THRESHOLD`
+    0.80 / `DIRECT_THRESHOLD` 0.10; turn closing `AgentTurnClosingDecision::MINIMUM_ANNOUNCE_PROBABILITY` 0.8; stall
+    recovery 0.8 / margin 0.3 / move confidence 0.7; skill preload top 0.60 / none 0.40 (direct widget the same);
+    reasoning effort high 0.85 / medium 0.90; reply language confidence 0.9 and written 0.8 / margin 0.5; turn-start
+    line 0.5; owner-message injection filter 0.8; tool-result injection 0.5; chat addressed sure 0.80 / unsure 0.50 /
+    correction 0.70. Run the package fixtures (and your own) on 1.16 from the host, with the decision model as
+    configured, and compare with the 1.13 scorecards:
+    `php bin/console app:agent:decision-fixtures vendor/mgamadeus/ddd-agents/tests/Fixtures/Decisions/OwnerConsent.ConnectionFile.json --repeat=3`,
+    the same for `OwnerConsent.ConnectionSend.json`, `OwnerConsent.TypedAgreement.json` and
+    `PlanDynamics.Deliverables.json`, plus your reply-language and sub-skill fixtures; for the live sites
+    `php bin/console app:agent:decision-stats` over a shadow period. A threshold moves only with such a measurement.
+
 - **fix(drives): a `findFiles` narrowed by `sources` no longer reads "nothing found" for a place it did not search,
   and a place states its total.** The skill `Agent.Files` sent "im Drive" (in the drive) to `sources: ["own"]`
   although the owner meant the connected Google Drive; the agent searched our drive only, found 0 hits and said nothing

@@ -6,6 +6,8 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent\Decisions;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Models\AIModel;
+use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
@@ -131,6 +133,14 @@ class AgentDecisionModelSettings extends ValueObject
     public const string CONFIG_KEY = 'AI.decisionModel';
 
     /**
+     * The setting naming the decision model (`AI.decisionModel.model`, a catalog model name). Every decision class
+     * names it as `modelNameSettingPath` beside `defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL`, so a host moves
+     * all decision sites — its own decision classes included, when they declare the same pair — with one key. Unset,
+     * null or empty = `AIModel::DEFAULT_DECISION_MODEL`; a name the catalog does not know is logged once and ignored.
+     */
+    public const string MODEL_SETTING_PATH = 'AI.decisionModel.model';
+
+    /**
      * Sites that run `on` WITHOUT being listed in the config's `sites` (skill preload is the
      * default). The global `mode: off` still vetoes them; listing one with `off` / `shadow` overrides the default.
      *
@@ -187,6 +197,28 @@ class AgentDecisionModelSettings extends ValueObject
     /** @var bool Plan-dynamics switch 2: the chat model receives the verdict (directive, retirement, tick rule, trigger). Inert while switch 1 is false. */
     public bool $planDynamicsModelReceivesVerdict = false;
 
+
+    /**
+     * The catalog name of the decision model the decision classes run on: the setting {@see MODEL_SETTING_PATH} when it
+     * names a model of the catalog, else `AIModel::DEFAULT_DECISION_MODEL` — the same resolution as the classes'
+     * `ArgusLanguageModel` attribute. For displays and records that name the model without a call (the trace).
+     */
+    public static function currentDecisionModelName(): string
+    {
+        try {
+            $modelNameSetting = Config::getSetting(self::MODEL_SETTING_PATH);
+            if (is_string($modelNameSetting) && trim($modelNameSetting) !== '') {
+                /** @var AIModelsService $aIModelsService */
+                $aIModelsService = DDDService::instance()->getService(AIModelsService::class);
+                $settingAIModel = $aIModelsService->getAIModelByName(trim($modelNameSetting));
+                if ($settingAIModel !== null) {
+                    return $settingAIModel->name;
+                }
+            }
+        } catch (Throwable) {
+        }
+        return AIModel::DEFAULT_DECISION_MODEL;
+    }
 
     /**
      * The settings the loop runs with (a setting, not a database row — the

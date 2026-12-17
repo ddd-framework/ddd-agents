@@ -62,6 +62,7 @@ answer space is enforced on our side; a choice outside the allowed set becomes t
 
 ```php
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Repo\Argus\Attributes\ArgusLanguageModel;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentDecisionTrait;
@@ -78,7 +79,8 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
     timeout: 2.0
 )]
 #[ArgusLanguageModel(
-    defaultAIModelName: AIModel::MODEL_TYPESAFE_JEV_1_13,
+    defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL,
+    modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH,
     defaultAIPromptName: 'Notes.Decisions.NoteDuplicateDecision',
     aiUsageScope: AgentAIUsageScope::AI_AGENT_DECIDE_TURN,
     enforceBudget: true,

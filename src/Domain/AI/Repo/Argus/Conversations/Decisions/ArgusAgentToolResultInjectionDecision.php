@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Repo\Argus\Conversations\Decisions;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Entities\Conversations\Agent\Prompts\AgentAIPromptNames;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
@@ -39,7 +40,8 @@ use Throwable;
     timeout: 10.0
 )]
 #[ArgusLanguageModel(
-    defaultAIModelName: AIModel::MODEL_TYPESAFE_JEV_1_13,
+    defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL,
+    modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH,
     defaultAIPromptName: AgentAIPromptNames::APP_AI_AGENT_TOOL_RESULT_INJECTION_DECISION,
     aiUsageScope: AgentAIUsageScope::AI_SECURITY_DETECT_INJECTION,
     enforceBudget: true,

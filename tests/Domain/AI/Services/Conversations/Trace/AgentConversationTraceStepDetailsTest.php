@@ -93,7 +93,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertSame(AgentTraceDecision::STATUS_APPLIED, $applied->decision->status);
         self::assertTrue($applied->decision->isApplied);
         self::assertSame('preloaded Reports.Monthly', $applied->decision->resultSummary);
-        self::assertSame(AIModel::MODEL_TYPESAFE_JEV_1_13, $applied->decision->modelName);
+        self::assertSame(AIModel::DEFAULT_DECISION_MODEL, $applied->decision->modelName);
         self::assertSame('decision-model-1.13.2', $applied->decision->modelVersion);
         self::assertSame(327, $applied->decision->durationMs);
         self::assertSame(0.94, $applied->decision->confidence);

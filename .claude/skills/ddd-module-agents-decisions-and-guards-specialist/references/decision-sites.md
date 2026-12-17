@@ -25,7 +25,11 @@ consequence, and the loop acts on it only when the stamp `isApplied()`. Every st
 Some stamps add their own values: the reply language knows `anchor` and `platform`, the plan dynamics `platform`, the
 reasoning effort `precondition`. The strings are persisted and read by the statistics.
 
-All decision classes of the loop call the same endpoint and model (`AIModel::MODEL_TYPESAFE_JEV_1_13`) under the usage
+All decision classes of the loop call the same endpoint and model (`AIModel::DEFAULT_DECISION_MODEL` of `mgamadeus/ddd-ai`,
+Jev 1.16, or the catalog model the host names in `AI.decisionModel.model` —
+`AgentDecisionModelSettings::MODEL_SETTING_PATH`, read through the attribute's `modelNameSettingPath`; an unknown name
+is logged once and ignored; `AgentDecisionModelSettings::currentDecisionModelName()` answers the same for displays
+such as the trace) under the usage
 scope `AgentAIUsageScope::AI_AGENT_DECIDE_TURN`, except the tool-result screen, which books under
 `AgentAIUsageScope::AI_SECURITY_DETECT_INJECTION`. Each names its registry prompt from `AgentAIPromptNames`; the prompt
 file documents the questions and is never sent.

@@ -60,7 +60,12 @@ breaker, and the statistics that show whether a decision earns its place.
    `ArgusAILanguageModelTrait`. A decision class must name a loadable registry prompt: with the default gate a missing
    one is noticed only when the usage is booked — the request was sent and billed, the booking fails, the call ends as
    `fallback:error`. Check the prompt loads before you switch a new site on.
-9. **The lost run claim is the one exception that crosses a site.** Every site catches `Throwable`, traces it and goes
+9. **One decision model for every class.** A decision class names `defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL`
+   and `modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH`, never a version of its own; a host moves
+   every site, its own classes included, with `'model'` in its `decisionModel.php` (a catalog name; null = the
+   package's pinned model). The thresholds below are fitted on one model version: a new version is re-measured with
+   the fixtures before a threshold is trusted.
+10. **The lost run claim is the one exception that crosses a site.** Every site catches `Throwable`, traces it and goes
    on; `AgentRunClaimLostException` is rethrown.
 
 ## Traps
@@ -139,6 +144,7 @@ return [
         'planDynamics' => ['askDecisionModel' => true, 'modelReceivesVerdict' => false],
     ],
     'turnClosingMode' => 'deterministicCounter',
+    'model' => null,          // null = AIModel::DEFAULT_DECISION_MODEL; e.g. 'TYPESAFE.JEV_1_13' to stay on a version
     'timeoutSeconds' => 2.0,
     'breakerSeconds' => 60,
 ];
@@ -185,4 +191,4 @@ return [
 - `ddd-module-agents-skills-and-purposes-specialist` — the skill fields the preload reads and the purpose flags the
   sites check.
 - `ddd-module-agents-observability-specialist` — the decision log in a control panel, trace events, record and replay.
-- `ddd-module-ai-specialist` — the model catalog (`AIModel::MODEL_TYPESAFE_JEV_1_13`), budgets, usage envelopes.
+- `ddd-module-ai-specialist` — the model catalog (`AIModel::DEFAULT_DECISION_MODEL`, the Jev rows), budgets, usage envelopes.

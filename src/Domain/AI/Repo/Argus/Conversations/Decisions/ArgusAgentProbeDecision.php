@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Repo\Argus\Conversations\Decisions;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentProbeDecisionAnswer;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentProbeDecisionAnswers;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Entities\Conversations\Agent\Prompts\AgentAIPromptNames;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
@@ -28,7 +29,8 @@ use DDD\Domain\Base\Entities\ValueObject;
     timeout: 4.0
 )]
 #[ArgusLanguageModel(
-    defaultAIModelName: AIModel::MODEL_TYPESAFE_JEV_1_13,
+    defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL,
+    modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH,
     defaultAIPromptName: AgentAIPromptNames::APP_AI_AGENT_PROBE_DECISION,
     aiUsageScope: AgentAIUsageScope::AI_AGENT_DECIDE_TURN,
     enforceBudget: true,

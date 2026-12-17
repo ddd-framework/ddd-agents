@@ -26,6 +26,11 @@ return [
     ],
     // the checked stop's mode while `turnClosing` is on: deterministicCounter | decisionModel | counterThenDecisionModel
     'turnClosingMode' => 'deterministicCounter',
+    // the decision model of every decision class (a catalog name, read with Config::getSetting(), so a host file
+    // without the key keeps this default): null = AIModel::DEFAULT_DECISION_MODEL of mgamadeus/ddd-ai (pinned, moves
+    // only with a release). A host that pins another version (e.g. 'TYPESAFE.JEV_1_13' until it has re-measured its
+    // thresholds) sets it here; an unknown name is logged once and ignored.
+    'model' => null,
     // the outage contract: per-call timeout and the shared circuit breaker's open time
     'timeoutSeconds' => 2.0,
     'breakerSeconds' => 60,
