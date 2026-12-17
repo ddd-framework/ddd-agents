@@ -1,0 +1,14 @@
+@import "../../styles/spacings";
+@import "../../styles/surfaces";
+
+// A quiet line in the place of a widget whose block could not be read: the muted text colour on the card surface.
+.notice {
+  width: fit-content;
+  margin-block: $x1;
+  padding: $card-padding-compact $x1_5;
+  border-radius: $card-radius-compact;
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg-light);
+  font-size: 13px;
+  font-style: italic;
+}

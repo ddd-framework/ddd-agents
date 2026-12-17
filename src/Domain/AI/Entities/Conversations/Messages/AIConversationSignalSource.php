@@ -67,6 +67,11 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
      * final text stood (the owner did not see the widget); the report is handed to the model, which answers again once.
      */
     case WIDGET_RENDER_REPORT_IN_TURN = 'WIDGET_RENDER_REPORT_IN_TURN';
+    /**
+     * The loop's repair signal of a candidate final text whose widget block's JSON does not parse: the broken blocks
+     * with their parse errors are handed to the model, which answers again once.
+     */
+    case WIDGET_JSON_REPAIR = 'WIDGET_JSON_REPAIR';
     case DASHBOARD_WIDGET_CONTEXT = 'DASHBOARD_WIDGET_CONTEXT';
     case PURPOSE_KICKOFF = 'PURPOSE_KICKOFF';
     case DELEGATIONS_SETTLED = 'DELEGATIONS_SETTLED';
@@ -157,7 +162,8 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::BACKGROUND_JOB_ENDED_REPLAY, self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY,
             self::TASK_PLAN_OPEN_BOUNCE, self::TASK_PLAN_OPEN_BOUNCE_DECISION, self::TURN_OBLIGATION_BOUNCE, self::PLAN_BOOKKEEPING,
             self::OWNER_QUESTION_PICK, self::CONTINUE_AFTER_PAUSE, self::BUDGET_CLOSING, self::OWNER_REPORT_FORCED_CALL,
-            self::REPEATED_TEXT_SUPPRESSED, self::WIDGET_TREE_FINDINGS, self::WIDGET_RENDER_REPORT_IN_TURN => ConversationSignalSpeaker::LOOP,
+            self::REPEATED_TEXT_SUPPRESSED, self::WIDGET_TREE_FINDINGS, self::WIDGET_RENDER_REPORT_IN_TURN,
+            self::WIDGET_JSON_REPAIR => ConversationSignalSpeaker::LOOP,
             self::INJECTION_REMOVED, self::MEMORY_CONFLICT, self::MEMORY_CLARIFY,
             self::PURPOSE_CONSEQUENCE, self::FRONTEND_WIDGET_INVALID, self::FRONTEND_WIDGET_RENDER_REPORT, self::DASHBOARD_WIDGET_CONTEXT,
             self::PURPOSE_KICKOFF, self::OWNER_WIDGET_EDIT_APPLIED, self::LEGACY_OWNER_CARD_EDIT_APPLIED,

@@ -35,7 +35,8 @@ use DDD\Domain\Base\Entities\ValueObject;
  *    never a match on the note's wording) — the intro line alone, or reasoning that leaked in place of the answer. The
  *    recovery discards the text and nudges once to write the line and the block; never in a delegation (its text is a
  *    verdict to the parent), never under the one-time prose exemption (the budget closing step, the answer-now move),
- *    at most once per owner turn. The same shape fires when the turn's newest tool call is a `delegate` that started
+ *    at most once per owner turn, never while the owner is on the phone line (no screen; an in-app voice call shows the
+ *    chat and is asked like a chat turn). The same shape fires when the turn's newest tool call is a `delegate` that started
  *    nothing (FAILED or refused, {@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages::findNewestToolCallWhenADelegateThatStartedNothingWithoutNudgeSince()})
  *    and the answer has no block: the model meant to hand the work off and wrote only a line — its own nudge text
  *    ({@see $followsADelegateThatStartedNothing});
@@ -210,7 +211,9 @@ class AgentStallClassification extends ValueObject
             $stallClassification->isDictatedBlockMissingStall = true;
             $stallClassification->followsADelegateThatStartedNothing = true;
             $stallClassification->dictatingToolName = $delegateCallThatStartedNothing->name;
-        } elseif ($dictatingToolCall !== null) {
+        } elseif ($dictatingToolCall !== null && !$conversation->isOwnerOnThePhoneLine($conversation->messages->getElements())) {
+            // on the phone line no block is shown and the result's fences were replaced for the line: nothing to ask for;
+            // an in-app voice call shows the chat, so its answer is asked for the block like a chat turn
             $stallClassification->isDictatedBlockMissingStall = true;
             $stallClassification->dictatingToolName = $dictatingToolCall->name;
             $stallClassification->dictatedWidgetType = $dictatingToolCall->dictatedWidgetType;

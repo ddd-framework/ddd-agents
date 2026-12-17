@@ -26,6 +26,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessageStatusAndTextUndo;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Exceptions\Conversations\BrokenWidgetBlockJsonException;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
@@ -40,7 +41,9 @@ use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurposeTurnOpenWidget;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\IssuesLogService;
 use DDD\Infrastructure\Services\Service;
+use Psr\Log\LogLevel;
 use Throwable;
 
 /**
@@ -1090,6 +1093,113 @@ class AIConversationTurnSignalsService extends Service
             'reportIds' => array_map(static fn (AIConversationMessage $renderReport): int => (int)($renderReport->id ?? 0), array_values($renderReports->getElements())),
         ]);
         return true;
+    }
+
+    /** @var string The lead of the broken-widget-JSON repair signal; one line per broken block follows it */
+    public const string WIDGET_JSON_REPAIR_LEAD = 'Your answer carries a widget block whose JSON does not parse, so the chat cannot show it:';
+
+    /** @var string The closing order of the broken-widget-JSON repair signal */
+    public const string WIDGET_JSON_REPAIR_ORDER = 'Send the whole answer again: the same text, with each named block corrected to valid JSON (keys and strings in double quotes, a comma between two items, every bracket closed). Change nothing else.';
+
+    /**
+     * BROKEN WIDGET JSON: a widget block of the candidate final text whose JSON does not read (the chat would show
+     * "could not be shown" in its place). While `$repairSpentInChunk` is false the model gets ONE repair signal (source
+     * WIDGET_JSON_REPAIR) that names each broken block — its widget type, the parse error and its place — the candidate
+     * is discarded (its usage rides the signal) and the step runs again. Once the repair was spent in the chunk, a block
+     * still broken is accepted as written and logged to the issues log. Answers whether the step is retried.
+     *
+     * @throws AgentRunClaimLostException the run claim was lost while a claim-fenced write ran
+     */
+    public function bounceCandidateTextOnBrokenWidgetJson(
+        AgentRun $agentRun,
+        AIConversation $conversation,
+        AgentTransientMessageIds $transientMessageIds,
+        ModelResponse $modelResponse,
+        ?string $modelName,
+        bool $repairSpentInChunk,
+        ?AgentConsoleStream $consoleStream,
+        bool $emitRealtimeSignal
+    ): bool {
+        $candidateText = (string)($modelResponse->text ?? '');
+        if (!str_contains($candidateText, 'widget')) {
+            return false;
+        }
+        $blocksWithBrokenJson = WidgetBlocks::fromMarkdown($candidateText)->findBlocksWithBrokenJson();
+        if ($blocksWithBrokenJson->count() === 0) {
+            return false;
+        }
+        if ($repairSpentInChunk) {
+            $this->logWidgetBlocksStillBrokenAfterRepair($conversation, $blocksWithBrokenJson);
+            return false;
+        }
+        $this->messagesService()->appendLoopSignalWithStepUsage(
+            $agentRun,
+            $conversation,
+            $transientMessageIds,
+            $this->buildWidgetJsonRepairSignalText($blocksWithBrokenJson),
+            AIConversationMessage::SIGNAL_SOURCE_WIDGET_JSON_REPAIR,
+            $modelName,
+            $modelResponse,
+            false,
+            $consoleStream,
+            $emitRealtimeSignal
+        );
+        $this->aiTrace('turn.widgetJsonRepair.retry', [
+            'conversationId' => $conversation->id ?? null,
+            'brokenBlocks' => $this->buildBrokenBlockLines($blocksWithBrokenJson),
+        ]);
+        return true;
+    }
+
+    /**
+     * The repair signal: {@see WIDGET_JSON_REPAIR_LEAD}, one line per broken block (`- block 2, widget `ComposedView`:
+     * Expecting ',' delimiter: line 3 column 17 (char 245)`), then {@see WIDGET_JSON_REPAIR_ORDER}.
+     */
+    public function buildWidgetJsonRepairSignalText(WidgetBlocks $blocksWithBrokenJson): string
+    {
+        return self::WIDGET_JSON_REPAIR_LEAD . "\n" . implode("\n", $this->buildBrokenBlockLines($blocksWithBrokenJson)) . "\n" . self::WIDGET_JSON_REPAIR_ORDER;
+    }
+
+    /**
+     * One line per broken block: its place among the answer's blocks (from 1), the widget type it names and its error.
+     *
+     * @return string[]
+     */
+    protected function buildBrokenBlockLines(WidgetBlocks $blocksWithBrokenJson): array
+    {
+        $brokenBlockLines = [];
+        foreach ($blocksWithBrokenJson->getElements() as $brokenWidgetBlock) {
+            $writtenWidgetType = $brokenWidgetBlock->findWrittenWidgetTypeOfBrokenJson();
+            $brokenBlockLines[] = '- block ' . ($brokenWidgetBlock->ordinal + 1)
+                . ($writtenWidgetType !== null ? ', widget `' . $writtenWidgetType . '`' : ', widget without a readable type')
+                . ': ' . (string)$brokenWidgetBlock->findJsonSyntaxError()?->describe();
+        }
+        return $brokenBlockLines;
+    }
+
+    /**
+     * The issues-log entry of an accepted final text whose widget blocks are still broken after the repair signal: the
+     * chat shows "could not be shown" for each. The conversation, the widget types and the errors — never the JSON.
+     */
+    protected function logWidgetBlocksStillBrokenAfterRepair(AIConversation $conversation, WidgetBlocks $blocksWithBrokenJson): void
+    {
+        $brokenBlockLines = $this->buildBrokenBlockLines($blocksWithBrokenJson);
+        try {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $issuesLogService->logThrowable(
+                new BrokenWidgetBlockJsonException((int)($conversation->id ?? 0), $brokenBlockLines),
+                LogLevel::WARNING,
+                ['aiConversationId' => $conversation->id ?? null, 'brokenWidgetBlocks' => $brokenBlockLines],
+                section: PHP_SAPI === 'cli' ? IssuesLogService::LOG_MESSAGE_SECTION_CLI : IssuesLogService::LOG_MESSAGE_SECTION_HTTP
+            );
+        } catch (Throwable) {
+            // a failed log write never costs the answer
+        }
+        $this->aiTrace('turn.widgetJsonRepair.stillBroken', [
+            'conversationId' => $conversation->id ?? null,
+            'brokenBlocks' => $brokenBlockLines,
+        ]);
     }
 
     /** The messages service — resolved inline (DI rule); a test double replaces it. */

@@ -2673,6 +2673,25 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 $noToolCall = $agentStallRecoveryOutcome->noToolCall;
             }
 
+            // BROKEN WIDGET JSON: a widget block of the candidate final text whose JSON does not parse would show as
+            // "could not be shown" — ONE repair signal per chunk names each broken block (type, parse error, place),
+            // the candidate is discarded and the step runs again; a block still broken after it is accepted and logged.
+            // Never for a delegation child (its text is a verdict to the parent) or the budget closing step.
+            if ($noToolCall && !$stallClassification->isStall && !$loopCorrectionState->budgetClosingStep && !$conversation->isDelegation()) {
+                if ($aIConversationTurnSignalsService->bounceCandidateTextOnBrokenWidgetJson(
+                    $agentRun,
+                    $conversation,
+                    $transientMessageIds,
+                    $modelResponse,
+                    $modelName,
+                    $conversation->messages->buildCurrentTurn()->countWidgetJsonRepairsInCurrentChunk() >= 1,
+                    $consoleStream,
+                    $emitRealtimeSignal
+                )) {
+                    continue;
+                }
+            }
+
             // CHECKED STOP, ONE rule ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentCheckedStopPolicy::shouldBounceCheckedStop()}):
             // the model wants to END (final text, no tool call, not a stall) while its task plan — touched THIS turn, or
             // the turn was started by a work signal — still owes open items the candidate text does not close, and the

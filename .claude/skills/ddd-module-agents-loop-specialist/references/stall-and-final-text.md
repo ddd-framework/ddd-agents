@@ -24,6 +24,7 @@ After the model call of a step, in `runConversationLoopSteps()`:
    (`AgentLoopStopReason::answered()`);
 6. a stalled budget closing step → a loop signal carries the step's usage, `budgetClosingStalled()`;
 7. any other stall → stall recovery (`continue` when a nudge was appended);
+7a. a widget block of the text whose JSON does not parse → one repair signal (once per chunk; §5);
 8. the checked stop (bounce once per chunk);
 9. open tool-declared obligations (bounce once per chunk);
 10. the freshness retry for owner rows that landed while the model worked (once per chunk);
@@ -65,7 +66,7 @@ shape. The shapes are tested in this order; a later shape fires only when no ear
 | EMPTY | neither a tool call nor visible prose (fenced blocks do not count as prose) | a writable block only — not `askOwner`, not an awaiting widget, not the one-time exemption |
 | PROSE-AFTER-LOAD-SKILLS | prose, the turn loaded a skill or tool, no work tool ran (a refused or failed call counts as ran), the step was sent with tools the model may call (a step the loop sends with tool choice `none` never fires it); skills carried over from an earlier turn never fire it | an awaiting widget, a writable block, the one-time exemption |
 | PRE-CALL | the prose carries the `AIConversationMessage::PRE_CALL_MESSAGE_MARKER` sentinel or a tool call leaked into the text | an awaiting widget; for a leaked call only a recorded `askOwner` question |
-| DICTATED-BLOCK-MISSING | a work-tool result of the turn dictates a widget (`ToolCall::$dictatedWidgetType`), or the newest call is a `delegate` that started nothing, and the answer has no block at all | an awaiting widget, the one-time exemption, a delegation child, the nudge already spent this turn |
+| DICTATED-BLOCK-MISSING | a work-tool result of the turn dictates a widget (`ToolCall::$dictatedWidgetType`), or the newest call is a `delegate` that started nothing, and the answer has no block at all | an awaiting widget, the one-time exemption, a delegation child, the nudge already spent this turn; a dictating result while the owner is on the phone line (no screen) — an in-app voice call shows the chat and is asked like a chat turn, its nudge ends with `AgentStallRecoveryService::DICTATED_BLOCK_IN_APP_VOICE_CALL_TAIL` |
 | DIRECT-WIDGET-MISSING | the turn start decided a direct widget and the answer lacks its closed, valid block | an awaiting widget, a work tool that ran, the one-time exemption, a delegation child, the nudge already spent |
 | WIDGET-TREE-FINDINGS | the answer's composed-view block has findings that drop a node or a binding | the one-time exemption, a delegation child, the signal already sent this turn — never an awaiting widget |
 | CODE-OR-FORMULA-IN-PROSE | a code fence or a formula in the text on a conversation taught the composed-view kit | an awaiting widget, the one-time exemption, the nudge already spent, an earlier answer-shape correction in the turn |
@@ -103,6 +104,20 @@ of a nudge. The loop reads only the `AgentStallRecoveryOutcome`: a nudge was app
 (replaced or not) goes on through the checks below.
 
 ## 5. Before a final text is accepted
+
+**Broken widget JSON** (`AIConversationTurnSignalsService::bounceCandidateTextOnBrokenWidgetJson()`): a fence or bare
+block of the candidate text whose JSON does not parse, is no object or names no string `type`
+(`WidgetBlocks::findBlocksWithBrokenJson()`) would show as "This widget could not be shown." in the chat. ONE repair
+signal (`AIConversationMessage::SIGNAL_SOURCE_WIDGET_JSON_REPAIR`, speaker LOOP) names each broken block — its place, the
+widget type its text names (`WidgetBlock::findWrittenWidgetTypeOfBrokenJson()`) and the parse error with line, column and
+character (`WidgetBlock::findJsonSyntaxError()` → `WidgetBlockJsonSyntaxError::describe()`, found by
+`WidgetBlockJsonScanner::findSyntaxErrorOfBlockJson()`; the text is
+`AIConversationTurnSignalsService::buildWidgetJsonRepairSignalText()`): `AIConversationTurnSignalsService::WIDGET_JSON_REPAIR_LEAD`,
+the lines, `AIConversationTurnSignalsService::WIDGET_JSON_REPAIR_ORDER`. The candidate is discarded and the step runs
+again; at most one per chunk (`AIConversationTurnMessages::countWidgetJsonRepairsInCurrentChunk()`). A block still
+broken after it is accepted as written and logged to the issues log (`BrokenWidgetBlockJsonException`, level WARNING:
+the conversation, widget types and errors, never the JSON). Never for a stall, a delegation child or the budget closing
+step. A surplus closing bracket is no error (the block reads without it, as in the chat).
 
 **The checked stop** (`AgentFinalTextAcceptanceService::bounceCandidateTextIfTheCheckedStopAsks()`, the rule in
 `AgentCheckedStopPolicy`): a plan touched in this turn or a work-signal turn, items still owed after the candidate text's

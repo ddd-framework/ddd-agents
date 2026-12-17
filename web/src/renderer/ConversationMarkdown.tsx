@@ -7,6 +7,7 @@ import restoreTextDirectivesPlugin from "./restoreTextDirectivesPlugin";
 import { conversationWidgetRegistry, getConversationWidgetRegistryRevision } from "./conversationWidgetRegistry";
 import { ConversationWidgetHost, ConversationWidgetRenderProps } from "./ConversationWidgetHost";
 import { MarkdownLink } from "./MarkdownLink";
+import { WIDGET_NOT_SHOWN_ELEMENT_NAME, WidgetNotShownNotice } from "./WidgetNotShownNotice/WidgetNotShownNotice";
 
 export interface ConversationMarkdownProps {
   markdown: string;
@@ -91,6 +92,7 @@ const getMarkdownComponents = (): AgentsMarkdownProps["components"] => {
     markdownComponents = {
       ...buildConversationWidgetComponents(),
       a: MarkdownLink,
+      [WIDGET_NOT_SHOWN_ELEMENT_NAME]: WidgetNotShownNotice,
     } as AgentsMarkdownProps["components"];
     markdownComponentsRevision = getConversationWidgetRegistryRevision();
   }

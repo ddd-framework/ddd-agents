@@ -787,6 +787,13 @@ class AIConversationMessage extends Entity
     public const string SIGNAL_SOURCE_WIDGET_RENDER_REPORT_IN_TURN = 'WIDGET_RENDER_REPORT_IN_TURN';
 
     /**
+     * @var string The loop's repair signal on a candidate final text whose widget block's JSON does not parse: it names
+     * each broken block (its widget type, the parse error and its place), the candidate is discarded and the step runs
+     * again (once per chunk). Model-visible, user-invisible.
+     */
+    public const string SIGNAL_SOURCE_WIDGET_JSON_REPAIR = 'WIDGET_JSON_REPAIR';
+
+    /**
      * @var string Invisible START context injected when a DASHBOARD widget starts a NEW conversation: the customer
      * clicks a dashboard widget and the FE sends the widget's data/state (e.g. the statistics the widget shows) as a
      * SIGNAL alongside — or instead of — the visible first user message, so the agent's FIRST turn already has that

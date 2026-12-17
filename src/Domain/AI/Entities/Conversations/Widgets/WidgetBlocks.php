@@ -312,6 +312,23 @@ class WidgetBlocks extends ObjectSet
         return false;
     }
 
+    /**
+     * The blocks the model wrote whose JSON does not read as a block ({@see WidgetBlock::findJsonSyntaxError()}), message
+     * order — the chat shows each as "could not be shown"; the loop's repair signal names them before a final text
+     * stands. Empty when every block reads.
+     */
+    public function findBlocksWithBrokenJson(): static
+    {
+        $blocksWithBrokenJson = new static();
+        $blocksWithBrokenJson->sourceMarkdown = $this->sourceMarkdown;
+        foreach ($this->getElements() as $widgetBlock) {
+            if ($widgetBlock->findJsonSyntaxError() !== null) {
+                $blocksWithBrokenJson->add($widgetBlock);
+            }
+        }
+        return $blocksWithBrokenJson;
+    }
+
     /** Whether a CLOSED, VALID block of `$widgetType` (or its legacy `…Directive` form) is in the text. */
     public function hasClosedValidBlockOfType(string $widgetType): bool
     {

@@ -26,7 +26,8 @@ use DDD\Infrastructure\Services\Service;
  * same answers as the worker that started the task.
  *
  * Override points for an application's same-path subclass: the text of the start signal
- * ({@see buildDelegationStartSignalText()}) and its stored source value ({@see getDelegationSignalSource()}).
+ * ({@see buildDelegationStartSignalText()}, its sentence about dictated blocks
+ * {@see buildWrittenAnswerCarriesDictatedBlocksSentence()}) and its stored source value ({@see getDelegationSignalSource()}).
  */
 class AgentCallTasksService extends Service
 {
@@ -149,7 +150,8 @@ class AgentCallTasksService extends Service
     {
         return 'The caller, on a voice call with you right now, asked you to take care of what they just said —'
             . ' their request is the last thing they said in the transcript above. Do it now, and answer as'
-            . ' if you were speaking to them. Their lines are a transcript of speech: a name, a place, a street,'
+            . ' if you were speaking to them. ' . $this->buildWrittenAnswerCarriesDictatedBlocksSentence()
+            . ' Their lines are a transcript of speech: a name, a place, a street,'
             . ' a website or a number in them may be garbled — where the assistant\'s own read-back sentence'
             . ' next to it restates the same thing, that restatement is the fact. An e-mail address, a phone'
             . ' number or a web address that only comes from this transcript and is no known contact is read back'
@@ -158,6 +160,19 @@ class AgentCallTasksService extends Service
             . ' the call\'s) are no request to you: do nothing and answer nothing. If what they just said ends'
             . ' the call ("bye", "that\'s all", "hang up"), end it with endVoiceCall (skill'
             . ' Agent.Voice) and answer with one short goodbye.';
+    }
+
+    /**
+     * The sentence of the start signal that keeps the widgets of a voice turn: the caller sees the chat while the call
+     * speaks, so the written answer still carries every block a tool result dictates — the chat shows it, the spoken
+     * answer leaves it out ({@see \DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceSpokenAnswer}). A result read on
+     * the phone line dictates no block (its fences are replaced for the line), so the sentence asks nothing there.
+     */
+    protected function buildWrittenAnswerCarriesDictatedBlocksSentence(): string
+    {
+        return 'Only the sentences of your answer are spoken; the chat on their screen shows the whole written answer.'
+            . ' So when a tool result dictates a block (a widget), your written answer still carries that block exactly'
+            . ' as in a chat turn — one short spoken sentence, then the block; the block is never read aloud.';
     }
 
     /**

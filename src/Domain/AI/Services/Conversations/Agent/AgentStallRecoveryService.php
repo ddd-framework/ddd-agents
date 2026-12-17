@@ -19,6 +19,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaTools;
 use DDD\Domain\AI\Entities\Conversations\Agent\ModelResponse;
+use DDD\Domain\AI\Entities\Conversations\Agent\OwnerPresence;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionCallOutcome;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
@@ -310,13 +311,19 @@ class AgentStallRecoveryService extends Service
             . 'Do not answer in prose until the work is done.' . $countTail;
     }
 
+    /** @var string The tail of the DICTATED-BLOCK-MISSING nudge while the owner talks to the agent in an in-app voice call */
+    public const string DICTATED_BLOCK_IN_APP_VOICE_CALL_TAIL = ' The voice call changes nothing here: only your line is spoken, the chat on the owner\'s screen shows the block — write it.';
+
     /**
      * The nudge text of the DICTATED-BLOCK-MISSING stall ({@see AgentStallClassification}): the newest work result
-     * dictates a block and the answer has none — the line and the block, nothing else; no tool call is asked for.
+     * dictates a block and the answer has none — the line and the block, nothing else; no tool call is asked for. In an
+     * in-app voice call ({@see OwnerPresence::PRESENT_IN_APP_VOICE_CALL}) it adds that the call speaks only the line
+     * ({@see DICTATED_BLOCK_IN_APP_VOICE_CALL_TAIL}): a model told to answer as if speaking otherwise drops the block again.
      */
-    public function buildStallSignalTextForDictatedBlock(string $dictatingToolName): string
+    public function buildStallSignalTextForDictatedBlock(string $dictatingToolName, bool $ownerIsInAnAppVoiceCall = false): string
     {
-        return 'The `' . $dictatingToolName . '` result dictates a block and your answer has none: one short line, then that block.';
+        return 'The `' . $dictatingToolName . '` result dictates a block and your answer has none: one short line, then that block.'
+            . ($ownerIsInAnAppVoiceCall ? self::DICTATED_BLOCK_IN_APP_VOICE_CALL_TAIL : '');
     }
 
     /**
@@ -557,7 +564,10 @@ class AgentStallRecoveryService extends Service
                 ? $this->buildStallSignalTextForUnclosedOrMalformedDirectWidget((string)$stallClassification->directWidgetType)
                 : $this->buildStallSignalTextForDirectWidget((string)$stallClassification->directWidgetType)) : ($isDictatedBlockMissingStall ? ($stallClassification->followsADelegateThatStartedNothing
                 ? $this->buildStallSignalTextForDelegateThatStartedNothing()
-                : $this->buildStallSignalTextForDictatedBlock((string)$stallClassification->dictatingToolName)) : match ($stallRecoveryMove) {
+                : $this->buildStallSignalTextForDictatedBlock(
+                    (string)$stallClassification->dictatingToolName,
+                    $conversation->getOwnerPresence($conversation->messages->getElements()) === OwnerPresence::PRESENT_IN_APP_VOICE_CALL
+                )) : match ($stallRecoveryMove) {
                 AgentStallRecoveryDecision::MOVE_LOAD_REQUIRED_CAPABILITY => $this->buildStallSignalTextForCapabilityLoad($conversation, $stallClassification->emittedNoText, $trailingNudges + 1, $this->buildLoadableCapabilityNames($agentRun, $conversation, $offeredTools->toOpenAiToolSchemas())),
                 AgentStallRecoveryDecision::MOVE_END_THE_TURN_WITH_TEXT => $this->buildStallSignalTextForAnswerNow($stallClassification->emittedNoText, $trailingNudges + 1),
                 default => $this->buildStallSignalText($agentRun, $conversation, $stallClassification->emittedNoText, $trailingNudges + 1, $offeredTools->offersTool(WaitForSubAgentsTool::NAME)),

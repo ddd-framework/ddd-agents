@@ -11,8 +11,9 @@ use DDD\Domain\AI\Entities\Voice\Prompts\AgentVoicePromptText;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
- * The text a voice model may say for one backend answer of a call. A widget block is never handed to the voice (the
- * stored chat row keeps it): the blocks are removed, and when nothing or only lead-in headings are left ("Here's the
+ * The text a voice model may say for one backend answer of a call. A widget block and a code block (a fenced block of
+ * any language: a code sample, a table of data, a widget fence with broken JSON) are never handed to the voice (the
+ * stored chat row keeps them): the blocks are removed, and when nothing or only lead-in headings are left ("Here's the
  * weather:"), the voice says where the content is instead: in the chat on the caller's screen. English like every
  * hand-over to the voice; the voice model says it in the call language.
  *
@@ -40,16 +41,21 @@ class AgentVoiceSpokenAnswer extends ValueObject
     }
 
     /**
-     * The spoken answer of a backend answer text: its {@see AIConversationMessage::PRE_CALL_MESSAGE_MARKER} and widget blocks removed, or the "shown in the chat" sentence when
-     * nothing or only lead-in lines remain once they are gone.
+     * The spoken answer of a backend answer text: its {@see AIConversationMessage::PRE_CALL_MESSAGE_MARKER}, widget
+     * blocks and code blocks removed, or the "shown in the chat" sentence when nothing or only lead-in lines remain once
+     * they are gone.
      */
     public static function fromAnswerText(string $answerText, string $channelType): static
     {
         // the loop's status marker is protocol, never speech
         $answerWidgetBlocks = WidgetBlocks::fromMarkdown(AIConversationMessage::stripPreCallMessageMarker($answerText));
-        $spokenText = trim($answerWidgetBlocks->buildMarkdownWithoutBlocks());
-        $leadInLines = $answerWidgetBlocks->getLeadInLinesWhenTheBlocksCarryTheContent();
-        if ($answerWidgetBlocks->getWidgetJsons() !== [] && ($spokenText === '' || $leadInLines !== [])) {
+        // the backticks a widget block's JSON ran into go with the block: left behind they would open a code fence
+        $textWithoutWidgetBlocks = $answerWidgetBlocks->buildMarkdownWithoutBlocksAndTheirGluedClosers();
+        $textWithoutBlocks = static::buildTextWithoutCodeBlocks($textWithoutWidgetBlocks);
+        $answerCarriedBlocks = $answerWidgetBlocks->getWidgetJsons() !== [] || $textWithoutBlocks !== $textWithoutWidgetBlocks;
+        $spokenText = trim($textWithoutBlocks);
+        $leadInLines = $answerCarriedBlocks ? static::findLeadInLines($textWithoutBlocks) : [];
+        if ($answerCarriedBlocks && ($spokenText === '' || $leadInLines !== [])) {
             return new static(
                 static::buildSentenceShownOnlyInTheChat($leadInLines[0] ?? static::DEFAULT_LEAD_IN_LINE, $channelType),
                 isShownOnlyInTheChat: true
@@ -57,6 +63,61 @@ class AgentVoiceSpokenAnswer extends ValueObject
         }
 
         return new static($spokenText);
+    }
+
+    /**
+     * `$text` without its fenced code blocks (CommonMark: an opener of three or more backticks or tildes with at most
+     * three spaces of indent, closed by a line of at least as many of the same character; an unclosed fence runs to the
+     * end), each block's lines replaced by one line break. A block is shown in the chat, never read aloud.
+     */
+    public static function buildTextWithoutCodeBlocks(string $text): string
+    {
+        if (!str_contains($text, '```') && !str_contains($text, '~~~')) {
+            return $text;
+        }
+        $keptLines = [];
+        $openFence = null;
+        // split at line feeds only: a text without a fence comes back byte for byte
+        foreach (explode("\n", $text) as $line) {
+            if ($openFence === null) {
+                if (preg_match('/^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/', $line, $fenceOpener) === 1
+                    && !($fenceOpener[1][0] === '`' && str_contains($fenceOpener[2], '`'))
+                ) {
+                    $openFence = $fenceOpener[1];
+                    $keptLines[] = '';
+                    continue;
+                }
+                $keptLines[] = $line;
+                continue;
+            }
+            if (preg_match('/^ {0,3}' . preg_quote($openFence[0], '/') . '{' . strlen($openFence) . ',}[ \t]*\r?$/', $line) === 1) {
+                $openFence = null;
+            }
+        }
+        return implode("\n", $keptLines);
+    }
+
+    /**
+     * The lines of the prose left beside the blocks when they only lead into them: every non-empty line ends with a
+     * colon ("Here's the weather in New Rochelle:", also as `**…:**` or a `#` heading), repeats left out; a line of
+     * fence backticks a block left behind is no prose. Empty when a line says more.
+     *
+     * @return string[]
+     */
+    protected static function findLeadInLines(string $proseWithoutBlocks): array
+    {
+        $leadInLines = [];
+        foreach (preg_split('/\R/u', $proseWithoutBlocks) ?: [] as $proseLine) {
+            $proseLine = trim(trim(ltrim(trim($proseLine), '# ')), '*_ ');
+            if ($proseLine === '' || trim($proseLine, '`') === '') {
+                continue;
+            }
+            if (!str_ends_with($proseLine, ':')) {
+                return [];
+            }
+            $leadInLines[$proseLine] = $proseLine;
+        }
+        return array_values($leadInLines);
     }
 
     /** The lead-in without its colon, then where the caller finds the content. */

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **fix(voice): a voice turn keeps the widget a tool dictates; speech never reads a block.** In an in-app voice call a
+  tool result (e.g. `getLocalSignals`) dictated a widget block, and the answer carried none, also after the
+  DICTATED-BLOCK-MISSING nudge — the start signal of the delegated turn said "answer as if you were speaking to them",
+  so the model wrote speech only. (1) The start signal (`AgentCallTasksService::buildDelegationStartSignalText()`, new
+  override point `buildWrittenAnswerCarriesDictatedBlocksSentence()`) and the presence segment
+  `OwnerPresence::PRESENT_IN_APP_VOICE_CALL` now say that only the sentences are spoken and the chat shows the whole
+  written answer, so every dictated block stays in it. (2) The DICTATED-BLOCK-MISSING nudge of an in-app call ends with
+  `AgentStallRecoveryService::DICTATED_BLOCK_IN_APP_VOICE_CALL_TAIL`; on the phone line (no screen, fences already
+  replaced for the line) it no longer fires. (3) The spoken answer (`AgentVoiceSpokenAnswer::fromAnswerText()`) removes
+  fenced code blocks too (`AgentVoiceSpokenAnswer::buildTextWithoutCodeBlocks()`), beside widget blocks, broken ones
+  included; an answer of only blocks and lead-in lines says it is shown in the chat. — `ddd-module-agents-voice-specialist`
+  › references/call-life-and-session-worker.md; `ddd-module-agents-loop-specialist` › references/stall-and-final-text.md
+- **fix(widgets): a widget block with broken JSON is repaired once, else shown as a notice and logged.** A
+  `ComposedView` fence with invalid JSON ("Expecting ',' delimiter") rendered nothing and the owner saw only the
+  sentence. (1) Before a final text stands, the loop sends ONE repair signal per chunk
+  (`AIConversationMessage::SIGNAL_SOURCE_WIDGET_JSON_REPAIR`, `AIConversationSignalSource::WIDGET_JSON_REPAIR`, speaker
+  LOOP) naming each broken block, its widget type, the parse error and its place
+  (`AIConversationTurnSignalsService::bounceCandidateTextOnBrokenWidgetJson()`, `WidgetBlocks::findBlocksWithBrokenJson()`,
+  `WidgetBlock::findJsonSyntaxError()`, `WidgetBlockJsonScanner`, `WidgetBlockJsonSyntaxError`); the candidate is
+  discarded and the step runs again. (2) A block still broken after it is accepted and logged to the issues log
+  (`BrokenWidgetBlockJsonException`, WARNING). (3) Web: the chat shows "This widget could not be shown." in place of a
+  block whose JSON does not parse (`WidgetNotShownNotice`) instead of nothing; new text keys "This widget could not be
+  shown." and "Repair of a broken widget" (trace label) with translator notes. **Hosts:** import the two new keys of
+  `i18n-keys.json`. — `ddd-module-agents-loop-specialist` › references/stall-and-final-text.md (§5);
+  `ddd-module-agents-widgets-specialist` › references/block-syntax.md, references/signal-sources.md
+
 ## 3.3.0 (2026-12-17)
 
 - **Release pairing and host steps.** Ships together with **mgamadeus/ddd-clouddrive 2.27.0** (place totals of

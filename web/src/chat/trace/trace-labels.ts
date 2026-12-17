@@ -120,6 +120,7 @@ export const TRACE_SIGNAL_SOURCE_LABELS: Readonly<Record<string, string>> = {
   FRONTEND_WIDGET_INVALID: textKey("Invalid widget"),
   FRONTEND_WIDGET_RENDER_REPORT: textKey("Render report of the widgets"),
   WIDGET_RENDER_REPORT_IN_TURN: textKey("Render report during the run"),
+  WIDGET_JSON_REPAIR: textKey("Repair of a broken widget"),
   DASHBOARD_WIDGET_CONTEXT: textKey("Context of a dashboard widget"),
   PURPOSE_KICKOFF: textKey("Start of the purpose"),
   DELEGATIONS_SETTLED: textKey("Sub-agents finished"),

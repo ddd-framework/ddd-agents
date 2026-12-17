@@ -55,8 +55,10 @@ enum OwnerPresence: string
                 . ' phone or computer: say so, and say where in the app they finish it. Ask every question in your own'
                 . ' words and end it with a question mark. Promise to send something only when a tool you can call sends'
                 . ' it.',
-            self::PRESENT_IN_APP_VOICE_CALL => 'The owner talks to you in the app: your text is spoken aloud — short'
-                . ' sentences, no lists, no markdown. The owner has the app open and sees the chat and its widgets.',
+            self::PRESENT_IN_APP_VOICE_CALL => 'The owner talks to you in the app: the sentences of your text are spoken'
+                . ' aloud — short sentences, no lists, no markdown in them. The owner has the app open and sees the chat'
+                . ' and its widgets: a block a tool result dictates still goes into your written answer, as in the chat'
+                . ' (the chat shows it, the call never reads it aloud).',
             self::WORKING_FOR_AN_EXTERNAL_AGENT => 'An external software agent sends these requests on behalf of the'
                 . ' ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . '; no person reads the chat live. Answer in plain text the agent can process; ask nothing'
                 . ' that waits for a click.',

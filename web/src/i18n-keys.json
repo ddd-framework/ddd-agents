@@ -21487,6 +21487,16 @@
       "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): name of a signal, a note the platform wrote into the conversation for the agent; shown after the word \"Signal · \". Meaning: the app's report which widgets of a message were shown correctly. Short technical label, no full stop."
     },
     {
+      "key": "Repair of a broken widget",
+      "defaultText": "Repair of a broken widget",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/trace-labels.ts"
+      ],
+      "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run): name of a signal the platform wrote into the conversation: the agent's answer carried a widget whose data could not be read, so the agent was asked once to correct it and answer again. Short technical label, no full stop."
+    },
+    {
       "key": "Repeated call",
       "defaultText": "Repeated call",
       "placeholders": [],
@@ -30130,6 +30140,16 @@
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx"
       ],
       "hint": "On the admin screen that lists the voice calls of the assistant (calls the admin users started with the AI assistant and calls the assistant rang them with): title when the requested call does not exist or may not be read. Informal admin voice, short."
+    },
+    {
+      "key": "This widget could not be shown.",
+      "defaultText": "This widget could not be shown.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/renderer/WidgetNotShownNotice/WidgetNotShownNotice.tsx"
+      ],
+      "hint": "In the chat window of the AI assistant, in place of a widget (a card, table or chart in the assistant's answer) whose data was broken: a short quiet notice that something was meant to be shown here but could not be displayed. Informal voice, short; no gender forms."
     },
     {
       "key": "This widget shows data for %label%, not for what you currently have selected.",

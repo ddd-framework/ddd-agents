@@ -82,6 +82,43 @@ class AgentVoiceSpokenAnswerTest extends AgentVoiceUnitTestCase
         static::assertSame('', $agentVoiceSpokenAnswer->spokenText);
     }
 
+    public function testACodeBlockIsNeverSpokenAndTheSentenceAroundItIs(): void
+    {
+        $answerText = "The export has three columns.\n\n```csv\nname,city,visits\nAnna,Berlin,4\n```\n\nShall I send it?";
+
+        $agentVoiceSpokenAnswer = AgentVoiceSpokenAnswer::fromAnswerText($answerText, AgentVoiceCall::CHANNEL_TYPE_APP);
+
+        static::assertFalse($agentVoiceSpokenAnswer->isShownOnlyInTheChat);
+        static::assertStringNotContainsString('Anna', $agentVoiceSpokenAnswer->spokenText);
+        static::assertStringNotContainsString('```', $agentVoiceSpokenAnswer->spokenText);
+        static::assertSame("The export has three columns.\n\n\n\nShall I send it?", $agentVoiceSpokenAnswer->spokenText);
+    }
+
+    public function testACodeOnlyAnswerSaysItIsShownInTheChat(): void
+    {
+        $agentVoiceSpokenAnswer = AgentVoiceSpokenAnswer::fromAnswerText("Your query:\n~~~sql\nSELECT 1;\n~~~", AgentVoiceCall::CHANNEL_TYPE_APP);
+
+        static::assertTrue($agentVoiceSpokenAnswer->isShownOnlyInTheChat);
+        static::assertSame('Your query' . static::SHOWN_IN_THE_CHAT_TAIL, $agentVoiceSpokenAnswer->spokenText);
+    }
+
+    public function testAWidgetBlockWithBrokenJsonIsNeverSpoken(): void
+    {
+        $answerText = "Here are the signals near you.\n\n```widget\n{\"type\":\"ComposedView\",\"root\":{\"type\":\"Stack\" \"children\":[]}}\n```";
+
+        $agentVoiceSpokenAnswer = AgentVoiceSpokenAnswer::fromAnswerText($answerText, AgentVoiceCall::CHANNEL_TYPE_APP);
+
+        static::assertFalse($agentVoiceSpokenAnswer->isShownOnlyInTheChat);
+        static::assertSame('Here are the signals near you.', $agentVoiceSpokenAnswer->spokenText);
+    }
+
+    public function testAnUnclosedCodeFenceIsCutToTheEndAndPlainBackticksInProseStay(): void
+    {
+        static::assertSame("Before.\n", AgentVoiceSpokenAnswer::buildTextWithoutCodeBlocks("Before.\n```js\nconst a = 1;"));
+        static::assertSame('Type ``` to start a block.', AgentVoiceSpokenAnswer::buildTextWithoutCodeBlocks('Type ``` to start a block.'));
+        static::assertSame("One.\r\nTwo.", AgentVoiceSpokenAnswer::buildTextWithoutCodeBlocks("One.\r\nTwo."));
+    }
+
     public function testTheBaseNamesTheScreenForEveryMedium(): void
     {
         static::assertSame(

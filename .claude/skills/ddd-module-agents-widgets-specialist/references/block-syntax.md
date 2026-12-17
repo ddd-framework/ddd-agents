@@ -111,7 +111,13 @@ exemption, is `ddd-module-agents-loop-specialist` (stall and final text).
 The web half is not released yet; this is the contract the backend writes for. The renderer rewrites a widget fence and a bare `widget {…}` line into the same node a stored `::Name{payload='…'}`
 leaf produces: `type` becomes the node name, all other fields one `payload` JSON string; the space key is lifted into
 its own attribute too. The name resolves with the same legacy rule (exact name; else strip `Directive` once). An unknown
-name or malformed JSON renders nothing — the block is dropped, never shown as raw JSON. The component receives the
+name renders nothing — the block is dropped, never shown as raw JSON. A fence or bare block whose JSON does not parse
+(or is no object) is never silent: the chat shows the notice "This widget could not be shown." in its place
+(`WidgetNotShownNotice`, hast element `agents-widget-not-shown`, the type the broken text names as `data-widget-type`).
+Before such a block reaches the chat, the loop asks the model once to repair it (`WIDGET_JSON_REPAIR`: the widget, the
+parse error and its place from `WidgetBlock::findJsonSyntaxError()`, a `WidgetBlockJsonSyntaxError` that
+`WidgetBlockJsonScanner` finds; `WidgetBlocks::findBlocksWithBrokenJson()`); the notice is what is left when the repair
+failed (logged as `BrokenWidgetBlockJsonException`) and for older stored rows. The component receives the
 payload plus the injected flags: interactive (controls usable: a live message, or the newest reply after a reload),
 justDelivered (delivered live right now — the only gate for one-shot side effects), inOpenChat (the message sits in the
 chat of a conversation that is not closed, whatever its age — read through `mayUseServerGuardedControls()` by controls

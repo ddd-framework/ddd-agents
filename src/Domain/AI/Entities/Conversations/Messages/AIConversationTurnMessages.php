@@ -1314,6 +1314,27 @@ class AIConversationTurnMessages extends ValueObject
         return $bounceCount;
     }
 
+    /**
+     * WIDGET_JSON_REPAIR signals appended in the current chunk (reset by a TURN_CONTINUATION) — the cap of the repair of
+     * a broken widget block: one per chunk.
+     */
+    public function countWidgetJsonRepairsInCurrentChunk(): int
+    {
+        $repairCount = 0;
+        foreach ($this->rows as $message) {
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL) {
+                continue;
+            }
+            $signalSource = $message->signalSource ?? null;
+            if ($signalSource === AIConversationMessage::SIGNAL_SOURCE_TURN_CONTINUATION) {
+                $repairCount = 0;
+            } elseif ($signalSource === AIConversationMessage::SIGNAL_SOURCE_WIDGET_JSON_REPAIR) {
+                $repairCount++;
+            }
+        }
+        return $repairCount;
+    }
+
     /** MID_TURN_OWNER_INBOUND notes appended in the current chunk (reset by a TURN_CONTINUATION) — the freshness retry's cap. */
     public function countMidTurnOwnerInboundNotesInCurrentChunk(): int
     {

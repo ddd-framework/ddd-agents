@@ -3,6 +3,10 @@ import { BARE_WIDGET_PARAGRAPH, WIDGET_FENCE_LANG } from "./widget-fence-syntax"
 import { resolveWidgetName } from "./widget-name-resolver";
 import { parseWidgetJsonObject } from "./widget-fence-json";
 import { buildWidgetAgentSpaceKeyProps, readWidgetAgentSpaceKeyAttribute } from "./_agent-space/widget-agent-space-key-attribute";
+import { WIDGET_NOT_SHOWN_ELEMENT_NAME, WIDGET_NOT_SHOWN_TYPE_ATTRIBUTE } from "./WidgetNotShownNotice/WidgetNotShownNotice";
+
+/** The `type` a block whose JSON does not parse names in its text (the backend's `findWrittenWidgetTypeOfBrokenJson`). */
+const WRITTEN_TYPE_OF_BROKEN_JSON = /"type"\s*:\s*"([A-Za-z0-9_.:-]{1,100})"/;
 
 /**
  * Render a widget the agent emitted in either form:
@@ -22,8 +26,10 @@ import { buildWidgetAgentSpaceKeyProps, readWidgetAgentSpaceKeyAttribute } from 
  * MUST run BEFORE conversationWidgetAstPlugin. The `type` is resolved through the ONE legacy rule
  * (`resolveWidgetName`): the canonical `ExampleWidget` matches exactly, the legacy `ExampleWidgetDirective` resolves
  * onto it. A block whose JSON decodes only without surplus trailing `}` / `]` renders like the backend reads it
- * (`widget-fence-json.ts`). A malformed JSON block or an unknown widget name is dropped (renders nothing) — the kill switch; never leak
- * raw JSON or a `:name` fallback to the user.
+ * (`widget-fence-json.ts`). A block whose JSON does not parse (or is no object) becomes the visible notice "This widget
+ * could not be shown" (`WidgetNotShownNotice`, the hast element {@link WIDGET_NOT_SHOWN_ELEMENT_NAME}): the owner sees
+ * that something was meant to be shown, never the raw JSON. An unknown widget name is dropped (renders nothing; the
+ * unrendered-widget detector reports it) — never leak raw JSON or a `:name` fallback to the user.
  */
 export default function remarkWidgetFencePlugin() {
   // `resolveWidgetName` (widget-name-resolver) is the ONE source of truth for "is this a real widget", shared with
@@ -40,7 +46,17 @@ export default function remarkWidgetFencePlugin() {
       // deeper than the backend decodes (`json_decode(…, 32)`), not an object, or malformed → dropped.
       const parsed = parseWidgetJsonObject(widgetJson);
       if (parsed === undefined) {
-        drop();
+        const writtenType = WRITTEN_TYPE_OF_BROKEN_JSON.exec(widgetJson)?.[1];
+        // a node of its own type with `data.hName`: mdast-util-to-hast turns it into that element, the component map of
+        // ConversationMarkdown renders the notice for it; no other plugin visits it
+        parent.children[index] = {
+          type: "widgetNotShown",
+          ...(parent.children[index]?.position ? { position: parent.children[index].position } : {}),
+          data: {
+            hName: WIDGET_NOT_SHOWN_ELEMENT_NAME,
+            hProperties: writtenType === undefined ? {} : { [WIDGET_NOT_SHOWN_TYPE_ATTRIBUTE]: writtenType },
+          },
+        };
         return;
       }
 

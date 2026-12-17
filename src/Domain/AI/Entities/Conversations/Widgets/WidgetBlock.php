@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Widgets;
 
+use DDD\Domain\AI\Entities\Conversations\Widgets\Syntax\WidgetBlockJsonScanner;
+use DDD\Domain\AI\Entities\Conversations\Widgets\Syntax\WidgetBlockJsonSyntaxError;
 use DDD\Domain\Base\Entities\ValueObject;
 use stdClass;
 
@@ -269,6 +271,33 @@ class WidgetBlock extends ValueObject
             return null;
         }
         return substr($widgetJson, 0, -strlen($emittedByFieldWithObjectEnd)) . '}';
+    }
+
+    /**
+     * Why the JSON the model wrote in this block does not read — a fence or a bare block that is MALFORMED (its JSON does
+     * not decode, is no object or names no string `type`); the chat shows such a block as "could not be shown". Null for
+     * a VALID block, a stored leaf (the platform writes it), a container and a block without JSON.
+     */
+    public function findJsonSyntaxError(): ?WidgetBlockJsonSyntaxError
+    {
+        if ($this->outcome !== self::OUTCOME_MALFORMED || !in_array($this->syntax, [self::SYNTAX_FENCE, self::SYNTAX_BARE], true)
+            || trim($this->widgetJson) === ''
+        ) {
+            return null;
+        }
+        return WidgetBlockJsonScanner::findSyntaxErrorOfBlockJson(rtrim($this->widgetJson, "\r\n"));
+    }
+
+    /**
+     * The `type` a block whose JSON does not decode names, read from the first `"type": "…"` in it — the name a repair
+     * signal and a log line give the broken block; null when none is written. A VALID block's type is {@see getWrittenWidgetType()}.
+     */
+    public function findWrittenWidgetTypeOfBrokenJson(): ?string
+    {
+        if (preg_match('/"type"\s*:\s*"([A-Za-z0-9_.:-]{1,100})"/', $this->widgetJson, $typeMatch) !== 1) {
+            return null;
+        }
+        return $typeMatch[1];
     }
 
     /** The parser's single writer of the decoded fields. */

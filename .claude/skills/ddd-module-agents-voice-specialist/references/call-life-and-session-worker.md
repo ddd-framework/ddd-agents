@@ -70,9 +70,18 @@ instructions append-only. The worker:
 - answers a delegation of the voice model by running the agent on the call's conversation (`AgentCallTasksService`:
   `startAgentTaskOnTranscript()` answers an `AgentCallTaskStart`, `findAgentTaskOutcome()` an `AgentCallTaskOutcome`),
   returns the answer to the session (the newest assistant text of the turn; a status-only `{preCallMessage}` line
-  is no answer, and the marker of an answer is removed — `AgentVoiceSpokenAnswer::fromAnswerText()` removes it too),
+  is no answer, and the marker of an answer is removed — `AgentVoiceSpokenAnswer::fromAnswerText()` removes it too,
+  with every widget block and every fenced code block (`AgentVoiceSpokenAnswer::buildTextWithoutCodeBlocks()`; a block
+  is shown in the chat, never read aloud; an answer that is only blocks and lead-in lines says that it is shown in the
+  chat),
   and says what the agent does while the turn runs
   (`AgentVoiceTaskProgressSchedule::decideUpdateAt()` answers an `AgentVoiceTaskProgressUpdate`);
+- the delegated turn keeps its widgets: the start signal (`AgentCallTasksService::buildDelegationStartSignalText()`,
+  its sentence `buildWrittenAnswerCarriesDictatedBlocksSentence()`) and the in-app call presence
+  (`OwnerPresence::PRESENT_IN_APP_VOICE_CALL`) say that only the sentences are spoken and the chat shows the whole
+  written answer, so a block a tool result dictates still goes into it — "answer as if speaking" alone made the model
+  drop it; the DICTATED-BLOCK-MISSING nudge of such a turn says the same (loop skill, stall-and-final-text). On the
+  phone line a result dictates no block (its fences are replaced for the line) and the nudge does not fire;
 - assembles the transcript deltas into sentences (`LiveTranscriptAssembler` completes each as a
   `LiveTranscriptSentence` and answers the completed ones as the set `LiveTranscriptSentences`, in the order they
   closed; two equal sentences are two) and writes them as conversation rows;

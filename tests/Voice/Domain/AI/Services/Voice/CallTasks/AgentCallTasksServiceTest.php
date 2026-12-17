@@ -7,6 +7,8 @@ namespace DDD\Tests\Agents\Voice\Domain\AI\Services\Voice\CallTasks;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveScope;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
+use DDD\Domain\AI\Entities\Conversations\Agent\OwnerPresence;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStallRecoveryService;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\PhoneConversationSignalSource;
@@ -90,6 +92,43 @@ class AgentCallTasksServiceTest extends AgentVoiceUnitTestCase
         static::assertSame(PhoneConversationSignalSource::PHONE_DELEGATION->value, $driveRequest['startSignalSource']);
         static::assertStringStartsWith('The caller, on a voice call with you right now, asked you to take care of what they just said', (string)$driveRequest['startSignalText']);
         static::assertStringContainsString('endVoiceCall (skill Agent.Voice)', (string)$driveRequest['startSignalText']);
+    }
+
+    public function testTheVoiceTurnSignalKeepsEveryDictatedBlockInTheWrittenAnswer(): void
+    {
+        $agentCallTasksService = new StagedAgentCallTasksService();
+        $agentCallTasksService->freshConversation = static::buildConversation(AIConversationRunState::IDLE);
+
+        $agentCallTasksService->startAgentTaskOnTranscript(static::buildConversation(AIConversationRunState::IDLE));
+
+        $startSignalText = (string)$agentCallTasksService->recordingAgentService->driveRequests[0]['startSignalText'];
+        static::assertStringContainsString('answer as if you were speaking to them.', $startSignalText);
+        static::assertStringContainsString('the chat on their screen shows the whole written answer', $startSignalText);
+        static::assertStringContainsString('your written answer still carries that block exactly as in a chat turn', $startSignalText);
+        static::assertStringContainsString('the block is never read aloud', $startSignalText);
+    }
+
+    public function testTheInAppVoiceCallPresenceKeepsDictatedBlocks(): void
+    {
+        $presenceText = OwnerPresence::PRESENT_IN_APP_VOICE_CALL->toSystemSegmentText();
+
+        static::assertStringContainsString('a block a tool result dictates still goes into your written answer', $presenceText);
+        static::assertStringNotContainsString('dictates', OwnerPresence::PRESENT_ON_THE_PHONE->toSystemSegmentText(), 'the phone line shows no block');
+    }
+
+    public function testTheDictatedBlockNudgeOfAnInAppVoiceCallSaysTheCallSpeaksOnlyTheLine(): void
+    {
+        $agentStallRecoveryService = new AgentStallRecoveryService();
+
+        static::assertSame(
+            'The `getLocalSignals` result dictates a block and your answer has none: one short line, then that block.',
+            $agentStallRecoveryService->buildStallSignalTextForDictatedBlock('getLocalSignals')
+        );
+        static::assertSame(
+            'The `getLocalSignals` result dictates a block and your answer has none: one short line, then that block.'
+                . AgentStallRecoveryService::DICTATED_BLOCK_IN_APP_VOICE_CALL_TAIL,
+            $agentStallRecoveryService->buildStallSignalTextForDictatedBlock('getLocalSignals', ownerIsInAnAppVoiceCall: true)
+        );
     }
 
     /** @return array<string, array{0: array<int, array{0: string, 1: string|null, 2: int}>, 1: int}> */
