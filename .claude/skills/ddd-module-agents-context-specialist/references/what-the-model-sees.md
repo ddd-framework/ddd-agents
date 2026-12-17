@@ -125,6 +125,10 @@ it from the model. Order:
 9. the host's local-situation hint (`AgentModelInput::getLocalSituationTailHint()`, null by default);
 10. `[SIGNAL:time-zone]` for an unverified zone (`everyCall` only);
 11. `[SIGNAL:client-context]`: what the owner's client showed with the owner's newest input (the client context below);
+    then `[SIGNAL:waiting-steps]` (`AgentModelInputTailEntry::KIND_WAITING_OWNER_STEPS`, `AgentModelInput::WAITING_OWNER_STEPS_SIGNAL_PREFIX`,
+    `AgentModelInput::$waitingOwnerStepsNote`): the steps of the root that wait for the owner's click, each with its
+    number and stored arguments in short, and how to show one again (`show_owner_step`); only on the model calls of a
+    run, only while a step waits (decisions skill › owner-consent, "Waiting steps in a long conversation");
 12. `[SIGNAL:background-work]` (`AgentModelInputTailEntry::KIND_BACKGROUND_WORK`, `AgentModelInput::BACKGROUND_WORK_SIGNAL_PREFIX`):
     the root's jobs and wake-ups whose end is not reported yet (`Running in the background: «…» (95 s), …`, each job by its label without its number,
     `AgentModelInput::$runningBackgroundJobsNote`, built by `AgentBackgroundJobsService::buildRunningJobsNote()`), so the
@@ -239,7 +243,9 @@ configuration does, so the cached prefix holds.
   `message_sub_agent`, `wait_for_sub_agents` join after the first `delegate`, `set_task_status` and `get_task_plans` after
   the first plan (`AgentMetaToolFollowUps`, `AIConversation::unlocksMetaToolFollowUps()`), through the history under
   append-only. The group `AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK` (`check_delegations`, `stop_background_job`) joins
-  once the root has a background job (`AIConversation::hasBackgroundJobHistory()`), also without delegation tools;
+  once the root has a background job (`AIConversation::hasBackgroundJobHistory()`), also without delegation tools; the
+  group `AgentMetaToolFollowUps::GROUP_OWNER_STEPS` (`show_owner_step`) once the root has stored a step for the owner's
+  click (`AIConversation::hasOwnerStepHistory()`);
   `wake_me` is offered to every root from the first call (`offersBackgroundWorkTools`, autonomy skill, background-jobs
   reference). True: from the first call, top-level. Per group: override `AIConversation::offersMetaToolFollowUpsFromTheStart()`.
 - **Sections by name:** `droppedBasePromptSections` (`AgentModelInput::$droppedBasePromptSections`, applied by

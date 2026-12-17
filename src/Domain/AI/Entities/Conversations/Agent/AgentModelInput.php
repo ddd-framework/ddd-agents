@@ -263,6 +263,15 @@ class AgentModelInput extends ValueObject
      */
     public ?string $runningBackgroundJobsNote = null;
 
+    /**
+     * The `[SIGNAL:waiting-steps]` tail entry: the steps of the conversation that wait for the owner's click, with their
+     * numbers, tools, targets and stored arguments in short, and how to show one again by its number
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService::buildWaitingStepsNote()}) —
+     * right before the background work, never in the cached prefix, never a row of the conversation. Resolved by the
+     * loop's build phase for the model calls of a run; null = no entry (nothing waits, a sub-agent, a point-in-time rebuild).
+     */
+    public ?string $waitingOwnerStepsNote = null;
+
     /** The steps with tools at which the `[SIGNAL:steps-left]` entry shows ({@see stepsLeftTailHint()}) */
     public const int STEPS_LEFT_WARNING_AT_MOST = 2;
 
@@ -1566,6 +1575,19 @@ class AgentModelInput extends ValueObject
         return $newestOwnerInputPosition >= 0 ? $this->messages[$newestOwnerInputPosition] : null;
     }
 
+    /** The prefix of the waiting-steps tail entry ({@see waitingOwnerStepsTailHint()}). */
+    public const string WAITING_OWNER_STEPS_SIGNAL_PREFIX = '[SIGNAL:waiting-steps] ';
+
+    /** The `[SIGNAL:waiting-steps]` line of {@see $waitingOwnerStepsNote}; null without a note or for a sub-agent. Pure. */
+    public function waitingOwnerStepsTailHint(): ?string
+    {
+        $waitingOwnerStepsNote = trim((string)$this->waitingOwnerStepsNote);
+        if ($waitingOwnerStepsNote === '' || $this->isDelegation) {
+            return null;
+        }
+        return self::WAITING_OWNER_STEPS_SIGNAL_PREFIX . $waitingOwnerStepsNote;
+    }
+
     /** The `[SIGNAL:client-context]` tail entry ({@see $clientContextTailText}); null renders none. Pure. */
     /** The prefix of the background-work tail entry ({@see backgroundWorkTailHint()}). */
     public const string BACKGROUND_WORK_SIGNAL_PREFIX = '[SIGNAL:background-work] ';
@@ -1974,6 +1996,13 @@ class AgentModelInput extends ValueObject
         $uiStateTailHint = $this->stateDelivery === null && $this->uiStateNote !== null && trim($this->uiStateNote) !== '' ? $this->uiStateNote : null;
         if ($uiStateTailHint !== null) {
             $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_UI_STATE, AgentContextSegmentType::SIGNAL, $uiStateTailHint);
+            $agentModelInputTailEntries->add($agentModelInputTailEntry);
+        }
+        // Waiting owner steps: their numbers and stored arguments, so the model shows one again by its number instead of
+        // calling its tool again with other arguments (a second card) when it no longer sees the call that stored it.
+        $waitingOwnerStepsTailHint = $this->waitingOwnerStepsTailHint();
+        if ($waitingOwnerStepsTailHint !== null) {
+            $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_WAITING_OWNER_STEPS, AgentContextSegmentType::SIGNAL, $waitingOwnerStepsTailHint);
             $agentModelInputTailEntries->add($agentModelInputTailEntry);
         }
         // Background work: what still runs and has not reported — against a report of a job as finished before its

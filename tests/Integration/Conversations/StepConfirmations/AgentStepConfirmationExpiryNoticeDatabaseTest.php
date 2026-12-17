@@ -88,7 +88,7 @@ class AgentStepConfirmationExpiryNoticeDatabaseTest extends DatabaseTestCase
         // the step result scopes "do not call again" to this turn and says how a later turn shows the waiting step again
         $waitingText = $firstVerdicts['Urkunden']?->buildModelFacingText($this->requestOf('Urkunden'));
         self::assertStringContainsString('do not call this tool again for it in this turn', (string)$waitingText);
-        self::assertStringContainsString('call this tool again with exactly the same arguments: the same waiting step is shown again', (string)$waitingText);
+        self::assertStringContainsString('call show_owner_step with the step\'s number (or this tool again with exactly the same arguments): the same waiting step is shown again', (string)$waitingText);
         self::assertStringContainsString('call the tool again when the owner still wants the step', (string)$waitingText);
 
         // nobody clicks: the steps expire (the reaper's sweep)

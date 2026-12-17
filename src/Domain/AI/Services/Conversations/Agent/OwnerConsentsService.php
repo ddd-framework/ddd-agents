@@ -831,6 +831,14 @@ class OwnerConsentsService extends Service
     ): ?OwnerConsentVerdict {
         /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
         $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        // a step of the same tool from an earlier turn still waits and this call would put a second card beside it (other
+        // arguments, e.g. after a compaction): nothing is stored, the model reads how to show the waiting step again or
+        // how to store this call as a step of its own (the same call again in this turn)
+        $earlierWaitingStep = $this->findEarlierWaitingStepOfSameToolToNameFirst($agentStepConfirmationsService, $callProvenance, $conversation, $request, $messages);
+        if ($earlierWaitingStep !== null) {
+            $callProvenance->isWriteHeldForEarlierWaitingStep = true;
+            return OwnerConsentVerdict::heldForEarlierWaitingStepOfSameTool((int)$earlierWaitingStep->id, $earlierWaitingStep->buildWaitingStepShortLine());
+        }
         $agentStepConfirmation = $agentStepConfirmationsService->openForStep($callProvenance, $conversation, $request);
         if ($agentStepConfirmation === null) {
             return null;
@@ -865,6 +873,34 @@ class OwnerConsentsService extends Service
         $verdict = OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
         $verdict->isBundleHead = $agentStepConfirmation->isBundleHead();
         return $verdict;
+    }
+
+    /**
+     * The waiting step of the same tool from an earlier turn that a new step of this call would stand beside
+     * ({@see AgentStepConfirmationsService::findEarlierWaitingStepOfSameToolToNameFirst()}). The check only spares the
+     * owner a second card: when it fails, the step is stored as before (logged), never refused.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    protected function findEarlierWaitingStepOfSameToolToNameFirst(
+        AgentStepConfirmationsService $agentStepConfirmationsService,
+        AgentToolCallProvenance $callProvenance,
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        AIConversationMessages $messages
+    ): ?AgentStepConfirmation {
+        try {
+            return $agentStepConfirmationsService->findEarlierWaitingStepOfSameToolToNameFirst($callProvenance, $conversation, $request, $messages);
+        } catch (AgentRunClaimLostException $claimLost) {
+            throw $claimLost;
+        } catch (Throwable $checkError) {
+            DDDService::instance()->getLogger()->warning('[StepConfirmation] the waiting steps of the same tool were not read', [
+                'conversationId' => $conversation->id ?? null,
+                'toolName' => $callProvenance->toolName,
+                'exception' => $checkError->getMessage(),
+            ]);
+            return null;
+        }
     }
 
     /**

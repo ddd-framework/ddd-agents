@@ -42,6 +42,13 @@ class AgentOfferedToolsInputs extends ValueObject
      */
     public bool $hasBackgroundJobHistory = false;
 
+    /**
+     * The conversation unlocked the owner-steps follow-up ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps::GROUP_OWNER_STEPS}:
+     * it has stored a step for the owner's click, or the host offers the follow-ups from the start; never a delegation
+     * child): `show_owner_step` is offered from then on.
+     */
+    public bool $hasOwnerStepHistory = false;
+
     /** The background-work tools may be offered (`AgentModelInputOptions::$offersBackgroundWorkTools`); false = no `wake_me`, no `stop_background_job`, no status report for jobs alone. */
     public bool $offersBackgroundWorkTools = true;
 

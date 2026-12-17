@@ -89,6 +89,7 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolArgumentDescriptionSuffixes;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdvisorConsultationsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService;
 use DDD\Domain\AI\Entities\Conversations\Reports\AIConversationOwnerReport;
 use DDD\Domain\AI\Entities\Conversations\Reports\AIConversationReportObligation;
@@ -1477,6 +1478,8 @@ class AIConversation extends Entity
         $agentOfferedToolsInputs->hasTaskPlan = $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_TASK_PLAN);
         // the root's first background job opens the status report and `stop_background_job` (never a delegation child)
         $agentOfferedToolsInputs->hasBackgroundJobHistory = $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK);
+        // the conversation's first step stored for the owner's click opens `show_owner_step` (never a delegation child)
+        $agentOfferedToolsInputs->hasOwnerStepHistory = $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_OWNER_STEPS);
         // the pause inside running work: a root conversation from its first call, a scheduled run included (it waits for
         // its wake-ups before it reports), never a sub-agent — stable for the whole conversation, so the top-level tools never
         // change for it
@@ -1564,14 +1567,16 @@ class AIConversation extends Entity
      * offers them from the start ({@see offersMetaToolFollowUpsFromTheStart()}), or the conversation used the group's
      * opening tool — it delegated ({@see hasDelegationHistory()}; never a delegation child, it cannot delegate), or it
      * holds or held a task plan ({@see hasTaskPlanHistory()}) — or, for the background-work group, the root has or had a
-     * background job ({@see hasBackgroundJobHistory()}; never a delegation child, its jobs belong to the root). Once true
+     * background job ({@see hasBackgroundJobHistory()}; never a delegation child, its jobs belong to the root) — or, for the
+     * owner-steps group, the conversation has stored a step for the owner's click ({@see hasOwnerStepHistory()}; never a
+     * delegation child). Once true
      * it stays true for the conversation: a compaction or a cold start reads the stored history, so the follow-ups never
      * leave the offer. An application overrides this (or the history reads) in its same-path subclass to change when a
      * group opens.
      */
     public function unlocksMetaToolFollowUps(string $group): bool
     {
-        if (in_array($group, [AgentMetaToolFollowUps::GROUP_DELEGATION, AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK], true) && $this->isDelegation()) {
+        if (in_array($group, [AgentMetaToolFollowUps::GROUP_DELEGATION, AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK, AgentMetaToolFollowUps::GROUP_OWNER_STEPS], true) && $this->isDelegation()) {
             return false;
         }
         if ($this->offersMetaToolFollowUpsFromTheStart($group)) {
@@ -1581,6 +1586,7 @@ class AIConversation extends Entity
             AgentMetaToolFollowUps::GROUP_DELEGATION => $this->hasDelegationHistory(),
             AgentMetaToolFollowUps::GROUP_TASK_PLAN => $this->hasTaskPlanHistory(),
             AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK => $this->hasBackgroundJobHistory(),
+            AgentMetaToolFollowUps::GROUP_OWNER_STEPS => $this->hasOwnerStepHistory(),
             default => false,
         };
     }
@@ -1655,6 +1661,37 @@ class AIConversation extends Entity
             $this->storedOpeningMetaToolNames = $aIConversationMessagesService->findCalledToolNamesOfConversation((int)$this->id, AgentMetaToolFollowUps::getOpeningToolNames());
         }
         return $this->storedOpeningMetaToolNames;
+    }
+
+    /**
+     * Whether this root conversation has stored a step for the owner's click (any state): one indexed read
+     * ({@see AgentStepConfirmationsService::hasStepsOfConversation()}); a "yes" is kept for the lifetime of the object, a
+     * "no" is read again (the step a tool call of this step stored). False without an id and for a delegation child (its
+     * steps are refused, they belong to the root). A failed read is a "no" (logged): the tool joins at the next call.
+     */
+    public function hasOwnerStepHistory(): bool
+    {
+        if ($this->ownerStepHistory === true) {
+            return true;
+        }
+        if (!isset($this->id) || $this->isDelegation()) {
+            return false;
+        }
+        try {
+            /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+            $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+            $hasStep = $agentStepConfirmationsService->hasStepsOfConversation((int)$this->id);
+        } catch (Throwable $throwable) {
+            DDDService::instance()->getLogger()->warning('[StepConfirmation] whether the conversation has steps was not read', [
+                'conversationId' => $this->id ?? null,
+                'exception' => $throwable->getMessage(),
+            ]);
+            return false;
+        }
+        if ($hasStep) {
+            $this->ownerStepHistory = true;
+        }
+        return $hasStep;
     }
 
     /**
@@ -2834,6 +2871,7 @@ class AIConversation extends Entity
         $this->putClientContextIntoContext($agentContext);
         $this->putUIStateNoteIntoContext($agentContext);
         $this->putRunningBackgroundJobsNoteIntoContext($agentContext, $agentRun);
+        $this->putWaitingOwnerStepsNoteIntoContext($agentContext, $agentRun);
         $this->putTurnEndFactsIntoContext($agentContext, $agentRun);
         $this->putModelInputOptionsIntoContext($agentContext);
         // The owner messages the injection check blocked — the egress shows the model a notice instead.
@@ -3515,6 +3553,35 @@ class AIConversation extends Entity
             }
         }
         return false;
+    }
+
+    /**
+     * The note of the steps that wait for the owner's click ({@see AgentModelInput::$waitingOwnerStepsNote}): their
+     * numbers, tools, targets and stored arguments in short, and how to show one again by its number
+     * ({@see AgentStepConfirmationsService::buildWaitingStepsNote()}). Read for the model calls of a run only (a
+     * point-in-time rebuild has no live state to show), for a root conversation that has stored a step
+     * ({@see hasOwnerStepHistory()}: a conversation without one reads nothing more). Without a waiting step no entry. A
+     * failed read is logged and renders no entry, never a failed call.
+     */
+    protected function putWaitingOwnerStepsNoteIntoContext(AgentModelInput $agentContext, ?AgentRun $agentRun): void
+    {
+        if ($agentRun === null || $agentContext->isDelegation) {
+            return;
+        }
+        try {
+            if (!$this->hasOwnerStepHistory()) {
+                return;
+            }
+            /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+            $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+            $agentContext->waitingOwnerStepsNote = $agentStepConfirmationsService->buildWaitingStepsNote((int)$this->id);
+        } catch (Throwable $throwable) {
+            $agentContext->waitingOwnerStepsNote = null;
+            DDDService::instance()->getLogger()->warning('[StepConfirmation] the note of the waiting steps was not read', [
+                'conversationId' => $this->id ?? null,
+                'exception' => $throwable->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -5259,6 +5326,13 @@ class AIConversation extends Entity
      */
     #[DontPersistProperty]
     protected ?bool $backgroundJobHistory = null;
+
+    /**
+     * @var bool|null Whether this conversation has stored a step for the owner's click ({@see hasOwnerStepHistory()});
+     *      null = not read yet, only a "yes" is kept. In-memory only.
+     */
+    #[DontPersistProperty]
+    protected ?bool $ownerStepHistory = null;
 
     /**
      * @var bool A tool call of the current step started a background job ({@see hasStartedBackgroundJobInThisStep()}).

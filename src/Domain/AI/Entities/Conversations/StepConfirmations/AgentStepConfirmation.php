@@ -71,6 +71,18 @@ class AgentStepConfirmation extends Entity
      */
     public const string CONFIRMATION_CHANNEL_TYPED = 'TYPED';
 
+    /**
+     * @var string The line of a waiting step the model reads ({@see buildWaitingStepShortLine()}): number, tool, target
+     *     line, short form of the stored arguments
+     */
+    public const string WAITING_STEP_SHORT_LINE = '#%d %s (%s) — arguments: %s';
+
+    /** @var int Characters of the stored arguments in {@see WAITING_STEP_SHORT_LINE} */
+    public const int SHORT_TOOL_ARGUMENTS_CHARS = 200;
+
+    /** @var int Characters of the target line in {@see WAITING_STEP_SHORT_LINE} */
+    public const int SHORT_TARGET_LINE_CHARS = 160;
+
     public const array STATUSES = [
         self::STATUS_OPEN, self::STATUS_RUNNING, self::STATUS_EXECUTED, self::STATUS_FAILED, self::STATUS_DISCARDED,
         self::STATUS_EXPIRED, self::STATUS_SUPERSEDED,
@@ -343,6 +355,41 @@ class AgentStepConfirmation extends Entity
     {
         $decoded = json_decode($this->toolArgumentsJson ?? '', true);
         return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * The short form of the stored arguments the model reads beside a waiting step's number (the step list at the turn
+     * start, the answer to a call that met a waiting step of its tool): the arguments as compact JSON, cut at
+     * `$maximumCharacters` with "…". Pure; '' without stored arguments.
+     */
+    public function buildShortToolArguments(int $maximumCharacters = self::SHORT_TOOL_ARGUMENTS_CHARS): string
+    {
+        $toolArguments = $this->getToolArguments();
+        if ($toolArguments === []) {
+            return '';
+        }
+        $argumentsJson = (string)json_encode($toolArguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return mb_strlen($argumentsJson) > $maximumCharacters ? rtrim(mb_substr($argumentsJson, 0, max(1, $maximumCharacters - 1))) . '…' : $argumentsJson;
+    }
+
+    /**
+     * The line of a waiting step the model reads ({@see WAITING_STEP_SHORT_LINE}): number, tool, target line (cut at
+     * {@see SHORT_TARGET_LINE_CHARS}) and the short form of the stored arguments ({@see buildShortToolArguments()}).
+     */
+    public function buildWaitingStepShortLine(): string
+    {
+        $targetLine = trim((string)($this->targetLine ?? ''));
+        if (mb_strlen($targetLine) > static::SHORT_TARGET_LINE_CHARS) {
+            $targetLine = rtrim(mb_substr($targetLine, 0, static::SHORT_TARGET_LINE_CHARS - 1)) . '…';
+        }
+        $shortToolArguments = $this->buildShortToolArguments();
+        return sprintf(
+            static::WAITING_STEP_SHORT_LINE,
+            (int)($this->id ?? 0),
+            (string)($this->toolName ?? ''),
+            $targetLine !== '' ? $targetLine : '-',
+            $shortToolArguments !== '' ? $shortToolArguments : '{}'
+        );
     }
 
     public function uniqueKey(): string

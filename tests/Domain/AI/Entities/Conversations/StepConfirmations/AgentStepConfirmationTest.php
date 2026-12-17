@@ -73,7 +73,7 @@ class AgentStepConfirmationTest extends UnitTestCase
         self::assertStringContainsString('#41', $modelText);
         self::assertStringContainsString('Reply to ticket #7', $modelText);
         self::assertStringContainsString('do not call this tool again for it in this turn', $modelText);
-        self::assertStringContainsString('asks to see the step again, call this tool again with exactly the same arguments', $modelText, 'a later turn may show the waiting step again');
+        self::assertStringContainsString('asks to see the step again, call show_owner_step with the step\'s number (or this tool again with exactly the same arguments)', $modelText, 'a later turn may show the waiting step again');
         self::assertStringContainsString('The button is the question', $modelText, 'no second "Shall I …?" beside the button');
 
         $shownAgainVerdict = OwnerConsentVerdict::awaitingOwnerClick(41, true);

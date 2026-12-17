@@ -20,6 +20,31 @@
   knows its total sets the two new fields of `AgentDriveFindResult` (the clouddrive finder does once it asks the drive
   service for `placeCounts`); a subclass that renders `RESULT_SET_MORE_STATE` itself gets the new wording.
 
+- **feat(consent): waiting owner steps in long, compacted conversations.** After a compaction the model no longer sees
+  the call that stored a waiting step and called its tool with slightly different arguments: a second step beside the
+  open one, two cards for one action, and a typed yes answered `severalStepsWait`. Now (a) every model call of a run
+  carries `[SIGNAL:waiting-steps]` while steps wait (`AgentModelInputTailEntry::KIND_WAITING_OWNER_STEPS`,
+  `AgentStepConfirmationsService::buildWaitingStepsNote()`): number, tool, target and stored arguments in short;
+  (b) the new meta tool `show_owner_step` (`ShowOwnerStepTool`, follow-up group `AgentMetaToolFollowUps::GROUP_OWNER_STEPS`,
+  offered from the conversation's first stored step on) writes the card of the SAME step again by its number
+  (`AgentStepConfirmationsService::showWaitingStepOfConversationAgain()`, `AgentStepShowAgainOutcome`) — only a step of
+  this conversation, only while it waits, once per owner turn, never a run; (c) the first call of a tool in an owner
+  turn that would store a new step beside a waiting step of the same tool from an earlier turn (other arguments, not
+  the same target outside a list) stores nothing and names the waiting step and both next moves
+  (`OwnerConsentVerdict::heldForEarlierWaitingStepOfSameTool()`, `AgentToolCallProvenance::$isWriteHeldForEarlierWaitingStep`);
+  the same call repeated in the turn stores its own step. The step result of a stored step names `show_owner_step`.
+  **Hosts:** nothing to change, no DDL. A host test that pins the meta tool lists or the waiting-step wording updates
+  them; a host widget bound to a stored step follows the step-state signals through `useStepConfirmation` (below).
+- **fix(web): mounted step cards follow the step-state signals.** After the owner's typed yes ran a step (or another tab
+  answered it, or it expired) the cards mounted before still read OPEN with buttons whose click the server refuses.
+  The message list now provides `StepConfirmationRefreshContext` (key from the SIGNAL rows `STEP_CONFIRMATION`,
+  `STEP_NOT_CONFIRMED_BY_MESSAGE`, `STEP_CONFIRMATIONS_ENDED`: `buildStepConfirmationRefreshKey()`), and
+  `useStepConfirmation` reads a waiting or running step again when it changes.
+- **docs(consent): a step that can go stale.** Every open card stays clickable for its open hours; a host tool whose
+  step can go stale (a reply, a post, a mail) re-checks at execution that the world still stands as when the step was
+  stored, with `AgentToolCallProvenance::$stepConfirmationId` and the step's created time (decisions skill ›
+  owner-consent, "A step that can go stale"; tools skill › traps).
+
 ## 3.2.0 (2026-12-17)
 
 - **feat(context): a completion compaction below the threshold no longer shortens a resumed conversation.** The

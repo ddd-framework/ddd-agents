@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · the owner's typed agreement to a stored step · a step that ends without running · bundles of steps · the lines as text keys · checklist
+Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · the owner's typed agreement to a stored step · a step that ends without running · waiting steps in a long conversation · a step that can go stale · bundles of steps · the lines as text keys · checklist
 
 ## What it protects
 
@@ -369,6 +369,62 @@ shows a new widget, as the settings of the moment decide (e.g. after `AI.drives.
 | Not told (the agent already knows): a step the owner discarded or ran (`STEP_CONFIRMATION` signal), a step a newer call of the same target SUPERSEDED (the agent made that call), a step that read differently at the click (signalled), a step that joined a list after the owner read it (named in the list's signal) | — |
 | Changing a setting (`outwardWritesNeedConsent`, `byButtonInChat`) changes no stored step: an open step stays clickable until it expires | — |
 
+### Waiting steps in a long conversation: shown again by their number
+
+After a compaction the model no longer sees the call that stored a waiting step, so it cannot repeat its exact
+arguments; a call with slightly different arguments would store a SECOND step beside the open one (two cards for one
+action, and a typed yes then answers `severalStepsWait`). Three parts keep it at one card:
+
+| Part | Rule | Where |
+|---|---|---|
+| The list of the waiting steps | With every model call of a run, while a step of the root conversation waits (OPEN, not expired), the model reads the tail entry `[SIGNAL:waiting-steps]` (`AgentModelInputTailEntry::KIND_WAITING_OWNER_STEPS`, right before the background work; never in the cached prefix, never a row): one line per step — number, tool, target line and the stored arguments in short (`AgentStepConfirmation::WAITING_STEP_SHORT_LINE`, `AgentStepConfirmation::buildWaitingStepShortLine()`, arguments cut at `AgentStepConfirmation::SHORT_TOOL_ARGUMENTS_CHARS`), at most `AgentStepConfirmationsService::MAXIMUM_STEPS_PER_WAITING_STEPS_NOTE` (10) — and how to show one again. No entry when nothing waits, for a sub-agent and in a point-in-time rebuild. Read only for a conversation that has stored a step (`AIConversation::hasOwnerStepHistory()`, one indexed read until the first "yes") | `AgentStepConfirmationsService::buildWaitingStepsNote()`, `AgentModelInput::$waitingOwnerStepsNote`, `AgentModelInput::waitingOwnerStepsTailHint()` |
+| Show again by number | The meta tool `show_owner_step` (`ShowOwnerStepTool`, argument `step`) writes the widget of the SAME stored step into the reply — the generic card `OwnerStepConfirmation`, which reads the stored step (a typed proposal card is shown as the generic card); for a member of a list the card of its head. The step carries the call that showed it (`toolCallId`, the row, `updated`), as when the same call is repeated. Answers: `AgentStepShowAgainOutcome` (`OUTCOME_SHOWN`, `OUTCOME_ALREADY_SHOWN_IN_THIS_TURN`, `OUTCOME_NO_LONGER_WAITS` with the state, `OUTCOME_NO_SUCH_STEP`, `OUTCOME_NOT_SHOWN_HERE`) | `AgentStepConfirmationsService::showWaitingStepOfConversationAgain()`, `AgentToolCallDispatchService` |
+| A call with other arguments | When a call would store a NEW step while a step of the same tool from an EARLIER owner turn still waits and this call would neither show it again (same arguments) nor replace it (same target outside a list), the FIRST call of the tool in the turn stores nothing: `OwnerConsentVerdict::heldForEarlierWaitingStepOfSameTool()` (`$isHeldForEarlierWaitingStepOfSameTool`, failure `awaitingOwnerClick` with the waiting step's number, `AgentToolCallProvenance::$isWriteHeldForEarlierWaitingStep`): the model reads which step waits (its line) and both moves — `show_owner_step` for that step, or the same call again in this turn, which then stores a step of its own beside it. Read from the turn's loaded rows: without rows that hold the owner turn nothing is held. A failure of this check stores the step as before (logged) | `AgentStepConfirmationsService::findEarlierWaitingStepOfSameToolToNameFirst()`, `OwnerConsentsService::storeStepForOwnerClick()` |
+
+Safety of `show_owner_step`:
+
+- **It only shows.** Nothing is stored, superseded or run; the owner's click runs the stored step through the same
+  checks as before (owner, OPEN, expiry, hash, compare-and-set, the lines the tool builds now). It is no write
+  (`DECLARED_EFFECT` null, `AgentMetaTools::CONTROL_TOOLS_CHANGING_NOTHING_NAMES`).
+- **Only steps of this conversation.** The step is read by id AND conversation (`findStepOfConversation()`); a number of
+  another conversation answers "no step #N of this conversation exists". A sub-agent has no steps (refused before any
+  read); the tool is never offered to it.
+- **Only while it waits.** A step that ran, failed, was discarded, replaced or expired (also OPEN past its expiry, or a
+  member whose head no longer waits) is not shown; the answer names the state and the next move.
+- **Same-turn rules stay.** A step stored in this owner turn, or already shown again in it, is not written twice
+  (`isOpenStepAskedEarlierInTheSameOwnerTurn()`, `isWaitingStepShownAgainInTheSameOwnerTurn()`); the gated tool's own
+  repeat rules are unchanged.
+- **Offer.** A follow-up of the group `ownerSteps` (`AgentMetaToolFollowUps::GROUP_OWNER_STEPS`): offered from the
+  conversation's first stored step on and it stays; under append-only loading it joins through the history, the
+  top-level tools never change for it.
+
+The step result of a stored step (`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`) names `show_owner_step` as the
+way to show it again in a later turn; the same call with the same arguments still works.
+
+Symbols: the note `AgentStepConfirmationsService::WAITING_STEPS_NOTE` (a step of a list ends with
+`AgentStepConfirmationsService::WAITING_STEP_IN_LIST_SUFFIX`, further steps with
+`AgentStepConfirmationsService::WAITING_STEPS_NOTE_MORE_LINE`), `AgentStepConfirmationsService::hasStepsOfConversation()`
+(the history read that opens the group, `AgentOfferedToolsInputs::$hasOwnerStepHistory`),
+`AgentStepConfirmation::buildShortToolArguments()` and `AgentStepConfirmation::SHORT_TARGET_LINE_CHARS` (the cuts of a
+step's line), on the verdict of a held call `OwnerConsentVerdict::$isHeldForEarlierWaitingStepOfSameTool` and
+`OwnerConsentVerdict::$earlierWaitingStepLine`.
+
+### A step that can go stale: check the world again when it runs
+
+Every open card stays clickable for its open hours (`openHours`, default 24), also in an older reply. The click (or
+the typed agreement) runs the stored arguments hours after the step was stored. The lines hash
+(`AgentStepConfirmation::$linesHash`) catches only what the tool's two lines show: a step whose world can move on
+meanwhile — a reply to a thread that got newer messages, a post replacing content someone changed, a mail to a list
+that changed — re-checks at execution that the world still stands as when the step was stored. The means:
+
+- `AgentToolCallProvenance::$stepConfirmationId` is set only when the owner's confirmation runs a stored step (never
+  from a model's call): the tool knows it runs a confirmed step;
+- the step's stored time: `AgentStepConfirmationsService::findStepOfConversation($callProvenance->conversationId, $callProvenance->stepConfirmationId)?->getCreatedTime()`
+  — compare it with the target's own modification time (the thread's newest message, the post's `updated`);
+- when the world moved on, change nothing and answer with what changed and the next move (the agent then asks anew:
+  a new step with the current lines). Put what decides into the target key or the lines where possible (a version, the
+  newest message's id): then the lines hash refuses the stale click by itself (`FAILURE_STEP_CHANGED_SINCE_SHOWN`).
+
 ## Bundles: several steps of one turn on one card
 
 With the click (above), ten `createDriveFolder` calls of one turn would write ten cards. A tool that sets
@@ -481,3 +537,5 @@ may carry both. Mandates are `ddd-module-agents-autonomy-specialist`'s topic.
 - A host test freezes the set of tools that carry the marker AND call the consent step, so a new destructive tool
   cannot ship without the call.
 - The tool's description tells the agent to ask first.
+- A tool whose step can go stale while its card waits re-checks the world when it runs as a confirmed step
+  (`AgentToolCallProvenance::$stepConfirmationId`, the step's created time; see "A step that can go stale").

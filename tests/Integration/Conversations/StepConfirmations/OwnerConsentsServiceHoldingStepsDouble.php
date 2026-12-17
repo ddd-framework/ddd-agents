@@ -19,6 +19,12 @@ class OwnerConsentsServiceHoldingStepsDouble extends OwnerConsentsService
         return $this->holdStepForOwnerClick($callProvenance, $conversation, $request, new AIConversationMessages());
     }
 
+    /** The hold with the rows the turn loaded (the owner turn's start and the calls of the turn) */
+    public function holdStepWithRows(AgentToolCallProvenance $callProvenance, AIConversation $conversation, OwnerConsentRequest $request, AIConversationMessages $messages): ?OwnerConsentVerdict
+    {
+        return $this->holdStepForOwnerClick($callProvenance, $conversation, $request, $messages);
+    }
+
     protected function isStepConfirmedByButton(AgentToolCallProvenance $callProvenance, AIConversation $conversation, AIConversationMessages $messages): bool
     {
         return true;

@@ -55,6 +55,12 @@ class AgentModelInputTailEntry extends ValueObject
     public const string KIND_UI_STATE = 'UI_STATE';
 
     /**
+     * The `[SIGNAL:waiting-steps]` line: the steps of the conversation that wait for the owner's click, with their numbers
+     * and stored arguments in short, and how to show one again (`show_owner_step`). Right before the background work.
+     */
+    public const string KIND_WAITING_OWNER_STEPS = 'WAITING_OWNER_STEPS';
+
+    /**
      * The `[SIGNAL:background-work]` line: the root's background jobs and wake-ups whose end is not reported yet — their
      * results are not available. Right before the clock.
      */

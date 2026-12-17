@@ -34,6 +34,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\FindWidgetsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\StopBackgroundJobTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\ShowOwnerStepTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\AgentContextSegment;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\AgentContextSegmentType;
@@ -2407,6 +2408,7 @@ class AIConversationMessage extends Entity
         FindWidgetsTool::NAME,
         WakeMeTool::NAME,
         StopBackgroundJobTool::NAME,
+        ShowOwnerStepTool::NAME,
     ];
 
     /** The admin composition's line for a rebuilt call whose state epoch could not be read (never on the wire). */

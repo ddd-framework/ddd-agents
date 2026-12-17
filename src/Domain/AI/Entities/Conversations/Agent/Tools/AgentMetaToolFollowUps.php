@@ -9,7 +9,9 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
  * tool. `delegate` opens the delegation group (`check_delegations`, `message_sub_agent`, `wait_for_sub_agents`),
  * `update_task_plan` (or a plan the purpose seeded) opens the task-plan group (`set_task_status`, `get_task_plans`),
  * the root's first background job opens the background-work group (`check_delegations`, `stop_background_job`) — a
- * group without an opening tool: a job is started by a provider's tool or `wake_me`, never by one meta tool. A tool of
+ * group without an opening tool: a job is started by a provider's tool or `wake_me`, never by one meta tool —, the
+ * conversation's first step stored for the owner's click opens the owner-steps group (`show_owner_step`; no opening
+ * tool either). A tool of
  * two groups (`check_delegations`) is offered once either group is open. The opening tool is always offered; a group's follow-ups join the offer once the conversation unlocked the group
  * ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::unlocksMetaToolFollowUps()}) and stay for the rest of the
  * conversation, also after a compaction or a cold start. Under append-only loading they join through the history
@@ -30,7 +32,14 @@ class AgentMetaToolFollowUps
     /** The group the root's first background job opens ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::hasBackgroundJobHistory()}). */
     public const string GROUP_BACKGROUND_WORK = 'backgroundWork';
 
-    /** @var array<string, string> The opening meta tool of each group that has one (the background-work group has none). */
+    /**
+     * The group the conversation's first step stored for the owner's click opens
+     * ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::hasOwnerStepHistory()}): `show_owner_step`. No
+     * opening tool: a step is stored by a tool whose write needs the owner's click.
+     */
+    public const string GROUP_OWNER_STEPS = 'ownerSteps';
+
+    /** @var array<string, string> The opening meta tool of each group that has one (the background-work and owner-steps groups have none). */
     public const array OPENING_TOOL_NAME_BY_GROUP = [
         self::GROUP_DELEGATION => DelegateTool::NAME,
         self::GROUP_TASK_PLAN => UpdateTaskPlanTool::NAME,
@@ -41,6 +50,7 @@ class AgentMetaToolFollowUps
         self::GROUP_DELEGATION => [CheckDelegationsTool::NAME, MessageSubAgentTool::NAME, WaitForSubAgentsTool::NAME],
         self::GROUP_TASK_PLAN => [SetTaskStatusTool::NAME, GetTaskPlansTool::NAME],
         self::GROUP_BACKGROUND_WORK => [CheckDelegationsTool::NAME, StopBackgroundJobTool::NAME],
+        self::GROUP_OWNER_STEPS => [ShowOwnerStepTool::NAME],
     ];
 
     /** @return string[] The groups, in a fixed order. */

@@ -263,6 +263,14 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public bool $isWriteAwaitingOwnerClick = false;
 
     /**
+     * Set with {@see $isWriteAwaitingOwnerClick} when NOTHING was stored for the call because a step of the same tool from
+     * an earlier owner turn still waits ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict::$isHeldForEarlierWaitingStepOfSameTool}):
+     * a tool shows no preview or widget of its own for such a call, its answer is the consent step's text.
+     */
+    #[HideProperty]
+    public bool $isWriteHeldForEarlierWaitingStep = false;
+
+    /**
      * Set by the executor from the tool's {@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation::$coveredByMandateActionClass}:
      * the action class whose standing mandate covers this call's owner-consent step; null = none.
      */

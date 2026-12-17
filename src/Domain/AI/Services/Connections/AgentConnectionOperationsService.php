@@ -1352,6 +1352,10 @@ class AgentConnectionOperationsService
         if ($agentConnectionOperation->stepArguments->mailDraft === null) {
             return $consentMissing;
         }
+        // nothing was stored: a step of the same tool from an earlier turn waits; the answer names it, no preview
+        if ($agentConnectionOperation->callProvenance?->isWriteHeldForEarlierWaitingStep ?? false) {
+            return $consentMissing;
+        }
         if ($contentWasShown) {
             return new OwnerConsentMissingException(static::MAIL_PREVIEW_NOT_AGREED, 0, $consentMissing);
         }

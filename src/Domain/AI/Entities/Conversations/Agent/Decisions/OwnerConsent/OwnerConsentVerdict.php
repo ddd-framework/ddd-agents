@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecision;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\ShowOwnerStepTool;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -62,8 +63,9 @@ class OwnerConsentVerdict extends ValueObject
      *     call shows the same waiting step again (nothing new is stored), and after the step ended it asks anew
      */
     public const string CALL_AGAIN_WHILE_WAITING_TEXT = 'do not call this tool again for it in this turn. If the owner '
-        . 'later says the widget cannot be clicked, or asks to see the step again, call this tool again with exactly the same '
-        . 'arguments: the same waiting step is shown again (nothing new is stored, nothing runs). If you are told later that '
+        . 'later says the widget cannot be clicked, or asks to see the step again, call ' . ShowOwnerStepTool::NAME . ' with the '
+        . 'step\'s number (or this tool again with exactly the same arguments): the same waiting step is shown again (nothing new '
+        . 'is stored, nothing runs). If you are told later that '
         . 'the step expired or no longer waits, nothing of it was done and its widget can no longer be clicked: never point '
         . 'the owner at it then; call the tool again when the owner still wants the step';
 
@@ -126,6 +128,18 @@ class OwnerConsentVerdict extends ValueObject
      */
     public bool $isWaitingStepShownAgain = false;
 
+    /**
+     * @var bool Whether the call stored NOTHING because a step of the same tool, asked in an earlier owner turn, still
+     *     waits and this call (other arguments) would put a second card beside it
+     *     ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService::findEarlierWaitingStepOfSameToolToNameFirst()}):
+     *     {@see $stepConfirmationId} is that waiting step; the model reads how to show it again or how to store this call
+     *     as a step of its own
+     */
+    public bool $isHeldForEarlierWaitingStepOfSameTool = false;
+
+    /** @var string|null The line of the waiting step the held call names ({@see $isHeldForEarlierWaitingStepOfSameTool}) */
+    public ?string $earlierWaitingStepLine = null;
+
     /** The step runs under a standing mandate: no consent question was asked. */
     public static function coveredByMandate(int $mandateId, string $actionClass): static
     {
@@ -164,6 +178,20 @@ class OwnerConsentVerdict extends ValueObject
         $verdict = static::failed(self::FAILURE_AWAITING_OWNER_CLICK);
         $verdict->stepConfirmationId = $stepConfirmationId;
         $verdict->isStepConfirmationShownInChat = $isShownInChat;
+        return $verdict;
+    }
+
+    /**
+     * Nothing was stored: step #`$waitingStepConfirmationId` of the same tool, asked in an earlier owner turn, still waits
+     * for the owner's click, and this call (other arguments) would put a second card beside it. The call waits on that
+     * step like a stored one (no question of the tool's own, no approval card); the model reads how to show the waiting
+     * step again, or that the same call repeated in this turn stores a step of its own.
+     */
+    public static function heldForEarlierWaitingStepOfSameTool(int $waitingStepConfirmationId, string $waitingStepLine): static
+    {
+        $verdict = static::awaitingOwnerClick($waitingStepConfirmationId, false);
+        $verdict->isHeldForEarlierWaitingStepOfSameTool = true;
+        $verdict->earlierWaitingStepLine = $waitingStepLine;
         return $verdict;
     }
 
@@ -256,6 +284,16 @@ class OwnerConsentVerdict extends ValueObject
             return 'NOT DONE — nothing was changed. The approved order of this scheduled task does not cover this step ('
                 . ($this->refusalReasonUnderMandate ?? 'outside its permissions') . '). Do not retry it in this run: report '
                 . 'that a person must decide about exactly this step — ' . $request->targetLine . '.';
+        }
+        if ($this->failure === self::FAILURE_AWAITING_OWNER_CLICK && $this->isHeldForEarlierWaitingStepOfSameTool) {
+            $waitingStepId = $this->stepConfirmationId ?? 0;
+            return 'NOT DONE YET — nothing was changed, and nothing was stored. A step of this tool, asked in an earlier turn, '
+                . 'still waits for the owner\'s click: ' . ($this->earlierWaitingStepLine ?? ('#' . $waitingStepId)) . '. This call has other '
+                . 'arguments. If you meant that waiting step (the owner asks to see it again, or cannot find or click its widget), '
+                . 'call ' . ShowOwnerStepTool::NAME . ' with {"step": ' . $waitingStepId . '}: its widget is shown again (nothing runs). If '
+                . 'the owner wants this call as a further step beside step #' . $waitingStepId . ', call this tool again with exactly '
+                . 'these arguments in this turn: it is then stored as a step of its own with its own widget, and step #' . $waitingStepId
+                . ' keeps waiting. The button is the question: do not ask for a yes in your text, and never say that anything ran.';
         }
         if ($this->failure === self::FAILURE_AWAITING_OWNER_CLICK && $this->isRepeatOfStepStoredInThisTurn) {
             $widgetStepId = $this->bundleHeadStepConfirmationId ?? $this->stepConfirmationId ?? 0;

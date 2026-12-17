@@ -32,6 +32,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentArguments;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\StopBackgroundJobTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\ShowOwnerStepTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeArguments;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeTool;
@@ -308,6 +309,10 @@ class AgentToolCallDispatchService extends Service
                 $resultContent = $this->takeMetaToolCallAnswer($toolCall, $metaToolCallAnswer);
             } elseif ($toolName === StopBackgroundJobTool::NAME) {
                 $metaToolCallAnswer = $this->answerStopBackgroundJobCall($conversation, $arguments);
+                $resultContent = $this->takeMetaToolCallAnswer($toolCall, $metaToolCallAnswer);
+            } elseif ($toolName === ShowOwnerStepTool::NAME) {
+                // shows a waiting step's widget again by its number — the same stored step, nothing runs
+                $metaToolCallAnswer = $this->answerShowOwnerStepCall($conversation, $toolCall, $callMessage, $arguments);
                 $resultContent = $this->takeMetaToolCallAnswer($toolCall, $metaToolCallAnswer);
             } elseif ($toolName === GetTaskPlansTool::NAME) {
                 $metaToolCallAnswer = GetTaskPlansTool::answerCall($arguments, $conversation);
@@ -1534,6 +1539,32 @@ class AgentToolCallDispatchService extends Service
     }
 
     /**
+     * The `show_owner_step` answer: the widget of a step of THIS conversation that still waits for the owner's click is
+     * written into the reply again, by the step's number ({@see AgentStepConfirmationsService::showWaitingStepOfConversationAgain()}:
+     * only steps of this conversation, only while they wait, once per owner turn). It never runs a step and stores
+     * nothing; the owner's click runs the stored step as before.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws AgentRunClaimLostException
+     */
+    protected function answerShowOwnerStepCall(AIConversation $conversation, ToolCall $toolCall, AIConversationMessage $callMessage, array $arguments): AgentMetaToolCallAnswer
+    {
+        if ($conversation->isDelegation()) {
+            return ShowOwnerStepTool::answerInASubAgent();
+        }
+        $stepNumber = ShowOwnerStepTool::readStepNumberFromArguments($arguments);
+        if ($stepNumber === null) {
+            return ShowOwnerStepTool::answerWithoutStepNumber();
+        }
+        $agentStepShowAgainOutcome = $this->stepConfirmationsService()->showWaitingStepOfConversationAgain(
+            $conversation,
+            $stepNumber,
+            $this->buildProvenanceOfMetaToolCall($conversation, $toolCall, $callMessage)
+        );
+        return ShowOwnerStepTool::answerOutcome($agentStepShowAgainOutcome);
+    }
+
+    /**
      * The provenance of a meta tool's call that starts work in the core (`wake_me`): the same facts the executor hands a
      * tool ({@see AgentToolCallExecutionService::executeToolCall()}) — the conversation, its root, its space, the
      * schedule, the tool-call row (stored PENDING before the dispatch), the call's id and the workspace.
@@ -1627,6 +1658,14 @@ class AgentToolCallDispatchService extends Service
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         return $aIConversationMessagesService;
+    }
+
+    /** The owner's stored steps — resolved inline (DI rule); a test double replaces it. */
+    protected function stepConfirmationsService(): AgentStepConfirmationsService
+    {
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        return $agentStepConfirmationsService;
     }
 
     /** The background jobs of the core — resolved inline (DI rule); a test double replaces it. */

@@ -251,7 +251,7 @@ class AgentMetaToolNameListsMembershipTest extends UnitTestCase
     public function testTheMetaToolNamesOfTheMessageInTheirOrder(): void
     {
         self::assertSame(
-            ['load_skills', 'load_tool', 'delegate', 'check_delegations', 'update_task_plan', 'set_task_status', 'get_task_plans', 'send_owner_report', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'wake_me', 'stop_background_job'],
+            ['load_skills', 'load_tool', 'delegate', 'check_delegations', 'update_task_plan', 'set_task_status', 'get_task_plans', 'send_owner_report', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'wake_me', 'stop_background_job', 'show_owner_step'],
             AIConversationMessage::META_TOOL_NAMES
         );
     }
@@ -282,6 +282,7 @@ class AgentMetaToolNameListsMembershipTest extends UnitTestCase
                 'findWidgets' => 'READ',
                 'wake_me' => null,
                 'stop_background_job' => null,
+                'show_owner_step' => null,
             ],
             array_combine(
                 array_map(static fn (string $metaToolClass): string => $metaToolClass::NAME, AgentMetaTools::TOOL_CLASSES),
@@ -321,13 +322,13 @@ class AgentMetaToolNameListsMembershipTest extends UnitTestCase
         self::assertSame(['load_skills', 'askOwner', 'findWidgets'], AgentMetaTools::REPEAT_ABORT_EXEMPT_NAMES, 'never abort the turn');
         self::assertSame(['update_task_plan', 'set_task_status'], AgentMetaTools::FORCED_FIRST_STEP_LEFT_OUT_NAMES, 'left out of a forced first step');
         self::assertSame(
-            ['load_skills', 'delegate', 'update_task_plan', 'set_task_status', 'send_owner_report', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'wake_me', 'stop_background_job'],
+            ['load_skills', 'delegate', 'update_task_plan', 'set_task_status', 'send_owner_report', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'wake_me', 'stop_background_job', 'show_owner_step'],
             AgentMetaTools::NOT_WORK_FOR_THE_FORCED_STEP_NAMES,
             'no work for the forced step'
         );
-        self::assertSame(['load_tool', 'findWidgets', 'wake_me'], AgentMetaTools::NOT_IN_THE_FORCED_REDRIVE_NAMES, 'never in the forced re-drive');
+        self::assertSame(['load_tool', 'findWidgets', 'wake_me', 'show_owner_step'], AgentMetaTools::NOT_IN_THE_FORCED_REDRIVE_NAMES, 'never in the forced re-drive');
         self::assertSame(['askOwner'], AIConversationMessages::NON_MUTATING_WORK_TOOL_NAMES, 'work that changes nothing');
-        self::assertSame(['wait_for_sub_agents', 'wake_me'], AgentMetaTools::CONTROL_TOOLS_CHANGING_NOTHING_NAMES, 'control tools that change nothing');
+        self::assertSame(['wait_for_sub_agents', 'wake_me', 'show_owner_step'], AgentMetaTools::CONTROL_TOOLS_CHANGING_NOTHING_NAMES, 'control tools that change nothing');
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -338,7 +339,7 @@ class AgentMetaToolNameListsMembershipTest extends UnitTestCase
     public function testWhichCompletedCallIsWorkOfTheTurn(): void
     {
         self::assertSame(
-            ['load_tool', 'check_delegations', 'send_owner_report', 'message_sub_agent', 'stop_background_job', self::REUSABLE_READ, self::WRITE, self::READ_KEEPING_READS_REUSABLE],
+            ['load_tool', 'check_delegations', 'send_owner_report', 'message_sub_agent', 'stop_background_job', 'show_owner_step', self::REUSABLE_READ, self::WRITE, self::READ_KEEPING_READS_REUSABLE],
             self::probeToolNamesCountedBy('hasCompletedWorkToolCall')
         );
         $conversationWithARefusedRepeat = self::conversation();
@@ -362,7 +363,7 @@ class AgentMetaToolNameListsMembershipTest extends UnitTestCase
     public function testWhichCompletedCallEndsTheFailureStreakOfARead(): void
     {
         self::assertSame(
-            ['load_tool', 'get_task_plans', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'wake_me', 'stop_background_job', self::WRITE, self::READ_KEEPING_READS_REUSABLE],
+            ['load_tool', 'get_task_plans', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'wake_me', 'stop_background_job', 'show_owner_step', self::WRITE, self::READ_KEEPING_READS_REUSABLE],
             self::probeToolNamesCountedBy('endsTheFailedReadStreak')
         );
     }
@@ -371,7 +372,7 @@ class AgentMetaToolNameListsMembershipTest extends UnitTestCase
     public function testWhichCompletedCallEndsTheReuseOfARead(): void
     {
         self::assertSame(
-            ['load_tool', 'check_delegations', 'get_task_plans', 'wait_for_sub_agents', 'message_sub_agent', 'wake_me', 'stop_background_job', self::WRITE],
+            ['load_tool', 'check_delegations', 'get_task_plans', 'wait_for_sub_agents', 'message_sub_agent', 'wake_me', 'stop_background_job', 'show_owner_step', self::WRITE],
             self::probeToolNamesCountedBy('endsTheReadReuse')
         );
     }
@@ -380,12 +381,12 @@ class AgentMetaToolNameListsMembershipTest extends UnitTestCase
     public function testWhichCompletedCallTheModelInputTreatsAsAWrite(): void
     {
         self::assertSame(
-            ['get_task_plans', 'send_owner_report', 'askOwner', 'wake_me', 'stop_background_job', self::WRITE, self::READ_KEEPING_READS_REUSABLE],
+            ['get_task_plans', 'send_owner_report', 'askOwner', 'wake_me', 'stop_background_job', 'show_owner_step', self::WRITE, self::READ_KEEPING_READS_REUSABLE],
             self::probeToolNamesCountedBy('getsASummaryActionLine'),
             'the summary ACTION line'
         );
         self::assertSame(
-            ['load_tool', 'check_delegations', 'get_task_plans', 'send_owner_report', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'wake_me', 'stop_background_job', self::WRITE, self::READ_KEEPING_READS_REUSABLE],
+            ['load_tool', 'check_delegations', 'get_task_plans', 'send_owner_report', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'wake_me', 'stop_background_job', 'show_owner_step', self::WRITE, self::READ_KEEPING_READS_REUSABLE],
             self::probeToolNamesCountedBy('clearsTheHintOfTheReads'),
             'the hint of the reads'
         );

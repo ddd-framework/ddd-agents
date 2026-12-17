@@ -2118,6 +2118,15 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $ownerConsentReservation->buildModelFacingText()
             );
         }
+        if ($ownerConsentReservation->isAwaitingOwnerClick() && $ownerConsentReservation->verdict->isHeldForEarlierWaitingStepOfSameTool) {
+            // nothing was stored for these targets: a copyFiles step of an earlier turn still waits
+            return sprintf(
+                'NOT DONE YET for %d target(s): %s — nothing was copied there, and nothing was stored for them. The other targets of this call are done as listed. About these targets only: %s',
+                count($waitingTargetPaths),
+                $waitingTargetsLine,
+                $ownerConsentReservation->buildModelFacingText()
+            );
+        }
         if ($ownerConsentReservation->isAwaitingOwnerClick()) {
             return sprintf(
                 'NOT DONE YET for %d target(s): %s — nothing was copied there. They are stored as ONE step (#%d) that %s; '

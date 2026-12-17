@@ -95,6 +95,10 @@ are `ddd-module-agents-context-specialist`.
 - The platform note and the dictated widget type are read only from a markdown-rendered response
   (`LlmMarkdownRenderable`, no `outputFormat=structured`).
 - `MCPToolRequiresOwnerConfirmation` gates nothing by itself; the tool body must call the consent service.
+- A step stored for the owner's click runs when clicked, up to its open hours (24 h) later. A tool whose step can go
+  stale (a reply, a post, a mail) re-checks at execution that the world still stands as when the step was stored: the
+  lines hash covers only what its two lines show. Means: `AgentToolCallProvenance::$stepConfirmationId` (set only on a
+  confirmed run) and the step's created time (decisions skill › owner-consent, "A step that can go stale").
 - `throwErrors` set on a service the tool resolved itself survives the call; only injected services are restored.
 - A catch-all around a remote call swallows `AgentToolExecutionTimeoutException`; rethrow it.
 - A tool bound to no skill is unknown to `MCPToolAttributeCatalog` and `MCPToolEffectCatalog`.

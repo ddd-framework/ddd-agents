@@ -145,7 +145,7 @@ class CompactionTelemetryCountedCallsAndSummaryActionLineTest extends UnitTestCa
      * The summary input skips load_skills, load_tool, check_delegations, delegate, the plan tools,
      * wait_for_sub_agents, message_sub_agent and findWidgets, but NOT askOwner (excluded from the telemetry counts),
      * and renders get_task_plans (a read never reused), send_owner_report, wake_me (a wake-up set is a fact of the
-     * work) and stop_background_job as actions.
+     * work), stop_background_job and show_owner_step (a waiting step shown again is a fact of the turn) as actions.
      */
     public function testTheSummaryActionLineOfEachMetaTool(): void
     {
@@ -169,6 +169,7 @@ class CompactionTelemetryCountedCallsAndSummaryActionLineTest extends UnitTestCa
             'findWidgets' => null,
             'wake_me' => 'ACTION: wake_me({"k":1}) — completed',
             'stop_background_job' => 'ACTION: stop_background_job({"k":1}) — completed',
+            'show_owner_step' => 'ACTION: show_owner_step({"k":1}) — completed',
         ], $actionLineByToolName);
     }
 

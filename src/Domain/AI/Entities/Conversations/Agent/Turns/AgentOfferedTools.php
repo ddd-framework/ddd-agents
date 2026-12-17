@@ -16,6 +16,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\StopBackgroundJobTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\ShowOwnerStepTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeTool;
@@ -95,6 +96,11 @@ class AgentOfferedTools extends ValueObject
         // Stopping one background job — a follow-up of the root's first job (GROUP_BACKGROUND_WORK), it stays
         if ($offersBackgroundWorkGroup) {
             $toolSchemas[] = StopBackgroundJobTool::create()->toOpenAiToolSchema();
+        }
+        // Showing a waiting owner step again by its number — a follow-up of the conversation's first stored step
+        // (GROUP_OWNER_STEPS), it stays; never a sub-agent (it has no steps)
+        if ($agentOfferedToolsInputs->hasOwnerStepHistory) {
+            $toolSchemas[] = ShowOwnerStepTool::create()->toOpenAiToolSchema();
         }
         // update_task_plan = STRUCTURE (create/rebuild, the nested shape, ~once per run) is always offered — the entry,
         // also mid-turn when the work turns out larger; set_task_status = the cheap per-step PROGRESS tick, a follow-up

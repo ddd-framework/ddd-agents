@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\StepConfirmationConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmations;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepShowAgainOutcome;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
@@ -200,6 +201,23 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
 
     /** @var int The most steps one signal of {@see SIGNAL_STEPS_ENDED} names; further ones are told at the next turn */
     public const int MAXIMUM_STEPS_PER_ENDED_SIGNAL = 25;
+
+    /**
+     * @var string The note of the waiting steps the model reads with every model call while steps wait
+     *     ({@see buildWaitingStepsNote()}; `%s` = one {@see AgentStepConfirmation::WAITING_STEP_SHORT_LINE} per step)
+     */
+    public const string WAITING_STEPS_NOTE = 'Steps of this conversation that wait for the owner\'s click on their widget (nothing of them ran):' . "\n%s\n"
+        . 'To show one of them again (the owner cannot find or click its widget, or asks to see it): show_owner_step with {"step": <number>} — '
+        . 'never call its tool again for it, also not with changed arguments. A step runs only on the owner\'s click; you then get its result as a message.';
+
+    /** @var string The suffix of a waiting step that is listed on the card of another step (`%d` = that step's number) */
+    public const string WAITING_STEP_IN_LIST_SUFFIX = ' — on the card of step #%d';
+
+    /** @var string The line under the listed steps when more wait (`%d` = how many more) */
+    public const string WAITING_STEPS_NOTE_MORE_LINE = "\n" . '… and %d more.';
+
+    /** @var int The most steps {@see WAITING_STEPS_NOTE} lists */
+    public const int MAXIMUM_STEPS_PER_WAITING_STEPS_NOTE = 10;
 
     /**
      * Stores the step of a call that needs the owner's click and writes its widget into the chat. The same step (same
@@ -1433,6 +1451,191 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             OwnerStepConfirmationConversationWidget::forStep((int)$bundleHead->id, (string)$bundleHead->contentHash)
         );
         return $conversationWidgetDelivery->type === ConversationWidgetDelivery::TYPE_WRITTEN;
+    }
+
+    /**
+     * The agent asks to show a waiting step again by its NUMBER (the meta tool `show_owner_step`), without the stored
+     * arguments it may no longer have (a compacted conversation): the widget of the SAME step is written into this reply
+     * — the generic card {@see OwnerStepConfirmationConversationWidget}, which reads the stored step; for a member of a
+     * list the card of its head, which lists it — and the step carries the call that showed it ({@see markShownAgain()}),
+     * as when the same call is repeated ({@see showOpenStepAgain()}). Nothing is stored, superseded or run: a click on the
+     * card runs the stored step exactly as before.
+     *
+     * Only a step of THIS conversation (a sub-agent and a conversation that is not stored have none), only while it waits
+     * (OPEN, not expired, for a member: its head too), and once per owner turn: a step whose widget already stands in
+     * this turn (stored in it, {@see isOpenStepAskedEarlierInTheSameOwnerTurn()}, or shown again in it,
+     * {@see isWaitingStepShownAgainInTheSameOwnerTurn()}) is not written twice.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    public function showWaitingStepOfConversationAgain(
+        AIConversation $conversation,
+        int $stepConfirmationId,
+        AgentToolCallProvenance $callProvenance
+    ): AgentStepShowAgainOutcome {
+        if (!isset($conversation->id) || $conversation->isDelegation() || $stepConfirmationId <= 0) {
+            return AgentStepShowAgainOutcome::forOutcome(AgentStepShowAgainOutcome::OUTCOME_NO_SUCH_STEP, $stepConfirmationId);
+        }
+        $agentStepConfirmation = $this->findStepOfConversation((int)$conversation->id, $stepConfirmationId);
+        if ($agentStepConfirmation === null) {
+            return AgentStepShowAgainOutcome::forOutcome(AgentStepShowAgainOutcome::OUTCOME_NO_SUCH_STEP, $stepConfirmationId);
+        }
+        $cardStep = $agentStepConfirmation;
+        if ($agentStepConfirmation->isBundleMember()) {
+            $cardStep = $this->findStepOfConversation((int)$conversation->id, (int)$agentStepConfirmation->bundleStepConfirmationId);
+        }
+        if (!$agentStepConfirmation->isOpen() || !$cardStep instanceof AgentStepConfirmation || !$cardStep->isOpen()) {
+            return AgentStepShowAgainOutcome::forOutcome(AgentStepShowAgainOutcome::OUTCOME_NO_LONGER_WAITS, $stepConfirmationId, $agentStepConfirmation);
+        }
+        $messages = $callProvenance->conversationMessages;
+        $agentStepShowAgainOutcome = AgentStepShowAgainOutcome::forOutcome(AgentStepShowAgainOutcome::OUTCOME_SHOWN, $stepConfirmationId, $agentStepConfirmation);
+        $agentStepShowAgainOutcome->cardStepCount = $this->findStepsOfBundle($cardStep)->count();
+        if ($this->isOpenStepAskedEarlierInTheSameOwnerTurn($agentStepConfirmation, $callProvenance, $messages)
+            || $this->isWaitingStepShownAgainInTheSameOwnerTurn($agentStepConfirmation, $callProvenance, $messages)
+        ) {
+            $agentStepShowAgainOutcome->outcome = AgentStepShowAgainOutcome::OUTCOME_ALREADY_SHOWN_IN_THIS_TURN;
+            return $agentStepShowAgainOutcome;
+        }
+        if (!$this->showBundleHeadInChat($callProvenance, $cardStep)) {
+            $agentStepShowAgainOutcome->outcome = AgentStepShowAgainOutcome::OUTCOME_NOT_SHOWN_HERE;
+            return $agentStepShowAgainOutcome;
+        }
+        $this->markShownAgain($agentStepConfirmation, $callProvenance);
+        $this->aiTrace('turn.stepConfirmation.shownAgainByNumber', [
+            'conversationId' => $conversation->id,
+            'stepConfirmationId' => $stepConfirmationId,
+            'cardStepConfirmationId' => (int)$cardStep->id,
+        ]);
+        return $agentStepShowAgainOutcome;
+    }
+
+    /**
+     * Before a call of a tool stores a NEW step for the owner's click: the step of the same tool that still waits from
+     * an EARLIER owner turn of this conversation and that this call would neither show again (same arguments: the
+     * re-show) nor replace (same target outside a list, {@see supersedeOpenOfTarget()}) — the newest such step. The
+     * caller then stores nothing and names that step to the model ({@see OwnerConsentsService}): after a compaction the
+     * model may no longer have the arguments it stored the step with and calls with slightly different ones, which would
+     * put a second card for one action beside the first. Only the FIRST call of the tool in an owner turn is held: a
+     * further call of the tool in the same turn (the model repeats the call after the notice, or asks another step of the
+     * tool) stores its step as before; that is read from the loaded rows, so without rows that hold the owner turn nothing
+     * is held. Null when nothing waits, for a call without a tool, package or stored conversation.
+     */
+    public function findEarlierWaitingStepOfSameToolToNameFirst(
+        AgentToolCallProvenance $callProvenance,
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        ?AIConversationMessages $messages = null
+    ): ?AgentStepConfirmation {
+        $toolName = $callProvenance->toolName ?? ($request->toolName !== '' ? $request->toolName : null);
+        if ($toolName === null || $callProvenance->toolPackageClass === null || !isset($conversation->id) || $conversation->isDelegation()) {
+            return null;
+        }
+        $messages ??= $callProvenance->conversationMessages;
+        // the repeat that stores the step is told apart by the turn's rows: without them nothing is held
+        if (!$messages instanceof AIConversationMessages || $messages->getNewestOwnerTurnStartIndex() < 0
+            || $this->hasEarlierCallOfToolInTheSameOwnerTurn($toolName, $callProvenance, $messages)
+        ) {
+            return null;
+        }
+        $aiConversationId = (int)$conversation->id;
+        $contentHash = AgentStepConfirmation::computeContentHash($toolName, $callProvenance->toolArguments ?? []);
+        if ($this->findOpenOfConversation($aiConversationId, $contentHash) !== null) {
+            return null;
+        }
+        $replacedStepIds = [];
+        foreach ($this->findOpenStepsOfTarget($aiConversationId, $toolName, $request->targetKey)->getElements() as $openStepOfTarget) {
+            if (($openStepOfTarget->bundleKey ?? null) === null) {
+                $replacedStepIds[] = (int)$openStepOfTarget->id;
+            }
+        }
+        $callToolCallId = $callProvenance->toolCallId !== null ? mb_substr($callProvenance->toolCallId, 0, 120) : null;
+        $earlierWaitingStep = null;
+        foreach ($this->findOpenStepsOfConversation($aiConversationId)->getElements() as $openStepConfirmation) {
+            if (($openStepConfirmation->toolName ?? null) !== $toolName || !$openStepConfirmation->isOpen()
+                || in_array((int)$openStepConfirmation->id, $replacedStepIds, true)
+                || ($callToolCallId !== null && ($openStepConfirmation->toolCallId ?? null) === $callToolCallId)
+                || $this->isOpenStepAskedEarlierInTheSameOwnerTurn($openStepConfirmation, $callProvenance, $messages)
+            ) {
+                continue;
+            }
+            if ($earlierWaitingStep === null || (int)$openStepConfirmation->id > (int)$earlierWaitingStep->id) {
+                $earlierWaitingStep = $openStepConfirmation;
+            }
+        }
+        return $earlierWaitingStep;
+    }
+
+    /**
+     * Whether the loaded rows hold a call of `$toolName` in the newest owner turn other than this call: the model then
+     * already read what waits for this tool (or stored a step of it in this turn). False when the rows hold no owner turn.
+     */
+    protected function hasEarlierCallOfToolInTheSameOwnerTurn(string $toolName, AgentToolCallProvenance $callProvenance, AIConversationMessages $messages): bool
+    {
+        $newestOwnerTurnStartIndex = $messages->getNewestOwnerTurnStartIndex();
+        if ($newestOwnerTurnStartIndex < 0) {
+            return false;
+        }
+        $callToolCallId = $callProvenance->toolCallId;
+        foreach ($messages->getElements() as $message) {
+            $toolCall = $message->toolCall ?? null;
+            if (!$toolCall instanceof ToolCall || !isset($message->indexInConversation) || (int)$message->indexInConversation < $newestOwnerTurnStartIndex) {
+                continue;
+            }
+            if (($toolCall->name ?? null) === $toolName && ($toolCall->toolCallId ?? null) !== $callToolCallId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the conversation has ever stored a step for the owner's click (any state): it opens the follow-up
+     * `show_owner_step` ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps::GROUP_OWNER_STEPS}).
+     * One read on the index of `aiConversationId`.
+     */
+    public function hasStepsOfConversation(int $aiConversationId): bool
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentStepConfirmations::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->select("$alias.id")
+                ->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', $aiConversationId)
+                ->setMaxResults(1);
+            return $queryBuilder->getQuery()->getScalarResult() !== [];
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /**
+     * The note of the steps that wait for the owner's click in a conversation ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput::$waitingOwnerStepsNote}):
+     * one line per OPEN, unexpired step ({@see AgentStepConfirmation::buildWaitingStepShortLine()}, a member of a list
+     * names its list), at most {@see MAXIMUM_STEPS_PER_WAITING_STEPS_NOTE}, and how to show one again by its number.
+     * Null when nothing waits. The lines carry the stored arguments in short, so the model knows which steps wait even
+     * when it no longer sees the calls that stored them (a compacted conversation).
+     */
+    public function buildWaitingStepsNote(int $aiConversationId): ?string
+    {
+        $waitingStepLines = [];
+        $waitingStepCount = 0;
+        foreach ($this->findOpenStepsOfConversation($aiConversationId)->getElements() as $openStepConfirmation) {
+            if (!$openStepConfirmation->isOpen()) {
+                continue;
+            }
+            $waitingStepCount++;
+            if (count($waitingStepLines) >= static::MAXIMUM_STEPS_PER_WAITING_STEPS_NOTE) {
+                continue;
+            }
+            $waitingStepLines[] = $openStepConfirmation->buildWaitingStepShortLine()
+                . ($openStepConfirmation->isBundleMember() ? sprintf(static::WAITING_STEP_IN_LIST_SUFFIX, (int)$openStepConfirmation->bundleStepConfirmationId) : '');
+        }
+        if ($waitingStepLines === []) {
+            return null;
+        }
+        $moreStepsLine = $waitingStepCount > count($waitingStepLines) ? sprintf(static::WAITING_STEPS_NOTE_MORE_LINE, $waitingStepCount - count($waitingStepLines)) : '';
+        return sprintf(static::WAITING_STEPS_NOTE, implode("\n", $waitingStepLines) . $moreStepsLine);
     }
 
     /**

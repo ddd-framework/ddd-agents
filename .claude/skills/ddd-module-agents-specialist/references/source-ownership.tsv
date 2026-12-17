@@ -101,6 +101,7 @@ src/Domain/AI/Services/Conversations/Agent/OwnerConsentsService.php	decisions-an
 src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php	decisions-and-guards
 src/Domain/AI/Entities/Conversations/StepConfirmations/**	decisions-and-guards
 src/Domain/AI/Repo/DB/Conversations/StepConfirmations/**	decisions-and-guards
+src/Domain/AI/Entities/Conversations/Agent/Tools/ShowOwnerStepTool.php	decisions-and-guards
 src/Domain/AI/Services/Conversations/Agent/AIConversationOwnerMessageScreeningService.php	decisions-and-guards
 src/Domain/AI/**/*ToolResultScreening*	decisions-and-guards
 src/Domain/AI/Repo/Argus/Conversations/Decisions/**	decisions-and-guards
