@@ -34,6 +34,18 @@ scope `AgentAIUsageScope::AI_AGENT_DECIDE_TURN`, except the tool-result screen, 
 `AgentAIUsageScope::AI_SECURITY_DETECT_INJECTION`. Each names its registry prompt from `AgentAIPromptNames`; the prompt
 file documents the questions and is never sent.
 
+**The thresholds and the model version.** The thresholds of the sites (owner consent 0.90, plan dynamics 0.80 / 0.10,
+turn closing 0.8, stall recovery, skill preload, reasoning effort, reply language, injection filters, chat addressed)
+were fitted on Jev 1.13 and are not yet re-measured on Jev 1.16, the default since ddd-agents 3.3.0 (ddd-ai 4.7.0). A
+host that wants the measured state stays on 1.13 with `'model' => 'TYPESAFE.JEV_1_13'` in its
+`config/app/AI/decisionModel.php` (a stage file works too). Re-measuring runs the package fixtures and the host's own
+on the configured model and compares with the 1.13 scorecards:
+`php bin/console app:agent:decision-fixtures vendor/mgamadeus/ddd-agents/tests/Fixtures/Decisions/<fixture>.json --repeat=3`
+for `OwnerConsent.ConnectionFile`, `OwnerConsent.ConnectionSend`, `OwnerConsent.TypedAgreement` and
+`PlanDynamics.Deliverables`, and `php bin/console app:agent:decision-stats` over a shadow period on live sites
+(skill `ddd-module-agents-observability-specialist`, evaluation fixtures). A threshold moves only with such a
+measurement.
+
 ## The settings and their precedence
 
 `DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings::current()` parses `AI.decisionModel` (the file `decisionModel.php`) with

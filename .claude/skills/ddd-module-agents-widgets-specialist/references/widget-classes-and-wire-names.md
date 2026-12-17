@@ -225,3 +225,13 @@ need one call of the host because they read the host's routes:
 A host that registered its own component under one of the names before removes it (`replacesPackageWidget` keeps the
 host's `OwnerStepConfirmation` in place; a second registration of `ScheduleOrderApproval` throws). Routes:
 `ddd-module-agents-specialist` › host-duties, section 11.
+
+**The widget docs.** Every widget the npm package registers ships its widget doc `<Name>ConversationWidget.md`
+(frontmatter `name` = the wire name, `emitter`, `summary`, optional `canvas`, `status`, `featureFlag`): the widgets of
+`/widgets` and `/kit` below dist/files/widgets/ and dist/files/kit/, the opt-in widgets of `/admin/chat-widgets`
+(`FileSearchResults`, `ScheduleOrderApproval`, frontmatter `registeredBy` = the registration function) below
+dist/files/admin-chat-widgets/ (since 3.3.0; before, the opt-in widgets and `AttachedFiles`, `ImageGallery` had none
+and the `MailSignature*` docs were not exported). A host that builds a widget index from the shipped docs reads the
+`admin-chat-widgets` folder for the opt-in widgets it registers. A new package widget adds its doc and the export in
+`package.json`; `src/_widget-docs.spec.ts` fails for a registered widget without an exported doc, an unexported doc, a
+doc of an unregistered name, or frontmatter that disagrees with the registry.

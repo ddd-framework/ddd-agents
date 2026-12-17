@@ -75,7 +75,9 @@ interface AgentDriveStore
 
     /**
      * The file card's rows: facts of the referenced files the viewer may read, in a conversation whose widgets carry
-     * the hydration key (null = no agent space).
+     * the hydration key (null = no agent space). Answers every reference the chat can show, a resolver's reference
+     * (`external/<id>`) included when the store shows it: `showFiles` puts only the answered files on its card and names
+     * the rest with their open link.
      *
      * @param string[] $references
      */

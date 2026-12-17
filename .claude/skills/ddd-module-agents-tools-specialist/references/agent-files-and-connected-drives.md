@@ -89,9 +89,11 @@ All in `DDD\Domain\AI\Services\Drives`, collected by their tag (autoconfigured);
 
 The prefix of a reference resolver is reserved: a path of the own drive never starts with it, and a reference is never
 a registered file source. `AgentDriveStoresService::isReferenceOfResolver()` tells whether a reference is one (`<prefix><digits>`). A store's
-`findFileCards()` may answer only its own references: the file search widget reads a resolver's reference it leaves
-out through the viewer's mounts and `findDriveFiles()` (skill `ddd-module-agents-widgets-specialist`, reference
-"File search results").
+`findFileCards()` answers a card for every reference its chat can show, a resolver's reference (`external/<id>` of a
+connected drive) included when the store can show it (ddd-clouddrive from 2.27.0): `showFiles` puts only the files
+answered there on the card and names the rest with their open link ("showFiles shows only what the owner's chat can
+show" below). The file search widget reads a resolver's reference the card read leaves out through the viewer's
+mounts and `findDriveFiles()` (skill `ddd-module-agents-widgets-specialist`, reference "File search results").
 
 ### The state of a file (`AgentDriveFile::$state`)
 
@@ -149,7 +151,7 @@ the owner may not read) is not put on the card: it gets a refused line `AgentFil
 (never say the files are shown); with some left out `AgentFilesMCPPackage::SHOW_FILES_SOME_NOT_SHOWN_GUIDANCE_LINE`.
 A failed card read writes the widget as before and adds `AgentFilesMCPPackage::SHOW_FILES_NOT_CHECKED_LINE`. A store
 answers `findFileCards()` for every reference its `findDriveFiles()` resolves that the chat can show (ddd-clouddrive
-answers `external/<id>` from the release paired with this version); a store whose card read answers nothing makes
+answers `external/<id>` from 2.27.0, the release paired with ddd-agents 3.3.0); a store whose card read answers nothing makes
 showFiles show nothing.
 
 Open links are named for where they open (`AgentFilesMCPPackage::buildOpenLinkTarget()`, headings
@@ -246,8 +248,8 @@ merged list, no common limit and no combined continuation: `AgentDriveFindAnswer
 answer has exactly one place. Each place is merged on its own (`mergeMountFindOutcomesPerPlace()` runs
 `mergeMountFindOutcomes()` per place, `buildResultSetOfPlace()`), its mounts in order under their place lines
 (`AgentDrivePlaceLine`). The answer's lines are the sets one after another (`buildLinesOfResultSets()`): a heading
-`## Place n of m: <place> · <n hits, more exist (continuation of this place only: f…)>` (`RESULT_SET_HEADING`,
-`RESULT_SET_MORE_STATE`, `RESULT_SET_DONE_STATE`, `RESULT_SET_TIMED_OUT_STATE`), then the place's identity lines as
+`## Place n of m: <place> · <n hits, more exist, total unknown (continuation of this place only: f…)>` (`RESULT_SET_HEADING`,
+`RESULT_SET_MORE_STATE`, with a total `RESULT_SET_MORE_WITH_TOTAL_STATE` ("Totals per place" below), `RESULT_SET_DONE_STATE`, `RESULT_SET_TIMED_OUT_STATE`), then the place's identity lines as
 `###` and its hits; the lines of a set are `AgentDriveFindResultSet::getLlmLines()` (never serialised). A continuation
 holds the mounts of its place only, so it pages THAT place: the other places are not asked (the answer has that one
 set) and never change. A place without a finder, a filter a store could not apply, a refused place and a place not

@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Release pairing and host steps.** Ships together with **mgamadeus/ddd-clouddrive 2.27.0** (place totals of
+  `findFiles`, file cards for `external/<id>`) and needs **mgamadeus/ddd-ai 4.7.0** (floor `^4.7`:
+  `AIModel::DEFAULT_DECISION_MODEL`, `modelNameSettingPath`). A host moves all three in one update
+  (`composer require mgamadeus/ddd-agents:3.3.0 mgamadeus/ddd-clouddrive:2.27.0 mgamadeus/ddd-ai:4.7.0 -W`, the npm
+  packages `@mgamadeus/ddd-agents` and `@mgamadeus/ddd-clouddrive` to the same versions). Host steps, each detailed in
+  its entry below:
+  1. **Decision model Jev 1.16 by default.** The thresholds were fitted on Jev 1.13 and are NOT re-measured on 1.16
+     yet. To stay on 1.13: `'model' => 'TYPESAFE.JEV_1_13'` in `config/app/AI/decisionModel.php` (or its stage file).
+     To measure 1.16: `php bin/console app:agent:decision-fixtures vendor/mgamadeus/ddd-agents/tests/Fixtures/Decisions/<fixture>.json --repeat=3`
+     for `OwnerConsent.ConnectionFile`, `OwnerConsent.ConnectionSend`, `OwnerConsent.TypedAgreement`,
+     `PlanDynamics.Deliverables` (and the host's own fixtures), and `php bin/console app:agent:decision-stats` over a
+     shadow period; compare with the 1.13 scorecards. A decision class of the host's own switches to
+     `defaultAIModelName: AIModel::DEFAULT_DECISION_MODEL, modelNameSettingPath: AgentDecisionModelSettings::MODEL_SETTING_PATH`.
+  2. **Widget docs folder.** The opt-in widgets' docs (`FileSearchResults`, `ScheduleOrderApproval`) now ship below
+     `dist/files/admin-chat-widgets/`; `AttachedFiles` and `ImageGallery` got package docs and the `MailSignature*`
+     docs are exported. A host that builds a widget index from the shipped docs reads the new folder.
+  3. **Store port duty.** `AgentDriveStore::findFileCards()` answers a card for every reference the chat can show,
+     a connected drive's `external/<id>` included: `showFiles` now shows only the files the card read answers. A
+     store of the host's own checks this; ddd-clouddrive does it from 2.27.0.
+  4. **New text keys to translate** (`web/src/i18n-keys.json`, hints in `i18n-hints.json`): `Open %name% in
+     %provider%`, `Open %name% in its drive` (the provider button of a `DriveFiles` card), `Render report during the
+     run` (the trace's name of the new signal source). The notable line now uses the inspector's existing keys in the
+     context `agent-notable-issue`; nothing new to translate there.
+  No DDL.
 - **feat(ui): `useDomAgentUIClient()` builds the Agent.UI client from the DOM blocks; the HTTP binding's Agent.UI part
   is exported as functions.** A host gives its router (`navigate`), its route (`currentRoute`), its main menu
   (`findMainMenu`), its window modes (`window`) and its texts (`texts`); the hook wires the `data-agent-anchor`

@@ -163,6 +163,7 @@ answerable widget start from [the widget class template](templates/WidgetTypeCon
 |---|---|
 | Add a widget type; choose its constants; where the class goes; override a package widget; the package's own widgets | [widget classes and wire names](references/widget-classes-and-wire-names.md) |
 | The model never writes my widget; `findWidgets` does not find it | [widget classes and wire names](references/widget-classes-and-wire-names.md) |
+| Build a widget index from the package's shipped widget docs; where the opt-in widgets' docs lie (dist/files/admin-chat-widgets/) | [widget classes and wire names](references/widget-classes-and-wire-names.md) › "The widget docs" |
 | A step shown as a typed proposal (`StepProposalConversationWidget`, `StepProposalShell`) or with a typed preview (`AgentStepPreview`, `registerStepPreviewBody()`); the connection widgets (`MailMessages`, `MailThread`, `CalendarAgenda`, `CalendarFreeSlots`, `ContactsList`, `ContactCard`, the proposals, `ConnectionPicker`, `ConnectionStatus` with `reconnectConnection`) | [widget classes and wire names](references/widget-classes-and-wire-names.md) › "The package's own widgets" |
 | What a block looks like; field order; `emittedBy`; a block renders nothing; an old `…Directive` row | [block syntax](references/block-syntax.md) |
 | A turn with only a widget counts as empty | [block syntax](references/block-syntax.md) |
@@ -188,7 +189,7 @@ answerable widget start from [the widget class template](templates/WidgetTypeCon
 |---|---|
 | Why widgets are blocks, one class per name, append-only names, the one writer, `emittedBy` | [design decisions](references/design-decisions.md) |
 | A new written syntax; a reader that matches text | [block syntax](references/block-syntax.md) |
-| A new core widget; the registry's build errors and override rule | [widget classes and wire names](references/widget-classes-and-wire-names.md) |
+| A new core widget; the registry's build errors and override rule; its widget doc (`<Name>ConversationWidget.md`, dist/files/…, `_widget-docs.spec.ts`) | [widget classes and wire names](references/widget-classes-and-wire-names.md) › "The widget docs" |
 | A new core node type, budget, finding code or tone; the generated kit section | [composed-view nodes](references/composed-view-nodes.md) |
 | The node inventory after a node class changed | [composed-view node types](references/composed-view-node-types.md) |
 | The `$from` resolution states, snapshots and reference minting | [bindings and data sources](references/bindings-and-data-sources.md) |
