@@ -164,6 +164,16 @@ those endpoints. With 0 the store drops the cache entry the moment the first rea
 flight when a second read of the same key arrives — the chat then shows an empty conversation after a page load with a
 conversation in the URL. Keep the default (or any value above 0) and let the forced reads refresh the entry.
 
+A binding of its own that serves `Agent.UI` calls the functions the HTTP binding is built from (`/client`):
+`buildAgentUIRunStateQuery(uiClient)` (the query `clientId` and `uiStateJson` of `GET /{id}/runState`),
+`buildAgentUIWriteBodyFields(uiClient)` (the body fields `clientId` and `uiState` of a start, a posted message and an
+injected signal), `acceptAgentUIRunStateDeliveries(conversationId, response, uiClient, postAnswer, onRealtimeMessage)`
+(hands the run state's `clientToolRequest` and the client tool requests among its `realtimeMessages` to the UI client,
+other types to `onRealtimeMessage`), and for the answer `POST` `buildClientToolRequestAnswerPath(conversationId,
+requestId)` with `buildClientToolRequestAnswerBody(uiClient, answer)` (`WireClientToolRequestAnswerBody`; the poster's
+shape is `ClientToolRequestAnswerPoster`, the query and body field types `AgentUIRunStateQuery`,
+`AgentUIWriteBodyFields`).
+
 ## Agent.UI on the client (`/ui`)
 
 The UI tools of the agent (`getCurrentScreen`, `listScreens`, `openScreen`, `highlightOnScreen`, optionally
@@ -181,6 +191,38 @@ const uiClient = useAgentUIClient({
   actions: new DomScreenActor({ registry, currentLocation, describeBlockers, highlighter, describeAction, settle }), // optional: actOnScreen
 });
 ```
+
+**The DOM client in one hook.** `useDomAgentUIClient(options)` builds the same client from the package's blocks, so an
+application does not wire them itself: the `data-agent-anchor` marks as targets, a navigator over the application's
+router and the URL query (`open` writes the target's route with its filters, `applyFilters` changes only the given
+keys, both wait until the route arrived and the root shows no `aria-busy="true"`), `DomScreenReader` with the main
+menu, `DomScreenHighlighter`, `DomScreenActor`, the picture capturer, the path guide (default: the menu groups above
+the target's entry, then the entry) and the agent-window adapter, all on one reference registry. The application gives
+five things; every function is read at the call, so a new object per render is fine and the client stays the same:
+
+```ts
+const uiClient = useDomAgentUIClient({
+  navigate: href => router.push(href),               // the application's router
+  currentRoute: () => pathname,                       // the path, without basePath and query
+  findMainMenu: () => document.querySelector('[data-main-menu]'), // entries data-nav-key, groups data-nav-group
+  window: { modes: ['full', 'compact', 'closed', 'aside'], getMode, applyMode, stepAsideFor: ['OPEN_TARGET', 'HIGHLIGHT', 'ACT_ON_SCREEN'] },
+  texts: {
+    announceMark: labels => t('The assistant marked: %labels%', { labels: labels.join(', ') }),
+    describeAction: (action, label) => t('The assistant presses %label%', { label }), // optional
+    describeAgentWindow: () => describeWindowPlace(),  // optional: "full screen: it covers the page"
+  },
+  filters: { orders: [{ key: 'status', values: ['OPEN', 'DONE'] }] }, // optional: filter values per target key
+  views: { orders: ['table', 'board'] },              // optional: views per target key
+});
+const client = createAgentsHttpConversationClient({ baseUrl, uiClient });
+```
+
+`DomAgentUIClientOptions` also takes, each optional: `screenTargetSource` (targets of the application's own route
+table), `navigator` (a navigator of its own, e.g. the one of `@mgamadeus/ddd-admin-ui`'s `useAdminUiAgentScreen`, with
+`describeBlockers`, `describeUnsavedChanges`, `describeFilters`, `findRoot`, `settle`, `uiStateSource` and `highlighter`
+(`getOccludingRect`, `onHighlight`) from its other parts), `findPathElements`, `isVisible` and `requestHandlers`.
+Without them: an open modal dialog outside `data-agent-skip` blocks leaving the screen (`DIALOG_OPEN`), unsaved changes
+read `unknown`, the content root is `<main>`, the UI state names the route, the open target's tab and `?view=`.
 
 - **Filter values**: a `ScreenTargetFilter` may say what its value is: `values` (the stored values of an enumeration
   or a sort), `multiple` (a comma list of them), `hint` (`date YYYY-MM-DD`, `id`) and `tabs` (the tabs of a record

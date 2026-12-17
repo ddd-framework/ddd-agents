@@ -9,6 +9,9 @@ export * from "../client/polling/withPollingChangeSubscription";
 export * from "../client/http/createAgentsHttpConversationClient";
 export * from "../client/http/agents-http-wire";
 export * from "../client/http/agents-http-mappers";
+// The Agent.UI part of the binding (client id and UI state on writes and run-state reads, the delivered client tool
+// request, the answer post), as functions a host's own binding calls.
+export * from "../client/http/agents-http-ui-client";
 // The wire shape and the mapper of the file search of a conversation (`GET …/fileSearches/{toolCallId}`), for a host binding.
 export * from "../client/http/agents-http-file-search";
 // The wire shapes and the tolerant mappers of the trace routes (turn traces, context composition, file diffs).

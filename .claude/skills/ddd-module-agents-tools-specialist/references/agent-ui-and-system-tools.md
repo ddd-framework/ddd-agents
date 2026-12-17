@@ -49,6 +49,12 @@ The host provides:
    the typed actions of `actOnScreen`, above), `agentWindow` (`createAgentWindowAdapter()`: steps aside before `OPEN_TARGET`, `HIGHLIGHT`, `ACT_ON_SCREEN`
    and a picture, restores after the picture, takes `SET_WINDOW_MODE`, `getMode()` fills the UI state's
    `agentWindow`; `AgentUIClient` adds `viewportWidth` / `viewportHeight`), `requestHandlers` (further request types).
+   `useDomAgentUIClient()` builds all of these from the DOM blocks with the application's `navigate`, `currentRoute`,
+   `findMainMenu`, window modes and texts (`DomAgentUIClientOptions`, `DomAgentUIClientTexts`; web README › "The DOM
+   client in one hook"); a host with its own conversation binding calls the `/client` functions of the HTTP binding
+   (`buildAgentUIRunStateQuery`, `buildAgentUIWriteBodyFields`, `acceptAgentUIRunStateDeliveries`,
+   `buildClientToolRequestAnswerPath`, `buildClientToolRequestAnswerBody`). A declared press element is read once,
+   never again as the plain button inside or around it.
    A host transport hands its messages to `acceptArrivedRealtimeMessage()`; `runClientToolRequestForDevelopment()`
    tries the adapters without a model. The answer carries `pictureBase64` and the UI state after the request.
    `@mgamadeus/ddd-admin-ui` brings the adapters of screens built from its blocks.

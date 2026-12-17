@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **feat(ui): `useDomAgentUIClient()` builds the Agent.UI client from the DOM blocks; the HTTP binding's Agent.UI part
+  is exported as functions.** A host gives its router (`navigate`), its route (`currentRoute`), its main menu
+  (`findMainMenu`), its window modes (`window`) and its texts (`texts`); the hook wires the `data-agent-anchor`
+  targets (optionally with `filters` and `views` per target key, or a `screenTargetSource`), a navigator over the
+  router and the URL query, `DomScreenReader`, `DomScreenHighlighter`, `DomScreenActor`, the picture capturer, the path
+  guide and the agent-window adapter on one reference registry (`DomAgentUIClientOptions`, `DomAgentUIClientTexts`;
+  `/ui`). A host with its own `AgentsConversationClient` calls `buildAgentUIRunStateQuery`,
+  `buildAgentUIWriteBodyFields`, `acceptAgentUIRunStateDeliveries`, `buildClientToolRequestAnswerPath` and
+  `buildClientToolRequestAnswerBody` (`/client`); `createAgentsHttpConversationClient` is built from them.
+  **Hosts:** nothing to change; a host that wires the blocks itself may replace its glue with the hook.
+
+- **fix(ui): a declared press element is read once.** The screen read listed an element declared with
+  `data-agent-action="press"` and again the plain button inside (or around) it, so a marked button appeared twice and
+  only one of the two could be pressed. The plain button is no longer listed. **Hosts:** nothing to change.
+
 - **fix(web): every registered widget ships its widget doc.** The docs of `MailSignatureChange`, `MailSignatureDesign`
   and `MailSignatureProposal` were in `src` but not exported, so `dist/files` held only their preview fixtures;
   `AttachedFiles`, `ImageGallery`, `FileSearchResults` and `ScheduleOrderApproval` had none. All seven now ship

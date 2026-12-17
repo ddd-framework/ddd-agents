@@ -109,6 +109,23 @@ describe("DomScreenReader", () => {
     expect(registry.findDeclared("b.delete")).toBeNull();
   });
 
+  it("lists a declared press element once, not again as the plain button inside or around it", () => {
+    document.body.innerHTML =
+      '<main><h1>Tickets</h1>' +
+      '<div data-agent-action="press" data-agent-action-key="load-more" data-agent-action-effect="view"><button>Load more</button></div>' +
+      '<button><span data-agent-action="press" data-agent-action-key="refresh" data-agent-action-effect="view">Refresh</span></button>' +
+      '<button>Delete</button></main>';
+    const { reader, registry } = createReader();
+
+    const snapshot = reader.read({ maxChars: 12000 });
+
+    expect(snapshot.markdown).toContain('Actions (actOnScreen, action press): act.load-more "Load more" · act.refresh "Refresh"');
+    expect(snapshot.markdown).toContain('Buttons: b.delete "Delete"');
+    expect(snapshot.markdown).not.toContain("b.load-more");
+    expect(snapshot.markdown).not.toContain("b.refresh");
+    expect(registry.findDeclared("act.load-more")?.getAttribute("data-agent-action-key")).toBe("load-more");
+  });
+
   it("writes none of the action lines for a screen that declares nothing", () => {
     document.body.innerHTML =
       `<main><h1>Tickets</h1><table><thead><tr><th>ID</th></tr></thead><tbody>${ticketRows(2)}</tbody></table><button>Delete</button></main>`;

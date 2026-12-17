@@ -846,7 +846,12 @@
       "readWireSetElements",
       "useAgentsConversationClient",
       "useOptionalAgentsConversationClient",
-      "withPollingChangeSubscription"
+      "withPollingChangeSubscription",
+      "acceptAgentUIRunStateDeliveries",
+      "buildAgentUIRunStateQuery",
+      "buildAgentUIWriteBodyFields",
+      "buildClientToolRequestAnswerBody",
+      "buildClientToolRequestAnswerPath"
     ],
     "types": [
       "AgentsClientContextOperation",
@@ -953,7 +958,11 @@
       "WireTurnTrace",
       "WireTurnTraceTotals",
       "WireTurnTraces",
-      "WireTurnTracesResponse"
+      "WireTurnTracesResponse",
+      "AgentUIRunStateQuery",
+      "AgentUIWriteBodyFields",
+      "ClientToolRequestAnswerPoster",
+      "WireClientToolRequestAnswerBody"
     ]
   },
   "./client/testing": {
@@ -1841,7 +1850,8 @@
       "screenTargetFiltersOfTab",
       "slugOf",
       "sortDirectionOf",
-      "useAgentUIClient"
+      "useAgentUIClient",
+      "useDomAgentUIClient"
     ],
     "types": [
       "AccountRealtimePoll",
@@ -1903,7 +1913,9 @@
       "ScreenTargetFilter",
       "ScreenTargetSource",
       "SortColumnFacts",
-      "TableFacts"
+      "TableFacts",
+      "DomAgentUIClientOptions",
+      "DomAgentUIClientTexts"
     ]
   },
   "./voice": {

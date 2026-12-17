@@ -4,13 +4,15 @@
  * `ScreenHighlighter`, optionally `ScreenPictureCapturer`, `AgentWindowAdapter`, `ScreenPathGuide`, `ScreenActor` (the
  * typed actions on declared elements, `DomScreenActor`) and handlers of further request types), the Markdown writer and reference registry, DOM defaults (reader, highlighter, target
  * source from `data-agent-anchor` marks, picture capturer, path guide), the agent-window adapter, the realtime arrival
- * adapter and dev helper, the account-level realtime poll (a client that shows no conversation), the UI state the client reports, and the hook.
+ * adapter and dev helper, the account-level realtime poll (a client that shows no conversation), the UI state the client reports, the hook, and the hook that builds the client from the DOM blocks
+ * (`useDomAgentUIClient`).
  */
 export * from "../ui/client-tools";
 export * from "../ui/agent-ui-state";
 export { ClientToolRequestRunner, MAX_SCREEN_CHARS, type ClientToolAnswerSender } from "../ui/ClientToolRequestRunner";
 export { AgentUIClient, type AgentUIClientBinding } from "../ui/AgentUIClient";
 export { useAgentUIClient } from "../ui/useAgentUIClient";
+export { useDomAgentUIClient, type DomAgentUIClientOptions, type DomAgentUIClientTexts } from "../ui/useDomAgentUIClient";
 export * from "../ui/screen-markdown";
 export * from "../ui/DomScreenReader";
 export * from "../ui/DomScreenHighlighter";

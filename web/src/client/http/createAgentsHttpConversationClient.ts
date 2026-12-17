@@ -47,11 +47,14 @@ import type {
 import { type AgentUIState, createAgentUIClientId } from "../../ui/agent-ui-state";
 import type { AgentUIClientBinding } from "../../ui/AgentUIClient";
 import type { ClientToolAnswer } from "../../ui/client-tools";
+import { type AgentRealtimeListenerCredential, type AgentRealtimeMessageDelivery } from "../../ui/realtime-arrival";
 import {
-  acceptArrivedRealtimeMessage,
-  type AgentRealtimeListenerCredential,
-  type AgentRealtimeMessageDelivery,
-} from "../../ui/realtime-arrival";
+  acceptAgentUIRunStateDeliveries,
+  buildAgentUIRunStateQuery,
+  buildAgentUIWriteBodyFields,
+  buildClientToolRequestAnswerBody,
+  buildClientToolRequestAnswerPath,
+} from "./agents-http-ui-client";
 import { composeAttachmentMessageText } from "../compose-attachment-message-text";
 import type { ConversationFileSearch } from "../../contract/conversation-file-search";
 import { mapWireConversationFileSearch, type WireConversationFileSearchResponse } from "./agents-http-file-search";
@@ -261,22 +264,13 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
 
   getConversationRunState = async (conversationId: number): Promise<ConversationRunStateRead> => {
     const uiClient = this.options.uiClient;
-    const uiState = uiClient?.readUIState() ?? null;
     const response = await this.request<WireConversationRunStateResponse>({
       operation: "getConversationRunState",
       method: "GET",
       path: `/${conversationId}/runState`,
-      query: uiClient ? { clientId: uiClient.clientId, uiStateJson: uiState ? JSON.stringify(uiState) : undefined } : undefined,
+      query: { ...buildAgentUIRunStateQuery(uiClient) },
     });
-    const sendAnswer = (requestId: number, answer: ClientToolAnswer): Promise<void> =>
-      this.answerClientToolRequest(conversationId, requestId, answer);
-    if (uiClient && response.clientToolRequest) {
-      uiClient.acceptClientToolRequest(conversationId, response.clientToolRequest, sendAnswer);
-    }
-    for (const message of readWireSetElements(response.realtimeMessages)) {
-      if (uiClient) acceptArrivedRealtimeMessage(conversationId, message, uiClient, sendAnswer, this.options.onRealtimeMessage);
-      else this.options.onRealtimeMessage?.(conversationId, message);
-    }
+    acceptAgentUIRunStateDeliveries(conversationId, response, uiClient, this.answerClientToolRequest, this.options.onRealtimeMessage);
     this.options.onRealtimeListenerCredential?.(conversationId, response.realtimeListenerCredential ?? null);
     return mapWireConversationRunState(response);
   };
@@ -319,23 +313,10 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     await this.request<unknown>({
       operation: "answerClientToolRequest",
       method: "POST",
-      path: `/${conversationId}/clientToolRequests/${requestId}/answer`,
-      body: {
-        clientId: this.options.uiClient?.clientId ?? "",
-        outcome: answer.outcome,
-        text: answer.text,
-        detailsJson: JSON.stringify(answer.details ?? {}),
-        pictureBase64: answer.pictureBase64,
-        uiStateJson: this.readUIStateJsonAfterAnswer(),
-      },
+      path: buildClientToolRequestAnswerPath(conversationId, requestId),
+      body: buildClientToolRequestAnswerBody(this.options.uiClient, answer),
     });
   };
-
-  /** What the UI shows after the request was carried out, so the server's `[SIGNAL:ui]` note is current at once. */
-  protected readUIStateJsonAfterAnswer(): string | undefined {
-    const uiState: AgentUIState | null = this.options.uiClient?.readUIState() ?? null;
-    return uiState ? JSON.stringify(uiState) : undefined;
-  }
 
   getNewestMessagesPage = (conversationId: number, pageSize: number): Promise<ConversationMessagesPage> =>
     this.readMessagesPage("getNewestMessagesPage", conversationId, pageSize, undefined);
@@ -819,12 +800,9 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     uiState?: AgentUIState;
   } {
     const wireClientContext = mapClientContextToWire(this.options.clientContext?.(operation));
-    const uiClient = this.options.uiClient;
-    const uiState = uiClient?.readUIState() ?? null;
     return {
       ...(wireClientContext ? { clientContext: wireClientContext } : {}),
-      ...(uiClient ? { clientId: uiClient.clientId } : {}),
-      ...(uiState ? { uiState } : {}),
+      ...buildAgentUIWriteBodyFields(this.options.uiClient),
     };
   }
 

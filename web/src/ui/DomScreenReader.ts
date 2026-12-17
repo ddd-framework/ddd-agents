@@ -473,6 +473,12 @@ export class DomScreenReader implements ScreenReader {
       if (seen.has(button) || !isRendered(button) || button.closest('table, [role="grid"], [role="tablist"]')) continue;
       // a declared tab stands in the `Tabs:` line of the page
       if (button.matches(DECLARED_TAB_SELECTOR) && button.closest('form, fieldset') === null) continue;
+      // a declared press element and the plain button inside it (or around it) are one control: only the declared one
+      // is listed, as the one `actOnScreen` can press
+      if (!button.matches(DECLARED_PRESS_SELECTOR) && (button.parentElement?.closest(DECLARED_PRESS_SELECTOR) || button.querySelector(DECLARED_PRESS_SELECTOR))) {
+        seen.add(button);
+        continue;
+      }
       seen.add(button);
       const label = labelOfElement(button);
       if (label === '') continue;
