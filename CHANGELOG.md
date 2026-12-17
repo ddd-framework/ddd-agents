@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.3.2 (2026-12-17)
 
 - **fix(delegation): a helper that ends leaves no call open.** A tool run wrote its tool-call row through
   `appendPendingToolCallRow()`, which set the call back to PENDING after its outcome was marked: every tool-run row
