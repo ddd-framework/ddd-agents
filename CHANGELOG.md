@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **fix(web): every registered widget ships its widget doc.** The docs of `MailSignatureChange`, `MailSignatureDesign`
+  and `MailSignatureProposal` were in `src` but not exported, so `dist/files` held only their preview fixtures;
+  `AttachedFiles`, `ImageGallery`, `FileSearchResults` and `ScheduleOrderApproval` had none. All seven now ship
+  (`dist/files/widgets/…`, the opt-in widgets of `/admin/chat-widgets` below `dist/files/admin-chat-widgets/`, with
+  `registeredBy` naming the registration function), and `src/_widget-docs.spec.ts` fails when a registered widget has
+  no exported doc, a doc stays unexported, a doc names an unregistered widget, or emitter, summary, canvas or feature
+  flag disagree with the registry. **Hosts** that build a widget index from the shipped docs: read
+  `dist/files/admin-chat-widgets/` for the opt-in widgets they register, and give the new package folders
+  (`AttachedFilesConversationWidget`, `ImageGalleryConversationWidget`) their place; a host that documents its own
+  replacement of `AttachedFiles` or `ImageGallery` now finds a package doc of the same name beside it.
+
+- **fix(web): the chat's "Notable in this round" line reads its counts translated and once.** The counts ("1 step
+  failed") were asked under keys no manifest listed (`%count% step failed` with context `one` / `other`, through a
+  local helper the key generator could not read), so they stayed English while the inspector showed the same issue
+  translated. `TurnNotableLine` / `describeTurnNotableIssue()` now ask the inspector's keys (the ICU plural
+  `{count, plural, one {# step failed} other {# steps failed}}` and its siblings, and `A step held the round for
+  %duration%`) in the context `agent-notable-issue` (`NOTABLE_ISSUE_TEXT_CONTEXT`) and pick the plural branch for the
+  owner's locale (`TraceFormat::locale`, prop `locale`). A failed step listed twice reads once, several failed steps
+  read as one count ("2 steps failed") instead of "1 step failed · 1 step failed" (`mergeTurnNotableIssues()`).
+  **Hosts:** nothing to change; the translations of the inspector's keys now serve the chat too.
+
 - **feat(decisions): every decision class runs on ONE decision model, now Jev 1.16; the host names it with one
   setting.** The eight decision classes (`ArgusAgentTurnStartDecision`, `ArgusAgentTurnClosingDecision`,
   `ArgusAgentStallRecoveryDecision`, `ArgusAgentOwnerConsentDecision`, `ArgusAgentOwnerMessageInjectionDecision`,
@@ -34,6 +55,7 @@
     the same for `OwnerConsent.ConnectionSend.json`, `OwnerConsent.TypedAgreement.json` and
     `PlanDynamics.Deliverables.json`, plus your reply-language and sub-skill fixtures; for the live sites
     `php bin/console app:agent:decision-stats` over a shadow period. A threshold moves only with such a measurement.
+
 
 - **fix(drives): a `findFiles` narrowed by `sources` no longer reads "nothing found" for a place it did not search,
   and a place states its total.** The skill `Agent.Files` sent "im Drive" (in the drive) to `sources: ["own"]`
