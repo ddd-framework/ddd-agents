@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.2 (2026-12-17)
 
 - **fix(tools): a tool's time limit inside a provider call reaches the model as the timeout, not as "internal
   error".** The connection gate (`AgentConnectionOperationsService::callProvider()`) wrapped
