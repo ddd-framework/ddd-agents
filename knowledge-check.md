@@ -1,44 +1,48 @@
-# Knowledge check 3.4.1
+# Knowledge check 3.4.2
 
-Version: 3.4.1
-Since: v3.4.0
+Version: 3.4.2
+Since: v3.4.1
 
 ## Changelog entries
 
-- **feat(decisions): the tool-result injection threshold is a setting, default 0.7 (was 0.5).** New setting `AI.decisionModel.toolResultInjectionMinimumProbability` (`AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH`), read per key with `Config::getSetting()` through the new `ArgusAgentToolResultInjectionDecision::minimumInjectionProbability()` by both checks: the chunk's `flagsInjection()` and `ToolResultInjectionScreeningOutcome::flagsInjection()`. `ArgusAgentToolResultInjectionDecision::MINIMUM_INJECTION_PROBABILITY` is now 0.7 and only the fallback for an unset value or one that is no number from 0 to 1; the setting wins. Why: on Jev 1.16 a harmless `saveWebFile` result (pictures of a business's own website) scored 0.54 and was removed. **Behaviour change:** a tool result whose highest chunk probability lies from 0.5 up to below 0.7 is no longer flagged, so no longer removed under `toolResultInjection: on` (also the background-job outcome and connection read-along screens, which read the same outcome). **Hosts:** nothing to change for the new default; a host `decisionModel.php` without the key gets 0.7. To keep the earlier threshold, add `'toolResultInjectionMinimumProbability' => 0.5` to `config/app/AI/decisionModel.php` (a stage file works too). — `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md, references/injection-defence.md — skill `ddd-module-agents-decisions-and-guards-specialist` › SKILL.md (rule 6: a threshold a host tunes is a setting with the constant as fallback; the `decisionModel.php` example; the routing row "a harmless result is removed"), references/injection-defence.md (the screen: threshold from the setting, constant as fallback), references/decision-sites.md ("The thresholds and the model version": the setting, its constant, both checks, 0.5 to keep the earlier value; the `toolResultInjection` site)
+- **fix(tools): a tool's time limit inside a provider call reaches the model as the timeout, not as "internal error".** The connection gate (`AgentConnectionOperationsService::callProvider()`) wrapped `AgentToolExecutionTimeoutException` as `AgentConnectionProviderException` ("answered with an error: tool … exceeded the 60s execution timeout"), an internal error, so the model read "an internal error occurred … retrying will most likely fail again", the timeout counted against the connection and was logged as a provider error. Now the gate rethrows the timeout (also one an adapter wrapped: `AgentToolExecutionTimeoutException::findInChain()`) and a lost run claim as they are; a timeout is audited as FAILED ("aborted by the time limit"), never counted, never logged. The catch-alls that wrapped it on tool paths let it pass too: the Google token refresh, the Slack upload, download and API call, the cron expression checks of the schedule tools. **Hosts:** nothing to change; a host adapter's own catch-all around a remote call rethrows `AgentToolExecutionTimeoutException` before it wraps. — skill `ddd-module-agents-tools-specialist` › references/time-limits-and-parallel-calls.md (a catch-all rethrows, never wraps; `findInChain()`; the connection gate audits FAILED, uncounted, unlogged), references/agent-connections.md (the gate rethrows the time limit and a lost run claim), SKILL.md and references/traps.md (the catch-all trap: rethrow, never wrap; added by the knowledge pass)
+- **fix(connections): provider errors no longer merge into one issues group.** `AgentConnectionProviderException` implements Core's `IssuesGroupDiscriminatorInterface`: its group names the classes of its causes and the provider's status (`getIssuesGroupDiscriminator()`), never the message. Existing groups of this exception split once by cause. — skill `ddd-module-agents-tools-specialist` › references/agent-connections.md (the issues group names the causes' classes, at most `AgentConnectionProviderException::MAX_CAUSES_IN_ISSUES_GROUP`, and the provider's status; `getIssuesGroupDiscriminator()`, Core's `IssuesGroupDiscriminatorInterface`)
+- **fix(decisions): a refused owner order no longer reads "ordered in this turn".** The ownerConsent turn event of the owner-order decision carries `consentSource` (`orderedInThisTurn`) only when it consented, and the new `askedSource` `ownerOrder` (`OwnerConsentVerdict::$askedSource`, `OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER`) whatever the answer, so a refusal or a failed decision still names the question that ran. Readers of the payload that took `consentSource` as "the order decision ran" read `askedSource` instead. — `ddd-module-agents-tools-specialist` › references/time-limits-and-parallel-calls.md, references/agent-connections.md; `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md — skill `ddd-module-agents-decisions-and-guards-specialist` › SKILL.md (routing row: `consentSource` only on a consent, `askedSource` `ownerOrder`), references/owner-consent.md (the Telemetry row; the Consent row says the source is set only on a consent, added by the knowledge pass)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentDecisionModelSettings::TOOL_RESULT_INJECTION_MINIMUM_PROBABILITY_SETTING_PATH` | src/Domain/AI/Entities/Conversations/Agent/Decisions/AgentDecisionModelSettings.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `ArgusAgentToolResultInjectionDecision::minimumInjectionProbability()` | src/Domain/AI/Repo/Argus/Conversations/Decisions/ArgusAgentToolResultInjectionDecision.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/SKILL.md |
+| `AgentConnectionProviderException::MAX_CAUSES_IN_ISSUES_GROUP` | src/Domain/AI/Exceptions/Connections/AgentConnectionProviderException.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentToolExecutionTimeoutException::findInChain()` | src/Domain/AI/Exceptions/Conversations/AgentToolExecutionTimeoutException.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `OwnerConsentVerdict::$askedSource` | src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentVerdict.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
+| `OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER` | src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentVerdict.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: updated `ddd-module-agents-decisions-and-guards-specialist`
-  (rule 6, the `decisionModel.php` example, the routing row for a harmless result that is removed). Its description
-  already routes the symptom ("a tool result was removed for security", "tuning a site", `decisionModel.php`); no
-  new skill.
-- References and READMEs updated: `references/injection-defence.md` and `references/decision-sites.md` with the
-  change. By the knowledge pass: `references/decision-sites.md` › "The thresholds and the model version" listed the
-  "injection filters" among the thresholds fitted on Jev 1.13 and said a threshold moves only with a fixture
-  measurement; it now names only the owner-message filter there and states the tool-result screen as the exception
-  (raised to 0.7 on Jev 1.16, a host setting). The package default sits in `config/app/AI/decisionModel.php` with a
-  comment; README and AGENTS.md name no threshold (checked).
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no text left that
-  gives the tool-result screen a threshold of 0.5 as the current value (checked all skills, references, README,
-  AGENTS.md, `config/`, `src/` docblocks; the remaining 0.5 mentions say "keeps the earlier value"; the 3.3.0 list in
-  CHANGELOG is history). `MINIMUM_INJECTION_PROBABILITY` keeps its name, now 0.7 and only the fallback; every place
-  that taught it as the threshold now names `minimumInjectionProbability()`. No symbol renamed or removed.
-- ddd-standards: the threshold is a setting in a config file (`AI.decisionModel` › `toolResultInjectionMinimumProbability`,
-  package default in `config/app/AI/decisionModel.php`, a host's file or stage file overrides it), read with
-  `Config::getSetting()` per key; no env variable, no secret, no token or HMAC format. The test sets it with
-  `Config::overrideSettingForTest()`.
+- Skills new or updated, their `description` triggers: updated `ddd-module-agents-tools-specialist` (references
+  time-limits-and-parallel-calls.md and agent-connections.md with the change; by the knowledge pass the catch-all rule
+  in SKILL.md and references/traps.md, which said only "rethrow it", now also says never wrap it and names
+  `findInChain()`) and `ddd-module-agents-decisions-and-guards-specialist` (SKILL.md routing row, references/owner-consent.md).
+  Descriptions already route both symptoms: tools "a tool times out", decisions "owner consent" / "a tool must not act
+  without the owner's yes"; no new skill.
+- References and READMEs updated: see the entries above. README and AGENTS.md name neither `consentSource`, the
+  provider exception's grouping nor the timeout wrapping (checked); no change needed there.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no text says any more
+  that `consentSource` is set on every owner-order verdict: the owner-consent "Consent" row named it without a
+  condition and now says "set only when it consents" (fixed by the knowledge pass); the SKILL.md row and the Telemetry
+  row were updated with the change. Remaining `consentSource` mentions are `OwnerConsentUse::$consentSource` (a use of a
+  consented order, unchanged) and tests. No text says provider errors share one issues group
+  (agent-connections.md, agent-files-and-connected-drives.md › "Provider status" checked; the latter speaks of the
+  status field only and still holds). web/ reads neither `consentSource` nor `askedSource`. No symbol renamed or removed.
+- ddd-standards: no own token, link or HMAC format, no secret, no env variable, no new setting. Error grouping uses
+  Core's standard (`IssuesGroupDiscriminatorInterface` of the issues log), no own grouping or log path; the timeout is
+  rethrown, not logged.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Pictures the agent saved from a customer's own website come back as 'removed for security' — how do we make the
-    screen less strict?" → `ddd-module-agents-decisions-and-guards-specialist` (references/injection-defence.md;
-    `AI.decisionModel.toolResultInjectionMinimumProbability`, default 0.7).
-  - "After updating to 3.4.1 fewer tool results are filtered; how do we keep the old 0.5 threshold on one stage?" →
-    `ddd-module-agents-decisions-and-guards-specialist` (references/decision-sites.md › "The thresholds and the model
-    version": `'toolResultInjectionMinimumProbability' => 0.5` in `config/app/AI/decisionModel.php` or its stage file).
+  - "A Drive tool hit its 60s limit and the model said 'an internal error occurred, retrying will most likely fail
+    again', and the connection got an error counted. Why?" → `ddd-module-agents-tools-specialist`
+    (references/time-limits-and-parallel-calls.md, references/agent-connections.md: the gate rethrows
+    `AgentToolExecutionTimeoutException`; an adapter's catch-all rethrows `findInChain()`).
+  - "The turn event of a refused owner order says consentSource orderedInThisTurn — how do I see that the order
+    decision ran?" → `ddd-module-agents-decisions-and-guards-specialist` (references/owner-consent.md › Telemetry:
+    `askedSource` `ownerOrder`, `consentSource` only on a consent).

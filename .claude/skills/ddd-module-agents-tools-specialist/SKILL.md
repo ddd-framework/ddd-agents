@@ -100,7 +100,8 @@ are `ddd-module-agents-context-specialist`.
   lines hash covers only what its two lines show. Means: `AgentToolCallProvenance::$stepConfirmationId` (set only on a
   confirmed run) and the step's created time (decisions skill › owner-consent, "A step that can go stale").
 - `throwErrors` set on a service the tool resolved itself survives the call; only injected services are restored.
-- A catch-all around a remote call swallows `AgentToolExecutionTimeoutException`; rethrow it.
+- A catch-all around a remote call swallows `AgentToolExecutionTimeoutException`; rethrow it, never wrap it (a wrapper
+  reads to the model as "internal error"; a wrapped one: `AgentToolExecutionTimeoutException::findInChain()`).
 - A tool bound to no skill is unknown to `MCPToolAttributeCatalog` and `MCPToolEffectCatalog`.
 - A gate declared only on a skill is an offer filter; the executor enforces gates on the package and the method.
 - After changing a tool, call `MCPBundle::clearDocumentationCache()` (the documentation action's `noCache` refreshes

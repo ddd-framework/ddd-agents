@@ -73,7 +73,10 @@ forgets, the loop keeps:
   service among the tool method's arguments (`MCPToolCallServiceThrowErrorsSnapshot`). A service the tool resolves
   itself is not covered: save, set and restore it in `finally`, or take it as a parameter.
 - **Static hide and TOON settings** are set inside the tool, per call, on the right class.
-- **A catch-all around a remote call** swallows `AgentToolExecutionTimeoutException`; rethrow it.
+- **A catch-all around a remote call** swallows `AgentToolExecutionTimeoutException`; rethrow it, never wrap it into an
+  own exception (the model then reads "internal error" instead of the timeout); rethrow
+  `AgentToolExecutionTimeoutException::findInChain($throwable)` when a cause already wrapped it
+  ([time limits](time-limits-and-parallel-calls.md)).
 - **A long-running worker keeps its code and its documentation memos** until it restarts; clear the documentation
   cache AND restart the workers after a tool change.
 
