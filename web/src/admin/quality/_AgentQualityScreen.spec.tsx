@@ -69,6 +69,15 @@ const qualityApi = (further: StaticAgentQualityData = {}) =>
   });
 
 describe("AgentQualityScreen", () => {
+  it("draws the host's block under the page head, before its own figures", () => {
+    const { container } = render(withProviders(<AgentQualityScreen api={qualityApi()} belowHeader={<nav data-testid="host-tabs">Tabs</nav>} />));
+    const slot = container.querySelector("[data-slot='screen-below-header']");
+    expect(slot?.querySelector("[data-testid='host-tabs']")).toBeTruthy();
+    const heading = screen.getByRole("heading", { name: "Quality" });
+    expect(heading.compareDocumentPosition(slot as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((slot as Node).compareDocumentPosition(screen.getByText("Conversations with a failure")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows the figures of the period, the ratings as not captured, and the stuck runs", () => {
     const { container } = render(withProviders(<AgentQualityScreen api={qualityApi()} />));
     expect(screen.getByText("Conversations with a failure")).toBeTruthy();

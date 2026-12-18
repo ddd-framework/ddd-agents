@@ -24,6 +24,14 @@ const cellsOf = (container: HTMLElement, rowKey: string): string[] => [...contai
 const skillNamesIn = (root: ParentNode): string[] => [...root.querySelectorAll("[data-slot='skill-row']")].map((row) => row.getAttribute("data-skill") ?? "");
 
 describe("AgentSkillCatalogScreen", () => {
+  it("draws the host's block under the page head, before the section bar", () => {
+    const { container } = renderScreen({ belowHeader: <nav data-testid="host-tabs">Tabs</nav> });
+    const slot = container.querySelector("[data-slot='screen-below-header']");
+    expect(slot?.querySelector("[data-testid='host-tabs']")).toBeTruthy();
+    const sectionBar = container.querySelector("[data-slot='skill-catalog-sections']");
+    expect((slot as Node).compareDocumentPosition(sectionBar as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows the three total lines: general, purpose-bound, all", () => {
     const { container } = renderScreen();
     expect(cellsOf(container, "general")).toEqual(["3", "1", "5", "≈120", "≈1,600", "≈4,880"]);

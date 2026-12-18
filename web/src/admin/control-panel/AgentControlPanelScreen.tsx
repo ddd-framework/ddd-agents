@@ -40,6 +40,8 @@ export interface AgentControlPanelScreenProps {
   title?: ReactNode;
   description?: ReactNode;
   headerActions?: ReactNode;
+  /** Drawn under the page head, before the screen's own content (e.g. the host's route tabs). */
+  belowHeader?: ReactNode;
   /** False: the settings cannot be saved and the schedule actions are off. Default true. */
   writesAllowed?: boolean;
   /** Why writes are off; already translated. */
@@ -103,6 +105,7 @@ export const AgentControlPanelScreen = ({
   title,
   description,
   headerActions,
+  belowHeader,
   writesAllowed = true,
   writesBlockedReason,
   linkComponent,
@@ -158,6 +161,7 @@ export const AgentControlPanelScreen = ({
         description={description ?? t("How the agent works and what it costs: usage, tools, schedules and the settings of the agent.")}
         actions={headerActions}
       />
+      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <EntityTabs
           aria-label={t("Sections of the control centre")}

@@ -38,6 +38,8 @@ export interface AgentQualityScreenProps {
   title?: ReactNode;
   description?: ReactNode;
   headerActions?: ReactNode;
+  /** Drawn under the page head, before the screen's own content (e.g. the host's route tabs). */
+  belowHeader?: ReactNode;
   linkComponent?: PageLinkComponent;
   /** The link of a conversation in the host's agent screens; `null` = no link. */
   buildConversationHref?: (conversationId: number) => string | null;
@@ -300,7 +302,7 @@ const EvalRunLine = ({ run, linkComponent, buildEvalRunHref, describeModelName }
  * run, ratings), the failures grouped by kind and by tool or model with their newest conversation, and the recorded
  * evaluation runs.
  */
-export const AgentQualityScreen = ({ api, urlStateAdapter, title, description, headerActions, linkComponent, buildConversationHref, buildEvalRunHref, evalRunsPageSize = 8, describeModelName }: AgentQualityScreenProps) => {
+export const AgentQualityScreen = ({ api, urlStateAdapter, title, description, headerActions, belowHeader, linkComponent, buildConversationHref, buildEvalRunHref, evalRunsPageSize = 8, describeModelName }: AgentQualityScreenProps) => {
   const { t } = useTranslate();
   const memory = useMemoryUrlState();
   const state = useUrlListState(AGENT_QUALITY_URL_KEYS, { adapter: urlStateAdapter ?? memory.urlStateAdapter, debounceMs: 0 });
@@ -332,6 +334,7 @@ export const AgentQualityScreen = ({ api, urlStateAdapter, title, description, h
           </>
         }
       />
+      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
 
       {summaryQuery.isError && summary === null ? (
         <StatusCallout tone="destructive" title={t("The quality figures could not be loaded.")} description={normalizeDddError(summaryQuery.error, "").message} />

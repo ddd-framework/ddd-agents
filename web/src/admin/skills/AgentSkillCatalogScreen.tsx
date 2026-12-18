@@ -43,6 +43,8 @@ export interface AgentSkillCatalogScreenProps {
   /** The line under the title; default says what the token counts are. Already translated. */
   description?: ReactNode;
   headerActions?: ReactNode;
+  /** Drawn under the page head, before the screen's own content (e.g. the host's route tabs). */
+  belowHeader?: ReactNode;
   /** The tool whose drawer is open, when the host keeps it (the URL); with it pass `onSelectTool`. */
   selectedToolName?: string | null;
   /** Called with the tool to open, `null` to close. Without `selectedToolName` the screen keeps the tool itself. */
@@ -380,6 +382,7 @@ export const AgentSkillCatalogScreen = ({
   title,
   description,
   headerActions,
+  belowHeader,
   selectedToolName,
   onSelectTool,
   renderMarkdown,
@@ -444,14 +447,17 @@ export const AgentSkillCatalogScreen = ({
   };
 
   const header = (
-    <PageHeader
-      title={title ?? t("Agent skills")}
-      description={
-        description ??
-        t("What every skill adds to the context of a turn, by skill, package and tool. Token counts come from one tokenizer: exact for its model family, an estimate (≈) for the others.")
-      }
-      actions={headerActions}
-    />
+    <>
+      <PageHeader
+        title={title ?? t("Agent skills")}
+        description={
+          description ??
+          t("What every skill adds to the context of a turn, by skill, package and tool. Token counts come from one tokenizer: exact for its model family, an estimate (≈) for the others.")
+        }
+        actions={headerActions}
+      />
+      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
+    </>
   );
   const sectionBar = (
     <div data-slot="skill-catalog-sections" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">

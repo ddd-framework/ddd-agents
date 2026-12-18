@@ -104,6 +104,8 @@ export interface AgentConversationsScreenProps {
   title?: ReactNode;
   description?: ReactNode;
   headerActions?: ReactNode;
+  /** Drawn under the page head, before the screen's figures (e.g. the host's route tabs). */
+  belowHeader?: ReactNode;
   /** The route of a conversation's detail; `null` = no link. */
   buildConversationHref?: (conversationId: number) => string | null;
   /** Opens a conversation from a click anywhere on its row (the host's `router.push`). */
@@ -332,6 +334,7 @@ export const AgentConversationsScreen = ({
   title,
   description,
   headerActions,
+  belowHeader,
   buildConversationHref,
   onOpenConversation,
   buildChatConversationHref,
@@ -801,6 +804,7 @@ export const AgentConversationsScreen = ({
       }
       belowHeader={
         <div className="space-y-3" data-testid="agent-conversations-summary">
+          {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
           <MetricTiles
             metricOf={(name) => metrics?.[name] ?? null}
             isLoading={metricsQuery.isLoading}

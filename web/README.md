@@ -1260,6 +1260,12 @@ export const agentSkillCatalogApi = createAgentSkillCatalogApi({ baseApi: adminA
 <AgentSkillCatalogScreen api={agentSkillCatalogApi} selectedToolName={toolName} onSelectTool={setToolName} />;
 ```
 
+The list screens that draw their own page head (`AgentConversationsScreen`, `AgentVoiceCallsScreen`,
+`AgentControlPanelScreen`, `AgentQualityScreen`, `AgentSkillCatalogScreen`) take `belowHeader?` beside `title?`,
+`description?` and `headerActions?`: drawn right under the head, before the screen's own content
+(`[data-slot="screen-below-header"]`), e.g. the host's route tabs. The recommended menu of the agent: skill
+`ddd-module-agents-specialist` › `references/admin-views.md` › "The page head and the agent's menu".
+
 **Context of a model call**
 
 - `createAgentInspectContextApi({ baseApi, apiPrefix })` injects two queries (once per base api and prefix):

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- feat(web): `belowHeader?` on the admin list screens that draw their own page head (`AgentConversationsScreen`,
+  `AgentVoiceCallsScreen`, `AgentControlPanelScreen`, `AgentQualityScreen`, `AgentSkillCatalogScreen`): a node drawn
+  under the head, before the screen's own content (`[data-slot="screen-below-header"]`). A host puts its route tabs
+  there instead of stretching `description`. The admin views reference documents the recommended menu of the agent
+  (Conversations and Tasks with route tabs under the head).
+- fix(web): typecheck with DOMPurify 3.5 (its fragment is typed nullable; an SVG that parses to nothing shows nothing).
+
 ## 3.4.2 (2026-12-17)
 
 - **fix(tools): a tool's time limit inside a provider call reaches the model as the timeout, not as "internal

@@ -74,6 +74,25 @@ the host mounted the trait under (`apiPrefix`, no trailing slash); a screen take
 The admin entry alone loads the optional peers `@mgamadeus/ddd-admin-ui` and `@mgamadeus/ddd-web` (the version
 ranges are the peer ranges of the package's `package.json`); texts are keys of the package's `i18n-keys.json`.
 
+### The page head and the agent's menu
+
+The list screens that draw their own page head (`AgentConversationsScreen`, `AgentVoiceCallsScreen`,
+`AgentControlPanelScreen`, `AgentQualityScreen`, `AgentSkillCatalogScreen`) take `title?`, `description?`,
+`headerActions?` and `belowHeader?`: a node drawn right under the head, before the screen's own content (its figures,
+its section tabs), in `[data-slot="screen-below-header"]`. A host puts its route tabs there; never into `description`.
+
+The recommended menu of the agent, ordered by what an entry is about — one thing, one place:
+
+| Entry | Route tabs under the head (`belowHeader`) |
+|---|---|
+| Conversations | mine · all · Slack · calls (`AgentConversationsScreen`, `AgentVoiceCallsScreen`) |
+| Tasks | scheduled · mandates · all schedules (`AgentSchedulesPanel` on a page of its own) |
+| Connections, General settings, Chronicle, Control centre, Skills, Quality | — |
+
+Whose a thing is and which channel it came through are tabs, not menu entries. In the host's navigation the entry is a
+group below the agent's group, drawn as one entry; its pages share the tabs (`EntityTabs`). A control centre without
+`schedulesApi` shows no schedules tab: the schedules live under Tasks.
+
 `@mgamadeus/ddd-agents/admin/connections-api` (subpath `./admin/connections-api`) holds the connections without their screens: `createAgentConnectionsApi`
 (and its static twin, route table and tag), the wire types, the values and pure rules (`AGENT_CONNECTION_LEVELS`,
 `parseAgentConnectionLevels()`, `canManageAgentConnection()`, `filterAgentConnections()`, …, source

@@ -43,6 +43,8 @@ export interface AgentVoiceCallsScreenProps {
   title?: ReactNode;
   description?: ReactNode;
   headerActions?: ReactNode;
+  /** Drawn under the page head, before the screen's own content (e.g. the host's route tabs). */
+  belowHeader?: ReactNode;
   /** Opens a call's details (the host's route, e.g. `router.push(…)`). */
   onOpenCall?: (callId: number) => void;
   /** Only the calls of this account (e.g. from the URL); the account filter is then left out. */
@@ -96,6 +98,7 @@ export const AgentVoiceCallsScreen = ({
   title,
   description,
   headerActions,
+  belowHeader,
   onOpenCall,
   accountId,
   conversationId,
@@ -261,6 +264,7 @@ export const AgentVoiceCallsScreen = ({
           </div>
         }
       />
+      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
       {isVoiceSwitchedOff ? (
         <div data-testid="agent-voice-calls-switched-off">
           <StatusCallout
