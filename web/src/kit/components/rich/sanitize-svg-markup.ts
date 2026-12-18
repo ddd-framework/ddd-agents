@@ -105,6 +105,8 @@ export const sanitizeSvgMarkup = (
   }
   domPurify.removeAllHooks();
 
+  // DOMPurify 3.5 types the fragment as nullable: nothing parsed is nothing to show.
+  if (sanitizedFragment === null) return { markup: null, removedPartNames: [...removedPartNames] };
   const rootElements = Array.from(sanitizedFragment.children);
   const svgElement =
     rootElements.length === 1 && rootElements[0].nodeName.toLowerCase() === "svg" ? rootElements[0] : null;
