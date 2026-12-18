@@ -321,7 +321,9 @@ Icon-only buttons carry their accessible name through the same function (the com
 the scroll-to-latest button beside it: `Scroll to the latest message`). In the package, `pnpm i18n-keys` rewrites the manifest from the sources; the build and the specs fail when it is stale. A
 key the generator cannot see as a literal is wrapped in `textKey("…")`; a marker that no translate call of its file
 reaches (a table of labels another file reads) counts as asked without a context, or in the context of its second
-argument (`textKey("Calendar", "some-context")`). Before 0.26.1 such a marker counted as no use, so a widget text that an
+argument (`textKey("Calendar", "some-context")`). A literal key's context is a literal too
+(`t("Columns", { context: "agent-conversation-column" })`), never a constant: a host's text export cannot see a
+context held in a constant, so the text stays English there; `_i18n-keys.spec.ts` refuses such a call. Before 0.26.1 such a marker counted as no use, so a widget text that an
 admin screen also asks with a context lacked its plain key (`""`) in the manifest. The admin screens of `/voice/admin` and `/admin` are the
 exception to the first sentence: they ask the text function of `@mgamadeus/ddd-admin-ui` (see there); the manifest lists
 their keys with their contexts.
@@ -1037,7 +1039,7 @@ export const agentVoiceAdminApi = createAgentVoiceAdminApi({ baseApi: adminApi, 
   reason, the duration, the booked seconds, their costs, the task, the conversation); filters for the account, the day
   the call was created, the booked seconds and the end reason (every end reason, also `PROVIDER_CONNECTION_LOST`
   "Connection lost" and `PROVIDER_STALLED` "Provider stalled"); pages of `pageSize` calls (default 50). Props: `api`,
-  `title?`, `description?`, `headerActions?`, `onOpenCall?(callId)`, `accountId?`, `conversationId?`,
+  `title?`, `description?`, `headerActions?`, `belowHeader?`, `onOpenCall?(callId)`, `accountId?`, `conversationId?`,
   `buildConversationHref?(conversationId)`, `linkComponent?`, `pageSize?`.
 - `AgentVoiceCallDetailScreen`: the same values in full, the call's times, its provider, and the link that opens the
   call's conversation, whose messages are what was said. Props: `api`, `callId`, `backLink?`, `headerActions?`,
@@ -1302,7 +1304,7 @@ The list screens that draw their own page head (`AgentConversationsScreen`, `Age
   `GET <prefix>/tools/{toolName}` → `{ documentation }` and `useSkillSharedBlocksQuery()` on `GET <prefix>/sharedBlocks`
   → `{ sharedBlocks }` (the routes of `AdminAgentSkillCatalogTrait`). `createStaticAgentSkillCatalogApi({ skills?,
   tool?, sharedBlocks? })` answers fixed data.
-- `AgentSkillCatalogScreen` (`api`, `title?`, `description?`, `headerActions?`, `selectedToolName?`, `onSelectTool?`,
+- `AgentSkillCatalogScreen` (`api`, `title?`, `description?`, `headerActions?`, `belowHeader?`, `selectedToolName?`, `onSelectTool?`,
   `renderMarkdown?`): the totals (general, purpose-bound, all), the general skills by namespace group (collapsible, the
   ungrouped ones last), the purpose-bound skills by purpose (with what the purpose preloads and may load), per skill its
   catalog line, total and a two-colour bar (instructions, tool definitions), its packages and tools, sub-skills nested
