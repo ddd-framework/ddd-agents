@@ -5,7 +5,7 @@ import { FolderOpen, Workflow } from "lucide-react";
 import { formatTraceClock, readTraceMoment } from "../../chat/trace/trace-format";
 import { useTraceNow } from "../../chat/trace/trace-parts";
 import type { AgentInspectStep } from "./agent-inspect-types";
-import { AGENT_BACKGROUND_JOB_STATE, AGENT_BACKGROUND_JOB_STATE_CONTEXT } from "./BackgroundJobsPanel";
+import { AGENT_BACKGROUND_JOB_STATE } from "./BackgroundJobsPanel";
 import { describeBackgroundJob } from "./background-job-words";
 import { useAgentInspectScope } from "./inspect-scope";
 import { useLiveRoundFacts } from "./live-round-facts";
@@ -68,18 +68,18 @@ export const RoundRunLine = ({ step, isRoundRunning }: { step: AgentInspectStep;
   const outcomeHasHint = outcome !== null && (HINT_STATUSES.has(outcome.status) || outcome.issues.some((issue) => issue.severity !== "INFO"));
   const isFailed = outcome?.status === "FAILED" || (step.status ?? "").toUpperCase() === "FAILED" || job?.state === "FAILED" || job?.state === "TIMED_OUT";
   const stateBadge = isRunning ? (
-    <StatusBadge tone="info" label={t("Running", { context: AGENT_BACKGROUND_JOB_STATE_CONTEXT })} />
+    <StatusBadge tone="info" label={t("Running", { context: "agent-background-job-state" })} />
   ) : job !== null && job.state !== null && Object.hasOwn(AGENT_BACKGROUND_JOB_STATE, job.state) ? (
     <StatusBadge
       tone={AGENT_BACKGROUND_JOB_STATE[job.state as keyof typeof AGENT_BACKGROUND_JOB_STATE].tone}
-      label={t(AGENT_BACKGROUND_JOB_STATE[job.state as keyof typeof AGENT_BACKGROUND_JOB_STATE].label, { context: AGENT_BACKGROUND_JOB_STATE_CONTEXT })}
+      label={t(AGENT_BACKGROUND_JOB_STATE[job.state as keyof typeof AGENT_BACKGROUND_JOB_STATE].label, { context: "agent-background-job-state" })}
     />
   ) : isFailed ? (
-    <StatusBadge tone="danger" label={t("Failed", { context: AGENT_BACKGROUND_JOB_STATE_CONTEXT })} />
+    <StatusBadge tone="danger" label={t("Failed", { context: "agent-background-job-state" })} />
   ) : outcomeHasHint ? (
     <StatusBadge tone="warning" label={t("Finished with a hint", { context: "agent-run-line" })} />
   ) : (
-    <StatusBadge tone="success" label={t("Finished", { context: AGENT_BACKGROUND_JOB_STATE_CONTEXT })} />
+    <StatusBadge tone="success" label={t("Finished", { context: "agent-background-job-state" })} />
   );
 
   return (

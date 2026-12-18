@@ -943,7 +943,7 @@ export const AgentConversationsScreen = ({
         <span className="text-muted-foreground">
           {shownSegmentCount !== null
             ? t("{count, plural, one {# conversation · sorted by} other {# conversations · sorted by}}", { count: shownSegmentCount })
-            : t("Sorted by", { context: SORT_CONTEXT })}
+            : t("Sorted by", { context: "agent-conversation-sort" })}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -965,12 +965,12 @@ export const AgentConversationsScreen = ({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground" data-testid="agent-conversations-columns">
-              {t("Columns", { context: COLUMN_CONTEXT })}
+              {t("Columns", { context: "agent-conversation-column" })}
               <Columns3 className="size-3.5" aria-hidden />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel>{t("Shown columns", { context: COLUMN_CONTEXT })}</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("Shown columns", { context: "agent-conversation-column" })}</DropdownMenuLabel>
             {AGENT_CONVERSATION_COLUMN_IDS.map((columnId) => (
               <DropdownMenuCheckboxItem
                 key={columnId}

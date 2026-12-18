@@ -7,6 +7,9 @@
   under the head, before the screen's own content (`[data-slot="screen-below-header"]`). A host puts its route tabs
   there instead of stretching `description`. The admin views reference documents the recommended menu of the agent
   (Conversations and Tasks with route tabs under the head).
+- fix(web): the column chooser's "Columns" and "Shown columns" (context `agent-conversation-column`), and "Sorted by"
+  and "leave as it is" now carry their context as a literal: a host's text export did not see a context held in a
+  constant, so these texts stayed English. `_i18n-keys.spec.ts` refuses a literal key with a constant context.
 - fix(web): typecheck with DOMPurify 3.5 (its fragment is typed nullable; an SVG that parses to nothing shows nothing).
 
 ## 3.4.2 (2026-12-17)

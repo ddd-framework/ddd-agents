@@ -151,7 +151,7 @@ const DriveDialog = ({ api, conversationId, request, onClose, writesAllowed, sel
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={UNCHANGED}>{t("leave as it is", { context: SETTING_CONTEXT })}</SelectItem>
+          <SelectItem value={UNCHANGED}>{t("leave as it is", { context: "agent-run-setting" })}</SelectItem>
           {Object.entries(labels).map(([choice, choiceLabel]) => (
             <SelectItem key={choice} value={choice}>
               {t(choiceLabel, { context: SETTING_CONTEXT })}
@@ -281,7 +281,7 @@ const RunSettingsDialog = ({ api, conversationId, open, onClose, writesAllowed }
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={UNCHANGED}>{t("leave as it is", { context: SETTING_CONTEXT })}</SelectItem>
+          <SelectItem value={UNCHANGED}>{t("leave as it is", { context: "agent-run-setting" })}</SelectItem>
           {Object.entries(labels).map(([choice, choiceLabel]) => (
             <SelectItem key={choice} value={choice}>
               {t(choiceLabel, { context: SETTING_CONTEXT })}

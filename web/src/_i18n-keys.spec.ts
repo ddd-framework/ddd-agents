@@ -32,6 +32,19 @@ describe("i18n-keys.json", () => {
     expect(committedManifestText()).toBe(generateManifestText());
   });
 
+  test("a literal key's context is a literal too: a context in a constant is invisible to a host's text export", () => {
+    const sourceFiles = (fs.readdirSync(path.join(packageDir, "src"), { recursive: true }) as string[])
+      .filter((file) => /\.tsx?$/.test(file) && !/(^|\/)_[^/]*\.(spec|test)\.tsx?$/.test(file))
+      .map((file) => path.join("src", file));
+    const callsWithConstantContext = sourceFiles.flatMap((file) =>
+      fs
+        .readFileSync(path.join(packageDir, file), "utf-8")
+        .split("\n")
+        .flatMap((line, index) => (/\bt\("(?:[^"\\]|\\.)+", \{[^}(]*?\bcontext: [A-Za-z_$][\w$]*\s*[,}]/.test(line) ? [`${file}:${index + 1}`] : [])),
+    );
+    expect(callsWithConstantContext).toEqual([]);
+  });
+
   test("every key can be stored as a host's translation key: at most 255 characters, no markup", () => {
     const { keys } = JSON.parse(committedManifestText()) as { keys: I18nKeyEntry[] };
     const unstorableKeys = keys.filter((entry) => [...entry.key].length > 255 || /<[A-Za-z!/][^<>]*>/.test(entry.key)).map((entry) => entry.key);

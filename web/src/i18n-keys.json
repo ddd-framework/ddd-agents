@@ -7708,7 +7708,9 @@
       "key": "Columns",
       "defaultText": "Columns",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-conversation-column"
+      ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ]
@@ -24570,7 +24572,9 @@
       "key": "Shown columns",
       "defaultText": "Shown columns",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-conversation-column"
+      ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ],
@@ -25022,7 +25026,9 @@
       "key": "Sorted by",
       "defaultText": "Sorted by",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-conversation-sort"
+      ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ],
@@ -36141,7 +36147,9 @@
       "key": "leave as it is",
       "defaultText": "leave as it is",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-run-setting"
+      ],
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx"
       ],
