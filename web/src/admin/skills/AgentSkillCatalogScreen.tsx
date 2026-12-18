@@ -12,6 +12,7 @@ import { Skeleton } from "@mgamadeus/ddd-admin-ui/primitives";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@mgamadeus/ddd-admin-ui/primitives";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { ScreenHead } from "../shared/ScreenHead";
 import { TokenFigure } from "../blocks/TokenFigure";
 import { type AdminPeriod, resolveAdminPeriod } from "../period/admin-period";
 import { AdminPeriodControl } from "../period/AdminPeriodControl";
@@ -447,17 +448,19 @@ export const AgentSkillCatalogScreen = ({
   };
 
   const header = (
-    <>
-      <PageHeader
-        title={title ?? t("Agent skills")}
-        description={
-          description ??
-          t("What every skill adds to the context of a turn, by skill, package and tool. Token counts come from one tokenizer: exact for its model family, an estimate (≈) for the others.")
-        }
-        actions={headerActions}
-      />
-      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
-    </>
+    <ScreenHead
+      belowHeader={belowHeader}
+      header={
+        <PageHeader
+          title={title ?? t("Agent skills")}
+          description={
+            description ??
+            t("What every skill adds to the context of a turn, by skill, package and tool. Token counts come from one tokenizer: exact for its model family, an estimate (≈) for the others.")
+          }
+          actions={headerActions}
+        />
+      }
+    />
   );
   const sectionBar = (
     <div data-slot="skill-catalog-sections" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- fix(web): `belowHeader` sits where admin-ui's `PageFrame` puts its own on every screen: 12 px under the page head and
+  24 px over the screen's first block. In 3.5.0 the voice calls, quality, control centre and skill screens drew it 24 px
+  under the head (the screen's spacing instead of the frame's offset), and the conversations screen left only 12 px
+  over its tiles; route tabs moved by 12 px between a host's `PageFrame` pages and these screens. Internal `ScreenHead`
+  (`[data-slot="screen-head"]`) wraps the head and the block.
+
 ## 3.5.0 (2026-12-18)
 
 - feat(web): `belowHeader?` on the admin list screens that draw their own page head (`AgentConversationsScreen`,

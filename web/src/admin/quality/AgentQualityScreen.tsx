@@ -7,6 +7,7 @@ import { PageHeader, StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Badge, Button, Card, CardContent, cn, type PageLinkComponent, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@mgamadeus/ddd-admin-ui/primitives";
 import { ChevronLeft, ChevronRight, CircleCheck, CircleX, FlaskConical, PartyPopper, TriangleAlert } from "lucide-react";
 import { Fragment, type ReactNode, useMemo } from "react";
+import { ScreenHead } from "../shared/ScreenHead";
 import { formatShare } from "../control-panel/control-panel-statistics";
 import { resolveAdminPeriod } from "../period/admin-period";
 import { AdminPeriodControl } from "../period/AdminPeriodControl";
@@ -324,17 +325,21 @@ export const AgentQualityScreen = ({ api, urlStateAdapter, title, description, h
 
   return (
     <div data-slot="agent-quality-screen" className="space-y-4">
-      <PageHeader
-        title={title ?? t("Quality", { context: "agent-quality" })}
-        description={description ?? t("Where the agent fails, and whether it still passes its evaluation after a change.")}
-        actions={
-          <>
-            {headerActions}
-            <AdminPeriodControl period={period} onChange={(next) => state.setValues({ period: next.preset, from: next.from, to: next.to })} />
-          </>
+      <ScreenHead
+        belowHeader={belowHeader}
+        header={
+          <PageHeader
+            title={title ?? t("Quality", { context: "agent-quality" })}
+            description={description ?? t("Where the agent fails, and whether it still passes its evaluation after a change.")}
+            actions={
+              <>
+                {headerActions}
+                <AdminPeriodControl period={period} onChange={(next) => state.setValues({ period: next.preset, from: next.from, to: next.to })} />
+              </>
+            }
+          />
         }
       />
-      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
 
       {summaryQuery.isError && summary === null ? (
         <StatusCallout tone="destructive" title={t("The quality figures could not be loaded.")} description={normalizeDddError(summaryQuery.error, "").message} />

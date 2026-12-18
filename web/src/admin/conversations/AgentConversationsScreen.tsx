@@ -803,24 +803,31 @@ export const AgentConversationsScreen = ({
         </div>
       }
       belowHeader={
-        <div className="space-y-3" data-testid="agent-conversations-summary">
-          {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
-          <MetricTiles
-            metricOf={(name) => metrics?.[name] ?? null}
-            isLoading={metricsQuery.isLoading}
-            formatCost={formatCost}
-            locale={locale}
-            periodCaption={periodCaption}
-            costHint={costHint}
-          />
-          <SegmentedControl
-            aria-label={t("Segment of the conversations")}
-            value={segment}
-            onValueChange={(value) => setFilter("segment", value === "ALL" ? "" : value)}
-            options={segmentOptions}
-            height={36}
-          />
-        </div>
+        <>
+          {/* the host's block: 12 px under the head (the frame's own offset), 24 px over the tiles */}
+          {belowHeader != null && (
+            <div data-slot="screen-below-header" className="mb-6">
+              {belowHeader}
+            </div>
+          )}
+          <div className="space-y-3" data-testid="agent-conversations-summary">
+            <MetricTiles
+              metricOf={(name) => metrics?.[name] ?? null}
+              isLoading={metricsQuery.isLoading}
+              formatCost={formatCost}
+              locale={locale}
+              periodCaption={periodCaption}
+              costHint={costHint}
+            />
+            <SegmentedControl
+              aria-label={t("Segment of the conversations")}
+              value={segment}
+              onValueChange={(value) => setFilter("segment", value === "ALL" ? "" : value)}
+              options={segmentOptions}
+              height={36}
+            />
+          </div>
+        </>
       }
       isRefetching={listQuery.isFetching && !listQuery.isLoading}
       toolbar={

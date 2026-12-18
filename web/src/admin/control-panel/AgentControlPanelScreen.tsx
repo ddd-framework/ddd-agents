@@ -3,6 +3,7 @@ import { type UrlStateAdapter, useMemoryUrlState, useUrlListState } from "@mgama
 import { type EntityTab, EntityTabs, PageHeader } from "@mgamadeus/ddd-admin-ui/page";
 import { Label, type PageLinkComponent, SegmentedControl, type SegmentedControlOption, Switch } from "@mgamadeus/ddd-admin-ui/primitives";
 import { type ReactNode, useId, useMemo } from "react";
+import { ScreenHead } from "../shared/ScreenHead";
 import { type AdminPeriodGranularity, resolveAdminPeriod } from "../period/admin-period";
 import { AdminPeriodControl } from "../period/AdminPeriodControl";
 import type { AgentSchedulesApi } from "../schedules/agent-schedules-api";
@@ -156,12 +157,16 @@ export const AgentControlPanelScreen = ({
 
   return (
     <div data-slot="agent-control-panel-screen" data-tab={activeTab} className="space-y-4">
-      <PageHeader
-        title={title ?? t("Control centre")}
-        description={description ?? t("How the agent works and what it costs: usage, tools, schedules and the settings of the agent.")}
-        actions={headerActions}
+      <ScreenHead
+        belowHeader={belowHeader}
+        header={
+          <PageHeader
+            title={title ?? t("Control centre")}
+            description={description ?? t("How the agent works and what it costs: usage, tools, schedules and the settings of the agent.")}
+            actions={headerActions}
+          />
+        }
       />
-      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <EntityTabs
           aria-label={t("Sections of the control centre")}

@@ -17,6 +17,7 @@ import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Button } from "@mgamadeus/ddd-admin-ui/primitives";
 import { cn } from "@mgamadeus/ddd-admin-ui/primitives";
 import type { PageLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
+import { ScreenHead } from "../../../admin/shared/ScreenHead";
 import { formatAgentVoiceCallDuration } from "../../call/format-agent-voice-call-duration";
 import type { AgentVoiceAdminApi } from "../agent-voice-admin-api";
 import { AgentVoiceCallConversationLink } from "../AgentVoiceCallConversationLink/AgentVoiceCallConversationLink";
@@ -242,29 +243,33 @@ export const AgentVoiceCallsScreen = ({
 
   return (
     <div className="space-y-6" data-testid="agent-voice-calls-screen">
-      <PageHeader
-        title={title ?? t("Voice calls")}
-        description={
-          description ??
-          t("The voice chats the owners started with the agent and the calls the agent rang them with, newest first.")
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {headerActions}
-            <Button
-              type="button"
-              variant="outline"
-              data-testid="agent-voice-calls-refresh"
-              onClick={() => void listQuery.refetch?.()}
-              disabled={listQuery.isFetching}
-            >
-              <RefreshCw className={cn(listQuery.isFetching && "animate-spin")} />
-              {t("Refresh")}
-            </Button>
-          </div>
+      <ScreenHead
+        belowHeader={belowHeader}
+        header={
+          <PageHeader
+            title={title ?? t("Voice calls")}
+            description={
+              description ??
+              t("The voice chats the owners started with the agent and the calls the agent rang them with, newest first.")
+            }
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                {headerActions}
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="agent-voice-calls-refresh"
+                  onClick={() => void listQuery.refetch?.()}
+                  disabled={listQuery.isFetching}
+                >
+                  <RefreshCw className={cn(listQuery.isFetching && "animate-spin")} />
+                  {t("Refresh")}
+                </Button>
+              </div>
+            }
+          />
         }
       />
-      {belowHeader != null && <div data-slot="screen-below-header">{belowHeader}</div>}
       {isVoiceSwitchedOff ? (
         <div data-testid="agent-voice-calls-switched-off">
           <StatusCallout

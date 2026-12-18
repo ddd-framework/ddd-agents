@@ -79,7 +79,9 @@ ranges are the peer ranges of the package's `package.json`); texts are keys of t
 The list screens that draw their own page head (`AgentConversationsScreen`, `AgentVoiceCallsScreen`,
 `AgentControlPanelScreen`, `AgentQualityScreen`, `AgentSkillCatalogScreen`) take `title?`, `description?`,
 `headerActions?` and `belowHeader?`: a node drawn right under the head, before the screen's own content (its figures,
-its section tabs), in `[data-slot="screen-below-header"]`. A host puts its route tabs there; never into `description`.
+its section tabs), in `[data-slot="screen-below-header"]`, placed like `PageFrame`'s `belowHeader` on every screen: 12 px
+under the head, 24 px over the screen's first block, so route tabs keep their place between a host's own `PageFrame`
+pages and the packaged screens. A host puts its route tabs there; never into `description`.
 
 The recommended menu of the agent, ordered by what an entry is about — one thing, one place:
 
