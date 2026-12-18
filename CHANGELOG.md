@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.5.0 (2026-12-18)
 
 - feat(web): `belowHeader?` on the admin list screens that draw their own page head (`AgentConversationsScreen`,
   `AgentVoiceCallsScreen`, `AgentControlPanelScreen`, `AgentQualityScreen`, `AgentSkillCatalogScreen`): a node drawn

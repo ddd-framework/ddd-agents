@@ -1,48 +1,52 @@
-# Knowledge check 3.4.2
+# Knowledge check 3.5.0
 
-Version: 3.4.2
-Since: v3.4.1
+Version: 3.5.0
+Since: v3.4.2
 
 ## Changelog entries
 
-- **fix(tools): a tool's time limit inside a provider call reaches the model as the timeout, not as "internal error".** The connection gate (`AgentConnectionOperationsService::callProvider()`) wrapped `AgentToolExecutionTimeoutException` as `AgentConnectionProviderException` ("answered with an error: tool … exceeded the 60s execution timeout"), an internal error, so the model read "an internal error occurred … retrying will most likely fail again", the timeout counted against the connection and was logged as a provider error. Now the gate rethrows the timeout (also one an adapter wrapped: `AgentToolExecutionTimeoutException::findInChain()`) and a lost run claim as they are; a timeout is audited as FAILED ("aborted by the time limit"), never counted, never logged. The catch-alls that wrapped it on tool paths let it pass too: the Google token refresh, the Slack upload, download and API call, the cron expression checks of the schedule tools. **Hosts:** nothing to change; a host adapter's own catch-all around a remote call rethrows `AgentToolExecutionTimeoutException` before it wraps. — skill `ddd-module-agents-tools-specialist` › references/time-limits-and-parallel-calls.md (a catch-all rethrows, never wraps; `findInChain()`; the connection gate audits FAILED, uncounted, unlogged), references/agent-connections.md (the gate rethrows the time limit and a lost run claim), SKILL.md and references/traps.md (the catch-all trap: rethrow, never wrap; added by the knowledge pass)
-- **fix(connections): provider errors no longer merge into one issues group.** `AgentConnectionProviderException` implements Core's `IssuesGroupDiscriminatorInterface`: its group names the classes of its causes and the provider's status (`getIssuesGroupDiscriminator()`), never the message. Existing groups of this exception split once by cause. — skill `ddd-module-agents-tools-specialist` › references/agent-connections.md (the issues group names the causes' classes, at most `AgentConnectionProviderException::MAX_CAUSES_IN_ISSUES_GROUP`, and the provider's status; `getIssuesGroupDiscriminator()`, Core's `IssuesGroupDiscriminatorInterface`)
-- **fix(decisions): a refused owner order no longer reads "ordered in this turn".** The ownerConsent turn event of the owner-order decision carries `consentSource` (`orderedInThisTurn`) only when it consented, and the new `askedSource` `ownerOrder` (`OwnerConsentVerdict::$askedSource`, `OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER`) whatever the answer, so a refusal or a failed decision still names the question that ran. Readers of the payload that took `consentSource` as "the order decision ran" read `askedSource` instead. — `ddd-module-agents-tools-specialist` › references/time-limits-and-parallel-calls.md, references/agent-connections.md; `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md — skill `ddd-module-agents-decisions-and-guards-specialist` › SKILL.md (routing row: `consentSource` only on a consent, `askedSource` `ownerOrder`), references/owner-consent.md (the Telemetry row; the Consent row says the source is set only on a consent, added by the knowledge pass)
+- feat(web): `belowHeader?` on the admin list screens that draw their own page head (`AgentConversationsScreen`, `AgentVoiceCallsScreen`, `AgentControlPanelScreen`, `AgentQualityScreen`, `AgentSkillCatalogScreen`): a node drawn under the head, before the screen's own content (`[data-slot="screen-below-header"]`). A host puts its route tabs there instead of stretching `description`. The admin views reference documents the recommended menu of the agent (Conversations and Tasks with route tabs under the head). — skill `ddd-module-agents-specialist` › references/admin-views.md › "The page head and the agent's menu" (the prop, its slot, route tabs never in `description`, the recommended menu table, a control centre without `schedulesApi` shows no schedules tab), SKILL.md (the admin-views routing row names the page head and the menu, added by the knowledge pass); web/README.md › "The agent's admin views" (the paragraph after the skill catalog example; the prop lists of `AgentVoiceCallsScreen` and `AgentSkillCatalogScreen` name `belowHeader?`, added by the knowledge pass)
+- fix(web): the column chooser's "Columns" and "Shown columns" (context `agent-conversation-column`), and "Sorted by" and "leave as it is" now carry their context as a literal: a host's text export did not see a context held in a constant, so these texts stayed English. `_i18n-keys.spec.ts` refuses a literal key with a constant context. — web/README.md › "Texts and translations" (the rule: a literal key's context is a literal too, never a constant, a host's text export cannot see it; the spec refuses such a call; added by the knowledge pass, the section named only `textKey()` for keys the generator cannot see). The manifest `i18n-keys.json` now lists the contexts of these keys; hosts re-run their text export, no code change
+- fix(web): typecheck with DOMPurify 3.5 (its fragment is typed nullable; an SVG that parses to nothing shows nothing). — no knowledge change: an internal type guard in `sanitizeSvgMarkup` with no new surface; skill `ddd-module-agents-widgets-specialist` › references/composed-view-node-types.md (the `Svg` node: "a sanitised vector graphic") still holds; the `dompurify` peer range `^3.4.0` in web/package.json already admits 3.5
 
 ## New symbols
 
-| Symbol | Declared in | Knowledge |
-|---|---|---|
-| `AgentConnectionProviderException::MAX_CAUSES_IN_ISSUES_GROUP` | src/Domain/AI/Exceptions/Connections/AgentConnectionProviderException.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
-| `AgentToolExecutionTimeoutException::findInChain()` | src/Domain/AI/Exceptions/Conversations/AgentToolExecutionTimeoutException.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
-| `OwnerConsentVerdict::$askedSource` | src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentVerdict.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentVerdict::ASKED_SOURCE_OWNER_ORDER` | src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentVerdict.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
+None: no public symbol is new since v3.4.2 (`belowHeader?` is a prop of existing TypeScript screens; the PHP side is unchanged).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: updated `ddd-module-agents-tools-specialist` (references
-  time-limits-and-parallel-calls.md and agent-connections.md with the change; by the knowledge pass the catch-all rule
-  in SKILL.md and references/traps.md, which said only "rethrow it", now also says never wrap it and names
-  `findInChain()`) and `ddd-module-agents-decisions-and-guards-specialist` (SKILL.md routing row, references/owner-consent.md).
-  Descriptions already route both symptoms: tools "a tool times out", decisions "owner consent" / "a tool must not act
-  without the owner's yes"; no new skill.
-- References and READMEs updated: see the entries above. README and AGENTS.md name neither `consentSource`, the
-  provider exception's grouping nor the timeout wrapping (checked); no change needed there.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no text says any more
-  that `consentSource` is set on every owner-order verdict: the owner-consent "Consent" row named it without a
-  condition and now says "set only when it consents" (fixed by the knowledge pass); the SKILL.md row and the Telemetry
-  row were updated with the change. Remaining `consentSource` mentions are `OwnerConsentUse::$consentSource` (a use of a
-  consented order, unchanged) and tests. No text says provider errors share one issues group
-  (agent-connections.md, agent-files-and-connected-drives.md › "Provider status" checked; the latter speaks of the
-  status field only and still holds). web/ reads neither `consentSource` nor `askedSource`. No symbol renamed or removed.
-- ddd-standards: no own token, link or HMAC format, no secret, no env variable, no new setting. Error grouping uses
-  Core's standard (`IssuesGroupDiscriminatorInterface` of the issues log), no own grouping or log path; the timeout is
-  rethrown, not logged.
+- Skills new or updated, their `description` triggers: updated `ddd-module-agents-specialist`
+  (references/admin-views.md with the change; by the knowledge pass the SKILL.md routing row of admin-views.md now
+  also names "the page head of the list screens (`belowHeader`, route tabs) and the recommended menu of the agent").
+  The description already routes the topic: "./admin screens (control panel, …, quality, schedules, …, skill
+  catalog …)" and "Use when … mounting an agent admin screen". No new skill.
+- References and READMEs updated: admin-views.md and web/README.md with the change; by the knowledge pass the
+  props lists of `AgentVoiceCallsScreen` and `AgentSkillCatalogScreen` in web/README.md, which listed `title?`,
+  `description?`, `headerActions?` but not the new prop, now name `belowHeader?`; web/README.md › "Texts and
+  translations" now states the literal-context rule (the only place that teaches how the package's keys reach the
+  manifest; the skills only point hosts at `i18n-keys.json`, checked with a search for "i18n-keys" in .claude/skills). The other three screens have no
+  props list in the README (checked). README.md and AGENTS.md of the PHP side name neither the screens' props nor
+  DOMPurify (checked); no change.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no symbol renamed or
+  removed. No text advises putting route tabs or navigation into `description` (checked admin-views.md and
+  web/README.md). The menu table's claims hold against the code: `AgentControlPanelScreen` shows the schedules tab
+  only with `schedulesApi`; `AgentSchedulesPanel` is exported from the admin entry; `EntityTabs` is the page-tabs
+  component of `@mgamadeus/ddd-admin-ui/page` the screens already use. No text says a constant context is fine:
+  `AGENT_CONNECTION_SLACK_CONTEXT` (admin-views.md › Slack) names the context's value for hosts, and the package's own
+  calls with a constant context take keys from `textKey()` tables, whose markers carry the context literally. No text describes the SVG sanitizer's
+  behaviour on an empty parse.
+- ddd-standards: no token, link or HMAC format, no secret, no env variable, no new setting. Untrusted input: SVG markup
+  still goes through the existing DOMPurify sanitizer; the guard only returns no markup when nothing parsed.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "A Drive tool hit its 60s limit and the model said 'an internal error occurred, retrying will most likely fail
-    again', and the connection got an error counted. Why?" → `ddd-module-agents-tools-specialist`
-    (references/time-limits-and-parallel-calls.md, references/agent-connections.md: the gate rethrows
-    `AgentToolExecutionTimeoutException`; an adapter's catch-all rethrows `findInChain()`).
-  - "The turn event of a refused owner order says consentSource orderedInThisTurn — how do I see that the order
-    decision ran?" → `ddd-module-agents-decisions-and-guards-specialist` (references/owner-consent.md › Telemetry:
-    `askedSource` `ownerOrder`, `consentSource` only on a consent).
+  - "Where do I put route tabs (mine / all / Slack / calls) on the agent's conversations screen without stuffing them
+    into the description?" → `ddd-module-agents-specialist` (references/admin-views.md › "The page head and the
+    agent's menu": `belowHeader`, `[data-slot="screen-below-header"]`).
+  - "How should the agent's admin menu be laid out — where do schedules and mandates go?" →
+    `ddd-module-agents-specialist` (references/admin-views.md: the recommended menu; Tasks with
+    `AgentSchedulesPanel`, a control centre without `schedulesApi` shows no schedules tab).
+  - "Our text export lists 'Columns' and 'Sorted by' of the agent's conversations screen without a context, so they
+    stay English. Why?" → web/README.md › "Texts and translations" (the literal-context rule) reached through
+    `ddd-module-agents-specialist` (admin-views.md: texts are keys of `i18n-keys.json`); fixed in 3.5.0, hosts re-run
+    their export.
+  - "The web package fails to typecheck after DOMPurify 3.5: the sanitized fragment is possibly null." → changelog
+    3.5.0 (fixed in the package; no host action).
