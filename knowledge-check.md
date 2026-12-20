@@ -1,49 +1,75 @@
-# Knowledge check 3.5.1
+# Knowledge check 3.5.2
 
-Version: 3.5.1
-Since: v3.5.0
+Version: 3.5.2
+Since: v3.5.1
 
 ## Changelog entries
 
-- fix(web): `belowHeader` sits where admin-ui's `PageFrame` puts its own on every screen: 12 px under the page head and 24 px over the screen's first block. In 3.5.0 the voice calls, quality, control centre and skill screens drew it 24 px under the head (the screen's spacing instead of the frame's offset), and the conversations screen left only 12 px over its tiles; route tabs moved by 12 px between a host's `PageFrame` pages and these screens. Internal `ScreenHead` (`[data-slot="screen-head"]`) wraps the head and the block. — skill `ddd-module-agents-specialist` › references/admin-views.md › "The page head and the agent's menu" (the slot is placed like `PageFrame`'s `belowHeader` on every screen: 12 px under the head, 24 px over the screen's first block, so route tabs keep their place between a host's `PageFrame` pages and the packaged screens); web/README.md › "The agent's admin views" (the `belowHeader?` paragraph after the skill catalog example names the same geometry). `ScreenHead` is internal (not exported from any entry, checked in web/src/entries/), so no knowledge names it beyond the changelog; hosts change nothing
+- **A typed message that asks to change a waiting step is no longer taken as its yes.** With `typedAgreementAlsoConfirms` on, "Sende das in meinem Namen." to a step that sends as someone else ran the step as stored. The `ownerAgreed` question now names a change request as a no: a message that asks for the step with another value than its step line states (another sender or name to act as, recipient, text, amount, date or status), also when it starts with an order to carry it out. Hosts whose step line states such values (the sender, the recipient) get the protection without a change. — skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md › the typed-agreement table, row "Below the threshold, any failure of the decision, or a message that asks for a change" (names the order with another sender, recipient, text, amount, date or status and `ArgusAgentOwnerConsentDecision::buildQuestions()`), and "What never counts" (a yes with a change, also an order that names another value than the step). The SKILL.md routing row already names "the owner typed "yes" to a waiting step and it ran, or did not (`typedAgreementAlsoConfirms`, STEP_NOT_CONFIRMED_BY_MESSAGE)"; hosts change nothing
+- **A change asked for after a waiting step is issued in the same turn.** The not-confirmed signal now tells the model to call the tool again at once with the changed arguments (the changed step of the same target replaces the waiting one), and that the earlier "do not call this tool again in this turn" held only for its own turn; the step answer says the same (`SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `CALL_AGAIN_WHILE_WAITING_TEXT`). Before, a model refused to call the tool again in later turns. The changed step now replaces the waiting one whatever its target key: when this owner turn holds the not-confirmed signal and the same tool opens a step with other arguments, the step the signal names is SUPERSEDED (`AgentStepConfirmationsService::supersedeOpenStepAskedToChangeInThisTurn()`, never a step of a list). Before, a send (its key is the hash of all its arguments) left the old card clickable beside the changed one, and the next typed message met two waiting steps; the first changed call is no longer held for that step either. — same reference, same table row (the signal tells the model to call the tool again in this turn; the changed call of the same tool supersedes the step the signal names, whatever its target key, through `supersedeOpenStepAskedToChangeInThisTurn()`, `findStepIdAskedToChangeInThisOwnerTurn()`, `findStepIdOfNotConfirmedSignalText()`; without the signal in the loaded rows only `supersedeOpenOfTarget()` applies), the "A call with other arguments" row of the waiting-steps table (the step asked to change holds no changed call, `findEarlierWaitingStepOfSameToolToNameFirst()`), and the paragraph on the held call (`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`: a limit that ends with the turn; a change the owner asks for is called with the changed arguments) with its "show it again" sentence
 
 ## New symbols
 
-None: no public symbol is new since v3.5.0 (`ScreenHead` and `SCREEN_BELOW_HEADER_CLASS` in web/src/admin/shared/ScreenHead.tsx are internal, not exported from `./admin` or any other entry; the PHP side is unchanged).
+- `AgentStepConfirmationsService::findStepIdAskedToChangeInThisOwnerTurn()` (public static, pure: the step id named by a `SIGNAL_NOT_CONFIRMED_BY_MESSAGE` row at or after the newest owner turn start of the loaded rows) — owner-consent.md › typed-agreement table, row "Below the threshold …"
+- `AgentStepConfirmationsService::findStepIdOfNotConfirmedSignalText()` (public static: the step number of the single-step signal text) — same row
+- `AgentStepConfirmationsService::supersedeOpenStepAskedToChangeInThisTurn()` (protected, an extension point called by `openForStep()`) — same row and the "A call with other arguments" row
+
+The texts of `AgentStepConfirmationsService::SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT` and the `ownerAgreed` criteria of `ArgusAgentOwnerConsentDecision::buildQuestions()` changed; the web side is unchanged.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: updated `ddd-module-agents-specialist`
-  (references/admin-views.md with the change). The SKILL.md routing row of admin-views.md already names "the page head
-  of the list screens (`belowHeader`, route tabs) and the recommended menu of the agent"; the description routes the
-  topic ("./admin screens …", "Use when … mounting an agent admin screen"). No new skill, no description change.
-- Geometry checked against the code (`@mgamadeus/ddd-admin-ui` 0.21.0 in web/node_modules, Tailwind 4):
-  - `PageFrame` renders `PageHeader` (whose root carries `mb-6`, 24 px) and then `belowHeader` in a
-    `-mt-3 mb-6` wrapper: 12 px under the head, 24 px over the children.
-  - `ScreenHead` (voice calls, quality, control centre, skill catalog): without `belowHeader` it returns the head alone
-    (unchanged layout); with it, a `flex flex-col mb-6` box holds the head (its `mb-6` does not collapse in a flex
-    column) and `[data-slot="screen-below-header"]` with `-mt-3`: 12 px under the head, 24 px to the next block. The
-    box's `mb-6` wins over the containers' `space-y-4` / `space-y-6` (Tailwind 4 puts `space-y` in a zero-specificity
-    `:where()` rule on the margin-block-end), so the first block sits 24 px below on every screen.
-  - `AgentConversationsScreen` is an `EntityListPage` (`PageFrame` underneath): the frame's own wrapper gives the
-    12 px under the head; the host's block now carries `mb-6` before the metric tiles (24 px), where 3.5.0 had it inside
-    the tiles' `space-y-3` (12 px). This screen does not use `ScreenHead`, so it has no `[data-slot="screen-head"]`;
-    the knowledge names only `[data-slot="screen-below-header"]`, which all five screens carry. Covered by
-    web/src/admin/shared/_ScreenHead.spec.tsx.
-- References and READMEs updated: admin-views.md and web/README.md with the change. The props lists in web/README.md
-  (`AgentVoiceCallsScreen`, `AgentSkillCatalogScreen`) already name `belowHeader?` (3.5.0); the geometry is stated once,
-  in the paragraph on the five screens. README.md and AGENTS.md of the PHP side name no screen props (checked); no
-  change.
+- Skills new or updated, their `description` triggers: updated `ddd-module-agents-decisions-and-guards-specialist`
+  (references/owner-consent.md). The SKILL.md routing row of owner-consent.md already names typed agreement and
+  STEP_NOT_CONFIRMED_BY_MESSAGE; no new skill, no description change. The commit also reworded the props sentence of
+  `ddd-module-agents-specialist` › references/admin-views.md (`title`, `description`, `headerActions`, `belowHeader`
+  named as optional props instead of `title?` …): wording only, same content.
+- Checked against the code:
+  - `ArgusAgentOwnerConsentDecision::buildQuestions()`: `ownerAgreed` `true` now requires that no OWNER line asks for
+    the step with another value than the step line states; `false` names "asks for this step CHANGED" with the
+    examples "Sende das in meinem Namen" and "send it, but to Anna". As documented.
+  - The replacement claim ("the changed step replaces the waiting one", in `SIGNAL_NOT_CONFIRMED_BY_MESSAGE` and
+    `CALL_AGAIN_WHILE_WAITING_TEXT`) first held only under a condition: `supersedeOpenOfTarget()` marks SUPERSEDED only
+    OPEN steps of the same tool with the same `targetKey` outside a list, and a connection operation (the send case of
+    this change, file writes) passes `AgentConnectionOperation::getContentHash()`, a hash over all its step arguments,
+    so a changed sender or recipient left the old card OPEN and clickable beside the new one, and the next typed message
+    met two waiting steps. Found in this pass and fixed in code before the tag:
+    `openForStep()` now also calls `supersedeOpenStepAskedToChangeInThisTurn()`, which supersedes the step named by the
+    not-confirmed signal of the newest owner turn when the same tool opens a step with other arguments (compare-and-set
+    on OPEN, not for a step of a list, not for the same content hash), and `findEarlierWaitingStepOfSameToolToNameFirst()`
+    no longer holds the changed call for that step. Checked in the diff; the reference states both paths and their
+    limit (only while the signal row is among the call's loaded rows of this owner turn, and only the newest such
+    signal; in a later turn only `supersedeOpenOfTarget()` applies). The model-facing texts are now accurate within
+    that turn, which is where they tell the model to call again.
+- References and READMEs updated: owner-consent.md (four places: the held-call paragraph, the "show it again"
+  sentence, the typed-agreement table row, the "A call with other arguments" row); CHANGELOG `## Unreleased` names the
+  replacement for any target key. README.md (section on `typedAgreementAlsoConfirms`) describes only when the
+  typed agreement runs a step, not what counts as no; no change. web/README.md and the widget description of
+  `OwnerStepConfirmation` describe the card, which did not change; no change. host-duties.md (the typed-agreement row)
+  stays true.
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no symbol renamed or
-  removed. No text states another offset for the slot (searched `belowHeader`, `screen-below-header`, `screen-head`
-  across all .md files of the repository outside node_modules: only admin-views.md, web/README.md, SKILL.md's routing
-  row and the changelog, all consistent). No other package's knowledge describes these screens' head.
-- ddd-standards: no token, link or HMAC format, no secret, no env variable, no new setting. Untrusted input: not
-  touched (layout only).
+  removed. Searched `CALL_AGAIN_WHILE_WAITING`, `SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `typedAgreementAlsoConfirms`,
+  `yes with a change`, `supersede` across all .md files outside node_modules: the two sentences of owner-consent.md
+  that said only "call it with exactly the same arguments in a later one" now name the change request; the rest is
+  consistent. No other package's knowledge describes these texts.
+- ddd-standards: no token, link or HMAC format, no secret, no env variable, no new setting. Untrusted input: the owner's
+  message is read by the decision model as before (prompt criteria only); no new sink.
 - Trigger questions (a fresh session picks the right skill):
-  - "Our route tabs jump by 12 px between our own `PageFrame` pages and the agent's voice calls / quality screens —
-    where should `belowHeader` sit?" → `ddd-module-agents-specialist` (references/admin-views.md › "The page head and
-    the agent's menu": placed like `PageFrame`'s `belowHeader`, 12 px under the head, 24 px over the first block; fixed
-    in 3.5.1, hosts update the package, no code change).
-  - "On the agent's conversations screen the tabs I pass in `belowHeader` crowd the metric tiles." →
-    `ddd-module-agents-specialist` (same section; 3.5.1 leaves 24 px over the tiles).
+  - "The owner answered the send card with 'send it in my name' and the agent sent it as the other sender — why did a
+    typed message run the step?" → `ddd-module-agents-decisions-and-guards-specialist` (references/owner-consent.md ›
+    typed agreement: since 3.5.2 an order that names another value than the step line is a change request, not a yes;
+    the step stays OPEN and the model is told to call the tool again with the changed arguments).
+  - "After the owner asked for another recipient, the old send card was still clickable beside the new one." →
+    same skill and section (since 3.5.2 the changed call of the same tool in the turn of the not-confirmed signal
+    supersedes the step the signal names, whatever its target key: `supersedeOpenStepAskedToChangeInThisTurn()`).
+
+## Tests
+
+Full `vendor/bin/phpunit`: 11330 tests green; integration suite (`phpunit.integration.xml`) 476 tests green on MariaDB
+and on PostgreSQL. New pins: `ArgusAgentOwnerConsentDecisionTest::testAChangeRequestIsNeverAYesEvenWhenItStartsWithTheOrder()`
+(the `ownerAgreed` criteria name the change request, the "Sende das in meinem Namen" example and the sender case, and
+the `true` side excludes a line that asks for another value); `OwnerConsentTypedAgreementTest` (the not-confirmed
+signal says "call the tool again NOW, in this turn" and that the earlier limit "held only for the turn it was said in";
+`CALL_AGAIN_WHILE_WAITING_TEXT` says "this limit ends with the turn"); the database test
+tests/Integration/Conversations/StepConfirmations/AgentStepConfirmationChangeRequestDatabaseTest.php (`testTheChangedStepReplacesTheStepTheOwnerAskedToChange`,
+`testWithoutTheSignalTheCallIsHeldForTheWaitingStep`, `testASignalAboutAnotherStepSupersedesNothing`,
+`testTheStepNumberIsReadFromTheSignalText`).

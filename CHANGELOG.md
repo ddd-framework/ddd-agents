@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.5.2 (2026-12-20)
 
 - **A typed message that asks to change a waiting step is no longer taken as its yes.** With
   `typedAgreementAlsoConfirms` on, "Sende das in meinem Namen." to a step that sends as someone else ran the step as
