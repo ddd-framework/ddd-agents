@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **A typed message that asks to change a waiting step is no longer taken as its yes.** With
+  `typedAgreementAlsoConfirms` on, "Sende das in meinem Namen." to a step that sends as someone else ran the step as
+  stored. The `ownerAgreed` question now names a change request as a no: a message that asks for the step with another
+  value than its step line states (another sender or name to act as, recipient, text, amount, date or status), also
+  when it starts with an order to carry it out. Hosts whose step line states such values (the sender, the recipient)
+  get the protection without a change.
+- **A change asked for after a waiting step is issued in the same turn.** The not-confirmed signal now tells the model
+  to call the tool again at once with the changed arguments (the changed step of the same target replaces the waiting
+  one), and that the earlier "do not call this tool again in this turn" held only for its own turn; the step answer
+  says the same (`SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `CALL_AGAIN_WHILE_WAITING_TEXT`). Before, a model refused to call
+  the tool again in later turns.
+
 ## 3.5.1 (2026-12-18)
 
 - fix(web): `belowHeader` sits where admin-ui's `PageFrame` puts its own on every screen: 12 px under the page head and

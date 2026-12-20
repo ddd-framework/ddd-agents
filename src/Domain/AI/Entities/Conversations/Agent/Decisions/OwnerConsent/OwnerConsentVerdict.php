@@ -89,7 +89,9 @@ class OwnerConsentVerdict extends ValueObject
      * @var string What the step result says about calling the tool again: not in this turn; in a later turn the same
      *     call shows the same waiting step again (nothing new is stored), and after the step ended it asks anew
      */
-    public const string CALL_AGAIN_WHILE_WAITING_TEXT = 'do not call this tool again for it in this turn. If the owner '
+    public const string CALL_AGAIN_WHILE_WAITING_TEXT = 'do not call this tool again for it in this turn (this limit ends with '
+        . 'the turn: when the owner asks in a later message to change the step, call this tool again with the changed arguments; '
+        . 'the changed step replaces the waiting one). If the owner '
         . 'later says the widget cannot be clicked, or asks to see the step again, call ' . ShowOwnerStepTool::NAME . ' with the '
         . 'step\'s number (or this tool again with exactly the same arguments): the same waiting step is shown again (nothing new '
         . 'is stored, nothing runs). If you are told later that '

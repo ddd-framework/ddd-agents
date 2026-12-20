@@ -103,7 +103,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      * @var string The signal when the owner's message was not taken as confirming the one waiting step (`%d` = its id,
      *     `%s` = its target line)
      */
-    public const string SIGNAL_NOT_CONFIRMED_BY_MESSAGE = 'The owner\'s last message was NOT taken as confirming step #%d (%s): nothing was carried out, and the step still waits for the click on its widget. If the owner asked for a change, call the tool again with the changed arguments (the owner then gets the changed step); if the owner asked something, answer it. Never say that the step ran.';
+    public const string SIGNAL_NOT_CONFIRMED_BY_MESSAGE = 'The owner\'s last message was NOT taken as confirming step #%d (%s): nothing was carried out, and the step still waits for the click on its widget. If the owner asked for a change (another sender, recipient, text, amount, date or status), call the tool again NOW, in this turn, with the changed arguments: the changed step replaces the waiting one and the owner gets it to confirm — an earlier "do not call this tool again in this turn" held only for the turn it was said in. If the owner asked something, answer it. Never say that the step ran.';
 
     /**
      * @var string The signal when the owner wrote while several steps wait (`%d` = their number, `%s` = one

@@ -197,6 +197,10 @@ class OwnerConsentTypedAgreementTest extends UnitTestCase
         self::assertFalse($signalSource->owesWork());
         self::assertFalse($signalSource->startsATurn());
         self::assertStringContainsString('NOT taken as confirming', sprintf(AgentStepConfirmationsService::SIGNAL_NOT_CONFIRMED_BY_MESSAGE, 12, self::TARGET_LINE));
+        // a change request is issued now: the "not again in this turn" of the earlier step answer held for that turn only
+        self::assertStringContainsString('call the tool again NOW, in this turn', AgentStepConfirmationsService::SIGNAL_NOT_CONFIRMED_BY_MESSAGE);
+        self::assertStringContainsString('held only for the turn it was said in', AgentStepConfirmationsService::SIGNAL_NOT_CONFIRMED_BY_MESSAGE);
+        self::assertStringContainsString('this limit ends with the turn', \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT);
         self::assertStringContainsString('confirmed step #12', sprintf(AgentStepConfirmationsService::SIGNAL_EXECUTED_BY_MESSAGE, 7, 12, self::TARGET_LINE, 'done'));
     }
 

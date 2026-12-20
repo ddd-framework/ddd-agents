@@ -94,6 +94,16 @@ class ArgusAgentOwnerConsentDecisionTest extends UnitTestCase
         self::assertStringContainsString('only AFTER the owner\'s line', $questions[ArgusAgentOwnerConsentDecision::QUESTION_STEP_EXPLAINED]['criteria']['false']);
     }
 
+    public function testAChangeRequestIsNeverAYesEvenWhenItStartsWithTheOrder(): void
+    {
+        $agreed = ArgusAgentOwnerConsentDecision::buildQuestions()[ArgusAgentOwnerConsentDecision::QUESTION_OWNER_AGREED];
+        // "Sende das in meinem Namen." to a step that sends as someone else ran the step as stored
+        self::assertStringContainsString('asks for this step CHANGED', $agreed['criteria']['false']);
+        self::assertStringContainsString('"Sende das in meinem Namen"', $agreed['criteria']['false']);
+        self::assertStringContainsString('another sender or name to act as', $agreed['criteria']['false']);
+        self::assertStringContainsString('no OWNER line asks for this step with another value', $agreed['criteria']['true']);
+    }
+
     public function testBothAnswersAreReadAndAMissingOneIsNotDecided(): void
     {
         $applyAnswers = new ReflectionMethod(ArgusAgentOwnerConsentDecision::class, 'applyAnswers');
