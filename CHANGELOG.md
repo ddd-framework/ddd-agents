@@ -12,7 +12,11 @@
   to call the tool again at once with the changed arguments (the changed step of the same target replaces the waiting
   one), and that the earlier "do not call this tool again in this turn" held only for its own turn; the step answer
   says the same (`SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `CALL_AGAIN_WHILE_WAITING_TEXT`). Before, a model refused to call
-  the tool again in later turns.
+  the tool again in later turns. The changed step now replaces the waiting one whatever its target key: when this
+  owner turn holds the not-confirmed signal and the same tool opens a step with other arguments, the step the signal
+  names is SUPERSEDED (`AgentStepConfirmationsService::supersedeOpenStepAskedToChangeInThisTurn()`, never a step of a
+  list). Before, a send (its key is the hash of all its arguments) left the old card clickable beside the changed one,
+  and the next typed message met two waiting steps; the first changed call is no longer held for that step either.
 
 ## 3.5.1 (2026-12-18)
 
