@@ -249,6 +249,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             return $openStepConfirmation;
         }
         $this->supersedeOpenOfTarget((int)$conversation->id, $toolName, $request->targetKey);
+        $this->supersedeOpenStepAskedToChangeInThisTurn($callProvenance, (int)$conversation->id, $toolName, $contentHash);
         $agentStepConfirmation = AgentStepConfirmation::newInstance();
         $agentStepConfirmation->accountId = isset($conversation->accountId) ? (int)$conversation->accountId : null;
         $agentStepConfirmation->aiConversationId = (int)$conversation->id;
@@ -1126,6 +1127,70 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     }
 
     /**
+     * The changed step replaces the step the owner asked to change: when the owner's message of THIS owner turn was judged
+     * NOT confirming the one waiting step ({@see SIGNAL_NOT_CONFIRMED_BY_MESSAGE}, a signal row at or after the newest
+     * owner turn start of the call's loaded rows) and this call opens a step of the SAME tool with other arguments, that
+     * waiting step is SUPERSEDED (compare-and-set on OPEN; never a step of a list). So a step whose target key changes
+     * with its arguments (a send whose key is its content hash) does not stay clickable beside the changed one. Without
+     * that signal in the loaded rows nothing changes ({@see supersedeOpenOfTarget()} still applies).
+     */
+    protected function supersedeOpenStepAskedToChangeInThisTurn(
+        AgentToolCallProvenance $callProvenance,
+        int $aiConversationId,
+        string $toolName,
+        string $contentHash
+    ): void {
+        $messages = $callProvenance->conversationMessages;
+        $askedStepConfirmationId = $messages instanceof AIConversationMessages ? static::findStepIdAskedToChangeInThisOwnerTurn($messages) : null;
+        if ($askedStepConfirmationId === null) {
+            return;
+        }
+        $askedStep = $this->findStepOfConversation($aiConversationId, $askedStepConfirmationId);
+        if (!$askedStep instanceof AgentStepConfirmation || !$askedStep->isOpen() || ($askedStep->toolName ?? null) !== mb_substr($toolName, 0, 120)
+            || ($askedStep->bundleKey ?? null) !== null || ($askedStep->contentHash ?? null) === $contentHash
+        ) {
+            return;
+        }
+        $updateQuery = EntityManagerFactory::getInstance()->createQuery(
+            'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation SET stepConfirmation.status = :supersededStatus'
+            . ' WHERE stepConfirmation.id = :stepConfirmationId AND stepConfirmation.status = :openStatus'
+        );
+        $updateQuery->setParameters([
+            'supersededStatus' => AgentStepConfirmation::STATUS_SUPERSEDED, 'stepConfirmationId' => $askedStepConfirmationId,
+            'openStatus' => AgentStepConfirmation::STATUS_OPEN,
+        ]);
+        $updateQuery->execute();
+    }
+
+    /**
+     * The waiting step the owner's message of the newest owner turn of `$messages` was judged NOT to confirm (a
+     * {@see SIGNAL_NOT_CONFIRMED_BY_MESSAGE} row at or after the turn start): the step a change in this turn is asked for.
+     * Null without such a row in the loaded rows. Pure.
+     */
+    public static function findStepIdAskedToChangeInThisOwnerTurn(AIConversationMessages $messages): ?int
+    {
+        $ownerTurnStartIndex = $messages->getNewestOwnerTurnStartIndex();
+        $notConfirmedSignal = $messages->findNewestSignalOfSources([StepConfirmationConversationSignalSource::STEP_NOT_CONFIRMED_BY_MESSAGE->value]);
+        if ($ownerTurnStartIndex < 0 || $notConfirmedSignal === null || (int)($notConfirmedSignal->indexInConversation ?? -1) < $ownerTurnStartIndex) {
+            return null;
+        }
+        return static::findStepIdOfNotConfirmedSignalText((string)($notConfirmedSignal->message ?? ''));
+    }
+
+    /**
+     * The step number a {@see SIGNAL_NOT_CONFIRMED_BY_MESSAGE} text names (the single-step form), null for any other text.
+     */
+    public static function findStepIdOfNotConfirmedSignalText(string $signalText): ?int
+    {
+        // read after the apostrophe of "owner's" (the stored signal text is sanitized), from the words that name the step
+        $stepNamingWords = strstr(strstr(static::SIGNAL_NOT_CONFIRMED_BY_MESSAGE, 'NOT taken as confirming step #'), '%d', true);
+        if ($stepNamingWords === false) {
+            return null;
+        }
+        return preg_match('/' . preg_quote($stepNamingWords, '/') . '(\\d+)\\b/', $signalText, $stepIdMatch) === 1 ? (int)$stepIdMatch[1] : null;
+    }
+
+    /**
      * The OPEN steps of a conversation for one tool and target, read without rights. The target key (cut to the
      * column's 255 characters) is compared in SQL, so two keys the column's collation treats as equal (case, accents
      * under a case- and accent-insensitive collation) are the same target, as before bundling.
@@ -1512,7 +1577,8 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     /**
      * Before a call of a tool stores a NEW step for the owner's click: the step of the same tool that still waits from
      * an EARLIER owner turn of this conversation and that this call would neither show again (same arguments: the
-     * re-show) nor replace (same target outside a list, {@see supersedeOpenOfTarget()}) — the newest such step. The
+     * re-show) nor replace (same target outside a list, {@see supersedeOpenOfTarget()}; the step the owner asked to change
+     * in this turn, {@see supersedeOpenStepAskedToChangeInThisTurn()}) — the newest such step. The
      * caller then stores nothing and names that step to the model ({@see OwnerConsentsService}): after a compaction the
      * model may no longer have the arguments it stored the step with and calls with slightly different ones, which would
      * put a second card for one action beside the first. Only the FIRST call of the tool in an owner turn is held: a
@@ -1547,6 +1613,11 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             if (($openStepOfTarget->bundleKey ?? null) === null) {
                 $replacedStepIds[] = (int)$openStepOfTarget->id;
             }
+        }
+        // the step the owner asked to change in this turn: the changed call replaces it, it holds nothing
+        $stepIdAskedToChange = static::findStepIdAskedToChangeInThisOwnerTurn($messages);
+        if ($stepIdAskedToChange !== null) {
+            $replacedStepIds[] = $stepIdAskedToChange;
         }
         $callToolCallId = $callProvenance->toolCallId !== null ? mb_substr($callProvenance->toolCallId, 0, 120) : null;
         $earlierWaitingStep = null;
