@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-context-specialist
-description: "Explains and tunes what the ddd-agents model sees per call and how it stays small, stable and cached: the model input (AgentModelInput segments, volatile tail, core prompts, Character.md), trimming it (agentModelInputOptions.php), prompt cache and stable prefix (breakpoints, wire APIs, append-only loading, epochs), the tool picture store (toolCallImageStore.php: L1/L2/L3, Redis or Valkey, object store, wire profile, retention, viewEarlierToolImage), context reduction (compaction, stubbing, picture calls compacted after the turn), skill and tool eviction, recall and search, embeddings, memories, owner presence, device, time zones, client context, call_tool delivery, tool-call efficiency, contextRetention.php. Use when cached tokens drop to zero, a load costs the whole prompt, meta tools cost too much, pictures vanish after a turn or a resume, the context grows, compaction never fires or loses an id, a skill unloads too early, the zone is off, search fails or varies, or a host adds memory or goals."
+description: "Explains and tunes what the ddd-agents model sees per call, small, stable and cached: the model input (AgentModelInput segments, volatile tail, core prompts, Character.md), trimming it (agentModelInputOptions.php), prompt cache and stable prefix (breakpoints, wire APIs, append-only loading, epochs), the tool picture store (toolCallImageStore.php: L1/L2/L3, Redis or Valkey, object store, wire profile, retention, viewEarlierToolImage), context reduction (compaction, stubbing, picture calls compacted after the turn), skill and tool eviction, recall and search, embeddings, memories, owner presence, device, time zones, client context, call_tool delivery, tool-call efficiency, contextRetention.php. Use when cached tokens drop to zero, a load costs the whole prompt, meta tools cost too much, pictures vanish after a turn or a resume, the context grows, compaction fails or loses an id, a skill unloads too early, the zone is off, search fails or varies, a host adds memory, goals or a chronicle (daily diary per area)."
 metadata:
   author: mgamadeus
   version: "0.1.0"
@@ -27,6 +27,7 @@ the tools and their results to the tools skill.
 | Volatile context delivered once per change | `AgentStateEpoch`, `AgentStateDelivery`, `AgentStateDelta`, `AgentSpaceContextFields` |
 | Recall, conversation search, embeddings | `SemanticSearchService`, `AIConversationMessageEmbeddingsService`, `AITextEmbeddingsService` |
 | Memories, standing directives, day context, local situation; the package's memory store and its curation | `AgentMemoriesService`, `AgentStandingDirectives`, `AgentSituationalContextService`, `AgentMemory`, `AgentMemoryStoreService`, `AgentMemoryCurationService`, `AgentMemoryMCPPackage` |
+| The agent's chronicle: entries per area and period from the host's area sources, the writer, the situation block, `Agent.Chronicle`, its admin endpoints and commands | `ChronicleNode`, `ChronicleAreaInterface`, `ChronicleAreasService`, `ChronicleWriterService`, `ChronicleSituationService`, `AgentChronicleMCPPackage`, `ChronicleNodesControllerTrait` |
 | The goal register: the owner's goals and the agent's commitments, the goal store (host port), the standard goal tree port | `AgentGoal`, `AgentGoalsService`, `AgentGoalStoreService`, `AgentGoalBlueprintProviderService`, `AgentGoalsMCPPackage` |
 | Owner presence, device, time | `OwnerPresence`, `OwnerDevice`, `AgentClock` |
 | The knobs | `ContextRetentionSettings`, `CompactionSettings`, `config/app/AI/contextRetention.php`, `config/app/AI/compaction.php` (`AI.compaction.finalizeMinMessages`) |
@@ -65,7 +66,8 @@ the tools and their results to the tools skill.
 8. **Replace, never merge.** A host's `config/app/AI/contextRetention.php` and a host prompt file at the same path
    replace the package's file whole; a missing key falls back to the built-in default in the settings class, not to
    the package file.
-9. **Host hooks are same-path subclasses** of `AgentMemoriesService`, `AgentSituationalContextService`,
+9. **Host hooks are same-path subclasses** of `AgentMemoriesService`, `AgentSituationalContextService` (its local
+   situation carries the chronicle block by default),
    `AITextEmbeddingsService`, `AgentSpacesService` and `AgentModelInput`, resolved through the container; the defaults
    answer "nothing". The one exception: `AgentMemoriesService` answers from the memory store (`AgentMemoryStoreService`,
    the host port: the package's table, or a host's same-path store over its own rows) while `AI.agentMemory.enabled`
@@ -233,6 +235,7 @@ Details, the section rule and replacing `Character.md`: [what-the-model-sees.md]
 | The agent re-loads a skill, repeats a read, or calls a tool three times | [tool-call-efficiency.md](references/tool-call-efficiency.md) |
 | Memories, standing directives, episodic history; switching on the package's memory store, its curation and tools | [memories-and-standing-directives.md](references/memories-and-standing-directives.md) |
 | The goal register: switching on goals, the table or a host goal store, the tools, the standard goal tree, the refusal hook | [goals.md](references/goals.md) |
+| The chronicle (the team's diary per area and day, week, month, year): area sources, the writer, the daily run, rights per area, the situation block, `Agent.Chronicle`, the admin screens | [chronicle.md](references/chronicle.md) |
 
 **Package maintainer**
 

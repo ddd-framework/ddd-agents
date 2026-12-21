@@ -51,6 +51,7 @@ mounted trait without the override answers 403 on every route. The hook compleme
 | `AdminAgentQualityTrait` | `GET /summary`, `GET /failures`, `GET /evalRuns`, `GET /evalRuns/{evalRunId}`, `POST /evalCases` | `throwForbiddenUnlessAgentQualityAllowed()` (refuses) |
 | `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `POST /create`, `GET /runPurposes`, `GET /{scheduleId}/runs`, `GET /{scheduleId}/draft`, `POST /{scheduleId}/draftOrder`, `POST /{scheduleId}/approve`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false); a new schedule's agent space `findAgentSpaceIdOfNewAgentSchedule()` (null = none), its last word `prepareAgentScheduleCreation()` |
 | `AdminAgentMandatesTrait` | `GET /list` (`scope=all`, QueryOptions `filters`/`orderBy`), `POST /{mandateId}/revoke` | `throwForbiddenUnlessAgentMandatesAllowed()` (refuses); fleet view `isAgentMandatesFleetViewAllowed()` (false) |
+| `ChronicleNodesControllerTrait` | `GET /areas`, `GET /list` (QueryOptions), `GET /{chronicleNodeId}`: the agent's chronicle, read-only | `throwForbiddenUnlessChronicleAccessAllowed()` (empty: the rows' rights restrict); details: `ddd-module-agents-context-specialist`, chronicle reference |
 | `AdminAgentSkillCatalogTrait` | `GET /skills`, `GET /tools/{toolName}`, `GET /sharedBlocks`, `GET /purposes`, `GET /skillLoadCounts`, `GET /skillLoadSources` | `throwForbiddenUnlessAgentSkillCatalogAllowed()` (refuses) |
 | `AdminAgentConnectionsTrait`, `AdminAgentConnectionDrivesTrait` | the connections, connect flows, approvals; drive roots, their releases and the FILES level of each root (`POST /driveRoots/{driveRootId}/filesLevel`) | `throwForbiddenUnlessConnectionsAccessAllowed()`; details: `ddd-module-agents-tools-specialist`, agent-connections reference |
 | `AdminAgentConnectionMailSignaturesTrait` (0.43.0) | the section "Signature" of a mail connection: `GET connections/{connectionId}/mailSignatures`, `POST …/mailSignatures/set`, `…/revert`, `…/settings`, `…/loadFromProvider`, `…/testMail` (section "Connections and the reconnect deep link") | `throwForbiddenUnlessConnectionsAccessAllowed()` (through `requireConnectionsAccount()`) |
@@ -64,10 +65,10 @@ The trace, inspect and drive routes are explained in `ddd-module-agents-observab
 
 `@mgamadeus/ddd-agents/admin` exports the screens (`AgentControlPanelScreen`, `AgentConversationsScreen`,
 `AgentConversationDetailScreen`, `AgentQualityScreen`, `AgentQualityEvalRunScreen`, `AgentSkillCatalogScreen`,
-`AgentConnectionsScreen`, `AgentConnectionAccountScreen`), the panels (`AgentSchedulesPanel`, `SkillLoadSourcesPanel`,
+`AgentConnectionsScreen`, `AgentConnectionAccountScreen`, `AgentChronicleScreen`, `AgentChronicleEntryScreen`), the panels (`AgentSchedulesPanel`, `SkillLoadSourcesPanel`,
 `SkillPurposesPanel`, `SharedBlocksPanel`, `ContextCompositionPanel`, `SentPayloadPanel`, …) and one api factory per
 trait: `createAgentControlPanelApi`, `createAgentInspectApi`, `createAgentInspectContextApi`, `createAgentQualityApi`,
-`createAgentSchedulesApi`, `createAgentSkillCatalogApi`, `createAgentConnectionsApi`, each with a
+`createAgentSchedulesApi`, `createAgentSkillCatalogApi`, `createAgentConnectionsApi`, `createAgentChronicleApi`, each with a
 `createStatic…Api` twin for tests and previews. A factory takes the host's RTK Query api (`baseApi`) and the prefix
 the host mounted the trait under (`apiPrefix`, no trailing slash); a screen takes the hooks as `api`.
 
@@ -439,6 +440,7 @@ is never invalidated, it expires. Fail-open: an unreachable cache is logged once
 `DDD\Domain\AI\Services\Mandates\AgentMandateAdministrationService` ·
 `DDD\Domain\AI\Entities\Mandates\AgentMandateListItem` ·
 `DDD\Presentation\Api\Admin\SkillCatalog\AdminAgentSkillCatalogTrait` ·
+`DDD\Presentation\Api\Admin\Chronicles\ChronicleNodesControllerTrait` ·
 `DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionsTrait` ·
 `DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionDrivesTrait` ·
 `DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionMailSignaturesTrait` ·

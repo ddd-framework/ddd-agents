@@ -15,6 +15,22 @@ src/Presentation/Api/Agents/Conversations/Dtos/AIConversationStartInAgentSpace*	
 src/Symfony/Commands/Agents/AgentSpaceAnchors*	entry
 config/app/AI/agentConnections.php	tools
 config/app/AI/Skills/Agent/Connections/**	tools
+# context (ddd-module-agents-context-specialist): the agent's chronicle — entries per area and period, the host's area sources, the writer, the situation block, its tools, admin endpoints and commands; its Chronicles folders pierce every folder rule below
+src/Domain/AI/**/Chronicles/**	context
+src/Domain/AI/Interfaces/ChronicleAreaInterface.php	context
+src/Presentation/Api/Admin/Chronicles/**	context
+src/Presentation/Mcp/Client/Agents/AgentChronicleMCPPackage.php	context
+src/Presentation/Mcp/Client/Agents/Dtos/*ChronicleNode*	context
+src/Symfony/Commands/Agents/Chronicles/**	context
+config/app/AI/chronicle.php	context
+config/app/AI/Prompts/AI/Chronicle/**	context
+config/app/AI/Skills/Agent/Chronicle.md	context
+# observability (ddd-module-agents-observability-specialist): the audit of writing tool calls (one row per finished write or delete call)
+src/Domain/AI/**/WriteToolCalls/**	observability
+config/app/AI/writeToolCallAudit.php	observability
+# loop (ddd-module-agents-loop-specialist): the catalog of the texts the package writes in the agent's name and its translation command
+src/Domain/AI/Entities/Conversations/OwnerFacingTexts/**	loop
+src/Symfony/Commands/Agents/Translations/**	loop
 # voice (ddd-module-agents-voice-specialist): the voice channel; its Voice folders pierce the trace-event, installation, API, MCP, skill and config rules below, the enum of the call's signal sources pierces the widgets' signal source folder
 src/Domain/AI/**/Voice/**	voice
 src/Presentation/**/Voice/**	voice

@@ -19,10 +19,11 @@ Every API factory follows one pattern: `create…Api(options)` builds the RTK Qu
 3. [Skill catalog](#skill-catalog)
 4. [Period, links into host screens, wire helpers](#period-links-wire)
 5. [Control panel](#control-panel)
-6. [Schedules](#schedules)
-7. [Quality](#quality)
-8. [Conversations and inspection](#conversations)
-9. [Connections](#connections)
+6. [Chronicle](#chronicle)
+7. [Schedules](#schedules)
+8. [Quality](#quality)
+9. [Conversations and inspection](#conversations)
+10. [Connections](#connections)
 
 <a id="generic-blocks"></a>
 
@@ -337,6 +338,34 @@ Statistics, runtime settings, agent spaces and budgets.
 | `TimeSeriesChartCard` | component | One chart of the statistics in a card: the title, the legend with every series' total in the period (so a series is never told by colour alone), the plot, and the same figures as a table that opens below. |
 | `TimeSeriesFallbackChart` | component | The package's own drawing of a time-series chart, without a chart library: one column per bucket, the series of a bucket stacked (`bar`) or side by side (`line`), scaled to the largest value; every column names its values in its hover text. |
 | `ToolResponseSamplesDrawer` | component | The largest responses of one tool in a period, in a side sheet: the tool's figures of the range and one line per stored response (when, the size of the result and of the arguments in characters, the conversation it happened in). |
+
+<a id="chronicle"></a>
+
+## Chronicle
+
+The agent's chronicle (skill `ddd-module-agents-context-specialist`, chronicle reference) on the routes of
+`ChronicleNodesControllerTrait`.
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_CHRONICLE_TAG` | constant | The cache tag type of the chronicle reads (ids `AREAS`, `LIST`, `ENTRY`). |
+| `AgentChronicleApi` | type | The hooks `createAgentChronicleApi` returns: `useChronicleAreasQuery`, `useChronicleNodesQuery`, `useChronicleNodeQuery`. |
+| `agentChronicleEndpointDefinitions` | function | The reads as injected. |
+| `buildAgentChronicleRequests` | function | The request of every read, on `apiPrefix`. |
+| `chronicleNodesQueryOptionsOf` | function | The query options of a list read: area (none = every readable area), interval, newest first, the window. |
+| `createAgentChronicleApi` | function | Injects the chronicle reads into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentChronicleApi` | function | An `AgentChronicleApi` answering fixed payloads (previews, tests). |
+| `StaticAgentChronicleData` | type | Fixed answers of a `createStaticAgentChronicleApi`. |
+| `CHRONICLE_INTERVALS`, `CHRONICLE_INTERVAL_VALUES`, `CHRONICLE_INTERVAL_CONTEXT` | constants | The intervals (day, week, month, year) with their names and translation context. |
+| `CHRONICLE_OVERALL_AREA`, `CHRONICLE_OVERALL_LABEL` | constants | The area across every area and its name. |
+| `chronicleAreaLabelOf` | function | An area's name for a person: OVERALL translated, a host area from the host's describer, else its name in words. |
+| `chronicleIntervalOf` | function | The interval of a URL value; unknown is the day. |
+| `chroniclePeriodLabel`, `chroniclePeriodLine`, `isoWeekOf`, `ChroniclePeriodLabel` | functions, type | The period of an entry in the UI language (a day with its weekday, a week by number and range, a month, a year). |
+| `chronicleFactGroups`, `chronicleFactsOf`, `ChronicleFactGroup` | functions, type | The numbers of an entry, an overall entry's grouped by the area in front of the key. |
+| `ChronicleAreasResponse`, `ChronicleAreaWire`, `ChronicleFactWire`, `ChronicleInterval`, `ChronicleNodeArg`, `ChronicleNodeResponse`, `ChronicleNodesArg`, `ChronicleNodesResponse`, `ChronicleNodeWire`, `ChronicleReferenceWire` | types | The wire shapes of the three routes. |
+| `AgentChronicleScreen`, `AGENT_CHRONICLE_URL_KEYS`, `ALL_CHRONICLE_AREAS`, `DEFAULT_CHRONICLE_PAGE_SIZE` | component, constants | The list: tabs of the readable areas (OVERALL first, "All" mixed), the interval switch, newest first, pages; props `api`, `urlStateAdapter`, `buildEntryHref`, `onOpenEntry`, `describeArea`. |
+| `AgentChronicleEntryScreen`, `CHRONICLE_NODE_REFERENCE_KIND` | component, constant | One entry: headline, attention, summary, numbers (per area for OVERALL), records; props `api`, `chronicleNodeId`, `listHref`, `buildEntryHref`, `buildReferenceHref`, `describeReferenceKind`, `describeArea`, `describeFactLabel`. |
+| `ChronicleAreaTag`, `ChronicleImportance`, `ChronicleAttentionCount` | components | The area tag, the importance dots, the attention count of a row. |
 
 <a id="schedules"></a>
 

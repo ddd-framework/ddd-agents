@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **The agent's chronicle**: one entry per area and period (day, ISO
+  week, month, year) with numbers and records the host's area sources (`ChronicleAreaInterface`) read from the
+  database, and the headline, prose, attention items and importance a model writes from them
+  (`ChronicleWriterService`, prompt `AI.Chronicle.NodeText`); the overall entry across the areas; roll-ups from the
+  shorter periods. The agent reads it with the skill `Agent.Chronicle` (`AgentChronicleMCPPackage`: `listChronicleNodes`,
+  `getChronicleNode`, `writeDueChronicleNodes` in the scheduled run; new right `useAgentChronicle`, superadmins by
+  default) and in the local situation, which now carries the chronicle block by default
+  (`ChronicleSituationService`). Admin endpoints `ChronicleNodesControllerTrait` (`GET /areas`, `/list`,
+  `/{chronicleNodeId}`), web screens `AgentChronicleScreen` / `AgentChronicleEntryScreen` on `createAgentChronicleApi()`,
+  commands `app:agent:chronicle:write`, `:backfill`, `:install-schedule`, `:show-situation`, settings
+  `config/app/AI/chronicle.php`, table `ChronicleNodes`. Read rights per area:
+  `AgentAccountRightsService::isAccountReaderOfChronicleArea()` (default: the readers of every agent row). Off until
+  the host registers an area source.
+- **The screen catalog of `Agent.UI` reads the host's table of screens** (`AI.agentUI.screenRoutes`,
+  `screenRecordEntityClasses`): area key and name of a route, and the record of a record screen read with the caller's
+  rights and described by its `name` or `title` (`AgentUIScreenRoute`, `AgentUIScreenRoutes`, `AgentUIScreenRecord`).
+  Empty by default: a host that set nothing sees the route as the area, as before.
+- **Audit of writing tool calls** (`AgentWriteToolCall`, table `AgentWriteToolCalls`): with
+  `AI.writeToolCallAudit.enabled` (off by default) every finished write or delete call of an admin-audience tool leaves
+  a row from the executor's hook; the capture of record changes leaves the table out.
+- **`app:agent:owner-facing-text-translations`** creates the app translations of the texts the package writes in the
+  agent's name (`AgentOwnerFacingTextCatalog`) by key string; registered only beside `mgamadeus/ddd-common-translations`.
+
 ## 3.5.2 (2026-12-20)
 
 - **A typed message that asks to change a waiting step is no longer taken as its yes.** With

@@ -27,9 +27,18 @@ The host provides:
 1. A shared cache: `config/app/AI/agentRealtimeChannel.php` `sharedCacheGroup` (null tries `redis`, then Core's default
    group). A cache local to the process (APCu) is none: the tools answer "no client", `app:agent:check-installation`
    warns (`realtimeChannel`).
-2. The screen catalog on the server: a same-path subclass of `AgentUIScreenCatalogService::describeScreen()` that maps
-   a route to an area (key, label) and describes the record under the caller's rights. The default names the route
-   path as the area and no record.
+2. The screen catalog on the server (`AgentUIScreenCatalogService`): the host's table of screens in
+   `config/app/AI/agentUI.php` — `screenRoutes`, one row per screen (`routePattern` such as `/orders/{orderId}`,
+   `areaKey`, `screenName`, for a record screen `entityKind` and `idParameterName`; `AgentUIScreenRoutes::fromConfigRows()`,
+   `AgentUIScreenRoute`: a brace segment matches a numeric id only, the longest matching pattern wins,
+   `findEntityIdInRoute()`, `findTabInRoute()`) — and `screenRecordEntityClasses` (kind => entity class). On a record
+   screen the record is read through its entity's service with the caller's rights and described by its `name`, else
+   `title` (`AgentUIScreenCatalogService::DISPLAY_NAME_PROPERTIES`; `AgentUIScreenCatalogService::describeRecord()` → `AgentUIScreenRecord`: `found()` / `notFound()`, `neutraliseDisplayName()`,
+   `buildMarkedDisplayName()` between the marks for text of third parties, `buildLine()`); a record that does not exist
+   or the caller may not read is not described. An unlisted route (and every route with an empty table) is named by
+   itself as the area. Other display names: override `findDisplayNameOfRecordEntity()`; another catalog: a same-path
+   subclass of `describeScreen()` (`AgentUIScreenCatalogService::getScreenRoutes()`,
+   `AgentUIScreenCatalogService::findEntityClassOfRecordKind()`).
 3. The client side: `@mgamadeus/ddd-agents/ui` runs the requests (`ClientToolRequestRunner`) with its adapters
    (`ScreenTargetSource` — `createDomScreenTargetSource()` reads `data-agent-anchor` marks, optionally one
    `groupKey` —, `ScreenNavigator`, `ScreenReader`, `ScreenHighlighter`). `DomScreenReader` writes the agent window

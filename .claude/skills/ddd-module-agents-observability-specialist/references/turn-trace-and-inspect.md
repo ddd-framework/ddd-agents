@@ -348,6 +348,22 @@ tables written alongside every call (`config/app/AI/toolCallRecordChanges.php`, 
 log of the calls). A call held for the owner's approval writes nothing and carries none; a call stored before the capture shows
 its row only.
 
+**The audit of writing tool calls.** With `AI.writeToolCallAudit.enabled` (`config/app/AI/writeToolCallAudit.php`, off
+by default; create the table `AgentWriteToolCalls` first) every finished call of an admin-audience tool that writes,
+deletes or declares no effect leaves one `AgentWriteToolCall` row, refused and failed calls included: account, tool,
+effect, the arguments shortened (`AgentWriteToolCall::summarizeArguments()`: a text over 120 characters as its length,
+the whole cut to 2,000), the outcome (`APPLIED`, `NO_CHANGE` for a result with `applied: false`, `REFUSED`, `FAILED`;
+`AgentWriteToolCallsService::describeOutcomeOfFinishedCall()`), the conversation, the duration, the `reason`
+argument, the exception class. The executor writes it in its hook (`recordWriteToolCallAuditRow()` of
+`MCPToolExecutorService`, called from `recordAdminAudienceToolCallWithCallContext()` before the host's
+`recordAdminAudienceToolCall()`); a declared read and a WORKSPACE call (`AgentWriteToolCallsService::isAuditedEffect()`,
+`AgentWriteToolCallsService::findDeclaredEffectOfToolMethod()`) and a call without an authenticated account leave none;
+a row that cannot be stored throws. The rows are stored as the system (`AgentWriteToolCallsService::recordFinishedCall()`,
+`AgentWriteToolCall::forFinishedCall()`), read with `AgentAccountRightsService::applyAccountReadRights()` (a reader of
+every agent row reads all, anyone else its own calls; `AgentWriteToolCallsService::isAuditEnabled()`), and an evaluation
+harness finds the writes of its cases with `AgentWriteToolCallsService::findCallsOfConversations()` (`AgentWriteToolCalls`).
+The capture above leaves the audit table out by itself (`AgentToolCallRecordChangeCapture::BOOKKEEPING_MODEL_CLASSES`).
+
 **Worked records.** After every WRITE or DELETE call the loop binds the records the call worked on
 (`AIConversationWorkedSubjectsService::recordWorkedSubjectsOfToolCall()`; which tools declare what: `ddd-module-agents-tools-specialist`
 › references/worked-records.md): one row per conversation and record in `AIConversationWorkedSubjects`
