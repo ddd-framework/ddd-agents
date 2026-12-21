@@ -191,7 +191,8 @@ setting `enabled`, a file sink installed (`AgentFileSinksService::hasFileSink()`
    prompt's style words made every picture match "hand-drawn"), the provenance (operation, model, size, the whole
    prompt, sources, conversation; `AgentImageGenerationService::buildProvenance()`, at most `AgentImageGenerationService::PROVENANCE_MAX_CHARACTERS`) as the version comment,
    which the drive keeps and does not index, the AI mark: Core's IPTC digital source type XMP only when the bytes
-   carry neither C2PA nor XMP (OpenAI's PNGs carry C2PA, kept intact), `isContentUntrusted` false (the platform's own
+   carry neither C2PA nor XMP (OpenAI's PNGs carry C2PA, kept intact), and beside it the model's catalog name
+   (`aiModelName`, for a sink that keeps it), `isContentUntrusted` false (the platform's own
    model call made it). The sink answers per file; the tool's result lists `drive/<id>` per file
    (`AgentGeneratedImageFiles`, its `storedFiles` an `AgentStoredFiles` of `AgentStoredFile`) and shows the released
    ones as a gallery. A call whose files were all refused fails with the reasons.
@@ -225,9 +226,13 @@ with its own store implements the interface (autoconfigured by the tag).
 
 - `AgentFileToStore` (raw bytes, never serialized): `bytes`, `contentType` (read from the bytes), `folderPath`,
   `fileName` (the sink makes it free and safe), `comment`, `description`, `tags`, `aiImageKind`,
-  `AgentFileToStore::$aiModelName` (the model that made or changed the picture, beside the mark; null without one; a
-  sink that records the mark keeps it and answers it in the facts of its file source (Core after
-  4.8.0); the bytes never carry it; the drive's sink does not keep it yet), `isContentUntrusted`, `scanWaitSeconds`.
+  `AgentFileToStore::$aiModelName` (the catalog name of the model that made or changed the picture,
+  `AgentGeneratedImageFiles::$modelName`, not the provider's model id; set beside the mark, null without one), `isContentUntrusted`,
+  `scanWaitSeconds`. The bytes never carry the model name (the AI mark's packet names no tool), so it reaches a host
+  only through its OWN store: a host sink that keeps the mark in its record keeps the name beside it, and its file
+  source answers it as `aiModelName` of the file's facts (Core 4.9.0). The drive's sink (ddd-clouddrive) does not keep
+  it: a picture stored in the drive and read back through the `drive` source has no model name; the model stays only
+  in the version comment (the provenance).
 - `AgentFileSinkContext`: `agentSpaceId` or `workspaceKey`, `accountId` (the operator written as), `conversationId`,
   `toolName`.
 - `AgentStoredFile`: `state` (`STATE_STORED`, `STATE_SCAN_PENDING`, `STATE_QUARANTINED`, `STATE_REFUSED`), `path`,
@@ -236,7 +241,8 @@ with its own store implements the interface (autoconfigured by the tag).
 
 The sink's contract: write as the context's operator (never as nobody), with origin AGENT, into a VISIBLE folder
 (created when missing; no hidden segment, no `..`), under a free name, through the store's normal ingest (type policy,
-quota, malware scan), wait up to `scanWaitSeconds`, record description and tags.
+quota, malware scan), wait up to `scanWaitSeconds`, record description and tags (and the AI mark with the model's
+name, when the store keeps them).
 
 ## Storage facts and the installation check
 
@@ -272,6 +278,8 @@ of the model cost on the conversation's own model: the execution after the plan 
 
 - No AI mark in the drive for files that carry a provider's C2PA manifest: the drive does not read C2PA at ingest yet
   (`aiImageKind` stays null for OpenAI's PNGs); the tags and the description mark them.
+- No model name in the drive: its sink does not keep `aiModelName`, so the facts of a drive picture name no model
+  (only a host's own sink and file source carry it).
 - The writes are not recorded in the conversation's file changes (the port carries no provenance or mount), so the
   workspace view does not list the new files as changes.
 - No exact cut-out and no upscaler ship with ddd-ai (a fal.ai adapter is not built): `enhanceImage` and

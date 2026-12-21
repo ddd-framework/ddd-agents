@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 3.7.0 (2026-12-21)
 
 - **The file of an AI picture names its model** (`AgentFileToStore::$aiModelName`): the picture tools set the name of
   the model that generated or edited the picture beside the AI mark (`aiImageKind`), so a host's own sink can record the
-  origin ("AI · <model>") instead of a generic text. Null for a file without an AI mark. The drive's sink does not keep
-  it yet.
+  origin ("AI · <model>") instead of a generic text. Null for a file without an AI mark. It is the model's catalog name; the bytes never carry it. The drive's
+  sink does not keep it: a picture stored in the drive names no model in its facts; only a host with its own sink and
+  file source (`aiModelName` of the facts, Core 4.9.0) gets it back.
 
 ## 3.6.3 (2026-12-21)
 
