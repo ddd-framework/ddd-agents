@@ -66,6 +66,9 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
      */
     public const array PREVIOUS_SCHEDULE_TASKS = [];
 
+    /** @var string Option: a reinstall replaces the stored task text with {@see self::SCHEDULE_TASK} whatever it says */
+    public const string OPTION_REPLACE_TASK = 'replaceTask';
+
     /** @var string[] The statuses of a schedule that counts as the existing chronicle schedule ({@see isLiveSchedule()}) */
     public const array LIVE_SCHEDULE_STATUSES = [
         AIConversationScheduleStatus::ACTIVE,
@@ -81,6 +84,7 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
         $this->addOption('accountId', null, InputOption::VALUE_REQUIRED, 'The account that owns the schedule (a reader of every agent row)');
         $this->addOption('approvedByAccountId', null, InputOption::VALUE_REQUIRED, 'The account that gave the go for the task (approves its order; required for a new install)');
         $this->addOption('fireNow', null, InputOption::VALUE_NONE, 'Fire the schedule once now (after installing it)');
+        $this->addOption(static::OPTION_REPLACE_TASK, null, InputOption::VALUE_NONE, 'Replace the task text of an existing schedule with the package task, also a host text that calls writeDueChronicleNodes');
         $this->configureAgentSpaceOptions();
     }
 
@@ -124,7 +128,10 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
         if ($schedule instanceof AIConversationSchedule) {
             // a reinstall brings a package task text up to date (skill and tool names change with the package);
             // a host's own text that still calls the tool stays
-            $replacementTaskText = $this->findReplacementTaskText($schedule);
+            $replacementTaskText = $this->findReplacementTaskTextOfReinstall(
+                $schedule,
+                (bool)$input->getOption(static::OPTION_REPLACE_TASK)
+            );
             if ($replacementTaskText !== null) {
                 $schedule->task = $replacementTaskText;
                 $aiConversationSchedulesService->persistScheduleEdit($schedule, ['task']);
@@ -274,6 +281,24 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
             return static::SCHEDULE_TASK;
         }
         return null;
+    }
+
+    /**
+     * The task text a reinstall writes: with `--replaceTask` ({@see self::OPTION_REPLACE_TASK}) always
+     * {@see self::SCHEDULE_TASK} unless the stored text is already it, without it {@see self::findReplacementTaskText()}.
+     *
+     * @param AIConversationSchedule $aiConversationSchedule
+     * @param bool $replaceHostTaskText Whether a host's own text that calls the tool is replaced too
+     * @return string|null The text to write, or null to keep the stored one
+     */
+    public function findReplacementTaskTextOfReinstall(
+        AIConversationSchedule $aiConversationSchedule,
+        bool $replaceHostTaskText
+    ): ?string {
+        if ($replaceHostTaskText) {
+            return trim((string)($aiConversationSchedule->task ?? '')) === static::SCHEDULE_TASK ? null : static::SCHEDULE_TASK;
+        }
+        return $this->findReplacementTaskText($aiConversationSchedule);
     }
 
     /**

@@ -135,4 +135,19 @@ class AgentChronicleInstallScheduleCommandTest extends UnitTestCase
         }
         self::assertSame(AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, $command->findScheduleTitle());
     }
+
+    public function testReplaceTaskReplacesAHostTaskTextThatCallsTheTool(): void
+    {
+        $command = new AgentChronicleInstallScheduleCommand();
+        $hostTaskText = 'Chronik schreiben: rufe writeDueChronicleNodes auf (Skill Chronicle.Review).';
+        $schedule = $this->buildSchedule(3, 'Chronik schreiben', $hostTaskText);
+
+        self::assertTrue($command->getDefinition()->hasOption(AgentChronicleInstallScheduleCommand::OPTION_REPLACE_TASK));
+        self::assertNull($command->findReplacementTaskTextOfReinstall($schedule, false), 'without the option the host text stays');
+        self::assertSame(AgentChronicleInstallScheduleCommand::SCHEDULE_TASK, $command->findReplacementTaskTextOfReinstall($schedule, true));
+        self::assertNull($command->findReplacementTaskTextOfReinstall(
+            $this->buildSchedule(4, 'Chronik schreiben', AgentChronicleInstallScheduleCommand::SCHEDULE_TASK),
+            true
+        ), 'the package text is not written again');
+    }
 }

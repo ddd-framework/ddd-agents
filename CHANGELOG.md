@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **`app:agent:chronicle:install-schedule --replaceTask`** (`AgentChronicleInstallScheduleCommand::OPTION_REPLACE_TASK`,
+  `AgentChronicleInstallScheduleCommand::findReplacementTaskTextOfReinstall()`): a reinstall also replaces a host's own
+  task text that calls `writeDueChronicleNodes` with `SCHEDULE_TASK`, e.g. a text that still names a removed skill.
+  Without the option nothing changes.
+- **The chronicle dry run no longer fails on an empty chronicle**: an OVERALL sheet that cannot be built because no
+  area entry of the period exists yet (`ChronicleAreaEntriesMissingException`, thrown by
+  `ChronicleWriterService::composeFactSheet()`, a `BadRequestException` as before) is printed as a NOTICE and the dry
+  run exits 0; any other sheet that cannot be built still fails it (exit 1).
+
 ## 3.6.2 (2026-12-21)
 
 - **`app:agent:chronicle:write` refuses `--due --rewrite`** (`AgentChronicleWriteCommand::DUE_WITH_REWRITE_REFUSAL`,

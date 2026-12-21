@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResults;
 use DDD\Domain\AI\Entities\Chronicles\ChroniclePeriod;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleReference;
 use DDD\Domain\AI\Repo\Argus\Chronicles\ArgusChronicleNodeText;
+use DDD\Domain\AI\Exceptions\Chronicles\ChronicleAreaEntriesMissingException;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Libs\Config;
@@ -384,7 +385,7 @@ class ChronicleWriterService extends Service
             }
         }
         if ($foundAreaCount === 0) {
-            throw new BadRequestException('no area entry exists for ' . $chroniclePeriod->describe() . ': the OVERALL entry is written from them, write the areas first');
+            throw new ChronicleAreaEntriesMissingException('no area entry exists for ' . $chroniclePeriod->describe() . ': the OVERALL entry is written from them, write the areas first');
         }
         return $chronicleFactSheet;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents\Chronicles;
 
+use DDD\Domain\AI\Exceptions\Chronicles\ChronicleAreaEntriesMissingException;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleFactSheet;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNode;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResult;
@@ -212,6 +213,9 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
                 $symfonyStyle->section($heading . ' (dry run: no model call, nothing written)');
                 try {
                     $symfonyStyle->writeln($chronicleWriterService->composeFactSheet($area, $chroniclePeriod)->toModelText());
+                } catch (ChronicleAreaEntriesMissingException $chronicleAreaEntriesMissingException) {
+                    // an empty chronicle (a first installation): the OVERALL sheet waits for the area entries
+                    $symfonyStyle->writeln('NOTICE: ' . $chronicleAreaEntriesMissingException->getMessage());
                 } catch (Throwable $throwable) {
                     $failedCount++;
                     $symfonyStyle->writeln('FAILED: ' . $throwable->getMessage());

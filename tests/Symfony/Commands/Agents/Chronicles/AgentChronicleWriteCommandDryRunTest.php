@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Symfony\Commands\Agents\Chronicles;
 
+use DDD\Infrastructure\Exceptions\InternalErrorException;
+use DDD\Domain\AI\Entities\Chronicles\ChronicleFactSheet;
+use DDD\Domain\AI\Exceptions\Chronicles\ChronicleAreaEntriesMissingException;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNode;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResult;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResults;
@@ -116,5 +119,39 @@ class AgentChronicleWriteCommandDryRunTest extends IntegrationTestCase
         self::assertSame(Command::INVALID, $exitCode);
         self::assertStringContainsString('--rewrite cannot be combined with --due', $commandTester->getDisplay());
         self::assertSame([], $areaSource->askedPeriods);
+    }
+
+    public function testAnOverallSheetWithoutAreaEntriesIsANoticeNotAFailure(): void
+    {
+        $chronicleWriterService = new class extends ChronicleWriterService {
+            public function composeFactSheet(string $area, ChroniclePeriod $chroniclePeriod): ChronicleFactSheet
+            {
+                if ($area === ChronicleNode::AREA_OVERALL) {
+                    throw new ChronicleAreaEntriesMissingException('no area entry exists for the period: write the areas first');
+                }
+                throw new InternalErrorException('the area source failed');
+            }
+        };
+        $bufferedOutput = new BufferedOutput();
+        $symfonyStyle = new SymfonyStyle(new ArrayInput([]), $bufferedOutput);
+        $chroniclePeriod = ChroniclePeriod::containing(ChronicleNode::INTERVAL_DAY, '2026-11-25');
+
+        $overallFailedCount = (new AgentChronicleWriteCommand())->printFactSheetsOfPeriods(
+            $symfonyStyle,
+            $chronicleWriterService,
+            [ChronicleNode::AREA_OVERALL],
+            ChroniclePeriods::fromList([$chroniclePeriod])
+        );
+        self::assertSame(0, $overallFailedCount, 'an empty chronicle is the normal first-install case');
+        self::assertStringContainsString('NOTICE: no area entry exists', $bufferedOutput->fetch());
+
+        $areaFailedCount = (new AgentChronicleWriteCommand())->printFactSheetsOfPeriods(
+            $symfonyStyle,
+            $chronicleWriterService,
+            ['SALES'],
+            ChroniclePeriods::fromList([$chroniclePeriod])
+        );
+        self::assertSame(1, $areaFailedCount, 'a real failure still counts');
+        self::assertStringContainsString('FAILED: the area source failed', $bufferedOutput->fetch());
     }
 }
