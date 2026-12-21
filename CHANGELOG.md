@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.0 (2026-12-21)
 
 - **The agent's chronicle**: one entry per area and period (day, ISO
   week, month, year) with numbers and records the host's area sources (`ChronicleAreaInterface`) read from the
