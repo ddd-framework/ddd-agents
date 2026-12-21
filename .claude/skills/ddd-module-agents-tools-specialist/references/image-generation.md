@@ -224,8 +224,10 @@ AgentStoredFile`. `AgentFileSinksService` hands out the first tagged sink (`find
 with its own store implements the interface (autoconfigured by the tag).
 
 - `AgentFileToStore` (raw bytes, never serialized): `bytes`, `contentType` (read from the bytes), `folderPath`,
-  `fileName` (the sink makes it free and safe), `comment`, `description`, `tags`, `aiImageKind`, `isContentUntrusted`,
-  `scanWaitSeconds`.
+  `fileName` (the sink makes it free and safe), `comment`, `description`, `tags`, `aiImageKind`,
+  `AgentFileToStore::$aiModelName` (the model that made or changed the picture, beside the mark; null without one; a
+  sink that records the mark keeps it and answers it in the facts of its file source (Core after
+  4.8.0); the bytes never carry it; the drive's sink does not keep it yet), `isContentUntrusted`, `scanWaitSeconds`.
 - `AgentFileSinkContext`: `agentSpaceId` or `workspaceKey`, `accountId` (the operator written as), `conversationId`,
   `toolName`.
 - `AgentStoredFile`: `state` (`STATE_STORED`, `STATE_SCAN_PENDING`, `STATE_QUARANTINED`, `STATE_REFUSED`), `path`,

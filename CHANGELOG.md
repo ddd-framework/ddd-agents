@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The file of an AI picture names its model** (`AgentFileToStore::$aiModelName`): the picture tools set the name of
+  the model that generated or edited the picture beside the AI mark (`aiImageKind`), so a host's own sink can record the
+  origin ("AI · <model>") instead of a generic text. Null for a file without an AI mark. The drive's sink does not keep
+  it yet.
+
 ## 3.6.3 (2026-12-21)
 
 - **`app:agent:chronicle:install-schedule --replaceTask`** (`AgentChronicleInstallScheduleCommand::OPTION_REPLACE_TASK`,

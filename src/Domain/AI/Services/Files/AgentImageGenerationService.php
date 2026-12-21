@@ -667,6 +667,7 @@ class AgentImageGenerationService extends Service implements ScopeBoundServiceSt
         $agentFileToStore->folderPath = $settings->folderName;
         $agentFileToStore->fileName = $this->buildFileName($agentGeneratedImageFiles, $instructionsOfCaller, $fileNameHint, $numberInBatch, $aiGeneratedImage->getFileExtension());
         $agentFileToStore->aiImageKind = $aiImageKind;
+        $agentFileToStore->aiModelName = trim($agentGeneratedImageFiles->modelName) !== '' ? $agentGeneratedImageFiles->modelName : null;
         $agentFileToStore->tags = [static::TAG_AI_IMAGE, $aiImageKind === AIImageKind::GENERATED ? static::TAG_AI_GENERATED : static::TAG_AI_EDITED];
         $agentFileToStore->description = static::buildDescription($agentGeneratedImageFiles->subject, $fileNameHint);
         $agentFileToStore->comment = $this->buildProvenance($agentGeneratedImageFiles, $instructionsOfCaller, $aiGeneratedImage, $callProvenance);

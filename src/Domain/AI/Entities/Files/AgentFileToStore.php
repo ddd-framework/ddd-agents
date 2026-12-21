@@ -37,6 +37,13 @@ class AgentFileToStore
     /** @var string|null `AIImageKind::GENERATED` or `EDITED` for a picture an AI model made or changed; null = no AI mark */
     public ?string $aiImageKind = null;
 
+    /**
+     * @var string|null The name of the AI model that made or changed the picture (`gpt-image-1`); set together with
+     *     `aiImageKind`, null for every file without an AI mark. A sink that keeps the mark in its own record keeps the
+     *     name beside it (and answers it as `FileFacts::$aiModelName` of its file source); the bytes never carry it
+     */
+    public ?string $aiModelName = null;
+
     /** @var bool A third party wrote the bytes (web content); false for what the platform's own model call made */
     public bool $isContentUntrusted = false;
 
