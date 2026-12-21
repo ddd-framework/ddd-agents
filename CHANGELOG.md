@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.3 (2026-12-21)
 
 - **`app:agent:chronicle:install-schedule --replaceTask`** (`AgentChronicleInstallScheduleCommand::OPTION_REPLACE_TASK`,
   `AgentChronicleInstallScheduleCommand::findReplacementTaskTextOfReinstall()`): a reinstall also replaces a host's own
