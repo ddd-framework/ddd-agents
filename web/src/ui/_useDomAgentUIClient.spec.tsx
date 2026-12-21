@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runClientToolRequestForDevelopment } from "./realtime-arrival";
 import { type DomAgentUIClientOptions, useDomAgentUIClient } from "./useDomAgentUIClient";
@@ -44,7 +44,15 @@ const createApplication = () => {
 };
 
 describe("useDomAgentUIClient", () => {
+  beforeEach(() => {
+    // jsdom lays nothing out: every element counts as rendered unless a test says otherwise
+    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
+      return (this.closest(".not-laid-out") ? [] : [{}]) as unknown as DOMRectList;
+    });
+  });
+
   afterEach(() => {
+    vi.restoreAllMocks();
     document.body.innerHTML = "";
     window.history.pushState(null, "", "/");
   });
@@ -127,5 +135,29 @@ describe("useDomAgentUIClient", () => {
     const refused = await runClientToolRequestForDevelopment(result.current, "OPEN_TARGET", { target: "settings" });
     expect(refused.outcome).toBe("DIALOG_OPEN");
     expect(application.navigate).not.toHaveBeenCalled();
+  });
+
+  it("titles the screen with the first shown h1, never with a hidden notice's, else with the document title", async () => {
+    document.title = "Keywords | App";
+    document.body.innerHTML = `
+      <nav id="menu"><a href="/orders" data-nav-key="orders" data-agent-anchor="orders">Orders</a></nav>
+      <div class="not-laid-out"><h1>You have an ad blocker enabled!</h1></div>
+      <div hidden><h1>Hidden notice</h1></div>
+      <h1>Keywords</h1>
+    `;
+    const application = createApplication();
+    const { result } = renderHook(() => useDomAgentUIClient(application.options));
+
+    const shown = await runClientToolRequestForDevelopment(result.current, "READ_SCREEN");
+    expect(shown.text).toContain("# Keywords");
+    expect(shown.text).not.toContain("ad blocker");
+
+    document.body.innerHTML = `
+      <nav id="menu"><a href="/orders" data-nav-key="orders" data-agent-anchor="orders">Orders</a></nav>
+      <div class="not-laid-out"><h1>You have an ad blocker enabled!</h1></div>
+    `;
+    const onlyHidden = await runClientToolRequestForDevelopment(result.current, "READ_SCREEN");
+    expect(onlyHidden.text).toContain("# Keywords | App");
+    expect(onlyHidden.text).not.toContain("ad blocker");
   });
 });

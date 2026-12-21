@@ -131,6 +131,13 @@ const matchScreenTargetOfPath = (targets: ScreenTarget[], path: string): Matched
   return best?.match ?? null;
 };
 
+
+/** Whether a heading is shown: not inside a hidden or aria-hidden subtree, and laid out (display: none has no boxes). */
+const isHeadingRendered = (heading: Element): boolean => {
+  if (heading.closest('[hidden], [aria-hidden="true"]')) return false;
+  const htmlElement = heading as HTMLElement;
+  return typeof htmlElement.getClientRects !== "function" || htmlElement.getClientRects().length > 0;
+};
 /**
  * The agent's UI client (`Agent.UI`) over the DOM, from the package's blocks: the targets of the `data-agent-anchor`
  * marks, a navigator over the application's router and the URL query, `DomScreenReader` with the main menu,
@@ -152,7 +159,8 @@ export const useDomAgentUIClient = (options: DomAgentUIClientOptions): AgentUICl
       latest().findRoot?.() ?? (typeof document === "undefined" ? null : (document.querySelector("main") ?? document.body));
     const currentSearch = (): string => (typeof window === "undefined" ? "" : window.location.search);
     const currentLocation = (): ScreenLocation => {
-      const heading = findRoot()?.querySelector("h1");
+      // the first h1 the page shows: a hidden one (a notice with display: none, hidden, aria-hidden) is no title
+      const heading = Array.from(findRoot()?.querySelectorAll("h1") ?? []).find(isHeadingRendered);
       return {
         route: `${latest().currentRoute()}${currentSearch()}`,
         title: (heading?.textContent ?? "").trim() || (typeof document === "undefined" ? "" : document.title),

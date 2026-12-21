@@ -120,6 +120,9 @@ class AgentUIMCPPackage extends MCPPackage
 
     public const string INVALID_ARGUMENT = 'Nothing sent to the client: %s is not valid (letters, digits, ".", "-", "_", at most 100 characters).';
 
+    /** @var string The refusal of a focus that is no reference (a label, a sentence): what focus takes and what to do */
+    public const string INVALID_FOCUS = 'Nothing sent to the client: focus takes one reference of an earlier getCurrentScreen (e.g. t.orders, f.description), not a label. Read the screen without focus first; a screen still loading lists its references once it has loaded.';
+
     public const string MISSING_REFERENCES = 'Nothing marked: pass 1 to 5 references of the newest getCurrentScreen, or anchors (a.…).';
 
     /** @var string[] The sentence and next move per refusal code of the client */
@@ -213,7 +216,7 @@ class AgentUIMCPPackage extends MCPPackage
         $focus = trim((string)$requestDto->focus);
         if ($focus !== '') {
             if (preg_match(static::TOKEN_PATTERN, $focus) !== 1) {
-                return static::buildLineResponse(sprintf(static::INVALID_ARGUMENT, 'focus'), 'INVALID_ARGUMENT');
+                return static::buildLineResponse(static::INVALID_FOCUS, 'INVALID_ARGUMENT');
             }
             $arguments['focus'] = $focus;
         }

@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Services\ClientTools\AgentClientToolRequestsService;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentUIToolResponseDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\GetCurrentScreenRequestDto;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\ToolPictureFixtures;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIWindowMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -114,4 +115,20 @@ class AgentUIMCPPackageNavigationCapTest extends UnitTestCase
         }
         return $conversationMessage;
     }
+
+    public function testAFocusThatIsALabelIsRefusedWithWhatFocusTakes(): void
+    {
+        $requestDto = new GetCurrentScreenRequestDto();
+        $requestDto->focus = 'Keywords table';
+
+        $responseDto = (new AgentUIMCPPackage())->getCurrentScreen(
+            $requestDto,
+            $this->createMock(AgentClientToolRequestsService::class),
+            new AgentToolCallProvenance()
+        );
+
+        self::assertSame('INVALID_ARGUMENT', $responseDto->outcome);
+        self::assertSame([AgentUIMCPPackage::INVALID_FOCUS], $responseDto->lines);
+    }
 }
+

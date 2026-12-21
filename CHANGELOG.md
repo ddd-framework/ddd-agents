@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.1 (2026-12-22)
+
+- **The screen read's title skips hidden headings** (`useDomAgentUIClient`): the first `h1` the page shows titles the
+  read, else `document.title`. Before, a hidden notice's `h1` (`display: none`) could title the screen.
+- **A `getCurrentScreen` focus that is no reference** (a label such as "Keywords table") is refused with what focus
+  takes and what to do (`AgentUIMCPPackage::INVALID_FOCUS`), instead of the generic "letters, digits" refusal.
+
 ## 3.7.0 (2026-12-21)
 
 - **The file of an AI picture names its model** (`AgentFileToStore::$aiModelName`): the picture tools set the name of
