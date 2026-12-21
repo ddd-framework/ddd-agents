@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.2 (2026-12-21)
 
 - **`app:agent:chronicle:write` refuses `--due --rewrite`** (`AgentChronicleWriteCommand::DUE_WITH_REWRITE_REFUSAL`,
   exit INVALID, before any work). The due run never rewrote, while its dry run printed every due entry; now both agree.
