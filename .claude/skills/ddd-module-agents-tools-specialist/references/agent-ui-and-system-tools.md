@@ -60,7 +60,7 @@ The host provides:
    `agentWindow`; `AgentUIClient` adds `viewportWidth` / `viewportHeight`), `requestHandlers` (further request types).
    `useDomAgentUIClient()` builds all of these from the DOM blocks with the application's `navigate`, `currentRoute`,
    `findMainMenu`, window modes and texts (`DomAgentUIClientOptions`, `DomAgentUIClientTexts`; web README › "The DOM
-   client in one hook"); the read's title is the first SHOWN `h1` below the root (`main`, else `body`; one inside a
+   client in one hook"); the read's title is the first SHOWN `h1` below the root (`main`, else `body`; one inside a never-read (data-agent-skip),
    hidden, `aria-hidden` or `display: none` subtree is skipped), else `document.title`. A host whose loading
    indicator carries aria-busy (true) gets a read after it settled. A `getCurrentScreen` focus is one reference of an
    earlier read; a label is refused with `AgentUIMCPPackage::INVALID_FOCUS`. A host with its own conversation binding calls the `/client` functions of the HTTP binding

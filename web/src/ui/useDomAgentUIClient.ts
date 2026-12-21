@@ -19,7 +19,7 @@ import {
 import { DomScreenActor, type ScreenActionNote } from "./DomScreenActor";
 import { DomScreenHighlighter, type DomScreenHighlighterOptions } from "./DomScreenHighlighter";
 import { createDomScreenPathGuide } from "./DomScreenPathGuide";
-import { DomScreenReader, ScreenReferenceRegistry } from "./DomScreenReader";
+import { AGENT_ATTRIBUTES, DomScreenReader, ScreenReferenceRegistry } from "./DomScreenReader";
 import { createDomScreenTargetSource } from "./DomScreenTargetSource";
 import { createDomScreenPictureCapturer } from "./screen-picture";
 import { useAgentUIClient } from "./useAgentUIClient";
@@ -131,13 +131,16 @@ const matchScreenTargetOfPath = (targets: ScreenTarget[], path: string): Matched
   return best?.match ?? null;
 };
 
-
-/** Whether a heading is shown: not inside a hidden or aria-hidden subtree, and laid out (display: none has no boxes). */
+/**
+ * Whether a heading is shown: not inside a hidden, aria-hidden or never-read (`data-agent-skip`) subtree, and laid out
+ * (display: none has no boxes)
+ */
 const isHeadingRendered = (heading: Element): boolean => {
-  if (heading.closest('[hidden], [aria-hidden="true"]')) return false;
+  if (heading.closest(`[${AGENT_ATTRIBUTES.skip}], [hidden], [aria-hidden="true"]`)) return false;
   const htmlElement = heading as HTMLElement;
   return typeof htmlElement.getClientRects !== "function" || htmlElement.getClientRects().length > 0;
 };
+
 /**
  * The agent's UI client (`Agent.UI`) over the DOM, from the package's blocks: the targets of the `data-agent-anchor`
  * marks, a navigator over the application's router and the URL query, `DomScreenReader` with the main menu,

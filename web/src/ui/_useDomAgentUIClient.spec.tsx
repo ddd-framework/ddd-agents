@@ -138,11 +138,13 @@ describe("useDomAgentUIClient", () => {
   });
 
   it("titles the screen with the first shown h1, never with a hidden notice's, else with the document title", async () => {
-    document.title = "Keywords | App";
+    document.title = "Portal";
     document.body.innerHTML = `
       <nav id="menu"><a href="/orders" data-nav-key="orders" data-agent-anchor="orders">Orders</a></nav>
       <div class="not-laid-out"><h1>You have an ad blocker enabled!</h1></div>
       <div hidden><h1>Hidden notice</h1></div>
+      <div aria-hidden="true"><h1>Decorative heading</h1></div>
+      <div data-agent-skip><h1>Never read</h1></div>
       <h1>Keywords</h1>
     `;
     const application = createApplication();
@@ -150,14 +152,16 @@ describe("useDomAgentUIClient", () => {
 
     const shown = await runClientToolRequestForDevelopment(result.current, "READ_SCREEN");
     expect(shown.text).toContain("# Keywords");
-    expect(shown.text).not.toContain("ad blocker");
+    for (const hiddenTitle of ["ad blocker", "Hidden notice", "Decorative heading", "Never read", "# Portal"]) {
+      expect(shown.text).not.toContain(hiddenTitle);
+    }
 
     document.body.innerHTML = `
       <nav id="menu"><a href="/orders" data-nav-key="orders" data-agent-anchor="orders">Orders</a></nav>
       <div class="not-laid-out"><h1>You have an ad blocker enabled!</h1></div>
     `;
     const onlyHidden = await runClientToolRequestForDevelopment(result.current, "READ_SCREEN");
-    expect(onlyHidden.text).toContain("# Keywords | App");
+    expect(onlyHidden.text).toContain("# Portal");
     expect(onlyHidden.text).not.toContain("ad blocker");
   });
 });

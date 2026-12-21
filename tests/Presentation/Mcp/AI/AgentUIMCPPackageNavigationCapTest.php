@@ -131,4 +131,3 @@ class AgentUIMCPPackageNavigationCapTest extends UnitTestCase
         self::assertSame([AgentUIMCPPackage::INVALID_FOCUS], $responseDto->lines);
     }
 }
-
