@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Services;
 
+use DDD\Domain\AI\Entities\Conversations\WriteToolCalls\AgentWriteToolCall;
+use DDD\Domain\AI\Services\Conversations\WriteToolCalls\AgentWriteToolCallsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallScopeService;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultRecording;
 
@@ -775,7 +777,68 @@ class MCPToolExecutorService extends Service
         ?string $exceptionClass,
         ?MCPServerProvidedInput $serverProvidedInput
     ): void {
+        $this->recordWriteToolCallAuditRow($toolName, $arguments, $candidatePackageClasses, $durationMs, $mcpToolResponse, $exceptionClass, $serverProvidedInput);
         $this->recordAdminAudienceToolCall($toolName, $arguments, $candidatePackageClasses, $durationMs, $mcpToolResponse, $exceptionClass);
+    }
+
+    /**
+     * The audit row of one finished call ({@see AgentWriteToolCall}) while `AI.writeToolCallAudit.enabled` is on: for a
+     * tool that writes, deletes or declares no effect, of a call an account is authenticated for. A declared read and a
+     * workspace change leave none. A row that cannot be stored throws (a write without its audit row never passes
+     * unnoticed).
+     *
+     * @param string $toolName
+     * @param array<array-key, mixed> $arguments
+     * @param array<int, class-string> $candidatePackageClasses
+     * @param int $durationMs
+     * @param MCPToolResponse|null $mcpToolResponse null when the call ended with an exception
+     * @param string|null $exceptionClass
+     * @param MCPServerProvidedInput|null $serverProvidedInput
+     * @return void
+     */
+    protected function recordWriteToolCallAuditRow(
+        string $toolName,
+        array $arguments,
+        array $candidatePackageClasses,
+        int $durationMs,
+        ?MCPToolResponse $mcpToolResponse,
+        ?string $exceptionClass,
+        ?MCPServerProvidedInput $serverProvidedInput
+    ): void {
+        /** @var AgentWriteToolCallsService $agentWriteToolCallsService */
+        $agentWriteToolCallsService = DDDService::instance()->getService(AgentWriteToolCallsService::class);
+        if (!$agentWriteToolCallsService->isAuditEnabled()) {
+            return;
+        }
+        $toolMethod = null;
+        foreach ($candidatePackageClasses as $candidatePackageClass) {
+            if (method_exists($candidatePackageClass, $toolName)) {
+                $toolMethod = new ReflectionMethod($candidatePackageClass, $toolName);
+                break;
+            }
+        }
+        if ($toolMethod === null) {
+            return;
+        }
+        $declaredEffect = AgentWriteToolCallsService::findDeclaredEffectOfToolMethod($toolMethod);
+        if (!AgentWriteToolCallsService::isAuditedEffect($declaredEffect)) {
+            return;
+        }
+        $accountId = AuthService::instance()->getAccount()?->id;
+        if ($accountId === null) {
+            return;
+        }
+        $agentWriteToolCall = AgentWriteToolCall::forFinishedCall(
+            (int)$accountId,
+            $toolName,
+            $declaredEffect === MCPToolEffect::DELETE ? MCPToolEffect::DELETE : MCPToolEffect::WRITE,
+            $arguments,
+            AgentWriteToolCallsService::describeOutcomeOfFinishedCall($mcpToolResponse, $exceptionClass),
+            $this->findConversationIdOfCallContext($serverProvidedInput),
+            $durationMs,
+            $exceptionClass
+        );
+        $agentWriteToolCallsService->recordFinishedCall($agentWriteToolCall);
     }
 
     /** The id of the conversation a call runs in, read off its call context; null for a call outside the agent loop. */

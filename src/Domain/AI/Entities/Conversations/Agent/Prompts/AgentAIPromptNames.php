@@ -151,4 +151,10 @@ class AgentAIPromptNames
      * (plain text). Placeholders: CONTRADICTED_MEMORY, NEW_CONTRADICTING_STATEMENT.
      */
     public const string APP_AI_MEMORY_CONFLICT_EXCERPT = 'AI.Memory.ConflictExcerpt';
+
+    /**
+     * @var string One entry of the agent's chronicle from the code's fact sheet (JSON: headline, summary, attention,
+     *     importance). Placeholders: maxSummaryLength, language, platformDescription.
+     */
+    public const string APP_AI_CHRONICLE_NODE_TEXT = 'AI.Chronicle.NodeText';
 }

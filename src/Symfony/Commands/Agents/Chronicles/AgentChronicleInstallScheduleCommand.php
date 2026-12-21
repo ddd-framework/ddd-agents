@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Symfony\Commands\Agents\Chronicles;
+
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
+use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
+use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
+use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
+use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Infrastructure\Libs\Config;
+use DDD\Infrastructure\Services\AuthService;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Symfony\Commands\Agents\AgentConsoleCommand;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
+
+/**
+ * Installs the daily chronicle run: one scheduled task of an account that reads every agent row
+ * ({@see AgentAccountRightsService::isAccountReaderOfAllAgentRows()}), at the slot of `AI.chronicle.scheduleCron` in
+ * `AI.chronicle.scheduleTimezone`, whose run calls `writeDueChronicleNodes` once. In the space `--agentSpaceId` (or the
+ * host's space options) names, else at account level. Idempotent by title: an existing schedule is reported (its task
+ * text brought up to date), not created again. `--fireNow` fires it once (the run-now rule: once an hour).
+ *
+ * Approved orders: a new schedule waits for its order's approval; the installer records the go given outside the
+ * screen with `--approvedByAccountId` (required for a new install; the order holds no outward permission — the run
+ * writes chronicle entries only).
+ *
+ *   php bin/console app:agent:chronicle:install-schedule --accountId=1 --approvedByAccountId=1
+ *   php bin/console app:agent:chronicle:install-schedule --accountId=1 --approvedByAccountId=1 --fireNow
+ */
+#[AsCommand(
+    name: 'app:agent:chronicle:install-schedule',
+    description: 'Install the daily chronicle schedule of an account; idempotent by title; --fireNow runs it once'
+)]
+class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
+{
+    /** @var string The schedule's title: the key of the idempotency */
+    public const string SCHEDULE_TITLE = 'Write the chronicle';
+
+    /** @var string The daily slot when `AI.chronicle.scheduleCron` names none */
+    public const string DEFAULT_SCHEDULE_CRON = '30 5 * * *';
+
+    /** @var string The run's mission */
+    public const string SCHEDULE_TASK = 'Write the chronicle: call writeDueChronicleNodes once (skill Agent.Chronicle). Report in one or two sentences how many entries were written and name every FAILED line with its period and area. Do nothing else.';
+
+    /** @var float One run: a few dozen model calls of the writer plus the run's own turn */
+    public const float PER_RUN_COST_CAP_USD = 3.0;
+
+    protected function configure(): void
+    {
+        $this->addOption('accountId', null, InputOption::VALUE_REQUIRED, 'The account that owns the schedule (a reader of every agent row)');
+        $this->addOption('approvedByAccountId', null, InputOption::VALUE_REQUIRED, 'The account that gave the go for the task (approves its order; required for a new install)');
+        $this->addOption('fireNow', null, InputOption::VALUE_NONE, 'Fire the schedule once now (after installing it)');
+        $this->configureAgentSpaceOptions();
+    }
+
+    protected function liftsEntityRightsRestrictions(): bool
+    {
+        return true;
+    }
+
+    protected function executeConsoleWork(InputInterface $input, OutputInterface $output): int
+    {
+        $symfonyStyle = new SymfonyStyle($input, $output);
+        $accountId = (int)$input->getOption('accountId');
+        if ($accountId <= 0) {
+            $symfonyStyle->error('--accountId is required');
+            return Command::INVALID;
+        }
+        $approvedByAccountId = (int)$input->getOption('approvedByAccountId');
+        $accountsService = Account::getService();
+        $throwErrorsBefore = $accountsService->disableThrowErrors();
+        try {
+            $account = $accountsService->find($accountId);
+        } finally {
+            $accountsService->restoreThrowErrors($throwErrorsBefore);
+        }
+        /** @var AgentAccountRightsService $agentAccountRightsService */
+        $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
+        if (!$account instanceof Account || !$agentAccountRightsService->isAccountReaderOfAllAgentRows($account)) {
+            $symfonyStyle->error('account #' . $accountId . ' does not exist or does not read every agent row');
+            return Command::INVALID;
+        }
+        $this->actAsAccount($account);
+        $agentSpace = $this->resolveAgentSpaceFromInput($input);
+        /** @var AIConversationSchedulesService $aiConversationSchedulesService */
+        $aiConversationSchedulesService = DDDService::instance()->getService(AIConversationSchedulesService::class);
+        /** @var AgentScheduleApprovalsService $agentScheduleApprovalsService */
+        $agentScheduleApprovalsService = DDDService::instance()->getService(AgentScheduleApprovalsService::class);
+        $existingSchedules = $agentSpace !== null
+            ? $aiConversationSchedulesService->findSchedulesOfAgentSpace($agentSpace)
+            : $aiConversationSchedulesService->findSchedulesOfAccountWithoutAgentSpace($account);
+        $schedule = $this->findScheduleByTitle($existingSchedules);
+        if ($schedule instanceof AIConversationSchedule) {
+            // a reinstall brings the stored task text up to date (skill and tool names change with the package)
+            if (($schedule->task ?? null) !== static::SCHEDULE_TASK) {
+                $schedule->task = static::SCHEDULE_TASK;
+                $aiConversationSchedulesService->persistScheduleEdit($schedule, ['task']);
+                $symfonyStyle->writeln('Updated: the task text of schedule #' . $schedule->id);
+                if ($schedule->isManagedByApprovedOrder() && $schedule->isPendingApproval()) {
+                    if ($approvedByAccountId > 0) {
+                        if (!$this->approveOrder($agentScheduleApprovalsService, $schedule, $approvedByAccountId, $symfonyStyle)) {
+                            return Command::FAILURE;
+                        }
+                    } else {
+                        $symfonyStyle->writeln('Waits: the changed task needs the owner\'s approval (or rerun with --approvedByAccountId)');
+                    }
+                }
+            }
+            $symfonyStyle->writeln('Exists: schedule #' . $schedule->id . ' (' . $schedule->status . ', ' . ($schedule->schedule ?? '?') . ' ' . ($schedule->timezone ?? 'UTC') . ', next ' . ($schedule->nextRunAt?->format('Y-m-d H:i') ?? '-') . ' UTC)');
+        } else {
+            if ($approvedByAccountId <= 0) {
+                $symfonyStyle->error('--approvedByAccountId is required for a new install (the account that gave the go for the task)');
+                return Command::INVALID;
+            }
+            $schedule = AIConversationSchedule::newInstance();
+            $schedule->accountId = (int)$account->id;
+            if ($agentSpace !== null) {
+                $schedule->agentSpaceId = (int)$agentSpace->id;
+            }
+            $schedule->initiatorType = AIConversationSchedule::INITIATOR_TYPE_ADMIN;
+            $schedule->title = static::SCHEDULE_TITLE;
+            $schedule->task = static::SCHEDULE_TASK;
+            $schedule->schedule = $this->findScheduleCron();
+            $schedule->timezone = $this->findScheduleTimezone();
+            $schedule->reportChannel = AIConversationSchedule::REPORT_CHANNEL_CHAT;
+            $schedule->perRunCostCapUsd = static::PER_RUN_COST_CAP_USD;
+            $schedule = $aiConversationSchedulesService->createSchedule($schedule);
+            if (!$this->approveOrder($agentScheduleApprovalsService, $schedule, $approvedByAccountId, $symfonyStyle)) {
+                return Command::FAILURE;
+            }
+            $symfonyStyle->writeln('Created: schedule #' . $schedule->id . ' (' . $schedule->status . ', ' . $schedule->schedule . ' ' . $schedule->timezone . ', next ' . ($schedule->nextRunAt?->format('Y-m-d H:i') ?? '-') . ' UTC)');
+        }
+        if ($input->getOption('fireNow')) {
+            $runConversation = $aiConversationSchedulesService->fireScheduleNow($schedule);
+            $symfonyStyle->writeln($runConversation !== null
+                ? 'Fired: run conversation #' . $runConversation->id
+                : 'Not fired (the run-now rule refused: once an hour, ACTIVE only, or a run is in progress)');
+        }
+        return Command::SUCCESS;
+    }
+
+    /**
+     * @param AIConversationSchedules $aiConversationSchedules
+     * @return AIConversationSchedule|null The schedule titled {@see self::SCHEDULE_TITLE}
+     */
+    protected function findScheduleByTitle(AIConversationSchedules $aiConversationSchedules): ?AIConversationSchedule
+    {
+        foreach ($aiConversationSchedules->getElements() as $aiConversationSchedule) {
+            if (($aiConversationSchedule->title ?? null) === static::SCHEDULE_TITLE) {
+                return $aiConversationSchedule;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return string The slot of the daily run (`AI.chronicle.scheduleCron`)
+     */
+    protected function findScheduleCron(): string
+    {
+        $scheduleCron = Config::getSetting('AI.chronicle.scheduleCron');
+        return is_string($scheduleCron) && trim($scheduleCron) !== '' ? trim($scheduleCron) : static::DEFAULT_SCHEDULE_CRON;
+    }
+
+    /**
+     * @return string The zone of the slot (`AI.chronicle.scheduleTimezone`, else UTC)
+     */
+    protected function findScheduleTimezone(): string
+    {
+        $scheduleTimezone = Config::getSetting('AI.chronicle.scheduleTimezone');
+        return is_string($scheduleTimezone) && trim($scheduleTimezone) !== '' ? trim($scheduleTimezone) : 'UTC';
+    }
+
+    /**
+     * Approves the schedule's order with the go of `$approvedByAccountId` (no outward permission).
+     *
+     * @param AgentScheduleApprovalsService $agentScheduleApprovalsService
+     * @param AIConversationSchedule $schedule
+     * @param int $approvedByAccountId
+     * @param SymfonyStyle $symfonyStyle
+     * @return bool Whether the order was approved
+     */
+    protected function approveOrder(
+        AgentScheduleApprovalsService $agentScheduleApprovalsService,
+        AIConversationSchedule $schedule,
+        int $approvedByAccountId,
+        SymfonyStyle $symfonyStyle
+    ): bool {
+        $scheduleOrderApprovalOutcome = $agentScheduleApprovalsService->grantOrderByConsole($schedule, $approvedByAccountId);
+        if (!$scheduleOrderApprovalOutcome->approved) {
+            $symfonyStyle->error('The order of schedule #' . $schedule->id . ' was not approved: ' . $scheduleOrderApprovalOutcome->refusalText);
+            return false;
+        }
+        $symfonyStyle->writeln('Approved: order #' . $scheduleOrderApprovalOutcome->orderMandateId . ' of schedule #' . $schedule->id . ' (go of account #' . $approvedByAccountId . ')');
+        return true;
+    }
+}

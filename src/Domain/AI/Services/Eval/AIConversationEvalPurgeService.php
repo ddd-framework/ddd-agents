@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Eval;
 
+use DDD\Domain\AI\Repo\DB\Chronicles\DBChronicleNodeModel;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatSchemaService;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
@@ -232,6 +233,7 @@ class AIConversationEvalPurgeService extends Service
             ...$this->getAgentConnectionColumnsNotPurged(),
             DBAgentConnectionMailSignatureVersionModel::getTableName() . '.aIConversationId' => 'a signature version is the history of a mailbox setting (append-only, the current version of an address may be one): it keeps the conversation that set it as a reference only',
             DBAgentConnectionPermissionChangeModel::getTableName() . '.aiConversationId' => 'the permission history is append-only (a refusal, a use on the owner\'s request): it keeps the conversation as a reference only, no foreign key; it goes with its connection',
+            DBChronicleNodeModel::getTableName() . '.sourceConversationId' => 'a chronicle entry is a record of the platform, not of the run that wrote it: it keeps the conversation as a reference only (an evaluation run writes no entry)',
             "{$conversationTableName}.rootConversationId" => 'inside the tree: the tree expansion follows it',
             "{$conversationTableName}.supervisedConversationId" => 'inside the tree: the tree expansion follows it',
             "{$conversationTableName}.delegatedFromMessageId" => 'inside the tree: the child conversation goes with it',

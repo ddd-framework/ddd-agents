@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Kernel;
 
 use DDD\Symfony\Commands\Agents\AgentConnectionsInboundDropsCommand;
+use DDD\Symfony\Commands\Agents\Chronicles\AgentChronicleBackfillCommand;
+use DDD\Symfony\Commands\Agents\Chronicles\AgentChronicleInstallScheduleCommand;
+use DDD\Symfony\Commands\Agents\Chronicles\AgentChronicleShowSituationCommand;
+use DDD\Symfony\Commands\Agents\Chronicles\AgentChronicleWriteCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsSeedFakeCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsRedesignDataStepCommand;
 use DDD\Symfony\Commands\Agents\AgentConnectionsTeamSharesFollowConnectionCommand;
@@ -109,6 +113,10 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
         'app:agent:space-anchors:ensure' => AgentSpaceAnchorsEnsureCommand::class,
         'app:agent:space-anchors:list' => AgentSpaceAnchorsListCommand::class,
         'app:agent:chat' => AgentChatCommand::class,
+        'app:agent:chronicle:write' => AgentChronicleWriteCommand::class,
+        'app:agent:chronicle:backfill' => AgentChronicleBackfillCommand::class,
+        'app:agent:chronicle:install-schedule' => AgentChronicleInstallScheduleCommand::class,
+        'app:agent:chronicle:show-situation' => AgentChronicleShowSituationCommand::class,
         'app:agent:chat-tui' => AgentChatTuiCommand::class,
         'app:agent:inspect' => AgentInspectConversationCommand::class,
         'app:agent:reap' => AgentReapStuckConversationsCommand::class,
@@ -185,12 +193,12 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
 
         $visibleCommandNames = array_keys(self::COMMAND_CLASSES_BY_NAME);
         $visibleCommandNames = array_values(array_diff($visibleCommandNames, [self::HIDDEN_COMMAND_NAME]));
-        self::assertCount(60, $visibleCommandNames);
+        self::assertCount(64, $visibleCommandNames);
         self::assertSame([], array_values(array_diff($visibleCommandNames, $listedCommandNames)), 'every visible command is listed');
         self::assertNotContains(self::HIDDEN_COMMAND_NAME, $listedCommandNames);
         self::assertContains(self::HIDDEN_COMMAND_NAME, $hiddenCommandNames);
         $textListProcess = $this->runConsoleScript('list', '--raw');
-        self::assertSame(60, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 60 visible commands');
+        self::assertSame(64, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 64 visible commands');
 
         $helpProcess = $this->runConsoleScript('help', self::HIDDEN_COMMAND_NAME);
         self::assertSame(0, $helpProcess->getExitCode(), $helpProcess->getErrorOutput());

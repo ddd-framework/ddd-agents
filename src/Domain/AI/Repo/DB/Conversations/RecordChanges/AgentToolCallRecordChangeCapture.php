@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\RecordChanges;
 
+use DDD\Domain\AI\Repo\DB\Conversations\WriteToolCalls\DBAgentWriteToolCallModel;
 use DateTimeInterface;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallFieldChange;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallRecordChange;
@@ -61,6 +62,7 @@ class AgentToolCallRecordChangeCapture implements SQLLogger
         DBAIConversationTraceEventModel::class,
         DBAIUsageLogModel::class,
         DBCacheScopeInvalidationModel::class,
+        DBAgentWriteToolCallModel::class,
     ];
 
     /** @var string[] Columns that change on every write (the row key and the change history) and are never listed */

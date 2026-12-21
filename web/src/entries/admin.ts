@@ -322,6 +322,56 @@ export {
 export { TimeSeriesChartCard, type TimeSeriesChartCardProps, TimeSeriesFallbackChart } from "../admin/control-panel/TimeSeriesChartCard";
 export { ToolResponseSamplesDrawer, type ToolResponseSamplesDrawerProps } from "../admin/control-panel/ToolResponseSamplesDrawer";
 
+// Chronicle
+export {
+  AGENT_CHRONICLE_TAG,
+  type AgentChronicleApi,
+  agentChronicleEndpointDefinitions,
+  buildAgentChronicleRequests,
+  chronicleNodesQueryOptionsOf,
+  createAgentChronicleApi,
+  type CreateAgentChronicleApiOptions,
+  createStaticAgentChronicleApi,
+  type StaticAgentChronicleData,
+} from "../admin/chronicle/agent-chronicle-api";
+export {
+  CHRONICLE_INTERVAL_CONTEXT,
+  CHRONICLE_INTERVAL_VALUES,
+  CHRONICLE_INTERVALS,
+  CHRONICLE_OVERALL_LABEL,
+  chronicleAreaLabelOf,
+  type ChronicleFactGroup,
+  chronicleFactGroups,
+  chronicleFactsOf,
+  chronicleIntervalOf,
+  type ChroniclePeriodLabel,
+  chroniclePeriodLabel,
+  chroniclePeriodLine,
+  isoWeekOf,
+} from "../admin/chronicle/agent-chronicle-format";
+export type {
+  ChronicleAreasResponse,
+  ChronicleAreaWire,
+  ChronicleFactWire,
+  ChronicleInterval,
+  ChronicleNodeArg,
+  ChronicleNodeResponse,
+  ChronicleNodesArg,
+  ChronicleNodesResponse,
+  ChronicleNodeWire,
+  ChronicleReferenceWire,
+} from "../admin/chronicle/agent-chronicle-types";
+export { CHRONICLE_OVERALL_AREA } from "../admin/chronicle/agent-chronicle-types";
+export {
+  AGENT_CHRONICLE_URL_KEYS,
+  AgentChronicleScreen,
+  type AgentChronicleScreenProps,
+  ALL_CHRONICLE_AREAS,
+  DEFAULT_CHRONICLE_PAGE_SIZE,
+} from "../admin/chronicle/AgentChronicleScreen";
+export { AgentChronicleEntryScreen, type AgentChronicleEntryScreenProps, CHRONICLE_NODE_REFERENCE_KIND } from "../admin/chronicle/AgentChronicleEntryScreen";
+export { ChronicleAreaTag, ChronicleAttentionCount, ChronicleImportance } from "../admin/chronicle/AgentChronicleParts";
+
 // Schedules
 export {
   AGENT_SCHEDULES_TAG,

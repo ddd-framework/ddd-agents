@@ -267,6 +267,21 @@ class AgentAccountRightsService extends Service
     }
 
     /**
+     * Whether `$account` reads the chronicle entries of one area ({@see \DDD\Domain\AI\Entities\Chronicles\ChronicleNode::AREA_OVERALL}
+     * or an area of the host). Default: {@see isAccountReaderOfAllAgentRows()} for every area. An application that
+     * lets a team read its own area (the service desk the support area) answers per area here; the overall entry tells
+     * every area, so it stays with the readers of all of them.
+     *
+     * @param Account $account
+     * @param string $area
+     * @return bool
+     */
+    public function isAccountReaderOfChronicleArea(Account $account, string $area): bool
+    {
+        return $this->isAccountReaderOfAllAgentRows($account);
+    }
+
+    /**
      * Whether `$account` sees the work of EVERY account on one record — the facts of the worked rows (which run, when,
      * changed or held), never a conversation's content
      * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService::findWorkOnSubject()}). The

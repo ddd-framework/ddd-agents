@@ -32,6 +32,9 @@ class AgentAccountRights
     /** @var string Research the live web (`Agent.Web.Search`) */
     public const string USE_WEB = 'useWeb';
 
+    /** @var string Read the agent's chronicle: what happened per area and day, week, month and year (`Agent.Chronicle`) */
+    public const string USE_AGENT_CHRONICLE = 'useAgentChronicle';
+
     /** @var string Read the user's UI, navigate and point at elements (`Agent.UI`) */
     public const string USE_UI = 'useUI';
 
@@ -48,7 +51,7 @@ class AgentAccountRights
     public const string USE_BROWSER = 'useBrowser';
 
     /** @var string[] The rights of this package's tools that read or change the platform: operators only */
-    public const array OPERATOR_RIGHTS = [self::OPERATE_PLATFORM];
+    public const array OPERATOR_RIGHTS = [self::OPERATE_PLATFORM, self::USE_AGENT_CHRONICLE];
 
     /** @var string[] The rights of this package's everyday tools: every account that may talk to the agent */
     public const array EVERYDAY_RIGHTS = [self::SCHEDULE_AGENT_TASKS, self::USE_AGENT_MEMORY, self::USE_AGENT_GOALS, self::USE_WEB, self::USE_UI];

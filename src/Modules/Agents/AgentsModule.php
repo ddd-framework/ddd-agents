@@ -17,7 +17,7 @@ use Ratchet\Client\Connector;
  * directory: every class sits below one of the namespaces it owns, and no other package has a file there. Owned
  * namespaces ({@see self::OWNED_NAMESPACES}, declared to Core by {@see getOwnedNamespaces()} and checked by Core's
  * `ModuleNamespacesTestCase` and the package's contract test):
- * - `DDD\Domain\AI\Entities\AgentSpaces\`, `…\Entities\ClientTools\`, `…\Entities\Connections\`, `…\Entities\Conversations\`, `…\Entities\Discovery\`, `…\Entities\Documents\`,
+ * - `DDD\Domain\AI\Entities\AgentSpaces\`, `…\Entities\Chronicles\`, `…\Entities\ClientTools\`, `…\Entities\Connections\`, `…\Entities\Conversations\`, `…\Entities\Discovery\`, `…\Entities\Documents\`,
  *   `…\Entities\Drives\`, `…\Entities\Environment\`,
  *   `…\Entities\Evals\`, `…\Entities\Files\`, `…\Entities\Installation\`, `…\Entities\MCPPackages\`, `…\Entities\Mandates\`, `…\Entities\Models\CustomerSelection\`,
  *   `…\Entities\RecordedRuns\`, `…\Entities\Skills\`, `…\Entities\Storage\`, `…\Entities\SystemHealth\`, `…\Entities\Texts\Embeddings\`, `…\Entities\Voice\`,
@@ -28,14 +28,15 @@ use Ratchet\Client\Connector;
  * - `DDD\Domain\AI\Libs\Caches\`, `DDD\Domain\AI\Libs\RecordedRuns\`, `DDD\Domain\AI\Libs\Connections\`, `DDD\Domain\AI\Libs\Execution\`, `DDD\Domain\AI\Libs\Settings\`, `DDD\Domain\AI\Listeners\Conversations\`,
  *   `DDD\Domain\AI\Listeners\Connections\`, `DDD\Domain\AI\Traits\Connections\`,
  *   `DDD\Domain\AI\Messenger\Conversations\`, `DDD\Domain\AI\Traits\Conversations\`;
- * - `DDD\Domain\AI\Repo\Argus\Conversations\`, `…\Repo\Argus\Drives\`, `…\Repo\Argus\Guard\`, `…\Repo\Argus\Mandates\`, `…\Repo\Argus\WebSearch\`,
- *   `…\Repo\DB\AgentSpaces\`, `…\Repo\DB\Connections\`, `…\Repo\DB\Conversations\`, `…\Repo\DB\Evals\`, `…\Repo\DB\Mandates\`, `…\Repo\DB\Voice\`;
- * - `DDD\Domain\AI\Services\AgentSpaces\`, `…\Services\ClientTools\`, `…\Services\Connections\`, `…\Services\Conversations\`, `…\Services\Decisions\`, `…\Services\Documents\`,
+ * - `DDD\Domain\AI\Repo\Argus\Chronicles\`, `…\Repo\Argus\Conversations\`, `…\Repo\Argus\Drives\`, `…\Repo\Argus\Guard\`, `…\Repo\Argus\Mandates\`, `…\Repo\Argus\WebSearch\`,
+ *   `…\Repo\DB\AgentSpaces\`, `…\Repo\DB\Chronicles\`, `…\Repo\DB\Connections\`, `…\Repo\DB\Conversations\`, `…\Repo\DB\Evals\`, `…\Repo\DB\Mandates\`, `…\Repo\DB\Voice\`;
+ * - `DDD\Domain\AI\Services\AgentSpaces\`, `…\Services\Chronicles\`, `…\Services\ClientTools\`, `…\Services\Connections\`, `…\Services\Conversations\`, `…\Services\Decisions\`, `…\Services\Documents\`,
  *   `…\Services\Drives\`, `…\Services\Eval\`, `…\Services\Files\`, `…\Services\Installation\`, `…\Services\Mandates\`,
  *   `…\Services\Skills\`, `…\Services\Storage\`, `…\Services\SystemHealth\`, `…\Services\SystemPrompts\`, `…\Services\Texts\Embeddings\`, `…\Services\Voice\`,
  *   `…\Services\WebSearch\`;
  * - `DDD\Modules\Agents\`, `DDD\Presentation\Api\Admin\Connections\` and `DDD\Presentation\Api\Public\Connections\`
- *   (the connection endpoints), `DDD\Presentation\Api\Admin\Voice\` (the admin list of calls),
+ *   (the connection endpoints), `DDD\Presentation\Api\Admin\Voice\` (the admin list of calls), `DDD\Presentation\Api\Admin\Chronicles\` (the chronicle
+ *   endpoints),
  *   `DDD\Presentation\Api\Admin\ControlPanel\`, `DDD\Presentation\Api\Admin\Quality\`, `DDD\Presentation\Api\Admin\Schedules\`,
  *   `DDD\Presentation\Api\Admin\Mandates\` and `DDD\Presentation\Api\Admin\SkillCatalog\` (the admin control panel,
  *   quality view, schedule, mandate and skill catalog endpoints), `DDD\Presentation\Api\Admin\Conversations\` (the admin inspection and drive endpoints of the
@@ -70,6 +71,7 @@ class AgentsModule extends DDDModule
     /** @var string[] The namespaces this module owns (see the class docblock); each ends with a backslash. */
     public const array OWNED_NAMESPACES = [
         'DDD\\Domain\\AI\\Entities\\AgentSpaces\\',
+        'DDD\\Domain\\AI\\Entities\\Chronicles\\',
         'DDD\\Domain\\AI\\Entities\\ClientTools\\',
         'DDD\\Domain\\AI\\Entities\\Connections\\',
         'DDD\\Domain\\AI\\Entities\\Conversations\\',
@@ -106,18 +108,21 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Listeners\\Conversations\\',
         'DDD\\Domain\\AI\\MessageHandlers\\',
         'DDD\\Domain\\AI\\Messenger\\Conversations\\',
+        'DDD\\Domain\\AI\\Repo\\Argus\\Chronicles\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\Conversations\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\Drives\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\Guard\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\Mandates\\',
         'DDD\\Domain\\AI\\Repo\\Argus\\WebSearch\\',
         'DDD\\Domain\\AI\\Repo\\DB\\AgentSpaces\\',
+        'DDD\\Domain\\AI\\Repo\\DB\\Chronicles\\',
         'DDD\\Domain\\AI\\Repo\\DB\\Connections\\',
         'DDD\\Domain\\AI\\Repo\\DB\\Conversations\\',
         'DDD\\Domain\\AI\\Repo\\DB\\Evals\\',
         'DDD\\Domain\\AI\\Repo\\DB\\Mandates\\',
         'DDD\\Domain\\AI\\Repo\\DB\\Voice\\',
         'DDD\\Domain\\AI\\Services\\AgentSpaces\\',
+        'DDD\\Domain\\AI\\Services\\Chronicles\\',
         'DDD\\Domain\\AI\\Services\\ClientTools\\',
         'DDD\\Domain\\AI\\Services\\Connections\\',
         'DDD\\Domain\\AI\\Services\\Conversations\\',
@@ -138,6 +143,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Traits\\Connections\\',
         'DDD\\Domain\\AI\\Traits\\Conversations\\',
         'DDD\\Modules\\Agents\\',
+        'DDD\\Presentation\\Api\\Admin\\Chronicles\\',
         'DDD\\Presentation\\Api\\Admin\\Connections\\',
         'DDD\\Presentation\\Api\\Admin\\ControlPanel\\',
         'DDD\\Presentation\\Api\\Admin\\Conversations\\',
@@ -177,6 +183,15 @@ class AgentsModule extends DDDModule
 
     /** @var class-string The class the Socket Mode runner needs */
     public const string SOCKET_MODE_LIBRARY_CLASS = Connector::class;
+
+    /**
+     * @var string The command that writes the app translations of the package's owner-facing texts: it needs the app
+     *     translations of `mgamadeus/ddd-common-translations` (composer `suggest`)
+     */
+    public const string APP_TRANSLATIONS_COMMAND_NAMESPACE = 'DDD\\Symfony\\Commands\\Agents\\Translations\\';
+
+    /** @var string The class of `mgamadeus/ddd-common-translations` the translations command needs (a string: the package is optional) */
+    public const string APP_TRANSLATIONS_LIBRARY_CLASS = 'DDD\\Domain\\Common\\Entities\\AppTranslations\\AppTranslationKey';
 
     /** @var string The Google adapter of AgentConnections: it needs the optional `google/apiclient` (composer `suggest`) */
     public const string GOOGLE_ADAPTER_NAMESPACE = 'DDD\\Domain\\AI\\Services\\Connections\\Adapters\\Google\\';
@@ -219,6 +234,9 @@ class AgentsModule extends DDDModule
             'DDD\\Domain\\AI\\Services\\Drives\\',
             // the document text extraction of the drive read tools
             'DDD\\Domain\\AI\\Services\\Documents\\',
+            // the agent's chronicle: its areas, entries, writer and situation block (the tools, the admin routes, the
+            // commands and the situation service fetch them)
+            'DDD\\Domain\\AI\\Services\\Chronicles\\',
             // the client tool request channel of Agent.UI (the tools, the chat routes and the purge command fetch it)
             'DDD\\Domain\\AI\\Services\\ClientTools\\',
             // the health report of System.Health and its sections port
@@ -250,7 +268,11 @@ class AgentsModule extends DDDModule
     public static function getNamespacesRequiringClasses(): array
     {
         return array_fill_keys(static::VOICE_SESSION_WORKER_NAMESPACES, static::VOICE_SESSION_WORKER_LIBRARY_CLASS)
-            + [static::SOCKET_MODE_NAMESPACE => static::SOCKET_MODE_LIBRARY_CLASS, static::GOOGLE_ADAPTER_NAMESPACE => static::GOOGLE_LIBRARY_CLASS];
+            + [
+                static::SOCKET_MODE_NAMESPACE => static::SOCKET_MODE_LIBRARY_CLASS,
+                static::GOOGLE_ADAPTER_NAMESPACE => static::GOOGLE_LIBRARY_CLASS,
+                static::APP_TRANSLATIONS_COMMAND_NAMESPACE => static::APP_TRANSLATIONS_LIBRARY_CLASS,
+            ];
     }
 
     /**

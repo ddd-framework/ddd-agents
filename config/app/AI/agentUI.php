@@ -27,7 +27,14 @@ declare(strict_types=1);
  * - `screenPictureMaxBytes` (default 614,400) and `screenPictureMaxPixels` (default 4,000,000): the largest screen
  *   picture a client sends; at most the tool picture decoder's 5 MB and 20 MP. The web client's largest preset stays
  *   below the defaults.
- * These four are read per key as settings (`Config::getSetting()`): a host file without them keeps the defaults.
+ * - `screenRoutes`: the host's table of screens for the state note of `Agent.UI`
+ *   ({@see \DDD\Domain\AI\Services\ClientTools\AgentUIScreenCatalogService}): one row per screen with `routePattern`
+ *   (`/orders/{orderId}`, without the base path; a segment in braces matches a numeric id), `areaKey` (the key the
+ *   client's screen targets use), `screenName` (the navigation's name) and, for a record screen, `entityKind` and
+ *   `idParameterName`. The longest matching pattern wins; an unlisted route is named by itself. Empty by default.
+ * - `screenRecordEntityClasses`: record kind => entity class of the record screens; the record is read with the
+ *   caller's rights and described by its `name` (else `title`). Empty by default.
+ * These are read per key as settings (`Config::getSetting()`): a host file without them keeps the defaults.
  */
 return [
     'windowModeRequests' => false,
@@ -38,4 +45,6 @@ return [
     'clientToolAnswerMaxCharacters' => 24_000,
     'screenPictureMaxBytes' => 614_400,
     'screenPictureMaxPixels' => 4_000_000,
+    'screenRoutes' => [],
+    'screenRecordEntityClasses' => [],
 ];

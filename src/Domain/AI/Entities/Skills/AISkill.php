@@ -73,6 +73,11 @@ class AISkill extends Entity
     // one page by page; the audience rule keeps narrower spaces out of a shared conversation.
     public const string AGENT_CONVERSATIONS = 'Agent.Conversations';
 
+    // The agent's chronicle: what happened per area of the host and per day, week, month and year, written each
+    // morning from the database (list, read one entry; the scheduled run writes). Offered only while the host registers
+    // an area source (ChronicleAreaInterface).
+    public const string AGENT_CHRONICLE = 'Agent.Chronicle';
+
     // The goal register: the owner's goals and the agent's commitments in their service (read, add, change status), and
     // the standard goal tree while the application binds one. Offered only while AI.agentGoals.enabled is on.
     public const string AGENT_GOALS = 'Agent.Goals';

@@ -56,6 +56,7 @@ class VoiceWithoutSessionWorkerLibraryTest extends UnitTestCase
                 'DDD\\Domain\\AI\\Services\\Voice\\SessionWorker\\' => Connector::class,
                 'DDD\\Domain\\AI\\Services\\Connections\\Adapters\\Slack\\SocketMode\\' => Connector::class,
                 'DDD\\Domain\\AI\\Services\\Connections\\Adapters\\Google\\' => 'Google\\Client',
+                'DDD\\Symfony\\Commands\\Agents\\Translations\\' => 'DDD\\Domain\\Common\\Entities\\AppTranslations\\AppTranslationKey',
             ],
             AgentsModule::getNamespacesRequiringClasses()
         );

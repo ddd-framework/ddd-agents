@@ -461,6 +461,26 @@ the end arrives as a notification and the full result as a tool-result row of th
 with `min: 1` (`examples/workers.yaml`) and the table `AgentBackgroundToolCalls`. Rules and wording: the tools skill,
 references `tool-attributes.md` and `time-limits-and-parallel-calls.md`.
 
+## Chronicle: the agent's diary per area and period
+
+The agent keeps a chronicle when the host registers its areas: one service per area implementing
+`ChronicleAreaInterface` (autoconfigured) that composes the fact sheet of a period from the database (numbers, lines,
+records, attention candidates). The writer (`ChronicleWriterService`) has a model write the headline, the prose, the
+attention items and the importance of each area and period (day, ISO week, month, year on the calendar of
+`AI.chronicle.timezone`), then the overall entry across the areas; the daily run is a scheduled task
+(`app:agent:chronicle:install-schedule`), the past is filled by `app:agent:chronicle:backfill`. The agent reads the
+chronicle with the skill `Agent.Chronicle` (right `useAgentChronicle`) and in its situation block; the admin reads it
+through `ChronicleNodesControllerTrait` and the screens `AgentChronicleScreen` / `AgentChronicleEntryScreen` of
+`@mgamadeus/ddd-agents/admin`. Who reads which area: `AgentAccountRightsService::isAccountReaderOfChronicleArea()`.
+Settings: `config/app/AI/chronicle.php`; table `ChronicleNodes`. Without an area source nothing reads or writes the
+table. Details: skill `ddd-module-agents-context-specialist`, chronicle reference.
+
+## Audit of writing tool calls
+
+With `AI.writeToolCallAudit.enabled` every finished call of an admin-audience tool that writes, deletes or declares no
+effect leaves one `AgentWriteToolCall` row (table `AgentWriteToolCalls`), refused and failed calls included. Off by
+default: create the table first. Details: skill `ddd-module-agents-observability-specialist`.
+
 ## Environment of the package test kernel (`tests/Support/kernel`)
 
 No env file is committed. `tests/Support/PackageTestEnvironment.php` sets every variable where the kernel is built

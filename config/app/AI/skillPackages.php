@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use DDD\Domain\AI\Entities\Skills\AISkill;
+use DDD\Presentation\Mcp\Client\Agents\AgentChronicleMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentConversationsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalBlueprintMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalsMCPPackage;
@@ -49,6 +50,7 @@ return [
     // offered only while the memory store is switched on (AI.agentMemory.enabled): the package is unavailable otherwise
     AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class],
     AISkill::AGENT_CONVERSATIONS => [AgentConversationsMCPPackage::class],
+    AISkill::AGENT_CHRONICLE => [AgentChronicleMCPPackage::class],
     // offered only while the goal register is switched on (AI.agentGoals.enabled); the standard goal tree's package only
     // while an application binds a blueprint provider (AgentGoalBlueprintMCPPackage::isAvailable())
     AISkill::AGENT_GOALS => [AgentGoalsMCPPackage::class, AgentGoalBlueprintMCPPackage::class],

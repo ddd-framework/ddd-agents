@@ -31,6 +31,7 @@ class MCPToolRunsAsBackgroundJobDeclarationsTest extends UnitTestCase
 {
     /** @var array<string, int> The package's tools that run as background jobs, with their limits */
     public const array DECLARED_TOOLS_WITH_LIMITS = [
+        'AgentChronicleMCPPackage::writeDueChronicleNodes' => 1500,
         'AgentFilesMCPPackage::readDocument' => 300,
         'AgentFilesMCPPackage::readDocuments' => 300,
         'AgentWebSearchMCPPackage::extractInformationFromWebPagesWithFastLLM' => 180,

@@ -94,4 +94,10 @@ class AgentAIUsageScope
 
     /** Verifying your approval before the assistant takes on a standing mandate. */
     public const string AI_MANDATE_CHECK_APPROVAL = 'AI.MANDATE.CHECK.APPROVAL';
+
+    /** Writing the assistant's chronicle by hand (the write and backfill commands). */
+    public const string ENVELOPE_AI_CHRONICLE_WRITE = 'ENVELOPE.AI.CHRONICLE.WRITE';
+
+    /** Writing the assistant's chronicle: what happened per area and period. */
+    public const string AI_CHRONICLE_WRITE_NODE = 'AI.CHRONICLE.WRITE.NODE';
 }

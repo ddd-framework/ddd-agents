@@ -22,6 +22,7 @@ use DDD\Presentation\Mcp\Client\Agents\AgentModelInfoMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentAdvisorMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentModelMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentStorageMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentChronicleMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentConversationsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentTaskRunReportsMCPPackage;
@@ -87,6 +88,7 @@ class MCPPackageIdsServiceTest extends TestCase
                 AISkill::AGENT_TASK_RUN_REPORTS => [AgentTaskRunReportsMCPPackage::class],
                 AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class],
                 AISkill::AGENT_CONVERSATIONS => [AgentConversationsMCPPackage::class],
+                AISkill::AGENT_CHRONICLE => [AgentChronicleMCPPackage::class],
                 AISkill::AGENT_GOALS => [AgentGoalsMCPPackage::class, AgentGoalBlueprintMCPPackage::class],
                 AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class],
                 AISkill::AGENT_IMAGE_GENERATION => [AgentImageGenerationMCPPackage::class],

@@ -2679,6 +2679,21 @@
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): hint line under the key figure “Purposes finished”: finished runs out of all runs that had a purpose. Placeholders %finished%, %runs% are filled by the app and stay as they are. Informal admin voice, short."
     },
     {
+      "key": "%from%–%to%",
+      "defaultText": "%from%–%to%",
+      "placeholders": [
+        "from",
+        "to"
+      ],
+      "contexts": [
+        "chronicle-pager"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): the range of entries shown on this page of the list, e.g. 1–50. Placeholders %from% and %to% are numbers filled by the app; keep the dash."
+    },
+    {
       "key": "%from%–%to% of %total%",
       "defaultText": "%from%–%to% of %total%",
       "placeholders": [
@@ -4879,9 +4894,11 @@
         "agent-sandbox-filter",
         "agent-voice-call-filter",
         "agent-workspace-filter",
+        "chronicle-area",
         "skill-catalog"
       ],
       "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/conversations/SandboxPanel.tsx",
@@ -5632,6 +5649,18 @@
       ]
     },
     {
+      "key": "Area",
+      "defaultText": "Area",
+      "placeholders": [],
+      "contexts": [
+        "column-header"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): column header of the list, the area of the platform an entry covers. One word."
+    },
+    {
       "key": "Arguments",
       "defaultText": "Arguments",
       "placeholders": [],
@@ -5983,6 +6012,18 @@
       "hint": "Mail draft preview: origin of an attachment the owner or the assistant attached."
     },
     {
+      "key": "Attention",
+      "defaultText": "Attention",
+      "placeholders": [],
+      "contexts": [
+        "column-header"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): column header of the list, how many things in an entry someone should look at. One word."
+    },
+    {
       "key": "Automatic",
       "defaultText": "Automatic",
       "placeholders": [],
@@ -6034,6 +6075,16 @@
         "src/chat/CanvasPane/CanvasPane.tsx"
       ],
       "hint": "AI assistant, chat window: on a phone, button that closes a full-screen view and returns to the chat."
+    },
+    {
+      "key": "Back to the chronicle",
+      "defaultText": "Back to the chronicle",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): back link from one entry to the list of entries."
     },
     {
       "key": "Back to the connections",
@@ -7554,9 +7605,66 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx",
         "src/admin/conversations/SandboxPanel.tsx"
       ],
       "hint": "Title of the admin screen and its navigation entry: Admin, Maintenance → Chronicle."
+    },
+    {
+      "key": "Chronicle areas",
+      "defaultText": "Chronicle areas",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): accessible name of the tab bar that switches between the areas of the platform."
+    },
+    {
+      "key": "Chronicle entries",
+      "defaultText": "Chronicle entries",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-reference"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): title of the group of other chronicle entries an entry is written from (the days of a week, the weeks of a month)."
+    },
+    {
+      "key": "Chronicle entry",
+      "defaultText": "Chronicle entry",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-entry"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): page title of one entry while it has no period yet."
+    },
+    {
+      "key": "Chronicle entry #%id%",
+      "defaultText": "Chronicle entry #%id%",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): page title of one entry while it loads. Placeholder %id% is the entry's number filled by the app."
+    },
+    {
+      "key": "Chronicle entry not found.",
+      "defaultText": "Chronicle entry not found.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): message when an entry does not exist or the user may not read it."
     },
     {
       "key": "Clarifying response…",
@@ -9600,9 +9708,11 @@
       "placeholders": [],
       "contexts": [
         "",
-        "admin-period"
+        "admin-period",
+        "chronicle-interval"
       ],
       "usedIn": [
+        "src/admin/chronicle/agent-chronicle-format.ts",
         "src/admin/control-panel/TimeSeriesChartCard.tsx",
         "src/widgets/ClockConversationWidget/ClockWidget/ClockRow.tsx"
       ]
@@ -12680,6 +12790,18 @@
       "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): accessible label of the paper clip icon of a mail with attachments. Informal admin voice, short; no gender forms."
     },
     {
+      "key": "Headline",
+      "defaultText": "Headline",
+      "placeholders": [],
+      "contexts": [
+        "column-header"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): column header of the list, the one-sentence headline of an entry."
+    },
+    {
       "key": "Held the round for %duration%, longer than the detach window of %window%.",
       "defaultText": "Held the round for %duration%, longer than the detach window of %window%.",
       "placeholders": [
@@ -13016,6 +13138,30 @@
         "src/chat/trace/trace-labels.ts"
       ],
       "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): name of a signal, a note the platform wrote into the conversation for the agent; shown after the word \"Signal · \". Meaning: pictures a tool returned, handed to the model. Short technical label, no full stop."
+    },
+    {
+      "key": "Importance",
+      "defaultText": "Importance",
+      "placeholders": [],
+      "contexts": [
+        "column-header"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): column header of the list, how important the period was (1 quiet to 5 something broke)."
+    },
+    {
+      "key": "Importance %value% of 5",
+      "defaultText": "Importance %value% of 5",
+      "placeholders": [
+        "value"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleParts.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): accessible name of five dots that show how important a period was. Placeholder %value% is a number from 1 to 5 filled by the app."
     },
     {
       "key": "In %count% channels",
@@ -13419,6 +13565,16 @@
       ]
     },
     {
+      "key": "Interval",
+      "defaultText": "Interval",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): accessible name of the switch between day, week, month and year."
+    },
+    {
       "key": "Invalid arguments",
       "defaultText": "Invalid arguments",
       "placeholders": [],
@@ -13671,6 +13827,18 @@
       "usedIn": [
         "src/admin/connections/account/AgentConnectionWhyNotice.tsx"
       ]
+    },
+    {
+      "key": "Keep an eye on",
+      "defaultText": "Keep an eye on",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-entry"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): title of the card with the things someone should look at in this period."
     },
     {
       "key": "Keep it running",
@@ -14408,6 +14576,16 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
+    },
+    {
+      "key": "Loading chronicle entries",
+      "defaultText": "Loading chronicle entries",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): shown while the list of entries loads."
     },
     {
       "key": "Loading connections",
@@ -15405,8 +15583,12 @@
       "placeholders": [
         "model"
       ],
-      "contexts": [],
+      "contexts": [
+        "",
+        "chronicle-entry"
+      ],
       "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx",
         "src/chat/parts/AgentModelPicker.tsx"
       ],
       "hint": "Accessible name of the model picker button in the model picker of the admin's AI assistant window (a compact chip in the bottom row of the message input, left of the send button, that opens a list of AI models with their list prices). %model% is the name of the AI model currently used, e.g. 'GPT-6 Luna'; keep it unchanged."
@@ -15423,6 +15605,18 @@
         "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ]
+    },
+    {
+      "key": "Month",
+      "defaultText": "Month",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-interval"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/agent-chronicle-format.ts"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): one option of the interval switch (the entries of calendar months). One word."
     },
     {
       "key": "More",
@@ -15907,6 +16101,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx",
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ],
@@ -16171,6 +16366,26 @@
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ],
       "hint": "Admin screen 'Connections' › the Slack bot of the AI assistant (%botName% = the bot's name, e.g. the assistant's name): channel picker: empty search result. Keep 'Slack' untranslated."
+    },
+    {
+      "key": "No chronicle area is readable for this account.",
+      "defaultText": "No chronicle area is readable for this account.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): empty list because the signed-in user may read no area of the chronicle."
+    },
+    {
+      "key": "No chronicle entries for this area and interval yet.",
+      "defaultText": "No chronicle entries for this area and interval yet.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): empty list of an area and interval (the entries are written each morning)."
     },
     {
       "key": "No composition for this message: it made no model call (no request snapshot).",
@@ -16537,6 +16752,16 @@
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
       ],
       "hint": "On the admin screen that lists the skills of the assistant (what each skill, tool package and tool adds to the context of a turn, counted in tokens): note when there are no general skills at all. Informal admin voice, short."
+    },
+    {
+      "key": "No headline",
+      "defaultText": "No headline",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): shown in the list for an entry without a headline."
     },
     {
       "key": "No heartbeat for more than %duration%.",
@@ -17863,6 +18088,18 @@
       "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): name of a signal, a note the platform wrote into the conversation for the agent; shown after the word \"Signal · \". Meaning: the control loop pushes the agent to go on or to act. Short technical label, no full stop."
     },
     {
+      "key": "Numbers",
+      "defaultText": "Numbers",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-entry"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): title of the card with the numbers of the period, taken from the database."
+    },
+    {
       "key": "Off",
       "defaultText": "Off",
       "placeholders": [],
@@ -19025,6 +19262,18 @@
       ]
     },
     {
+      "key": "Overall",
+      "defaultText": "Overall",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-area"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/agent-chronicle-format.ts"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): name of the area that tells the period across every area. One word."
+    },
+    {
       "key": "Overhead %cost%",
       "defaultText": "Overhead %cost%",
       "placeholders": [
@@ -19402,9 +19651,11 @@
       "defaultText": "Period",
       "placeholders": [],
       "contexts": [
-        "admin-period"
+        "admin-period",
+        "column-header"
       ],
       "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx",
         "src/admin/period/AdminPeriodControl.tsx"
       ]
     },
@@ -20150,6 +20401,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx",
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ],
@@ -21085,6 +21337,18 @@
       "usedIn": [
         "src/context-composition/context-segment-label-texts.ts"
       ]
+    },
+    {
+      "key": "Records",
+      "defaultText": "Records",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-entry"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): title of the card with the records an entry names (orders, tickets and similar, with their numbers)."
     },
     {
       "key": "Records changed",
@@ -26103,8 +26367,12 @@
       "key": "Summary",
       "defaultText": "Summary",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "chronicle-entry"
+      ],
       "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/chat/trace/StepKindDetails.tsx"
       ]
@@ -27008,6 +27276,26 @@
       "usedIn": [
         "src/admin/connections/permissions/AgentConnectionReadBoundaryEditor.tsx"
       ]
+    },
+    {
+      "key": "The chronicle could not be loaded.",
+      "defaultText": "The chronicle could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): error message when the list of entries could not be loaded."
+    },
+    {
+      "key": "The chronicle entry could not be loaded.",
+      "defaultText": "The chronicle entry could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): error message when one entry could not be loaded."
     },
     {
       "key": "The command runs in the background as job #%number%.",
@@ -29831,6 +30119,16 @@
       ]
     },
     {
+      "key": "This entry has no summary.",
+      "defaultText": "This entry has no summary.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleEntryScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): shown in an entry without a written summary."
+    },
+    {
       "key": "This explanation is not available.",
       "defaultText": "This explanation is not available.",
       "placeholders": [],
@@ -32318,6 +32616,18 @@
       ]
     },
     {
+      "key": "Week",
+      "defaultText": "Week",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-interval"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/agent-chronicle-format.ts"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): one option of the interval switch (the entries of calendar weeks). One word."
+    },
+    {
       "key": "Week from",
       "defaultText": "Week from",
       "placeholders": [],
@@ -32493,6 +32803,16 @@
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
       ],
       "hint": "On the admin screen that lists the skills of the assistant (what each skill, tool package and tool adds to the context of a turn, counted in tokens): description under the page title; a tokenizer is the program that counts tokens. Informal admin voice, short."
+    },
+    {
+      "key": "What happened per area and period, newest first.",
+      "defaultText": "What happened per area and period, newest first.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleScreen.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): description under the page title of the list of entries."
     },
     {
       "key": "What is lowered:",
@@ -33787,6 +34107,18 @@
       "usedIn": [
         "src/admin/conversations/outcome-words.ts"
       ]
+    },
+    {
+      "key": "Year",
+      "defaultText": "Year",
+      "placeholders": [],
+      "contexts": [
+        "chronicle-interval"
+      ],
+      "usedIn": [
+        "src/admin/chronicle/agent-chronicle-format.ts"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): one option of the interval switch (the entries of calendar years). One word."
     },
     {
       "key": "Yes",
@@ -39269,6 +39601,16 @@
       "usedIn": [
         "src/admin/conversations/outcome-words.ts"
       ]
+    },
+    {
+      "key": "{count, plural, one {# item to keep an eye on} other {# items to keep an eye on}}",
+      "defaultText": "{count, plural, one {# item to keep an eye on} other {# items to keep an eye on}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/chronicle/AgentChronicleParts.tsx"
+      ],
+      "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): tooltip of the count of things someone should look at in an entry. ICU plural with the number #."
     },
     {
       "key": "{count, plural, one {# item} other {# items}}",
