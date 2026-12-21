@@ -21,24 +21,27 @@ Since: v3.6.0
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no new skill; descriptions unchanged (the five fixes refine
-  documented features: chronicle area sources, the audit, the install command, the installation check, the entry
-  screen). Note: this pass was written by the session that built the fixes (a patch of reported findings), kept to the
-  facts below.
-- References and READMEs updated: chronicle.md (areas tagged by autoconfiguration since 3.6.1, a hand tag stays one
-  tag; install-schedule finds the schedule by title, else by `SCHEDULE_TASK_MARKER`); turn-trace-and-inspect.md (audit
-  read rights: `isAccountReaderOfAllWriteToolCalls()` first); installation-check.md (`consoleCommands` leaves out
-  commands of inactive module parts); `ddd-module-agents-specialist` SKILL.md command row.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): "idempotent by title"
-  replaced in both command tables; no symbol renamed or removed.
+- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-context-specialist` now names
+  the chronicle's `--dryRun` preview ("--dryRun previews fact sheets"; the description was trimmed elsewhere to stay
+  within 1,024 characters). The other four entries refine features whose triggers already exist (chronicle area
+  sources, the write audit, checking an installation).
+- References and READMEs checked per entry: chronicle.md (area sources, both command rows), turn-trace-and-inspect.md
+  (audit read rights), installation-check.md (`consoleCommands`), the entry skill's command table, README "Chronicle"
+  ("autoconfigured" is now true). Added in this pass: chronicle.md says that `--due --rewrite` dry-runs every due entry
+  though the real due run never rewrites, that a dry-run roll-up or OVERALL sheet reads only existing entries, and that
+  install-schedule resets the task text of a schedule found by the marker (title kept).
+- Stale knowledge removed: the per-table "reads every row" lists in the entry skill's agent-space.md and
+  override-points.md lacked `isAccountReaderOfAllWriteToolCalls()`; added. No symbol renamed or removed; no other
+  package links the changed texts.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
   - "Our chronicle areas are not picked up unless we tag them in services.yaml." → `ddd-module-agents-context-specialist`
     (chronicle.md › area sources).
   - "Our superadmins should read every row of the write audit." → `ddd-module-agents-observability-specialist`
-    (turn-trace-and-inspect.md › audit, `isAccountReaderOfAllWriteToolCalls()`).
+    (turn-trace-and-inspect.md › audit, `isAccountReaderOfAllWriteToolCalls()`); per-table hook lists in the entry
+    skill's agent-space.md and override-points.md.
   - "We renamed the chronicle schedule; will install-schedule create a second one?" → `ddd-module-agents-context-specialist`
     (chronicle.md › commands).
   - "How do I see what the chronicle writer would send the model, without spending?" → `ddd-module-agents-context-specialist`
-    (chronicle.md › commands, `--dryRun`).
+    (description and chronicle.md › commands, `--dryRun`).
   - "check-installation warns the translations command is not registered though we do not use translations." →
     `ddd-module-agents-specialist` (installation-check.md › `consoleCommands`).

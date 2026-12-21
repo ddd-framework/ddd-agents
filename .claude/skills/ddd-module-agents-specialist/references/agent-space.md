@@ -147,13 +147,13 @@ drives").
 
 **Who reads every row.** Every "an admin reads all" rule of the module asks one predicate,
 `AgentAccountRightsService::isAccountReaderOfAllAgentRows()`: the spaces and the use of a space, the mandates, the
-message embeddings, the evaluation rows, the turn-event snapshots, the account rights of the conversation tables, the
+message embeddings, the evaluation rows, the turn-event snapshots, the write tool-call audit, the account rights of the conversation tables, the
 message context of a customer-hidden conversation, the raw tool errors of the MCP route and the admin audience of the
 tool executor. The default is the framework's `Account::isAdminWithAccessToAllResources()`, which says yes for the admin
 role of ANY account. A host whose scoped users (partner or reseller accounts) hold that role overrides the predicate in
 a same-path subclass of the service; one table alone is narrowed through its own predicate
 (`isAccountReaderOfAllAgentSpaces()`, `isAccountReaderOfAllAgentMandates()`, `isAccountReaderOfAllMessageEmbeddings()`,
-`isAccountReaderOfAllEvaluationRows()`, `isAccountReaderOfAllTurnEventSnapshots()`), each delegating to the general one.
+`isAccountReaderOfAllEvaluationRows()`, `isAccountReaderOfAllTurnEventSnapshots()`, `isAccountReaderOfAllWriteToolCalls()` for the write tool-call audit), each delegating to the general one.
 
 ## Traps
 

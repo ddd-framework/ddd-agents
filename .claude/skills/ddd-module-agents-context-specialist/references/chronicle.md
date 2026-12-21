@@ -120,9 +120,9 @@ rights restrict). The web screens are `AgentChronicleScreen` and `AgentChronicle
 
 | Command | What it does |
 |---|---|
-| `app:agent:chronicle:write` | `--due`, or one `--interval` for the period of `--date`; `--areas`, `--rewrite`, `--model`; `--dryRun`: per entry the fact sheet the model would read (`AgentChronicleWriteCommand::printFactSheets()`, `ChronicleFactSheet::toModelText()`), no model call, nothing written (with `--due`: the due entries that do not exist yet) |
+| `app:agent:chronicle:write` | `--due`, or one `--interval` for the period of `--date`; `--areas`, `--rewrite`, `--model`; `--dryRun`: per entry the fact sheet the model would read (`AgentChronicleWriteCommand::printFactSheets()`, `ChronicleFactSheet::toModelText()`), no model call, nothing written (with `--due`: the due entries that do not exist yet; `--due --rewrite` prints every due entry, though the real due run never rewrites). A roll-up or OVERALL sheet of the dry run reads only the entries that exist: the real run writes the days and areas first, so its sheet can hold more |
 | `app:agent:chronicle:backfill` | a past range `--from`/`--to`: DAY entries, then the roll-ups inside it; `--rollupsOnly`, `--noRollups` |
-| `app:agent:chronicle:install-schedule` | the daily scheduled task (`--accountId`, a reader of every agent row; `--approvedByAccountId` approves its order; `--fireNow`); idempotent: the existing schedule is found by its title, else by its task calling `writeDueChronicleNodes` (`AgentChronicleInstallScheduleCommand::findChronicleSchedule()`, `SCHEDULE_TASK_MARKER`), so a host may rename it without subclassing |
+| `app:agent:chronicle:install-schedule` | the daily scheduled task (`--accountId`, a reader of every agent row; `--approvedByAccountId` approves its order; `--fireNow`); idempotent: the existing schedule is found by its title, else by its task calling `writeDueChronicleNodes` (`AgentChronicleInstallScheduleCommand::findChronicleSchedule()`, `SCHEDULE_TASK_MARKER`), so a host may rename it without subclassing; a found schedule keeps its title, but its task text is reset to `SCHEDULE_TASK` |
 | `app:agent:chronicle:show-situation` | prints the block an account reads |
 
 The write commands share `ChronicleCommandTrait` (the `--areas` option, the result table) and run as the default console account in one usage envelope
