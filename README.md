@@ -106,7 +106,10 @@ section 5.
   host transport optional); `openScreen` at most once per user turn by default (`maxOpenScreenPerUserTurn`), the window
   tool `setAgentWindowMode` off by default (`windowModeRequests`), the screen actions (`actOnScreen`: set URL filters,
   sort, open a row, switch a tab, press a button declared with the effect `view`; never a save, a delete or a send) off
-  by default (`screenActionRequests`, at most `maxScreenActionsPerUserTurn` per user turn, default 3).
+  by default (`screenActionRequests`, at most `maxScreenActionsPerUserTurn` per user turn, default 3). The screen catalog
+  of the state note reads the host's table of screens (`screenRoutes`: route pattern, area key, screen name, record
+  kind; `screenRecordEntityClasses`): the record of a record screen is read with the caller's rights and named by its
+  `name` or `title`; empty by default, an unlisted route is named by itself.
 - **Account-level realtime read** (`GET …/realtimeMessages` of the chat controller traits): the open realtime messages
   addressed to the signed-in account (`AgentRealtimeAudience::forAccount()`, e.g. a call's ring) and the listener
   credential without a conversation — for a client that shows no conversation; same gate, expiry and target-client
