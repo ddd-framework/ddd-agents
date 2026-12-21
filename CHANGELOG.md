@@ -17,6 +17,9 @@
   (`AgentInstallationCheckService::isCommandClassOfAnInactiveModulePart()`, the condition the module pass registers by),
   e.g. `app:agent:owner-facing-text-translations` without `mgamadeus/ddd-common-translations`; with the package a missing
   command is still a WARNING.
+- **`app:agent:chronicle:write --dryRun`** builds the fact sheet of every entry the run would write and prints what the
+  model would read (`AgentChronicleWriteCommand::printFactSheets()`), without a model call and without writing; with
+  `--due` the due entries that do not exist yet.
 - **The chronicle entry screen says "not found" in the user's language** on a 404 instead of the API's English text.
 
 ## 3.6.0 (2026-12-21)

@@ -120,7 +120,7 @@ rights restrict). The web screens are `AgentChronicleScreen` and `AgentChronicle
 
 | Command | What it does |
 |---|---|
-| `app:agent:chronicle:write` | `--due`, or one `--interval` for the period of `--date`; `--areas`, `--rewrite`, `--model` |
+| `app:agent:chronicle:write` | `--due`, or one `--interval` for the period of `--date`; `--areas`, `--rewrite`, `--model`; `--dryRun`: per entry the fact sheet the model would read (`AgentChronicleWriteCommand::printFactSheets()`, `ChronicleFactSheet::toModelText()`), no model call, nothing written (with `--due`: the due entries that do not exist yet) |
 | `app:agent:chronicle:backfill` | a past range `--from`/`--to`: DAY entries, then the roll-ups inside it; `--rollupsOnly`, `--noRollups` |
 | `app:agent:chronicle:install-schedule` | the daily scheduled task (`--accountId`, a reader of every agent row; `--approvedByAccountId` approves its order; `--fireNow`); idempotent: the existing schedule is found by its title, else by its task calling `writeDueChronicleNodes` (`AgentChronicleInstallScheduleCommand::findChronicleSchedule()`, `SCHEDULE_TASK_MARKER`), so a host may rename it without subclassing |
 | `app:agent:chronicle:show-situation` | prints the block an account reads |

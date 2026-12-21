@@ -252,7 +252,7 @@ with the same name.
 | `app:agent:tool-response-stats` | ranks tools by stored result size; the largest results of one tool; one call's payload | no | no |
 | `app:agent:space-anchors:ensure` | creates the shared space and, with `--accountId`, that account's personal space when missing | no | no |
 | `app:agent:space-anchors:list` | lists the anchored spaces (`--format=json`) | no | no |
-| `app:agent:chronicle:write` | writes the due chronicle entries (`--due`) or one interval for the period of `--date` (`--areas`, `--rewrite`, `--model`); context skill, chronicle reference | no (the daily run is a schedule: `app:agent:chronicle:install-schedule`) | yes (makes model calls) |
+| `app:agent:chronicle:write` | writes the due chronicle entries (`--due`) or one interval for the period of `--date` (`--areas`, `--rewrite`, `--model`; `--dryRun` prints the fact sheets the model would read, no model call, nothing written); context skill, chronicle reference | no (the daily run is a schedule: `app:agent:chronicle:install-schedule`) | yes (makes model calls; not with `--dryRun`) |
 | `app:agent:chronicle:backfill` | writes the chronicle of a past range (`--from`, `--to`): DAY entries, then the roll-ups inside it | no (on demand) | yes (makes model calls) |
 | `app:agent:chronicle:install-schedule` | installs the daily chronicle task of an account (`--accountId`, `--approvedByAccountId`, `--fireNow`); idempotent by title or by the tool its task calls | no (once) | yes |
 | `app:agent:chronicle:show-situation` | prints the chronicle block of an account's situation (`--accountId`) | no | no |
