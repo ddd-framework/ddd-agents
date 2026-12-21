@@ -153,7 +153,8 @@ tool executor. The default is the framework's `Account::isAdminWithAccessToAllRe
 role of ANY account. A host whose scoped users (partner or reseller accounts) hold that role overrides the predicate in
 a same-path subclass of the service; one table alone is narrowed through its own predicate
 (`isAccountReaderOfAllAgentSpaces()`, `isAccountReaderOfAllAgentMandates()`, `isAccountReaderOfAllMessageEmbeddings()`,
-`isAccountReaderOfAllEvaluationRows()`, `isAccountReaderOfAllTurnEventSnapshots()`, `isAccountReaderOfAllWriteToolCalls()` for the write tool-call audit), each delegating to the general one.
+`isAccountReaderOfAllEvaluationRows()`, `isAccountReaderOfAllTurnEventSnapshots()`, `isAccountReaderOfAllWriteToolCalls()` for the write tool-call audit), each delegating to the general one except
+the audit's, which admits a superadmin only (role `superadmin`).
 
 ## Traps
 

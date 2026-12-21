@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Domain\Common\Entities\Roles\Role;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -258,15 +259,17 @@ class AgentAccountRightsService extends Service
 
     /**
      * Whether `$account` reads every row of the write tool-call audit (`AgentWriteToolCalls`), not only the calls of its
-     * own conversations. Default: {@see isAccountReaderOfAllAgentRows()}. An application whose audit readers (e.g. its
-     * superadmins) are not readers of every agent row answers yes for them here.
+     * own conversations. Default (since 3.6.2): a superadmin only (role {@see Role::SUPERADMIN}) — narrower than
+     * {@see isAccountReaderOfAllAgentRows()}, which also admits an admin with access to all resources: the audit holds
+     * the arguments of every writing call. An application that wants its other admins to read the whole audit answers
+     * yes for them here.
      *
      * @param Account $account
      * @return bool
      */
     public function isAccountReaderOfAllWriteToolCalls(Account $account): bool
     {
-        return $this->isAccountReaderOfAllAgentRows($account);
+        return isset($account->roles) && $account->roles->hasRoles(Role::SUPERADMIN);
     }
 
     /**

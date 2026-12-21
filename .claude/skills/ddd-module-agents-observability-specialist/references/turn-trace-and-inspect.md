@@ -359,8 +359,8 @@ argument, the exception class. The executor writes it in its hook (`recordWriteT
 `recordAdminAudienceToolCall()`); a declared read and a WORKSPACE call (`AgentWriteToolCallsService::isAuditedEffect()`,
 `AgentWriteToolCallsService::findDeclaredEffectOfToolMethod()`) and a call without an authenticated account leave none;
 a row that cannot be stored throws. The rows are stored as the system (`AgentWriteToolCallsService::recordFinishedCall()`,
-`AgentWriteToolCall::forFinishedCall()`), read with `AgentAccountRightsService::isAccountReaderOfAllWriteToolCalls()` (a reader of the whole audit,
-by default a reader of every agent row, reads all; a host's superadmins answer yes there) and otherwise
+`AgentWriteToolCall::forFinishedCall()`), read with `AgentAccountRightsService::isAccountReaderOfAllWriteToolCalls()` (a reader of the whole audit
+reads all; by default a superadmin only, narrower than a reader of every agent row; a host widens it there) and otherwise
 `AgentAccountRightsService::applyAccountReadRights()` (its own calls; `AgentWriteToolCallsService::isAuditEnabled()`), and an evaluation
 harness finds the writes of its cases with `AgentWriteToolCallsService::findCallsOfConversations()` (`AgentWriteToolCalls`).
 The capture above leaves the audit table out by itself (`AgentToolCallRecordChangeCapture::BOOKKEEPING_MODEL_CLASSES`).

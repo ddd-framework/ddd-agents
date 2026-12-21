@@ -17,6 +17,8 @@ declare(strict_types=1);
  * - `situation`: whether the newest entries are part of the agent's local situation
  *   ({@see \DDD\Domain\AI\Services\Chronicles\ChronicleSituationService}); `situationMaxCharacters` caps that block.
  * - `scheduleTimezone`, `scheduleCron`: the slot `app:agent:chronicle:install-schedule` gives the daily run.
+ * - `scheduleTitle`: the title that command gives a new schedule (e.g. in the host's language); an existing schedule
+ *   is found by it, by the package title or by its task.
  */
 return [
     'timezone' => 'UTC',
@@ -29,4 +31,5 @@ return [
     'situationMaxCharacters' => 1200,
     'scheduleTimezone' => 'UTC',
     'scheduleCron' => '30 5 * * *',
+    'scheduleTitle' => 'Write the chronicle',
 ];

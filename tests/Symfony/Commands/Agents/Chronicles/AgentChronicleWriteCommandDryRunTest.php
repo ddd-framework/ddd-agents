@@ -100,6 +100,8 @@ class AgentChronicleWriteCommandDryRunTest extends IntegrationTestCase
 
         self::assertSame(0, $failedCount);
         self::assertCount(1, $areaSource->askedPeriods, 'only the period without an entry is composed');
+        self::assertSame([true], $areaSource->dryRunAnswers, 'the area source learns that it composes for a dry run');
+        self::assertFalse($chronicleWriterService->isComposingFactSheetsForDryRun(), 'the flag is restored afterwards');
         self::assertStringContainsString('exists (entry #41), skipped', $bufferedOutput->fetch());
     }
 

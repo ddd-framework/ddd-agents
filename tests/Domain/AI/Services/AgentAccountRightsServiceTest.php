@@ -208,7 +208,24 @@ class AgentAccountRightsServiceTest extends TestCase
     }
 
     /** A framework account with the LOGIN role, plus ADMIN when `$isAdmin`. */
+    public function testOnlyASuperadminReadsTheWholeWriteToolCallAuditByDefault(): void
+    {
+        $agentAccountRightsService = new AgentAccountRightsService();
+        $admin = static::buildAccount(7, true);
+        $superadmin = static::buildAccountWithRoles(8, Role::LOGIN, Role::SUPERADMIN);
+
+        self::assertTrue($agentAccountRightsService->isAccountReaderOfAllAgentRows($admin), 'the admin reads every agent row');
+        self::assertFalse($agentAccountRightsService->isAccountReaderOfAllWriteToolCalls($admin), 'but not the whole audit');
+        self::assertTrue($agentAccountRightsService->isAccountReaderOfAllWriteToolCalls($superadmin));
+        self::assertFalse($agentAccountRightsService->isAccountReaderOfAllWriteToolCalls(static::buildAccount(9, false)));
+    }
+
     protected static function buildAccount(int $accountId, bool $isAdmin): Account
+    {
+        return static::buildAccountWithRoles($accountId, ...($isAdmin ? [Role::LOGIN, Role::ADMIN] : [Role::LOGIN]));
+    }
+
+    protected static function buildAccountWithRoles(int $accountId, string ...$roleNames): Account
     {
         /** @var Account $account */
         $account = (new ReflectionClass(Account::class))->newInstanceWithoutConstructor();
@@ -217,7 +234,7 @@ class AgentAccountRightsServiceTest extends TestCase
         $roles = (new ReflectionClass(Roles::class))->newInstanceWithoutConstructor();
         $roleElements = [];
         $roleElementsByUniqueKey = [];
-        foreach ($isAdmin ? [Role::LOGIN, Role::ADMIN] : [Role::LOGIN] as $roleName) {
+        foreach ($roleNames as $roleName) {
             /** @var Role $role */
             $role = (new ReflectionClass(Role::class))->newInstanceWithoutConstructor();
             $role->name = $roleName;

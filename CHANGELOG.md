@@ -13,6 +13,22 @@
   set (new `ObjectSet`, `ChroniclePeriods::fromList()`) and the existing entries as `ChronicleNodeWriteResults`.
   `printFactSheets()` with its arrays still works and is deprecated.
 - `AgentAccountRightsService`'s class docblock names `isAccountReaderOfAllWriteToolCalls()` among the per-table predicates.
+- **Narrowed: the whole write tool-call audit is read by superadmins only by default.**
+  `AgentAccountRightsService::isAccountReaderOfAllWriteToolCalls()` answered yes for every reader of every agent row
+  (any admin with access to all resources); it now answers yes for the role `superadmin` only. Other admins read the
+  calls of their own conversations. A host whose other admins should read the whole audit overrides the predicate.
+- **A dry run tells the area sources**: `ChronicleWriterService::isComposingFactSheetsForDryRun()` answers true while
+  `app:agent:chronicle:write --dryRun` composes (`ChronicleWriterService::setComposingFactSheetsForDryRun()`, restored
+  afterwards). An area source that calls a model or another paid service while composing skips it then and adds a gap;
+  `ChronicleAreaInterface` is unchanged.
+- **Setting `AI.chronicle.scheduleTitle`** (default `Write the chronicle`): the title `install-schedule` gives a new
+  schedule (`AgentChronicleInstallScheduleCommand::findScheduleTitle()`); an existing one is found by it as well.
+- **`install-schedule` counts only a live schedule of the targeted scope**: active, pending approval or paused
+  (`AgentChronicleInstallScheduleCommand::LIVE_SCHEDULE_STATUSES`), of the targeted account and space
+  (`AgentChronicleInstallScheduleCommand::findChronicleScheduleOfScope()`). A done, expired, cancelled or archived
+  chronicle schedule no longer blocks a new install.
+- Skill: a host that drops its hand-written `ai.chronicle.area` tags keeps a fixed area order with
+  `#[AsTaggedItem(priority: …)]` on the area classes.
 
 ## 3.6.1 (2026-12-21)
 

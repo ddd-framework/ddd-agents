@@ -147,7 +147,9 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
      * The dry run: per period and area the fact sheet the writer would hand the model
      * ({@see ChronicleWriterService::composeFactSheet()}, {@see ChronicleFactSheet::toModelText()}). No model call, no
      * entry written. An entry named in `$existingNodes` (a result with a `nodeId`) is skipped; an OVERALL sheet reads
-     * the area entries that exist; a sheet that cannot be built is named with its reason.
+     * the area entries that exist; a sheet that cannot be built is named with its reason. While it runs, the writer
+     * answers {@see ChronicleWriterService::isComposingFactSheetsForDryRun()} with true, so an area source that would
+     * call a model skips it.
      *
      * @param SymfonyStyle $symfonyStyle
      * @param ChronicleWriterService $chronicleWriterService
@@ -162,6 +164,34 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
         array $areas,
         ChroniclePeriods $chroniclePeriods,
         ?ChronicleNodeWriteResults $existingNodes = null
+    ): int {
+        $failedCount = 0;
+        $composingFactSheetsForDryRunBefore = $chronicleWriterService->setComposingFactSheetsForDryRun(true);
+        try {
+            $failedCount = $this->printFactSheetsOfPeriodsInDryRun($symfonyStyle, $chronicleWriterService, $areas, $chroniclePeriods, $existingNodes);
+        } finally {
+            $chronicleWriterService->setComposingFactSheetsForDryRun($composingFactSheetsForDryRunBefore);
+        }
+        return $failedCount;
+    }
+
+    /**
+     * The loop of {@see printFactSheetsOfPeriods()}, run while the writer composes for a dry run
+     * ({@see ChronicleWriterService::isComposingFactSheetsForDryRun()}).
+     *
+     * @param SymfonyStyle $symfonyStyle
+     * @param ChronicleWriterService $chronicleWriterService
+     * @param string[] $areas
+     * @param ChroniclePeriods $chroniclePeriods
+     * @param ChronicleNodeWriteResults|null $existingNodes
+     * @return int How many fact sheets could not be built
+     */
+    protected function printFactSheetsOfPeriodsInDryRun(
+        SymfonyStyle $symfonyStyle,
+        ChronicleWriterService $chronicleWriterService,
+        array $areas,
+        ChroniclePeriods $chroniclePeriods,
+        ?ChronicleNodeWriteResults $existingNodes
     ): int {
         $existingNodeIdsByEntryKey = [];
         foreach ($existingNodes?->getElements() ?? [] as $existingNode) {

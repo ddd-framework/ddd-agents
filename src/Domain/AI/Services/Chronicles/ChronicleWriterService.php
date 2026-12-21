@@ -50,6 +50,38 @@ class ChronicleWriterService extends Service
     protected ?string $aiModelName = null;
 
     /**
+     * @var bool Whether the fact sheets composed now are for a dry run (`app:agent:chronicle:write --dryRun`): an area
+     *     source that would call a model or another paid service while composing skips it
+     */
+    protected bool $composingFactSheetsForDryRun = false;
+
+    /**
+     * Whether the fact sheets composed now are for a dry run. An area source whose
+     * {@see \DDD\Domain\AI\Interfaces\ChronicleAreaInterface::composeFactSheet()} calls a model or another paid
+     * service asks it (`DDDService::instance()->getService(ChronicleWriterService::class)`) and skips that call, adding
+     * a gap instead; the dry run is model-free only when every area does.
+     *
+     * @return bool
+     */
+    public function isComposingFactSheetsForDryRun(): bool
+    {
+        return $this->composingFactSheetsForDryRun;
+    }
+
+    /**
+     * Marks the following fact sheets as composed for a dry run (or not); restore the previous value in `finally`.
+     *
+     * @param bool $composingFactSheetsForDryRun
+     * @return bool The value before
+     */
+    public function setComposingFactSheetsForDryRun(bool $composingFactSheetsForDryRun): bool
+    {
+        $composingFactSheetsForDryRunBefore = $this->composingFactSheetsForDryRun;
+        $this->composingFactSheetsForDryRun = $composingFactSheetsForDryRun;
+        return $composingFactSheetsForDryRunBefore;
+    }
+
+    /**
      * @param string|null $aiModelName The model for the following writes; null = the default
      * @return void
      */

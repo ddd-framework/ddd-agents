@@ -6,6 +6,8 @@ namespace DDD\Symfony\Commands\Agents\Chronicles;
 
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleStatus;
+use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
@@ -64,6 +66,13 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
      */
     public const array PREVIOUS_SCHEDULE_TASKS = [];
 
+    /** @var string[] The statuses of a schedule that counts as the existing chronicle schedule ({@see isLiveSchedule()}) */
+    public const array LIVE_SCHEDULE_STATUSES = [
+        AIConversationScheduleStatus::ACTIVE,
+        AIConversationScheduleStatus::PENDING_APPROVAL,
+        AIConversationScheduleStatus::PAUSED,
+    ];
+
     /** @var float One run: a few dozen model calls of the writer plus the run's own turn */
     public const float PER_RUN_COST_CAP_USD = 3.0;
 
@@ -111,7 +120,7 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
         $existingSchedules = $agentSpace !== null
             ? $aiConversationSchedulesService->findSchedulesOfAgentSpace($agentSpace)
             : $aiConversationSchedulesService->findSchedulesOfAccountWithoutAgentSpace($account);
-        $schedule = $this->findChronicleSchedule($existingSchedules);
+        $schedule = $this->findChronicleScheduleOfScope($existingSchedules, $account, $agentSpace);
         if ($schedule instanceof AIConversationSchedule) {
             // a reinstall brings a package task text up to date (skill and tool names change with the package);
             // a host's own text that still calls the tool stays
@@ -142,7 +151,7 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
                 $schedule->agentSpaceId = (int)$agentSpace->id;
             }
             $schedule->initiatorType = AIConversationSchedule::INITIATOR_TYPE_ADMIN;
-            $schedule->title = static::SCHEDULE_TITLE;
+            $schedule->title = $this->findScheduleTitle();
             $schedule->task = static::SCHEDULE_TASK;
             $schedule->schedule = $this->findScheduleCron();
             $schedule->timezone = $this->findScheduleTimezone();
@@ -164,8 +173,8 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
     }
 
     /**
-     * The existing chronicle schedule: the one titled {@see self::SCHEDULE_TITLE} (also a schedule an earlier version
-     * installed), else the first whose task names {@see self::SCHEDULE_TASK_MARKER} (a host that gave the schedule a
+     * The existing chronicle schedule among the live ones ({@see self::LIVE_SCHEDULE_STATUSES}): the one titled
+     * `AI.chronicle.scheduleTitle` or {@see self::SCHEDULE_TITLE} (also a schedule an earlier version installed), else the first whose task names {@see self::SCHEDULE_TASK_MARKER} (a host that gave the schedule a
      * title of its own).
      *
      * @param AIConversationSchedules $aiConversationSchedules
@@ -173,16 +182,74 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
      */
     public function findChronicleSchedule(AIConversationSchedules $aiConversationSchedules): ?AIConversationSchedule
     {
-        $scheduleByTitle = $this->findScheduleByTitle($aiConversationSchedules);
+        $liveSchedules = AIConversationSchedules::newInstance();
+        foreach ($aiConversationSchedules->getElements() as $aiConversationSchedule) {
+            if ($this->isLiveSchedule($aiConversationSchedule)) {
+                $liveSchedules->add($aiConversationSchedule);
+            }
+        }
+        $scheduleByTitle = $this->findScheduleByTitle($liveSchedules);
         if ($scheduleByTitle instanceof AIConversationSchedule) {
             return $scheduleByTitle;
         }
-        foreach ($aiConversationSchedules->getElements() as $aiConversationSchedule) {
+        foreach ($liveSchedules->getElements() as $aiConversationSchedule) {
             if (str_contains((string)($aiConversationSchedule->task ?? ''), static::SCHEDULE_TASK_MARKER)) {
                 return $aiConversationSchedule;
             }
         }
         return null;
+    }
+
+    /**
+     * The existing chronicle schedule of the scope the command installs into: {@see findChronicleSchedule()} over the
+     * schedules of `$account` in `$agentSpace` (null = the account's schedules without a space) only, so a schedule of
+     * another account or another space never counts.
+     *
+     * @param AIConversationSchedules $aiConversationSchedules
+     * @param Account $account
+     * @param AgentSpace|null $agentSpace
+     * @return AIConversationSchedule|null
+     */
+    public function findChronicleScheduleOfScope(
+        AIConversationSchedules $aiConversationSchedules,
+        Account $account,
+        ?AgentSpace $agentSpace
+    ): ?AIConversationSchedule {
+        $agentSpaceId = $agentSpace !== null ? (int)$agentSpace->id : null;
+        $schedulesOfScope = AIConversationSchedules::newInstance();
+        foreach ($aiConversationSchedules->getElements() as $aiConversationSchedule) {
+            $scheduleAgentSpaceId = isset($aiConversationSchedule->agentSpaceId) ? (int)$aiConversationSchedule->agentSpaceId : null;
+            if ($scheduleAgentSpaceId !== $agentSpaceId) {
+                continue;
+            }
+            // a space's schedule belongs to the space whoever created it; an account-level one to its account only
+            if ($agentSpaceId === null && (int)($aiConversationSchedule->accountId ?? 0) !== (int)$account->id) {
+                continue;
+            }
+            $schedulesOfScope->add($aiConversationSchedule);
+        }
+        return $this->findChronicleSchedule($schedulesOfScope);
+    }
+
+    /**
+     * Whether a schedule still runs or can run again, so it counts as the chronicle schedule: ACTIVE, PENDING_APPROVAL or
+     * PAUSED. A finished, expired, cancelled or archived one does not (a reinstall creates a new one).
+     *
+     * @param AIConversationSchedule $aiConversationSchedule
+     * @return bool
+     */
+    protected function isLiveSchedule(AIConversationSchedule $aiConversationSchedule): bool
+    {
+        return in_array($aiConversationSchedule->status, static::LIVE_SCHEDULE_STATUSES, true);
+    }
+
+    /**
+     * @return string The title of a new chronicle schedule: `AI.chronicle.scheduleTitle`, else {@see self::SCHEDULE_TITLE}
+     */
+    public function findScheduleTitle(): string
+    {
+        $scheduleTitle = Config::getSetting('AI.chronicle.scheduleTitle');
+        return is_string($scheduleTitle) && trim($scheduleTitle) !== '' ? trim($scheduleTitle) : static::SCHEDULE_TITLE;
     }
 
     /**
@@ -211,12 +278,13 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
 
     /**
      * @param AIConversationSchedules $aiConversationSchedules
-     * @return AIConversationSchedule|null The schedule titled {@see self::SCHEDULE_TITLE}
+     * @return AIConversationSchedule|null The schedule titled `AI.chronicle.scheduleTitle` or {@see self::SCHEDULE_TITLE}
      */
     protected function findScheduleByTitle(AIConversationSchedules $aiConversationSchedules): ?AIConversationSchedule
     {
+        $scheduleTitles = array_unique([$this->findScheduleTitle(), static::SCHEDULE_TITLE]);
         foreach ($aiConversationSchedules->getElements() as $aiConversationSchedule) {
-            if (($aiConversationSchedule->title ?? null) === static::SCHEDULE_TITLE) {
+            if (in_array($aiConversationSchedule->title ?? null, $scheduleTitles, true)) {
                 return $aiConversationSchedule;
             }
         }

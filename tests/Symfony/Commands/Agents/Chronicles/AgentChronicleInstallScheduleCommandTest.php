@@ -6,6 +6,10 @@ namespace DDD\Tests\Agents\Symfony\Commands\Agents\Chronicles;
 
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleStatus;
+use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Symfony\Commands\Agents\Chronicles\AgentChronicleInstallScheduleCommand;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -79,5 +83,56 @@ class AgentChronicleInstallScheduleCommandTest extends UnitTestCase
 
         self::assertSame(AgentChronicleInstallScheduleCommand::SCHEDULE_TASK, $command->findReplacementTaskText($this->buildSchedule(2, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, '')));
         self::assertSame(AgentChronicleInstallScheduleCommand::SCHEDULE_TASK, $command->findReplacementTaskText($this->buildSchedule(2, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, 'An older task text.')));
+    }
+
+    public function testAFinishedOrCancelledScheduleDoesNotCount(): void
+    {
+        $command = new AgentChronicleInstallScheduleCommand();
+        $cancelledSchedule = $this->buildSchedule(5, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, AgentChronicleInstallScheduleCommand::SCHEDULE_TASK);
+        $cancelledSchedule->status = AIConversationScheduleStatus::CANCELLED;
+        $doneSchedule = $this->buildSchedule(6, 'Chronik schreiben', AgentChronicleInstallScheduleCommand::SCHEDULE_TASK);
+        $doneSchedule->status = AIConversationScheduleStatus::DONE;
+        $pausedSchedule = $this->buildSchedule(7, 'Chronik schreiben', AgentChronicleInstallScheduleCommand::SCHEDULE_TASK);
+        $pausedSchedule->status = AIConversationScheduleStatus::PAUSED;
+
+        self::assertNull($command->findChronicleSchedule($this->buildSchedules($cancelledSchedule, $doneSchedule)));
+        self::assertSame(7, $command->findChronicleSchedule($this->buildSchedules($cancelledSchedule, $doneSchedule, $pausedSchedule))?->id);
+    }
+
+    public function testOnlyAScheduleOfTheTargetedAccountAndSpaceCounts(): void
+    {
+        $command = new AgentChronicleInstallScheduleCommand();
+        $account = new Account();
+        $account->id = 10;
+        $agentSpace = new AgentSpace();
+        $agentSpace->id = 20;
+        $otherAccountSchedule = $this->buildSchedule(1, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, AgentChronicleInstallScheduleCommand::SCHEDULE_TASK);
+        $otherAccountSchedule->accountId = 11;
+        $otherAccountSchedule->agentSpaceId = null;
+        $spaceSchedule = $this->buildSchedule(2, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, AgentChronicleInstallScheduleCommand::SCHEDULE_TASK);
+        $spaceSchedule->accountId = 11;
+        $spaceSchedule->agentSpaceId = 20;
+        $accountSchedule = $this->buildSchedule(3, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, AgentChronicleInstallScheduleCommand::SCHEDULE_TASK);
+        $accountSchedule->accountId = 10;
+        $accountSchedule->agentSpaceId = null;
+        $schedules = $this->buildSchedules($otherAccountSchedule, $spaceSchedule, $accountSchedule);
+
+        self::assertSame(3, $command->findChronicleScheduleOfScope($schedules, $account, null)?->id);
+        self::assertSame(2, $command->findChronicleScheduleOfScope($schedules, $account, $agentSpace)?->id);
+        self::assertNull($command->findChronicleScheduleOfScope($this->buildSchedules($otherAccountSchedule), $account, null));
+    }
+
+    public function testTheScheduleTitleComesFromTheSetting(): void
+    {
+        $command = new AgentChronicleInstallScheduleCommand();
+        Config::overrideSettingForTest('AI.chronicle.scheduleTitle', 'Chronik schreiben');
+        try {
+            self::assertSame('Chronik schreiben', $command->findScheduleTitle());
+            $renamedSchedule = $this->buildSchedule(8, 'Chronik schreiben', 'Eigener Text ohne Werkzeugnamen.');
+            self::assertSame(8, $command->findChronicleSchedule($this->buildSchedules($renamedSchedule))?->id, 'found by the configured title');
+        } finally {
+            Config::resetSettingOverridesForTest();
+        }
+        self::assertSame(AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, $command->findScheduleTitle());
     }
 }

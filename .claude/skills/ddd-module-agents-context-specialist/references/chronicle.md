@@ -41,10 +41,14 @@ class SupportChronicleArea implements ChronicleAreaInterface
 
 - The name is stable (stored on every entry), upper case, at most 32 characters, never `OVERALL`
   (`ChronicleAreasService::isValidAreaSourceName()`); an invalid or repeated name is left out. The registration order
-  is the write order.
+  is the write order. With autoconfiguration that order is the container's: a host that drops its hand-written tags
+  and needs a fixed order puts `#[AsTaggedItem(priority: …)]` (Symfony) on each area class (higher first).
 - The source only reads. What it cannot read is a gap (`ChronicleFactSheet::addGap()`), not a throw; a throw fails only
   that area's entry of the period. A model call of its own may follow the writer's model
-  (`ChronicleWriterService::getAIModelName()`).
+  (`ChronicleWriterService::getAIModelName()`), and is skipped in a dry run: while
+  `ChronicleWriterService::isComposingFactSheetsForDryRun()` answers true (`app:agent:chronicle:write --dryRun` sets it
+  with `ChronicleWriterService::setComposingFactSheetsForDryRun()` and restores it), the source adds a gap instead of
+  calling a model or another paid service. The dry run is model-free only when every area does this.
 - `ChronicleFactSheet` holds sections (`ChronicleFactSheetSections` of `ChronicleFactSheetSection`, by title:
   `addLines()`), numbers (`addFactWithLine()`, `ChronicleFacts::addFact()`, `findValue()`), records
   (`ChronicleReferences::addReference()`, `addReferenceWithReasonCodes()` for a record that stands out, at most
@@ -82,6 +86,7 @@ entries (`deleteNodesAsSystem()`).
 | `overallEntry` | true | whether OVERALL is written (`ChronicleAreasService::isOverallEntryWritten()`) |
 | `situation`, `situationMaxCharacters` | true, 1200 | the situation block and its length |
 | `scheduleTimezone`, `scheduleCron` | `UTC`, `30 5 * * *` | the slot `app:agent:chronicle:install-schedule` gives the daily run |
+| `scheduleTitle` | `Write the chronicle` | the title that command gives a new schedule (`AgentChronicleInstallScheduleCommand::findScheduleTitle()`); an existing one is found by it too |
 
 ## Rights
 
@@ -122,7 +127,7 @@ rights restrict). The web screens are `AgentChronicleScreen` and `AgentChronicle
 |---|---|
 | `app:agent:chronicle:write` | `--due`, or one `--interval` for the period of `--date`; `--areas`, `--rewrite`, `--model`; `--dryRun`: per entry the fact sheet the model would read (`AgentChronicleWriteCommand::printFactSheetsOfPeriods()` over a `ChroniclePeriods` set, the existing entries as `ChronicleNodeWriteResults`; `printFactSheets()` with arrays is deprecated; `ChronicleFactSheet::toModelText()`), no model call, nothing written (with `--due`: the due entries that do not exist yet). `--due --rewrite` is refused before any work (`AgentChronicleWriteCommand::DUE_WITH_REWRITE_REFUSAL`, exit INVALID): the due run only writes what is missing; rewrite one period with `--interval` / `--date` or a range with `app:agent:chronicle:backfill --rewrite`. A roll-up or OVERALL sheet of the dry run reads only the entries that exist: the real run writes the days and areas first, so its sheet can hold more |
 | `app:agent:chronicle:backfill` | a past range `--from`/`--to`: DAY entries, then the roll-ups inside it; `--rollupsOnly`, `--noRollups` |
-| `app:agent:chronicle:install-schedule` | the daily scheduled task (`--accountId`, a reader of every agent row; `--approvedByAccountId` approves its order; `--fireNow`); idempotent: the existing schedule is found by its title, else by its task calling `writeDueChronicleNodes` (`AgentChronicleInstallScheduleCommand::findChronicleSchedule()`, `SCHEDULE_TASK_MARKER`), so a host may rename it without subclassing; a found schedule keeps its title; its task text is replaced by `SCHEDULE_TASK` only when it is empty, does not call `writeDueChronicleNodes` or is an earlier package text (`AgentChronicleInstallScheduleCommand::PREVIOUS_SCHEDULE_TASKS`), a host's own text that calls the tool stays (`AgentChronicleInstallScheduleCommand::findReplacementTaskText()`) |
+| `app:agent:chronicle:install-schedule` | the daily scheduled task (`--accountId`, a reader of every agent row; `--approvedByAccountId` approves its order; `--fireNow`); idempotent: the existing schedule is found among the live schedules (`AgentChronicleInstallScheduleCommand::LIVE_SCHEDULE_STATUSES`: active, pending approval, paused; a done, expired, cancelled or archived one never counts) of the targeted account and space (`AgentChronicleInstallScheduleCommand::findChronicleScheduleOfScope()`) by its title (`scheduleTitle` or the package title), else by its task calling `writeDueChronicleNodes` (`AgentChronicleInstallScheduleCommand::findChronicleSchedule()`, `SCHEDULE_TASK_MARKER`), so a host may rename it without subclassing; a found schedule keeps its title; its task text is replaced by `SCHEDULE_TASK` only when it is empty, does not call `writeDueChronicleNodes` or is an earlier package text (`AgentChronicleInstallScheduleCommand::PREVIOUS_SCHEDULE_TASKS`), a host's own text that calls the tool stays (`AgentChronicleInstallScheduleCommand::findReplacementTaskText()`) |
 | `app:agent:chronicle:show-situation` | prints the block an account reads |
 
 The write commands share `ChronicleCommandTrait` (the `--areas` option, the result table) and run as the default console account in one usage envelope
