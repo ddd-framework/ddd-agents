@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Chronicles\ChronicleNode;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResult;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResults;
 use DDD\Domain\AI\Entities\Chronicles\ChroniclePeriod;
+use DDD\Domain\AI\Entities\Chronicles\ChroniclePeriods;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Services\Chronicles\ChronicleWriterService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -44,6 +45,9 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
 {
     use ChronicleCommandTrait;
 
+    /** @var string Why `--due` and `--rewrite` are refused together: the due run writes only what is missing */
+    public const string DUE_WITH_REWRITE_REFUSAL = '--rewrite cannot be combined with --due: the due run only writes entries that are missing. Rewrite one period with --interval and --date, or a range with app:agent:chronicle:backfill --rewrite.';
+
     protected function configure(): void
     {
         $this->addOption('due', null, InputOption::VALUE_NONE, 'Write what is due today (missing DAY entries of the catch-up days, the finished week, month and year)');
@@ -78,10 +82,15 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
             $symfonyStyle->warning('No chronicle area is registered: nothing to write.');
             return Command::SUCCESS;
         }
+        if ($input->getOption('due') && $input->getOption('rewrite')) {
+            $symfonyStyle->error(static::DUE_WITH_REWRITE_REFUSAL);
+            return Command::INVALID;
+        }
         if ($input->getOption('dryRun')) {
-            $failedCount = $input->getOption('due')
-                ? $this->printFactSheetsOfDueNodes($symfonyStyle, $chronicleWriterService, $areas, (bool)$input->getOption('rewrite'))
-                : $this->printFactSheets($symfonyStyle, $chronicleWriterService, $areas, [$this->readPeriodOptions($input)]);
+            $chroniclePeriod = $input->getOption('due') ? null : $this->readPeriodOptions($input);
+            $failedCount = $chroniclePeriod === null
+                ? $this->printFactSheetsOfDueNodes($symfonyStyle, $chronicleWriterService, $areas, false)
+                : $this->printFactSheetsOfPeriods($symfonyStyle, $chronicleWriterService, $areas, ChroniclePeriods::fromList([$chroniclePeriod]));
             return $failedCount === 0 ? Command::SUCCESS : Command::FAILURE;
         }
         if ($input->getOption('due')) {
@@ -113,8 +122,9 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
     }
 
     /**
-     * The dry run of `--due`: the fact sheets of the due entries that do not exist yet (every due entry with
-     * `--rewrite`), {@see ChronicleWriterService::listDueNodes()}.
+     * The dry run of `--due`: the fact sheets of the due entries that do not exist yet
+     * ({@see ChronicleWriterService::listDueNodes()}). The command calls it with `$rewrite` false (it refuses `--due`
+     * with `--rewrite`, {@see self::DUE_WITH_REWRITE_REFUSAL}); `$rewrite` true prints every due entry.
      *
      * @param SymfonyStyle $symfonyStyle
      * @param ChronicleWriterService $chronicleWriterService
@@ -124,23 +134,68 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
      */
     protected function printFactSheetsOfDueNodes(SymfonyStyle $symfonyStyle, ChronicleWriterService $chronicleWriterService, array $areas, bool $rewrite): int
     {
-        $existingEntryKeys = [];
-        if (!$rewrite) {
-            foreach ($chronicleWriterService->listDueNodes($areas)->getElements() as $chronicleNodeWriteResult) {
-                if ($chronicleNodeWriteResult->nodeId !== null) {
-                    $existingEntryKeys[$chronicleNodeWriteResult->area . '|' . $chronicleNodeWriteResult->period] = $chronicleNodeWriteResult->nodeId;
-                }
-            }
-        }
-        return $this->printFactSheets($symfonyStyle, $chronicleWriterService, $areas, $chronicleWriterService->findDuePeriods(), $existingEntryKeys);
+        return $this->printFactSheetsOfPeriods(
+            $symfonyStyle,
+            $chronicleWriterService,
+            $areas,
+            ChroniclePeriods::fromList($chronicleWriterService->findDuePeriods()),
+            $rewrite ? null : $chronicleWriterService->listDueNodes($areas)
+        );
     }
 
     /**
      * The dry run: per period and area the fact sheet the writer would hand the model
      * ({@see ChronicleWriterService::composeFactSheet()}, {@see ChronicleFactSheet::toModelText()}). No model call, no
-     * entry written. An OVERALL sheet reads the area entries that exist; a sheet that cannot be built is named with its
-     * reason.
+     * entry written. An entry named in `$existingNodes` (a result with a `nodeId`) is skipped; an OVERALL sheet reads
+     * the area entries that exist; a sheet that cannot be built is named with its reason.
      *
+     * @param SymfonyStyle $symfonyStyle
+     * @param ChronicleWriterService $chronicleWriterService
+     * @param string[] $areas
+     * @param ChroniclePeriods $chroniclePeriods
+     * @param ChronicleNodeWriteResults|null $existingNodes The entries that exist ({@see ChronicleWriterService::listDueNodes()})
+     * @return int How many fact sheets could not be built
+     */
+    public function printFactSheetsOfPeriods(
+        SymfonyStyle $symfonyStyle,
+        ChronicleWriterService $chronicleWriterService,
+        array $areas,
+        ChroniclePeriods $chroniclePeriods,
+        ?ChronicleNodeWriteResults $existingNodes = null
+    ): int {
+        $existingNodeIdsByEntryKey = [];
+        foreach ($existingNodes?->getElements() ?? [] as $existingNode) {
+            if ($existingNode->nodeId !== null) {
+                $existingNodeIdsByEntryKey[$existingNode->area . '|' . $existingNode->period] = $existingNode->nodeId;
+            }
+        }
+        $failedCount = 0;
+        foreach ($chroniclePeriods->getElements() as $chroniclePeriod) {
+            foreach ($areas as $area) {
+                $chronicleNodeWriteResult = ChronicleNodeWriteResult::create($area, $chroniclePeriod);
+                $heading = $area . ' ' . $chronicleNodeWriteResult->period;
+                $entryKey = $area . '|' . $chronicleNodeWriteResult->period;
+                if (isset($existingNodeIdsByEntryKey[$entryKey])) {
+                    $symfonyStyle->writeln($heading . ': exists (entry #' . $existingNodeIdsByEntryKey[$entryKey] . '), skipped');
+                    continue;
+                }
+                $symfonyStyle->section($heading . ' (dry run: no model call, nothing written)');
+                try {
+                    $symfonyStyle->writeln($chronicleWriterService->composeFactSheet($area, $chroniclePeriod)->toModelText());
+                } catch (Throwable $throwable) {
+                    $failedCount++;
+                    $symfonyStyle->writeln('FAILED: ' . $throwable->getMessage());
+                }
+            }
+        }
+        return $failedCount;
+    }
+
+    /**
+     * The dry run over a list of periods and a key map of existing entries.
+     *
+     * @deprecated since 3.6.2: use {@see printFactSheetsOfPeriods()} (a ChroniclePeriods set, the existing entries as
+     *     ChronicleNodeWriteResults)
      * @param SymfonyStyle $symfonyStyle
      * @param ChronicleWriterService $chronicleWriterService
      * @param string[] $areas
@@ -155,25 +210,15 @@ class AgentChronicleWriteCommand extends AgentConsoleCommand
         array $chroniclePeriods,
         array $existingEntryKeys = []
     ): int {
-        $failedCount = 0;
-        foreach ($chroniclePeriods as $chroniclePeriod) {
-            foreach ($areas as $area) {
-                $chronicleNodeWriteResult = ChronicleNodeWriteResult::create($area, $chroniclePeriod);
-                $heading = $area . ' ' . $chronicleNodeWriteResult->period;
-                $entryKey = $area . '|' . $chronicleNodeWriteResult->period;
-                if (isset($existingEntryKeys[$entryKey])) {
-                    $symfonyStyle->writeln($heading . ': exists (entry #' . $existingEntryKeys[$entryKey] . '), skipped');
-                    continue;
-                }
-                $symfonyStyle->section($heading . ' (dry run: no model call, nothing written)');
-                try {
-                    $symfonyStyle->writeln($chronicleWriterService->composeFactSheet($area, $chroniclePeriod)->toModelText());
-                } catch (Throwable $throwable) {
-                    $failedCount++;
-                    $symfonyStyle->writeln('FAILED: ' . $throwable->getMessage());
-                }
-            }
+        $existingNodes = new ChronicleNodeWriteResults();
+        foreach ($existingEntryKeys as $entryKey => $nodeId) {
+            [$area, $period] = array_pad(explode('|', (string)$entryKey, 2), 2, '');
+            $existingNode = new ChronicleNodeWriteResult();
+            $existingNode->area = $area;
+            $existingNode->period = $period;
+            $existingNode->nodeId = (int)$nodeId;
+            $existingNodes->add($existingNode);
         }
-        return $failedCount;
+        return $this->printFactSheetsOfPeriods($symfonyStyle, $chronicleWriterService, $areas, ChroniclePeriods::fromList($chroniclePeriods), $existingNodes);
     }
 }

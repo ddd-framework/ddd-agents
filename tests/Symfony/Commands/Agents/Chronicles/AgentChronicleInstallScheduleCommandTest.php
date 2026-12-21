@@ -63,4 +63,21 @@ class AgentChronicleInstallScheduleCommandTest extends UnitTestCase
 
         self::assertNull($command->findChronicleSchedule($schedules));
     }
+
+    public function testAHostTaskTextThatCallsTheToolIsKept(): void
+    {
+        $command = new AgentChronicleInstallScheduleCommand();
+        $hostTaskText = 'Chronik schreiben: rufe writeDueChronicleNodes einmal auf und berichte kurz.';
+
+        self::assertNull($command->findReplacementTaskText($this->buildSchedule(3, 'Chronik schreiben', $hostTaskText)));
+        self::assertNull($command->findReplacementTaskText($this->buildSchedule(4, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, AgentChronicleInstallScheduleCommand::SCHEDULE_TASK)));
+    }
+
+    public function testAMissingOrForeignTaskTextIsReplacedByThePackageText(): void
+    {
+        $command = new AgentChronicleInstallScheduleCommand();
+
+        self::assertSame(AgentChronicleInstallScheduleCommand::SCHEDULE_TASK, $command->findReplacementTaskText($this->buildSchedule(2, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, '')));
+        self::assertSame(AgentChronicleInstallScheduleCommand::SCHEDULE_TASK, $command->findReplacementTaskText($this->buildSchedule(2, AgentChronicleInstallScheduleCommand::SCHEDULE_TITLE, 'An older task text.')));
+    }
 }

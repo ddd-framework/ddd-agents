@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **`app:agent:chronicle:write` refuses `--due --rewrite`** (`AgentChronicleWriteCommand::DUE_WITH_REWRITE_REFUSAL`,
+  exit INVALID, before any work). The due run never rewrote, while its dry run printed every due entry; now both agree.
+  Rewrite one period with `--interval` / `--date`, a range with `app:agent:chronicle:backfill --rewrite`.
+- **`app:agent:chronicle:install-schedule` keeps a host's own task text**: a found schedule's text is replaced by
+  `SCHEDULE_TASK` only when it is empty, does not call `writeDueChronicleNodes` or is an earlier package text
+  (`AgentChronicleInstallScheduleCommand::findReplacementTaskText()`,
+  `AgentChronicleInstallScheduleCommand::PREVIOUS_SCHEDULE_TASKS`). In 3.6.1 a reinstall overwrote it.
+- **The dry run takes typed sets**: `AgentChronicleWriteCommand::printFactSheetsOfPeriods()` reads a `ChroniclePeriods`
+  set (new `ObjectSet`, `ChroniclePeriods::fromList()`) and the existing entries as `ChronicleNodeWriteResults`.
+  `printFactSheets()` with its arrays still works and is deprecated.
+- `AgentAccountRightsService`'s class docblock names `isAccountReaderOfAllWriteToolCalls()` among the per-table predicates.
+
 ## 3.6.1 (2026-12-21)
 
 - **Chronicle areas are tagged by autoconfiguration.** The module no longer excludes its `Interfaces` namespaces

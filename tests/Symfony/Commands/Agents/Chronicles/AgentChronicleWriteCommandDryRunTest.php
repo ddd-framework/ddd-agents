@@ -6,14 +6,18 @@ namespace DDD\Tests\Agents\Symfony\Commands\Agents\Chronicles;
 
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNode;
 use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResult;
+use DDD\Domain\AI\Entities\Chronicles\ChronicleNodeWriteResults;
 use DDD\Domain\AI\Entities\Chronicles\ChroniclePeriod;
+use DDD\Domain\AI\Entities\Chronicles\ChroniclePeriods;
 use DDD\Domain\AI\Services\Chronicles\ChronicleAreasService;
 use DDD\Domain\AI\Services\Chronicles\ChronicleWriterService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Symfony\Commands\Agents\Chronicles\AgentChronicleWriteCommand;
 use DDD\Tests\Agents\Domain\AI\Services\Chronicles\ChronicleAreaSourceDouble;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
@@ -70,5 +74,45 @@ class AgentChronicleWriteCommandDryRunTest extends IntegrationTestCase
     public function testTheCommandOffersTheDryRunOption(): void
     {
         self::assertTrue((new AgentChronicleWriteCommand())->getDefinition()->hasOption('dryRun'));
+    }
+
+    public function testThePeriodSetFormSkipsExistingEntriesLikeTheDeprecatedForm(): void
+    {
+        $areaSource = new ChronicleAreaSourceDouble('SALES');
+        $this->chronicleAreasService->setChronicleAreaSources([$areaSource]);
+        /** @var ChronicleWriterService $chronicleWriterService */
+        $chronicleWriterService = DDDService::instance()->getService(ChronicleWriterService::class);
+        $chroniclePeriod = ChroniclePeriod::containing(ChronicleNode::INTERVAL_DAY, '2026-11-25');
+        $existingNode = ChronicleNodeWriteResult::create('SALES', $chroniclePeriod->previous());
+        $existingNode->nodeId = 41;
+        $existingNodes = new ChronicleNodeWriteResults();
+        $existingNodes->add($existingNode);
+        $bufferedOutput = new BufferedOutput();
+        $symfonyStyle = new SymfonyStyle(new ArrayInput([]), $bufferedOutput);
+
+        $failedCount = (new AgentChronicleWriteCommand())->printFactSheetsOfPeriods(
+            $symfonyStyle,
+            $chronicleWriterService,
+            ['SALES'],
+            ChroniclePeriods::fromList([$chroniclePeriod->previous(), $chroniclePeriod]),
+            $existingNodes
+        );
+
+        self::assertSame(0, $failedCount);
+        self::assertCount(1, $areaSource->askedPeriods, 'only the period without an entry is composed');
+        self::assertStringContainsString('exists (entry #41), skipped', $bufferedOutput->fetch());
+    }
+
+    public function testDueWithRewriteIsRefusedBeforeAnyWork(): void
+    {
+        $areaSource = new ChronicleAreaSourceDouble('SALES');
+        $this->chronicleAreasService->setChronicleAreaSources([$areaSource]);
+        $commandTester = new CommandTester(new AgentChronicleWriteCommand());
+
+        $exitCode = $commandTester->execute(['--due' => true, '--rewrite' => true, '--dryRun' => true]);
+
+        self::assertSame(Command::INVALID, $exitCode);
+        self::assertStringContainsString('--rewrite cannot be combined with --due', $commandTester->getDisplay());
+        self::assertSame([], $areaSource->askedPeriods);
     }
 }

@@ -27,8 +27,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * `AI.chronicle.scheduleTimezone`, whose run calls `writeDueChronicleNodes` once. In the space `--agentSpaceId` (or the
  * host's space options) names, else at account level. Idempotent: an existing chronicle schedule
  * ({@see findChronicleSchedule()}: the title {@see SCHEDULE_TITLE}, else a task that calls
- * {@see SCHEDULE_TASK_MARKER}, so a schedule a host renamed is found too) is reported (its task text brought up to
- * date), not created again. `--fireNow` fires it once (the run-now rule: once an hour).
+ * {@see SCHEDULE_TASK_MARKER}, so a schedule a host renamed is found too) is reported (a package task text brought up to
+ * date, a host's own task text that calls the tool kept), not created again. `--fireNow` fires it once (the run-now rule: once an hour).
  *
  * Approved orders: a new schedule waits for its order's approval; the installer records the go given outside the
  * screen with `--approvedByAccountId` (required for a new install; the order holds no outward permission — the run
@@ -57,6 +57,12 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
 
     /** @var string The run's mission */
     public const string SCHEDULE_TASK = 'Write the chronicle: call writeDueChronicleNodes once (skill Agent.Chronicle). Report in one or two sentences how many entries were written and name every FAILED line with its period and area. Do nothing else.';
+
+    /**
+     * @var string[] Task texts earlier package versions installed: a reinstall replaces them with {@see self::SCHEDULE_TASK}
+     *     (any other text that calls {@see self::SCHEDULE_TASK_MARKER} is the host's and stays)
+     */
+    public const array PREVIOUS_SCHEDULE_TASKS = [];
 
     /** @var float One run: a few dozen model calls of the writer plus the run's own turn */
     public const float PER_RUN_COST_CAP_USD = 3.0;
@@ -107,9 +113,11 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
             : $aiConversationSchedulesService->findSchedulesOfAccountWithoutAgentSpace($account);
         $schedule = $this->findChronicleSchedule($existingSchedules);
         if ($schedule instanceof AIConversationSchedule) {
-            // a reinstall brings the stored task text up to date (skill and tool names change with the package)
-            if (($schedule->task ?? null) !== static::SCHEDULE_TASK) {
-                $schedule->task = static::SCHEDULE_TASK;
+            // a reinstall brings a package task text up to date (skill and tool names change with the package);
+            // a host's own text that still calls the tool stays
+            $replacementTaskText = $this->findReplacementTaskText($schedule);
+            if ($replacementTaskText !== null) {
+                $schedule->task = $replacementTaskText;
                 $aiConversationSchedulesService->persistScheduleEdit($schedule, ['task']);
                 $symfonyStyle->writeln('Updated: the task text of schedule #' . $schedule->id);
                 if ($schedule->isManagedByApprovedOrder() && $schedule->isPendingApproval()) {
@@ -173,6 +181,30 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
             if (str_contains((string)($aiConversationSchedule->task ?? ''), static::SCHEDULE_TASK_MARKER)) {
                 return $aiConversationSchedule;
             }
+        }
+        return null;
+    }
+
+    /**
+     * The task text a reinstall writes into an existing chronicle schedule, or null to keep the stored one. A text that
+     * is empty, does not call {@see self::SCHEDULE_TASK_MARKER} or is one of the package's earlier texts
+     * ({@see self::PREVIOUS_SCHEDULE_TASKS}) is replaced by {@see self::SCHEDULE_TASK}; a host's own text that calls the
+     * tool is kept.
+     *
+     * @param AIConversationSchedule $aiConversationSchedule
+     * @return string|null
+     */
+    public function findReplacementTaskText(AIConversationSchedule $aiConversationSchedule): ?string
+    {
+        $storedTaskText = trim((string)($aiConversationSchedule->task ?? ''));
+        if ($storedTaskText === static::SCHEDULE_TASK) {
+            return null;
+        }
+        if ($storedTaskText === ''
+            || !str_contains($storedTaskText, static::SCHEDULE_TASK_MARKER)
+            || in_array($storedTaskText, static::PREVIOUS_SCHEDULE_TASKS, true)
+        ) {
+            return static::SCHEDULE_TASK;
         }
         return null;
     }

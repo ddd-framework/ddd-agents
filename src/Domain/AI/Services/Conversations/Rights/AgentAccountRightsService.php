@@ -31,7 +31,8 @@ use DDD\Infrastructure\Services\Service;
  * the MCP route and the admin audience of the tool executor. Each table has a predicate of its own that delegates to it
  * ({@see isAccountReaderOfAllAgentSpaces()}, {@see isAccountReaderOfAllAgentMandates()},
  * {@see isAccountReaderOfAllMessageEmbeddings()}, {@see isAccountReaderOfAllEvaluationRows()},
- * {@see isAccountReaderOfAllTurnEventSnapshots()}), so an application can narrow one table alone.
+ * {@see isAccountReaderOfAllTurnEventSnapshots()}, {@see isAccountReaderOfAllWriteToolCalls()}), so an application
+ * can narrow one table alone.
  *
  * The rights methods return true whenever they added a condition or decided "all rows" for a reader of every row — the
  * expand merge of the DDD rights system merges the conditions only on true.
