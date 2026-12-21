@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.1 (2026-12-21)
 
 - **Chronicle areas are tagged by autoconfiguration.** The module no longer excludes its `Interfaces` namespaces
   (`AgentsModule::INCLUDED_FRAMEWORK_EXCLUDE_PATTERNS`), so a host service implementing `ChronicleAreaInterface` gets
