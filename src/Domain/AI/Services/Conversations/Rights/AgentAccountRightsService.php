@@ -256,6 +256,19 @@ class AgentAccountRightsService extends Service
     }
 
     /**
+     * Whether `$account` reads every row of the write tool-call audit (`AgentWriteToolCalls`), not only the calls of its
+     * own conversations. Default: {@see isAccountReaderOfAllAgentRows()}. An application whose audit readers (e.g. its
+     * superadmins) are not readers of every agent row answers yes for them here.
+     *
+     * @param Account $account
+     * @return bool
+     */
+    public function isAccountReaderOfAllWriteToolCalls(Account $account): bool
+    {
+        return $this->isAccountReaderOfAllAgentRows($account);
+    }
+
+    /**
      * Whether `$account` reads the turn-event snapshots; nobody else reads any. Default: {@see isAccountReaderOfAllAgentRows()}.
      *
      * @param Account $account

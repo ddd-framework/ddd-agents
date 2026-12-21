@@ -25,8 +25,10 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Installs the daily chronicle run: one scheduled task of an account that reads every agent row
  * ({@see AgentAccountRightsService::isAccountReaderOfAllAgentRows()}), at the slot of `AI.chronicle.scheduleCron` in
  * `AI.chronicle.scheduleTimezone`, whose run calls `writeDueChronicleNodes` once. In the space `--agentSpaceId` (or the
- * host's space options) names, else at account level. Idempotent by title: an existing schedule is reported (its task
- * text brought up to date), not created again. `--fireNow` fires it once (the run-now rule: once an hour).
+ * host's space options) names, else at account level. Idempotent: an existing chronicle schedule
+ * ({@see findChronicleSchedule()}: the title {@see SCHEDULE_TITLE}, else a task that calls
+ * {@see SCHEDULE_TASK_MARKER}, so a schedule a host renamed is found too) is reported (its task text brought up to
+ * date), not created again. `--fireNow` fires it once (the run-now rule: once an hour).
  *
  * Approved orders: a new schedule waits for its order's approval; the installer records the go given outside the
  * screen with `--approvedByAccountId` (required for a new install; the order holds no outward permission — the run
@@ -37,12 +39,18 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  */
 #[AsCommand(
     name: 'app:agent:chronicle:install-schedule',
-    description: 'Install the daily chronicle schedule of an account; idempotent by title; --fireNow runs it once'
+    description: 'Install the daily chronicle schedule of an account; idempotent (title or task); --fireNow runs it once'
 )]
 class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
 {
-    /** @var string The schedule's title: the key of the idempotency */
+    /** @var string The title of a new schedule, and the first key an existing one is found by */
     public const string SCHEDULE_TITLE = 'Write the chronicle';
+
+    /**
+     * @var string The tool every chronicle run calls: a schedule whose task names it is the chronicle schedule whatever
+     * its title ({@see findChronicleSchedule()})
+     */
+    public const string SCHEDULE_TASK_MARKER = 'writeDueChronicleNodes';
 
     /** @var string The daily slot when `AI.chronicle.scheduleCron` names none */
     public const string DEFAULT_SCHEDULE_CRON = '30 5 * * *';
@@ -97,7 +105,7 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
         $existingSchedules = $agentSpace !== null
             ? $aiConversationSchedulesService->findSchedulesOfAgentSpace($agentSpace)
             : $aiConversationSchedulesService->findSchedulesOfAccountWithoutAgentSpace($account);
-        $schedule = $this->findScheduleByTitle($existingSchedules);
+        $schedule = $this->findChronicleSchedule($existingSchedules);
         if ($schedule instanceof AIConversationSchedule) {
             // a reinstall brings the stored task text up to date (skill and tool names change with the package)
             if (($schedule->task ?? null) !== static::SCHEDULE_TASK) {
@@ -145,6 +153,28 @@ class AgentChronicleInstallScheduleCommand extends AgentConsoleCommand
                 : 'Not fired (the run-now rule refused: once an hour, ACTIVE only, or a run is in progress)');
         }
         return Command::SUCCESS;
+    }
+
+    /**
+     * The existing chronicle schedule: the one titled {@see self::SCHEDULE_TITLE} (also a schedule an earlier version
+     * installed), else the first whose task names {@see self::SCHEDULE_TASK_MARKER} (a host that gave the schedule a
+     * title of its own).
+     *
+     * @param AIConversationSchedules $aiConversationSchedules
+     * @return AIConversationSchedule|null
+     */
+    public function findChronicleSchedule(AIConversationSchedules $aiConversationSchedules): ?AIConversationSchedule
+    {
+        $scheduleByTitle = $this->findScheduleByTitle($aiConversationSchedules);
+        if ($scheduleByTitle instanceof AIConversationSchedule) {
+            return $scheduleByTitle;
+        }
+        foreach ($aiConversationSchedules->getElements() as $aiConversationSchedule) {
+            if (str_contains((string)($aiConversationSchedule->task ?? ''), static::SCHEDULE_TASK_MARKER)) {
+                return $aiConversationSchedule;
+            }
+        }
+        return null;
     }
 
     /**

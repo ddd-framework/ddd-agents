@@ -185,7 +185,9 @@ export const AgentChronicleEntryScreen = ({ api, chronicleNodeId, listHref, head
     .filter((name) => name !== "");
   const back = { href: listHref, label: t("Back to the chronicle") };
   const node = validId === null ? null : entryQuery.currentData?.chronicleNode;
-  const failure = validId === null ? t("Chronicle entry not found.") : !node && entryQuery.isError ? normalizeDddError(entryQuery.error, t("The chronicle entry could not be loaded.")).message : undefined;
+  const entryError = validId !== null && !node && entryQuery.isError ? normalizeDddError(entryQuery.error, t("The chronicle entry could not be loaded.")) : null;
+  // a 404 (no entry, or one of an area the account may not read) is said in the user's language, never the API's text
+  const failure = validId === null || entryError?.status === 404 ? t("Chronicle entry not found.") : entryError?.message;
   const interval = node?.periodType && Object.hasOwn(CHRONICLE_INTERVALS, node.periodType) ? (node.periodType as keyof typeof CHRONICLE_INTERVALS) : null;
   return (
     <EntityDetailShell

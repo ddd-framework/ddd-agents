@@ -18,8 +18,10 @@ covers (`ChronicleNode::CHILD_INTERVALS`).
 
 ## Switching it on: area sources
 
-A host registers one service per area implementing `ChronicleAreaInterface` (`DDD\Domain\AI\Interfaces`,
-autoconfigured by its tag `ai.chronicle.area`):
+A host registers one service per area implementing `ChronicleAreaInterface` (`DDD\Domain\AI\Interfaces`). An
+autoconfigured service gets its tag `ai.chronicle.area` by itself (the module registers its `Interfaces` namespaces,
+`AgentsModule::INCLUDED_FRAMEWORK_EXCLUDE_PATTERNS`; before 3.6.1 the host had to tag each area); a tag written by
+hand as well stays one tag:
 
 ```php
 class SupportChronicleArea implements ChronicleAreaInterface
@@ -120,7 +122,7 @@ rights restrict). The web screens are `AgentChronicleScreen` and `AgentChronicle
 |---|---|
 | `app:agent:chronicle:write` | `--due`, or one `--interval` for the period of `--date`; `--areas`, `--rewrite`, `--model` |
 | `app:agent:chronicle:backfill` | a past range `--from`/`--to`: DAY entries, then the roll-ups inside it; `--rollupsOnly`, `--noRollups` |
-| `app:agent:chronicle:install-schedule` | the daily scheduled task (`--accountId`, a reader of every agent row; `--approvedByAccountId` approves its order; `--fireNow`); idempotent by title |
+| `app:agent:chronicle:install-schedule` | the daily scheduled task (`--accountId`, a reader of every agent row; `--approvedByAccountId` approves its order; `--fireNow`); idempotent: the existing schedule is found by its title, else by its task calling `writeDueChronicleNodes` (`AgentChronicleInstallScheduleCommand::findChronicleSchedule()`, `SCHEDULE_TASK_MARKER`), so a host may rename it without subclassing |
 | `app:agent:chronicle:show-situation` | prints the block an account reads |
 
 The write commands share `ChronicleCommandTrait` (the `--areas` option, the result table) and run as the default console account in one usage envelope

@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Integration\Conversations\WriteToolCalls;
 use DDD\Domain\AI\Entities\Conversations\WriteToolCalls\AgentWriteToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Repo\DB\Conversations\WriteToolCalls\DBAgentWriteToolCallModel;
+use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\AI\Services\Conversations\WriteToolCalls\AgentWriteToolCallsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Libs\Config;
@@ -71,6 +72,25 @@ class AgentWriteToolCallsDatabaseTest extends DatabaseTestCase
         self::assertSame(2, $this->countRows());
         /** @var AgentWriteToolCallsService $agentWriteToolCallsService */
         $agentWriteToolCallsService = DDDService::instance()->getService(AgentWriteToolCallsService::class);
+        $readableCalls = $agentWriteToolCallsService->findAll();
+        self::assertCount(1, $readableCalls?->getElements() ?? []);
+        self::assertSame(8, $readableCalls?->first()?->accountId);
+    }
+
+    public function testAReaderOfTheWholeAuditReadsEveryRowWithoutReadingEveryAgentRow(): void
+    {
+        Config::overrideSettingForTest('AI.writeToolCallAudit.enabled', true);
+        $this->authenticate(self::OPERATOR_ACCOUNT_ID);
+        $this->recordCall('updateOrder', MCPToolResponse::success('saved'), null);
+        $this->authenticate(8);
+        $this->recordCall('updateOrder', MCPToolResponse::success('saved'), null);
+        $this->replaceService(AgentAccountRightsService::class, new WriteToolCallAuditReaderRightsDouble([self::OPERATOR_ACCOUNT_ID]));
+        /** @var AgentWriteToolCallsService $agentWriteToolCallsService */
+        $agentWriteToolCallsService = DDDService::instance()->getService(AgentWriteToolCallsService::class);
+
+        $this->authenticate(self::OPERATOR_ACCOUNT_ID);
+        self::assertCount(2, $agentWriteToolCallsService->findAll()?->getElements() ?? []);
+        $this->authenticate(8);
         $readableCalls = $agentWriteToolCallsService->findAll();
         self::assertCount(1, $readableCalls?->getElements() ?? []);
         self::assertSame(8, $readableCalls?->first()?->accountId);

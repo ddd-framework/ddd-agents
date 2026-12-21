@@ -199,6 +199,13 @@ class AgentsModule extends DDDModule
     /** @var string The class of `google/apiclient` the Google adapter needs (a string: the library is optional) */
     public const string GOOGLE_LIBRARY_CLASS = 'Google\\Client';
 
+    /**
+     * @var string[] Exclude patterns of the framework default the module leaves out of its own list: its `Interfaces`
+     * namespaces hold interfaces only, and a tagged interface must reach the module pass
+     * ({@see self::getExcludePatterns()})
+     */
+    public const array INCLUDED_FRAMEWORK_EXCLUDE_PATTERNS = ['Interfaces'];
+
     /** @return string[] {@see self::OWNED_NAMESPACES}: Core checks that no other package ships a class below them */
     public static function getOwnedNamespaces(): array
     {
@@ -303,9 +310,15 @@ class AgentsModule extends DDDModule
      * module's own non-service plumbing (`Modules`) and the test hooks of `DDD\Testing\Agents\` (`Testing`: they
      * extend PHPUnit, which a production install does not have; as the framework's own `src/Testing`, they are loaded
      * by an application's test suite only), none of which the container may autowire.
+     *
+     * `Interfaces` is NOT excluded: the module pass registers a module interface as the abstract definition Symfony
+     * reads its `#[AutoconfigureTag]` from ({@see self::INCLUDED_FRAMEWORK_EXCLUDE_PATTERNS}). Excluded, an interface
+     * such as {@see \DDD\Domain\AI\Interfaces\ChronicleAreaInterface} never tagged the host services implementing it.
+     * The module's `Interfaces` namespaces hold interfaces only, so nothing there becomes a service.
      */
     public static function getExcludePatterns(): array
     {
-        return [...parent::getExcludePatterns(), 'Dtos', 'Modules', 'Testing'];
+        $frameworkExcludePatterns = array_values(array_diff(parent::getExcludePatterns(), static::INCLUDED_FRAMEWORK_EXCLUDE_PATTERNS));
+        return [...$frameworkExcludePatterns, 'Dtos', 'Modules', 'Testing'];
     }
 }

@@ -16,6 +16,7 @@ use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Entities\Voice\AgentVoiceAccountRights;
 use DDD\Domain\AI\Services\Installation\AgentInstallationCheckService;
+use DDD\Modules\Agents\AgentsModule;
 use DDD\Domain\Common\Entities\Roles\Role;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
@@ -261,6 +262,29 @@ class AgentInstallationCheckServiceTest extends UnitTestCase
         self::assertContains('app:ai-agent:validate-conversation', $findings->getSubjects(), 'an alias is a name too');
         self::assertNotContains('app:agent:check-installation', $findings->getSubjects());
         self::assertSame(0, $this->runOnlyCheck(AgentInstallationCheckService::CHECK_CONSOLE_COMMANDS)->count(), 'without a console the check is skipped');
+    }
+
+    public function testACommandOfAModulePartWhosePackageIsMissingIsNotReported(): void
+    {
+        $consoleApplication = new Application();
+        $consoleApplication->add(new AgentCheckInstallationCommand());
+
+        $findingsWithoutPackage = $this->runOnlyCheck(
+            AgentInstallationCheckService::CHECK_CONSOLE_COMMANDS,
+            new AgentInstallationCheckWithInstalledModulesDouble([AgentsModule::class]),
+            [],
+            $consoleApplication
+        );
+        $findingsWithPackage = $this->runOnlyCheck(
+            AgentInstallationCheckService::CHECK_CONSOLE_COMMANDS,
+            new AgentInstallationCheckWithInstalledModulesDouble([AgentsModuleWithTranslationsPackageDouble::class]),
+            [],
+            $consoleApplication
+        );
+
+        self::assertNotContains('app:agent:owner-facing-text-translations', $findingsWithoutPackage->getSubjects(), 'unregistered on purpose without the translations package');
+        self::assertContains('app:agent:reap', $findingsWithoutPackage->getSubjects());
+        self::assertContains('app:agent:owner-facing-text-translations', $findingsWithPackage->getSubjects(), 'with the package a missing command is still reported');
     }
 
     public function testAThrowingCheckIsOneWarningAndTheAddedChecksFollowTheBuiltInOnes(): void

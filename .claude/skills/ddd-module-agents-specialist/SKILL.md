@@ -254,7 +254,7 @@ with the same name.
 | `app:agent:space-anchors:list` | lists the anchored spaces (`--format=json`) | no | no |
 | `app:agent:chronicle:write` | writes the due chronicle entries (`--due`) or one interval for the period of `--date` (`--areas`, `--rewrite`, `--model`); context skill, chronicle reference | no (the daily run is a schedule: `app:agent:chronicle:install-schedule`) | yes (makes model calls) |
 | `app:agent:chronicle:backfill` | writes the chronicle of a past range (`--from`, `--to`): DAY entries, then the roll-ups inside it | no (on demand) | yes (makes model calls) |
-| `app:agent:chronicle:install-schedule` | installs the daily chronicle task of an account (`--accountId`, `--approvedByAccountId`, `--fireNow`); idempotent by title | no (once) | yes |
+| `app:agent:chronicle:install-schedule` | installs the daily chronicle task of an account (`--accountId`, `--approvedByAccountId`, `--fireNow`); idempotent by title or by the tool its task calls | no (once) | yes |
 | `app:agent:chronicle:show-situation` | prints the chronicle block of an account's situation (`--accountId`) | no | no |
 | `app:agent:owner-facing-text-translations` | creates the app translations of the texts the package writes in the agent's name (`AgentOwnerFacingTextCatalog`), by key string; `--dryRun`, `--expectDatabase`; registered only with mgamadeus/ddd-common-translations | no (after an update) | yes |
 | `app:agent:skill-token-map` | the per-turn token size of every agent skill, by package and tool, on the wire schema | no | no (no database) |

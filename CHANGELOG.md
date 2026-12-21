@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Chronicle areas are tagged by autoconfiguration.** The module no longer excludes its `Interfaces` namespaces
+  (`AgentsModule::INCLUDED_FRAMEWORK_EXCLUDE_PATTERNS`), so a host service implementing `ChronicleAreaInterface` gets
+  the tag `ai.chronicle.area` without a line in its `services.yaml`. A tag written by hand stays harmless (one tag).
+- **Rights hook for the write tool-call audit**: `AgentAccountRightsService::isAccountReaderOfAllWriteToolCalls()`
+  (default: a reader of every agent row) lets a host's audit readers, e.g. its superadmins, read every
+  `AgentWriteToolCalls` row; `DBAgentWriteToolCall` asks it first.
+- **`app:agent:chronicle:install-schedule` finds a renamed schedule**: by its title, else by its task calling
+  `writeDueChronicleNodes` (`AgentChronicleInstallScheduleCommand::findChronicleSchedule()`,
+  `AgentChronicleInstallScheduleCommand::SCHEDULE_TASK_MARKER`). A host that subclassed the command only for its own
+  title can drop the subclass.
+- **`app:agent:check-installation` no longer reports a command that is unregistered on purpose**: `consoleCommands`
+  leaves out a command of a module part whose required package is missing
+  (`AgentInstallationCheckService::isCommandClassOfAnInactiveModulePart()`, the condition the module pass registers by),
+  e.g. `app:agent:owner-facing-text-translations` without `mgamadeus/ddd-common-translations`; with the package a missing
+  command is still a WARNING.
+- **The chronicle entry screen says "not found" in the user's language** on a 404 instead of the API's English text.
+
 ## 3.6.0 (2026-12-21)
 
 - **The agent's chronicle**: one entry per area and period (day, ISO

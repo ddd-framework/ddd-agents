@@ -10,11 +10,14 @@ use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Repo\DB\DBEntity;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineModel;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
+use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 
 /**
- * Read rights: {@see AgentAccountRightsService::applyAccountReadRights()} on the row's `accountId` (a reader of every
- * agent row reads every row, any other account the rows of its own calls, nobody without an account none). No account
+ * Read rights: a reader of the whole audit ({@see AgentAccountRightsService::isAccountReaderOfAllWriteToolCalls()},
+ * by default a reader of every agent row) reads every row; anyone else {@see AgentAccountRightsService::applyAccountReadRights()}
+ * on the row's `accountId` (the rows of its own calls, nobody without an account none). No account
  * creates, changes or deletes a row with its own rights.
  *
  * @method AgentWriteToolCall find(DoctrineQueryBuilder|string|int $idOrQueryBuilder, bool $useEntityRegistryCache = true, ?DoctrineModel &$loadedOrmInstance = null, bool $deferredCaching = false)
@@ -38,6 +41,11 @@ class DBAgentWriteToolCall extends DBEntity
         }
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
+        $authAccount = AuthService::instance()->getAccount();
+        if ($authAccount instanceof Account && $agentAccountRightsService->isAccountReaderOfAllWriteToolCalls($authAccount)) {
+            // a reader of the whole audit: no condition added
+            return false;
+        }
         return $agentAccountRightsService->applyAccountReadRights($queryBuilder, static::getBaseModelAlias());
     }
 

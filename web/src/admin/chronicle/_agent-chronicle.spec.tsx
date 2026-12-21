@@ -2,7 +2,7 @@ import { TooltipProvider } from "@mgamadeus/ddd-admin-ui/primitives";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { buildAgentChronicleRequests, chronicleNodesQueryOptionsOf, createStaticAgentChronicleApi } from "./agent-chronicle-api";
+import { type AgentChronicleApi, buildAgentChronicleRequests, chronicleNodesQueryOptionsOf, createStaticAgentChronicleApi } from "./agent-chronicle-api";
 import { chronicleAreaLabelOf, chronicleFactGroups, chronicleIntervalOf, isoWeekOf } from "./agent-chronicle-format";
 import type { ChronicleNodesArg } from "./agent-chronicle-types";
 import { AgentChronicleEntryScreen } from "./AgentChronicleEntryScreen";
@@ -78,5 +78,16 @@ describe("chronicle screens", () => {
   it("shows not found for an id that is no number", () => {
     render(withProviders(<AgentChronicleEntryScreen api={chronicleApi()} chronicleNodeId={null} listHref="/chronicle" />));
     expect(screen.getAllByText("Chronicle entry not found.").length).toBeGreaterThan(0);
+  });
+
+  it("says not found in its own words when the API answers 404, never the API's English text", () => {
+    const apiText = "Chronicle entry #1 not found or not readable for this account (listChronicleNodes lists the readable ones)";
+    const notFoundApi: AgentChronicleApi = {
+      ...chronicleApi(),
+      useChronicleNodeQuery: (() => ({ currentData: undefined, isError: true, error: { status: 404, data: { error: apiText } } })) as unknown as AgentChronicleApi["useChronicleNodeQuery"],
+    };
+    render(withProviders(<AgentChronicleEntryScreen api={notFoundApi} chronicleNodeId={1} listHref="/chronicle" />));
+    expect(screen.getAllByText("Chronicle entry not found.").length).toBeGreaterThan(0);
+    expect(screen.queryByText(apiText)).toBeNull();
   });
 });

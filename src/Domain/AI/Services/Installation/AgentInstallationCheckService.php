@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Installation;
 
+use DDD\DDDBundle;
+use DDD\Infrastructure\Modules\DDDModule;
+use DDD\Infrastructure\Modules\DDDModules;
+use DDD\Modules\Agents\AgentsModule;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignature;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailSignatureVersion;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
@@ -1311,7 +1315,9 @@ class AgentInstallationCheckService extends Service
 
     /**
      * command class => its names and aliases, for every concrete command class with `#[AsCommand]` below the package
-     * source roots' `Symfony/Commands`.
+     * source roots' `Symfony/Commands`. A command of a module part whose required package is missing
+     * ({@see isCommandClassOfAnInactiveModulePart()}, e.g. `app:agent:owner-facing-text-translations` without
+     * `mgamadeus/ddd-common-translations`) is left out: it is unregistered on purpose.
      *
      * @return array<string, string[]>
      */
@@ -1329,7 +1335,7 @@ class AgentInstallationCheckService extends Service
                     continue;
                 }
                 $commandClassName = $packageSourceRoot->findClassNameForFilePath($file->getPathname());
-                if ($commandClassName === null) {
+                if ($commandClassName === null || $this->isCommandClassOfAnInactiveModulePart($commandClassName)) {
                     continue;
                 }
                 $commandNames = $this->findCommandNamesOfClass($commandClassName);
@@ -1340,6 +1346,34 @@ class AgentInstallationCheckService extends Service
         }
         ksort($commandNamesByCommandClass);
         return $commandNamesByCommandClass;
+    }
+
+    /**
+     * Whether a package command belongs to a module part whose required class is missing
+     * ({@see \DDD\Infrastructure\Modules\DDDModule::isClassOfAnInactivePart()}, the condition the module pass registers
+     * by), for any installed module ({@see findInstalledModuleClasses()}).
+     */
+    protected function isCommandClassOfAnInactiveModulePart(string $commandClassName): bool
+    {
+        foreach ($this->findInstalledModuleClasses() as $moduleClass) {
+            if (is_subclass_of($moduleClass, DDDModule::class) && $moduleClass::isClassOfAnInactivePart($commandClassName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return string[] The installed DDD module classes ({@see DDDModules::getModuleClasses()}); the agents module
+     *     alone when they cannot be read
+     */
+    protected function findInstalledModuleClasses(): array
+    {
+        try {
+            return DDDModules::getModuleClasses(DDDBundle::getContainer(), DDDService::instance()->getRootDir());
+        } catch (Throwable) {
+            return [AgentsModule::class];
+        }
     }
 
     /**
