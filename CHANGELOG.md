@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.8.0 (2026-12-22)
 
 - **A tool can tell whether a verified admin caused its call** (`AgentToolCallProvenance::isCausedByAdmin()`,
   `AgentToolCallProvenance::getAdminAccountId()`): true when the owner input that caused THIS call was sent by a
