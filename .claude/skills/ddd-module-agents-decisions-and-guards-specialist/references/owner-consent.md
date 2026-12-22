@@ -186,7 +186,7 @@ that reads like an order (`QUESTION_ORDER_ONLY_QUOTED`; a long paste is not judg
 call targets B (`QUESTION_TARGET_COVERED`); a vague "mach das" without a named action and target — no consent unless it
 answers the agent's proposal of exactly this step, or a card shown before (the typed agreement); two calls in one turn
 where only one target was ordered (each call is judged on its own target; the same target runs once); a call that
-writes a value the owner did not name beside the ordered one (`subset.moreThanOrdered`); a delegated
+writes a value the owner did not name beside the ordered one (fixture case subset.moreThanOrdered); a delegated
 child and a schedule run (refused before any question).
 
 **Residual risk:** the decision judges set membership from the target line the tool builds. A tool whose target line
