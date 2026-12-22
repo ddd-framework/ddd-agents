@@ -343,7 +343,12 @@ the stored arguments, still describes it as the owner saw it (`AgentStepConfirma
 SUPERSEDED (`OwnerConsentVerdict::FAILURE_STEP_CHANGED_SINCE_SHOWN`, `AgentToolCallProvenance::$changedStepConsentRequest`)
 and the agent shows it anew. The run carries the conversation and the model's tool call of the step
 (`buildStoredStepProvenance()`; also the step's root conversation and owner, `AgentToolCallProvenance::$conversationOwnerAccountId`),
-so a host's records of the call belong to that conversation; `AgentStepConfirmationsService::runStoredStep()` captures
+so a host's records of the call belong to that conversation. A verified admin operating the owner's session (an admin
+login or impersonation of the owner) clicks through `AgentStepConfirmationsService::executeClickedByOperatingAdmin()`
+(the route decides the admin from the request's authentication): the same checks, and the step's call answers
+`AgentToolCallProvenance::isCausedByAdmin()` with the admin's id (`ddd-module-agents-tools-specialist` ›
+call-context-and-agent-space-defaults.md, "Was the call caused by an admin?"); a chat connection's click and a typed
+agreement name no admin. `AgentStepConfirmationsService::runStoredStep()` captures
 the call's record changes and binds its worked records as the change on the row of the held try
 (`ddd-module-agents-tools-specialist` › worked-records.md). A failure in the package's
 own code reaches the owner and the agent as `AgentStepConfirmationsService::INTERNAL_FAILURE_TEXT` and is thrown on. A

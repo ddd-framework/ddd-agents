@@ -104,6 +104,7 @@ use DDD\Domain\AI\Exceptions\Conversations\MessageIndexLockUnavailableException;
 use DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
 use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService;
 use DDD\Domain\AI\Services\Conversations\Eligibility\AgentAutomationEligibilityService;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\AI\Entities\Skills\AISkill;
@@ -1588,6 +1589,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         );
         $effectiveBudgetBypass = $driveRequest->effectiveBudgetBypass;
         $driveBudgetBypassGrant = $driveRequest->driveBudgetBypassGrant;
+        // The admin who sends this drive's owner input, read from the request's authentication BEFORE the admin scope
+        // switches to the owner below: stamped on the owner row (and on a signal-only start's signal), so a tool of the
+        // turn can tell the admin's input from the owner's (AgentToolCallProvenance::isCausedByAdmin()). Null for every
+        // drive no verified admin operates over HTTP — a schedule's run, a voice task, a chat connection, a worker.
+        $adminAccountIdOfOwnerInput = $this->findAdminAccountIdOfDriveOwnerInput($adminIsOperatingSession, $initiatorType, $scheduleId, $ownerDevice);
 
         // ADMIN impersonates (and restores in finally); CUSTOMER already runs as the account.
         $previousAuthAccount = $driveRequest->isAdmin ? AuthService::instance()->getAccount() : null;
@@ -1849,7 +1855,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                     $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
                     $kickoffPurpose = $aIConversationPurposesService->getPurposeByName($purposeName);
                 }
-                $aIConversationMessagesService->appendInboundSignal(
+                $startSignalMessage = $aIConversationMessagesService->appendInboundSignal(
                     $conversation,
                     (string)$driveRequest->sanitizedStartSignalText,
                     $startSignalSource ?? AIConversationMessage::SIGNAL_SOURCE_DASHBOARD_WIDGET_CONTEXT,
@@ -1858,6 +1864,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                     // a signal-only start: the start signal is the owner's input, so it carries the client context
                     clientContext: $driveRequest->hasOwnerText() ? null : $driveRequest->clientContext
                 );
+                // a signal-only start: the start signal is the admin's input
+                if ($adminAccountIdOfOwnerInput !== null && !$driveRequest->hasOwnerText()) {
+                    $this->agentAdminOperatedOwnerInputService()->stampOwnerInputOperatedByAdmin($conversation, $startSignalMessage, $adminAccountIdOfOwnerInput);
+                }
             }
 
             // Signal-only start: no visible user message — the trailing SIGNAL is the owed work
@@ -1894,6 +1904,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                         $agentWorkingStateForMarker = $conversation->getOrCreateAgentWorkingState();
                         $agentWorkingStateForMarker->markOwnerMessageWrittenByPlatform((int)$userMessage->indexInConversation);
                         $aIConversationsService->persistAgentWorkingStateSlice($conversation, 'platformWrittenOwnerMessageIndexes');
+                    }
+                    // the row a verified admin typed while operating the session: stamped with the admin's account id
+                    if ($adminAccountIdOfOwnerInput !== null) {
+                        $this->agentAdminOperatedOwnerInputService()->stampOwnerInputOperatedByAdmin($conversation, $userMessage, $adminAccountIdOfOwnerInput);
                     }
                     // An EXPLICIT continuation of a finished delegation child (admin
                     // Continue / Edit, a customer drive of the child) opens the sub-agent's next run right after its
@@ -2007,6 +2021,23 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      */
     protected function beforeTurnOfDriveIsDispatched(AIConversation $conversation, AIConversationDriveRequest $driveRequest, bool $isNewConversation): void
     {
+    }
+
+    /**
+     * The admin account id the owner input of a drive is stamped with
+     * ({@see AgentAdminOperatedOwnerInputService::findAdminAccountIdOfDriveOwnerInput()}); null when no verified admin
+     * operates the drive. Called before the admin scope switches the authenticated account to the owner.
+     */
+    protected function findAdminAccountIdOfDriveOwnerInput(bool $adminIsOperatingSession, ?string $initiatorType, ?int $scheduleId, ?OwnerDevice $ownerDevice): ?int
+    {
+        return $this->agentAdminOperatedOwnerInputService()->findAdminAccountIdOfDriveOwnerInput($adminIsOperatingSession, $initiatorType, $scheduleId, $ownerDevice);
+    }
+
+    protected function agentAdminOperatedOwnerInputService(): AgentAdminOperatedOwnerInputService
+    {
+        /** @var AgentAdminOperatedOwnerInputService $agentAdminOperatedOwnerInputService */
+        $agentAdminOperatedOwnerInputService = DDDService::instance()->getService(AgentAdminOperatedOwnerInputService::class);
+        return $agentAdminOperatedOwnerInputService;
     }
 
     protected function generateSynchronousReplyInsideEnvelope(

@@ -62,7 +62,12 @@ own root customer dialog with the same key, no purpose, no initiator, not closed
    so the worker honours it; a plain customer drive resets it to false.
 5. The start signal (if any) is written with `appendInboundSignal()`, then the owner's row with
    `persistInboundRowIndexSafe()` (carrying the client context; on a signal-only start the start signal carries it),
-   then `recordInboundMessageActivity()` stamps `lastInboundMessageAt`.
+   then `recordInboundMessageActivity()` stamps `lastInboundMessageAt`. When a verified admin operates the session of
+   the request (`AgentAdminOperatedOwnerInputService::findAdminAccountIdOfDriveOwnerInput()`, decided before the admin
+   scope switches to the owner), the owner's row — on a signal-only start the start signal — is stamped with the
+   admin's account id (`AgentWorkingState::$adminOperatedOwnerMessages`), read by a tool as
+   `AgentToolCallProvenance::isCausedByAdmin()` (`ddd-module-agents-tools-specialist` ›
+   call-context-and-agent-space-defaults.md).
 5a. The host's hook `beforeTurnOfDriveIsDispatched($conversation, $driveRequest, $isNewConversation)` (a same-path
    subclass of `AIConversationAgentService`; default nothing) writes the host's own data onto the conversation before
    the turn is dispatched; a throw ends the drive before any turn runs.

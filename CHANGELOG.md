@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **A tool can tell whether a verified admin caused its call** (`AgentToolCallProvenance::isCausedByAdmin()`,
+  `AgentToolCallProvenance::getAdminAccountId()`): true when the owner input that caused THIS call was sent by a
+  verified admin operating the owner's session — the admin console, a customer session under an admin login or
+  impersonation, an admin's widget click, an admin's click on a stored step. A host lets such a call act at once (an
+  immediate delete) where the owner's own request would not. The platform stamps the owner row when it appends it
+  (`AgentWorkingState::$adminOperatedOwnerMessages`, `AdminOperatedOwnerMessage` / `AdminOperatedOwnerMessages`, a
+  working-state slice of its own, merged key by key; `AgentAdminOperatedOwnerInputService`), with the admin's account
+  id decided from the request's authentication (Core's `AuthService`), never from a request field or the model; the
+  click on a stored step carries it through `AgentStepConfirmationsService::executeClickedByOperatingAdmin()`.
+  **Fail-closed:** false for a later owner message nobody stamped, a schedule's run, a sub-agent, a phone call, a chat
+  connection, an external agent, the eval harness, a direct call without the agent, a process without an HTTP request,
+  an index re-issued after an edit (the stamp names the row id too), and every conversation or row written before this
+  version. The stamp is never part of the model input and is hidden from the customer with the whole working state.
+
 ## 3.7.1 (2026-12-22)
 
 - **The screen read's title skips hidden headings** (`useDomAgentUIClient`): the first `h1` the page shows titles the

@@ -7,6 +7,7 @@ namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Services\AuthService;
@@ -77,13 +78,25 @@ trait AgentConversationStepConfirmationsTrait
         $aiConversationId = $this->findConversationIdOfStepConfirmation($requestDto, $aiConversationsService);
         $clickingAccountId = $this->requireAccountIdOfStepConfirmation();
         $this->prepareChatThreadsOfStepAnswer($aiConversationId);
-        $agentStepConfirmation = $agentStepConfirmationsService->execute(
-            $aiConversationId,
-            (int)$requestDto->stepConfirmationId,
-            $requestDto->contentHash,
-            $clickingAccountId,
-            bundleHash: $requestDto->bundleHash
-        );
+        // a verified admin operating the owner's session (an admin login or impersonation): the stored step's call
+        // names the admin (AgentToolCallProvenance::isCausedByAdmin()); decided from the request's authentication only
+        $adminAccountIdOfClick = $this->findAdminAccountIdOperatingThisRequest();
+        $agentStepConfirmation = $adminAccountIdOfClick !== null
+            ? $agentStepConfirmationsService->executeClickedByOperatingAdmin(
+                $adminAccountIdOfClick,
+                $aiConversationId,
+                (int)$requestDto->stepConfirmationId,
+                $requestDto->contentHash,
+                $clickingAccountId,
+                $requestDto->bundleHash
+            )
+            : $agentStepConfirmationsService->execute(
+                $aiConversationId,
+                (int)$requestDto->stepConfirmationId,
+                $requestDto->contentHash,
+                $clickingAccountId,
+                bundleHash: $requestDto->bundleHash
+            );
         $this->showStepAnswerInChat($agentStepConfirmation, $clickingAccountId);
         return $this->buildStepConfirmationResponse($agentStepConfirmationsService, $agentStepConfirmation);
     }
@@ -116,6 +129,18 @@ trait AgentConversationStepConfirmationsTrait
      * A conversation of a chat thread (Slack): the thread owes the answer of the resumed turn, before the step is
      * answered (a fast worker answers before this request returns)
      */
+    /**
+     * The account id of the verified admin operating the session of this request
+     * ({@see AgentAdminOperatedOwnerInputService::findAdminAccountIdOperatingCurrentRequest()}); null for the owner's
+     * own session.
+     */
+    protected function findAdminAccountIdOperatingThisRequest(): ?int
+    {
+        /** @var AgentAdminOperatedOwnerInputService $agentAdminOperatedOwnerInputService */
+        $agentAdminOperatedOwnerInputService = DDDService::instance()->getService(AgentAdminOperatedOwnerInputService::class);
+        return $agentAdminOperatedOwnerInputService->findAdminAccountIdOperatingCurrentRequest();
+    }
+
     protected function prepareChatThreadsOfStepAnswer(int $aiConversationId): void
     {
         /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */

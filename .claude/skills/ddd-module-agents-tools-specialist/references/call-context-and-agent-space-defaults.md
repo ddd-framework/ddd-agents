@@ -4,6 +4,7 @@
 
 Contents
 - The provenance a tool receives
+- Was the call caused by an admin?
 - The argument the space fills
 - The space a call targets
 - The account a tool reads and writes for
@@ -32,9 +33,57 @@ never sees it in the schema and can never forge it. On the HTTP path it is an em
 | `isInDelegationChild()`, `isOwnerOnThePhoneLine()` | the two questions a widget-writing tool asks |
 | `$isInParallelToolCallChild` | the call runs as a parallel call in a fork-join child: a parallel-safe tool that writes a widget only now and then writes none here and says so in its result |
 | `getTimezone()`, `isTimezoneUnverified()` | the zone the call thinks in |
+| `AgentToolCallProvenance::isCausedByAdmin()`, `AgentToolCallProvenance::getAdminAccountId()`, `AgentToolCallProvenance::findOwnerInputCausingCall()` | whether a verified admin operating the owner's session sent the owner input that caused this call, and who (next section) |
 
 The provenance is a transient carrier: its held objects carry `HideProperty`, it is never persisted and never
 returned to the model.
+
+## Was the call caused by an admin?
+
+In the turn worker only the owner's account is authenticated; who typed the message is not. A host that lets an admin
+act at once where the owner may not (an immediate delete instead of a request) asks the provenance:
+
+```php
+if ($agentToolCallProvenance->isCausedByAdmin()) {
+    $deletedByAdminAccountId = $agentToolCallProvenance->getAdminAccountId();
+    // … delete now, audit with the admin's id
+}
+```
+
+- **What is stamped.** When the platform appends an owner input while a verified admin operates the session of an
+  HTTP request, it stamps the row with the admin's account id: the owner row of a drive
+  (`AIConversationAgentService::driveConversation()`: the admin console, a customer drive under an admin login or an
+  impersonation), the start signal of a signal-only drive, a signal the client posts
+  (`AIConversationTurnSignalsService::injectSignal()`, a widget click; a source with `isPostedByTheClient()`). The
+  stamp is `AgentWorkingState::$adminOperatedOwnerMessages` (`AdminOperatedOwnerMessages` of
+  `AdminOperatedOwnerMessage`: row index, row id, admin account id; `AgentWorkingState::getAdminOperatedOwnerMessages()`
+  gives the set, empty when none), its own working-state slice
+  (`AgentAdminOperatedOwnerInputService::WORKING_STATE_SLICE_KEY`), stored as a map keyed by the index and merged key
+  by key. `AgentWorkingState::markOwnerMessageOperatedByAdmin()` / `AgentWorkingState::findAdminAccountIdOfOwnerMessage()` write and read
+  it; only `AgentAdminOperatedOwnerInputService::stampOwnerInputOperatedByAdmin()` stamps.
+- **Who counts as the admin.** `AgentAdminOperatedOwnerInputService::findAdminAccountIdOperatingCurrentRequest()`: in
+  an HTTP request, the impersonating admin (`AuthService::getAdminAccountOrNull()`), else the authenticated account when
+  it is itself an admin, both only with `isAdminWithAccessToAllResources()`. A drive asks
+  `findAdminAccountIdOfDriveOwnerInput()` (also null for a schedule's run, an owner-absent initiator type, a phone call,
+  a chat connection, an external agent); a signal asks `findAdminAccountIdOfInjectedSignal()`. Never a request field,
+  never the model. Override points of a same-path subclass: `findVerifiedAdminAccountOperatingCurrentRequest()`,
+  `isAdminAccountVerified()`, `isHandlingAnHttpRequest()`, `isOwnerDeviceAdminOperable()`.
+- **Which input caused the call.** `findOwnerInputCausingCall()`: the turn's owner message (`$sourceUserMessage`),
+  unless a newer inbound input lies before the call's row — the owner's text, or a signal of the owner or the platform
+  that owes work (a widget click, a work order); the loop's own notes and the agent's own work coming back do not
+  count. The stamp must name that row by index AND id (an edit or branch re-issues indexes).
+- **The click on a stored step.** The step-confirmation route
+  (`AgentConversationStepConfirmationsTrait::executeStepConfirmation()`) runs the click of an operating admin through
+  `AgentStepConfirmationsService::executeClickedByOperatingAdmin()`; the step's call carries the admin
+  (`AgentToolCallProvenance::recordOwnerClickByAdmin()`, held in a protected field: no payload sets it, no serialization
+  shows it). A click from a chat connection or a typed agreement names no admin.
+- **Fail-closed: false and null** for a later owner message nobody stamped, a scheduled run, a call in a sub-agent, a
+  row relayed from a phone call, a chat connection or an external agent, the eval harness, a direct call without the
+  agent (the HTTP-MCP path included), a process without an HTTP request (a schedule fired by a cron, a voice task), a
+  conversation or row written before the stamp existed, and an owner row that landed while a turn ran (the worker reads
+  the working state it loaded at the turn start).
+- **Never seen by the model or the customer.** The stamp lives in the working state, not on the row; no model input
+  reads it, and the customer routes hide the whole `agentWorkingState`.
 
 ## The argument the space fills
 

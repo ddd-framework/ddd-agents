@@ -154,6 +154,14 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      */
     protected ?int $confirmingOwnerMessageIndexOfRunningAnswer = null;
 
+    /**
+     * @var int|null The account id of the verified admin whose click the running {@see execute()} answers, while the
+     *     admin operates the owner's session ({@see executeClickedByOperatingAdmin()}); null for every other answer. Set
+     *     for that one call only; the call of the stored step carries it
+     *     ({@see AgentToolCallProvenance::recordOwnerClickByAdmin()}).
+     */
+    protected ?int $adminAccountIdOfRunningClick = null;
+
     /** @var int The most steps one bundle holds; one more starts a new bundle (a new card) */
     public const int MAXIMUM_STEPS_PER_BUNDLE = 25;
 
@@ -685,6 +693,31 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     }
 
     /**
+     * The click of a verified admin who operates the owner's session (an admin login or impersonation of the owner):
+     * {@see execute()} with the same checks, and the call of the stored step names the admin, so the tool can tell
+     * ({@see AgentToolCallProvenance::isCausedByAdmin()}). `$adminAccountId` is decided by the server from the
+     * request's authentication ({@see AgentAdminOperatedOwnerInputService::findAdminAccountIdOperatingCurrentRequest()}),
+     * never from a request field.
+     *
+     * @throws ForbiddenException|NotFoundException|BadRequestException|ConflictException
+     */
+    public function executeClickedByOperatingAdmin(
+        int $adminAccountId,
+        int $aiConversationId,
+        int $stepConfirmationId,
+        string $contentHash,
+        int $clickingAccountId,
+        ?string $bundleHash = null
+    ): AgentStepConfirmation {
+        $this->adminAccountIdOfRunningClick = $adminAccountId > 0 ? $adminAccountId : null;
+        try {
+            return $this->execute($aiConversationId, $stepConfirmationId, $contentHash, $clickingAccountId, bundleHash: $bundleHash);
+        } finally {
+            $this->adminAccountIdOfRunningClick = null;
+        }
+    }
+
+    /**
      * The list's hash of a click: required for a list of several steps (fail-closed for a client that shows one step
      * only), checked whenever it is sent.
      *
@@ -901,6 +934,10 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $callProvenance->rootConversationId = $conversation?->rootConversationId ?? ($agentStepConfirmation->aiConversationId ?? null);
         $callProvenance->conversationOwnerAccountId = $agentStepConfirmation->accountId ?? ($conversation?->accountId ?? null);
         $callProvenance->toolCallId = $agentStepConfirmation->toolCallId ?? null;
+        // the click of a verified admin operating the owner's session (executeClickedByOperatingAdmin())
+        if ($this->adminAccountIdOfRunningClick !== null) {
+            $callProvenance->recordOwnerClickByAdmin($this->adminAccountIdOfRunningClick);
+        }
         return $callProvenance;
     }
 

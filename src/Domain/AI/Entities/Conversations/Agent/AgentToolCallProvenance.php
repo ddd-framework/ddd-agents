@@ -14,7 +14,9 @@ use DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetric;
 use DDD\Domain\AI\Entities\Conversations\Messages\Metrics\ToolCallMetrics;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhase;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallPhases;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallLivePhasesService;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSpeaker;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
@@ -316,6 +318,14 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public ?int $stepConfirmationId = null;
 
     /**
+     * The account id of the verified admin whose click runs the stored step of this call, while the admin operates the
+     * owner's session. Set only through {@see recordOwnerClickByAdmin()} by
+     * {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService::buildStoredStepProvenance()};
+     * not public, so no hydration and no serialization reaches it. Read through {@see getAdminAccountId()}.
+     */
+    protected ?int $adminAccountIdOfOwnerClick = null;
+
+    /**
      * Set by the executor from the pass ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolGatePass::$isContinuationOfTurnCall})
      * when the body runs as the background rest of a call that its turn handed over
      * ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService::continueCallAsBackgroundJob()}):
@@ -459,6 +469,118 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     {
         $id = $this->toolCallOriginMessage->id ?? null;
         return $id !== null ? (int)$id : null;
+    }
+
+    /**
+     * Records that the click running this stored step came from the verified admin `$adminAccountId` operating the
+     * owner's session. Only {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService} calls it,
+     * on the call of a stored step ({@see $stepConfirmationId}); on any other call it is never read.
+     */
+    public function recordOwnerClickByAdmin(int $adminAccountId): void
+    {
+        $this->adminAccountIdOfOwnerClick = $adminAccountId > 0 ? $adminAccountId : null;
+    }
+
+    /**
+     * Whether the owner input that caused THIS call was sent by a verified admin operating the owner's session (the
+     * admin console, a customer session under an admin login or impersonation, an admin's widget click, an admin's click
+     * on a stored step). Fail-closed: false without a stamp ({@see getAdminAccountId()}).
+     */
+    public function isCausedByAdmin(): bool
+    {
+        return $this->getAdminAccountId() !== null;
+    }
+
+    /**
+     * The account id of the verified admin who sent the owner input that caused THIS call; null for every other call.
+     *
+     * - The click on a stored step: the admin recorded for the click ({@see recordOwnerClickByAdmin()}), else null.
+     * - A call of the agent: the owner input that caused the call ({@see findOwnerInputCausingCall()}) — the turn's
+     *   owner message, or a newer owner or platform signal before the call — and its stamp in the conversation's
+     *   working state ({@see AgentWorkingState::findAdminAccountIdOfOwnerMessage()}), matched by index AND row id.
+     * - Null: an eval-harness call, a direct call without the agent, a call in a sub-agent, a scheduled run, a row
+     *   relayed from a phone call, a chat connection or an external agent, a conversation or row without a stamp (also
+     *   every row written before the stamp existed), a later owner message nobody stamped, a call without a source.
+     */
+    public function getAdminAccountId(): ?int
+    {
+        if ($this->isEvalHarnessCall) {
+            return null;
+        }
+        if ($this->stepConfirmationId !== null) {
+            return $this->adminAccountIdOfOwnerClick;
+        }
+        if ($this->isDirectCallWithoutAgent || $this->scheduleId !== null || $this->isInDelegationChild()) {
+            return null;
+        }
+        $conversation = $this->conversation;
+        if (!$conversation instanceof AIConversation || $conversation->isDelegation() || isset($conversation->scheduleId)) {
+            return null;
+        }
+        $ownerInputMessage = $this->findOwnerInputCausingCall();
+        if ($ownerInputMessage === null
+            || !isset($ownerInputMessage->indexInConversation, $ownerInputMessage->id)
+            || in_array($ownerInputMessage->ownerDevice->kind ?? null, AgentAdminOperatedOwnerInputService::RELAYED_CHANNEL_DEVICE_KINDS, true)
+        ) {
+            return null;
+        }
+        return $conversation->getAgentWorkingState()?->findAdminAccountIdOfOwnerMessage(
+            (int)$ownerInputMessage->indexInConversation,
+            (int)$ownerInputMessage->id
+        );
+    }
+
+    /**
+     * The owner input that caused THIS call: {@see $sourceUserMessage}, unless the conversation holds a newer inbound
+     * input before the call's own row ({@see $toolCallOriginMessage}) — the owner's text, or a signal of the owner or the
+     * platform that owes work (a widget click, a work order); then the newest of those. The loop's own notes and the
+     * agent's own work coming back (a sub-agent's or background job's end) do not count. Null without a source message.
+     */
+    public function findOwnerInputCausingCall(): ?AIConversationMessage
+    {
+        $sourceUserMessage = $this->sourceUserMessage;
+        if ($sourceUserMessage === null || !isset($sourceUserMessage->indexInConversation)) {
+            return null;
+        }
+        $causingMessage = $sourceUserMessage;
+        $causingIndex = (int)$sourceUserMessage->indexInConversation;
+        $callIndex = isset($this->toolCallOriginMessage->indexInConversation) ? (int)$this->toolCallOriginMessage->indexInConversation : null;
+        $conversationMessages = ($this->conversation !== null && isset($this->conversation->messages)) ? $this->conversation->messages : $this->conversationMessages;
+        foreach ($conversationMessages?->getRowsSortedByIndex() ?? [] as $conversationMessage) {
+            if (!isset($conversationMessage->indexInConversation)) {
+                continue;
+            }
+            $messageIndex = (int)$conversationMessage->indexInConversation;
+            if ($messageIndex <= $causingIndex || ($callIndex !== null && $messageIndex >= $callIndex)) {
+                continue;
+            }
+            if (static::isInboundInputThatCausesCalls($conversationMessage)) {
+                $causingMessage = $conversationMessage;
+                $causingIndex = $messageIndex;
+            }
+        }
+        return $causingMessage;
+    }
+
+    /**
+     * Whether a row is an inbound input a later call answers: the owner's text, or a signal of the owner or the
+     * platform that owes work; a signal of an unknown source counts too (fail-closed: an unstamped row reads as no
+     * admin input).
+     */
+    protected static function isInboundInputThatCausesCalls(AIConversationMessage $conversationMessage): bool
+    {
+        if ($conversationMessage->isOwnerOrLegacyUserRoleRow()) {
+            return true;
+        }
+        if (($conversationMessage->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL) {
+            return false;
+        }
+        $signalSource = $conversationMessage->getSignalSource();
+        if ($signalSource === null) {
+            return true;
+        }
+        return $signalSource->owesWork()
+            && in_array($signalSource->getSpeaker(), [ConversationSignalSpeaker::OWNER, ConversationSignalSpeaker::PLATFORM], true);
     }
 
     /**

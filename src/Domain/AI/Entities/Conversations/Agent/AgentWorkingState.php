@@ -414,6 +414,41 @@ class AgentWorkingState extends ValueObject
     }
 
     /**
+     * @var AdminOperatedOwnerMessages|null The owner inputs a verified ADMIN sent while operating the owner's session —
+     *      the admin console, a customer drive under an admin login or impersonation, a widget signal the admin's
+     *      client posted — with the admin's account id, per row index and row id. Written only by the platform when it
+     *      appends the row ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService}),
+     *      never from a request field and never by the model; never part of the model input; hidden from the customer
+     *      with the whole working state. Read by {@see AgentToolCallProvenance::getAdminAccountId()}. Persisted via
+     *      {@see \DDD\Domain\AI\Services\Conversations\AIConversationsService::persistAgentWorkingStateSlice()} as a
+     *      map merged key by key. Null = no stamp (also every state written before the stamp existed).
+     */
+    public ?AdminOperatedOwnerMessages $adminOperatedOwnerMessages = null;
+
+    public function getAdminOperatedOwnerMessages(): AdminOperatedOwnerMessages
+    {
+        return $this->adminOperatedOwnerMessages ??= new AdminOperatedOwnerMessages();
+    }
+
+    /** Stamps the owner row at `$messageIndex` (id `$messageId`) as sent by the admin `$adminAccountId`; a second stamp of the index replaces the first. */
+    public function markOwnerMessageOperatedByAdmin(int $messageIndex, int $messageId, int $adminAccountId): void
+    {
+        $adminOperatedOwnerMessages = $this->getAdminOperatedOwnerMessages();
+        $earlierStampOfIndex = $adminOperatedOwnerMessages->findByMessageIndex($messageIndex);
+        if ($earlierStampOfIndex !== null) {
+            $adminOperatedOwnerMessages->remove($earlierStampOfIndex);
+        }
+        $adminOperatedOwnerMessage = AdminOperatedOwnerMessage::create($messageIndex, $messageId, $adminAccountId);
+        $adminOperatedOwnerMessages->add($adminOperatedOwnerMessage);
+    }
+
+    /** The admin's account id for the owner row at `$messageIndex` with the id `$messageId`; null without a matching stamp. */
+    public function findAdminAccountIdOfOwnerMessage(int $messageIndex, int $messageId): ?int
+    {
+        return $this->adminOperatedOwnerMessages?->findAdminAccountIdOfMessage($messageIndex, $messageId);
+    }
+
+    /**
      * @var int[] The conversation indexes of the owner rows the VOICE SESSION persisted — sentences the caller SPOKE
      *      (the application's voice channel writes them), written outside
      *      the agent loop and never screened by the turn-start injection check. An application's intake of owner input
@@ -475,6 +510,7 @@ class AgentWorkingState extends ValueObject
         'securityFilteredOwnerMessageIndexes',
         'platformWrittenOwnerMessageIndexes',
         'voiceTranscriptOwnerMessageIndexes',
+        'adminOperatedOwnerMessages',
         'coldCapabilityDrops',
         'compactionCoverMarker',
     ];
@@ -522,6 +558,7 @@ class AgentWorkingState extends ValueObject
                 'securityFilteredOwnerMessageIndexes' => $this->securityFilteredOwnerMessageIndexes,
                 'platformWrittenOwnerMessageIndexes' => $this->platformWrittenOwnerMessageIndexes,
                 'voiceTranscriptOwnerMessageIndexes' => $this->voiceTranscriptOwnerMessageIndexes,
+                'adminOperatedOwnerMessages' => $this->getAdminOperatedOwnerMessages()->toRepositoryObject(),
                 'coldCapabilityDrops' => $this->getColdCapabilityDrops()->toRepositoryList(),
                 'compactionCoverMarker' => $this->compactionCoverMarker?->toRepositoryArray(),
                 default => throw new \InvalidArgumentException('Not a top-level key of the agent working state: ' . $key),
@@ -633,6 +670,9 @@ class AgentWorkingState extends ValueObject
             'intval',
             array_filter((array)($repoArray['voiceTranscriptOwnerMessageIndexes'] ?? []), 'is_numeric')
         ));
+        $this->adminOperatedOwnerMessages = is_array($repoArray['adminOperatedOwnerMessages'] ?? null) && $repoArray['adminOperatedOwnerMessages'] !== []
+            ? AdminOperatedOwnerMessages::fromRepositoryMap($repoArray['adminOperatedOwnerMessages'])
+            : null;
         $this->coldCapabilityDrops = AgentColdCapabilityDrops::fromRepositoryList(
             is_array($repoArray['coldCapabilityDrops'] ?? null) ? $repoArray['coldCapabilityDrops'] : []
         );

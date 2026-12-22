@@ -127,6 +127,9 @@ class AIConversationTurnSignalsService extends Service
         // a signal that carries third-party text in marks gets the reading rule of the marks once
         $sanitizedSignalText = ToolResultUntrustedSegments::appendReadingRuleWhenMarked($sanitizedSignalText);
         $signalMessage = $this->messagesService()->appendInboundSignal($conversation, $sanitizedSignalText, $signalSource, $ownerDevice, clientContext: $clientContextToStore);
+        // a signal the owner's client posts while a verified admin operates the session (an admin's widget click) is
+        // stamped with the admin's account id (AgentToolCallProvenance::isCausedByAdmin()); a platform signal never is
+        $this->stampInjectedSignalOfOperatingAdmin($conversation, $signalMessage, $signalSource, $ownerDevice);
 
         // A signal that owes no work (the frontend's widget render report) is a stored fact for the next
         // turn's wire — it never pings "running" and never resumes, so a render report can never drive a turn.
@@ -159,6 +162,21 @@ class AIConversationTurnSignalsService extends Service
         $this->agentService()->resumeConversationIfReady($conversation, async: $async);
 
         return $signalMessage;
+    }
+
+    /**
+     * Stamps an injected signal the owner's client posted as the input of the verified admin who operates the session
+     * of this request ({@see AgentAdminOperatedOwnerInputService::findAdminAccountIdOfInjectedSignal()}); nothing for any
+     * other signal or session.
+     */
+    protected function stampInjectedSignalOfOperatingAdmin(AIConversation $conversation, AIConversationMessage $signalMessage, string $signalSource, ?OwnerDevice $ownerDevice): void
+    {
+        /** @var AgentAdminOperatedOwnerInputService $agentAdminOperatedOwnerInputService */
+        $agentAdminOperatedOwnerInputService = DDDService::instance()->getService(AgentAdminOperatedOwnerInputService::class);
+        $adminAccountId = $agentAdminOperatedOwnerInputService->findAdminAccountIdOfInjectedSignal($signalSource, $ownerDevice);
+        if ($adminAccountId !== null) {
+            $agentAdminOperatedOwnerInputService->stampOwnerInputOperatedByAdmin($conversation, $signalMessage, $adminAccountId);
+        }
     }
 
     /**
