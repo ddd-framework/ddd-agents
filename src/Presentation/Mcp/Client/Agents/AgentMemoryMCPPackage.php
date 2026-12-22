@@ -132,6 +132,8 @@ class AgentMemoryMCPPackage extends MCPPackage
      * Stores ONE durable memory the owner just stated: DIRECTIVE (a lasting rule for how you work for the owner), FACT
      * (a soft fact) or SOLUTION (an approach of the owner worth repeating). Only what has no home in a tool or setting
      * of its own; run searchMemory first to avoid a duplicate. A memory about the owner as a person: `subject` USER.
+     * A decision about a record another skill manages (a declined topic, an entry of a shared list): load the skill that
+     * owns the record and use its tool instead, never a memory.
      *
      * @example {"content": "Check the weather forecast before proposing an outdoor event", "memoryType": "DIRECTIVE"}
      * @example {"content": "The business has been family-run for three generations", "memoryType": "FACT", "subject": "BUSINESS"}
@@ -140,7 +142,7 @@ class AgentMemoryMCPPackage extends MCPPackage
     #[MCPToolEffect(MCPToolEffect::WRITE)]
     #[MCPToolWritesAgentMemoryOnly('stores one memory row')]
     #[MCPToolShowsNoActivityLine('the reply says what was noted')]
-    #[MCPToolSummary('Store ONE new durable memory (DIRECTIVE / FACT / SOLUTION) the owner just stated and that has no home in a tool or setting. Run searchMemory first to avoid a duplicate.')]
+    #[MCPToolSummary('Store ONE new durable memory (DIRECTIVE / FACT / SOLUTION) the owner just stated and that has no home in a tool or setting (a decision about a record of another skill goes to that skill). Run searchMemory first to avoid a duplicate.')]
     public function remember(
         AgentMemoryRememberRequestDto $requestDto,
         AgentMemoryStoreService $agentMemoryStoreService,

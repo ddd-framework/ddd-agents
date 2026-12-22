@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A decision about another skill's record is not stored as a memory.** The `Agent.Memory` skill text and the
+  `remember` tool description now say: a decision about a record another skill manages (a declined topic, an entry of a
+  shared list or catalog, a setting) is recorded with that skill's tool after loading it, never as a memory, so it
+  reaches everyone who works from that record.
+
 ## 3.13.0 (2026-12-22)
 
 ### Added

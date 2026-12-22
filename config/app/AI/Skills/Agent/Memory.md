@@ -35,6 +35,9 @@ when they said the earlier value and ask which is right; do not decide yourself.
   - SOLUTION: the owner's own approach or a learned outcome worth repeating.
   A memory about the owner as a person (their name, family, how to address them) is `subject: USER` and holds in every
   space; a memory about the business is `subject: BUSINESS` (the default) and belongs to this space.
+  **Not a memory:** a decision about a record another skill manages — a topic the owner turns down, an entry of a
+  shared list or catalog, a setting. Before you remember such a decision, load the skill that owns the record
+  (`loadSkills`) and record it with that skill's tool, so it reaches everyone who works from that record.
 - `updateMemory` — correct a memory in place by its `#<id>`.
 - `forget` — stop recalling a memory by its `#<id>` (kept as history).
 
