@@ -163,20 +163,48 @@ through a same-path subclass of the service; it builds no recall tool of its own
   `Config::getSetting()`; `SemanticSearchService::AGENT_SPACE_AUTHORIZES_READING_SETTING`), default true = the space
   is the authorization (every conversation in it, whose account it is). Per space: override the protected hook
   `SemanticSearchService::isAgentSpaceAuthorizingConversationReads(int $agentSpaceId, Account $readerAccount)`. Where
-  it answers false, a conversation of another account found in that space is kept only when the reader reads it under
+  it answers false, a conversation of another account in that space is in scope only when the reader reads it under
   `AgentAccountRightsService::applyConversationReadRightsOfReader()` with the reader passed explicitly (the host's account
-  hierarchy applies; a main account sharing a space with its sub-accounts keeps its chats from them):
+  hierarchy applies; a main account sharing a space with its sub-accounts keeps its chats from them).
+- That rule is part of the QUERIES, not only a filter after them. Around the queries of a search the service opens the
+  reader's rule (`SemanticSearchService::openReaderRuleOfSearchScope(Account $readerAccount, int[] $searchableAgentSpaceIds): bool`,
+  closed with `SemanticSearchService::closeReaderRuleOfSearchScope()` in `finally`; a `ConversationSearchReaderRule`, a stack of process
+  state the worker resetter forgets). It is opened only when a space does not authorize the read
+  (`SemanticSearchService::findAgentSpaceIdsNotAuthorizingConversationReads()`: int[] of the given spaces, asking
+  the hook per space). While it is open, the scope condition `DBAIConversations::restrictToConversationsOfAccountOrAgentSpaces()`
+  of every query whose account is the reader becomes `accountId = :reader OR agentSpaceId IN (:authorizing spaces) OR
+  (agentSpaceId IN (:other spaces) AND id IN (SELECT … WHERE <the reader's conversation read rights>))`
+  (`DBAIConversations::buildConditionOfConversationsReadableByReader()`: plain DQL, its parameters renamed into the
+  outer query, correct with the row rights lifted, the reader passed explicitly (never taken from the authenticated account), so it holds in a worker;
+  a reader of every conversation adds no subquery). That covers the three legs of `searchAcrossConversations()`
+  (message vector, compaction-node, keyword; also with the history filter of the chat), the candidates of
+  `AgentConversationRecallService::findRecallCandidatesInScope()` (`findRecallCandidatesOfAccount()`) and
+  `findConversationOfSearch()` (`findConversationInSearchScope()`: the read by id and around a message). So a space
+  where another account owns many more matches than a leg reads (8 × the limit) or the candidate query reads no longer
+  pushes the reader's own hits out. While every space authorizes the read (the default) no rule is opened and the
+  queries are exactly those without it.
+- The 3.9.0 filter stays as a second check on the results:
   `SemanticSearchService::findIdsOfConversationsReadableInSearchScope(int[] $conversationIds, ?Account $readerAccount)`
-  (own conversations, then those of authorizing spaces, then `DBAIConversations::findIdsOfConversationsReadableByAccountAmong()`).
-  It filters the fused candidates of `searchAcrossConversations()` (and of the history-filter search of the chat),
-  the candidates of `AgentConversationRecallService::findRecallCandidatesInScope()` (which reads
-  `AgentConversationRecallService::RECALL_CANDIDATES_OVERFETCH_FACTOR` (2) × the limit and cuts back to it, newest first) and
-  `findConversationOfSearch()` (the read by id and around a message).
+  (own conversations, then those of authorizing spaces, then `DBAIConversations::findIdsOfConversationsReadableByAccountAmong()`)
+  on the fused candidates of the search, the recall candidates and the read of a found conversation. The candidate
+  query still reads `AgentConversationRecallService::RECALL_CANDIDATES_OVERFETCH_FACTOR` (2) × the limit and cuts back
+  to it, newest first: with the rule in the query nothing is dropped there, the factor only keeps room for a host's
+  override of the candidate query that does not use the module's scope condition.
+- What a host's override of `isAgentSpaceAuthorizingConversationReads()` means: its answer decides both the query (the
+  spaces it answers false for get the reader's rights in the scope condition) and the second check. A host that put
+  the reader condition into the queries itself through subclasses (of `findRecallCandidatesOfAccount()`,
+  `findConversationInSearchScope()`, the legs `buildVectorSearchQueryBuilderForConversationsOfAccount()` /
+  `buildKeywordSearchMessageIdsQueryBuilderForConversationsOfAccount()` of `DBAIConversationMessages`, the node leg's
+  `DBConversationCompactionNodes::buildVectorSearchQueryBuilderForConversationsOfAccount()`, or of
+  `restrictToConversationsOfAccountOrAgentSpaces()`) can drop those overrides. A host that runs its own scope query
+  calls `openReaderRuleOfSearchScope()` / `closeReaderRuleOfSearchScope()` around it; a scope of another account than
+  the rule's reader is never narrowed.
 - The reader is the ACTING account — the account passed to the search: the owner of the conversation the tool call
   runs in (`AgentConversationsMCPPackage` resolves `$conversation->account`), else the signed-in account (an MCP
   client, the chat search route). Never only the authenticated account: a worker runs without a request, and its
-  authenticated account need not be the reader. The reader's rights apply in a scalar query, whether the row rights
-  are lifted or not. Fail closed: without a reader (null, or no id) nothing is kept.
+  authenticated account need not be the reader. The reader's rights apply in a subquery of the scope and in a scalar
+  query of the second check, whether the row rights are lifted or not. Fail closed: without a reader (null, or no id)
+  nothing is kept and no rule is opened.
 - Hooks of the service: `isConversationReadByOthers()` (the audience rule), `describeAgentSpace()`,
   `findSearchableAgentSpaceIds()`, `describeOwnerOfConversation()`, `findIdsOfConversationsTheReaderMaySee()`,
   `findRecallCandidates()`, `findReadableConversation()`, `findOwnConversation()`, `findMessageToReadAround()`,

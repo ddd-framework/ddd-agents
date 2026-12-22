@@ -25,6 +25,7 @@ use DDD\Domain\AI\Services\Texts\Rerank\AIPassageRerankService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
+use DDD\Domain\AI\Repo\DB\Conversations\ConversationSearchReaderRule;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -362,8 +363,10 @@ class SemanticSearchService extends Service
      * ({@see liftRowRightsForScope()}): every query of a leg carries the scope (account OR spaces) and the
      * filters of the search. The query embedding, the rerank and the hidden/eval filters run under the rights. Where a
      * space does not authorize the read ({@see isAgentSpaceAuthorizingConversationReads()}), a conversation of another
-     * account in it is kept only when `$account` — the acting account, the reader — may read it under its conversation
-     * read rights ({@see findIdsOfConversationsReadableInSearchScope()}).
+     * account in it is found only when `$account` — the acting account, the reader — may read it under its conversation
+     * read rights: the rule is part of the queries of the three legs ({@see openReaderRuleOfSearchScope()}), so the
+     * reader's own hits are never pushed out of the candidates by rows it cannot see, and the fused candidates are
+     * checked once more ({@see findIdsOfConversationsReadableInSearchScope()}).
      *
      * @param int[] $searchableAgentSpaceIds
      * @return SemanticSearchHit[]
@@ -479,30 +482,37 @@ class SemanticSearchService extends Service
         $queryEmbedding = $this->embedQueryOrEmptyEmbedding($query);
         $overFetch = max($limit * self::OVERFETCH_FACTOR, $limit);
 
-        // (a) direct leaf hits across the account's conversations. Like (b), a failing vector query (a bad row, the
-        // index) must never take the whole search of the account down: it degrades to the node and keyword legs.
+        // the reader's rule inside the three legs' queries where a space does not authorize the read: a conversation of
+        // another account the reader cannot read never takes a candidate slot of the reader's own hits
+        $readerRuleOpened = $this->openReaderRuleOfSearchScope($account, $searchableAgentSpaceIds);
         try {
-            $directMessages = $this->findMessagesSimilarAcrossConversationsWithHistoryFilter($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
-        } catch (Throwable $vectorSearchError) {
-            $this->logVectorSearchFailure($vectorSearchError, 'search across the conversations of account ' . $account->id . ' runs without the message vector leg');
-            $directMessages = [];
-        }
+            // (a) direct leaf hits across the account's conversations. Like (b), a failing vector query (a bad row, the
+            // index) must never take the whole search of the account down: it degrades to the node and keyword legs.
+            try {
+                $directMessages = $this->findMessagesSimilarAcrossConversationsWithHistoryFilter($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
+            } catch (Throwable $vectorSearchError) {
+                $this->logVectorSearchFailure($vectorSearchError, 'search across the conversations of account ' . $account->id . ' runs without the message vector leg');
+                $directMessages = [];
+            }
 
-        // (b) RAPTOR node-region expansion ACROSS conversations: each matched compaction-node summary → its best
-        // in-range messages (in that node's OWN conversation, the summary itself dropped). Recalls a topic that was
-        // COMPACTED in any past conversation — the summary matches even when no single raw leaf does — exactly the
-        // (b) path searchWithinConversation already has; this brings the cross-conversation search to the same hybrid.
-        // The node path is an ENHANCEMENT over the leaf baseline — a failure here must never break the core recall
-        // (graceful degrade to leaf-only, same spirit as the rerank fallback).
-        try {
-            $nodeExpandedMessages = $this->expandNodeRegionsToMessagesAcrossConversationsWithHistoryFilter($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
-        } catch (Throwable $nodeSearchError) {
-            $this->logVectorSearchFailure($nodeSearchError, 'search across the conversations of account ' . $account->id . ' runs without the compaction-node leg');
-            $nodeExpandedMessages = [];
-        }
+            // (b) RAPTOR node-region expansion ACROSS conversations: each matched compaction-node summary → its best
+            // in-range messages (in that node's OWN conversation, the summary itself dropped). Recalls a topic that was
+            // COMPACTED in any past conversation — the summary matches even when no single raw leaf does — exactly the
+            // (b) path searchWithinConversation already has; this brings the cross-conversation search to the same hybrid.
+            // The node path is an ENHANCEMENT over the leaf baseline — a failure here must never break the core recall
+            // (graceful degrade to leaf-only, same spirit as the rerank fallback).
+            try {
+                $nodeExpandedMessages = $this->expandNodeRegionsToMessagesAcrossConversationsWithHistoryFilter($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
+            } catch (Throwable $nodeSearchError) {
+                $this->logVectorSearchFailure($nodeSearchError, 'search across the conversations of account ' . $account->id . ' runs without the compaction-node leg');
+                $nodeExpandedMessages = [];
+            }
 
-        // (c) BM25/keyword leg across the account's conversations — lexical complement.
-        $keywordMessages = $this->findMessagesByKeywordAcrossConversationsWithHistoryFilter($account, $query, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
+            // (c) BM25/keyword leg across the account's conversations — lexical complement.
+            $keywordMessages = $this->findMessagesByKeywordAcrossConversationsWithHistoryFilter($account, $query, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
+        } finally {
+            $this->closeReaderRuleOfSearchScope($readerRuleOpened);
+        }
 
         // Fuse the ranked id-lists (dense + node + keyword + recency) then sharpen with the rerank — same as within-conversation.
         $messagesById = $this->indexMessagesById($directMessages, $nodeExpandedMessages, $keywordMessages);
@@ -566,6 +576,56 @@ class SemanticSearchService extends Service
             }
         }
         return $hits;
+    }
+
+    /**
+     * Opens the reader's rule ({@see ConversationSearchReaderRule}) for the queries of a search across the
+     * conversations of `$readerAccount` and `$searchableAgentSpaceIds`, when at least one of those spaces does not
+     * authorize the read ({@see findAgentSpaceIdsNotAuthorizingConversationReads()}): the scope condition of every
+     * query then holds the reader's conversation read rights for those spaces. Returns whether it opened one (none: the
+     * queries stay exactly as without the rule); the caller passes that to {@see closeReaderRuleOfSearchScope()} in
+     * `finally`. The search across conversations, the recall candidates and the read of a found conversation open it;
+     * a host that runs its own scope query opens it the same way.
+     *
+     * @param int[] $searchableAgentSpaceIds
+     */
+    public function openReaderRuleOfSearchScope(Account $readerAccount, array $searchableAgentSpaceIds): bool
+    {
+        if ((int)($readerAccount->id ?? 0) < 1) {
+            return false;
+        }
+        $agentSpaceIdsNotAuthorizingReads = $this->findAgentSpaceIdsNotAuthorizingConversationReads($searchableAgentSpaceIds, $readerAccount);
+        if ($agentSpaceIdsNotAuthorizingReads === []) {
+            return false;
+        }
+        ConversationSearchReaderRule::open(new ConversationSearchReaderRule($readerAccount, $agentSpaceIdsNotAuthorizingReads));
+        return true;
+    }
+
+    /** Closes the rule {@see openReaderRuleOfSearchScope()} opened */
+    public function closeReaderRuleOfSearchScope(bool $readerRuleOpened): void
+    {
+        if ($readerRuleOpened) {
+            ConversationSearchReaderRule::close();
+        }
+    }
+
+    /**
+     * Of `$agentSpaceIds`, the spaces that do NOT authorize `$readerAccount` to read every conversation in them
+     * ({@see isAgentSpaceAuthorizingConversationReads()}); ascending. Default (the setting on): none.
+     *
+     * @param int[] $agentSpaceIds
+     * @return int[]
+     */
+    public function findAgentSpaceIdsNotAuthorizingConversationReads(array $agentSpaceIds, Account $readerAccount): array
+    {
+        $agentSpaceIdsNotAuthorizingReads = [];
+        foreach (DBAIConversations::normalizePositiveIds($agentSpaceIds) as $agentSpaceId) {
+            if (!$this->isAgentSpaceAuthorizingConversationReads($agentSpaceId, $readerAccount)) {
+                $agentSpaceIdsNotAuthorizingReads[] = $agentSpaceId;
+            }
+        }
+        return $agentSpaceIdsNotAuthorizingReads;
     }
 
     /**

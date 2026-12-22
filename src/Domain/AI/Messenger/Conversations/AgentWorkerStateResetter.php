@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Messenger\Conversations;
 
+use DDD\Domain\AI\Repo\DB\Conversations\ConversationSearchReaderRule;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Evals\OutboundRecipients\EvalRunOutboundScope;
@@ -18,7 +19,7 @@ use DDD\Symfony\Messenger\WorkerStateResetterInterface;
 /**
  * Puts the agent's process state back on its defaults before every job a worker consumes: the process statics and the
  * service state one job of the agent leaves behind (tool blocks, the decision-model settings of the process, the
- * truncated-rows switch, the recorded-run hooks, the eval run's outbound hold, the run claims and the claim-fenced
+ * truncated-rows switch, the recorded-run hooks, the reader's rules of a search, the eval run's outbound hold, the run claims and the claim-fenced
  * write state). Without it a long-lived worker would judge, bill and run job N+1 by what job N set. The usage
  * envelopes, their budget-bypass grants and the cost recordings are reset by
  * {@see \DDD\Domain\AI\Services\AIUsageEnvelopesService} itself, which is a worker state resetter of its own.
@@ -47,6 +48,8 @@ class AgentWorkerStateResetter implements WorkerStateResetterInterface
         AgentBackgroundToolCallWriteGuard::close();
         // an eval run's tool-call hold left open by the previous job never puts this job in eval context
         EvalRunOutboundScope::forgetScopesOpenInThisProcess();
+        // a reader's rule of a search the previous job left open never narrows this job's queries
+        ConversationSearchReaderRule::forgetRulesOpenInThisProcess();
 
         // a claim of the previous job is never this job's: its fenced writes would act in a stale token's name. Not
         // while a fenced write is open — that is a job a sync:// transport runs INSIDE the current one (it carries a

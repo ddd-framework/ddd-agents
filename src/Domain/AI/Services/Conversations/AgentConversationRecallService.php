@@ -52,8 +52,9 @@ use DDD\Infrastructure\Services\DDDService;
  * ({@see describeOwnerOfConversation()}). Whether the space alone authorizes that read is the host's choice
  * ({@see SemanticSearchService::isAgentSpaceAuthorizingConversationReads()}, setting
  * `AI.conversationRecall.agentSpaceAuthorizesReading`, default yes); where it does not, a conversation of another
- * account is found and read only when the acting account may read it under its conversation read rights
- * ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}).
+ * account is found and read only when the acting account may read it under its conversation read rights: that rule
+ * is part of the queries of the search, the candidates and the read ({@see SemanticSearchService::openReaderRuleOfSearchScope()}),
+ * and checked once more on their results ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}).
  *
  * Audience rule (as for connections): text of a conversation flows into the current conversation only when the
  * readers of the source are not narrower than the readers of the current one. A conversation only its owner reads
@@ -496,8 +497,9 @@ class AgentConversationRecallService extends Service
     /**
      * The conversation `$conversationId` of a search: without searchable spaces the readable conversation as before
      * ({@see findReadableConversation()}), with them the conversation in the scope of the search
-     * ({@see DBAIConversations::findConversationInSearchScope()}), read with the row rights lifted — and kept only when
-     * `$account` (the acting account, the reader) may see it ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}:
+     * ({@see DBAIConversations::findConversationInSearchScope()}), read with the row rights lifted and, where a space
+     * does not authorize the read, with the reader's rights in the query ({@see SemanticSearchService::openReaderRuleOfSearchScope()})
+     * — and kept only when `$account` (the acting account, the reader) may see it ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}:
      * its own, one of a space that authorizes the read, or one its conversation read rights admit).
      *
      * @param int[] $searchableAgentSpaceIds
@@ -509,11 +511,15 @@ class AgentConversationRecallService extends Service
         }
         /** @var DBAIConversations $conversationsRepository */
         $conversationsRepository = AIConversations::getRepoClassInstance();
+        /** @var SemanticSearchService $semanticSearchService */
+        $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
+        $readerRuleOpened = $semanticSearchService->openReaderRuleOfSearchScope($account, $searchableAgentSpaceIds);
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $conversation = $conversationsRepository->findConversationInSearchScope($conversationId, (int)$account->id, $searchableAgentSpaceIds);
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+            $semanticSearchService->closeReaderRuleOfSearchScope($readerRuleOpened);
         }
         if (!$conversation instanceof AIConversation) {
             return null;
@@ -537,11 +543,14 @@ class AgentConversationRecallService extends Service
 
     /**
      * The candidates of a search ({@see findRecallCandidates()}); with searchable spaces the account's conversations
-     * and those of the spaces, read with the row rights lifted (the scope condition is part of the query), then kept
-     * to those `$account` (the acting account, the reader) may see
+     * and those of the spaces, read with the row rights lifted (the scope condition is part of the query). Where a
+     * space does not authorize the read, the reader's rights are part of that query too
+     * ({@see SemanticSearchService::openReaderRuleOfSearchScope()}), so a conversation `$account` (the acting account,
+     * the reader) may not see never takes a candidate slot. The candidates are then checked once more
      * ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}). The query reads
-     * {@see RECALL_CANDIDATES_OVERFETCH_FACTOR} times `$limit`, so the conversations left out leave room for others;
-     * the answer keeps at most `$limit`, newest activity first.
+     * {@see RECALL_CANDIDATES_OVERFETCH_FACTOR} times `$limit` (kept for a host's override of the candidate query that
+     * does not apply the scope condition of the module: what the second check drops leaves room for others); the
+     * answer keeps at most `$limit`, newest activity first.
      *
      * @param string[] $words
      * @param int[] $searchableAgentSpaceIds
@@ -560,6 +569,9 @@ class AgentConversationRecallService extends Service
         }
         /** @var DBAIConversations $conversationsRepository */
         $conversationsRepository = AIConversations::getRepoClassInstance();
+        /** @var SemanticSearchService $semanticSearchService */
+        $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
+        $readerRuleOpened = $semanticSearchService->openReaderRuleOfSearchScope($account, $searchableAgentSpaceIds);
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $candidateConversations = $conversationsRepository->findRecallCandidatesOfAccount(
@@ -573,6 +585,7 @@ class AgentConversationRecallService extends Service
             );
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+            $semanticSearchService->closeReaderRuleOfSearchScope($readerRuleOpened);
         }
         if ($candidateConversations === null) {
             return null;

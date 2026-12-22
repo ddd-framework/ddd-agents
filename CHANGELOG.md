@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The search and the recall across spaces no longer lose the reader's hits.** Where a searchable space does not
+  authorize the read (`AI.conversationRecall.agentSpaceAuthorizesReading` false, or the hook
+  `SemanticSearchService::isAgentSpaceAuthorizingConversationReads()` answering false for that space), the reader's
+  conversation read rights (`AgentAccountRightsService::applyConversationReadRightsOfReader()`, the reader passed
+  explicitly) are now part of the queries: the three legs of `searchAcrossConversations()` (message vector,
+  compaction-node, keyword), the recall candidates (`DBAIConversations::findRecallCandidatesOfAccount()`) and the read
+  of a found conversation (`DBAIConversations::findConversationInSearchScope()`). Before, those queries read their top
+  candidates over "own account OR searchable spaces" and the rights only filtered afterwards, so in a space where
+  another account owns most matches the reader's own matches fell out of the candidate lists. The scope condition
+  `DBAIConversations::restrictToConversationsOfAccountOrAgentSpaces()` becomes `own account OR authorizing space OR
+  (other space AND readable by the reader)` while the search's reader rule is open. The 3.9.0 filter on the results
+  stays as a second check; the recall candidates keep their 2× read.
+
+### Added
+
+- `SemanticSearchService::openReaderRuleOfSearchScope(Account $readerAccount, array $searchableAgentSpaceIds): bool`,
+  `closeReaderRuleOfSearchScope(bool $readerRuleOpened): void`,
+  `findAgentSpaceIdsNotAuthorizingConversationReads(array $agentSpaceIds, Account $readerAccount): array`; the rule
+  `DDD\Domain\AI\Repo\DB\Conversations\ConversationSearchReaderRule` (process state, forgotten by the worker
+  resetter); `DBAIConversations::buildConditionOfConversationsReadableByReader()`. No signature changed. While every
+  space authorizes the read (the default) no rule is opened and the queries are unchanged.
+
+### Changed
+
+- A host that put the reader condition into these queries through subclasses (overrides of
+  `DBAIConversations::findRecallCandidatesOfAccount()`, `findConversationInSearchScope()` or
+  `restrictToConversationsOfAccountOrAgentSpaces()`, of `DBAIConversationMessages::buildVectorSearchQueryBuilderForConversationsOfAccount()`
+  / `buildKeywordSearchMessageIdsQueryBuilderForConversationsOfAccount()`, or of
+  `DBConversationCompactionNodes::buildVectorSearchQueryBuilderForConversationsOfAccount()`) can drop those overrides.
+  A host's own scope query that should hold the rule opens it with `openReaderRuleOfSearchScope()` /
+  `closeReaderRuleOfSearchScope()`.
+
 ## 3.10.0 (2026-12-22)
 
 ### Added

@@ -644,6 +644,12 @@ class DBAIConversations extends DBEntitySet
      * is stored in. `$extraConditionOfOtherAccounts` (DQL) narrows the rows of other accounts further, e.g. to the
      * dialogue messages.
      *
+     * The reader's rule: while a {@see ConversationSearchReaderRule} of account `$accountId` is open (the search opens
+     * one where a searchable space does not authorize the read), a conversation of another account in such a space is
+     * in scope only when the reader may read it under its conversation read rights
+     * ({@see buildConditionOfConversationsReadableByReader()}), inside this query. Without an open rule, or when every
+     * space of `$agentSpaceIds` authorizes the read, the condition is the one above, unchanged.
+     *
      * @param int[] $agentSpaceIds
      */
     public static function restrictToConversationsOfAccountOrAgentSpaces(
@@ -661,8 +667,13 @@ class DBAIConversations extends DBEntitySet
             $queryBuilder->andWhere("$conversationAlias.accountId = :$accountParameter");
             return;
         }
-        $agentSpacesParameter = $parameterPrefix . 'ScopeAgentSpaceIds';
-        $otherAccountsCondition = "$conversationAlias.agentSpaceId IN (:$agentSpacesParameter)";
+        $otherAccountsCondition = static::buildAgentSpacesConditionOfOtherAccounts(
+            $queryBuilder,
+            $conversationAlias,
+            $accountId,
+            $agentSpaceIds,
+            $parameterPrefix
+        );
         if (AgentConnectionsConfiguration::current()->isEnabled()) {
             // without connections there is no thread (and an application may leave the table out)
             $threadModelClass = DBAgentConnectionThreadModel::class;
@@ -673,9 +684,99 @@ class DBAIConversations extends DBEntitySet
         if ($extraConditionOfOtherAccounts !== null && $extraConditionOfOtherAccounts !== '') {
             $otherAccountsCondition .= " AND ($extraConditionOfOtherAccounts)";
         }
-        $queryBuilder
-            ->andWhere("($conversationAlias.accountId = :$accountParameter OR ($otherAccountsCondition))")
-            ->setParameter($agentSpacesParameter, $agentSpaceIds);
+        $queryBuilder->andWhere("($conversationAlias.accountId = :$accountParameter OR ($otherAccountsCondition))");
+    }
+
+    /**
+     * The space part of {@see restrictToConversationsOfAccountOrAgentSpaces()} for the conversations of other accounts,
+     * its parameters set on `$queryBuilder`.
+     *
+     * - No open {@see ConversationSearchReaderRule} of account `$accountId`, or none of `$agentSpaceIds` is a space
+     *   that does not authorize the read: `<alias>.agentSpaceId IN (:<prefix>ScopeAgentSpaceIds)` (as before).
+     * - Otherwise the authorizing spaces as above, OR a not authorizing space AND the reader's rights
+     *   (`<alias>.agentSpaceId IN (:<prefix>ScopeReaderRuleAgentSpaceIds) AND <alias>.id IN (<readable by the reader>)`).
+     *   A reader who reads every conversation turns those spaces into authorizing ones (no subquery).
+     *
+     * @param int[] $agentSpaceIds positive, normalized
+     */
+    protected static function buildAgentSpacesConditionOfOtherAccounts(
+        DoctrineQueryBuilder $queryBuilder,
+        string $conversationAlias,
+        int $accountId,
+        array $agentSpaceIds,
+        string $parameterPrefix
+    ): string {
+        $agentSpacesParameter = $parameterPrefix . 'ScopeAgentSpaceIds';
+        $conversationSearchReaderRule = ConversationSearchReaderRule::findOpenRuleOfReader($accountId);
+        $agentSpaceIdsNotAuthorizingReads = $conversationSearchReaderRule === null
+            ? []
+            : array_values(array_intersect($agentSpaceIds, $conversationSearchReaderRule->agentSpaceIdsNotAuthorizingReads));
+        $readableByReaderCondition = $agentSpaceIdsNotAuthorizingReads === []
+            ? null
+            : static::buildConditionOfConversationsReadableByReader(
+                $queryBuilder,
+                $conversationAlias,
+                $conversationSearchReaderRule->readerAccount,
+                $parameterPrefix
+            );
+        if ($readableByReaderCondition === null) {
+            $queryBuilder->setParameter($agentSpacesParameter, $agentSpaceIds);
+            return "$conversationAlias.agentSpaceId IN (:$agentSpacesParameter)";
+        }
+        $spaceConditions = [];
+        $authorizingAgentSpaceIds = array_values(array_diff($agentSpaceIds, $agentSpaceIdsNotAuthorizingReads));
+        if ($authorizingAgentSpaceIds !== []) {
+            $spaceConditions[] = "$conversationAlias.agentSpaceId IN (:$agentSpacesParameter)";
+            $queryBuilder->setParameter($agentSpacesParameter, $authorizingAgentSpaceIds);
+        }
+        $readerRuleAgentSpacesParameter = $parameterPrefix . 'ScopeReaderRuleAgentSpaceIds';
+        $spaceConditions[] = "($conversationAlias.agentSpaceId IN (:$readerRuleAgentSpacesParameter) AND $readableByReaderCondition)";
+        $queryBuilder->setParameter($readerRuleAgentSpacesParameter, $agentSpaceIdsNotAuthorizingReads);
+        return '(' . implode(' OR ', $spaceConditions) . ')';
+    }
+
+    /**
+     * The DQL condition "the conversation `<conversationAlias>` is readable by `$readerAccount`": `<alias>.id IN
+     * (SELECT … WHERE <the reader's conversation read rights>)`, the rights of
+     * {@see AgentAccountRightsService::applyConversationReadRightsOfReader()} (the host's same-path service included)
+     * with the reader passed explicitly — never the authenticated account, so it holds in a worker and with the row
+     * rights lifted. The subquery's parameters are copied onto `$queryBuilder` under names prefixed with
+     * `<prefix>ReaderRule_`, its alias is `<prefix>ReaderRule`, so it never collides with the outer query or a second
+     * scope of the same query. Null when the reader reads every conversation (the rights add no condition).
+     */
+    public static function buildConditionOfConversationsReadableByReader(
+        DoctrineQueryBuilder $queryBuilder,
+        string $conversationAlias,
+        Account $readerAccount,
+        string $parameterPrefix
+    ): ?string {
+        $readerRuleAlias = $parameterPrefix . 'ReaderRule';
+        $readableQueryBuilder = new DoctrineQueryBuilder($queryBuilder->getEntityManager());
+        $readableQueryBuilder->select("$readerRuleAlias.id")->from(static::getConversationModelClassOfReaderRule(), $readerRuleAlias);
+        /** @var AgentAccountRightsService $agentAccountRightsService */
+        $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
+        $agentAccountRightsService->applyConversationReadRightsOfReader($readableQueryBuilder, $readerRuleAlias, $readerAccount);
+        if ($readableQueryBuilder->getDQLPart('where') === null) {
+            return null;
+        }
+        $readableDql = $readableQueryBuilder->getDQL();
+        foreach ($readableQueryBuilder->getParameters() as $readableParameter) {
+            $outerParameterName = $parameterPrefix . 'ReaderRule_' . $readableParameter->getName();
+            $readableDql = (string)preg_replace(
+                '/:' . preg_quote((string)$readableParameter->getName(), '/') . '(?![A-Za-z0-9_])/',
+                ':' . $outerParameterName,
+                $readableDql
+            );
+            $queryBuilder->setParameter($outerParameterName, $readableParameter->getValue(), $readableParameter->getType());
+        }
+        return "$conversationAlias.id IN ($readableDql)";
+    }
+
+    /** The conversation model the reader's subquery reads: the model of the conversation repository in use (a host's included) */
+    protected static function getConversationModelClassOfReaderRule(): string
+    {
+        $conversationRepository = AIConversation::getRepoClassInstance();
+        return $conversationRepository !== null ? $conversationRepository::BASE_ORM_MODEL : DBAIConversation::BASE_ORM_MODEL;
     }
 
     /**

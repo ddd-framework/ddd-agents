@@ -144,8 +144,8 @@ tables gets the owner rule alone (fail closed) and adds the shared spaces in its
 delegate, for the authenticated account, to `AgentAccountRightsService::applyConversationReadRightsOfReader()` /
 `AgentAccountRightsService::applyAccountReadRightsOfReader()`,
 which take the reader explicitly: the search and the recall across spaces call them with the acting account when a
-space does not authorize the read (`AI.conversationRecall.agentSpaceAuthorizesReading`, context skill ›
-recall-and-search.md). Every route and drive
+space does not authorize the read (`AI.conversationRecall.agentSpaceAuthorizesReading`), as a subquery of the scope
+condition of their queries and as a check on the results (context skill › recall-and-search.md). Every route and drive
 that writes into a conversation (post, signal, retry, stop, rename, delete, model change, step or client answer, voice
 call) resolves it under the write rights — `AIConversationsService::findWritableByCustomer()`, the chat hook
 `findWritableConversation()` — and answers 404 to a caller who only reads it (same section, "Write routes and
