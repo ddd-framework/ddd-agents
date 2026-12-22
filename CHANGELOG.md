@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.0 (2026-12-22)
 
 ### Added
 
@@ -12,7 +12,7 @@
   exists. The levels travel in the signed state (the purpose token of `STATE_JWT_PURPOSE`), never in the callback's
   query. The completion (`completeOAuthConnectWithLevelShortfalls(): AgentConnectionOAuthCompletion`) sets each level,
   capped at the highest step whose scopes the provider granted and at the application's ceiling; the connection is
-  connected at what was granted, and each capped level is an `AgentConnectionLevelShortfall` (capability, requested
+  connected at what was granted, and each level capped by the grant is an `AgentConnectionLevelShortfall` (capability, requested
   level, granted level) in `AgentConnectionLevelShortfalls`. A connect that continues an existing row of the same
   external account takes the chosen levels in both directions, capped the same way. The callback redirects with
   `connected=<id>&levelShortfalls=<capability>:<requested>:<granted>,…` (seam `buildOAuthCallbackCompletedUrl()`).
@@ -29,6 +29,19 @@
   `permissionLink`, the Slack cards' buttons, "view in the admin") comes from the protected hook
   `AgentConnectionPermissionProposalsService::buildPermissionPagePath()`, default `<settingsPagePath>/<id>/rights` as
   before.
+
+### Adoption
+
+- The OAuth callback route of `AdminAgentConnectionsTrait` now calls
+  `AgentConnectionConnectsService::completeOAuthConnectWithLevelShortfalls()` instead of `completeOAuthConnect()`. A
+  host that overrides `completeOAuthConnect()` in a same-path subclass of the service moves that override to
+  `completeOAuthConnectWithLevelShortfalls()` (or overrides the trait's callback), else the route no longer reaches it.
+  Direct callers of `completeOAuthConnect()` are unchanged.
+- A screen that sent `requestedLevels` on a new connect (without `connectionId`) had them ignored; now they are asked
+  for in the consent and set. A host that wants no levels at the connect overrides `resolveConnectLevelRequests()`
+  to answer an empty set.
+- A screen that reads the callback's return parameters can show `levelShortfalls` (`parseAgentConnectLevelShortfalls()`);
+  without it nothing changes except the extra parameter on the return address.
 
 ## 3.9.0 (2026-12-22)
 
