@@ -7,11 +7,17 @@ namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveScope;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettingsOverride;
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Entities\Conversations\Widgets\AttachedFilesConversationWidget;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Services\AuthService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStartWithMessagePostResponseDto;
 
@@ -81,6 +87,40 @@ trait AgentConversationStartTrait
         if ($aIConversationSubject !== null) {
             $this->findReadableSubjectEntityOfConversationRequest($aIConversationSubject);
         }
+        // the working context of a personal conversation: checked before anything is stored, held for the conversation
+        // the drive creates (a reopened conversation keeps its own)
+        $workingContextAgentSpaceId = $this->findWorkingContextAgentSpaceIdOfStartRequest($requestDto, $agentSpace);
+        /** @var AgentWorkingContextsService $agentWorkingContextsService */
+        $agentWorkingContextsService = DDDService::instance()->getService(AgentWorkingContextsService::class);
+        $heldWorkingContextAgentSpaceIdBefore = $agentWorkingContextsService->holdWorkingContextForNextNewConversation($workingContextAgentSpaceId);
+        try {
+            $responseDto = $this->driveStartOfConversation($requestDto, $agentSpace, $aiConversationAgentService, $aIConversationSubject, $runSettingsOverride, $runSettings);
+        } finally {
+            $agentWorkingContextsService->restoreHeldWorkingContext($heldWorkingContextAgentSpaceIdBefore);
+        }
+        // the turn of a new conversation usually runs on a worker: the client's run-state reads stamp it again
+        $this->stampUIClientOfConversation($responseDto->aiConversation, $requestDto->clientId ?? null, $requestDto->uiState ?? null, true);
+        $this->hideParentConversationAndLoadedCapabilitiesOnEmbeddedMessages($responseDto->aiConversation);
+        return $responseDto;
+    }
+
+    /**
+     * The drive of a start: the entry point's reopen-or-start, else a new conversation.
+     *
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\ForbiddenException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws \ReflectionException
+     */
+    protected function driveStartOfConversation(
+        AIConversationStartWithMessagePostRequestDto $requestDto,
+        ?AgentSpace $agentSpace,
+        AIConversationAgentService $aiConversationAgentService,
+        ?AIConversationSubject $aIConversationSubject,
+        ?RunSettingsOverride $runSettingsOverride,
+        ?RunSettings $runSettings
+    ): AIConversationStartWithMessagePostResponseDto {
         $responseDto = new AIConversationStartWithMessagePostResponseDto();
         if (($requestDto->entryPointKey ?? null) !== null) {
             $aIConversationEntryPointStart = $aiConversationAgentService->startOrReopenConversationAtEntryPoint(
@@ -120,10 +160,34 @@ trait AgentConversationStartTrait
                 aIConversationSubject: $aIConversationSubject
             );
         }
-        // the turn of a new conversation usually runs on a worker: the client's run-state reads stamp it again
-        $this->stampUIClientOfConversation($responseDto->aiConversation, $requestDto->clientId ?? null, $requestDto->uiState ?? null, true);
-        $this->hideParentConversationAndLoadedCapabilitiesOnEmbeddedMessages($responseDto->aiConversation);
         return $responseDto;
     }
 
+    /**
+     * The working context the start request names, checked for the caller before anything is stored
+     * ({@see AgentWorkingContextsService::requireWorkingContextAgentSpaceForConversationSpace()}): only for a start in the
+     * caller's personal space; null when the request names none.
+     *
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\ConflictException
+     * @throws \DDD\Infrastructure\Exceptions\ForbiddenException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws \ReflectionException
+     */
+    protected function findWorkingContextAgentSpaceIdOfStartRequest(AIConversationStartWithMessagePostRequestDto $requestDto, ?AgentSpace $agentSpace): ?int
+    {
+        $workingContextAgentSpaceId = $requestDto->workingContextAgentSpaceId ?? null;
+        if ($workingContextAgentSpaceId === null) {
+            return null;
+        }
+        $authAccount = AuthService::instance()->getAccount();
+        if (!$authAccount instanceof Account) {
+            throw new ForbiddenException(AgentWorkingContextsService::FEATURE_NOT_AVAILABLE_MESSAGE);
+        }
+        /** @var AgentWorkingContextsService $agentWorkingContextsService */
+        $agentWorkingContextsService = DDDService::instance()->getService(AgentWorkingContextsService::class);
+        $agentWorkingContextsService->requireWorkingContextAgentSpaceForConversationSpace($agentSpace, $authAccount, $workingContextAgentSpaceId);
+        return $workingContextAgentSpaceId;
+    }
 }

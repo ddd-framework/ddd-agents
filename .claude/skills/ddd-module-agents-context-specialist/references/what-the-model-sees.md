@@ -124,7 +124,14 @@ it from the model. Order:
 8. `[SIGNAL:situation]` (`everyCall` only);
 9. the host's local-situation hint (`AgentModelInput::getLocalSituationTailHint()`, null by default);
 10. `[SIGNAL:time-zone]` for an unverified zone (`everyCall` only);
-11. `[SIGNAL:client-context]`: what the owner's client showed with the owner's newest input (the client context below);
+11. `[SIGNAL:working-context]` (`AgentModelInputTailEntry::KIND_WORKING_CONTEXT`, `AgentModelInput::$workingContextTailText`
+    rendered by `AgentModelInput::workingContextTailHint()`,
+    build phase G1 `AIConversation::putWorkingContextIntoContext()`): the host's space a conversation of the owner's
+    personal space names as its working context, checked for the owner at this call
+    (`AgentWorkingContextsService::buildWorkingContextTailText()`; available: the space's label and that the host's
+    tools default to it; unavailable: that it is not available, without its name); nothing while the feature is off or
+    the conversation names none (`ddd-module-agents-specialist` › agent-space-anchors.md);
+    `[SIGNAL:client-context]`: what the owner's client showed with the owner's newest input (the client context below);
     then `[SIGNAL:waiting-steps]` (`AgentModelInputTailEntry::KIND_WAITING_OWNER_STEPS`, `AgentModelInput::WAITING_OWNER_STEPS_SIGNAL_PREFIX`,
     `AgentModelInput::$waitingOwnerStepsNote`): the steps of the root that wait for the owner's click, each with its
     number and stored arguments in short, and how to show one again (`show_owner_step`); only on the model calls of a

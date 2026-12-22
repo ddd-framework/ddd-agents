@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Repo\DB\Conversations;
 
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
+use DDD\Domain\AI\Repo\DB\Connections\AgentConnectionAddedColumnsRepoSetTrait;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKindConversationCounts;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -43,6 +44,9 @@ use ReflectionException;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAIConversations extends DBEntitySet
 {
+    /** A list reads only the columns the table has while the DDL of an added column (the working context) is missing. */
+    use AgentConnectionAddedColumnsRepoSetTrait;
+
     public const string BASE_REPO_CLASS = DBAIConversation::class;
     public const string BASE_ENTITY_SET_CLASS = AIConversations::class;
 

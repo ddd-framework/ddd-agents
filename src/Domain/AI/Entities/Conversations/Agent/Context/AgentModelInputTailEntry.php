@@ -47,6 +47,12 @@ class AgentModelInputTailEntry extends ValueObject
     /** The `[SIGNAL:time-zone]` line: the `# Time` zone is unverified (a country default or the schedule's zone). */
     public const string KIND_TIME_ZONE = 'TIME_ZONE';
 
+    /**
+     * The `[SIGNAL:working-context]` line: the application's space a conversation of the owner's personal space refers
+     * to (or that it is unavailable now). Right before the client context.
+     */
+    public const string KIND_WORKING_CONTEXT = 'WORKING_CONTEXT';
+
     /** The `[SIGNAL:client-context]` line: what the owner's client showed with the newest owner input. */
     public const string KIND_CLIENT_CONTEXT = 'CLIENT_CONTEXT';
 

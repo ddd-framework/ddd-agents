@@ -14,6 +14,12 @@ declare(strict_types=1);
  *   and the model read (`icon`: a package icon name of the web client, `AGENTS_ICON_NAMES`). Who belongs to the audience: the host hook
  *   `AgentSpaceAnchorsService::isAccountMemberOfSharedAudience()`.
  * - `personal`: one private space per account (who may have one: `isAccountAllowedToUsePersonalSpace()`).
+ *   `besideApplicationSpaces`: the application anchors its spaces on an entity of its own (a project, a location) and
+ *   offers the personal space beside them. A start without a key then stays in the application's own space (never the
+ *   personal one), a conversation of the personal space may carry a WORKING CONTEXT (one of the application's spaces
+ *   the owner looks at: `AIConversation::$workingContextAgentSpaceId`, checked through
+ *   `AgentSpacesService::requireAgentSpaceUsableByAccount()` at every use), and a conversation moves from an
+ *   application space into the personal space (never back). Default false: the behaviour of a host without own spaces.
  *
  * Switched on without the table, nothing fails with a database error: a start without a named space runs at account
  * level as before (one warning per process and minute), a start or a move that names a space answers
@@ -32,5 +38,6 @@ return [
         'enabled' => false,
         'name' => 'Personal space',
         'icon' => 'user',
+        'besideApplicationSpaces' => false,
     ],
 ];

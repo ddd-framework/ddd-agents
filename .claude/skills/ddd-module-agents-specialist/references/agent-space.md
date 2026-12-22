@@ -57,7 +57,7 @@ question to the space or answers "not known".
 
 | Method | Default | Override on |
 |---|---|---|
-| `requireAgentSpaceUsableByAccount()` | the space's `accountId` is the account, or the account reads every space (`AgentAccountRightsService::isAccountReaderOfAllAgentSpaces()`); else `ForbiddenException` | the service (decide by the host's rights on its entity) |
+| `requireAgentSpaceUsableByAccount()` | the space's `accountId` is the account, or the account reads every space (`AgentAccountRightsService::isAccountReaderOfAllAgentSpaces()`); else `ForbiddenException` | the service (decide by the host's rights on its entity; also the access check of a working context, at every use) |
 | `findTimezoneOfConversation()`, `findTimezoneForNewSchedule()` | `AgentSpace::findTimezone()`: the stored zone, confirmed | the space (`findTimezone()`) |
 | `findOwnerAccountOfAgentSpace()` | `AgentSpace::findOwnerAccount()`: the space's account | the space |
 | `findBillingEntityOfConversation()`, `findLoadedBillingEntityOfConversation()` | none: the account is billed | the space (`findBillingEntity()`, `findLoadedBillingEntity()`; the second never loads) |
@@ -122,7 +122,10 @@ The package's tools name their target space with the argument `agentSpaceId`
 (`AgentSpacesService::TOOL_ARGUMENT_AGENT_SPACE_ID`); a host whose tools name it by its own id overrides
 `applyAgentSpaceDefaultsToToolArguments()`, `getDescriptionPrefixesOfToolArgumentsFilledFromAgentSpace()` and
 `findAgentSpaceOfToolCall()` in its `AgentSpacesService`. How the loop fills and checks it:
-`ddd-module-agents-tools-specialist`.
+`ddd-module-agents-tools-specialist`. In a conversation of the personal space beside the host's spaces the host's tools
+default to the conversation's WORKING CONTEXT instead (one of the host's spaces, checked through
+`requireAgentSpaceUsableByAccount()` at every use): [agent-space-anchors.md](agent-space-anchors.md), "The personal
+space beside the host's own spaces".
 
 ## Read rights
 

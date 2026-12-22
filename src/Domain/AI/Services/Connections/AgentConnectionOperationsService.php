@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
+use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
@@ -1578,6 +1580,8 @@ class AgentConnectionOperationsService
         );
         // "view the permission" beside "continue in your personal space": the profile at the row of this place
         $agentSpaceId = $agentConnectionOperation->getReach()->agentSpaceId;
+        // an application's own space becomes the working context of the new personal conversation
+        $continueWidget->workingContextAgentSpaceId = $this->findWorkingContextAgentSpaceIdToContinueWith($agentSpaceId);
         if ($agentSpaceId !== null) {
             $continueWidget->permissionLink = $this->getPermissionProposalsService()->buildProfileLink(
                 $agentConnectionOperation->agentConnection,
@@ -1586,6 +1590,30 @@ class AgentConnectionOperationsService
             );
         }
         return $this->appendOwnerWidgetOnce($agentConnectionOperation, $continueWidget);
+    }
+
+    /**
+     * The application's space `$agentSpaceId` the "continue in your personal space" button hands on as the new
+     * conversation's working context ({@see AgentWorkingContextsService}); null without working contexts in use, for an
+     * anchored space (shared, personal) and without a space. The start checks it again for the owner.
+     */
+    protected function findWorkingContextAgentSpaceIdToContinueWith(?int $agentSpaceId): ?int
+    {
+        if ($agentSpaceId === null || $agentSpaceId < 1) {
+            return null;
+        }
+        try {
+            /** @var AgentWorkingContextsService $agentWorkingContextsService */
+            $agentWorkingContextsService = DDDService::instance()->getService(AgentWorkingContextsService::class);
+            /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+            $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+            if (!$agentWorkingContextsService->isWorkingContextFeatureUsable() || $agentSpaceAnchorsService->findAnchorOfAgentSpaceId($agentSpaceId) !== null) {
+                return null;
+            }
+        } catch (Throwable) {
+            return null;
+        }
+        return $agentSpaceId;
     }
 
     /**

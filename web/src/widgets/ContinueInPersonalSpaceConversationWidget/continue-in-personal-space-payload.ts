@@ -9,6 +9,11 @@ export interface ContinueInPersonalSpacePayload {
   reason: string | null;
   /** The deep link into the connection's permission (since the permissions release): "View the permission"; null without one. */
   permissionLink: string | null;
+  /**
+   * The application's space the request was asked in: the working context of the new personal conversation (only with
+   * the personal space beside the application's own spaces); null without one.
+   */
+  workingContextAgentSpaceId: number | null;
 }
 
 const readPermissionLink = (value: unknown): string | null => {
@@ -16,6 +21,9 @@ const readPermissionLink = (value: unknown): string | null => {
   const link = value.trim();
   return link.startsWith("https://") || (link.startsWith("/") && !link.startsWith("//")) ? link : null;
 };
+
+const readWorkingContextAgentSpaceId = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
 
 /** The payload of a block, or null when it carries no request (nothing to continue with). */
 export const parseContinueInPersonalSpacePayload = (payload: string | undefined): ContinueInPersonalSpacePayload | null => {
@@ -30,5 +38,10 @@ export const parseContinueInPersonalSpacePayload = (payload: string | undefined)
   const fields = parsed as Record<string, unknown>;
   const request = typeof fields.request === "string" ? fields.request.trim() : "";
   if (request === "") return null;
-  return { request, reason: typeof fields.reason === "string" ? fields.reason : null, permissionLink: readPermissionLink(fields.permissionLink) };
+  return {
+    request,
+    reason: typeof fields.reason === "string" ? fields.reason : null,
+    permissionLink: readPermissionLink(fields.permissionLink),
+    workingContextAgentSpaceId: readWorkingContextAgentSpaceId(fields.workingContextAgentSpaceId),
+  };
 };

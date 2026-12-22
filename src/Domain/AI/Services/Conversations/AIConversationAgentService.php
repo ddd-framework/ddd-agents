@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesService;
 use DDD\Domain\AI\Entities\Conversations\Agent\RunReportTexts\AgentRunReportTexts;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
@@ -1686,6 +1687,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                     $aIConversationSubjectBindingsService = DDDService::instance()->getService(AIConversationSubjectBindingsService::class);
                     $aIConversationSubjectBindingsService->bindSubjectToConversation($conversation, $aIConversationSubject);
                 }
+                // the working context a start of the personal space holds for its new conversation (checked by the start
+                // before the drive) — stored before the dispatch, so the first model call and tool call read it
+                /** @var AgentWorkingContextsService $agentWorkingContextsService */
+                $agentWorkingContextsService = DDDService::instance()->getService(AgentWorkingContextsService::class);
+                $agentWorkingContextsService->writeHeldWorkingContextOfNewConversation($conversation);
                 if ($runSettings !== null) {
                     $conversation->runSettings = $runSettings;
                     $conversation->updatePartialIgnoringRights('runSettings');

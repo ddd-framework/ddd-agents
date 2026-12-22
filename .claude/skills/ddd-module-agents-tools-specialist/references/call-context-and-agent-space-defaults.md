@@ -114,6 +114,18 @@ The package's tools name the space with the argument `agentSpaceId`
 
 In a conversation without a space and on the HTTP path nothing is filled and the schema stays as declared.
 
+**The working context of a personal conversation.** With the personal space beside the host's own spaces
+(`AI.agentSpaceAnchors` → `personal.besideApplicationSpaces`) a conversation of the owner's personal space may name one
+of the host's spaces as its working context (`AIConversation::$workingContextAgentSpaceId`). Step 1 then fills the
+argument of the HOST's tools from that space, not from the conversation's: the executor asks
+`AgentWorkingContextsService::findAgentSpaceFillingToolArgumentsOfCall()` for the space it hands to
+`applyAgentSpaceDefaultsToToolArgumentsOfCall()`. The context is checked for the conversation's owner at every call
+(the host's `AgentSpacesService::requireAgentSpaceUsableByAccount()`); unavailable, it fills nothing and the
+conversation's personal space fills the argument as before. The package's own tools keep the personal space
+(`AgentWorkingContextsService::isToolArgumentDefaultKeptOnConversationAgentSpace()`: request classes of the package).
+The filled id then goes through "The space a call targets" like an id the model passed. Details:
+`ddd-module-agents-specialist` › agent-space-anchors.md.
+
 **Description suffixes of an argument, per conversation.** The same schema path also appends text AFTER an argument's
 description: `AgentOfferedToolsInputs::$toolArgumentDescriptionSuffixes` is a `ToolArgumentDescriptionSuffixes` set of
 `ToolArgumentDescriptionSuffix` value objects (`toolName`, `argumentName`, `text`), read by

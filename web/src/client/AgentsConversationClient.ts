@@ -30,6 +30,7 @@ import type {
   ConversationModelChange,
   AgentSpacesQuery,
   ConversationAgentSpaceMove,
+  ConversationWorkingContextChange,
   ListedAgentSpacesPage,
   StartedConversation,
   StartedPurposeConversation,
@@ -108,6 +109,12 @@ export interface AgentsConversationClient {
     attachments?: ConversationAttachmentReference[];
     subject?: ConversationSubject;
     adminDriveOverrides?: ConversationAdminDriveOverrides;
+    /**
+     * The WORKING CONTEXT of a new conversation of the owner's personal space: the id of the application's space the
+     * owner is looking at (`workingContextAgentSpaceId` of the start; the server checks the owner's access and answers
+     * 403 / 400 / 409 like the working-context route). A binding that cannot send it leaves it out.
+     */
+    workingContextAgentSpaceId?: number;
   }) => Promise<StartedConversation>;
 
   /**
@@ -216,6 +223,13 @@ export interface AgentsConversationClient {
     agentSpaceKey: string,
     options?: { confirmSharing?: boolean },
   ) => Promise<ConversationAgentSpaceMove>;
+
+  /**
+   * Sets (a space id) or clears (null) the working context of the caller's own conversation of its personal space
+   * (`POST …/{id}/workingContext` of `AgentConversationAgentSpacesTrait`): the application's space its tools default
+   * to. The conversation never moves. Rejects with the server's reason (400, 403, 409). Optional.
+   */
+  changeConversationWorkingContext?: (conversationId: number, workingContextAgentSpaceId: number | null) => Promise<ConversationWorkingContextChange>;
 
   /**
    * The text the server stores for a message with attachments — the package shows the optimistic owner message with

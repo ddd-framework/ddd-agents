@@ -103,6 +103,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentOwnerAddressingArguments;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceTimezone;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentFeatureFlagsInterface;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRightsInterface;
@@ -205,6 +206,21 @@ class AIConversation extends Entity
      */
     #[LazyLoad(repoType: LazyLoadRepo::DB, addAsParent: true)]
     public ?AgentSpace $agentSpace;
+
+    /**
+     * @var int|null The WORKING CONTEXT of a conversation of the owner's personal space: the id of one of the
+     * application's own spaces (a project, a location) the owner is looking at. Tools that take the space argument
+     * default to it; memories, recall, files, connections and the read rights stay with the personal space
+     * ({@see AgentSpace}, `agentSpaceId`). Only a reference: it moves nothing into that space, and nothing of it into
+     * this conversation. Checked for the owner at EVERY use through
+     * {@see \DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService} (fail closed: no access, no context).
+     * Empty for every other conversation and for a row stored before the column existed. Set at the start or through
+     * the conversation's working-context route, never by an entity write (an update keeps the stored value); read and
+     * written only while the column exists (`personal.besideApplicationSpaces` of `AI.agentSpaceAnchors`).
+     */
+    #[DatabaseColumn(onUpdateAction: '`workingContextAgentSpaceId`')]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?int $workingContextAgentSpaceId = null;
 
     /** @var AIConversationSummary|null Brief summary of the conversation */
     #[LazyLoad(repoType: LazyLoadRepo::ARGUS)]
@@ -2868,6 +2884,7 @@ class AIConversation extends Entity
         $agentModelInputHistory = $this->buildModelInputHistoryUpToAndIncludingMessage($anchorMessage, $onlyCompactionsBefore);
         $this->putHistoryIntoContext($agentContext, $agentModelInputHistory);
         $this->putOwnerPresenceAndVariantsIntoContext($agentContext);
+        $this->putWorkingContextIntoContext($agentContext);
         $this->putClientContextIntoContext($agentContext);
         $this->putUIStateNoteIntoContext($agentContext);
         $this->putRunningBackgroundJobsNoteIntoContext($agentContext, $agentRun);
@@ -3465,6 +3482,23 @@ class AIConversation extends Entity
             // presence and `surface=phone` only, never the root's other variants (a child keeps its own wire).
             $agentContext->ownerPresence = OwnerPresence::PRESENT_ON_THE_PHONE;
             $this->mergeSurfaceVariantIntoContext($agentContext, true);
+        }
+    }
+
+    /**
+     * Phase G1: the `[SIGNAL:working-context]` tail entry — the working context of a conversation of the owner's personal
+     * space (its tree root's), checked for the owner at this call
+     * ({@see AgentWorkingContextsService::buildWorkingContextTailText()}). Nothing while the feature is off or the
+     * conversation names none; a failure renders no entry, never a failed call.
+     */
+    protected function putWorkingContextIntoContext(AgentModelInput $agentContext): void
+    {
+        try {
+            /** @var AgentWorkingContextsService $agentWorkingContextsService */
+            $agentWorkingContextsService = DDDService::instance()->getService(AgentWorkingContextsService::class);
+            $agentContext->workingContextTailText = $agentWorkingContextsService->buildWorkingContextTailText($this);
+        } catch (Throwable) {
+            $agentContext->workingContextTailText = null;
         }
     }
 

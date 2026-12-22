@@ -175,6 +175,10 @@ export const mapWireConversation = (wireConversation: WireConversation): AgentsC
   const conversation: AgentsConversation = {
     id: wireConversation.id ?? 0,
     agentSpaceKey: readNumberOrNull(wireConversation.agentSpaceId),
+    // only when the conversation names one: a conversation without a working context keeps its shape
+    ...(readNumberOrNull(wireConversation.workingContextAgentSpaceId) !== null
+      ? { workingContextAgentSpaceId: readNumberOrNull(wireConversation.workingContextAgentSpaceId) }
+      : {}),
     runState: readVocabularyValue(RUN_STATES, wireConversation.runState),
     agentTurnOwedAt: readStringOrNull(wireConversation.agentTurnOwedAt),
     title: readStringOrNull(wireConversation.summary?.title),

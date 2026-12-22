@@ -48,6 +48,17 @@ export interface AgentsGalleryImage {
  * A file the package's file viewer hands to the app (`AgentsEnvironment.downloadFile`, `showFileInFiles`): a file named
  * by reference, as the blocks name it.
  */
+/**
+ * What a start in the owner's personal space carries besides the first message (the `ContinueInPersonalSpace` widget's
+ * button). `workingContextAgentSpaceId`: the application's space the request was asked in, to be the new conversation's
+ * WORKING CONTEXT (send it as `workingContextAgentSpaceId` of the start, see `AgentsConversationClient.startConversation`;
+ * the server checks it again); null when the block names none.
+ */
+export interface AgentsPersonalSpaceStartOptions {
+  /** The application's space to keep as the working context of the new personal conversation; null for none. */
+  workingContextAgentSpaceId: number | null;
+}
+
 export interface AgentsFileTarget {
   /** `<source>/<id>` (`drive/812`), never a URL. */
   reference: string;
@@ -312,7 +323,7 @@ export interface AgentsEnvironment {
    * a conversation others read). Nothing goes back into the conversation the button sits in. Default: none — the
    * widget then renders nothing.
    */
-  startConversationInPersonalSpace?: (ownerText: string) => void;
+  startConversationInPersonalSpace?: (ownerText: string, options?: AgentsPersonalSpaceStartOptions) => void;
   /**
    * Opens the app's settings of an agent connection with the permission a step needs preselected (the
    * `ExtendConnectionPermission` widget's button). The level takes effect only once the owner raised it there.
@@ -507,10 +518,13 @@ export const showFileInFiles = async (target: AgentsFileTarget): Promise<boolean
 /** Whether the app can start a conversation in the owner's personal space (`AgentsEnvironment.startConversationInPersonalSpace`). */
 export const canStartConversationInPersonalSpace = (): boolean => appEnvironment.startConversationInPersonalSpace !== undefined;
 
-/** Starts a conversation in the owner's personal space with `ownerText` as its first message; false when the app cannot. */
-export const startConversationInPersonalSpace = (ownerText: string): boolean => {
+/**
+ * Starts a conversation in the owner's personal space with `ownerText` as its first message (and, when given, the
+ * application's space as its working context); false when the app cannot.
+ */
+export const startConversationInPersonalSpace = (ownerText: string, options?: AgentsPersonalSpaceStartOptions): boolean => {
   if (!appEnvironment.startConversationInPersonalSpace) return false;
-  appEnvironment.startConversationInPersonalSpace(ownerText);
+  appEnvironment.startConversationInPersonalSpace(ownerText, options ?? { workingContextAgentSpaceId: null });
   return true;
 };
 

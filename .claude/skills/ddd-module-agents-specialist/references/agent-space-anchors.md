@@ -2,19 +2,21 @@
 
 **Reader:** host developer
 
-Contents: the pieces · rights · host hooks · start, switch, history · work checks · data flow between kinds · web ·
-traps.
+Contents: the pieces · rights · host hooks · start, switch, history · work checks · data flow between kinds · the
+personal space beside the host's own spaces (working context) · web · traps.
 
 The package's own standard for "where the agent works" when a host has no entity of its own to anchor spaces on:
 ONE shared space of an audience (e.g. the internal admins) and one personal space per account. Opt-in per kind, off by
-default. A host whose spaces are anchored on its own entity ([agent-space.md](agent-space.md)) keeps both kinds off.
+default. A host whose spaces are anchored on its own entity ([agent-space.md](agent-space.md)) keeps the shared kind
+off; it may switch the PERSONAL kind on beside its own spaces with `personal.besideApplicationSpaces` (section "The
+personal space beside the host's own spaces").
 
 ## The pieces
 
 | Piece | What it is |
 |---|---|
-| `config/app/AI/agentSpaceAnchors.php` (`AI.agentSpaceAnchors`) | `shared.enabled`, `shared.audienceKey` (default `INTERNAL_ADMINS`), `shared.name`, `shared.icon`; `personal.enabled`, `personal.name`, `personal.icon`. `icon` is a package icon name of the web client (`AGENTS_ICON_NAMES`) |
-| `AgentSpaceAnchorsConfiguration` | the file as a value object (`current()`, `isKindEnabled()`; the record kind is never enabled in this release) |
+| `config/app/AI/agentSpaceAnchors.php` (`AI.agentSpaceAnchors`) | `shared.enabled`, `shared.audienceKey` (default `INTERNAL_ADMINS`), `shared.name`, `shared.icon`; `personal.enabled`, `personal.name`, `personal.icon`, `personal.besideApplicationSpaces` (default false). `icon` is a package icon name of the web client (`AGENTS_ICON_NAMES`) |
+| `AgentSpaceAnchorsConfiguration` | the file as a value object (`current()`, `isKindEnabled()`, `isPersonalBesideApplicationSpaces()`; the record kind is never enabled in this release) |
 | `AgentSpaceAnchor` (table `AgentSpaceAnchors`, `DBAgentSpaceAnchor`) | one row per anchored space: `agentSpaceId` (unique), `kind` (`SHARED`, `PERSONAL`; `RECORD` reserved), `sharedAudienceKey` (unique), `personalAccountId` (unique), `recordKind` + `recordId` (reserved, unique together). The record columns exist now, so the record spaces of a later release add rows, not a migration |
 | `AgentSpaceKey` | the wire key: `shared:<audienceKey>`, `personal`, `record:<kind>:<id>` (reserved). `fromString()` answers null for anything else |
 | `AgentSpaceChoice`, `AgentSpaceChoices`, `AgentSpaceChoicesPage` | one listed space (key, kind, label, icon, group, `agentSpaceId`, `isReadByOthers`, `isDefault`, reserved `recordKind` / `recordId`), the set, one page |
@@ -56,7 +58,7 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
 |---|---|
 | `isAccountMemberOfSharedAudience(Account, audienceKey)` | `AgentAccountRightsService::isAccountReaderOfAllAgentRows()` |
 | `isAccountAllowedToUsePersonalSpace(Account)` | a member of the shared audience |
-| `findDefaultAgentSpaceKeyOfAccount(Account)` | shared for a member, else personal when allowed, else null (account level) |
+| `findDefaultAgentSpaceKeyOfAccount(Account)` | shared for a member, else personal when allowed, else null (account level); always null with `personal.besideApplicationSpaces` (the host's own start decides) |
 | `buildNewSharedAgentSpace()`, `buildNewPersonalAgentSpace()` | a plain `AgentSpace` (personal: `accountId` = owner) |
 | `findExistingAgentSpaceToAdoptAsShared()`, `findExistingAgentSpaceToAdoptAsPersonal()` | none (a new space is created) |
 
@@ -167,6 +169,75 @@ A conversation others read receives nothing only its owner may read:
   sink context's `agentSpaceId`), so an image made in a personal space stays in that space's files; the tool body is
   refused like every tool body when the space is no longer usable or the conversation moved after the call.
 
+## The personal space beside the host's own spaces (working context)
+
+A host whose spaces are anchored on its own entity (projects, locations) switches the personal kind on beside them:
+
+```php
+// config/app/AI/agentSpaceAnchors.php of the host (replaces the package's file whole)
+return [
+    'shared' => ['enabled' => false],
+    'personal' => ['enabled' => true, 'name' => 'Personal space', 'icon' => 'user', 'besideApplicationSpaces' => true],
+];
+```
+
+What changes with `personal.besideApplicationSpaces` (`AgentSpaceAnchorsConfiguration::isPersonalBesideApplicationSpaces()`):
+
+- **Start.** A start without a key stays in the host's own space: `findDefaultAgentSpaceKeyOfAccount()` answers null,
+  so `findAnchoredAgentSpaceOfStartRequest()` falls back to the host's `findAgentSpaceOfStartRequest()`. The personal
+  space only by its key (`agentSpaceKey=personal`). Who has one: `isAccountAllowedToUsePersonalSpace()` (a host
+  overrides it, e.g. every account). A host whose space carries required columns of its own fills them in
+  `buildNewPersonalAgentSpace()`.
+- **Working context.** A conversation of the personal space may name ONE of the host's spaces as its working
+  context: `AIConversation::$workingContextAgentSpaceId` (nullable column `workingContextAgentSpaceId` of
+  `AIConversations`, no index, no foreign key). Set at the start (`workingContextAgentSpaceId` of
+  `AIConversationStartWithMessagePostRequestDto`, query), by `POST …/{id}/workingContext?workingContextAgentSpaceId=`
+  (`AgentConversationAgentSpacesTrait::changeAIConversationWorkingContext()`, without the id: cleared;
+  `AIConversationWorkingContextPostResponseDto`: `aiConversationId`, `workingContextAgentSpaceId`,
+  `isWorkingContextAvailable`) and by a move from a host space (below). Never by an entity write (the column keeps its
+  stored value on `update()`). Refusals: 403 `feature_not_available` (switch off, personal kind not usable), 409 the
+  column is missing, 400 not the caller's own root conversation of its personal space, or a shared / personal space
+  named as context, 403 a space the caller may not use.
+- **Checked at every use, fail closed** (`AgentWorkingContextsService::findWorkingContextOfConversationId()`, an
+  `AgentWorkingContext` with `status` `NONE` / `AVAILABLE` / `UNAVAILABLE`): the stored id, the conversation's space
+  and owner are read raw (a sub-conversation reads its tree root's); the conversation must still be in its owner's
+  personal space; the context space must exist, carry no anchor and pass the host's space-access hook
+  `AgentSpacesService::requireAgentSpaceUsableByAccount()` for the owner. Any "no" (or an exception, logged) is
+  `UNAVAILABLE`. Nothing is cached.
+- **What follows the context:** the tools whose request declares the space argument default to it
+  (`AgentWorkingContextsService::findAgentSpaceFillingToolArgumentsOfCall()`, asked by the executor before
+  `AgentSpacesService::applyAgentSpaceDefaultsToToolArgumentsOfCall()`); the call is then checked like any call that
+  names a space (`findAgentSpaceOfToolCall()`: read rights, then the host's hook; the gates run on that space). The
+  package's own tools (memories, schedules, tasks, goals, mandates) keep the personal space
+  (`isToolArgumentDefaultKeptOnConversationAgentSpace()`). An unavailable context fills nothing (the personal space
+  fills the argument as without a context).
+- **What stays personal:** the conversation's `agentSpaceId`, its read rights, memories, recall, files, connections,
+  the work checks. Only the owner and readers of every row read a personal conversation: with the switch on,
+  `AgentAccountRightsService::applyConversationReadRights()` also leaves out the conversations of other accounts'
+  personal spaces, whatever the host's `applyNonAdminAccountCondition()` adds (an account hierarchy).
+- **The model** reads one tail line before the client context, at every call (`AgentModelInputTailEntry::KIND_WORKING_CONTEXT`,
+  `[SIGNAL:working-context]`, `AgentWorkingContextsService::buildWorkingContextTailText()`): available — "the owner is
+  looking at the <agentSpaceName> <label>" with `describeWorkingContextAgentSpaceForTheModel()` (default
+  `AgentSpacesService::buildAgentSpaceLabelForTheModel()`); unavailable — "not available to the owner now", without
+  its name. Never in the cached prefix.
+- **Moves.** A conversation of a host space the owner may still use moves into the personal space
+  (`POST …/{id}/moveToAgentSpace` with the key `personal`); the space it came from becomes its working context
+  (`AIConversationAgentSpaceMovePostResponseDto::$workingContextAgentSpaceId`). Nothing moves from the personal space
+  into a host space: a move targets only anchored kinds, and the working context moves no content.
+- **Continue in the personal space.** In a host space a conversation is read by others (`isConversationReadByOthers()`
+  answers true for a space without an anchor), so an owner-only connection offers `ContinueInPersonalSpace`; the block
+  carries `workingContextAgentSpaceId` (the host space) and the web hook `startConversationInPersonalSpace(ownerText,
+  { workingContextAgentSpaceId })` passes it to the start.
+- **Before the DDL** (`AgentWorkingContextSchemaService`, one probe per process, the code-before-schema base of the
+  connections): reads select the other columns, writes leave it out, every conversation has no working context, a write
+  of one answers 409. The schema diff shows `AIConversations.workingContextAgentSpaceId` (INT, NULL).
+
+Could a host do it with the hooks of 3.11? Partly: its `AgentSpacesService` override of
+`applyAgentSpaceDefaultsToToolArgumentsOfCall()` could fill its tools from a context kept in its own place (its derived
+conversation's column, the client context), and `AgentModelInput::getLocalSituationTailHint()` or the client context
+could tell the model. It would have to repeat the access check itself, keep the package's tools on the personal space
+and the read rule of personal conversations, which the package path now does.
+
 ## Web
 
 `listAgentSpaces` / `moveConversationToAgentSpace` on the conversation client (HTTP binding option
@@ -177,4 +248,6 @@ A conversation others read receives nothing only its owner may read:
 
 - Switching a kind off with rows present refuses those conversations; it does not hide them.
 - The fixture application of the package anchors its spaces on its own entity: the anchors stay off there.
+- `personal.besideApplicationSpaces` without `personal.enabled` does nothing; with it, a host start that names no space
+  of its own and no key runs at account level as before (the personal space is never the silent default).
 - A record row written by hand is refused in this release (unknown kind = deny).

@@ -124,6 +124,17 @@ class AIConversationStartWithMessagePostRequestDto extends RequestDto
     public ?AgentClientContext $clientContext = null;
 
     /**
+     * @var int|null The WORKING CONTEXT of a new conversation of the caller's personal space: the id of one of the
+     * application's own spaces the owner is looking at (tools that take the space argument default to it; memories,
+     * files and connections stay personal). Only with the personal space beside the application's spaces
+     * (`personal.besideApplicationSpaces`): 403 `feature_not_available` otherwise, 409 before the column exists, 400
+     * for a conversation that is not in the personal space or a shared or personal space as context, 403 for a space
+     * the caller may not use. Ignored when the start reopens a conversation of its entry point.
+     */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public ?int $workingContextAgentSpaceId = null;
+
+    /**
      * @var bool|null Debug: store the full sent payload and the raw model response on every model call of the new
      * conversation (`RunSettings::$storeRequestSnapshot`). Honoured ONLY when a validated admin acts in this session
      * (an application widens it with the start trait's hook); a customer's value is ignored.

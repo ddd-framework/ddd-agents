@@ -29,6 +29,7 @@ import type {
   ConversationModelChange,
   AgentSpacesQuery,
   ConversationAgentSpaceMove,
+  ConversationWorkingContextChange,
   ListedAgentSpacesPage,
   PurposeStartRequest,
   StartedConversation,
@@ -66,6 +67,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     agentSpaceKey: string,
     options?: { confirmSharing?: boolean },
   ) => Promise<ConversationAgentSpaceMove>;
+  readonly changeConversationWorkingContext?: (conversationId: number, workingContextAgentSpaceId: number | null) => Promise<ConversationWorkingContextChange>;
   readonly composeSentMessageText?: (text: string, attachments: ConversationAttachmentReference[] | undefined) => string;
   readonly getMessageSentPayload?: (conversationId: number, messageId: number) => Promise<ConversationMessageSentPayload>;
   readonly getConversationRunState?: (conversationId: number) => Promise<ConversationRunStateRead>;
@@ -97,6 +99,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     this.changeConversationModel = binding.changeConversationModel?.bind(binding);
     this.listAgentSpaces = binding.listAgentSpaces?.bind(binding);
     this.moveConversationToAgentSpace = binding.moveConversationToAgentSpace?.bind(binding);
+    this.changeConversationWorkingContext = binding.changeConversationWorkingContext?.bind(binding);
     this.composeSentMessageText = binding.composeSentMessageText?.bind(binding);
     this.getMessageSentPayload = binding.getMessageSentPayload?.bind(binding);
     this.getConversationRunState = binding.getConversationRunState?.bind(binding);

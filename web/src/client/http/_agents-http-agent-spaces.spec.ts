@@ -64,5 +64,32 @@ describe("the anchored spaces of the HTTP binding", () => {
     expect(requests[0].url).toContain("agentSpaceKey=shared%3AADMINS");
     expect(requests[0].url).toContain("confirmSharing=true");
     expect(move).toMatchObject({ conversationId: 7, agentSpaceId: 3, agentSpace: { label: "Admin team" } });
+    expect(move).not.toHaveProperty("workingContextAgentSpaceId");
+  });
+
+  test("sets and clears the working context of a personal conversation", async () => {
+    const { client, requests } = buildClient(
+      [
+        { aiConversationId: 7, workingContextAgentSpaceId: 61, isWorkingContextAvailable: true },
+        { aiConversationId: 7, workingContextAgentSpaceId: null, isWorkingContextAvailable: false },
+      ],
+      true,
+    );
+    expect(buildClient([], false).client.changeConversationWorkingContext).toBeUndefined();
+    expect(withPollingChangeSubscription(client).changeConversationWorkingContext).toBeTypeOf("function");
+    const set = await client.changeConversationWorkingContext?.(7, 61);
+    expect(requests[0].method).toBe("POST");
+    expect(requests[0].url).toContain("/api/agents/conversations/7/workingContext?workingContextAgentSpaceId=61");
+    expect(set).toEqual({ conversationId: 7, workingContextAgentSpaceId: 61, isWorkingContextAvailable: true });
+    const cleared = await client.changeConversationWorkingContext?.(7, null);
+    expect(requests[1].url).not.toContain("workingContextAgentSpaceId=");
+    expect(cleared).toEqual({ conversationId: 7, workingContextAgentSpaceId: null, isWorkingContextAvailable: false });
+  });
+
+  test("a start names the working context of the new personal conversation", async () => {
+    const { client, requests } = buildClient([{ aiConversation: { id: 9, agentSpaceId: 5, workingContextAgentSpaceId: 61 } }], true);
+    const started = await client.startConversation({ agentSpaceKey: 5, text: "Summarise the project", workingContextAgentSpaceId: 61 });
+    expect(requests[0].url).toContain("workingContextAgentSpaceId=61");
+    expect(started.conversation.workingContextAgentSpaceId).toBe(61);
   });
 });

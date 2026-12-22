@@ -35,6 +35,20 @@ describe("ContinueInPersonalSpace widget", () => {
     expect(screen.getByTestId("continue-in-personal-space-widget-notice").textContent).toContain("Only you");
   });
 
+  it("hands the application's space of the block on as the new conversation's working context", () => {
+    const startedOptions: Array<{ workingContextAgentSpaceId: number | null } | undefined> = [];
+    setAgentsEnvironment({
+      startConversationInPersonalSpace: (ownerText, options) => {
+        startedTexts.push(ownerText);
+        startedOptions.push(options);
+      },
+    });
+    render(<ContinueInPersonalSpaceConversationWidget payload={JSON.stringify({ request: "Mails about the project", workingContextAgentSpaceId: 61 })} interactive />);
+    fireEvent.click(screen.getByTestId("continue-in-personal-space-widget-button"));
+    expect(startedTexts).toEqual(["Mails about the project"]);
+    expect(startedOptions).toEqual([{ workingContextAgentSpaceId: 61 }]);
+  });
+
   it("renders nothing when the app cannot start a conversation in the personal space", () => {
     setAgentsEnvironment({});
     render(<ContinueInPersonalSpaceConversationWidget payload={payload} interactive />);
@@ -66,6 +80,12 @@ describe("ContinueInPersonalSpace widget", () => {
   it("parses the payload leniently", () => {
     expect(parseContinueInPersonalSpacePayload("not json")).toBeNull();
     expect(parseContinueInPersonalSpacePayload(undefined)).toBeNull();
-    expect(parseContinueInPersonalSpacePayload(JSON.stringify({ request: "x", reason: 3 }))).toEqual({ request: "x", reason: null, permissionLink: null });
+    expect(parseContinueInPersonalSpacePayload(JSON.stringify({ request: "x", reason: 3 }))).toEqual({
+      request: "x",
+      reason: null,
+      permissionLink: null,
+      workingContextAgentSpaceId: null,
+    });
+    expect(parseContinueInPersonalSpacePayload(JSON.stringify({ request: "x", workingContextAgentSpaceId: "61" }))?.workingContextAgentSpaceId).toBeNull();
   });
 });

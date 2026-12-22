@@ -81,6 +81,12 @@ export interface AgentsConversation {
   id: number;
   /** generic — the key of the agent space the conversation belongs to */
   agentSpaceKey: number | null;
+  /**
+   * generic — the WORKING CONTEXT of a conversation of the owner's personal space: the id of the application's space
+   * the owner is looking at (tools default to it; memories, files and connections stay personal); null or absent
+   * without one
+   */
+  workingContextAgentSpaceId?: number | null;
   /** generic */
   runState: ConversationRunState | null;
   /**
@@ -946,6 +952,18 @@ export interface ConversationAgentSpaceMove {
   agentSpaceKey: string;
   /** generic — the space it works in now */
   agentSpace: ListedAgentSpace;
+  /** generic — its working context after the move (the application's space it came from); null or absent without one */
+  workingContextAgentSpaceId?: number | null;
+}
+
+/** generic — the working context of a conversation after it was set or cleared (`POST …/{id}/workingContext`). */
+export interface ConversationWorkingContextChange {
+  /** generic */
+  conversationId: number;
+  /** generic — the application's space the conversation now names as its working context; null = none */
+  workingContextAgentSpaceId: number | null;
+  /** generic — whether the caller may use it now (tools default to it) */
+  isWorkingContextAvailable: boolean;
 }
 
 // ── Live updates ─────────────────────────────────────────────────────────────────────────────────────────────────

@@ -34,6 +34,10 @@ class DBAIConversationModel extends DoctrineModel
 	#[ORM\Column(type: 'integer')]
 	public ?int $agentSpaceId;
 
+	#[DatabaseColumn(onUpdateAction:'`workingContextAgentSpaceId`')]
+	#[ORM\Column(type: 'integer')]
+	public ?int $workingContextAgentSpaceId;
+
 	#[ORM\Column(type: 'json')]
 	public mixed $summary;
 

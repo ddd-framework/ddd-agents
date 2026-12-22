@@ -187,6 +187,10 @@ Two fields of existing widgets came with the permissions management (since 0.47.
 component shows the proposal to that owner only and the waiting line to everybody else.
 `ContinueInPersonalSpaceConversationWidget::$permissionLink`: the deep link into the connection's permission profile
 ("view the permission").
+`ContinueInPersonalSpaceConversationWidget::$workingContextAgentSpaceId`: the application's space the request was asked
+in, written only with the personal space beside the application's own spaces; the web hook
+`startConversationInPersonalSpace(ownerText, { workingContextAgentSpaceId })` hands it to the start as the new personal
+conversation's working context (`ddd-module-agents-specialist` › agent-space-anchors.md).
 
 ## How the model finds a widget
 

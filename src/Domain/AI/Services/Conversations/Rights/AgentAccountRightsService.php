@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Rights;
 
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
@@ -60,7 +61,49 @@ class AgentAccountRightsService extends Service
         if (!$authAccount instanceof Account) {
             return $this->applyAccountReadRights($queryBuilder, $baseModelAlias, $conversationRelation);
         }
-        return $this->applyConversationReadRightsOfReader($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
+        $isRuleApplied = $this->applyConversationReadRightsOfReader($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
+        $this->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
+        return $isRuleApplied;
+    }
+
+    /**
+     * With the personal space beside the application's own spaces (`personal.besideApplicationSpaces`): a conversation
+     * of ANOTHER account's personal space is never read, whatever the application's read rule adds (an account
+     * hierarchy, the members of a space) — only its owner and a reader of every row
+     * ({@see isAccountReaderOfAllAgentRows()}) read it. Added on top of the read rule of the authenticated account
+     * ({@see applyConversationReadRights()}); nothing while the personal kind is off or its table is missing. A
+     * conversation without a space keeps its rule.
+     */
+    protected function applyPersonalAgentSpacesOfOtherAccountsExclusion(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount,
+        ?string $conversationRelation
+    ): void {
+        if (!isset($readerAccount->id) || $this->isAccountReaderOfAllAgentRows($readerAccount)) {
+            return;
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        if (!$agentSpaceAnchorsService->getConfiguration()->isPersonalBesideApplicationSpaces()
+            || !$agentSpaceAnchorsService->isKindUsable(AgentSpaceAnchor::KIND_PERSONAL)
+        ) {
+            return;
+        }
+        $agentSpaceIdExpression = "$baseModelAlias.agentSpaceId";
+        if ($conversationRelation !== null) {
+            $conversationPersonalRightsAlias = "{$baseModelAlias}_{$conversationRelation}_personal_rights";
+            $queryBuilder->leftJoin("$baseModelAlias.$conversationRelation", $conversationPersonalRightsAlias);
+            $agentSpaceIdExpression = "$conversationPersonalRightsAlias.agentSpaceId";
+        }
+        $anchorModelClass = AgentSpaceAnchor::getRepoClassInstance()::BASE_ORM_MODEL;
+        $anchorAlias = "{$baseModelAlias}_personal_anchor_rights";
+        $queryBuilder->andWhere(
+            "($agentSpaceIdExpression IS NULL OR $agentSpaceIdExpression NOT IN (SELECT $anchorAlias.agentSpaceId FROM $anchorModelClass $anchorAlias"
+            . " WHERE $anchorAlias.kind = :rights_personal_anchor_kind AND $anchorAlias.personalAccountId <> :rights_personal_anchor_reader_id))"
+        )
+            ->setParameter('rights_personal_anchor_kind', AgentSpaceAnchor::KIND_PERSONAL)
+            ->setParameter('rights_personal_anchor_reader_id', (int)$readerAccount->id);
     }
 
     /**

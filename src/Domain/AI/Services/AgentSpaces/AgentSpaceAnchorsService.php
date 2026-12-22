@@ -247,11 +247,16 @@ class AgentSpaceAnchorsService extends EntitiesService
     /**
      * HOST HOOK: the space a start without a named space works in, among the kinds switched on: the shared space for a
      * member of its audience, else the personal space for an account that has one, else none (account level, as
-     * before).
+     * before). With the personal kind beside the application's own spaces (`personal.besideApplicationSpaces`) none:
+     * a start without a key stays in the application's own space ({@see AgentSpacesService}, the start hook
+     * `findAgentSpaceOfStartRequest()` of the chat traits), the personal space only by its key.
      */
     public function findDefaultAgentSpaceKeyOfAccount(Account $account): ?AgentSpaceKey
     {
         $agentSpaceAnchorsConfiguration = $this->getConfiguration();
+        if ($agentSpaceAnchorsConfiguration->isPersonalBesideApplicationSpaces()) {
+            return null;
+        }
         $sharedAudienceKey = $agentSpaceAnchorsConfiguration->getSharedAudienceKey();
         if ($agentSpaceAnchorsConfiguration->isSharedEnabled() && $this->isMemberOfSharedAudienceOrDenied($account, $sharedAudienceKey)) {
             return AgentSpaceKey::forShared($sharedAudienceKey);

@@ -14,7 +14,8 @@ const TEST_ID = "continue-in-personal-space-widget";
  * `ContinueInPersonalSpace` (written by the backend, never by the model): the owner asked for something only a
  * connection of their own may answer, in a conversation that others read. The widget says so and offers to continue in
  * the personal space: the click hands the request to the app (`AgentsEnvironment.startConversationInPersonalSpace`),
- * which starts a NEW conversation there. Nothing goes back into this conversation. Without that hook, or without a
+ * which starts a NEW conversation there (with the block's `workingContextAgentSpaceId` as its working context, when it names
+ * one). Nothing goes back into this conversation. Without that hook, or without a
  * request in the block, the widget renders nothing.
  */
 export const ContinueInPersonalSpaceConversationWidget = (props: PayloadConversationWidgetProps) => {
@@ -32,7 +33,9 @@ export const ContinueInPersonalSpaceConversationWidget = (props: PayloadConversa
 
   const continueInPersonalSpace = () => {
     if (isStarted) return;
-    if (startConversationInPersonalSpace(parsedPayload.request)) setIsStarted(true);
+    if (startConversationInPersonalSpace(parsedPayload.request, { workingContextAgentSpaceId: parsedPayload.workingContextAgentSpaceId })) {
+      setIsStarted(true);
+    }
   };
 
   return (

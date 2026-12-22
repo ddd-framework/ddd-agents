@@ -28,4 +28,11 @@ class AIConversationAgentSpaceMovePostResponseDto extends RestResponseDto
     /** @var AgentSpaceChoice The description of that space (label, icon, kind) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentSpaceChoice $agentSpaceChoice;
+
+    /**
+     * @var int|null The working context of the moved conversation: the application's space it was moved from (when the
+     * personal space runs beside the application's own spaces), else what it had; null = none
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?int $workingContextAgentSpaceId = null;
 }

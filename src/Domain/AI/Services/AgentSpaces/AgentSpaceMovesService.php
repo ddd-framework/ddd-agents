@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\AgentSpaces;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKey;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -35,7 +36,10 @@ use Throwable;
  *   external agent started it. Another account's conversation is never read here (the caller reads it under the
  *   caller's read rights; a member of a shared space reads a colleague's conversation, but never moves it).
  * - ONLY BETWEEN SPACES THE OWNER MAY USE: from the shared space of an audience it belongs to or its own personal space,
- *   into the other one. A record space (reserved) never moves, nor does any space without an anchor.
+ *   into the other one. A record space (reserved) never moves, nor does any space without an anchor — except, with the
+ *   personal space beside the application's own spaces (`personal.besideApplicationSpaces`), a conversation of an
+ *   application space the owner may still use moves into the personal space, and that space becomes its working
+ *   context ({@see AgentWorkingContextsService}). Nothing moves from the personal space into an application space.
  * - THE DIRECTION: shared → personal is allowed (the conversation becomes private). personal → shared publishes the
  *   whole conversation to the audience (they read it from then on) and needs the owner's explicit confirmation
  *   (`confirmSharing`) — and {@see self::isMoveIntoSharedSpaceAllowed()} (HOST HOOK, default yes) may refuse it.
@@ -96,6 +100,16 @@ class AgentSpaceMovesService extends Service
         }
         $currentAgentSpaceId = $aIConversation->agentSpaceId ?? null;
         $currentAnchor = $currentAgentSpaceId !== null ? $agentSpaceAnchorsService->findAnchorOfAgentSpaceId((int)$currentAgentSpaceId) : null;
+        if ($currentAnchor === null && $currentAgentSpaceId !== null && $targetAgentSpaceKey->kind === AgentSpaceAnchor::KIND_PERSONAL
+            && $agentSpaceAnchorsService->getConfiguration()->isPersonalBesideApplicationSpaces()
+        ) {
+            // beside the application's own spaces: a conversation of such a space moves into the owner's personal space
+            // (never back), while the owner may still use the space it comes from
+            if (!$this->isApplicationAgentSpaceUsableByAccount((int)$currentAgentSpaceId, $account)) {
+                return static::NOT_IN_OWN_ANCHORED_SPACE_MESSAGE;
+            }
+            return $agentSpaceAnchorsService->isAllowedToUsePersonalSpaceOrDenied($account) ? null : AgentSpaceAnchorsService::NO_PERSONAL_SPACE_FOR_THE_ACCOUNT_MESSAGE;
+        }
         if ($currentAnchor === null || !($currentAnchor->isShared() || $currentAnchor->isPersonal()) || !$agentSpaceAnchorsService->isAnchorUsableByAccount($currentAnchor, $account)) {
             return static::NOT_IN_OWN_ANCHORED_SPACE_MESSAGE;
         }
@@ -199,6 +213,7 @@ class AgentSpaceMovesService extends Service
         }
         $aIConversation->agentSpaceId = $targetAgentSpaceId;
         $aIConversation->agentSpace = $targetAgentSpace;
+        $this->keepApplicationAgentSpaceAsWorkingContext($aIConversation, $account, $fromAgentSpaceId);
         if ($driveTurn) {
             /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
             $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
@@ -209,6 +224,57 @@ class AgentSpaceMovesService extends Service
             );
         }
         return $aIConversation;
+    }
+
+    /**
+     * Whether `$account` may still use the application's space `$agentSpaceId` (a space without an anchor), by the
+     * application's own space-access hook ({@see AgentSpacesService::requireAgentSpaceUsableByAccount()}); read past the
+     * rights, every exception is a "no".
+     */
+    protected function isApplicationAgentSpaceUsableByAccount(int $agentSpaceId, Account $account): bool
+    {
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentSpace = $agentSpacesService->find($agentSpaceId, false);
+        } catch (Throwable) {
+            $agentSpace = null;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        if (!$agentSpace instanceof AgentSpace) {
+            return false;
+        }
+        try {
+            $agentSpacesService->requireAgentSpaceUsableByAccount($agentSpace, $account);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * After a move from an application space (no anchor) into the personal space: that space becomes the moved
+     * conversation's working context ({@see AgentWorkingContextsService}), checked like a start's. Nothing when the
+     * feature or its column is missing or the check says no: the move itself stands.
+     */
+    protected function keepApplicationAgentSpaceAsWorkingContext(AIConversation $aIConversation, Account $account, int $fromAgentSpaceId): void
+    {
+        if ($fromAgentSpaceId < 1 || $this->getAgentSpaceAnchorsService()->findAnchorOfAgentSpaceId($fromAgentSpaceId) !== null) {
+            return;
+        }
+        /** @var AgentWorkingContextsService $agentWorkingContextsService */
+        $agentWorkingContextsService = DDDService::instance()->getService(AgentWorkingContextsService::class);
+        if (!$agentWorkingContextsService->isWorkingContextFeatureUsable()) {
+            return;
+        }
+        try {
+            $agentWorkingContextsService->requireWorkingContextAgentSpaceForConversationSpace($aIConversation->agentSpace ?? null, $account, $fromAgentSpaceId);
+            $agentWorkingContextsService->writeWorkingContextOfConversation($aIConversation, $fromAgentSpaceId);
+        } catch (Throwable) {
+            // no working context: the conversation works in the personal space alone
+        }
     }
 
     /**
@@ -233,7 +299,8 @@ class AgentSpaceMovesService extends Service
         $agentSpaceAnchorsService = $this->getAgentSpaceAnchorsService();
         return sprintf(
             static::MOVED_SIGNAL_TEXT,
-            $agentSpaceAnchorsService->findAnchoredAgentSpaceName($fromAgentSpaceId) ?? 'previous space',
+            $agentSpaceAnchorsService->findAnchoredAgentSpaceName($fromAgentSpaceId)
+                ?? ($agentSpaceAnchorsService->findAnchorOfAgentSpaceId($fromAgentSpaceId) === null ? AgentApplicationWording::current()->agentSpaceName : 'previous space'),
             $agentSpaceAnchorsService->findAnchoredAgentSpaceName($toAgentSpaceId) ?? 'new space'
         );
     }

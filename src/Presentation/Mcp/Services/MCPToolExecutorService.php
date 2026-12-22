@@ -21,6 +21,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceToolArgument;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
@@ -2777,8 +2778,13 @@ class MCPToolExecutorService extends Service
         }
         /** @var AgentSpacesService $agentSpacesService */
         $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        /** @var AgentWorkingContextsService $agentWorkingContextsService */
+        $agentWorkingContextsService = DDDService::instance()->getService(AgentWorkingContextsService::class);
+        // the space that fills the argument: the working context of a personal conversation (checked now, fail closed)
+        // for the application's tools, else the conversation's own space
+        $agentSpaceFillingArguments = $agentWorkingContextsService->findAgentSpaceFillingToolArgumentsOfCall($parameterClassNames, $serverProvidedInput);
         // an argument the model passed as "none" is left out and never filled ("do not narrow"); without a space nothing is filled
-        return $agentSpacesService->applyAgentSpaceDefaultsToToolArgumentsOfCall($arguments, $parameterClassNames, $serverProvidedInput->agentSpace);
+        return $agentSpacesService->applyAgentSpaceDefaultsToToolArgumentsOfCall($arguments, $parameterClassNames, $agentSpaceFillingArguments);
     }
 
     /**

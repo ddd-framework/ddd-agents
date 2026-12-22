@@ -1,5 +1,66 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The personal space beside an application's own spaces, with a working context.** An application whose agent spaces
+  are anchored on an entity of its own (projects, locations) switches the PERSONAL kind on next to them with the new
+  setting `personal.besideApplicationSpaces` of `AI.agentSpaceAnchors` (default false;
+  `AgentSpaceAnchorsConfiguration::isPersonalBesideApplicationSpaces()`). The shared kind stays off. With it:
+  - a start without a key stays in the application's own space (`AgentSpaceAnchorsService::findDefaultAgentSpaceKeyOfAccount()`
+    answers null; the personal space only with `agentSpaceKey=personal`);
+  - a conversation of the personal space may carry a WORKING CONTEXT, one of the application's spaces the owner is
+    looking at: `AIConversation::$workingContextAgentSpaceId` (new nullable column). It is set at the start
+    (`workingContextAgentSpaceId` of `AIConversationStartWithMessagePostRequestDto`, query), by the new route
+    `POST …/{id}/workingContext?workingContextAgentSpaceId=` of `AgentConversationAgentSpacesTrait`
+    (`changeAIConversationWorkingContext()`, `AIConversationWorkingContextPostRequestDto` /
+    `AIConversationWorkingContextPostResponseDto`; without the id it clears) and by a move from an application space;
+    refused with 403 `feature_not_available`, 409 before the column exists, 400 for a conversation outside its owner's
+    personal space or a shared / personal space as context, 403 for a space the owner may not use;
+  - the new `AgentWorkingContextsService` checks the context for the conversation's owner at EVERY use, through the
+    application's own space-access hook `AgentSpacesService::requireAgentSpaceUsableByAccount()`, fail closed
+    (`AgentWorkingContext`: `NONE` / `AVAILABLE` / `UNAVAILABLE`). Available: the application's tools whose request
+    declares the space argument default to it (`findAgentSpaceFillingToolArgumentsOfCall()`, asked by the executor);
+    the package's own tools (memories, schedules, tasks, goals, mandates) keep the personal space
+    (`isToolArgumentDefaultKeptOnConversationAgentSpace()`). Unavailable: no default. The model reads one tail line
+    `[SIGNAL:working-context]` (`AgentModelInputTailEntry::KIND_WORKING_CONTEXT`, `buildWorkingContextTailText()`,
+    `describeWorkingContextAgentSpaceForTheModel()`): the space's label, or that it is unavailable (without its name);
+  - memories, recall, files, connections and the read rights follow the personal space; with the setting on,
+    `AgentAccountRightsService::applyConversationReadRights()` also keeps the conversations of OTHER accounts' personal
+    spaces out of every reader's rule but a reader of every row, whatever the application's
+    `applyNonAdminAccountCondition()` adds;
+  - a conversation of an application space the owner may still use moves into the personal space
+    (`moveToAgentSpace?agentSpaceKey=personal`); that space becomes its working context
+    (`AIConversationAgentSpaceMovePostResponseDto::$workingContextAgentSpaceId`). Nothing moves from the personal space
+    into an application space;
+  - `ContinueInPersonalSpace` (offered in an application space, which others read) carries
+    `workingContextAgentSpaceId`; the web hook `startConversationInPersonalSpace(ownerText, options)` receives it
+    (`AgentsPersonalSpaceStartOptions`).
+- Web: `AgentsConversation.workingContextAgentSpaceId`, `startConversation({ …, workingContextAgentSpaceId })`, the
+  optional `changeConversationWorkingContext()` (HTTP binding: with `hasAgentSpacesRoutes`),
+  `ConversationWorkingContextChange`, `ConversationAgentSpaceMove.workingContextAgentSpaceId`, the widget field
+  `workingContextAgentSpaceId`. All optional: a host that builds these objects itself is unchanged.
+
+### Adoption
+
+1. Schema: the schema diff shows the new column `AIConversations.workingContextAgentSpaceId` (INT, NULL, no index, no
+   foreign key); apply it (`app:entity:show-sql AIConversation`). The package writes no DDL. Before it exists nothing
+   fails: reads and writes leave the column out (`AgentWorkingContextSchemaService`), no conversation has a working
+   context, a write of one answers 409. A host with a table prefix or derived conversation model regenerates its
+   models as usual.
+2. Only for a host with spaces of its own that wants the personal space: copy `config/app/AI/agentSpaceAnchors.php`,
+   set `personal.enabled` and `personal.besideApplicationSpaces` to true (keep `shared.enabled` false), create the
+   table `AgentSpaceAnchors` if missing, and answer `AgentSpaceAnchorsService::isAccountAllowedToUsePersonalSpace()`
+   (default: the shared audience, i.e. readers of every row) and, when its space has required columns,
+   `buildNewPersonalAgentSpace()`.
+3. Its `requireAgentSpaceUsableByAccount()` (and `DBAgentSpace` read rights) already decide who may use a project: the
+   working context asks them at every use. Optional: `describeWorkingContextAgentSpaceForTheModel()` names the project
+   for the model; the client sends `workingContextAgentSpaceId` with a personal start and calls
+   `changeConversationWorkingContext()` when the owner switches projects.
+
+No signature changed; without the setting nothing changes.
+
 ## 3.11.0 (2026-12-22)
 
 ### Fixed

@@ -17,6 +17,7 @@ export {
   type AgentsBudgetLimit,
   type AgentsEnvironment,
   type AgentsConnectionPermissionTarget,
+  type AgentsPersonalSpaceStartOptions,
   type AgentsGalleryImage,
   type AgentsFileTarget,
   type AgentsConnectionReconnectTarget,

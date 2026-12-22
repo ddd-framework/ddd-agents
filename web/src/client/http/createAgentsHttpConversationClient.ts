@@ -32,6 +32,7 @@ import {
   type SelectableModel,
   type AgentSpacesQuery,
   type ConversationAgentSpaceMove,
+  type ConversationWorkingContextChange,
   type ListedAgentSpacesPage,
   type ConversationModelChange,
   type StartedConversation,
@@ -116,6 +117,7 @@ import type {
   WireAgentSpacesResponse,
   WireConversationAgentSpaceMoveResponse,
   WireConversationModelChangeResponse,
+  WireConversationWorkingContextResponse,
 } from "./agents-http-wire";
 
 /** What every request of the binding carries from the host: headers, credentials, mode, cache. */
@@ -151,8 +153,9 @@ export interface AgentsHttpConversationClientOptions extends AgentsConversationC
    */
   hasModelChangeRoute?: boolean;
   /**
-   * The controller uses `AgentConversationAgentSpacesTrait` (`GET …/agentSpaces`, `POST …/{id}/moveToAgentSpace`): the
-   * client offers `listAgentSpaces` and `moveConversationToAgentSpace`. Default false.
+   * The controller uses `AgentConversationAgentSpacesTrait` (`GET …/agentSpaces`, `POST …/{id}/moveToAgentSpace`,
+   * `POST …/{id}/workingContext`): the client offers `listAgentSpaces`, `moveConversationToAgentSpace` and
+   * `changeConversationWorkingContext`. Default false.
    */
   hasAgentSpacesRoutes?: boolean;
   /**
@@ -231,6 +234,7 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     agentSpaceKey: string,
     options?: { confirmSharing?: boolean },
   ) => Promise<ConversationAgentSpaceMove>;
+  readonly changeConversationWorkingContext?: (conversationId: number, workingContextAgentSpaceId: number | null) => Promise<ConversationWorkingContextChange>;
 
   /** The client id this client created for its account read (no `uiClient` bound): once, kept while it lives. */
   protected ownAccountReadClientId: string | undefined;
@@ -241,6 +245,7 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     if (options.hasAgentSpacesRoutes) {
       this.listAgentSpaces = this.readAgentSpaces;
       this.moveConversationToAgentSpace = this.writeConversationAgentSpace;
+      this.changeConversationWorkingContext = this.writeConversationWorkingContext;
     }
   }
 
@@ -514,7 +519,12 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       operation: "startConversation",
       method: "POST",
       path: buildStartPath(request.agentSpaceKey),
-      query: buildDriveQuery(request.model, request.adminDriveOverrides),
+      query: {
+        ...buildDriveQuery(request.model, request.adminDriveOverrides),
+        ...(request.workingContextAgentSpaceId !== undefined && request.workingContextAgentSpaceId > 0
+          ? { workingContextAgentSpaceId: request.workingContextAgentSpaceId }
+          : {}),
+      },
       body: {
         aiConversationMessage: { message: composeAttachmentMessageText(request.text, request.attachments) },
         ...(request.startSignalText ? { signalText: request.startSignalText } : {}),
@@ -772,6 +782,24 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       agentSpaceId: response.agentSpaceId ?? 0,
       agentSpaceKey: response.agentSpaceKey ?? agentSpaceKey,
       agentSpace: mapWireAgentSpaceChoice(response.agentSpaceChoice ?? { agentSpaceKey }),
+      ...(response.workingContextAgentSpaceId != null ? { workingContextAgentSpaceId: response.workingContextAgentSpaceId } : {}),
+    };
+  };
+
+  protected writeConversationWorkingContext = async (
+    conversationId: number,
+    workingContextAgentSpaceId: number | null,
+  ): Promise<ConversationWorkingContextChange> => {
+    const response = await this.request<WireConversationWorkingContextResponse>({
+      operation: "changeConversationWorkingContext",
+      method: "POST",
+      path: `/${conversationId}/workingContext`,
+      query: { workingContextAgentSpaceId: workingContextAgentSpaceId !== null && workingContextAgentSpaceId > 0 ? workingContextAgentSpaceId : undefined },
+    });
+    return {
+      conversationId: response.aiConversationId ?? conversationId,
+      workingContextAgentSpaceId: response.workingContextAgentSpaceId ?? null,
+      isWorkingContextAvailable: response.isWorkingContextAvailable === true,
     };
   };
 

@@ -16,6 +16,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\AI\Entities\Conversations\Usage\AIUsageBookedCostsStoredForm;
+use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextSchemaService;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Infrastructure\Services\DDDService;
@@ -152,7 +153,45 @@ class DBAIConversation extends DBEntity
                 $restrictToPropertyNames = static::addIndexedMarkPropertyNames($restrictToPropertyNames);
             }
         }
-        return parent::mapToRepository($entity, $restrictToPropertyNames);
+        $mapped = parent::mapToRepository($entity, $restrictToPropertyNames);
+        // before the DDL of an added column (the working context) the write leaves it out
+        if (isset($this->ormInstance)) {
+            static::getAddedColumnsSchemaService()->removeMissingColumnsFromModel($this->ormInstance);
+        }
+        return $mapped;
+    }
+
+    /**
+     * The schema probe of the columns the conversation table gained after its first release (the working context,
+     * {@see AgentWorkingContextSchemaService}): before their DDL a read selects only the columns the table has and the
+     * new properties keep their entity defaults, a write leaves them out. Nothing changes once the schema is complete.
+     */
+    public static function getAddedColumnsSchemaService(): AgentWorkingContextSchemaService
+    {
+        /** @var AgentWorkingContextSchemaService $agentWorkingContextSchemaService */
+        $agentWorkingContextSchemaService = DDDService::instance()->getService(AgentWorkingContextSchemaService::class);
+        return $agentWorkingContextSchemaService;
+    }
+
+    /** A read selects only the columns the table has (before the DDL of an added column). */
+    protected function buildFindQueryBuilder(DoctrineQueryBuilder|string|int $idOrQueryBuilder): DoctrineQueryBuilder
+    {
+        $queryBuilder = parent::buildFindQueryBuilder($idOrQueryBuilder);
+        static::getAddedColumnsSchemaService()->narrowSelectToStoredColumns($queryBuilder, static::BASE_ORM_MODEL);
+        return $queryBuilder;
+    }
+
+    /** A column the table does not have yet is not mapped: the entity keeps its default. */
+    public function mapPropertyToEntity(
+        DefaultObject &$entity,
+        string $propertyName,
+        array $initiatorClasses = [],
+        bool $useEntityRegistryCache = true
+    ) {
+        if (static::getAddedColumnsSchemaService()->isMissingColumnOfModel(static::BASE_ORM_MODEL, $propertyName)) {
+            return;
+        }
+        return parent::mapPropertyToEntity($entity, $propertyName, $initiatorClasses, $useEntityRegistryCache);
     }
 
     /**

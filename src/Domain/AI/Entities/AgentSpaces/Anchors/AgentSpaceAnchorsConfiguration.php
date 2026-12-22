@@ -63,6 +63,19 @@ class AgentSpaceAnchorsConfiguration extends ValueObject
         return (bool)($this->findKindSettings(AgentSpaceAnchor::KIND_PERSONAL)['enabled'] ?? false);
     }
 
+    /**
+     * Whether the personal spaces are switched on BESIDE the application's own spaces (`personal.besideApplicationSpaces`):
+     * the application anchors its spaces on an entity of its own and offers the personal space next to them. Then a
+     * start without a key stays in the application's own space, a personal conversation may carry a working context
+     * ({@see \DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService}) and a conversation moves from an
+     * application space into the personal space. False while the personal kind is off.
+     */
+    public function isPersonalBesideApplicationSpaces(): bool
+    {
+        return $this->isPersonalEnabled()
+            && (bool)($this->findKindSettings(AgentSpaceAnchor::KIND_PERSONAL)['besideApplicationSpaces'] ?? false);
+    }
+
     /** Whether `$kind` is switched on; the record kind is reserved and never on in this release */
     public function isKindEnabled(string $kind): bool
     {

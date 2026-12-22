@@ -1210,6 +1210,16 @@ binding offers both with `hasAgentSpacesRoutes: true` (wire `WireAgentSpacesResp
 chip only while `isAvailable`; groups ("Shared", "Personal") come as `groupLabel`, the search goes to the server
 (`onSearchTextChange={agentSpaces.search}`); a personal → shared move asks the owner first (`confirmSharing`).
 
+With the personal space beside the application's own spaces (backend setting `personal.besideApplicationSpaces`) a
+personal conversation may carry a working context, one of the application's spaces the owner is looking at
+(`AgentsConversation.workingContextAgentSpaceId`): send it with a personal start
+(`startConversation({ …, workingContextAgentSpaceId })`) and change it when the owner switches projects with the
+optional `changeConversationWorkingContext(conversationId, id | null)` (`ConversationWorkingContextChange`; HTTP: with
+`hasAgentSpacesRoutes`, wire `WireConversationWorkingContextResponse`). A move from an application space into the
+personal space answers the context it kept (`ConversationAgentSpaceMove.workingContextAgentSpaceId`). The
+`ContinueInPersonalSpace` button passes the block's space to `startConversationInPersonalSpace(ownerText,
+{ workingContextAgentSpaceId })` (`AgentsPersonalSpaceStartOptions`).
+
 The history list with kind chips ("All spaces", the shared space, "Personal space", each with its count) reads through
 `useConversationHistory({ agentSpaceKind })` (`UseConversationHistoryOptions`, `UseConversationHistoryResult`:
 `conversations`, `hasAnswered`, `totalCount`, `countsByAgentSpaceKind`, `countsByAgentSpace`, `hasOlder`, `isLoadingOlder`,

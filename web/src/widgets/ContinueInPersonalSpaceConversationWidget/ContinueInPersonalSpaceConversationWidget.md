@@ -10,7 +10,7 @@ description: Written by the backend (never by the model) when the owner asks, in
 ## Description
 A notice with a lock icon ("Only you may use this connection, and others read this conversation.") and one button,
 "Continue in your personal space". The button is usable once: the click calls the app's
-`startConversationInPersonalSpace(request)` and disables itself. The app decides how the new conversation opens (its
+`startConversationInPersonalSpace(request, { workingContextAgentSpaceId })` and disables itself. The app decides how the new conversation opens (its
 space picker, its window). Both texts are interface keys, translated through the app's texts.
 
 ## Data structure
@@ -18,9 +18,14 @@ space picker, its window). Both texts are interface keys, translated through the
 interface ContinueInPersonalSpacePayload {
   request: string;   // the owner's request, the first message of the new conversation (required; empty = nothing renders)
   reason?: string;   // the backend's English reason; not shown
+  permissionLink?: string;              // "View the permission" (https:// or an app path)
+  workingContextAgentSpaceId?: number;  // the application's space the request was asked in: the new conversation's working context
 }
 ```
 
 ## App duty
 Set `startConversationInPersonalSpace` in the environment. Without it the widget renders nothing, so an app that has
-no personal space shows no dead button.
+no personal space shows no dead button. With the personal space beside the application's own spaces
+(`personal.besideApplicationSpaces`) the block names the space the request was asked in: pass it on as
+`workingContextAgentSpaceId` of the start (`AgentsConversationClient.startConversation`), so the new personal
+conversation keeps that space as its working context.

@@ -245,6 +245,13 @@ class AgentModelInput extends ValueObject
     public ?string $clientContextTailText = null;
 
     /**
+     * The `[SIGNAL:working-context]` tail entry: the working context of a conversation of the owner's personal space,
+     * checked for the owner at this call ({@see \DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService::buildWorkingContextTailText()}).
+     * Resolved by the loop's build phase, never here; null = no entry.
+     */
+    public ?string $workingContextTailText = null;
+
+    /**
      * The `[SIGNAL:ui]` note of the user's UI (`Agent.UI`, {@see \DDD\Domain\AI\Services\ClientTools\AgentUIStateNotesService}):
      * under a state delivery a note appended once when it changed, else a tail entry of every call. Resolved by the
      * loop's build phase; null = none.
@@ -1633,6 +1640,12 @@ class AgentModelInput extends ValueObject
             . 'tell the owner about steps, budgets or limits.';
     }
 
+    /** The `[SIGNAL:working-context]` tail entry ({@see $workingContextTailText}); null renders none. Pure. */
+    public function workingContextTailHint(): ?string
+    {
+        return $this->workingContextTailText !== null && trim($this->workingContextTailText) !== '' ? $this->workingContextTailText : null;
+    }
+
     public function clientContextTailHint(): ?string
     {
         return $this->clientContextTailText !== null && trim($this->clientContextTailText) !== '' ? $this->clientContextTailText : null;
@@ -1983,6 +1996,13 @@ class AgentModelInput extends ValueObject
         $timeZoneUnconfirmedTailHint = $this->stateDelivery === null ? $this->timeZoneUnconfirmedTailHint() : null;
         if ($timeZoneUnconfirmedTailHint !== null) {
             $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_TIME_ZONE, AgentContextSegmentType::SIGNAL, $timeZoneUnconfirmedTailHint);
+            $agentModelInputTailEntries->add($agentModelInputTailEntry);
+        }
+        // Working context: the application's space a personal conversation refers to, checked at this call — never in
+        // the cached prefix, never a transcript row.
+        $workingContextTailHint = $this->workingContextTailHint();
+        if ($workingContextTailHint !== null) {
+            $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_WORKING_CONTEXT, AgentContextSegmentType::SIGNAL, $workingContextTailHint);
             $agentModelInputTailEntries->add($agentModelInputTailEntry);
         }
         // Client context: what the owner's client showed with the newest owner input — next to the clock, never in

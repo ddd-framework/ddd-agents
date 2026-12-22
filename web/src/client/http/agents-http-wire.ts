@@ -34,6 +34,7 @@ export interface WireChangeHistory {
 export interface WireConversation {
   id?: number | null;
   agentSpaceId?: number | null;
+  workingContextAgentSpaceId?: number | null;
   runState?: string | null;
   agentTurnOwedAt?: string | null;
   summary?: WireConversationSummary | null;
@@ -189,6 +190,14 @@ export interface WireConversationAgentSpaceMoveResponse {
   agentSpaceId?: number | null;
   agentSpaceKey?: string | null;
   agentSpaceChoice?: WireAgentSpaceChoice | null;
+  workingContextAgentSpaceId?: number | null;
+}
+
+/** `AIConversationWorkingContextPostResponseDto`. */
+export interface WireConversationWorkingContextResponse {
+  aiConversationId?: number | null;
+  workingContextAgentSpaceId?: number | null;
+  isWorkingContextAvailable?: boolean | null;
 }
 
 /** `AIConversationGetResponseDto` (get, postMessage, injectSignal, retry, title). */
