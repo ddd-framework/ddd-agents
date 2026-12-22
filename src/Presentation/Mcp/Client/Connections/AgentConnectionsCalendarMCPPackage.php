@@ -682,7 +682,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
         $lines[] = 'Answer: ' . $invitationAnswer->responseStatus;
         $lines[] = 'For: ' . ($invitationAnswer->isForSeries() ? 'every occurrence of the series' : 'this event');
         if ($invitationAnswer->comment !== null) {
-            $lines[] = 'Comment: ' . $invitationAnswer->comment;
+            $lines[] = 'Comment: ' . UnsafeNameCharacters::escapeUnsafeNameCharacters($invitationAnswer->comment);
         }
         $lines[] = match (true) {
             $invitationAnswer->notifyOrganizer => 'The organizer is told.',

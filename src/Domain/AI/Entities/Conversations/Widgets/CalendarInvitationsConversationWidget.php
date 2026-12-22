@@ -92,7 +92,7 @@ class CalendarInvitationsConversationWidget extends ConnectionSnapshotConversati
             'endsAt' => static::formatInvitationTime($calendarInvitation, $calendarInvitation->endsAt),
             'isAllDay' => $calendarInvitation->isAllDay,
             'location' => static::escapeForeignText($calendarInvitation->location),
-            'organizer' => $calendarInvitation->organizer,
+            'organizer' => static::escapeForeignText($calendarInvitation->organizer),
             'organizerName' => static::escapeForeignText($calendarInvitation->organizerName),
             'isRecurring' => $calendarInvitation->isRecurring,
             'occurrenceCount' => $calendarInvitation->occurrenceCount > 1 ? $calendarInvitation->occurrenceCount : null,
