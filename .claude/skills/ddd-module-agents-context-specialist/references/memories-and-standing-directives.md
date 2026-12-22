@@ -182,7 +182,7 @@ call acts for; the space defaults to the conversation's. The three writes declar
 new directive reaches the running conversation. The package class carries `MCPToolAlwaysLoad`: the five tools load
 with the skill `Agent.Memory` also when a conversation loads tools lazily (`loadToolsOnSkillLoad: false`), and stay
 evictable. The skill's `decisionCriteria` keeps it out of a decision another skill records with its own tool (a
-declined topic, a setting): the decision model loads that skill, not `searchMemory` / `remember`. Under eager loading (the default) and under append-only loading a skill brings all its tools anyway, so the
+declined topic, a setting): the decision model loads that skill, not `searchMemory` / `remember`. Once loaded, the skill text and the `remember` description say the same: such a decision (a declined topic, an entry of a shared list or catalog, a setting) is recorded with the owning skill's tool after `loadSkills`, never as a memory. Under eager loading (the default) and under append-only loading a skill brings all its tools anyway, so the
 attribute changes nothing there; under lazy loading the five schemas cost about 1,155 tokens (chars / 4 of their
 wire schemas, as `ToolDefinition::$residentSchemaTokens` counts; about 1,240 in a conversation with a space, whose
 schemas carry the note on the space argument) in every call while the skill is loaded.
