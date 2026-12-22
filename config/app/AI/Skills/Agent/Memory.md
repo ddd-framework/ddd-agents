@@ -1,6 +1,6 @@
 ---
 requiredAccountRights: ['useAgentMemory']
-decisionCriteria: "What the assistant remembers about the owner or the business: search, list, remember, correct or forget a durable fact, rule or approach."
+decisionCriteria: "What the assistant remembers about the owner or the business: search, list, remember, correct or forget a durable fact, rule or approach. Not for a decision another skill records with its own tool (a declined topic, a setting): load that skill."
 shortDescription: "the assistant's durable memory: list, search, remember, correct, forget"
 description: >-
   What {%AGENT_NAME%} knows about the owner and the business: list everything it remembers, check whether it knows one
