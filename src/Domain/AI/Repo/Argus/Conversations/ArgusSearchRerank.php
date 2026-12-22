@@ -16,6 +16,7 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Services\DDDService;
 
 /**
  * The LLM precision stage of conversation/memory search: given a query + N short candidate texts
@@ -61,7 +62,18 @@ use DDD\Domain\Base\Entities\ValueObject;
 class ArgusSearchRerank extends ValueObject
 {
     use ArgusTrait;
-    use ArgusAILanguageModelTrait;
+    use ArgusAILanguageModelTrait {
+        ArgusAILanguageModelTrait::resolveOpenRouterProviderPreference as protected resolveOpenRouterProviderPreferenceOfModel;
+    }
+
+    /**
+     * @var string[] OpenRouter providers the rerank is never sent to. Google's endpoints of gpt-oss-120b end the answer
+     * one token early with `finish_reason` `stop` (`{"ranking":["c0"]` without its `}`, `{"ranking":["c0","c2","c1`
+     * without its `"]}`, `{"ranking":` without its `[]}`): no JSON, no ranking, the search fell back to the vector order
+     * in most calls on that provider. `provider.ignore` keeps the speed sort over every other host of the model. An
+     * application's same-path subclass changes the list.
+     */
+    public const array IGNORED_OPENROUTER_PROVIDERS = ['google-vertex', 'google-ai-studio'];
 
     /** @var string The search query the candidates are ranked against. */
     public string $query = '';
@@ -85,6 +97,16 @@ class ArgusSearchRerank extends ValueObject
      */
     public bool $reranked = false;
 
+    /** @var int The characters of an unusable answer a warning quotes (its start: where the JSON broke off) */
+    public const int UNUSABLE_ANSWER_QUOTE_CHARS = 160;
+
+    /**
+     * @var string|null Why a text answer gave no ranking: cut (`finish_reason` `length`, or a JSON object that breaks
+     * off) or unparseable, with the finish reason, the provider, the token counts and the answer's start; null after a
+     * ranking or without a text answer (then {@see getLastLoadFailureReason()} tells why)
+     */
+    public ?string $unrankedReason = null;
+
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
         if ($this->billingEntity) {
@@ -95,6 +117,25 @@ class ArgusSearchRerank extends ValueObject
         // The prompt is the instruction alone and the same for every search; the query and the candidates travel
         // once, in the user message.
         return $this->getAIPrompt();
+    }
+
+    /**
+     * The provider block of the model and the attribute, with {@see IGNORED_OPENROUTER_PROVIDERS} added to its `ignore`
+     * (never on a console pin of the provider order: a pin is an explicit choice).
+     *
+     * @param ArgusLanguageModel|null $argusLanguageModel
+     * @param AIModel|null $aiModel
+     * @return array<string, mixed>|null
+     */
+    protected function resolveOpenRouterProviderPreference(?ArgusLanguageModel $argusLanguageModel, ?AIModel $aiModel = null): ?array
+    {
+        $providerPreference = $this->resolveOpenRouterProviderPreferenceOfModel($argusLanguageModel, $aiModel) ?? [];
+        if (static::IGNORED_OPENROUTER_PROVIDERS === [] || (isset($providerPreference['order']) && ($providerPreference['allow_fallbacks'] ?? null) === false)) {
+            return $providerPreference !== [] ? $providerPreference : null;
+        }
+        $ignoredProviders = is_array($providerPreference['ignore'] ?? null) ? $providerPreference['ignore'] : [];
+        $providerPreference['ignore'] = array_values(array_unique(array_merge($ignoredProviders, static::IGNORED_OPENROUTER_PROVIDERS)));
+        return $providerPreference;
     }
 
     public function getUserContent(): string|array
@@ -115,8 +156,60 @@ class ArgusSearchRerank extends ValueObject
         return $renderedLines === '' ? '(none)' : $renderedLines;
     }
 
+    /**
+     * Why `$answerText` gave no ranking, from the raw response of the call: cut or unparseable, the finish reason (and
+     * the provider's own one), the provider, the output tokens (reasoning tokens among them) against the request's
+     * `max_tokens`, and the answer's start.
+     *
+     * @param string $answerText the answer without a code fence
+     * @return string
+     */
+    protected function describeUnusableRankingAnswer(string $answerText): string
+    {
+        $rawResponse = $this->lastRawResponse;
+        $firstChoice = isset($rawResponse->choices[0]) && is_object($rawResponse->choices[0]) ? $rawResponse->choices[0] : null;
+        $finishReason = is_scalar($firstChoice->finish_reason ?? null) ? (string)$firstChoice->finish_reason : '?';
+        $nativeFinishReason = is_scalar($firstChoice->native_finish_reason ?? null) ? (string)$firstChoice->native_finish_reason : '';
+        $isCut = $finishReason === 'length'
+            || (str_starts_with($answerText, '{') && !str_ends_with($answerText, '}'));
+        $facts = ['finish_reason=' . $finishReason];
+        if ($nativeFinishReason !== '' && $nativeFinishReason !== $finishReason) {
+            $facts[] = 'native_finish_reason=' . $nativeFinishReason;
+        }
+        if (is_scalar($rawResponse->provider ?? null)) {
+            $facts[] = 'provider=' . $rawResponse->provider;
+        }
+        if (is_scalar($rawResponse->model ?? null)) {
+            $facts[] = 'model=' . $rawResponse->model;
+        }
+        if (is_numeric($rawResponse->usage->completion_tokens ?? null)) {
+            $facts[] = 'completion_tokens=' . (int)$rawResponse->usage->completion_tokens;
+        }
+        if (is_numeric($rawResponse->usage->completion_tokens_details->reasoning_tokens ?? null)) {
+            $facts[] = 'reasoning_tokens=' . (int)$rawResponse->usage->completion_tokens_details->reasoning_tokens;
+        }
+        if (is_numeric($this->lastRequestPayload['body']['max_tokens'] ?? null)) {
+            $facts[] = 'max_tokens=' . (int)$this->lastRequestPayload['body']['max_tokens'];
+        }
+        $facts[] = 'candidates=' . count($this->candidateTexts);
+        return ($isCut ? 'the ranking answer was cut' : 'the ranking answer is no JSON object with a ranking')
+            . ' (' . implode(', ', $facts) . '): ' . mb_substr($answerText, 0, static::UNUSABLE_ANSWER_QUOTE_CHARS);
+    }
+
+    /**
+     * Logs an answer without a ranking as a warning (the search keeps the vector order). The override point of a test.
+     *
+     * @param string $unrankedReason {@see describeUnusableRankingAnswer()}
+     * @return void
+     */
+    protected function logUnusableRankingAnswer(string $unrankedReason): void
+    {
+        DDDService::instance()->getLogger()->warning('[ArgusSearchRerank] no ranking, the vector order stays: ' . $unrankedReason);
+    }
+
     protected function applyLoadResult(string $resultText): void
     {
+        $this->unrankedReason = null;
         if (trim($resultText) === '') {
             return;
         }
@@ -124,6 +217,9 @@ class ArgusSearchRerank extends ValueObject
         $decoded = json_decode($cleaned, true);
         $ranking = is_array($decoded) ? ($decoded['ranking'] ?? null) : null;
         if (!is_array($ranking)) {
+            // no verdict: the caller keeps the vector order (fail safe), but the cause is told, never swallowed
+            $this->unrankedReason = $this->describeUnusableRankingAnswer($cleaned);
+            $this->logUnusableRankingAnswer($this->unrankedReason);
             return;
         }
         // A parseable ranking IS a verdict — even an empty one ("none relevant"). Mark it so the caller honours it

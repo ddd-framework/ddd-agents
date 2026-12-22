@@ -42,7 +42,7 @@ host that wants the measured state stays on 1.13 with `'model' => 'TYPESAFE.JEV_
 on the configured model and compares with the 1.13 scorecards:
 `php bin/console app:agent:decision-fixtures vendor/mgamadeus/ddd-agents/tests/Fixtures/Decisions/<fixture>.json --repeat=3`
 for `OwnerConsent.ConnectionFile`, `OwnerConsent.ConnectionSend`, `OwnerConsent.TypedAgreement`,
-`OwnerConsent.OwnerOrder` (the owner's order in this turn, on by default, measured on Jev 1.16 at 75 of 75 on its first 25 cases; the
+`OwnerConsent.OwnerOrder` (the owner's order in this turn, on by default, measured on Jev 1.16 at 75 of 75 on its first 25 cases; the `subset.*` cases and the wording for orders whose parts only hold together — a swap, a transfer — are to be measured; the
 fixture's `agentSpaceId` must name one of the host's agent spaces, so run a copy) and `PlanDynamics.Deliverables`, and `php bin/console app:agent:decision-stats` over a shadow period on live sites
 (skill `ddd-module-agents-observability-specialist`, evaluation fixtures). A threshold constant moves only with such a
 measurement; the exception is the tool-result screen below, whose default (0.7) was raised on Jev 1.16 after harmless

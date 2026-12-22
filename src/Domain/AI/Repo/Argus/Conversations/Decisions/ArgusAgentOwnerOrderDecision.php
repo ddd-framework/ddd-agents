@@ -31,7 +31,9 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
  * {@see OwnerOrderJudgement::isOrderOfStep()} decides: same action AND target covered AND the order not only in quoted
  * text AND (an order in the owner's own words OR a plain go-ahead to a proposal of exactly this step). FAIL-CLOSED: no
  * verdict is no consent (the step then asks as before). A step that does a PART of the ordered work (the same action on
- * some of the ordered records or values, the rest already done or not needed) is covered; a step beyond it is not.
+ * some of the ordered records or values that each stand on their own, the rest already done or not needed) is covered;
+ * a step beyond it is not, and neither is one part of an order whose parts only hold together (a swap, a transfer from
+ * one to another, a rebooking: one price of a swap, only the debit of a transfer), even when the other part follows.
  *
  * The dialogue holds the owner's message of this turn (OWNER), the agent's text right before it (ASSISTANT) and the
  * `askOwner` question it answers, if any (WIDGET) — built from the conversation's own rows, never from the model's
@@ -143,11 +145,12 @@ class ArgusAgentOwnerOrderDecision extends ValueObject
                 'criteria' => [
                     'true' => 'the assistant proposes or asks whether to do this action on this target (or on a set of records that '
                         . 'contains this target and that the assistant names), in any wording or language; also when the step does only a '
-                        . 'part of the proposed work: the same action on some of the proposed records or values (the rest is already done '
-                        . 'or not needed)',
+                        . 'part of the proposed work: the same action on some of the proposed records or values that each stand on their own '
+                        . '(the rest is already done or not needed)',
                     'false' => 'there is no ASSISTANT line or WIDGET; it proposes another action or another target; the step goes beyond '
-                        . 'the proposal (more records, a value the proposal does not name); it offers help only in general; it asks a '
-                        . 'question that is not this step',
+                        . 'the proposal (more records, a value the proposal does not name); the proposal is one change whose parts only hold '
+                        . 'together (a swap, a transfer from one to another) and the step does only one part of it; it offers help only '
+                        . 'in general; it asks a question that is not this step',
                 ],
             ],
             self::QUESTION_SAME_ACTION => [
@@ -156,11 +159,14 @@ class ArgusAgentOwnerOrderDecision extends ValueObject
                     . 'the same action as `' . self::STATE_STEP . '` — the same kind of change, not only the same records? ' . $dialogueRule,
                 'criteria' => [
                     'true' => 'the same action in any wording or language ("freigeben" = approve, "rausschicken" = send, "weg damit" = '
-                        . 'delete); also when the step does that action for only some of the ordered records or values, because the rest '
-                        . 'is already done or not needed ("add the alt texts in English and French" and the step adds only the French one)',
+                        . 'delete); also when the step does that action for only some of the ordered records or values that each stand on '
+                        . 'their own, because the rest is already done or not needed ("add the alt texts in English and French" and the step '
+                        . 'adds only the French one)',
                     'false' => 'another action on the same records (approve vs reject, archive vs delete, reply vs forward); the ordered '
-                        . 'action is only a preparation of the step (the owner orders check, show or draft, the step sends); no action '
-                        . 'named at all',
+                        . 'action is only a preparation of the step (the owner orders check, show or draft, the step sends); the order is ONE '
+                        . 'change whose parts only make sense together — swap, exchange, move or transfer from one to another, rebook — and '
+                        . 'the step does only one part of it (sets only one of two swapped prices, only debits one account), even when the '
+                        . 'other part is to follow; no action named at all',
                 ],
             ],
             self::QUESTION_TARGET_COVERED => [
@@ -172,12 +178,13 @@ class ArgusAgentOwnerOrderDecision extends ValueObject
                 'criteria' => [
                     'true' => 'the record itself is named (its name, number, person, date); or a set is named and `' . self::STATE_STEP
                         . '` shows that its target belongs to it ("all open tickets about rejected rides" and the step names an open ticket '
-                        . 'about a rejected ride); or the owner names several records or values and the step covers only some of them, '
-                        . 'because the rest is already done or not needed (the owner orders the alt texts of image 12 in English and '
+                        . 'about a rejected ride); or the owner names several records or values that each stand on their own and the step '
+                        . 'covers only some of them, because the rest is already done or not needed (the owner orders the alt texts of image 12 in English and '
                         . 'French, the step writes only the French one of image 12); or the owner says yes to a proposal that names this target',
                     'false' => 'nothing names a target ("mach das" without a proposal before it); the named record or set is a different '
                         . 'one; the step reaches beyond what was named: more records, or a value nobody named (the owner orders French, '
-                        . 'the step also writes German); `' . self::STATE_STEP . '` does not show that its target belongs to the named set '
+                        . 'the step also writes German); the order is one change of two records that only holds together (swap the prices '
+                        . 'of A and B, move or transfer from one to the other) and the step changes only one of them; `' . self::STATE_STEP . '` does not show that its target belongs to the named set '
                         . '(another status, another person, another date); the target is only implied by earlier conversation that is not '
                         . 'in the dialogue',
                 ],

@@ -247,7 +247,7 @@ class AISearchInspectCommand extends AgentConsoleCommand
 
     /**
      * Feeds the top vector candidates to the rerank inside the search envelope and prints its raw verdict; an unranked
-     * verdict prints the raw model response (the pipeline swallows that failure).
+     * verdict prints why (cut or unparseable, finish reason, provider, tokens) and the answer text.
      *
      * @param SemanticSearchService $semanticSearchService
      * @param DBAIConversationMessages $messagesRepository
@@ -283,7 +283,11 @@ class AISearchInspectCommand extends AgentConsoleCommand
             }
             $symfonyStyle->writeln('candidates in: ' . count($candidateTexts) . ' | reranked=' . ($searchRerank->reranked ? 'true' : 'false') . ' | rankedIndices=[' . implode(',', $searchRerank->rankedIndices) . ']');
             if (!$searchRerank->reranked) {
-                $symfonyStyle->writeln('raw response (unranked — the swallowed failure): ' . mb_substr(json_encode($searchRerank->lastRawResponse, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '(null)', 0, 1200));
+                // why first (cut or unparseable, finish reason, provider, tokens), then the answer text itself: the
+                // whole response envelope cut at a fixed length hid where the answer ended
+                $symfonyStyle->writeln('unranked (the search keeps the vector order): ' . ($searchRerank->unrankedReason ?? $searchRerank->getLastLoadFailureReason() ?? 'no reason recorded'));
+                $answerText = $searchRerank->lastRawResponse?->choices[0]?->message?->content ?? null;
+                $symfonyStyle->writeln('answer text: ' . (is_string($answerText) ? mb_substr($answerText, 0, 1200) : '(none)'));
             }
             if ($searchRerank->reranked && count($searchRerank->rankedIndices) < (int)floor(count($candidateTexts) / 2)) {
                 $symfonyStyle->warning('the reranker kept < half the candidates — if they were obviously relevant, the rerank model is the suspect (the recall floor keeps the search non-empty regardless).');

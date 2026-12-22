@@ -20,6 +20,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunOffer;
 use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunPurpose;
 use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use DDD\Domain\AI\Services\Conversations\Entitlements\AIConversationEntitlementsService;
@@ -87,6 +88,12 @@ class AIConversationSchedulesService extends EntitiesService
 
     /** @var string Closes that list in the tools that set up a new task: what a pick does and when to ask */
     public const string RUN_PURPOSE_OFFER_NOTE_RULE = 'A pick sets up the task with that purpose\'s own instruction, permissions and (when the request names no rhythm) rhythm; your `task` text is then only an addition or narrowing (e.g. a set of records), or empty. A purpose marked "one task at a time" is refused while such a task exists: change that task with updateTaskSchedule instead (e.g. its rhythm). When it is unclear whether the request means one of them, ask the owner instead of setting up a regular task. Omit it for any other task.';
+
+    /** @var string Leads the default rhythm of a purpose in its line of the note of a new task ({@see ScheduleRunOffer::$defaultCron}) */
+    public const string RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_LEAD = 'Default rhythm:';
+
+    /** @var string Follows the rule of a new task when a listed purpose has a default rhythm: use it, never ask for a time */
+    public const string RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE = 'createRecurringTaskSchedule with a purpose that shows a default rhythm: when the owner names no rhythm or no time of day (e.g. "every morning"), leave out `cronSchedule` to use that default and name it in your answer; when the owner names another rhythm without a time, take the default\'s time of day. Do not ask the owner for a time they did not give.';
 
     /** @var string Closes that list in updateTaskSchedule: a new purpose of an existing task brings none of its defaults */
     public const string RUN_PURPOSE_OFFER_NOTE_RULE_OF_UPDATE = 'A new purpose of an EXISTING task only changes how its future runs work and needs the owner\'s approval again; the task keeps its own instruction and permissions — the purpose\'s instruction, permissions and rhythm do NOT come with it. Tell the owner so, and for the full way of running suggest setting up a task with that purpose instead (createRecurringTaskSchedule with purposeName; a purpose marked "one task at a time" only after the old task of it is removed).';
@@ -1744,17 +1751,61 @@ class AIConversationSchedulesService extends EntitiesService
         }
         // the space as far as it is loaded: isset() never triggers the lazy load
         $agentSpace = isset($conversation->agentSpace) && $conversation->agentSpace instanceof AgentSpace ? $conversation->agentSpace : null;
+        return $this->buildRunPurposeOfferNoteOfPurposes($this->findOfferedScheduleRunPurposes($probeSchedule, $agentSpace), $isNoteOfUpdate);
+    }
+
+    /**
+     * The note of {@see buildRunPurposeOfferNoteOfConversation()} over the offered purposes: one line per purpose with
+     * its name, title, when to pick it and, for a purpose with a default rhythm ({@see ScheduleRunOffer::$defaultCron}),
+     * that rhythm (the configured cron and its words); after the rule of a new task, the rule of the default rhythm when
+     * a purpose has one (leave out `cronSchedule`, never ask the owner for a time they did not give). '' without a purpose.
+     *
+     * @param ScheduleRunPurpose[] $scheduleRunPurposes purposes with a schedule offer
+     * @param bool $isNoteOfUpdate the note of updateTaskSchedule (a new purpose brings none of the defaults)
+     * @return string
+     */
+    public function buildRunPurposeOfferNoteOfPurposes(array $scheduleRunPurposes, bool $isNoteOfUpdate = false): string
+    {
         $offerLines = [];
-        foreach ($this->findOfferedScheduleRunPurposes($probeSchedule, $agentSpace) as $scheduleRunPurpose) {
-            $offerLines[] = '- `' . $scheduleRunPurpose->name . '` (' . $scheduleRunPurpose->getScheduleOfferTitle() . ')'
-                . ($scheduleRunPurpose->scheduleOffer->singleActiveSchedule ? static::RUN_PURPOSE_OFFER_SINGLE_ACTIVE_MARK : '')
-                . ': ' . $scheduleRunPurpose->scheduleOffer->decisionCriteria;
+        $hasDefaultRhythm = false;
+        foreach ($scheduleRunPurposes as $scheduleRunPurpose) {
+            if (!$scheduleRunPurpose instanceof ScheduleRunPurpose || $scheduleRunPurpose->scheduleOffer === null) {
+                continue;
+            }
+            $offerLines[] = $this->buildRunPurposeOfferLine($scheduleRunPurpose, $isNoteOfUpdate);
+            $hasDefaultRhythm = $hasDefaultRhythm || trim((string)$scheduleRunPurpose->scheduleOffer->defaultCron) !== '';
         }
         if ($offerLines === []) {
             return '';
         }
-        return static::RUN_PURPOSE_OFFER_NOTE_HEADER . "\n" . implode("\n", $offerLines) . "\n"
-            . ($isNoteOfUpdate ? static::RUN_PURPOSE_OFFER_NOTE_RULE_OF_UPDATE : static::RUN_PURPOSE_OFFER_NOTE_RULE);
+        if ($isNoteOfUpdate) {
+            return static::RUN_PURPOSE_OFFER_NOTE_HEADER . "\n" . implode("\n", $offerLines) . "\n" . static::RUN_PURPOSE_OFFER_NOTE_RULE_OF_UPDATE;
+        }
+        return static::RUN_PURPOSE_OFFER_NOTE_HEADER . "\n" . implode("\n", $offerLines) . "\n" . static::RUN_PURPOSE_OFFER_NOTE_RULE
+            . ($hasDefaultRhythm ? ' ' . static::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE : '');
+    }
+
+    /**
+     * One line of the note: `- `name` (title)[ (one task at a time)]: decisionCriteria`, and in the note of a new task
+     * the purpose's default rhythm (`Default rhythm: `0 7 * * *` (every day 07:00).`) when it has one.
+     *
+     * @param ScheduleRunPurpose $scheduleRunPurpose a purpose with a schedule offer
+     * @param bool $isNoteOfUpdate
+     * @return string
+     */
+    protected function buildRunPurposeOfferLine(ScheduleRunPurpose $scheduleRunPurpose, bool $isNoteOfUpdate): string
+    {
+        $scheduleRunOffer = $scheduleRunPurpose->scheduleOffer;
+        $offerLine = '- `' . $scheduleRunPurpose->name . '` (' . $scheduleRunPurpose->getScheduleOfferTitle() . ')'
+            . ($scheduleRunOffer->singleActiveSchedule ? static::RUN_PURPOSE_OFFER_SINGLE_ACTIVE_MARK : '')
+            . ': ' . $scheduleRunOffer->decisionCriteria;
+        $defaultCron = trim((string)$scheduleRunOffer->defaultCron);
+        if ($isNoteOfUpdate || $defaultCron === '') {
+            return $offerLine;
+        }
+        $defaultCronInWords = $scheduleRunOffer->describeDefaultCron();
+        return rtrim($offerLine) . ' ' . static::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_LEAD . ' `' . $defaultCron . '`'
+            . ($defaultCronInWords !== null ? ' (' . $defaultCronInWords . ')' : '') . '.';
     }
 
     /**

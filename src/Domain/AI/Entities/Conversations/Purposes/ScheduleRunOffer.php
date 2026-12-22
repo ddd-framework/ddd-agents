@@ -24,7 +24,9 @@ use DDD\Domain\Base\Entities\ValueObject;
  *   `decisionCriteria`. The schedule tools list it per conversation for the purposes the account may give a task.
  * - `title`: the owner-facing name of the way the runs work (the tool answer, the form); empty = the purpose name.
  * - `defaultTask`: the task text a new task of the purpose gets; the agent's own text is added as a narrowing.
- * - `defaultCron`: the rhythm of a new recurring task when the request names none.
+ * - `defaultCron`: the rhythm of a new recurring task when the request names none. The schedule tools show it to the
+ *   model in the purpose's line (the cron and {@see describeDefaultCron()}) with the rule to leave out `cronSchedule`
+ *   and never ask the owner for a time they did not give.
  * - `singleActiveSchedule`: a scope (a space, or the account level of an account) holds one active, paused or waiting
  *   task of the purpose at a time; a second one is refused with the existing task named (two would do the same work
  *   twice). A purpose class may leave a task out of the count
@@ -42,6 +44,9 @@ class ScheduleRunOffer extends ValueObject
 
     /** @var string[] The keys of one entry of `defaultPermissions` */
     public const array PERMISSION_KEYS = ['actionClass', 'scope', 'scopeRecordId'];
+
+    /** @var string[] The day names of a cron's day-of-week digits (0 and 7 are Sunday), for {@see describeDefaultCron()} */
+    public const array DAY_OF_WEEK_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
     /** @var string|null The owner-facing name of the way the runs work; null = the purpose name */
     public ?string $title = null;
@@ -156,6 +161,43 @@ class ScheduleRunOffer extends ValueObject
             $copies[] = clone $scheduleOrderPermissionProposal;
         }
         return $copies;
+    }
+
+    /**
+     * The default rhythm in words for the model ("every day 07:00", "Monday to Friday 06:00", "every Monday 08:30",
+     * "on day 1 of every month 08:00"); null without a default rhythm or for a cron of another shape (the model then
+     * reads the cron itself). The times are local times of the task's own time zone, like the cron digits.
+     *
+     * @return string|null
+     */
+    public function describeDefaultCron(): ?string
+    {
+        $cronFields = preg_split('/\s+/', trim((string)$this->defaultCron));
+        if (!is_array($cronFields) || count($cronFields) !== 5) {
+            return null;
+        }
+        [$minute, $hour, $dayOfMonth, $month, $dayOfWeek] = $cronFields;
+        if (!ctype_digit($minute) || !ctype_digit($hour) || (int)$minute > 59 || (int)$hour > 23 || $month !== '*') {
+            return null;
+        }
+        $timeOfDay = sprintf('%02d:%02d', (int)$hour, (int)$minute);
+        if ($dayOfMonth === '*' && $dayOfWeek === '*') {
+            return 'every day ' . $timeOfDay;
+        }
+        if ($dayOfMonth === '*' && $dayOfWeek === '1-5') {
+            return 'Monday to Friday ' . $timeOfDay;
+        }
+        if ($dayOfMonth === '*' && preg_match('/^[0-7](,[0-7])*$/', $dayOfWeek) === 1) {
+            $dayNames = [];
+            foreach (explode(',', $dayOfWeek) as $dayOfWeekDigit) {
+                $dayNames[] = static::DAY_OF_WEEK_NAMES[(int)$dayOfWeekDigit];
+            }
+            return 'every ' . implode(', ', $dayNames) . ' ' . $timeOfDay;
+        }
+        if ($dayOfWeek === '*' && ctype_digit($dayOfMonth) && (int)$dayOfMonth >= 1 && (int)$dayOfMonth <= 31) {
+            return 'on day ' . (int)$dayOfMonth . ' of every month ' . $timeOfDay;
+        }
+        return null;
     }
 
     protected static function readOptionalText(mixed $value): ?string

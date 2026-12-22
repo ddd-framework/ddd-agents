@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **One part of an order whose parts only hold together is no order of the step.** The owner-order decision
+  (`ArgusAgentOwnerOrderDecision`) counted a step that does a part of the ordered work as covered even when the parts
+  only make sense together: "swap the prices of A and B" consented a step that set only A's price (a host measured it
+  3 of 3 wrong on the default decision model). `QUESTION_PROPOSAL_IS_STEP`, `QUESTION_SAME_ACTION` and
+  `QUESTION_TARGET_COVERED` now cover a part only when the parts each stand on their own (the alt texts of two
+  languages, one already there) and name one part of a swap, an exchange, a move or transfer from one to another or a
+  rebooking as not covered, even when the other part is to follow. No new decision call. New fixture cases
+  `subset.halfOfATransfer` (refuse) and `order.wholeTransfer` (consent); the new wording is to be measured with
+  `app:agent:decision-fixtures` on the host's decision model.
+- **The rerank is no longer sent to the providers that cut its answer, and a rerank without a ranking is told.**
+  Google's endpoints of gpt-oss-120b end the answer one token early with `finish_reason` `stop` (`{"ranking":["c0"]`
+  without its `}`, `{"ranking":` without its `[]}`); the token budget (the model's 16384) and the request (no stop
+  sequence, the whole `content` read) were not the cause. `ArgusSearchRerank` (the rerank probe of
+  `app:agent:conversation-search-inspect`) adds `IGNORED_OPENROUTER_PROVIDERS` (`google-vertex`, `google-ai-studio`) to
+  `provider.ignore` (not under a console pin of the provider order), and logs a warning when the answer gives no
+  ranking — cut (`finish_reason` `length`, or a JSON object that breaks off) or unparseable — with the finish reason,
+  the provider, the model, the output and reasoning tokens against `max_tokens`, kept in `$unrankedReason`; the search
+  keeps the vector order as before. The live search runs ddd-ai's `ArgusPassageRerank` on the same model and needs the
+  same exclusion there. The probe prints that reason and the answer text instead of the response envelope cut
+  at 1200 characters.
+- **The default rhythm of an offered run purpose is told to the model.** The list of run purposes after
+  `purposeName` in the tools that set up a task names each purpose's configured `scheduleOffer.defaultCron`
+  (`Default rhythm: `0 7 * * *` (every day 07:00).`, words from `ScheduleRunOffer::describeDefaultCron()`) and adds
+  the rule to leave out `cronSchedule` when the owner names no rhythm or no time of day, never asking for a time the
+  owner did not give (`AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE`). Before, the default
+  was applied but never shown, so the agent asked the owner for an hour. `updateTaskSchedule` lists no rhythm (a new
+  purpose of an existing task brings none of its defaults).
+
 ## 3.16.0 (2026-12-23)
 
 ### Added

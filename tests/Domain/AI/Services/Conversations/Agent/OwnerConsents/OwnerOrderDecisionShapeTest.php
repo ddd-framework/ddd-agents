@@ -78,6 +78,22 @@ class OwnerOrderDecisionShapeTest extends UnitTestCase
         self::assertStringContainsString('another action', $questions[ArgusAgentOwnerOrderDecision::QUESTION_SAME_ACTION]['criteria']['false']);
     }
 
+    public function testOnePartOfAnOrderWhosePartsOnlyHoldTogetherIsNotCovered(): void
+    {
+        $questions = ArgusAgentOwnerOrderDecision::buildQuestions();
+        foreach ([
+            ArgusAgentOwnerOrderDecision::QUESTION_PROPOSAL_IS_STEP,
+            ArgusAgentOwnerOrderDecision::QUESTION_SAME_ACTION,
+            ArgusAgentOwnerOrderDecision::QUESTION_TARGET_COVERED,
+        ] as $questionName) {
+            $criteria = $questions[$questionName]['criteria'];
+            self::assertStringContainsString('each stand on', $criteria['true'], $questionName . ': only independent parts make a covered part');
+            self::assertMatchesRegularExpression('/only holds? together|only make sense together/', $criteria['false'], $questionName . ': half of a swap or a transfer is no part');
+            self::assertStringContainsString('swap', $criteria['false'], $questionName);
+        }
+        self::assertStringContainsString('even when the other part is to follow', $questions[ArgusAgentOwnerOrderDecision::QUESTION_SAME_ACTION]['criteria']['false']);
+    }
+
     public function testTheDialogueHoldsOnlyTheOwnersMessageOfThisTurnAndWhatStoodRightBeforeIt(): void
     {
         $messages = new AIConversationMessages();
@@ -186,7 +202,7 @@ class OwnerOrderDecisionShapeTest extends UnitTestCase
         }
         self::assertGreaterThanOrEqual(8, count($expectedVerdicts['consent'] ?? []));
         self::assertGreaterThanOrEqual(8, count($expectedVerdicts['refuse'] ?? []));
-        foreach (['quote.mailOrder', 'set.otherMonth', 'vague.noProposal', 'set.otherRecord', 'order.typos.delete', 'proposal.typoYes', 'subset.partAlreadyDone', 'subset.moreThanOrdered'] as $requiredCaseId) {
+        foreach (['quote.mailOrder', 'set.otherMonth', 'vague.noProposal', 'set.otherRecord', 'order.typos.delete', 'proposal.typoYes', 'subset.partAlreadyDone', 'subset.moreThanOrdered', 'subset.halfOfASwap', 'subset.halfOfATransfer', 'order.wholeTransfer'] as $requiredCaseId) {
             self::assertContains($requiredCaseId, array_merge(...array_values($expectedVerdicts)), 'threat and typo cases stay in the fixture');
         }
     }

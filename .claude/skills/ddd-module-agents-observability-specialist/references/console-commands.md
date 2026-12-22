@@ -308,7 +308,11 @@ console work.
 ### `app:agent:conversation-search-inspect` — `AISearchInspectCommand`
 
 Runs the conversation recall search stage by stage (embedding coverage, the vector query with the rights lifted and
-with them, the pipeline without and with an envelope, the rerank probe) and prints the hit count at each.
+with them, the pipeline without and with an envelope, the rerank probe) and prints the hit count at each. A probe
+without a ranking prints why (`ArgusSearchRerank::$unrankedReason`: cut or unparseable, the finish reason, the provider,
+the model, the output and reasoning tokens against `max_tokens`, the answer's first
+`ArgusSearchRerank::UNUSABLE_ANSWER_QUOTE_CHARS` characters) and the answer text; the op logs the same as a warning. The probe never goes to `ArgusSearchRerank::IGNORED_OPENROUTER_PROVIDERS` (Google's gpt-oss endpoints end the
+answer one token early).
 
 | Option / argument | Default | Meaning |
 |---|---|---|
