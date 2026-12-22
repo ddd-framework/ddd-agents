@@ -48,6 +48,15 @@
   customer-hidden conversations (also through their root), eval runs, sub-agents, the reader's rule, other accounts'
   personal spaces. A host's override of `findConversationOfSearch()`, `findReadableConversation()` or
   `loadConversationForGroup()` is still asked, per item.
+- **An owner's order also covers a part of the ordered work.** An order such as "add the missing alt texts for English
+  and French to image 12", where the English one already exists and the agent writes only the French one, showed the
+  step's card instead of running it: the owner-order decision (`ArgusAgentOwnerOrderDecision`) read a step that does
+  only some of the ordered records or values as a different target or a part of the action. Its questions
+  `QUESTION_SAME_ACTION`, `QUESTION_TARGET_COVERED` and `QUESTION_PROPOSAL_IS_STEP` now count the same action on some
+  of the ordered records or values (the rest done or not needed) as covered; a step that does more than ordered, a
+  value the owner did not name, another record or another action still asks. No new decision call; new cases
+  `subset.*` in `tests/Fixtures/Decisions/OwnerConsent.OwnerOrder.json` (a host on another decision model measures its
+  copy again).
 
 ## 3.15.0 (2026-12-22)
 

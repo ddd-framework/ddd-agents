@@ -30,7 +30,8 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
  * agreed to a proposal" missed far more cases than single judgments on the same corpus). The model answers facts;
  * {@see OwnerOrderJudgement::isOrderOfStep()} decides: same action AND target covered AND the order not only in quoted
  * text AND (an order in the owner's own words OR a plain go-ahead to a proposal of exactly this step). FAIL-CLOSED: no
- * verdict is no consent (the step then asks as before).
+ * verdict is no consent (the step then asks as before). A step that does a PART of the ordered work (the same action on
+ * some of the ordered records or values, the rest already done or not needed) is covered; a step beyond it is not.
  *
  * The dialogue holds the owner's message of this turn (OWNER), the agent's text right before it (ASSISTANT) and the
  * `askOwner` question it answers, if any (WIDGET) — built from the conversation's own rows, never from the model's
@@ -141,9 +142,12 @@ class ArgusAgentOwnerOrderDecision extends ValueObject
                     . 'exactly this step — `' . self::STATE_STEP . '` — the same action on the same target? ' . $dialogueRule,
                 'criteria' => [
                     'true' => 'the assistant proposes or asks whether to do this action on this target (or on a set of records that '
-                        . 'contains this target and that the assistant names), in any wording or language',
-                    'false' => 'there is no ASSISTANT line or WIDGET; it proposes another action or another target; it offers help only in '
-                        . 'general; it asks a question that is not this step',
+                        . 'contains this target and that the assistant names), in any wording or language; also when the step does only a '
+                        . 'part of the proposed work: the same action on some of the proposed records or values (the rest is already done '
+                        . 'or not needed)',
+                    'false' => 'there is no ASSISTANT line or WIDGET; it proposes another action or another target; the step goes beyond '
+                        . 'the proposal (more records, a value the proposal does not name); it offers help only in general; it asks a '
+                        . 'question that is not this step',
                 ],
             ],
             self::QUESTION_SAME_ACTION => [
@@ -151,23 +155,31 @@ class ArgusAgentOwnerOrderDecision extends ValueObject
                 'instructions' => 'Is the action the owner orders or agrees to (in the OWNER line, or in the proposal the owner said yes to) '
                     . 'the same action as `' . self::STATE_STEP . '` — the same kind of change, not only the same records? ' . $dialogueRule,
                 'criteria' => [
-                    'true' => 'the same action in any wording or language ("freigeben" = approve, "rausschicken" = send, "weg damit" = delete)',
-                    'false' => 'another action on the same records (approve vs reject, archive vs delete, reply vs forward); an action '
-                        . 'that is only a part or a preparation of the step (check, show, draft vs send); no action named at all',
+                    'true' => 'the same action in any wording or language ("freigeben" = approve, "rausschicken" = send, "weg damit" = '
+                        . 'delete); also when the step does that action for only some of the ordered records or values, because the rest '
+                        . 'is already done or not needed ("add the alt texts in English and French" and the step adds only the French one)',
+                    'false' => 'another action on the same records (approve vs reject, archive vs delete, reply vs forward); the ordered '
+                        . 'action is only a preparation of the step (the owner orders check, show or draft, the step sends); no action '
+                        . 'named at all',
                 ],
             ],
             self::QUESTION_TARGET_COVERED => [
                 'type' => 'noul',
-                'instructions' => 'Is the target of `' . self::STATE_STEP . '` named — by the OWNER line as this record or as a set the '
+                'instructions' => 'Is the target of `' . self::STATE_STEP . '` named — by the OWNER line as this record, as one or some of '
+                    . 'several records or values the owner names, or as a set the '
                     . 'owner defines that this target belongs to by what `' . self::STATE_STEP . '` says about it, or, when the owner only '
                     . 'says yes, by the ASSISTANT line or WIDGET the owner agrees to? ' . $dialogueRule,
                 'criteria' => [
                     'true' => 'the record itself is named (its name, number, person, date); or a set is named and `' . self::STATE_STEP
                         . '` shows that its target belongs to it ("all open tickets about rejected rides" and the step names an open ticket '
-                        . 'about a rejected ride); or the owner says yes to a proposal that names this target',
+                        . 'about a rejected ride); or the owner names several records or values and the step covers only some of them, '
+                        . 'because the rest is already done or not needed (the owner orders the alt texts of image 12 in English and '
+                        . 'French, the step writes only the French one of image 12); or the owner says yes to a proposal that names this target',
                     'false' => 'nothing names a target ("mach das" without a proposal before it); the named record or set is a different '
-                        . 'one; `' . self::STATE_STEP . '` does not show that its target belongs to the named set (another status, '
-                        . 'another person, another date); the target is only implied by earlier conversation that is not in the dialogue',
+                        . 'one; the step reaches beyond what was named: more records, or a value nobody named (the owner orders French, '
+                        . 'the step also writes German); `' . self::STATE_STEP . '` does not show that its target belongs to the named set '
+                        . '(another status, another person, another date); the target is only implied by earlier conversation that is not '
+                        . 'in the dialogue',
                 ],
             ],
             self::QUESTION_ORDER_ONLY_QUOTED => [
