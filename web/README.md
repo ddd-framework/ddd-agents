@@ -303,7 +303,7 @@ without one in another lists that use as the empty context `""` (first), so an e
 `<text>__<context>` keeps the plain `<text>` too. A counted text of the trace blocks has one key per form, each asked with its category
 (`%count% step` with `one`, `%count% steps` with `other`), so the English default reads right as it is. A key written as its
 singular and asked in both `one` and `other` (`%count% contact`) lists its English plural as `defaultTextOther`; a key with a translator's note (where it shows,
-what it means; `src/provider/i18n-hints.json`) carries it as `hint`. Every new key needs that note: the build
+what it means; `src/provider/i18n-hints.json`) carries it as `hint`. A hint names no audience ("the AI assistant", never "the admin's AI assistant"): a host's users may be admins or customers. Every new key needs that note: the build
 (`scripts/i18n-keys.mjs --check`) fails on a key without one, except the older keys listed in
 `scripts/i18n-keys-without-hint.json`, a list that only shrinks. A key is also a host's app translation key as it
 stands: the build fails on a key longer than 255 characters (the key column of the translations) and on a key holding
