@@ -157,8 +157,27 @@ through a same-path subclass of the service; it builds no recall tool of its own
   only the dialogue messages of other accounts, no owner-only connection thread). Such a row names its owner
   (`describeOwnerOfConversation()`, `of: …`) and is no widget group. A host that opens a space this way answers
   `isConversationReadByOthers()` true for it.
+- Whether the space authorizes that read is the host's choice: the setting
+  `AI.conversationRecall.agentSpaceAuthorizesReading` (`config/app/AI/conversationRecall.php`, read per key with
+  `Config::getSetting()`; `SemanticSearchService::AGENT_SPACE_AUTHORIZES_READING_SETTING`), default true = the space
+  is the authorization (every conversation in it, whose account it is). Per space: override the protected hook
+  `SemanticSearchService::isAgentSpaceAuthorizingConversationReads(int $agentSpaceId, Account $readerAccount)`. Where
+  it answers false, a conversation of another account found in that space is kept only when the reader reads it under
+  `AgentAccountRightsService::applyConversationReadRightsOfReader()` with the reader passed explicitly (the host's account
+  hierarchy applies; a main account sharing a space with its sub-accounts keeps its chats from them):
+  `SemanticSearchService::findIdsOfConversationsReadableInSearchScope(int[] $conversationIds, ?Account $readerAccount)`
+  (own conversations, then those of authorizing spaces, then `DBAIConversations::findIdsOfConversationsReadableByAccountAmong()`).
+  It filters the fused candidates of `searchAcrossConversations()` (and of the history-filter search of the chat),
+  the candidates of `AgentConversationRecallService::findRecallCandidatesInScope()` (which reads
+  `AgentConversationRecallService::RECALL_CANDIDATES_OVERFETCH_FACTOR` (2) × the limit and cuts back to it, newest first) and
+  `findConversationOfSearch()` (the read by id and around a message).
+- The reader is the ACTING account — the account passed to the search: the owner of the conversation the tool call
+  runs in (`AgentConversationsMCPPackage` resolves `$conversation->account`), else the signed-in account (an MCP
+  client, the chat search route). Never only the authenticated account: a worker runs without a request, and its
+  authenticated account need not be the reader. The reader's rights apply in a scalar query, whether the row rights
+  are lifted or not. Fail closed: without a reader (null, or no id) nothing is kept.
 - Hooks of the service: `isConversationReadByOthers()` (the audience rule), `describeAgentSpace()`,
-  `findSearchableAgentSpaceIds()`, `describeOwnerOfConversation()`,
+  `findSearchableAgentSpaceIds()`, `describeOwnerOfConversation()`, `findIdsOfConversationsTheReaderMaySee()`,
   `findRecallCandidates()`, `findReadableConversation()`, `findOwnConversation()`, `findMessageToReadAround()`,
   `buildRow()`, `buildRecallMessage()`.
 

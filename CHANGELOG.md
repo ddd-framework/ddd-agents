@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The search and the recall across spaces can keep to the reader's rights** (`AI.conversationRecall.agentSpaceAuthorizesReading`,
+  `config/app/AI/conversationRecall.php`, read per key with `Config::getSetting()`): true (default, today's behaviour)
+  = a searchable space authorizes finding and reading every conversation in it, whose account it is; false = a
+  conversation of another account found in such a space is kept only when the ACTING account (the owner of the
+  conversation the tool call runs in, else the signed-in account) reads it under its conversation read rights. Before,
+  the search over `findSearchableAgentSpaceIds()` and the recall lifted the row rights for the scope, so in a space a
+  main account shares with its sub-accounts a sub-account found the main account's chats. Covers
+  `SemanticSearchService::searchAcrossConversations()` (also the history-filter search of the chat) and
+  `AgentConversationRecallService::findRecallCandidatesInScope()` / `findConversationOfSearch()` (search, read by id,
+  read around a message). Per space: the protected hook
+  `SemanticSearchService::isAgentSpaceAuthorizingConversationReads(int $agentSpaceId, Account $readerAccount): bool`.
+  The filter: `SemanticSearchService::findIdsOfConversationsReadableInSearchScope(array $conversationIds, ?Account $readerAccount): array`
+  (fail closed: no reader, nothing), with `DBAIConversations::findIdsOfConversationsReadableByAccountAmong()`,
+  `findIdsOfConversationsInAgentSpacesAmong()`, `findAgentSpaceIdsOfConversations()`; the recall reads
+  `AgentConversationRecallService::RECALL_CANDIDATES_OVERFETCH_FACTOR` (2) × the limit and cuts back to it.
+- **An explicit reader for the conversation read rights:** `AgentAccountRightsService::applyConversationReadRightsOfReader(DoctrineQueryBuilder &$queryBuilder, string $baseModelAlias, Account $readerAccount, ?string $conversationRelation = null)`
+  and `applyAccountReadRightsOfReader(DoctrineQueryBuilder &$queryBuilder, string $baseModelAlias, Account $readerAccount, ?string $conversationRelation = null, string $accountIdProperty = 'accountId')`,
+  so a worker without a request applies the rights of the account it acts for. `applyConversationReadRights()` and
+  `applyAccountReadRights()` keep their signatures and behaviour and delegate to them with the authenticated
+  account.
+
+### Adoption
+
+- A host that wants the reader's rights in a shared space sets `'agentSpaceAuthorizesReading' => false` in its
+  `config/app/AI/conversationRecall.php` (or decides per space in a same-path subclass of `SemanticSearchService`).
+  Same-path subclasses that filtered the search and the recall themselves can be removed.
+- A host that customised the conversation read rights by overriding `applyConversationReadRights()` or
+  `applyAccountReadRights()` now overrides `applyConversationReadRightsOfReader()` / `applyAccountReadRightsOfReader()`,
+  so its rule also applies on the reader path of the search and the recall. An override of the old methods keeps
+  working for the authenticated paths; a rule in `applyNonAdminAccountCondition()` already applies on both.
+
 ## 3.8.0 (2026-12-22)
 
 - **A tool can tell whether a verified admin caused its call** (`AgentToolCallProvenance::isCausedByAdmin()`,

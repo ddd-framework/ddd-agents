@@ -47,7 +47,7 @@ class AgentAccountRightsService extends Service
      * space. Without such a space (the shared kind off, or no member) exactly {@see applyAccountReadRights()}. Only
      * reads: update and delete keep the owner rule. An application whose {@see applyNonAdminAccountCondition()} joins
      * further tables gets the owner rule alone here (fail closed) and adds the shared spaces in an override of this
-     * method.
+     * method. For the authenticated account: delegates to {@see applyConversationReadRightsOfReader()}.
      *
      * @param DoctrineQueryBuilder $queryBuilder
      * @param string $baseModelAlias
@@ -57,22 +57,48 @@ class AgentAccountRightsService extends Service
     public function applyConversationReadRights(DoctrineQueryBuilder &$queryBuilder, string $baseModelAlias, ?string $conversationRelation = null): bool
     {
         $authAccount = AuthService::instance()->getAccount();
-        if (!$authAccount instanceof Account || $this->isAccountReaderOfAllAgentRows($authAccount)) {
+        if (!$authAccount instanceof Account) {
             return $this->applyAccountReadRights($queryBuilder, $baseModelAlias, $conversationRelation);
         }
-        $sharedAgentSpaceIds = $this->findSharedAgentSpaceIdsReadableByAccount($authAccount);
+        return $this->applyConversationReadRightsOfReader($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
+    }
+
+    /**
+     * {@see applyConversationReadRights()} for the reader `$readerAccount` instead of the authenticated account: the
+     * rights of the account a turn or a tool call acts for (a worker has no request, and its authenticated account
+     * need not be the reader), e.g. the search across the spaces of other accounts where the space does not authorize
+     * the read ({@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}).
+     * {@see applyConversationReadRights()} delegates here with the authenticated account, so a host that customises the
+     * conversation read rule overrides THIS method and its rule holds on both paths.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias
+     * @param Account $readerAccount the account whose rights apply
+     * @param string|null $conversationRelation null = the row is the conversation, else the relation to it
+     * @return bool always true (a condition, or "all rows" for a reader of every row)
+     */
+    public function applyConversationReadRightsOfReader(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount,
+        ?string $conversationRelation = null
+    ): bool {
+        if ($this->isAccountReaderOfAllAgentRows($readerAccount)) {
+            return $this->applyOwnerRuleOfConversationReadRights($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
+        }
+        $sharedAgentSpaceIds = $this->findSharedAgentSpaceIdsReadableByAccount($readerAccount);
         if ($sharedAgentSpaceIds === []) {
-            return $this->applyAccountReadRights($queryBuilder, $baseModelAlias, $conversationRelation);
+            return $this->applyOwnerRuleOfConversationReadRights($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
         }
         $accountIdExpression = $this->joinAccountIdExpression($queryBuilder, $baseModelAlias, $conversationRelation, 'accountId');
         $agentSpaceIdExpression = $conversationRelation === null
             ? "$baseModelAlias.agentSpaceId"
             : "{$baseModelAlias}_{$conversationRelation}_rights.agentSpaceId";
         $accountConditionQueryBuilder = new DoctrineQueryBuilder($queryBuilder->getEntityManager());
-        $this->applyNonAdminAccountCondition($accountConditionQueryBuilder, $authAccount, $accountIdExpression);
+        $this->applyNonAdminAccountCondition($accountConditionQueryBuilder, $readerAccount, $accountIdExpression);
         $accountCondition = $accountConditionQueryBuilder->getDQLPart('where');
         if ($accountCondition === null || $accountConditionQueryBuilder->getDQLPart('join') !== []) {
-            $this->applyNonAdminAccountCondition($queryBuilder, $authAccount, $accountIdExpression);
+            $this->applyNonAdminAccountCondition($queryBuilder, $readerAccount, $accountIdExpression);
             return true;
         }
         foreach ($accountConditionQueryBuilder->getParameters() as $accountConditionParameter) {
@@ -81,6 +107,30 @@ class AgentAccountRightsService extends Service
         $queryBuilder->andWhere("(({$accountCondition}) OR {$agentSpaceIdExpression} IN (:rights_shared_agent_space_ids))")
             ->setParameter('rights_shared_agent_space_ids', $sharedAgentSpaceIds);
         return true;
+    }
+
+    /**
+     * The owner rule inside {@see applyConversationReadRightsOfReader()}: {@see applyAccountReadRights()} when the
+     * reader is the authenticated account (so a host's override of that method keeps applying there, as before), else
+     * {@see applyAccountReadRightsOfReader()}.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias
+     * @param Account $readerAccount
+     * @param string|null $conversationRelation
+     * @return bool
+     */
+    protected function applyOwnerRuleOfConversationReadRights(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount,
+        ?string $conversationRelation
+    ): bool {
+        $authAccount = AuthService::instance()->getAccount();
+        if ($authAccount instanceof Account && isset($authAccount->id, $readerAccount->id) && (int)$authAccount->id === (int)$readerAccount->id) {
+            return $this->applyAccountReadRights($queryBuilder, $baseModelAlias, $conversationRelation);
+        }
+        return $this->applyAccountReadRightsOfReader($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
     }
 
     /**
@@ -122,11 +172,34 @@ class AgentAccountRightsService extends Service
             $queryBuilder->andWhere("$baseModelAlias.id is null");
             return true;
         }
-        if ($this->isAccountReaderOfAllAgentRows($authAccount)) {
+        return $this->applyAccountReadRightsOfReader($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation, $accountIdProperty);
+    }
+
+    /**
+     * {@see applyAccountReadRights()} for the reader `$readerAccount` instead of the authenticated account:
+     * {@see isAccountReaderOfAllAgentRows()} → every row; otherwise {@see applyNonAdminAccountCondition()} on the row's
+     * account id. {@see applyAccountReadRights()} delegates here with the authenticated account, so a host that
+     * customises the owner rule overrides THIS method and its rule holds on both paths.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias the repo's base model alias
+     * @param Account $readerAccount the account whose rights apply
+     * @param string|null $conversationRelation the model relation to the owning conversation; null = the row carries the account id itself
+     * @param string $accountIdProperty the account id property of the row (used when `$conversationRelation` is null)
+     * @return bool always true (conditions were added, or the reader reads every row)
+     */
+    public function applyAccountReadRightsOfReader(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount,
+        ?string $conversationRelation = null,
+        string $accountIdProperty = 'accountId'
+    ): bool {
+        if ($this->isAccountReaderOfAllAgentRows($readerAccount)) {
             return true;
         }
         $accountIdExpression = $this->joinAccountIdExpression($queryBuilder, $baseModelAlias, $conversationRelation, $accountIdProperty);
-        $this->applyNonAdminAccountCondition($queryBuilder, $authAccount, $accountIdExpression);
+        $this->applyNonAdminAccountCondition($queryBuilder, $readerAccount, $accountIdExpression);
         return true;
     }
 

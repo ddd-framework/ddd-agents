@@ -30,6 +30,7 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Cache\Cache;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\ArrayParameterType;
 use Throwable;
@@ -102,6 +103,10 @@ class SemanticSearchService extends Service
 
     /** The key prefix of the cached rerank verdicts (the rest is a hash of the query and the candidate texts). */
     public const string RERANK_VERDICT_CACHE_KEY_PREFIX = 'agents.searchRerankVerdict.';
+
+    /** The setting whether a searchable space authorizes reading the conversations of other accounts in it
+     *  ({@see isAgentSpaceAuthorizingConversationReads()}; `config/app/AI/conversationRecall.php`, default true). */
+    public const string AGENT_SPACE_AUTHORIZES_READING_SETTING = 'AI.conversationRecall.agentSpaceAuthorizesReading';
 
     /**
      * Search ONE conversation. Returns {@see SemanticSearchHit}[] best-first. Empty when the conversation is
@@ -355,7 +360,10 @@ class SemanticSearchService extends Service
      * ({@see AgentConversationRecallService::findSearchableAgentSpaceIds()}). Their rows lie outside the row rights of
      * the conversation tables, so the three retrieval legs then run with the row rights lifted
      * ({@see liftRowRightsForScope()}): every query of a leg carries the scope (account OR spaces) and the
-     * filters of the search. The query embedding, the rerank and the hidden/eval filters run under the rights.
+     * filters of the search. The query embedding, the rerank and the hidden/eval filters run under the rights. Where a
+     * space does not authorize the read ({@see isAgentSpaceAuthorizingConversationReads()}), a conversation of another
+     * account in it is kept only when `$account` — the acting account, the reader — may read it under its conversation
+     * read rights ({@see findIdsOfConversationsReadableInSearchScope()}).
      *
      * @param int[] $searchableAgentSpaceIds
      * @return SemanticSearchHit[]
@@ -515,6 +523,10 @@ class SemanticSearchService extends Service
         }
         // the platform's own runs are no conversation the customer had
         $fusedMessages = $this->withoutMessagesOfCustomerHiddenConversations($fusedMessages);
+        // a conversation of another account in a space that does not authorize the read: only under the reader's rights
+        if ($searchableAgentSpaceIds !== []) {
+            $fusedMessages = $this->withoutMessagesOfConversationsTheReaderMayNotRead($fusedMessages, $account);
+        }
         if ($fusedMessages === []) {
             return [];
         }
@@ -678,6 +690,102 @@ class SemanticSearchService extends Service
         } finally {
             $this->restoreRowRightsAfterScope($rowRightsLifted);
         }
+    }
+
+    /**
+     * Of `$conversationIds` — conversations a search across conversations found in its scope (the reader's own and
+     * those of the searchable spaces, read with the row rights lifted) — the ids the reader may see; ascending:
+     *
+     * - the reader's own conversations;
+     * - a conversation of another account in a space that authorizes the read
+     *   ({@see isAgentSpaceAuthorizingConversationReads()}, default: every space);
+     * - any other one only when `$readerAccount` reads it under its conversation read rights
+     *   ({@see DBAIConversations::findIdsOfConversationsReadableByAccountAmong()}).
+     *
+     * The reader is the ACTING account (the owner of the conversation the turn or the tool call runs in, else the
+     * signed-in account), never only the authenticated account: a worker has no request. Fail closed: without a reader
+     * (null, or no id) none.
+     *
+     * @param int[] $conversationIds
+     * @param Account|null $readerAccount
+     * @return int[]
+     */
+    public function findIdsOfConversationsReadableInSearchScope(array $conversationIds, ?Account $readerAccount): array
+    {
+        $conversationIds = DBAIConversations::normalizePositiveIds($conversationIds);
+        if ($conversationIds === [] || !$readerAccount instanceof Account || (int)($readerAccount->id ?? 0) < 1) {
+            return [];
+        }
+        /** @var DBAIConversations $conversationsRepository */
+        $conversationsRepository = AIConversations::getRepoClassInstance();
+        $readableConversationIds = $conversationsRepository->findIdsOfConversationsOfAccountAmong($conversationIds, (int)$readerAccount->id);
+        $conversationIdsOfOtherAccounts = array_values(array_diff($conversationIds, $readableConversationIds));
+        if ($conversationIdsOfOtherAccounts === []) {
+            return $readableConversationIds;
+        }
+        $authorizingAgentSpaceIds = [];
+        foreach ($conversationsRepository->findAgentSpaceIdsOfConversations($conversationIdsOfOtherAccounts) as $agentSpaceId) {
+            if ($this->isAgentSpaceAuthorizingConversationReads($agentSpaceId, $readerAccount)) {
+                $authorizingAgentSpaceIds[] = $agentSpaceId;
+            }
+        }
+        $readableConversationIds = array_merge(
+            $readableConversationIds,
+            $conversationsRepository->findIdsOfConversationsInAgentSpacesAmong($conversationIdsOfOtherAccounts, $authorizingAgentSpaceIds)
+        );
+        $conversationIdsToCheck = array_values(array_diff($conversationIdsOfOtherAccounts, $readableConversationIds));
+        if ($conversationIdsToCheck !== []) {
+            $readableConversationIds = array_merge(
+                $readableConversationIds,
+                $conversationsRepository->findIdsOfConversationsReadableByAccountAmong($conversationIdsToCheck, $readerAccount)
+            );
+        }
+        return DBAIConversations::normalizePositiveIds($readableConversationIds);
+    }
+
+    /**
+     * HOST HOOK: whether the searchable space `$agentSpaceId` authorizes `$readerAccount` to find and read every
+     * conversation in it, whose account it is (true), or whether a conversation of another account in it needs the
+     * reader's conversation read rights (false). Default: the setting {@see AGENT_SPACE_AUTHORIZES_READING_SETTING}
+     * (`AI.conversationRecall.agentSpaceAuthorizesReading`, default true: the space is the authorization). A host that
+     * decides per space (a team space authorizes, a space a main account shares with its sub-accounts does not)
+     * answers here.
+     */
+    protected function isAgentSpaceAuthorizingConversationReads(int $agentSpaceId, Account $readerAccount): bool
+    {
+        $settingValue = Config::getSetting(static::AGENT_SPACE_AUTHORIZES_READING_SETTING);
+        if ($settingValue === null) {
+            return true;
+        }
+        return filter_var($settingValue, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+    }
+
+    /**
+     * The candidates without the messages of conversations the reader may not see
+     * ({@see findIdsOfConversationsReadableInSearchScope()}); a message without a conversation is dropped too.
+     *
+     * @param AIConversationMessage[] $messages
+     * @return AIConversationMessage[]
+     */
+    protected function withoutMessagesOfConversationsTheReaderMayNotRead(array $messages, ?Account $readerAccount): array
+    {
+        $conversationIds = [];
+        foreach ($messages as $message) {
+            if (($message->aiConversationId ?? null) !== null) {
+                $conversationIds[] = (int)$message->aiConversationId;
+            }
+        }
+        if ($conversationIds === []) {
+            return [];
+        }
+        $readableConversationIds = array_flip($this->findIdsOfConversationsReadableInSearchScope($conversationIds, $readerAccount));
+        $readableMessages = [];
+        foreach ($messages as $message) {
+            if (($message->aiConversationId ?? null) !== null && isset($readableConversationIds[(int)$message->aiConversationId])) {
+                $readableMessages[] = $message;
+            }
+        }
+        return $readableMessages;
     }
 
     /**

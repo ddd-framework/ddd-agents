@@ -305,6 +305,7 @@ src/Presentation/Api/Agents/Conversations/Dtos/AIConversation*Search*	context
 **/*Compaction*	context
 **/*LanguageDetection*	context
 config/app/AI/contextRetention.php	context
+config/app/AI/conversationRecall.php	context
 config/app/AI/compaction.php	context
 config/app/AI/toolCallImageStore.php	context
 config/app/AI/agentModelInputOptions.php	context

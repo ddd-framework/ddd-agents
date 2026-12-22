@@ -49,7 +49,11 @@ use DDD\Infrastructure\Services\DDDService;
  * default none; {@see findAgentSpaceIdsReadableUnderTheRights()} answers it from the AgentSpace read rights). Such a
  * conversation is found and read through the scope condition (account OR space) with the row rights of the
  * conversation tables lifted for that query, and every filter of the search applies to it; a row names its owner
- * ({@see describeOwnerOfConversation()}).
+ * ({@see describeOwnerOfConversation()}). Whether the space alone authorizes that read is the host's choice
+ * ({@see SemanticSearchService::isAgentSpaceAuthorizingConversationReads()}, setting
+ * `AI.conversationRecall.agentSpaceAuthorizesReading`, default yes); where it does not, a conversation of another
+ * account is found and read only when the acting account may read it under its conversation read rights
+ * ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}).
  *
  * Audience rule (as for connections): text of a conversation flows into the current conversation only when the
  * readers of the source are not narrower than the readers of the current one. A conversation only its owner reads
@@ -74,6 +78,9 @@ class AgentConversationRecallService extends Service
     public const int MAX_THIS_CONVERSATION_LIMIT = 10;
     /** Long excerpts: a hit of the conversation the model works in replaces a detail that left its context */
     public const int THIS_CONVERSATION_EXCERPT_CHARS = 1500;
+    /** How many more candidates a search over searchable spaces reads than it answers: the conversations the reader
+     *  may not see leave room for others ({@see findRecallCandidatesInScope()}) */
+    public const int RECALL_CANDIDATES_OVERFETCH_FACTOR = 2;
 
     /**
      * The conversation the owner talks in when a call runs in `$currentConversation`: the root of its delegation tree
@@ -489,7 +496,9 @@ class AgentConversationRecallService extends Service
     /**
      * The conversation `$conversationId` of a search: without searchable spaces the readable conversation as before
      * ({@see findReadableConversation()}), with them the conversation in the scope of the search
-     * ({@see DBAIConversations::findConversationInSearchScope()}), read with the row rights lifted.
+     * ({@see DBAIConversations::findConversationInSearchScope()}), read with the row rights lifted — and kept only when
+     * `$account` (the acting account, the reader) may see it ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}:
+     * its own, one of a space that authorizes the read, or one its conversation read rights admit).
      *
      * @param int[] $searchableAgentSpaceIds
      */
@@ -502,15 +511,37 @@ class AgentConversationRecallService extends Service
         $conversationsRepository = AIConversations::getRepoClassInstance();
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
-            return $conversationsRepository->findConversationInSearchScope($conversationId, (int)$account->id, $searchableAgentSpaceIds);
+            $conversation = $conversationsRepository->findConversationInSearchScope($conversationId, (int)$account->id, $searchableAgentSpaceIds);
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
+        if (!$conversation instanceof AIConversation) {
+            return null;
+        }
+        return $this->findIdsOfConversationsTheReaderMaySee([(int)$conversation->id], $account) === [] ? null : $conversation;
+    }
+
+    /**
+     * Of `$conversationIds` found in the scope of a search, those `$readerAccount` may see
+     * ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}).
+     *
+     * @param int[] $conversationIds
+     * @return int[]
+     */
+    protected function findIdsOfConversationsTheReaderMaySee(array $conversationIds, ?Account $readerAccount): array
+    {
+        /** @var SemanticSearchService $semanticSearchService */
+        $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
+        return $semanticSearchService->findIdsOfConversationsReadableInSearchScope($conversationIds, $readerAccount);
     }
 
     /**
      * The candidates of a search ({@see findRecallCandidates()}); with searchable spaces the account's conversations
-     * and those of the spaces, read with the row rights lifted (the scope condition is part of the query).
+     * and those of the spaces, read with the row rights lifted (the scope condition is part of the query), then kept
+     * to those `$account` (the acting account, the reader) may see
+     * ({@see SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}). The query reads
+     * {@see RECALL_CANDIDATES_OVERFETCH_FACTOR} times `$limit`, so the conversations left out leave room for others;
+     * the answer keeps at most `$limit`, newest activity first.
      *
      * @param string[] $words
      * @param int[] $searchableAgentSpaceIds
@@ -531,10 +562,36 @@ class AgentConversationRecallService extends Service
         $conversationsRepository = AIConversations::getRepoClassInstance();
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
-            return $conversationsRepository->findRecallCandidatesOfAccount((int)$account->id, $words, $agentSpaceId, $from, $to, $limit, $searchableAgentSpaceIds);
+            $candidateConversations = $conversationsRepository->findRecallCandidatesOfAccount(
+                (int)$account->id,
+                $words,
+                $agentSpaceId,
+                $from,
+                $to,
+                $limit * static::RECALL_CANDIDATES_OVERFETCH_FACTOR,
+                $searchableAgentSpaceIds
+            );
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
+        if ($candidateConversations === null) {
+            return null;
+        }
+        $conversationIds = [];
+        foreach ($candidateConversations->getElements() as $candidateConversation) {
+            $conversationIds[] = (int)$candidateConversation->id;
+        }
+        $readableConversationIds = array_flip($this->findIdsOfConversationsTheReaderMaySee($conversationIds, $account));
+        $readableCandidateConversations = AIConversations::newInstance();
+        foreach ($candidateConversations->getElements() as $candidateConversation) {
+            if ($readableCandidateConversations->count() >= $limit) {
+                break;
+            }
+            if (isset($readableConversationIds[(int)$candidateConversation->id])) {
+                $readableCandidateConversations->add($candidateConversation);
+            }
+        }
+        return $readableCandidateConversations;
     }
 
     /** Names the owner on `$row` when `$conversation` is not `$actingAccount`'s ({@see describeOwnerOfConversation()}) */

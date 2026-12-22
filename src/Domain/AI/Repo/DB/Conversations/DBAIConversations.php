@@ -23,6 +23,7 @@ use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSubjectBindingsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
 use DDD\Domain\AI\Services\Conversations\Environments\AgentEnvironmentNamesService;
+use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntitySet;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -717,6 +718,83 @@ class DBAIConversations extends DBEntitySet
             ->andWhere("$alias.accountId = :ownershipAccountId")
             ->setParameter('ownershipConversationIds', $conversationIds)
             ->setParameter('ownershipAccountId', $accountId);
+        return static::normalizePositiveIds($queryBuilder->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * Of `$conversationIds`, the ids of the conversations that lie in one of `$agentSpaceIds`; ascending. No rights:
+     * ids in, ids out.
+     *
+     * @param int[] $conversationIds
+     * @param int[] $agentSpaceIds
+     * @return int[]
+     */
+    public function findIdsOfConversationsInAgentSpacesAmong(array $conversationIds, array $agentSpaceIds): array
+    {
+        $conversationIds = static::normalizePositiveIds($conversationIds);
+        $agentSpaceIds = static::normalizePositiveIds($agentSpaceIds);
+        if ($conversationIds === [] || $agentSpaceIds === []) {
+            return [];
+        }
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = self::createQueryBuilder(true);
+        $queryBuilder
+            ->select("$alias.id")
+            ->andWhere("$alias.id IN (:spaceMemberConversationIds)")
+            ->andWhere("$alias.agentSpaceId IN (:spaceMemberAgentSpaceIds)")
+            ->setParameter('spaceMemberConversationIds', $conversationIds)
+            ->setParameter('spaceMemberAgentSpaceIds', $agentSpaceIds);
+        return static::normalizePositiveIds($queryBuilder->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * The distinct agent spaces the conversations `$conversationIds` lie in (a conversation at account level adds
+     * none); ascending. No rights: ids in, ids out.
+     *
+     * @param int[] $conversationIds
+     * @return int[]
+     */
+    public function findAgentSpaceIdsOfConversations(array $conversationIds): array
+    {
+        $conversationIds = static::normalizePositiveIds($conversationIds);
+        if ($conversationIds === []) {
+            return [];
+        }
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = self::createQueryBuilder(true);
+        $queryBuilder
+            ->select("DISTINCT $alias.agentSpaceId")
+            ->andWhere("$alias.id IN (:spacesOfConversationIds)")
+            ->andWhere("$alias.agentSpaceId IS NOT NULL")
+            ->setParameter('spacesOfConversationIds', $conversationIds);
+        return static::normalizePositiveIds($queryBuilder->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * Of `$conversationIds`, the ids of the conversations `$readerAccount` may read under the conversation read rights
+     * ({@see AgentAccountRightsService::applyConversationReadRightsOfReader()} with `$readerAccount` as the reader, the host's
+     * same-path service included); ascending. The rights of the reader apply whatever account is authenticated and
+     * whether the row rights are lifted or not: the query is a scalar query, which applies no rights by itself.
+     *
+     * @param int[] $conversationIds
+     * @param Account $readerAccount
+     * @return int[]
+     */
+    public function findIdsOfConversationsReadableByAccountAmong(array $conversationIds, Account $readerAccount): array
+    {
+        $conversationIds = static::normalizePositiveIds($conversationIds);
+        if ($conversationIds === [] || (int)($readerAccount->id ?? 0) < 1) {
+            return [];
+        }
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = self::createQueryBuilder(true);
+        $queryBuilder
+            ->select("$alias.id")
+            ->andWhere("$alias.id IN (:readableConversationIds)")
+            ->setParameter('readableConversationIds', $conversationIds);
+        /** @var AgentAccountRightsService $agentAccountRightsService */
+        $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
+        $agentAccountRightsService->applyConversationReadRightsOfReader($queryBuilder, $alias, $readerAccount);
         return static::normalizePositiveIds($queryBuilder->getQuery()->getSingleColumnResult());
     }
 

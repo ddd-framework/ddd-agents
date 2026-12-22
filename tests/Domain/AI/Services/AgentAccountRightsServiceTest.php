@@ -201,6 +201,62 @@ class AgentAccountRightsServiceTest extends TestCase
         self::assertStringStartsWith('COALESCE(`c`.`environment`, ', DBAIConversations::buildEnvironmentPredicate('c', 'workspace-a'));
     }
 
+    public function testAnExplicitReaderReplacesTheAuthenticatedAccount(): void
+    {
+        static::authenticate(static::buildAccount(7, false));
+        $queryBuilder = DBAIConversationTraceEvent::createQueryBuilder(true);
+        $baseModelAlias = DBAIConversationTraceEvent::getBaseModelAlias();
+
+        self::assertTrue((new AgentAccountRightsService())->applyAccountReadRightsOfReader(
+            $queryBuilder,
+            $baseModelAlias,
+            static::buildAccount(9, false),
+            'aiConversation'
+        ));
+
+        self::assertStringContainsString("{$baseModelAlias}_aiConversation_rights.accountId = :rights_user_id", $queryBuilder->getDQL());
+        self::assertSame(9, $queryBuilder->getParameter('rights_user_id')?->getValue(), 'the reader, not the authenticated account');
+    }
+
+    public function testAnExplicitReaderIsReadWithoutAnAuthenticatedAccount(): void
+    {
+        static::authenticate(null);
+        $queryBuilder = DBAIConversations::createQueryBuilder(true);
+        $baseModelAlias = DBAIConversations::getBaseModelAlias();
+
+        self::assertTrue((new AgentAccountRightsService())->applyConversationReadRightsOfReader($queryBuilder, $baseModelAlias, static::buildAccount(9, false)));
+
+        $dql = $queryBuilder->getDQL();
+        self::assertStringContainsString("$baseModelAlias.accountId = :rights_user_id", $dql, 'a worker without a request reads for the reader');
+        self::assertStringNotContainsString("$baseModelAlias.id is null", $dql);
+        self::assertSame(9, $queryBuilder->getParameter('rights_user_id')?->getValue());
+    }
+
+    public function testAnExplicitReaderOfEveryRowReadsEveryRowWhileTheAuthenticatedAccountDoesNot(): void
+    {
+        static::authenticate(static::buildAccount(7, false));
+        $queryBuilder = DBAIConversations::createQueryBuilder(true);
+        $dqlBefore = $queryBuilder->getDQL();
+
+        self::assertTrue((new AgentAccountRightsService())->applyConversationReadRightsOfReader(
+            $queryBuilder,
+            DBAIConversations::getBaseModelAlias(),
+            static::buildAccount(8, true)
+        ));
+
+        self::assertSame($dqlBefore, $queryBuilder->getDQL());
+    }
+
+    public function testTheMethodWithoutAReaderAppliesTheAuthenticatedAccount(): void
+    {
+        static::authenticate(static::buildAccount(7, false));
+        $queryBuilder = DBAIConversations::createQueryBuilder(true);
+
+        (new AgentAccountRightsService())->applyConversationReadRights($queryBuilder, DBAIConversations::getBaseModelAlias());
+
+        self::assertSame(7, $queryBuilder->getParameter('rights_user_id')?->getValue());
+    }
+
     /** Sets the authenticated account directly (an application's `setAccount()` may expect its own account class). */
     protected static function authenticate(?Account $account): void
     {
