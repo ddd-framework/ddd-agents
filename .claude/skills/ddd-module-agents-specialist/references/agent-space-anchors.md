@@ -39,6 +39,19 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   an override of `AgentAccountRightsService::applyConversationReadRightsOfReader()` (the reader explicit;
   `applyConversationReadRights()` delegates to it with the authenticated account, so the rule also holds on the reader
   path of the search and the recall across spaces).
+- **Personal spaces of other accounts** (every configuration, with or without `personal.besideApplicationSpaces`):
+  the conversations of ANOTHER account's personal space (a `PERSONAL` anchor whose `personalAccountId` is not the
+  reader) are never read, found or recalled — only by their owner and a reader of every row
+  (`isAccountReaderOfAllAgentRows()`). The package applies it where no host hook can widen it:
+  `AgentAccountRightsService::applyPersonalAgentSpacesOfOtherAccountsExclusion()` is part of
+  `applyConversationReadRightsOfReader()` and applied again after it by `applyConversationReadRights()` and the reader
+  paths of `DBAIConversations` (a host override of the rule keeps it; a second call adds nothing); the scope of the
+  search and the recall across spaces drops such spaces from whatever `findSearchableAgentSpaceIds()` returns
+  (`DBAIConversations::withoutPersonalAgentSpacesOfOtherAccounts()` inside `restrictToConversationsOfAccountOrAgentSpaces()`,
+  `AgentSpaceAnchorsService::findPersonalAgentSpaceIdsOfOtherAccountsAmong()`), and
+  `SemanticSearchService::findIdsOfConversationsReadableInSearchScope()` never lets one authorize a read, whatever
+  `AI.conversationRecall.agentSpaceAuthorizesReading` says. The reader's own personal space stays searchable. Nothing
+  while the anchor table is missing (no personal space exists).
 - **Write routes and drives**: every path that writes into a conversation on a caller's behalf resolves it under the
   write rights — `AIConversationsService::findWritableByCustomer()` (404 like a missing conversation),
   `AIConversationsService::findUnderUpdateRights()` / `DBAIConversation::findUnderUpdateRights()` (null) — before any
@@ -214,7 +227,10 @@ What changes with `personal.besideApplicationSpaces` (`AgentSpaceAnchorsConfigur
 - **What stays personal:** the conversation's `agentSpaceId`, its read rights, memories, recall, files, connections,
   the work checks. Only the owner and readers of every row read a personal conversation: with the switch on,
   `AgentAccountRightsService::applyConversationReadRights()` also leaves out the conversations of other accounts'
-  personal spaces, whatever the host's `applyNonAdminAccountCondition()` adds (an account hierarchy).
+  personal spaces, whatever the host's `applyNonAdminAccountCondition()` adds (an account hierarchy). The search and
+  the recall across spaces leave them out too, even when the host's
+  `AgentConversationRecallService::findSearchableAgentSpaceIds()` lists them (an account-hierarchy rule on
+  `AgentSpace` does: a personal space's `accountId` is its owner) — section "Rights", in every configuration.
 - **The model** reads one tail line before the client context, at every call (`AgentModelInputTailEntry::KIND_WORKING_CONTEXT`,
   `[SIGNAL:working-context]`, `AgentWorkingContextsService::buildWorkingContextTailText()`): available — "the owner is
   looking at the <agentSpaceName> <label>" with `describeWorkingContextAgentSpaceForTheModel()` (default

@@ -26,10 +26,8 @@
     (`isToolArgumentDefaultKeptOnConversationAgentSpace()`). Unavailable: no default. The model reads one tail line
     `[SIGNAL:working-context]` (`AgentModelInputTailEntry::KIND_WORKING_CONTEXT`, `buildWorkingContextTailText()`,
     `describeWorkingContextAgentSpaceForTheModel()`): the space's label, or that it is unavailable (without its name);
-  - memories, recall, files, connections and the read rights follow the personal space; with the setting on,
-    `AgentAccountRightsService::applyConversationReadRights()` also keeps the conversations of OTHER accounts' personal
-    spaces out of every reader's rule but a reader of every row, whatever the application's
-    `applyNonAdminAccountCondition()` adds;
+  - memories, recall, files, connections and the read rights follow the personal space (see "Fixed" for the read
+    rights of other accounts' personal spaces);
   - a conversation of an application space the owner may still use moves into the personal space
     (`moveToAgentSpace?agentSpaceKey=personal`); that space becomes its working context
     (`AIConversationAgentSpaceMovePostResponseDto::$workingContextAgentSpaceId`). Nothing moves from the personal space
@@ -41,6 +39,26 @@
   optional `changeConversationWorkingContext()` (HTTP binding: with `hasAgentSpacesRoutes`),
   `ConversationWorkingContextChange`, `ConversationAgentSpaceMove.workingContextAgentSpaceId`, the widget field
   `workingContextAgentSpaceId`. All optional: a host that builds these objects itself is unchanged.
+
+### Fixed
+
+- **A personal space of another account is never read, found or recalled** — in every configuration, with or without
+  `personal.besideApplicationSpaces`; only its owner and a reader of every row (`isAccountReaderOfAllAgentRows()`)
+  read its conversations. Before, the search and the recall across spaces took a space a host's
+  `AgentConversationRecallService::findSearchableAgentSpaceIds()` listed as the authorization: a host hook with an
+  account-hierarchy rule (e.g. `findAgentSpaceIdsReadableUnderTheRights()` over such `AgentSpace` rights) listed a
+  sub-account's personal space, and every conversation in it was found and read (also with
+  `AI.conversationRecall.agentSpaceAuthorizesReading` false, whose reader rule lacked the exclusion). Now:
+  - the scope of every search and recall query drops other accounts' personal spaces from the searchable ids
+    (`DBAIConversations::withoutPersonalAgentSpacesOfOtherAccounts()` inside
+    `restrictToConversationsOfAccountOrAgentSpaces()`, new `AgentSpaceAnchorsService::findPersonalAgentSpaceIdsOfOtherAccountsAmong()`),
+    and `SemanticSearchService::findIdsOfConversationsReadableInSearchScope()` never lets one authorize a read;
+  - the exclusion `AgentAccountRightsService::applyPersonalAgentSpacesOfOtherAccountsExclusion()` (now public) is part
+    of `applyConversationReadRightsOfReader()` and applied again after it by `applyConversationReadRights()` and the
+    reader paths of `DBAIConversations`, so a host's override of the reader's rule cannot widen it;
+  - the reader's own personal space stays searchable; nothing changes while the table `AgentSpaceAnchors` is missing.
+  Behaviour change for a host with the personal kind on (also without `besideApplicationSpaces`) whose rule let an
+  account read another account's personal conversations: that read ends. No signature changed.
 
 ### Adoption
 
